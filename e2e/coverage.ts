@@ -305,7 +305,7 @@ export const RULES: readonly Rule[] = [
 		run: ["screenshot"],
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
-	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte"], run: ["spec-flow", "frame"] },
+	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte", "packages/shared/ui/container/OpenCriteriaCard.svelte", "apps/web/src/lib/container/progress.ts"], run: ["spec-flow", "frame"] },
 	{
 		why: "terminals",
 		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],

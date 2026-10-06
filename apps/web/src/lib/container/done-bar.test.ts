@@ -29,12 +29,12 @@ const repo = (patch: Partial<Repo> = {}): Repo => ({
 	pr: null,
 	...patch,
 });
-const project = (repos: Repo[], mergeQueue: Container["mergeQueue"] = null) => ({ repos, mergeQueue }) as Container;
+const project = (repos: Repo[], mergeQueue: Container["mergeQueue"] = null) => ({ repos, mergeQueue, status: "done", criteria: { done: 0, total: 0, open: [], acceptedAt: null } }) as unknown as Container;
 const pr = (state: "open" | "closed" | "merged", mergeable: "mergeable" | "conflicting" | "unknown" = "mergeable") => ({ number: 7, url: "https://github.com/northport/atlas/pull/7", state, mergeable });
 
 /** The road as the bar shows it: `Push changes*` is the primary button, `(Open PRs →)` is disabled with a reason, `[…]` its dropdown. */
-const road = (container: Container) => {
-	const bar = doneBar(container);
+const road = (container: Container, openCriteria = 0) => {
+	const bar = doneBar(container, openCriteria);
 	return `${bar.kind}: ${bar.actions.map((action) => (action.pending ? `${action.label}…*` : action.reason ? `(${action.label})` : action.primary ? `${action.label}*` : action.label) + (action.more ? ` [${action.more.map((item) => item.label).join(", ")}]` : "")).join(" | ")}`;
 };
 
@@ -195,5 +195,22 @@ describe("the bar under a finished project's spec", () => {
 		expect(road(project(open, { state: "resolving", position: 1, error: null, paused: true }))).toBe("queued: Resume queue* | Remove from queue | Close project");
 		expect(doneBar(project(open, { state: "queued", position: 3, error: null, paused: true })).head).toBe("Merge queue paused · 3rd");
 		expect(road(project(open, { state: "failed", position: 0, error: "CI failed.", paused: true }))).toBe("queue-failed: Retry* | Remove from queue | Close project");
+	});
+
+	test("open criteria hold the merge back until someone continues or accepts; push and open PRs stay", () => {
+		const ready = project([AT.merge!]);
+		const held = doneBar(ready, 1);
+		expect(road(ready, 1)).toBe("criteria-open: (Push changes) | (Merge PRs & close project) | Close project");
+		// The next step is the banner above the bar: the bar has no primary of its own, and says why it waits.
+		expect(held.actions.some((action) => action.primary)).toBe(false);
+		expect(held.actions.find((action) => action.id === "merge-close")!.reason).toBe("Merge PRs: 1 criterion is still open: continue working or accept it first.");
+		expect(held.text).toContain("atlas #7 can be merged, but 1 criterion is still open");
+		expect(doneBar(ready, 3).actions.find((action) => action.id === "merge-close")!.reason).toContain("3 criteria are still open");
+		// Accepted (or all ticked): the same bar as for a fully ticked project.
+		expect(doneBar(ready, 0)).toEqual(doneBar(ready));
+		expect(road(ready, 0)).toBe("review: (Push changes) | Merge PRs & close project* [Merge PRs only, Queue for merge] | Close project");
+		// Pushing and opening pull requests are still the next step: a draft PR is still useful.
+		expect(road(project([repo({ commits: 2 })]), 1)).toBe("push: Push changes* | (Open PRs →) | Close project");
+		expect(road(project([repo({ commits: 2, pushed: true })]), 1)).toBe("open-prs: (Push changes) | Open PRs →* | Close project");
 	});
 });

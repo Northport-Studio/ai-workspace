@@ -31,9 +31,10 @@ export interface DoneBar {
 	 * `no-repo`: no repository is attached. `no-commits`: its worktrees have nothing committed.
 	 * Then the ladder of `git-ladder.ts`, the first step that applies to any worktree:
 	 * `operation` → `uncommitted` → `push` → `conflict` → `checking` → `open-prs` → `review` → `merged`.
+	 * `criteria-open`: the pull requests could be merged, but spec criteria are still open and nobody accepted them.
 	 * In the merge queue: `queued` (any step it is at), or `queue-failed`.
 	 */
-	kind: "no-repo" | "no-commits" | "operation" | "uncommitted" | "push" | "conflict" | "checking" | "open-prs" | "review" | "merged" | "queued" | "queue-failed";
+	kind: "no-repo" | "no-commits" | "operation" | "uncommitted" | "push" | "conflict" | "checking" | "open-prs" | "review" | "criteria-open" | "merged" | "queued" | "queue-failed";
 	head: string;
 	/** What to do next, in a sentence. */
 	text: string;
@@ -53,8 +54,13 @@ const ON_GITHUB = "Push changes: everything committed is already on GitHub.";
  * The next step is the earliest rung any worktree is on: a merge left half done, then uncommitted files,
  * then commits to push, then a pull request that conflicts, and only then opening and merging pull
  * requests. Work that is not committed is never hidden behind "Merge PRs".
+ *
+ * `openCriteria`: spec criteria still unticked that nobody accepted (`openCriteria()` of `progress.ts`). While there are
+ * any, merging is held back: the merge buttons wait with the reason, and the next step is the banner above the bar
+ * (continue working, or accept as is), so the bar has no primary button of its own. Push and Open PRs stay.
+ * "Queue for merge" is held back too, since the queue would merge.
  */
-export function doneBar(container: ContainerDto): DoneBar {
+export function doneBar(container: ContainerDto, openCriteria = 0): DoneBar {
 	const close: DoneAction = { id: "close", label: "Close project" };
 	// In the merge queue, Yard takes the next steps by itself: the bar says where the queue is.
 	const queued = queueStatus(container);
@@ -65,13 +71,18 @@ export function doneBar(container: ContainerDto): DoneBar {
 		return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queue-resume", label: queued.button, primary: true }, { id: "dequeue", label: "Remove from queue" }, close] };
 	}
 	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }, close] };
-	return ladder(container);
+	const bar = ladder(container, openCriteria);
+	if (openCriteria === 0) return bar;
+	return { ...bar, actions: bar.actions.map(({ more, ...action }) => {
+		const kept = more?.filter((option) => option.id !== "queue");
+		return kept?.length ? { ...action, more: kept } : action;
+	}) };
 }
 
 /** "Queue for merge": offered beside the step that comes next, whenever the queue could take the project from there. */
 const QUEUE = { id: "queue" as const, label: "Queue for merge" };
 
-function ladder(container: ContainerDto): DoneBar {
+function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 	const pr = prStage(container);
 	const worktrees = pr.worktrees;
 	const close: DoneAction = { id: "close", label: "Close project" };
@@ -158,6 +169,19 @@ function ladder(container: ContainerDto): DoneBar {
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
 			actions: [{ id: "push", label: "Push changes", reason: ON_GITHUB }, { id: "prs", label: "Open PRs →", primary: true, more: [QUEUE] }, close],
+		};
+	}
+	if (step === "merge" && openCriteria > 0) {
+		const count = `${openCriteria} ${openCriteria === 1 ? "criterion is" : "criteria are"} still open`;
+		return {
+			kind: "criteria-open",
+			head: "Criteria open",
+			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
+			actions: [
+				{ id: "push", label: "Push changes", reason: ON_GITHUB },
+				{ id: "merge-close", label: "Merge PRs & close project", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
+				close,
+			],
 		};
 	}
 	if (step === "merge") {

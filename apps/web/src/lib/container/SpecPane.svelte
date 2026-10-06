@@ -8,10 +8,10 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { modelFor } from "@yard/shared/contract";
-	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
-	import { activityLine, doneBar, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, doneBar, openCriteria, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -99,8 +99,8 @@
 		container.plan.map((step, i) => ({
 			id: `s${i}`,
 			text: step.text,
-			// Only one step spins, and only while the agent is actually at work.
-			state: step.status === "completed" || container.status === "done" ? "done" : running && i === currentStep ? "running" : "pending",
+			// Only one step spins, and only while the agent is actually at work. A done project draws only what was completed as done.
+			state: step.status === "completed" ? "done" : running && i === currentStep ? "running" : "pending",
 			kind: i === 0 ? "read" : i === 1 ? "plan" : i === container.plan.length - 1 ? "verify" : "edit",
 		})),
 	);
@@ -113,8 +113,12 @@
 	// ── Done ────────────────────────────────────────────────────────────
 	const pr = $derived(prStage(container));
 	const prs = $derived(pr.worktrees.flatMap((repo) => (repo.pr ? [{ slug: repo.slug, ...repo.pr }] : [])));
+	/** Spec criteria the done project still has open that nobody accepted: until they are worked on or accepted, merging waits. */
+	const openCount = $derived(openCriteria(container));
 	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
-	const done = $derived(doneBar(container));
+	const done = $derived(doneBar(container, openCount));
+	/** "Continue working": on the open criteria, when there are any. */
+	const continueWork = () => act(() => containers.start(container.id, openCount > 0 ? { focus: "open-criteria" } : {}));
 	/** The button the "More" menu of the done bar hangs from, while it is open. */
 	let moreAnchor = $state<HTMLElement | null>(null);
 
@@ -282,6 +286,18 @@
 					onresolve={() => void resolve(repo)}
 				/>
 			{/each}
+			{#if openCount > 0}
+				<OpenCriteriaCard
+					open={openCount}
+					total={container.criteria.total}
+					items={container.criteria.open}
+					{busy}
+					continuing={containers.isBusy(container.id, "start")}
+					accepting={containers.isBusy(container.id, "accept")}
+					oncontinue={() => void continueWork()}
+					onaccept={() => void act(() => containers.acceptCriteria(container.id), "Accepted as it is · merging is open")}
+				/>
+			{/if}
 			<div data-done-bar={done.kind}>
 				<SpecActionBar state="done" doneHead={done.head} doneText={done.text} actions={done.actions} {busy} onaction={doneAction} onmore={(anchor) => (moreAnchor = moreAnchor ? null : anchor)} />
 			</div>
@@ -292,7 +308,7 @@
 				<span class="flex-1"></span>
 				<!-- Done is not the end of the workspace: another project starts from what this one linked. -->
 				<button type="button" class={LINK} data-done-new-project onclick={newProject}>Start a new project…</button>
-				<button type="button" class={LINK} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Continue working</button>
+				{#if openCount === 0}<button type="button" class={LINK} disabled={busy} onclick={() => void continueWork()}>Continue working</button>{/if}
 			</div>
 		{/if}
 	</div>

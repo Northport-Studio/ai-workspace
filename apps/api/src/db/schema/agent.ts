@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice, OpenCriterion } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -78,6 +78,10 @@ export const container = pgTable(
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		criteriaDone: integer("criteria_done").notNull().default(0),
 		criteriaTotal: integer("criteria_total").notNull().default(0),
+		/** The unticked criteria, with the agent's `Open:` reasons. */
+		criteriaOpen: jsonb("criteria_open").$type<OpenCriterion[]>().notNull().default([]),
+		/** Someone pressed "Accept as is" on a done project with open criteria. Cleared when the criteria change. */
+		criteriaAcceptedAt: ts("criteria_accepted_at"),
 		/** A frame block older versions put on the workspace canvas. Removed the next time the container is read. */
 		blockId: text("block_id"),
 		/** Ids of the workspace blocks linked into it. */

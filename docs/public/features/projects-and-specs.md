@@ -115,8 +115,11 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
 **Work →** hands the spec to the agent. While it works:
 
 - the **Agent plan** card shows its task list, step by step;
-- a progress bar counts the acceptance criteria ticked in `spec.md`;
-- the sidebar row shows how far it is and what it is doing: **WORKING**
+- a progress bar counts the acceptance criteria ticked in `spec.md`. The
+  agent ticks a criterion only once it is met and verified; one it cannot
+  meet or check stays unticked with an `Open:` note saying why;
+- the sidebar row shows how far it is (`4/6 tasks` while the agent works,
+  `9/10 criteria` once it is done) and what it is doing: **WORKING**
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
@@ -172,6 +175,20 @@ Anything in the way comes first, whatever the state of the pull requests:
 
 **Merge PRs** merges all of a project's pull requests or none: if one
 conflicts, nothing is merged and the message names it.
+
+### Done with criteria still open
+
+When the agent finished its work but left acceptance criteria unticked, the
+project reads **DONE · N OPEN** in amber instead of a green **DONE**, and the
+"is done" notification names them. A card above the bar lists each open
+criterion with the agent's reason, and offers two ways on:
+
+- **Continue working** sets the agent to work on the open criteria.
+- **Accept as is** keeps them unticked and lets the project go on to merge.
+  A later change to the criteria takes the acceptance back.
+
+Until one of them is chosen, **Merge PRs** waits and says why. **Push
+changes** and **Open PRs →** stay available.
 
 If you send the agent a message in a finished project, the project reads
 **WORKING** (in the sidebar, the toolbar and on the canvas) with what the

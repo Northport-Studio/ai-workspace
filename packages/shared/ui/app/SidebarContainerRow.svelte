@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusInfo } from "./container-status.ts";
+	export { containerStatusInfo, openCriteriaCount, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
 </script>
 
 <script lang="ts">
@@ -7,7 +7,7 @@
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
 	import StatusDot from "../StatusDot.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus } from "./container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria } from "./container-status.ts";
 
 	interface Props {
 		title: string;
@@ -16,16 +16,19 @@
 		direct?: boolean;
 		/** What the agent is doing: with the status it decides the label and the dot (running, needs input, stopped with an error). A done project whose agent is at it again reads WORKING · was done. */
 		agentState: ContainerAgentState;
+		/** The spec's criteria: a done project with some still open (and not accepted) reads DONE · N OPEN. */
+		criteria?: ContainerStatusCriteria | null;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
 		additions: number;
 		deletions: number;
 		active: boolean;
 		/**
-		 * How far the work is: the agent's own task list (or, without one, the spec's criteria) as done of total.
-		 * The bar fills to that share and the numbers follow the status ("3/5 · 60%"). Without it the bar shows the stage.
+		 * How far the work is: the agent's own task list (`plan`) or the spec's criteria, as done of total. The bar fills
+		 * to that share and the numbers follow the status, saying what they count ("3/5 tasks · 60%"; a done project's "9/10 criteria").
+		 * Without it the bar shows the stage.
 		 */
-		progress?: { done: number; total: number } | null;
+		progress?: { done: number; total: number; source?: "plan" | "criteria" } | null;
 		/** One line under the numbers while the agent works: the task it is on. */
 		caption?: string;
 		/** A request for this project is in flight: its quick actions wait. */
@@ -62,6 +65,7 @@
 		status,
 		direct = false,
 		agentState,
+		criteria = null,
 		statusTitle,
 		additions,
 		deletions,
@@ -85,13 +89,16 @@
 		dropActive = false,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
 	const needsInput = $derived(info.kind === "needs_input");
 	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green", red: "text-red", muted: "text-fg-3" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
+	const unit = $derived(progress?.source === "criteria" ? "criteria" : "tasks");
+	/** The count goes on a line of its own under a DONE · N OPEN label, where there is no caption. */
+	const countBelow = $derived(total > 0 && info.kind === "done_open" && !caption);
 
 	/** What is typed into the rename field. */
 	let draft = $state("");
@@ -134,6 +141,10 @@
 	]);
 </script>
 
+{#snippet count()}
+	<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} tasks done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
+{/snippet}
+
 <!-- The row is one button; its quick actions lie over the row's top-right corner (a button cannot hold another). -->
 <div class="group relative" data-project-drop={dropId} data-drop-active={dropActive || undefined} style="--row-actions:{actions.length * 23 + 2}px">
 	<button
@@ -167,7 +178,7 @@
 		</span>
 		{#if total > 0}
 			<span class="block h-[3px] overflow-hidden rounded-[2px] bg-line-soft" aria-hidden="true" data-progress-bar>
-				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", percent === 100 ? "bg-green" : "bg-accent")} style="width:{percent}%"></span>
+				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", percent === 100 ? "bg-green" : info.kind === "done_open" ? "bg-amber" : "bg-accent")} style="width:{percent}%"></span>
 			</span>
 		{:else}
 			<span class="flex gap-[2px]" aria-hidden="true">
@@ -179,13 +190,18 @@
 		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
-			{#if total > 0}
-				<span class="min-w-0 truncate text-fg-3" title={`${done} of ${total} tasks done`} data-progress-text>{done}/{total} · {percent}%</span>
-			{/if}
+			{#if total > 0 && !countBelow}{@render count()}{/if}
 			<span class="flex-1"></span>
 			<span class="text-green">+{additions}</span>
 			<span class="text-red">−{deletions}</span>
 		</span>
+		{#if countBelow}
+			<!-- DONE · N OPEN leaves no room on the line above: the count goes under it, whole. -->
+			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px] text-fg-4">
+				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
+				{@render count()}
+			</span>
+		{/if}
 		{#if queue}
 			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px]", TONES[queue.tone])} title="Merge queue" data-merge-queue={queue.label}>
 				<Icon name="pull-request" size={11} class="flex-none" />

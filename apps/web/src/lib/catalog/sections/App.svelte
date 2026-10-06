@@ -116,7 +116,7 @@
 	let closedOpen = $state(false);
 	let closedAction = $state("—");
 	let rowMenu = $state("—");
-	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number }; caption?: string }[] = [
+	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number; source?: "plan" | "criteria" }; criteria?: { done: number; total: number }; caption?: string }[] = [
 		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md" },
 		{ id: "c1", title: "Billing banner copy", status: "draft", agent: "idle", add: 0, del: 0 },
 		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
@@ -124,10 +124,11 @@
 		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: "idle", add: 12, del: 3, progress: { done: 2, total: 6 } },
 		{ id: "c6", title: "Search index rebuild", status: "ready", agent: "error", error: "The runner went offline while the agent was working.", add: 31, del: 4, progress: { done: 1, total: 5 } },
 		{ id: "c7", title: "Fix the footer links (no spec)", status: "creating", agent: "error", direct: true, error: "The repository could not be checked out.", add: 0, del: 0 },
-		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: "idle", add: 96, del: 12, progress: { done: 5, total: 5 } },
+		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: "idle", add: 96, del: 12, progress: { done: 5, total: 5, source: "criteria" }, criteria: { done: 5, total: 5 } },
+		{ id: "c8", title: "Share links that expire", status: "done", agent: "idle", add: 141, del: 20, progress: { done: 9, total: 10, source: "criteria" }, criteria: { done: 9, total: 10 } },
 	];
 
-	const statusCases: [ContainerStatus, ContainerAgentState, boolean][] = [
+	const statusCases: [ContainerStatus, ContainerAgentState, boolean, { done: number; total: number; accepted?: boolean }?][] = [
 		["creating", "running", false],
 		["creating", "running", true],
 		["creating", "error", false],
@@ -137,6 +138,8 @@
 		["ready", "error", false],
 		["ready", "idle", false],
 		["done", "idle", false],
+		["done", "idle", false, { done: 9, total: 10 }],
+		["done", "idle", false, { done: 9, total: 10, accepted: true }],
 	];
 
 	// Chat
@@ -476,7 +479,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -486,6 +489,7 @@
 				status={c.status}
 				direct={c.direct}
 				agentState={c.agent}
+				criteria={c.criteria}
 				statusTitle={c.error}
 				additions={c.add}
 				deletions={c.del}
@@ -505,7 +509,7 @@
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
-		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6 }} caption="Editing done-bar.ts" onselect={() => {}} />
+		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
 		<div class="h-[26px]"></div>
 		<!-- Selected with ⌘/Ctrl- or Shift-click, and the merge queue's states. -->
 		<SidebarContainerRow title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
@@ -517,9 +521,9 @@
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
-		{#each statusCases as [status, agentState, direct] (`${status} ${agentState} ${direct}`)}
-			{@const info = containerStatusInfo(status, { direct, agentState })}
-			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} + {agentState}{direct ? " (direct)" : ""} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
+		{#each statusCases as [status, agentState, direct, criteria] (`${status} ${agentState} ${direct} ${JSON.stringify(criteria)}`)}
+			{@const info = containerStatusInfo(status, { direct, agentState, criteria })}
+			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} + {agentState}{direct ? " (direct)" : ""}{criteria ? ` ${criteria.done}/${criteria.total}${criteria.accepted ? " accepted" : ""}` : ""} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
 		{/each}
 	</div>
 </Demo>

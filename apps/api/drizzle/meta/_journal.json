@@ -232,6 +232,13 @@
       "when": 1791243555529,
       "tag": "0032_lucky_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1791246909962,
+      "tag": "0033_fantastic_swordsman",
+      "breakpoints": true
     }
   ]
 }

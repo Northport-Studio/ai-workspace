@@ -5,7 +5,7 @@
 	 * ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
 	 */
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { activityLine, containerProgress, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { activityLine, containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
@@ -213,6 +213,7 @@
 								status={container.status}
 								direct={container.flow === "direct"}
 								agentState={container.agentState}
+								criteria={statusCriteria(container)}
 								statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 								additions={container.additions}
 								deletions={container.deletions}
