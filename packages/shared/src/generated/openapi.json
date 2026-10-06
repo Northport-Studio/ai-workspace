@@ -2919,6 +2919,18 @@
 					"online": {
 						"type": "boolean"
 					},
+					"load": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"normal",
+							"high",
+							"critical",
+							null
+						]
+					},
 					"lastSeenAt": {
 						"type": [
 							"string",
@@ -2952,6 +2964,7 @@
 					"name",
 					"kind",
 					"online",
+					"load",
 					"lastSeenAt",
 					"gpu",
 					"personal"

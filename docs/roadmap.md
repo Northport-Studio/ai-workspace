@@ -426,6 +426,13 @@ service; they are listed so they are picked up where those exist.
   Left for later on purpose: reordering the queue, letting the agent fix a
   failing build, and choosing which checks count.
 
+- **Merge queue and GitHub's API limit** — the queue waits for the reset
+  instead of failing, reads each pull request once per step and wakes only
+  for webhooks about the front item. Still open: conditional requests
+  (ETags) on `/pulls/{n}` (a 304 does not count against the limit), the
+  queue calling as the GitHub App installation instead of the user, and the
+  "limited until" being kept per API process rather than shared.
+
 ## Still to verify from earlier phases
 
 Docker driver and box image, host POSIX mode, a real bucket, a real GitHub

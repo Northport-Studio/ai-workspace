@@ -30896,6 +30896,8 @@ export interface components {
             /** @enum {string} */
             kind: "official" | "official-pro" | "org" | "personal";
             online: boolean;
+            /** @enum {string|null} */
+            load: "normal" | "high" | "critical" | null;
             lastSeenAt: string | null;
             gpu: boolean;
             personal: {

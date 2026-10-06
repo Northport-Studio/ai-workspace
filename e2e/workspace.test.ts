@@ -580,6 +580,66 @@ describe("the workspace frame", () => {
 	);
 
 	test(
+		"a workspace at its own CPU limit, then a busy machine, shows Under load in the footer and busy on the list; it stays editable",
+		journey("workspace-load", pages, async () => {
+			const shots = join(import.meta.dir, "..", "test-results", "screenshots", "workspace-load");
+			const status = alex.locator("[data-footer-status]");
+			const GB = 1024 ** 3;
+			const idle = { cpuPercent: 12, load1: 0.4, memUsedBytes: 4 * GB, memTotalBytes: 16 * GB, diskUsedBytes: 50 * GB, diskTotalBytes: 500 * GB };
+			const atLimit = { [workspaceId]: [{ container: null, cpuPercent: 195, cpuLimit: 2, memBytes: 1.1 * GB, memLimitBytes: 2 * GB }] };
+			try {
+				// The machine is idle; this workspace's box uses 1.95 of the 2 cores it may. Two snapshots in a row count.
+				e2e.stack.runner.fakeLoad({ host: idle, boxes: atLimit });
+				await alex.locator("[data-footer-status][data-load-source='limits']").waitFor({ timeout: 60_000 });
+				expect(await status.innerText()).toContain("Under load");
+				await alex.screenshot({ path: join(shots, "footer-limits.png") });
+				await status.getByRole("button").click();
+				const card = alex.locator("[data-health-card]");
+				await card.getByRole("tab", { name: "Runner" }).click();
+				await card.locator("[data-health-load]").waitFor(T);
+				expect(await card.locator("[data-health-load]").innerText()).toContain("At its CPU limit");
+				expect(await card.locator("[data-health-limits]").innerText()).toContain("1.95 / 2 cores");
+				expect(await card.getByRole("button", { name: "Settings → Resources" }).count()).toBe(1);
+				expect(await card.innerText()).toContain("editable");
+				await card.screenshot({ path: join(shots, "health-card-limits.png") });
+				await alex.keyboard.press("Escape");
+				// Load is a warning: the canvas is not read-only.
+				expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isEnabled()).toBe(true);
+
+				// On the list only this workspace is busy; the other one on the same runner is online.
+				const list = await e2e.open("alex", "/:org");
+				const mine = list.locator(`[data-workspace='${slug}']`);
+				await mine.waitFor(T);
+				await until("the card says busy", () => mine.innerText(), (t) => t.includes("busy"));
+				expect(await list.locator("[data-workspace='billing-portal']").innerText()).toContain("online");
+				await mine.getByRole("link").screenshot({ path: join(shots, "workspace-card-busy.png") });
+
+				// The machine at 98% CPU: three readings in a row, and every workspace on it.
+				e2e.stack.runner.fakeLoad({ host: { ...idle, cpuPercent: 98 }, boxes: {} });
+				await alex.locator("[data-footer-status][data-load-source='machine']").waitFor({ timeout: 60_000 });
+				expect(await status.innerText()).toContain("Under load");
+				await until("the other card turns busy without a reload", () => list.locator("[data-workspace='billing-portal']").innerText(), (t) => t.includes("busy"), 30_000);
+				await alex.screenshot({ path: join(shots, "footer-machine.png") });
+				await status.getByRole("button").click();
+				await card.getByRole("tab", { name: "Runner" }).click();
+				expect(await card.locator("[data-health-load]").innerText()).toContain("High CPU");
+				expect(await card.innerText()).toContain("The runner's machine is busy");
+				await card.screenshot({ path: join(shots, "health-card-machine.png") });
+				await alex.keyboard.press("Escape");
+
+				// Below the threshold minus the margin, both go back.
+				e2e.stack.runner.fakeLoad({ host: idle, boxes: {} });
+				await until("the footer is healthy again", () => status.innerText(), (t) => t.includes("Healthy"), 60_000);
+				await until("the card is online again", () => mine.innerText(), (t) => t.includes("online"), 30_000);
+				await list.context().close();
+			} finally {
+				e2e.stack.runner.fakeLoad(null);
+			}
+		}),
+		240_000,
+	);
+
+	test(
 		"Archive from Settings returns to the list; the workspace is under Archived and its address says so",
 		journey("workspace-archive", pages, async () => {
 			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`, { waitUntil: "domcontentloaded" });

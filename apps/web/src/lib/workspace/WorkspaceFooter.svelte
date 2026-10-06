@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
+	import { loadSource } from "@yard/shared";
 	import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
+	import { openSettings } from "#lib/settings/tabs.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -44,12 +46,16 @@
 	// The connection: how long a ping takes to the API and on to the runner, and how long ago the last one was answered.
 	const health = $derived(session.health);
 	const lag = $derived(health.lagReason);
+	/** Close to a limit (the machine's, or the workspace's own CPU and memory); null when it is not. */
+	const load = $derived(session.ready && session.runnerOnline && health.load && health.load.level !== "normal" ? health.load : null);
 	const LAG_TEXT = { reconnecting: "reconnecting", "no-reply": "no reply from the API", "runner-quiet": "runner not responding" };
 	/** The one status the footer shows; the card behind it has the numbers. */
 	const status = $derived.by((): { label: string; dot: "green" | "amber" | "red" | "muted" } => {
 		if (!session.ready) return { label: "Not set up", dot: "muted" };
 		if (!session.runnerOnline) return { label: "Runner offline", dot: "red" };
 		if (lag) return { label: "Lagging", dot: "amber" };
+		// A warning, not a failure: red stays for offline, and nothing becomes read-only because of it.
+		if (load) return { label: "Under load", dot: "amber" };
 		return { label: "Healthy", dot: "green" };
 	});
 	let healthAnchor = $state<HTMLElement | null>(null);
@@ -153,7 +159,7 @@
 	{/snippet}
 	{#snippet right()}
 		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the runner's machine is and the rest. -->
-		<span class="contents" data-footer-status data-lagging={lag ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
+		<span class="contents" data-footer-status data-lagging={lag ?? undefined} data-load={load?.level ?? "normal"} data-load-source={loadSource(load) ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
 	{/snippet}
 </FooterBar>
 
@@ -176,6 +182,12 @@
 			trips={health.trips}
 			runner={!session.ready ? "none" : session.runnerOnline ? "online" : "offline"}
 			host={session.runnerOnline ? health.host : null}
+			load={session.runnerOnline ? health.load : null}
+			boxes={session.runnerOnline ? health.boxes : null}
+			onlimits={() => {
+				healthAnchor = null;
+				void openSettings("resources");
+			}}
 			readOnly={session.ready && (!session.runnerOnline || lag !== null)}
 			lag={lag ? LAG_TEXT[lag] : null}
 			persisted={!!session.lastSyncedAt}

@@ -365,6 +365,23 @@ running after 60 minutes do the same. Either way the queue goes on with the
 next project. Reading checks needs the GitHub App's **Checks** and **Commit
 statuses** read permissions.
 
+### GitHub's API limit
+
+The queue calls GitHub as the person who queued the project, so it shares
+their GitHub API limit (5,000 requests an hour) with everything else Yard
+does for them. When GitHub says that limit is reached, the project is not
+marked failed: the queue waits until GitHub's reset time, says once in the
+project's chat when it carries on (**Merge queue: GitHub's API limit is
+reached; it carries on at 14:05 UTC.**), and makes no GitHub calls with that
+token meanwhile. It also pauses when fewer than 100 requests are left in
+the hour, so opening projects and merging by hand keep working. After
+GitHub's shorter "secondary" limit five times in a row, the project is
+marked **merge failed**; **Retry** a few minutes later.
+
+The queue only looks again when GitHub reports something about the queued
+pull request (a push to its branch, its own CI finishing). Pushes to the
+base branch and CI for other branches do not wake it.
+
 ## Close, reopen or delete
 
 **Close project** is the normal end. The project leaves the sidebar and its

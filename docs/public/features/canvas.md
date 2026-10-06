@@ -166,7 +166,7 @@ applies them, says "Applied N changes made while the runner was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Healthy**,
-**Lagging**, **Runner offline** or **Not set up**. Click it for the details:
+**Under load**, **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
 offline, whether the workspace is read-only, and how busy the runner's
@@ -174,6 +174,17 @@ machine is: CPU, memory and the disk the workspaces are on, with a warning
 from 75% and "near limit" from 90%; runners older than 0.8.1 do not report
 this) and **Storage** (whether
 the workspace is saved to storage, and when it last was).
+
+**Under load** (amber) means the workspace is close to a limit while the
+connection is fine: the runner's machine is at 90% or more of its CPU,
+memory or disk, or one of the workspace's containers uses 90% or more of the
+CPU or memory set in Settings → Resources. A short spike does not count:
+CPU is averaged over the last 30 seconds (one minute for containers). The
+Runner tab names the cause, such as "High CPU" or "At its CPU limit", shows
+the workspace's own use against its limits, and links to Settings →
+Resources. It is a warning only: nothing becomes read-only. The workspace
+list shows the same workspace as **busy** instead of **online**. Container
+numbers need a runner on Docker, version 0.13.1 or later.
 
 Viewers always see the canvas read-only. See
 [sharing and roles](sharing-and-roles.md).
