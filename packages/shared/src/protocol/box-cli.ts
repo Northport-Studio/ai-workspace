@@ -42,6 +42,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("apps.config.show"), project: Slug.optional(), repo: RepoSlug.optional() }),
 	/** Writes a project-layer app; people promote it to the workspace. */
 	z.object({ op: z.literal("apps.config.set"), project: Slug.optional(), repo: RepoSlug, name: AppName, spec: AppSpec }),
+	/**
+	 * `yard run --memory`: this box borrows memory for a check run, up to the workspace's "check runs may use up to"
+	 * (the default size). `lower` gives one raise back when the command ends.
+	 */
+	z.object({ op: z.literal("box.memory.raise"), memoryMb: z.number().int().min(256).max(4_194_304).optional() }),
+	z.object({ op: z.literal("box.memory.lower") }),
 	/** A short-lived ticket for one of this project's `team` app URLs, for `curl -H` or `yard-shot`. */
 	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
 ]);

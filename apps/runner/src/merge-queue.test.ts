@@ -54,6 +54,16 @@ async function project(title: string, file: string, line: string): Promise<Conta
 	return container(made.id);
 }
 
+/** Alex's GitHub token: every call the queue makes for Alex comes with it. */
+const TOKEN = "ghp_alexkim-personal-token";
+/** The REST requests made with Alex's token since `from` (an index into the fake's log). */
+const calls = (from: number) => gh.requests.slice(from).filter((r) => r.token === TOKEN);
+const pullReads = (from: number) => calls(from).filter((r) => r.method === "GET" && /\/pulls\/\d+$/.test(r.path));
+/** Delivers a GitHub webhook to the API's handlers, as `/v1/github/webhook` does once the signature checks out. */
+const webhook = async (event: string, payload: Record<string, unknown>) => {
+	for (const hook of stack.api.deps.githubWebhook) await hook(event, { repository: { full_name: "northport/atlas" }, ...payload });
+};
+
 /** The queue's conflict turns run this script instead (the scripted agent then fails them). */
 let sabotage: string | null = null;
 
@@ -86,6 +96,8 @@ beforeAll(async () => {
 
 	const shorten = () => {
 		stack.api.deps.mergeQueue.backoffMs = [100, 200, 400];
+		stack.api.deps.mergeQueue.limitJitterMs = 200;
+		stack.api.deps.mergeQueue.webhookDelayMs = 300;
 		const links = stack.api.deps.links;
 		const open = links.openStream.bind(links);
 		links.openStream = ((runnerId, method, params, options) => {
@@ -284,6 +296,125 @@ describe("the merge queue", () => {
 		expect((await itemOf(r.id))!.error).toBe("GitHub refused to merge: At least 1 approving review is required by reviewers with write access.");
 		gh.refuseMerge.clear();
 	}, 120_000);
+
+	test("GitHub's rate limit: the item waits for the reset without calling GitHub, says so once, and merges", async () => {
+		const r = await project("Rate limited", "rate.md", "- rate limited");
+		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${r.id}/prs`, { json: {} });
+		const from = gh.requests.length;
+		gh.rateLimit(1, 2);
+		await enqueue([r.id], { closeAfter: false });
+		await until(async () => (await state(r.id)) === "merged", 60_000, "merged after the reset");
+		const log = calls(from);
+		const limited = log.findIndex((c) => c.limited);
+		expect(limited).toBeGreaterThanOrEqual(0);
+		// Nothing reached GitHub with the token until the reset it gave (epoch seconds, rounded up).
+		const reset = Math.ceil(log[limited]!.at / 1000 + 2) * 1000;
+		expect(log[limited + 1]!.at).toBeGreaterThanOrEqual(reset - 1000);
+		expect(log.filter((c) => c.limited)).toHaveLength(1);
+		const lines = (await chatLines(r)).filter((t) => t.startsWith("Merge queue: GitHub's API limit is reached; it carries on at "));
+		expect(lines).toHaveLength(1);
+		expect((await itemOf(r.id))!.error).toBeNull();
+
+		// Fewer than 100 requests left of the hour: the queue waits for the reset instead of spending them.
+		const s = await project("Low budget", "budget.md", "- low budget");
+		await alex.json(`/v1/containers/${s.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${s.id}/prs`, { json: {} });
+		const resetAt = Math.ceil(Date.now() / 1000) + 2;
+		gh.budget = { remaining: 50, reset: resetAt };
+		// A page load reads the budget off GitHub's answer.
+		await container(s.id);
+		const merges = gh.merges.length;
+		await enqueue([s.id], { closeAfter: false });
+		await until(async () => (await state(s.id)) === "merged", 60_000, "merged after the reset");
+		gh.budget = null;
+		expect(gh.merges.length).toBe(merges + 1);
+		const merge = gh.requests.filter((c) => c.method === "PUT" && c.path.endsWith("/merge")).at(-1)!;
+		expect(merge.at).toBeGreaterThanOrEqual(resetAt * 1000);
+		expect((await chatLines(s)).filter((t) => t.startsWith("Merge queue: GitHub's API limit is reached"))).toHaveLength(1);
+	}, 120_000);
+
+	test("a plain 403 is not a rate limit: missing Checks permissions still fail the item with github_checks_forbidden's message", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } });
+		gh.checksForbidden = true;
+		const r = await project("No checks permission", "forbidden.md", "- forbidden");
+		await enqueue([r.id], { closeAfter: false });
+		await until(async () => (await state(r.id)) === "failed", 60_000, "the 403 to fail the item");
+		expect((await itemOf(r.id))!.error).toContain("“Checks: read”");
+		gh.checksForbidden = false;
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
+	}, 120_000);
+
+	test("GitHub's secondary limit 5 times in a row: the item fails with a clear message, each wait as long as retry-after", async () => {
+		const r = await project("Secondary", "secondary.md", "- secondary");
+		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${r.id}/prs`, { json: {} });
+		const from = gh.requests.length;
+		gh.rateLimit(5, 1, "secondary");
+		await enqueue([r.id], { closeAfter: false });
+		await until(async () => (await state(r.id)) === "failed", 60_000, "the fifth secondary limit to fail the item");
+		const limited = calls(from).filter((c) => c.limited);
+		expect(limited).toHaveLength(5);
+		for (let i = 1; i < limited.length; i++) expect(limited[i]!.at - limited[i - 1]!.at).toBeGreaterThanOrEqual(1000);
+		expect((await itemOf(r.id))!.error).toStartWith("GitHub kept refusing with its secondary rate limit (5 times in a row)");
+	}, 120_000);
+
+	test("one project, checks off: merged with a handful of GitHub calls, its pull request read once", async () => {
+		const p = await project("Few calls", "few.md", "- few calls");
+		const from = gh.requests.length;
+		await enqueue([p.id], { closeAfter: false });
+		await until(async () => (await state(p.id)) === "merged", 60_000, "merged");
+		// Open the pull request, read it once, merge it.
+		expect(calls(from).map((c) => `${c.method} ${c.path.replace(/\d+$/, "{n}").replace(/\/\d+\//, "/{n}/")}`)).toEqual(["POST /repos/northport/atlas/pulls", "GET /repos/northport/atlas/pulls/{n}", "PUT /repos/northport/atlas/pulls/{n}/merge"]);
+		expect(pullReads(from)).toHaveLength(1);
+	}, 120_000);
+
+	test("webhooks: other branches and pushes to main do not wake the queue; a burst about its pull request is one step", async () => {
+		const mq = stack.api.deps.mergeQueue;
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } });
+		gh.checks.set("*", { runs: [{ name: "build", status: "in_progress", conclusion: null }], statuses: [] });
+		const p = await project("Webhooks", "webhooks.md", "- webhooks");
+		// Only webhooks wake it while CI runs: its own polling is a minute away.
+		mq.backoffMs = [60_000];
+		await enqueue([p.id], { closeAfter: false });
+		await until(async () => (await state(p.id)) === "checks", 60_000, "waiting for CI");
+		await Bun.sleep(500);
+		const pr = gh.pulls.find((x) => x.head === `ctr/${p.slug}`)!;
+		const sha = await gh.git("northport/atlas", "rev-parse", `ctr/${p.slug}`);
+		const main = await gh.git("northport/atlas", "rev-parse", "main");
+		const from = gh.requests.length;
+
+		// A push to main and its CI, another pull request, and a commit status on another branch: no step.
+		for (let i = 0; i < 20; i++) {
+			await webhook("check_run", { action: i % 3 === 2 ? "completed" : "created", check_run: { status: i % 3 === 2 ? "completed" : "in_progress", head_sha: main, pull_requests: [], check_suite: { head_branch: "main" } } });
+			await webhook("check_suite", { action: "completed", check_suite: { status: "completed", head_sha: main, head_branch: "main", pull_requests: [] } });
+			await webhook("pull_request", { action: "synchronize", pull_request: { number: 1, head: { ref: "someone-else", sha: "0".repeat(40) } } });
+			await webhook("status", { sha: main, state: "success", branches: [{ name: "main" }] });
+		}
+		// Its own CI, still running: polling covers that.
+		for (let i = 0; i < 20; i++) await webhook("check_run", { action: "created", check_run: { status: "in_progress", head_sha: sha, pull_requests: [{ number: pr.number }], check_suite: { head_branch: pr.head } } });
+		await Bun.sleep(1_000);
+		expect(calls(from)).toEqual([]);
+
+		// Its CI finished: 20 events, one step.
+		for (let i = 0; i < 20; i++) await webhook("check_run", { action: "completed", check_run: { status: "completed", head_sha: sha, pull_requests: [{ number: pr.number }], check_suite: { head_branch: pr.head } } });
+		await until(() => pullReads(from).length > 0, 10_000, "a step");
+		await Bun.sleep(1_000);
+		expect(pullReads(from)).toHaveLength(1);
+		// Another burst within the minute: the backoff is not cut short again.
+		const after = gh.requests.length;
+		for (let i = 0; i < 20; i++) await webhook("check_suite", { action: "completed", check_suite: { status: "completed", head_sha: sha, head_branch: pr.head, pull_requests: [{ number: pr.number }] } });
+		await Bun.sleep(1_000);
+		expect(calls(after)).toEqual([]);
+
+		// CI passes; the next wake merges it.
+		gh.checks.set("*", { runs: [{ name: "build", status: "completed", conclusion: "success" }], statuses: [] });
+		(globalThis as { reshorten?: () => void }).reshorten?.();
+		mq.kick(wsId);
+		await until(async () => (await state(p.id)) === "merged", 60_000, "merged once CI passed");
+		gh.checks.delete("*");
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
+	}, 180_000);
 
 	test("an item left resolving by an API restart is looked at again, and the queue carries on with nobody watching", async () => {
 		const j = await project("Tooltips", "tooltips.md", "- tooltips");

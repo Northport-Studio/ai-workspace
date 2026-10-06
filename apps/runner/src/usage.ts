@@ -21,6 +21,8 @@ export interface BoxUsage {
 	netRxBytes: number | null;
 	netTxBytes: number | null;
 	pids: number | null;
+	/** Cgroup `memory.peak`: the most it used since it started. */
+	memPeakBytes: number | null;
 }
 
 const UNITS: Record<string, number> = { b: 1, kb: 1e3, mb: 1e6, gb: 1e9, tb: 1e12, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3, tib: 1024 ** 4 };
@@ -33,7 +35,7 @@ export function parseSize(text: string): number | null {
 }
 
 /** One line of `docker stats --no-stream --format '{{json .}}'`. */
-export function parseDockerStats(line: string): (Omit<BoxUsage, "container" | "running"> & { name: string }) | null {
+export function parseDockerStats(line: string): (Omit<BoxUsage, "container" | "running" | "memPeakBytes"> & { name: string }) | null {
 	let row: Record<string, string>;
 	try {
 		row = JSON.parse(line) as Record<string, string>;
@@ -50,7 +52,7 @@ export function parseDockerStats(line: string): (Omit<BoxUsage, "container" | "r
 }
 
 export async function boxUsage(driver: BoxDriver, exec: HostExec, specs: BoxSpec[]): Promise<{ supported: boolean; boxes: BoxUsage[] }> {
-	const idle = (spec: BoxSpec, running: boolean): BoxUsage => ({ container: spec.container, running, cpuPercent: null, memBytes: null, memLimitBytes: null, netRxBytes: null, netTxBytes: null, pids: null });
+	const idle = (spec: BoxSpec, running: boolean): BoxUsage => ({ container: spec.container, running, cpuPercent: null, memBytes: null, memLimitBytes: null, netRxBytes: null, netTxBytes: null, pids: null, memPeakBytes: null });
 	if (driver.name !== "docker") return { supported: false, boxes: await Promise.all(specs.map(async (spec) => idle(spec, await driver.running(spec.id)))) };
 	const names = new Map(specs.map((spec) => [containerName(spec.id), spec]));
 	// Only running containers are listed; a name that is not running is simply absent.
@@ -60,13 +62,15 @@ export async function boxUsage(driver: BoxDriver, exec: HostExec, specs: BoxSpec
 		const row = parseDockerStats(line);
 		if (row && names.has(row.name)) measured.set(row.name, row);
 	}
+	// The peak is the cgroup's own; read in the running boxes only, all at once.
+	const peaks = new Map(await Promise.all(specs.filter((spec) => measured.has(containerName(spec.id))).map(async (spec) => [spec.id, (await driver.memory(spec).catch(() => null))?.peakBytes ?? null] as const)));
 	return {
 		supported: res.code === 0,
 		boxes: specs.map((spec) => {
 			const row = measured.get(containerName(spec.id));
 			if (!row) return idle(spec, false);
 			const { name: _name, ...numbers } = row;
-			return { container: spec.container, running: true, ...numbers };
+			return { container: spec.container, running: true, ...numbers, memPeakBytes: peaks.get(spec.id) ?? null };
 		}),
 	};
 }
