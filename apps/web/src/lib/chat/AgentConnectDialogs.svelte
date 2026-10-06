@@ -60,7 +60,7 @@
 					runnersHref={agents.needsRunner ? runnersHref : undefined}
 					oncodechange={(value) => agents.setCode(value)}
 					onsubmit={() => agents.submitCode()}
-					onrestart={() => agents.login && agents.signIn(agents.login.accountId)}
+					onrestart={(runnerId) => agents.login && agents.signIn(agents.login.accountId, runnerId)}
 					oncancel={() => agents.cancel()}
 					ondone={signedIn}
 					oncopy={copyUserCode}
