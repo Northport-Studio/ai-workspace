@@ -291,6 +291,38 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the discarded text goes", () => card.innerText(), (text) => !text.includes("THROWAWAY") && !text.includes("LOCAL EDIT"));
 			expect(await card.innerText()).toContain(MARK);
 			expect(await note(hannah, "Open questions").first().innerText()).not.toContain("THROWAWAY");
+
+			// The canvas menu adds where it was opened on a project's canvas too (its journeys are in canvas-tools.test.ts).
+			const blocks = top(alex, CTR_CANVAS);
+			const count = await blocks.count();
+			const spot = await alex.evaluate(() => {
+				const surface = document.querySelector("[data-container-canvas] [data-canvas-surface]")!;
+				const frame = surface.getBoundingClientRect();
+				for (let y = frame.bottom - 140; y > frame.top + 80; y -= 40) {
+					for (let x = frame.right - 60; x > frame.left + 60; x -= 40) {
+						if ([[0, 0], [-24, -24], [24, 24]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === surface)) {
+							const layer = surface.querySelector<HTMLElement>("[data-canvas-layer]")!;
+							const view = new DOMMatrix(getComputedStyle(layer).transform);
+							return { x, y, at: { x: (x - frame.left - view.e) / view.a, y: (y - frame.top - view.f) / view.a } };
+						}
+					}
+				}
+				return null;
+			});
+			expect(spot).not.toBeNull();
+			await alex.mouse.click(spot!.x, spot!.y, { button: "right" });
+			const menu = alex.getByRole("menu", { name: "Canvas" });
+			await menu.waitFor(T);
+			await menu.locator("[data-canvas-command='add-note']").click();
+			await until("the project's canvas has the note", () => blocks.count(), (n) => n === count + 1);
+			const added = await blocks.evaluateAll((els) => els.filter((el) => el.classList.contains("shadow-selected")).map((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top) })));
+			expect(added).toHaveLength(1);
+			expect(Math.abs(added[0]!.x - spot!.at.x)).toBeLessThan(1);
+			expect(Math.abs(added[0]!.y - spot!.at.y)).toBeLessThan(1);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-container-canvas] [data-canvas]").focus();
+			await alex.keyboard.press("Control+z");
+			await until("undo took it away", () => blocks.count(), (n) => n === count);
 			await alex.getByRole("button", { name: "Show chat" }).click();
 		}),
 		90_000,
