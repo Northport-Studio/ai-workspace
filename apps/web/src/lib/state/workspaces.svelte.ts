@@ -52,6 +52,7 @@ export class WorkspacesState {
 		if (!org) return () => {};
 		hub.start();
 		const off = hub.subscribe(`org:${org}`, (event) => {
+			if (event.name === "workspace.load") return this.#loadChanged(event.payload);
 			if (event.name !== "workspace.status" && event.name !== "runner.status") return;
 			// Provisioning reports several steps in a row: one reload covers them.
 			if (this.#reload) return;
@@ -71,6 +72,13 @@ export class WorkspacesState {
 			if (this.#reload) clearTimeout(this.#reload);
 			this.#reload = null;
 		};
+	}
+
+	/** A workspace's load level changed: only its card changes, nothing is reloaded. */
+	#loadChanged(payload: unknown): void {
+		const { workspaceId, level } = (payload ?? {}) as { workspaceId?: unknown; level?: unknown };
+		if (typeof workspaceId !== "string" || (level !== "normal" && level !== "high" && level !== "critical")) return;
+		this.workspaces = this.workspaces.map((w) => (w.id === workspaceId && w.runner ? { ...w, runner: { ...w.runner, load: level } } : w));
 	}
 
 	/** An archived workspace was recovered: it leaves the archived list and shows among the others while it is set up again. */

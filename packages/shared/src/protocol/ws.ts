@@ -4,7 +4,7 @@
  * messages: `[kind u8][docId length u8][docId utf8][payload]`.
  */
 import { z } from "zod";
-import { HostStats } from "./link.ts";
+import { BoxStats, HostStats } from "./link.ts";
 
 export const ClientSub = z.object({ type: z.literal("sub"), channel: z.string() });
 export const ClientUnsub = z.object({ type: z.literal("unsub"), channel: z.string() });
@@ -24,6 +24,8 @@ export type ClientMessage = z.infer<typeof ClientMessage>;
 export const ServerEventName = z.enum([
 	"runner.status",
 	"workspace.status",
+	/** A workspace's load level changed (its machine, or its own limits): `{ workspaceId, level }`. */
+	"workspace.load",
 	"container.status",
 	"container.plan",
 	"container.progress",
@@ -80,7 +82,22 @@ export const ServerSubError = z.object({ type: z.literal("sub.error"), channel: 
 export const ServerPong = z.object({
 	type: z.literal("pong"),
 	t: z.number().optional(),
-	runners: z.record(z.string(), z.object({ rttMs: z.number().nullable(), quietMs: z.number(), host: HostStats.nullable().optional() }).nullable()).optional(),
+	runners: z
+		.record(
+			z.string(),
+			z
+				.object({
+					rttMs: z.number().nullable(),
+					quietMs: z.number(),
+					host: HostStats.nullable().optional(),
+					/** How close this workspace is to a limit, smoothed by the API; absent from APIs that do not say. */
+					load: z.object({ level: z.enum(["normal", "high", "critical"]), reasons: z.array(z.enum(["cpu", "memory", "disk", "cpu-limit", "memory-limit"])), box: z.string().nullable().optional() }).nullable().optional(),
+					/** This workspace's boxes against its limits (never another workspace's); null when the runner does not report them. */
+					boxes: z.array(BoxStats).nullable().optional(),
+				})
+				.nullable(),
+		)
+		.optional(),
 });
 export const ServerHello = z.object({ type: z.literal("hello"), userId: z.string() });
 
