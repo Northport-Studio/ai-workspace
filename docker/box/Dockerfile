@@ -60,8 +60,10 @@ RUN npm install -g playwright-core
 # A terminal is a login shell (`bash -l`): /etc/profile resets PATH to the
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
-COPY yard-pty.py askpass.sh yard-display.sh yard-shot.ts yard-canvas.ts yard.ts /opt/yard/
+COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-shot.ts yard-canvas.ts yard.ts /opt/yard/
 RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh \
+    && chmod 644 /opt/yard/yard-oom.sh \
+    && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
     && mkdir -p /opt/yard/bin \
     && ln -s /opt/yard/yard-display.sh /opt/yard/bin/yard-display \
     && printf '#!/bin/sh\nexec bun /opt/yard/yard-shot.ts "$@"\n' > /opt/yard/bin/yard-shot \
@@ -71,7 +73,12 @@ RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.
     && for tool in yard yard-canvas yard-shot yard-display; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
 
 # Boxes run as an arbitrary uid with HOME set to the workspace home.
+# Every bash a command runs in (`bash -c` from an agent CLI) sources yard-oom.sh, which names a memory kill in the
+# command's own output; login shells (`bash -lc`) get it from /etc/profile.d. Cursor runs commands with `$SHELL -c`,
+# which is sh without SHELL: bash, so it gets the hook too.
 ENV PATH=/opt/yard/bin:/usr/local/bin:/usr/bin:/bin \
-    GIT_TERMINAL_PROMPT=0
+    GIT_TERMINAL_PROMPT=0 \
+    SHELL=/bin/bash \
+    BASH_ENV=/opt/yard/yard-oom.sh
 
 CMD ["sleep", "infinity"]

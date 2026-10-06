@@ -88,6 +88,13 @@ describe("agent adapters", () => {
 		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect([other.stdin, other.stopTask]).toEqual([undefined, undefined]);
 	});
 
+	test("claude: a command the box's memory limit ended carries yard's line naming it in its output (yard-oom.sh)", () => {
+		// Captured from the real CLI with BASH_ENV pointing at docker/box/yard-oom.sh and a stand-in cgroup.
+		const end = parseFixture("claude", "claude-oom").find((e) => e.type === "tool" && e.phase === "end");
+		expect(end).toMatchObject({ type: "tool", kind: "run", ok: false });
+		expect((end as { output?: string }).output).toContain("yard: `./run-checks.sh` was killed: the box hit its 4 GB memory limit (peak 4.0 GB). Run the tests in smaller batches or one file at a time.");
+	});
+
 	test("codex: thread id, commands, file changes, plan and final message", () => {
 		const events = parseFixture("codex");
 		// Codex counts cached tokens inside its input: they are taken out and counted apart.
