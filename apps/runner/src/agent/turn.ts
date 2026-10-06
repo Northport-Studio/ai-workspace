@@ -40,7 +40,7 @@ const INPUT_IDLE_MS = 10 * 60_000;
 
 /**
  * Exit 137 is SIGKILL. Whether it was for memory is not guessed: the box's `oom_kill` count before and after the turn
- * says. `memory` is what the box's cgroup said after it; null when there is no cgroup to read.
+ * says (null: there is no cgroup to read), and the reading after it gives the limit and the peak.
  */
 export function killedMessage(before: BoxMemory | null, after: BoxMemory | null): string {
 	if (before && after && after.oomKills > before.oomKills) return `The agent was killed: ${memoryCause(after)}.`;
