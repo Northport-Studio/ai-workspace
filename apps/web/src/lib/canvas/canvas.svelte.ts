@@ -2207,15 +2207,15 @@ export class CanvasState {
 		// Over an open group window: the group takes them, whatever lies under the window.
 		const open = this.groupDrop;
 		const group = open ? this.byId.get(open.id) : undefined;
-		const into = open && group ? open.hit(pointer) : null;
+		const at = open && group ? open.hit(pointer) : null;
 		const above = group ? new Set(ancestorsOf(this.doc, group.id)) : null;
 		const takes = (id: string) => {
 			const block = this.byId.get(id);
 			return !!block && !!group && this.#accepts(group, block) && !above?.has(id);
 		};
-		if (into && group && [...this.drag.ids].some(takes)) {
+		if (at && group && [...this.drag.ids].some(takes)) {
 			this.noteDrop?.cancel();
-			this.#groupDropAt = into;
+			this.#groupDropAt = at;
 			this.dropTargetId = group.id;
 			return;
 		}
