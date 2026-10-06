@@ -59,7 +59,8 @@ const onScreen = (page: Page, scope: string) =>
 /** Pans the canvas under `scope` with the wheel, over an empty part of it. */
 async function pan(page: Page, scope: string, dx: number, dy: number) {
 	const box = (await page.locator(scope).first().boundingBox())!;
-	await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2);
+	// Left of the middle: a project's spec lies over the right of its canvas.
+	await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
 	for (let i = 0; i < 4; i++) await page.mouse.wheel(dx / 4, dy / 4);
 }
 
