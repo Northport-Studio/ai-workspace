@@ -93,7 +93,8 @@ trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
 Zoomed out below 50%, blocks show only their title, large enough to read, so
-a full canvas stays legible from afar; a tree shows its top two levels.
+a full canvas stays legible from afar; a tree shows its top two levels, and
+an image stays a picture.
 
 When you have panned or zoomed away and no block is on screen, a **Nothing in
 view** pill appears at the top. **Go to nearest block** (`Shift`+`2`) centres

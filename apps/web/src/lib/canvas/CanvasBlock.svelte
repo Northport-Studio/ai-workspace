@@ -32,7 +32,10 @@
 	const ACTION_BAR_LIFT = 10;
 
 	const rect = $derived(nested?.rect ?? canvas.rectOf(block));
-	/** Zoomed out below 50%, a block shows only its title and a tree its top two levels (`BlockFrame`). Not inside a group's window. */
+	/**
+	 * Zoomed out below 50%, a block shows only its title, a tree its top two levels, and a picture stays a picture (it reads
+	 * from afar better than its name) (`BlockFrame`). Not inside a group's window.
+	 */
 	const zoom = $derived(nested ? 1 : canvas.viewport.zoom);
 	const far = $derived(zoom < 0.5);
 	const selected = $derived(nested ? nested.picked : canvas.selection.has(block.id));
@@ -59,10 +62,10 @@
 	x={rect.x}
 	y={rect.y}
 	width={rect.w}
-	height={canvas.fixedHeight(block) ?? (far && block.type !== "tree" ? rect.h : undefined)}
+	height={canvas.fixedHeight(block) ?? (far && block.type !== "tree" && block.type !== "image" ? rect.h : undefined)}
 	{zoom}
 	title={canvas.titleOf(block)}
-	farContent={block.type === "tree"}
+	farContent={block.type === "tree" || block.type === "image"}
 	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}

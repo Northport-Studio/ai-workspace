@@ -170,7 +170,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			seededProject = e2e.seeded.container!;
 			// The Add menu and the badge call it a group.
 			await tools(alex).getByRole("button", { name: "Add", exact: true }).click();
-			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Link", "Repository", "Group"]);
+			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Link", "Repository", "Group", "Tree"]);
 			await alex.keyboard.press("Escape");
 			expect(await byId(alex, ids.rules).innerText()).toContain("GROUP");
 			expect(await byId(alex, ids.rules).innerText()).not.toContain("CONTEXT");
