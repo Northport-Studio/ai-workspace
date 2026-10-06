@@ -29,6 +29,7 @@ const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositori
 const start = withBody("post", "/containers/{id}/start", "Work: the agent implements the spec", StartContainerBody);
 const stop = one("post", "/containers/{id}/stop", "Stop the agent (a container being worked on returns to draft)");
 const done = one("post", "/containers/{id}/done", "Mark the work as done");
+const acceptCriteria = one("post", "/containers/{id}/accept-criteria", "Accept a done project as it is, with acceptance criteria still unticked");
 const push = one("post", "/containers/{id}/push", "Push every worktree branch with the caller's GitHub token");
 const prs = withBody("post", "/containers/{id}/prs", "Open pull requests as the caller", ContainerPrsBody);
 const merge = withBody("post", "/containers/{id}/merge", "Merge the open pull requests as the caller", ContainerMergeBody);
@@ -150,6 +151,11 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(done, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "edit", false);
 		return c.json(await containers.toDto(await containers.markDone(row)), 200);
+	});
+
+	v1.openapi(acceptCriteria, async (c) => {
+		const { row } = await open(c, c.req.valid("param").id, "edit", false);
+		return c.json(await containers.toDto(await containers.acceptCriteria(row)), 200);
 	});
 
 	v1.openapi(push, async (c) => {
