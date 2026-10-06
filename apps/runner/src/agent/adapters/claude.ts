@@ -94,6 +94,6 @@ export const claude: AgentAdapter = {
 	usageLimit: (text) => usageLimitOf(text),
 
 	isAuthError(text) {
-		return /invalid api key|please run \/login|oauth token (has )?expired|authentication_error|not logged in/i.test(text);
+		return /invalid api key|please run \/login|oauth (token|session) (has )?expired|failed to authenticate|authentication_error|not logged in/i.test(text);
 	},
 };
