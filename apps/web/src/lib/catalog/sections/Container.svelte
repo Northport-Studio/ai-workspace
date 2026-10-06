@@ -124,6 +124,11 @@
 		{ text: "Works on a 390px phone screen", reason: null },
 	];
 	let road = $state("push");
+	/** Collapsed cards in the demos, opened with their toggle. */
+	let cardsOpen = $state<Record<string, boolean>>({});
+	const cardToggle = (key: string) => (expanded: boolean) => (cardsOpen = { ...cardsOpen, [key]: expanded });
+	const CONFLICT_FILES = ["apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/AssetRow.tsx", "bun.lock"];
+	const OPEN_MANY = Array.from({ length: 6 }, (_, i) => ({ text: `Criterion ${i + 1} of the spec, written out at the length a real one has`, reason: i % 2 ? null : "the browser tests cannot run in this container" }));
 
 	// Files
 	let treeOpen = $state(true);
@@ -231,11 +236,12 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="the open project in the row of the view tabs, top left of the canvas: creating · draft · working · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ←; worktrees are in the tooltip of the line counts; last action: {lastAction}" surface="canvas" column>
+<Demo name="ContainerToolbar" note="the open project in the row of the view tabs, top left of the canvas: creating · draft · working · in background · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ←; worktrees are in the tooltip of the line counts; last action: {lastAction}" surface="canvas" column>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} /></div>
 
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} /></div>
@@ -246,7 +252,7 @@
 	<ContainerToolbar title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={["atlas @ ctr/share-links"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
-<Demo name="PaperPane" note="spec pane composed in the draft, working and done states; done with a criterion open; plus creating" surface="canvas">
+<Demo name="PaperPane" note="spec pane composed in the draft, working and done states; done with a criterion open; done with a merge conflict and criteria open (the cards start collapsed, the footer takes at most half the pane); plus creating" surface="canvas">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-[14px]">
 		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
 			{@render specDoc()}
@@ -287,6 +293,17 @@
 			{#snippet footer()}
 				<div class="flex flex-col gap-[8px]">
 					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+					<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
+				</div>
+			{/snippet}
+		</PaperPane>
+		<PaperPane path="~/asset-grid/spec.md" class="h-[520px] rounded-[10px]">
+			<CriteriaProgress done={7} total={13} />
+			{@render specDoc()}
+			{#snippet footer()}
+				<div class="flex flex-col gap-[8px]">
+					<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} expanded={!!cardsOpen["pane-conflict"]} ontoggle={cardToggle("pane-conflict")} onresolve={() => (lastAction = "resolve with the agent")} />
+					<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} expanded={!!cardsOpen["pane-criteria"]} ontoggle={cardToggle("pane-criteria")} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 					<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
 				</div>
 			{/snippet}
@@ -374,17 +391,21 @@
 	</div>
 </Demo>
 
-<Demo name="ConflictCard" note="the files that conflict and the way out · working them out · the agent is resolving · read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="ConflictCard" note="the files that conflict and the way out · working them out · the agent is resolving · read-only · collapsed beside another card (Show files opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
 	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => (lastAction = "resolve with the agent")} />
 	<ConflictCard title="atlas #823 conflicts with main" files={[]} loading onresolve={() => {}} />
 	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} resolving onresolve={() => {}} />
 	<ConflictCard title="main conflicts with this branch" files={Array.from({ length: 11 }, (_, i) => `src/file-${i + 1}.ts`)} readonly onresolve={() => {}} />
+	<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} expanded={!!cardsOpen.conflict} ontoggle={cardToggle("conflict")} onresolve={() => (lastAction = "resolve with the agent")} />
+	<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} readonly expanded={!!cardsOpen["conflict-ro"]} ontoggle={cardToggle("conflict-ro")} onresolve={() => {}} />
 </Demo>
 
-<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
 	<OpenCriteriaCard open={2} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />
+	<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} expanded={!!cardsOpen.criteria} ontoggle={cardToggle("criteria")} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+	<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} readonly expanded={!!cardsOpen["criteria-ro"]} ontoggle={cardToggle("criteria-ro")} oncontinue={() => {}} onaccept={() => {}} />
 </Demo>
 
 <Demo name="GitOperationDialog" note="a merge or rebase left half done: resolve with the agent, or abort; last action: {lastAction}">

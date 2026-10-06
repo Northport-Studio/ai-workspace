@@ -4,7 +4,7 @@ slug: features/apps
 description: Run a project's web front end, API or database on a hoster, read its logs, browse its data and open its URLs.
 section: Features
 order: 16
-updated: 2026-10-04
+updated: 2026-10-06
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/v1/apps.ts

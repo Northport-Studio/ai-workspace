@@ -59,9 +59,9 @@
 	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
-	badgeTone={conflict ? "red" : block.localEdit ? "amber" : "accent"}
+	badgeTone={canvas.badgeTone(block)}
 	badgeLabel={canvas.badgeTitle(block)}
-	onbadge={nested ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && canvas.canLink ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
+	onbadge={nested ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && block.type !== "mirror" && canvas.projectsOf(block.id).length > 0 ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
 	pinned={!!block.pinned && !canvas.host.container}
 	{dragging}
 	resizable={!nested && canvas.canResize(block)}

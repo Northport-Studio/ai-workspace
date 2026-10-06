@@ -2783,6 +2783,9 @@
 					"autoOpenPr": {
 						"type": "boolean"
 					},
+					"autoResume": {
+						"type": "boolean"
+					},
 					"mergeQueueWaitForChecks": {
 						"type": "boolean"
 					},
@@ -2877,6 +2880,7 @@
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
+					"autoResume",
 					"mergeQueueWaitForChecks",
 					"limits",
 					"historyRemote",
@@ -2988,6 +2992,14 @@
 						],
 						"minimum": 256,
 						"maximum": 4194304
+					},
+					"checkMemoryMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 256,
+						"maximum": 4194304
 					}
 				},
 				"required": [
@@ -3071,6 +3083,9 @@
 						"type": "boolean"
 					},
 					"autoOpenPr": {
+						"type": "boolean"
+					},
+					"autoResume": {
 						"type": "boolean"
 					},
 					"mergeQueueWaitForChecks": {
@@ -3493,6 +3508,36 @@
 										"number",
 										"null"
 									]
+								},
+								"memPeakBytes": {
+									"type": [
+										"number",
+										"null"
+									]
+								},
+								"oomKills24h": {
+									"type": "integer"
+								},
+								"lastOomKill": {
+									"type": [
+										"object",
+										"null"
+									],
+									"properties": {
+										"command": {
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"at": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"command",
+										"at"
+									]
 								}
 							},
 							"required": [
@@ -3503,7 +3548,10 @@
 								"memLimitBytes",
 								"netRxBytes",
 								"netTxBytes",
-								"pids"
+								"pids",
+								"memPeakBytes",
+								"oomKills24h",
+								"lastOomKill"
 							]
 						}
 					},
@@ -5927,7 +5975,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"messages": {
@@ -5947,6 +5996,12 @@
 					},
 					"live": {
 						"$ref": "#/components/schemas/ChatLive"
+					},
+					"background": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatBackgroundProcess"
+						}
 					}
 				},
 				"required": [
@@ -5959,7 +6014,8 @@
 					"messages",
 					"hasMore",
 					"queue",
-					"live"
+					"live",
+					"background"
 				]
 			},
 			"ChatFork": {
@@ -6133,12 +6189,50 @@
 										"summary": {
 											"type": "string",
 											"maxLength": 2000
+										},
+										"area": {
+											"type": "string",
+											"enum": [
+												"environment"
+											]
 										}
 									},
 									"required": [
 										"kind",
 										"title",
 										"summary"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"configure"
+											]
+										},
+										"target": {
+											"type": "string",
+											"enum": [
+												"workspace-runner",
+												"workspace-resources"
+											]
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 140
+										},
+										"text": {
+											"type": "string",
+											"maxLength": 500
+										}
+									},
+									"required": [
+										"kind",
+										"target",
+										"label",
+										"text"
 									]
 								},
 								{
@@ -6235,6 +6329,24 @@
 							"type": "string"
 						}
 					},
+					"specsCreated": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"index": {
+									"type": "integer"
+								},
+								"containerId": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"index",
+								"containerId"
+							]
+						}
+					},
 					"error": {
 						"type": [
 							"object",
@@ -6245,6 +6357,9 @@
 								"type": "string"
 							},
 							"auth": {
+								"type": "boolean"
+							},
+							"interrupted": {
 								"type": "boolean"
 							}
 						},
@@ -6292,6 +6407,18 @@
 					"usage": {
 						"$ref": "#/components/schemas/ChatUsageNotice"
 					},
+					"steered": {
+						"type": "boolean"
+					},
+					"continued": {
+						"type": "boolean"
+					},
+					"memory": {
+						"$ref": "#/components/schemas/ChatMemoryNotice"
+					},
+					"turnUsage": {
+						"$ref": "#/components/schemas/ChatTurnUsage"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6310,12 +6437,15 @@
 					"questions",
 					"actions",
 					"feedbackSent",
+					"specsCreated",
 					"error",
 					"cancelled",
 					"agent",
 					"git",
 					"load",
 					"usage",
+					"memory",
+					"turnUsage",
 					"createdAt"
 				]
 			},
@@ -6537,6 +6667,73 @@
 					"held"
 				]
 			},
+			"ChatMemoryNotice": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"command": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"limitBytes": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"peakBytes": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"count": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"command",
+					"limitBytes",
+					"peakBytes"
+				]
+			},
+			"ChatTurnUsage": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"inputTokens": {
+						"type": "number"
+					},
+					"outputTokens": {
+						"type": "number"
+					},
+					"cacheReadTokens": {
+						"type": "number"
+					},
+					"cacheWriteTokens": {
+						"type": "number"
+					},
+					"costUsd": {
+						"type": [
+							"number",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"inputTokens",
+					"outputTokens",
+					"cacheReadTokens",
+					"cacheWriteTokens",
+					"costUsd"
+				]
+			},
 			"ChatQueueItem": {
 				"type": "object",
 				"properties": {
@@ -6567,6 +6764,9 @@
 					"held": {
 						"type": "boolean"
 					},
+					"steerable": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6577,6 +6777,7 @@
 					"author",
 					"text",
 					"held",
+					"steerable",
 					"createdAt"
 				]
 			},
@@ -6670,6 +6871,9 @@
 					},
 					"startedBy": {
 						"type": "string"
+					},
+					"canSteer": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -6681,7 +6885,50 @@
 					"queuedPosition",
 					"queuedReason",
 					"load",
-					"startedBy"
+					"startedBy",
+					"canSteer"
+				]
+			},
+			"ChatBackgroundProcess": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"pid": {
+						"type": "integer"
+					},
+					"command": {
+						"type": "string"
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"running",
+							"exited",
+							"stopped"
+						]
+					},
+					"endedAt": {
+						"type": "string"
+					},
+					"stoppedBy": {
+						"type": "string"
+					},
+					"turnId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"pid",
+					"command",
+					"startedAt",
+					"state",
+					"turnId"
 				]
 			},
 			"ChatSummary": {
@@ -6732,7 +6979,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"messages": {
@@ -6812,6 +7060,127 @@
 					"text"
 				]
 			},
+			"ChatUsage": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"totals": {
+						"type": "object",
+						"properties": {
+							"inputTokens": {
+								"type": "number"
+							},
+							"outputTokens": {
+								"type": "number"
+							},
+							"cacheReadTokens": {
+								"type": "number"
+							},
+							"cacheWriteTokens": {
+								"type": "number"
+							},
+							"costUsd": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"turns": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"inputTokens",
+							"outputTokens",
+							"cacheReadTokens",
+							"cacheWriteTokens",
+							"costUsd",
+							"turns"
+						]
+					},
+					"limits": {
+						"$ref": "#/components/schemas/AgentLimits"
+					}
+				},
+				"required": [
+					"chatId",
+					"totals",
+					"limits"
+				]
+			},
+			"AgentLimits": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"accountId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"windows": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AgentLimitWindow"
+						}
+					},
+					"observedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"provider",
+					"accountId",
+					"windows",
+					"observedAt"
+				]
+			},
+			"AgentLimitWindow": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string"
+					},
+					"usedPercent": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"resetsAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"allowed",
+							"warning",
+							"rejected"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"usedPercent",
+					"resetsAt"
+				]
+			},
 			"Container": {
 				"type": "object",
 				"properties": {
@@ -6852,7 +7221,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"error": {
@@ -6860,6 +7230,9 @@
 							"string",
 							"null"
 						]
+					},
+					"errorAuth": {
+						"type": "boolean"
 					},
 					"activity": {
 						"$ref": "#/components/schemas/ContainerActivity"
@@ -6885,6 +7258,12 @@
 								"text",
 								"status"
 							]
+						}
+					},
+					"background": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatBackgroundProcess"
 						}
 					},
 					"progress": {
@@ -7060,8 +7439,10 @@
 					"status",
 					"agentState",
 					"error",
+					"errorAuth",
 					"activity",
 					"plan",
+					"background",
 					"progress",
 					"criteria",
 					"chatId",
@@ -7467,6 +7848,29 @@
 					},
 					"y": {
 						"type": "number"
+					},
+					"fromChat": {
+						"type": "object",
+						"properties": {
+							"chatId": {
+								"type": "string",
+								"maxLength": 64
+							},
+							"messageId": {
+								"type": "string",
+								"maxLength": 64
+							},
+							"index": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 50
+							}
+						},
+						"required": [
+							"chatId",
+							"messageId",
+							"index"
+						]
 					},
 					"provider": {
 						"type": "string",
@@ -9740,6 +10144,12 @@
 					"messageId": {
 						"type": "string"
 					},
+					"area": {
+						"type": "string",
+						"enum": [
+							"environment"
+						]
+					},
 					"context": {
 						"$ref": "#/components/schemas/FeedbackContext"
 					}
@@ -9752,6 +10162,15 @@
 			"FeedbackContext": {
 				"type": "object",
 				"properties": {
+					"area": {
+						"type": "string",
+						"enum": [
+							"environment"
+						]
+					},
+					"runner": {
+						"$ref": "#/components/schemas/FeedbackRunner"
+					},
 					"path": {
 						"type": "string",
 						"maxLength": 300
@@ -9792,6 +10211,67 @@
 						]
 					}
 				}
+			},
+			"FeedbackRunner": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"official",
+							"official-pro",
+							"org",
+							"personal"
+						]
+					},
+					"version": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"driver": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"docker",
+							"process",
+							null
+						]
+					},
+					"os": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"arch": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"gpu": {
+						"type": "boolean"
+					},
+					"useGpu": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kind",
+					"version",
+					"driver",
+					"os",
+					"arch",
+					"gpu",
+					"useGpu"
+				]
 			},
 			"Feedback": {
 				"type": "object",
@@ -32071,6 +32551,112 @@
 				}
 			}
 		},
+		"/v1/chats/{id}/queue/{item}/steer": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Push a message that has not started into the running turn: the agent reads it at its next step, without stopping. `steered` is false when the runner could not take it now; it then stays queued and runs next. 409 `cannot_steer` when the turn or the message cannot be steered (the turn waits in the runner's queue, its agent takes no messages while it works, the message is held or not a chat message). Same access as taking the message back.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "item",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"steered": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"steered"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/chats/{id}/queue": {
 			"delete": {
 				"tags": [
@@ -32374,6 +32960,113 @@
 				}
 			}
 		},
+		"/v1/chats/{id}/background/{processId}/stop": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 300
+						},
+						"required": true,
+						"name": "processId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stopped": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"stopped"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/chats/{id}/start-now": {
 			"post": {
 				"tags": [
@@ -32507,6 +33200,197 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ChatQueueItem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/resume": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Carry on the chat's last turn after the runner went offline while the agent was working: the agent picks up where it left off; the message is not sent again. Queued, so it waits for an offline runner. 409 `nothing_to_resume` when the last turn was not cut off.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"queue": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ChatQueueItem"
+											}
+										}
+									},
+									"required": [
+										"queue"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/usage": {
+			"get": {
+				"tags": [
+					"chat"
+				],
+				"summary": "The chat's AI usage: its turns' tokens and cost, and, for the chat's owner only, the latest plan limits their agent account reported",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatUsage"
 								}
 							}
 						}

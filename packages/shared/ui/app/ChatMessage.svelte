@@ -190,6 +190,36 @@
 		text-decoration: none;
 	}
 
+	/* GFM tables: hairlines, the header row filled. A wide one scrolls inside its own box, never the chat. */
+	.chat-md :global(.md-table) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
+	/* As wide as its content up to a readable cap: past the column's width it scrolls rather than squeezing every cell. */
+	.chat-md :global(table) {
+		width: max-content;
+		max-width: 48em;
+		border-collapse: collapse;
+		font-size: 12px;
+		line-height: 1.45;
+	}
+
+	.chat-md :global(:is(th, td)) {
+		min-width: 2em;
+		padding: 3px 7px;
+		border: 1px solid var(--color-line);
+		text-align: left;
+		vertical-align: top;
+		overflow-wrap: break-word;
+	}
+
+	.chat-md :global(th) {
+		background: var(--color-hover-2);
+		color: var(--color-fg);
+		font-weight: 600;
+	}
+
 	.chat-md :global(hr) {
 		border: none;
 		border-top: 1px solid var(--color-line);

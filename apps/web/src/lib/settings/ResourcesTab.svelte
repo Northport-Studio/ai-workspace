@@ -33,13 +33,33 @@
 	$effect(() => untrack(() => resources.watch()));
 
 	const usage = $derived(resources.usage);
+	const kills = $derived(resources.kills);
+	let limits = $state<HTMLElement | null>(null);
+	/** From the kills tile to the memory limit, further down the tab. */
+	function showLimits() {
+		limits?.scrollIntoView({ behavior: "smooth", block: "center" });
+		limits?.querySelector<HTMLElement>("[data-limit-memory] button, [data-limit-memory] input")?.focus({ preventScroll: true });
+	}
 	const stale = $derived(resources.stale);
 	const machine = $derived(runner.current?.capabilities ?? null);
 	const maxCpus = $derived(machine?.cpus ?? 64);
 	const maxGb = $derived(machine ? Math.max(1, Math.floor(machine.memBytes / 2 ** 30)) : 512);
 
 	const CPU_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[1, 2, 4, 8, 16].filter((n) => n <= maxCpus).map((n) => ({ value: n, label: String(n) }))]);
-	const MEMORY_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[2, 4, 8, 16, 32, 64].filter((n) => n <= maxGb).map((n) => ({ value: n, label: `${n} GB` }))]);
+	// A repository-wide type check needs about this much (docs/development.md → Memory a check needs): no preset offers less.
+	const CHECK_NEEDS_GB = 4;
+	const MEMORY_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "No limit" }, ...[4, 8, 16, 32, 64].filter((n) => n >= CHECK_NEEDS_GB && n <= maxGb).map((n) => ({ value: n, label: `${n} GB` }))]);
+	const memoryHint = $derived(
+		[
+			resources.memoryGb !== null && resources.memoryGb < CHECK_NEEDS_GB ? `Type checks of larger repositories need about ${CHECK_NEEDS_GB} GB.` : null,
+			"A process that needs more is stopped by the kernel.",
+			machine ? `This runner has ${bytes(machine.memBytes)}.` : null,
+		]
+			.filter(Boolean)
+			.join(" "),
+	);
+	// What a check run may borrow: off, or a size above the memory limit.
+	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
 
 <SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its runner.">
@@ -65,6 +85,13 @@
 					<StatTile label="Network" value={resources.network.value} detail={resources.network.detail} {stale} />
 					<StatTile label="Storage" value={bytes(usage.disk.totalBytes)} detail="reported, not limited" {stale} />
 				</div>
+				<div data-usage-kills={kills.count}>
+					<StatTile label="Memory kills (24 h)" value={String(kills.count)} detail={kills.last ? `last: ${kills.last.command ?? "a process outside a command"} · ${kills.last.box} · ${relativeTime(kills.last.at)}` : "no command was stopped for memory"} {stale}>
+						{#if kills.count > 0 && session.isOwner}
+							<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
+						{/if}
+					</StatTile>
+				</div>
 				{#each usage.gpu as gpu (gpu.name)}
 					<div data-usage-gpu>
 						<StatTile label={`GPU · ${gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}`} value={percent(gpu.utilPercent)} detail={`${bytes(gpu.memUsedBytes)} of ${bytes(gpu.memTotalBytes)} video memory`} {stale}>
@@ -75,7 +102,7 @@
 				<div class="flex min-w-0 flex-col gap-[6px]" data-usage-boxes>
 					{#each resources.boxes as box (box.key)}
 						<div data-usage-box={box.key || "workspace"}>
-							<UsageRow name={box.name} kind={box.kind} running={box.running} cpu={box.cpu} cpuText={box.cpuText} memory={box.memory} memoryText={box.memoryText} network={box.network} processes={box.processes} {stale} />
+							<UsageRow name={box.name} kind={box.kind} running={box.running} cpu={box.cpu} cpuText={box.cpuText} memory={box.memory} memoryText={box.memoryText} network={box.network} processes={box.processes} peak={box.peak} kills={box.kills} {stale} />
 						</div>
 					{/each}
 				</div>
@@ -105,9 +132,25 @@
 	title="Limits"
 	description="Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it."
 >
-	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits>
+	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
-		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={machine ? `A process that needs more is stopped by the kernel. This runner has ${bytes(machine.memBytes)}.` : "A process that needs more is stopped by the kernel."} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		<div data-limit-memory>
+		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={memoryHint} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		</div>
+		<div data-limit-check>
+			<LimitField
+				label="Check runs may use up to"
+				unit="GB"
+				step={0.5}
+				min={resources.memoryGb ?? 0.5}
+				max={maxGb}
+				value={resources.checkDraftGb}
+				presets={CHECK_PRESETS}
+				hint={resources.memoryGb === null ? "Only with a memory limit: without one, check runs use what the runner has." : "“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the runner has the memory to spare. The container does not restart."}
+				disabled={!resources.canLimit || resources.memoryGb === null}
+				onchange={(value) => (resources.checkGb = value)}
+			/>
+		</div>
 		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5" data-limits-note>
 			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
 			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}

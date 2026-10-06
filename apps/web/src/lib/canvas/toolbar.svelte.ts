@@ -1,6 +1,6 @@
 /**
  * The canvas toolbar in the bottom-left corner: a column of Add, Note,
- * Upload, Organize, Undo, Redo and Settings, the menus they open, and the
+ * Upload, Organize, Undo, Redo, Archived and Settings, the menus they open, and the
  * keys that do the same (registered with the hotkey registry while the
  * canvas is on the page). Every tooltip names its keys.
  */
@@ -26,6 +26,8 @@ export class CanvasToolbarState {
 	addOpen = $state(false);
 	/** The settings popover is open. */
 	settingsOpen = $state(false);
+	/** The "Archived" list is open. */
+	archivedOpen = $state(false);
 	/** The button the open menu or popover hangs from. */
 	anchor = $state<HTMLElement | null>(null);
 
@@ -55,10 +57,17 @@ export class CanvasToolbarState {
 			{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
 			{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
 			{ id: "redo", label: "Redo", icon: "redo", primary: false, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
+			// Blocks archived once their projects were done: listed here to restore. Gone when there are none.
+			...(this.archivedCount > 0 ? [{ id: "archived", label: `Archived (${this.archivedCount})`, icon: "archive", primary: false, divider: true, expanded: this.archivedOpen, title: `Archived (${this.archivedCount}): the blocks archived once their projects were done` } satisfies CanvasTool] : []),
 			// Mirrors turned off on this sheet are not drawn; this shows them, faded, to turn one on again.
 			...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", primary: false, divider: true, title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this sheet" : "Draw the blocks turned off on this sheet, faded" } satisfies CanvasTool] : []),
 			{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, expanded: this.settingsOpen, title: "Canvas settings", keys: keys(KEYS.settings) },
 		];
+	}
+
+	/** How many blocks the "Archived" list holds: only the workspace canvas archives. */
+	get archivedCount(): number {
+		return this.canvas.host.container ? 0 : this.canvas.archived.length;
 	}
 
 	#button(id: string): HTMLElement | null {
@@ -72,6 +81,7 @@ export class CanvasToolbarState {
 		canvas.addAt = null;
 		if (id === "add") return this.toggleAdd();
 		if (id === "settings") return this.toggleSettings();
+		if (id === "archived") return this.toggleArchived();
 		if (id === "note") canvas.addNote();
 		else if (id === "upload") this.page.fileInput()?.click();
 		else if (id === "organize") canvas.openOrganize();
@@ -82,6 +92,7 @@ export class CanvasToolbarState {
 
 	toggleAdd(): void {
 		this.settingsOpen = false;
+		this.archivedOpen = false;
 		if (this.repoMenu.open) this.repoMenu.close();
 		this.anchor = this.#button("add");
 		this.addOpen = !this.addOpen;
@@ -89,8 +100,16 @@ export class CanvasToolbarState {
 
 	toggleSettings(): void {
 		this.addOpen = false;
+		this.archivedOpen = false;
 		this.anchor = this.#button("settings");
 		this.settingsOpen = !this.settingsOpen;
+	}
+
+	toggleArchived(): void {
+		this.addOpen = false;
+		this.settingsOpen = false;
+		this.anchor = this.#button("archived");
+		this.archivedOpen = !this.archivedOpen;
 	}
 
 	/** An entry of the Add menu. */
@@ -109,6 +128,7 @@ export class CanvasToolbarState {
 		if (this.canvas.readOnly) return;
 		this.addOpen = false;
 		this.settingsOpen = false;
+		this.archivedOpen = false;
 		this.anchor = this.#button("add");
 		this.repoMenu.show();
 	}

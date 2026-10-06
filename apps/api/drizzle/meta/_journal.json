@@ -257,8 +257,36 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1791258633457,
-      "tag": "0036_famous_marten_broadcloak",
+      "when": 1791296492256,
+      "tag": "0036_uneven_wendell_rand",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1791298107301,
+      "tag": "0037_fine_fenris",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1791298656277,
+      "tag": "0038_mature_dark_beast",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1791299485711,
+      "tag": "0039_strange_star_brand",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1791301923398,
+      "tag": "0040_last_silk_fever",
       "breakpoints": true
     }
   ]

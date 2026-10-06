@@ -1,8 +1,12 @@
-import type { AgentEvent } from "@yard/shared/contract";
+import { randomUUID } from "node:crypto";
+import { memoryCause } from "@yard/shared";
+import type { AgentEvent, BackgroundProcess } from "@yard/shared/contract";
 import type { AgentTurnParams, LoadState } from "@yard/shared/protocol";
-import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import type { BoxDriver, BoxMemory, BoxSpec } from "../box/driver.ts";
+import { runInBox } from "../box/driver.ts";
 import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
+import { listTurnProcesses, roots, stopProcesses, toBackground } from "./background.ts";
 import { ADAPTERS } from "./adapters/index.ts";
 import { TurnCredentials } from "./creds.ts";
 import { gitToolingEnv } from "../git/tooling-env.ts";
@@ -24,6 +28,12 @@ export interface TurnDeps {
 	/** The pause between two turns starting (`SETTLE_MS`), and after load came back down (`LOAD_SETTLE_MS`). */
 	settleMs?: number;
 	loadSettleMs?: number;
+	/** The agent CLI itself was ended for memory and its turn's error says so: the kill watcher need not report it again. */
+	oomSeen?(boxId: string, oomKills: number): void;
+	/** How long a stopped leftover gets between SIGTERM and SIGKILL. */
+	stopGraceMs?: number;
+	/** Tests: a shorter cap for a turn kept open only for the CLI's background shells. */
+	backgroundMaxMs?: number;
 }
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
@@ -35,8 +45,24 @@ const CREDENTIALS_CHECK_MS = 2_000;
  */
 const INPUT_IDLE_MS = 10 * 60_000;
 
-/** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
-const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
+/**
+ * After the main agent's turn ended with stdin still open for background shells the CLI keeps (Claude Code's
+ * `run_in_background`), the longest the turn stays open for them. Closing stdin would make the CLI kill them; at this
+ * cap the CLI itself is ended instead, and the shells, still running, are reported on `done` like any leftover.
+ */
+const BACKGROUND_MAX_MS = 6 * 3_600_000;
+
+/** After the CLI exited, how long its output may stay open: a process it left behind can hold the pipe. */
+const OUTPUT_DRAIN_MS = 2_000;
+
+/**
+ * Exit 137 is SIGKILL. Whether it was for memory is not guessed: the box's `oom_kill` count before and after the turn
+ * says (null: there is no cgroup to read), and the reading after it gives the limit and the peak.
+ */
+export function killedMessage(before: BoxMemory | null, after: BoxMemory | null): string {
+	if (before && after && after.oomKills > before.oomKills) return `The agent was killed: ${memoryCause(after)}.`;
+	return before && after ? "The agent was stopped or killed (exit 137), not for lack of memory." : "The agent was stopped or killed (exit 137).";
+}
 
 /** Why a turn waits: every slot is taken, or the machine is too busy to start another. */
 export type QueueReason = "concurrency" | "load";
@@ -86,6 +112,8 @@ export class TurnRunner {
 	private running = 0;
 	private readonly queue: Waiting[] = [];
 	private readonly runningIn = new Map<string, number>();
+	/** The turns running in each box, oldest first. */
+	private readonly inBox = new Map<string, string[]>();
 	private readonly lastStartIn = new Map<string, number>();
 	private seq = 0;
 	private lastStart = 0;
@@ -102,6 +130,11 @@ export class TurnRunner {
 
 	get concurrency(): number {
 		return Math.max(1, this.limit);
+	}
+
+	/** The turn running in a box now (the newest, when several are). */
+	turnIn(boxId: string): string | null {
+		return this.inBox.get(boxId)?.at(-1) ?? null;
 	}
 
 	/** Turns waiting for a slot or for load. */
@@ -206,13 +239,16 @@ export class TurnRunner {
 
 	/**
 	 * Starts a turn. `prepare` makes its box ready, once the turn leaves the
-	 * queue. `emit` receives every event, ending with exactly one `done`.
+	 * queue (it may emit, e.g. what it cleaned up). `emit` receives every event, ending with exactly one `done`,
+	 * which lists the processes the turn left running in the box (`background`).
 	 * Returns the cancel function, `startNow`, which takes a waiting turn
 	 * out of the queue and runs it over the limit (and whatever the load),
-	 * and `stopTask`, which stops one subagent (by the id of the tool call
-	 * that launched it) when the CLI can do that.
+	 * `stopTask`, which stops one subagent (by the id of the tool call
+	 * that launched it) when the CLI can do that, and `sendMessage`, which
+	 * writes a user message into the running turn and answers with a
+	 * `steered` event.
 	 */
-	run(prepare: () => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void } {
+	run(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void; sendMessage(id: string, text: string): void } {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
 		const secret = params.github?.token;
@@ -220,17 +256,19 @@ export class TurnRunner {
 		let cancelled = false;
 		let kill: (() => void) | null = null;
 		let stopOne: ((id: string) => void) | null = null;
+		/** Writes a user message into the running CLI; false when it cannot take one (not started, input closed, not interactive). */
+		let inject: ((text: string) => boolean) | null = null;
 		let finished = false;
-		const done = (code: number) => {
+		const done = (code: number, background: BackgroundProcess[] = []) => {
 			if (finished) return;
 			finished = true;
-			emit({ type: "done", code, cancelled: cancelled || undefined });
+			emit({ type: "done", code, cancelled: cancelled || undefined, ...(background.length ? { background } : {}) });
 		};
 
 		if (params.provider === "fake" && !this.deps.enableFake) {
 			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			done(1);
-			return { cancel: () => {}, startNow: () => {}, stopTask: () => {} };
+			return { cancel: () => {}, startNow: () => {}, stopTask: () => {}, sendMessage: () => {} };
 		}
 
 		const workspaceId = params.workspaceId;
@@ -242,7 +280,7 @@ export class TurnRunner {
 			emit({ type: "started" });
 			let box: TurnBox;
 			try {
-				box = await prepare();
+				box = await prepare(emit);
 			} catch (err) {
 				log.error("turn_box_failed", { turn: params.turnId, error: String(err) });
 				emit({ type: "error", message: `The workspace could not be started: ${err instanceof Error ? err.message : String(err)}` });
@@ -251,6 +289,9 @@ export class TurnRunner {
 				return;
 			}
 			const { spec, cwd } = box;
+			this.inBox.set(spec.id, [...(this.inBox.get(spec.id) ?? []), params.turnId]);
+			// Read now so an exit 137 can tell a memory kill from a stop.
+			const memoryBefore = await this.deps.driver.memory(spec).catch(() => null);
 			const creds = new TurnCredentials(this.deps.driver, spec, params.turnId, this.deps.chown);
 			const releaseCli = params.boxSession ? this.deps.boxCli?.hold(spec) : undefined;
 			let watch: ReturnType<typeof setInterval> | null = null;
@@ -292,7 +333,8 @@ export class TurnRunner {
 				if (params.apiKey) redact(params.apiKey);
 				if (params.boxSession) redact(params.boxSession);
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir, tools: params.tools };
-				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, CI: "1", NO_COLOR: "1" };
+				// Every process the turn starts inherits both tags: what it leaves running is found by them (`background.ts`).
+				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, YARD_BOX: spec.id, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
 				// GitHub for this turn's `git fetch` and `gh`: the environment of this process, never a file.
 				Object.assign(env, gitToolingEnv(this.deps.driver, params.github));
@@ -338,17 +380,32 @@ export class TurnRunner {
 				const state = newParseState();
 				let requests = 0;
 				stopOne = (id) => {
+					// A background shell the CLI keeps: `task:<taskId>`.
+					if (id.startsWith("task:")) {
+						if (inputOpen && adapter.stopTask && state.backgroundShells.get(id.slice(5))?.state === "running") write(adapter.stopTask(id.slice(5), `yard_stop_${++requests}`));
+						return;
+					}
 					const subagent = state.subagents.get(id);
 					if (!inputOpen || !adapter.stopTask || !subagent?.taskId || subagent.status !== "running") return;
 					write(adapter.stopTask(subagent.taskId, `yard_stop_${++requests}`));
 				};
+				inject = (text) => {
+					if (!inputOpen || !adapter.userMessage) return false;
+					// Counted before the write: the CLI's answer may come back before this returns.
+					state.inputsPending++;
+					write(adapter.userMessage(text, randomUUID()));
+					return true;
+				};
 				let stderrTail = "";
+				// A process the CLI left behind may still hold its output open: once the CLI exited, reading stops soon after.
+				const readers: { cancel(): Promise<void> }[] = [];
 				const readLines = async (stream: ReadableStream<Uint8Array>, onLine: (line: string) => void) => {
 					const reader = stream.getReader();
+					readers.push(reader);
 					const decoder = new TextDecoder();
 					let buffer = "";
 					for (;;) {
-						const { done: end, value } = await reader.read();
+						const { done: end, value } = await reader.read().catch(() => ({ done: true, value: undefined }));
 						if (end) break;
 						buffer += decoder.decode(value, { stream: true });
 						let nl: number;
@@ -365,25 +422,49 @@ export class TurnRunner {
 					const limit = adapter.usageLimit(text);
 					return limit ? { usageLimit: true, ...(limit.resetsAt ? { resetsAt: limit.resetsAt } : {}) } : {};
 				};
+				// The CLI's background shells, kept past their cap: the CLI is ended without closing stdin (which would end
+				// them too), and they are left running for the leftover scan below.
+				let detached = false;
+				const detachShells = async () => {
+					idle = null;
+					const own = roots(await listTurnProcesses(this.deps.driver, spec, params.turnId).catch(() => []));
+					// The CLI is the turn's first process; anything else without a parent of the turn is work it left.
+					const cli = own.sort((a, b) => a.startedAt - b.startedAt)[0];
+					log.info("turn_background_cap", { turn: params.turnId, cli: cli?.pid ?? null });
+					if (!cli) return closeInput();
+					detached = true;
+					await runInBox(this.deps.driver, spec, ["kill", "-KILL", String(cli.pid)], { timeoutMs: 15_000 }).catch(() => null);
+				};
+				const exited = handle.exited.finally(() => {
+					closeInput();
+					setTimeout(() => {
+						for (const reader of readers) void reader.cancel().catch(() => {});
+					}, OUTPUT_DRAIN_MS).unref?.();
+				});
 				const [, , code] = await Promise.all([
 					readLines(handle.stdout, (line) => {
 						for (const event of adapter.parse(line, state)) {
 							if (event.type === "error") {
 								reportedError = true;
 								emit({ ...event, auth: event.auth || adapter.isAuthError(event.message), ...limitOf(event.message) });
+							} else if (event.type === "background") {
+								// The adapter knows the CLI's task ids; the turn makes them its own.
+								emit({ ...event, processes: event.processes.map((p) => ({ ...p, id: `${params.turnId}:${p.id}` })) });
 							} else emit(event);
 						}
 						if (!inputOpen) return;
 						if (adapter.closesInputWhen?.(state)) return closeInput();
-						// The main agent is done but something still seems to run: wait for it, though not for ever.
+						// The main agent is done but something still seems to run: wait for it, though not for ever. Background
+						// shells the CLI keeps get far longer, and are not cut off at the end of it.
 						if (idle) clearTimeout(idle);
-						idle = state.sawResult ? setTimeout(closeInput, INPUT_IDLE_MS) : null;
+						const shells = [...state.backgroundShells.values()].some((s) => s.state === "running");
+						idle = !state.sawResult ? null : shells ? setTimeout(() => void detachShells(), this.deps.backgroundMaxMs ?? BACKGROUND_MAX_MS) : setTimeout(closeInput, INPUT_IDLE_MS);
 						idle?.unref?.();
 					}),
 					readLines(handle.stderr, (line) => {
 						stderrTail = `${stderrTail}${line}\n`.slice(-2000);
 					}),
-					handle.exited.finally(closeInput),
+					exited,
 				]);
 
 				// Tokens the CLI refreshed during the turn go back to the API before the turn is reported done, so the next
@@ -392,12 +473,26 @@ export class TurnRunner {
 				watch = null;
 				await returnCredentials();
 
-				if (code !== 0 && !cancelled && !reportedError) {
-					const fallback = code === 137 ? KILLED_MESSAGE : `The agent exited with code ${code}.`;
-					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || fallback;
+				// What the turn left running. A cancelled turn leaves nothing behind: those are stopped instead.
+				let background: BackgroundProcess[] = [];
+				try {
+					const left = await listTurnProcesses(this.deps.driver, spec, params.turnId);
+					if (cancelled) await stopProcesses(this.deps.driver, spec, left.map((p) => p.pid), this.deps.stopGraceMs);
+					else background = roots(left).map(toBackground);
+				} catch (err) {
+					log.warn("turn_leftovers_failed", { turn: params.turnId, error: String(err) });
+				}
+
+				if (code !== 0 && !cancelled && !reportedError && !detached) {
+					let message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `The agent exited with code ${code}.`;
+					if (code === 137) {
+						const after = await this.deps.driver.memory(spec).catch(() => null);
+						message = killedMessage(memoryBefore, after);
+						if (memoryBefore && after && after.oomKills > memoryBefore.oomKills) this.deps.oomSeen?.(spec.id, after.oomKills);
+					}
 					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail), ...limitOf(stderrTail) });
 				}
-				done(cancelled ? 130 : code);
+				done(cancelled ? 130 : detached ? 0 : code, background);
 			} catch (err) {
 				log.error("turn_failed", { turn: params.turnId, error: String(err) });
 				emit({ type: "error", message: err instanceof Error ? err.message : String(err) });
@@ -406,6 +501,9 @@ export class TurnRunner {
 				if (watch) clearInterval(watch);
 				await returning;
 				creds.dispose();
+				const others = (this.inBox.get(spec.id) ?? []).filter((id) => id !== params.turnId);
+				if (others.length) this.inBox.set(spec.id, others);
+				else this.inBox.delete(spec.id);
 				releaseCli?.();
 				box.release();
 				this.release(workspaceId);
@@ -480,6 +578,12 @@ export class TurnRunner {
 			if (finished || cancelled) return;
 			stopOne?.(id);
 		};
-		return { cancel, startNow, stopTask };
+		const sendMessage = (id: string, text: string) => {
+			// After `done` nothing more goes out: the API takes a turn that ended as the answer.
+			if (finished) return;
+			const ok = !cancelled && !waiting && (inject?.(text) ?? false);
+			emit({ type: "steered", id, ok });
+		};
+		return { cancel, startNow, stopTask, sendMessage };
 	}
 }

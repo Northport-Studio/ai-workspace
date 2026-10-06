@@ -273,6 +273,12 @@
 		border-radius: 8px;
 	}
 
+	/* A wide table scrolls inside its own box. */
+	.file-md :global(.md-table) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
 	.file-md :global(table) {
 		border-collapse: collapse;
 	}

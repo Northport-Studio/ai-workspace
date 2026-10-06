@@ -16,6 +16,7 @@ import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertBranch, type GitOps } from "../git/ops.ts";
 import type { Git } from "../git/run.ts";
 import { log } from "../log.ts";
+import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
@@ -388,9 +389,25 @@ export async function createContainer(
 		const target = worktreeDir(account, input.slug, repo.slug);
 		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
 		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+		await withDependencies(deps, spec, account, primary, repo.slug, target);
 	}
 	deps.chown(join(dir, ".git", "info"), account);
 	return { path: dir, spec };
+}
+
+/** A checkout that has just been made gets the dependencies installed for its lockfile before (`deps-cache.ts`). */
+async function withDependencies(deps: Pick<ContainerDeps, "boxes" | "gitOps">, spec: BoxSpec, account: WorkspaceAccount, primary: string, repo: string, target: string): Promise<void> {
+	const siblings = (await deps.gitOps.listWorktrees(spec, primary).catch(() => [])).map((w) => w.path);
+	await restoreNodeModules({ driver: deps.boxes.driver }, spec, account, repo, target, siblings);
+}
+
+/** Drops a checkout, its dependencies moved aside first so the next checkout of the same lockfile has them. */
+async function dropCheckout(deps: Pick<ContainerDeps, "boxes" | "gitOps">, workspaceSpec: BoxSpec, account: WorkspaceAccount, slug: string, repo: { slug: string; branch: string; deleteBranch: boolean }): Promise<void> {
+	const target = worktreeDir(account, slug, repo.slug);
+	if (existsSync(join(target, "node_modules"))) await parkNodeModules({ driver: deps.boxes.driver }, workspaceSpec, account, repo.slug, target);
+	await deps.gitOps
+		.removeWorktree(workspaceSpec, repoDir(account, repo.slug), target, { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
+		.catch((err) => log.warn("worktree_remove_failed", { repo: repo.slug, error: String(err) }));
 }
 
 /** Per-worktree branch state, measured against the branch's base. */
@@ -432,9 +449,7 @@ export async function dropWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitOps"
 	const workspaceSpec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) continue;
-		await deps.gitOps
-			.removeWorktree(workspaceSpec, repoDir(account, repo.slug), worktreeDir(account, input.slug, repo.slug), { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
-			.catch((err) => log.warn("worktree_remove_failed", { repo: repo.slug, error: String(err) }));
+		await dropCheckout(deps, workspaceSpec, account, input.slug, repo);
 	}
 }
 
@@ -449,6 +464,7 @@ export async function restoreWorktrees(deps: Pick<ContainerDeps, "boxes" | "gitO
 		const target = worktreeDir(account, input.slug, repo.slug);
 		if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
 		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+		await withDependencies(deps, spec, account, primary, repo.slug, target);
 	}
 }
 
@@ -469,6 +485,7 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 			if (repo.mode === "worktree") await deps.gitOps.promoteWorktree(spec, primary, target, assertBranch(repo.branch));
 		} else if (repo.mode === "worktree") await deps.gitOps.addWorktree(spec, primary, target, assertBranch(repo.branch), repo.base);
 		else await deps.gitOps.addDetachedWorktree(spec, primary, target, repo.base);
+		await withDependencies(deps, spec, account, primary, repo.slug, target);
 		out.push({ slug: repo.slug, branch: (await deps.gitOps.status(spec, target)).branch });
 	}
 	deps.chown(join(containerDir(account, input.slug), ".git", "info"), account);
@@ -566,9 +583,7 @@ export async function removeContainer(
 	const workspaceSpec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	for (const repo of input.repos) {
 		if (!isValidRepoSlug(repo.slug)) continue;
-		await deps.gitOps
-			.removeWorktree(workspaceSpec, repoDir(account, repo.slug), worktreeDir(account, input.slug, repo.slug), { deleteBranch: repo.deleteBranch ? repo.branch : undefined })
-			.catch((err) => log.warn("worktree_remove_failed", { repo: repo.slug, error: String(err) }));
+		await dropCheckout(deps, workspaceSpec, account, input.slug, repo);
 	}
 	await deps.boxes.remove(deps.boxes.spec(account, input.slug).id).catch(() => {});
 	// A closed container's directory is in the archive instead.

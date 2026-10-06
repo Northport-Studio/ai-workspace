@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatActivity } from "../contract/agent.ts";
-import { ACTIVITY_STEPS, activityText, nextActivity, resetSteps, writesSpec, type AgentActivity } from "./activity.ts";
+import { ACTIVITY_STEPS, activityText, nextActivity, resetSteps, rowActivityText, writesSpec, type AgentActivity } from "./activity.ts";
 
 const step = (label: string, done: boolean, extra: Partial<ChatActivity> = {}): ChatActivity => ({ id: label, kind: "read", label, done, ...extra });
 
@@ -43,5 +43,25 @@ describe("the live line", () => {
 		expect(now.steps).toEqual(["Read a.ts"]);
 		expect(resetSteps(now)).toEqual({ text: "Writing spec.md", steps: [], writingSpec: true });
 		expect(now.steps).toEqual(["Read a.ts"]);
+	});
+});
+
+describe("the line of a sidebar row", () => {
+	test("a command reads without the cd and the environment in front of it", () => {
+		expect(rowActivityText("Running cd ~/workspace/x && bun test")).toBe("Running bun test");
+		expect(rowActivityText("Ran cd ~/workspace/x; git status")).toBe("Ran git status");
+		expect(rowActivityText('Running cd "/tmp/a b" && cd web && CI=1 FOO="x y" bun run check')).toBe("Running bun run check");
+		expect(rowActivityText("Running bun test")).toBe("Running bun test");
+	});
+
+	test("a command that only changes the folder says nothing", () => {
+		expect(rowActivityText("Running cd ~/workspace/x")).toBeNull();
+		expect(rowActivityText("Running cd ~/workspace/also-on-the-left-sidebar/ai-worksp…")).toBeNull();
+		expect(rowActivityText("Running cd ~/workspace/x && …")).toBeNull();
+	});
+
+	test("other lines pass unchanged", () => {
+		expect(rowActivityText("Reading schema.ts")).toBe("Reading schema.ts");
+		expect(rowActivityText("Editing cd.ts")).toBe("Editing cd.ts");
 	});
 });

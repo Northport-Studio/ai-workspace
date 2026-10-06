@@ -26,9 +26,10 @@ are listed in the left sidebar under **Projects**.
 ## Create a spec
 
 Select the blocks that describe the task on the canvas and choose
-**Create spec →** in the selection bar. With nothing selected, the whole
-canvas is used. You can also start one from **+ New** beside Projects in the
-sidebar.
+**Create spec →** in the selection bar. With nothing selected, only the
+pinned blocks are used: the dialog lists them under **ALWAYS INCLUDED ·
+PINNED**, and pinned blocks go into every new project anyway. You can also
+start one from **+ New** beside Projects in the sidebar.
 
 The **Create spec** dialog has:
 
@@ -116,11 +117,11 @@ First the agent reads the context and the repositories and writes
 `spec.md`. While it does, the spec page shows what it is doing right now
 (the file it reads, what it searches, the steps it just finished), and the
 title changes from "Reading the repositories…" to "Writing spec.md…" once it
-starts writing. The toolbar shows the same line, and the sidebar row lists
-"writing spec.md" with the steps under it, also for people who do not have
-the chat open. Then the project is a **Draft**: everyone with edit access can
-change the spec together in real time, and you can ask the project agent in
-the [chat](chat.md) to refine it. In a draft the agent does not touch code.
+starts writing. The toolbar shows the same line, and the sidebar row reads
+"writing spec.md", also for people who do not have the chat open. Then the
+project is a **Draft**: everyone with edit access can change the spec
+together in real time, and you can ask the project agent in the
+[chat](chat.md) to refine it. In a draft the agent does not touch code.
 
 The bar under the spec offers **Discard** (deletes the project) and
 **Work →**.
@@ -134,7 +135,14 @@ project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
-`IN N PROJECTS` badge that lists the projects and offers **Unlink from …**.
+`IN N PROJECTS` badge. Pressing it lists the projects with their status;
+choose one to open it. Editors also find **Unlink from …** there.
+
+Once every project that links a block is done (closed, or all its pull
+requests merged or closed), the badge turns green and reads
+`DONE IN "<project>"` (or `DONE IN N PROJECTS`). Its menu links each pull
+request on GitHub and offers **Archive note**, which puts the block away. See
+[archived blocks](canvas.md#archived-blocks).
 
 ## Work
 
@@ -161,10 +169,10 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
-  not be set up reads **SETUP FAILED**. Under the task the agent is on,
-  the row lists the last few steps it finished in that task (files read,
-  edits, commands) and the one it is on now. When the agent moves to its
-  next task the list starts again; when it stops, the list goes.
+  not be set up reads **SETUP FAILED**. The row names the step, not the
+  commands the agent runs: those are in the chat and on the spec page.
+  Without a progress file or task list it says what the agent is doing
+  now, without the `cd <folder> &&` in front of a command.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
@@ -234,6 +242,11 @@ criterion with the agent's reason, and offers two ways on:
 
 Until one of them is chosen, **Merge PRs** waits and says why. **Push
 changes** and **Open PRs →** stay available.
+
+When this card and a merge conflict card show together, both start
+collapsed: each keeps its headline and its buttons, and **Show criteria** or
+**Show files** opens the full list. The area below the spec never takes more
+than half the pane and scrolls on its own, so the spec stays readable.
 
 If you send the agent a message in a finished project, the project reads
 **WORKING** (in the sidebar, the toolbar and on the canvas) with what the

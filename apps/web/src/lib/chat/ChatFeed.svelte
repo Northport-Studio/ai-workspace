@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Badge, Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner, SubagentList } from "@yard/shared/ui";
+	import { BackgroundWorkList, Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, SubagentList, tokensText } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -34,13 +34,17 @@
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
 		limitHref?: string | null;
+		/** Where the workspace's memory limit is changed (Settings → Resources), for someone who may change it. */
+		memoryHref?: string | null;
 		/** The person may stop a running subagent, as they may stop the turn. */
 		canStopSubagents?: boolean;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
 		notice?: Snippet;
+		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
+		runnerOnline?: boolean;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, canStopSubagents = false }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -68,6 +72,14 @@
 		return [load.cpuPercent !== null ? `CPU ${Math.round(load.cpuPercent)}%` : null, load.memPercent !== null ? `memory ${Math.round(load.memPercent)}%` : null].filter(Boolean).join(", ");
 	});
 	const asking = $derived(chat.openQuestions);
+	/** "3.2k tokens · $0.04": what one reply's turn used, shown while the pointer rests on the reply. */
+	function turnUsageText(message: ChatMessageDto): string | null {
+		const used = message.turnUsage;
+		if (!used) return null;
+		const tokens = used.inputTokens + used.outputTokens + used.cacheReadTokens + used.cacheWriteTokens;
+		if (!tokens && used.costUsd === null) return null;
+		return [`${tokensText(tokens)} tokens`, `${tokensText(used.inputTokens)} in · ${tokensText(used.outputTokens)} out`, used.costUsd !== null ? costText(used.costUsd) : null].filter(Boolean).join(" · ");
+	}
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
 
@@ -148,9 +160,10 @@
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
-	/** The clock running subagents count their time by: ticks only while one runs. */
+	/** The clock running subagents and background work count their time by: ticks only while one runs. */
 	let now = $state(Date.now());
-	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running"));
+	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
+	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0);
 	$effect(() => {
 		if (!ticking) return;
 		now = Date.now();
@@ -248,29 +261,41 @@
 					{#if message.context.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="context: {message.context.map((block) => block.title).join(', ')}" />
 					{/if}
-					<div data-chat-message="user">
+					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
 						<ChatMessage role="user" text={message.text} author={message.author && message.author.id !== me ? message.author.name : undefined} />
 					</div>
+					{#if message.steered}
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="steered · the agent read it mid-turn" />
+					{/if}
 					{#if message.attachments.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
-							tone={message.git ? gitTone(message.git.kind) : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
+							tone={message.git ? gitTone(message.git.kind) : message.memory ? "red" : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
 							href={message.git?.url}
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
+						{#if message.memory && memoryHref}
+							<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
+						{/if}
 						{#if message.usage?.held && chat.mine}
 							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 						{/if}
 					</div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
-						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
+						{@const used = turnUsageText(message)}
+						<div class="group/reply relative" data-chat-message="agent">
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
+							{#if used}
+								<span class="pointer-events-none absolute -bottom-[11px] right-0 font-mono text-[10px] text-fg-5 opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
+							{/if}
+						</div>
 					{/if}
 					{#if (message.subagents?.length ?? 0) > 0}
 						<SubagentList subagents={message.subagents} {now} title={subagentsTitle(message.subagents)} onopen={openSubagent} />
@@ -288,12 +313,19 @@
 						<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
 					{/if}
 					{#if message.error}
-						<div data-chat-error={message.error.auth ? "auth" : "failed"}>
+						{@const resumable = !!message.error.interrupted && canRetry && message.id === lastAgentId}
+						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone="red">
 								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
 								<span class="mt-[2px] block break-words font-mono text-[11px] opacity-80">{message.error.message}</span>
+								{#if resumable}
+									<span class="mt-[4px] block text-[11px] opacity-80" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
+								{/if}
 								{#snippet action()}
 									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>
+									{:else if resumable}
+										<span data-chat-retry><Button size="xs" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
+										<span data-chat-resume-turn><Button size="xs" variant="primary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>
 									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="xs" variant="outline" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 								{/snippet}
 							</Banner>
@@ -315,6 +347,20 @@
 					{/if}
 				{/if}
 			{/each}
+
+			{#if chat.background.length > 0}
+				<!-- What the agent left running in the box, under its last reply: it picks the result up once all of it ended. -->
+				<div data-chat-background={backgroundRunning > 0 ? "running" : "ended"}>
+					<BackgroundWorkList
+						processes={chat.background}
+						{now}
+						title={backgroundRunning > 0 ? `In background (${backgroundRunning})` : "Background work ended"}
+						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
+						stopping={chat.stoppingBackground}
+						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
+					/>
+				</div>
+			{/if}
 
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>

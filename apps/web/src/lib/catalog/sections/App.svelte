@@ -21,6 +21,8 @@
 		ChatActivity,
 		SubagentList,
 		type SubagentRow,
+		BackgroundWorkList,
+		type BackgroundRow,
 		SubagentThread,
 		ChatForkConfirm,
 		ChatMessage,
@@ -62,6 +64,9 @@
 		SidebarToggle,
 		SidebarWorkspaceRow,
 		TextField,
+		UsageMeter,
+		type UsageTotals,
+		type UsageWindow,
 		UserBadge,
 		ViewTabs,
 		WorkspaceCard,
@@ -140,10 +145,10 @@
 	let closedOpen = $state(false);
 	let closedAction = $state("—");
 	let rowMenu = $state("—");
-	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number; source?: "plan" | "criteria" }; criteria?: { done: number; total: number }; caption?: string; steps?: string[]; live?: string }[] = [
-		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md", steps: ["Read asset-grid.svelte"], live: "Reading selection.svelte.ts" },
+	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number; source?: "plan" | "criteria" }; criteria?: { done: number; total: number }; caption?: string }[] = [
+		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md" },
 		{ id: "c1", title: "Billing banner copy", status: "draft", agent: "idle", add: 0, del: 0 },
-		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows", steps: ["Read AssetGrid.svelte", "Read packages/shared/ui/focus-ring.ts", "Edited apps/web/src/lib/assets/AssetGrid.svelte"], live: "Running bun test apps/web/src/lib/assets/grid-keys.test.ts" },
+		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
 		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: "awaiting_input", add: 42, del: 6, progress: { done: 1, total: 4 } },
 		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: "idle", add: 12, del: 3, progress: { done: 2, total: 6 } },
 		{ id: "c6", title: "Search index rebuild", status: "ready", agent: "error", error: "The runner went offline while the agent was working.", add: 31, del: 4, progress: { done: 1, total: 5 } },
@@ -168,6 +173,7 @@
 
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
+	const table = `<p>Where each screen stands:</p><div class="md-table"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
 	const peekLines = [
 		'<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">BulkActionBar</span>(<span class="hljs-params">{ count, onclear }</span>) {',
@@ -207,6 +213,13 @@
 		{ id: "a5", description: "Migrate the fixtures", status: "failed", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:42:13Z", canStop: false },
 	];
 	let subagentStopping = $state<string[]>(["a2"]);
+	const backgroundRows: BackgroundRow[] = [
+		{ id: "evc_1:4211", command: "bun run e2e --reporter=dot > .yard/e2e.log 2>&1", state: "running", startedAt: "2026-10-05T09:50:00Z" },
+		{ id: "evc_1:4302", command: "bunx vite dev --port 5173", state: "running", startedAt: "2026-10-05T10:01:20Z" },
+		{ id: "evc_1:4120", command: "bun test apps/api", state: "exited", startedAt: "2026-10-05T09:48:00Z", endedAt: "2026-10-05T09:51:10Z" },
+		{ id: "evc_1:4125", command: "docker compose up postgres", state: "stopped", startedAt: "2026-10-05T09:48:30Z", endedAt: "2026-10-05T09:58:00Z", stoppedBy: "Hannah Lee" },
+	];
+	let backgroundStopping = $state<string[]>(["evc_1:4302"]);
 	let subagentOpened = $state("—");
 	let subagentStepsOpen = $state(true);
 	const subagentSteps: ActivityStep[] = [
@@ -269,6 +282,13 @@
 		draft = "";
 	}
 
+	function steer(id?: string) {
+		const text = id ? queued.find((q) => q.id === id)?.text : draft;
+		if (id) queued = queued.filter((q) => q.id !== id);
+		else draft = "";
+		sent = `steered: ${text ?? ""}`;
+	}
+
 	// Questions
 	const questions: Question[] = [
 		{ id: "scope", question: "Should bulk select also apply to the list view, or only the grid?", type: "choice", options: ["Grid only", "Grid and list", "Let me decide later"] },
@@ -295,6 +315,14 @@
 	let chatTab = $state("c1");
 	let chatTabEvent = $state("—");
 	let forkEvent = $state("—");
+	// UsageMeter
+	const usageNow = Date.parse("2026-10-05T12:20:00Z");
+	const usageTotals: UsageTotals = { inputTokens: 1840, outputTokens: 6210, cacheReadTokens: 3_920, cacheWriteTokens: 412, costUsd: 0.31, turns: 4 };
+	const usageWindows = (five: number, week: number, rejected = false): UsageWindow[] => [
+		{ kind: "five_hour", usedPercent: five, resetsAt: "2026-10-05T14:30:00Z", status: rejected ? "rejected" : "allowed" },
+		{ kind: "weekly", usedPercent: week, resetsAt: "2026-10-09T18:00:00Z" },
+	];
+	let usageOpen = $state<string | null>(null);
 
 	// Footer
 	let histOpen = $state(false);
@@ -537,6 +565,8 @@
 	<div class="flex w-[230px] flex-col gap-[6px]">
 		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={sidebarView === "ws"} onselect={() => (sidebarView = "ws")} />
 		<SidebarWorkspaceRow name="Marketing site redesign and launch plan" blockCount={1} active={false} onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={1} activity="Reading canvas/brand-notes.md" onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={2} onselect={() => (sidebarView = "ws")} />
 	</div>
 </Demo>
 
@@ -561,7 +591,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, then the last 3 steps it finished in that step (✓) and the one it is on (spinner), each one line with the full text on hover), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working in the background (WORKING · IN BACKGROUND, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, one line with the full text on hover; no commands), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -578,8 +608,6 @@
 				active={sidebarView === c.id}
 				progress={c.progress}
 				caption={c.caption}
-				steps={c.steps}
-				live={c.live}
 				dropId={c.id}
 				onselect={() => (sidebarView = c.id)}
 				onstop={c.status === "ready" && c.agent === "running" ? () => (rowMenu = `stop ${c.title}`) : undefined}
@@ -593,6 +621,7 @@
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
+		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="In background: bun run e2e · 12 min · +1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
 		<SidebarContainerRow title="Progress file, in phases" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 3, total: 9, source: "file" }} phase={{ current: 2, total: 4, title: "Runner and API" }} caption="Runner reads .yard/progress.md" onselect={() => {}} />
 		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, total: 9, source: "file" }} phase={{ current: 2, total: 3 }} blocked caption="Migration: which column type?" onselect={() => {}} />
@@ -614,7 +643,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, streaming, log tones, a git line with a pull request link">
+<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
@@ -622,10 +651,15 @@
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
 		<ChatMessage role="assistant" html={media} />
+		<ChatMessage role="assistant" html={table} />
 		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
 		<ChatMessage role="log" time="09:15" text="agent stopped" />
 		<ChatMessage role="log" time="09:20" text="Alex Kim merged PR #12 in atlas" tone="green" href="https://github.com/northport/atlas/pull/12" linkLabel="#12" />
+		<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]">
+			<ChatMessage role="log" time="09:22" text="`bun run check` was killed: the box hit its 4 GB memory limit (peak 4.0 GB)." tone="red" />
+			<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href="?settings=resources">Raise memory limit</a>
+		</div>
 		<ChatMessage role="assistant" text="Looking at how AssetGrid.tsx tracks selection" streaming />
 		<ChatMessage role="assistant" html="<p>Range selection needs the last clicked index, so I am adding <code>anchorIndex</code></p>" streaming />
 	</div>
@@ -679,6 +713,13 @@
 	</div>
 </Demo>
 
+<Demo name="BackgroundWorkList" note="what the agent left running in the box, under its last reply: each command on one line, how long it has run (counting up), Stop on a running one (one is stopping); ended and stopped ones stay until the agent picks up the result; without onstop (read only) there are no Stop buttons">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-[9px] bg-surface p-[14px]">
+		<BackgroundWorkList processes={backgroundRows} now={subagentNow} title="In background (2)" note="The agent picks up the result once these end." stopping={backgroundStopping} onstop={(id) => (backgroundStopping = [...backgroundStopping, id])} />
+		<BackgroundWorkList processes={backgroundRows.slice(2)} now={subagentNow} title="Background work (ended)" />
+	</div>
+</Demo>
+
 <Demo name="SubagentThread" note="one subagent's own thread, in place of the feed: what it was asked (collapsed), its steps, its reply; running with Stop, and finished (read-only)">
 	<div class="flex flex-wrap gap-[14px]">
 		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
@@ -727,7 +768,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue and Stop while working; Clear all with two or more queued; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue, Steer (⌘/Ctrl+Enter) and Stop while working; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -744,6 +785,8 @@
 			onpickmodel={() => (pickerOpen = !pickerOpen)}
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
 			onclearqueued={() => (queued = [])}
+			onsteerqueued={(id) => steer(id)}
+			onsteer={() => steer()}
 			commands={demoCommands}
 			files={demoFiles}
 			onmention={(path) => (attachments = [...attachments, { id: `f${++nextId}`, name: path.split("/").pop()! }])}
@@ -780,9 +823,9 @@
 			modelLabel="Claude Opus · High"
 			attachments={[]}
 			queued={[
-				{ id: "s1", text: "Also keep Undo working after a bulk delete" },
+				{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },
 				{ id: "s2", text: "Add a test for selecting across pages" },
-				{ id: "s3", text: "Hannah: Check the empty state too", removable: false },
+				{ id: "s3", text: "Hannah: Check the empty state too", removable: false, steerable: false },
 			]}
 			oninput={() => {}}
 			onsend={() => {}}
@@ -792,6 +835,8 @@
 			onpickmodel={() => {}}
 			onremovequeued={() => {}}
 			onclearqueued={() => {}}
+			onsteerqueued={() => {}}
+			onsteer={() => {}}
 		/>
 	</div>
 	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
@@ -878,6 +923,17 @@
 	</div>
 </Demo>
 
+<Demo name="UsageMeter" note="in the chat header: what the conversation used, and the 5-hour and weekly windows of the owner's agent account when it reports them (Claude subscriptions). Accent above 80%, red once a window is used up. Press one for the details.">
+	<div class="flex min-w-0 max-w-full flex-col gap-[10px] self-start">
+		{#each [{ id: "tokens", label: "API key, Codex, Cursor: tokens and cost only", windows: [] }, { id: "ok", label: "Claude subscription", windows: usageWindows(42, 18) }, { id: "high", label: "above 80%", windows: usageWindows(86, 61) }, { id: "rejected", label: "window used up", windows: usageWindows(100, 74, true) }] as entry (entry.id)}
+			<div class="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-[4px]">
+				<span class="w-[230px] max-w-full font-mono text-[11px] text-fg-5">{entry.label}</span>
+				<UsageMeter totals={usageTotals} windows={entry.windows} observedAt="2026-10-05T12:17:00Z" now={usageNow} open={usageOpen === entry.id} ontoggle={(open) => (usageOpen = open ? entry.id : null)} />
+			</div>
+		{/each}
+	</div>
+</Demo>
+
 <Demo name="ChatForkConfirm" note="writing into someone else's chat: it starts a chat of your own that quotes theirs as text. Last: {forkEvent}">
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
 		<ChatForkConfirm owner="Alex Kim" oncancel={() => (forkEvent = "cancel")} onconfirm={() => (forkEvent = "start")} />
@@ -885,7 +941,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in); the refused-send card. Last action: {actionEvent}">
+<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a setting to change (with the button, and without it for someone who cannot); something missing in the environment; a project to create (Create spec, filled in, with the blocks it names), and created (open it, or create again); the refused-send card. Last action: {actionEvent}">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state={suggestState}
@@ -911,16 +967,51 @@
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard state="offer" eyebrow="CONNECT" title="Set up storage" text="The organization's bucket keeps workspaces backed up, and readable while a runner is offline." actions={[{ id: "go", label: "Set up storage →", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard state="connected" eyebrow="CONNECT" title="Connect GitHub" />
+		<ChatActionCard state="offer" eyebrow="CHANGE A SETTING" title="Turn on the GPU" text="This workspace's runner has a GPU: switch on “Use the runner's GPU” in the Runner settings." actions={[{ id: "open", label: "Open settings →", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard state="offer" eyebrow="CHANGE A SETTING" title="Move to a runner with a GPU" text={"This runner has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this."} />
+		<ChatActionCard state="form" eyebrow="MISSING IN THE ENVIRONMENT" title="Tell the Yard team what is missing" text="It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." formTitle="ffmpeg is missing in the box" formBody={"ffmpeg -i in.mov out.mp4 → ffmpeg: command not found"} onsend={() => (actionEvent = "send")} />
 		<ChatActionCard state="offer" eyebrow="NOT AVAILABLE YET" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard
 			state="offer"
 			eyebrow="CREATE SPEC"
 			title="Add the Yard logo to assets/"
 			text={"Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks · ai-workspace · 3 files"}
-			actions={[{ id: "select", label: "Select on canvas" }, { id: "create", label: "Create spec…", primary: true }]}
+			items={[
+				{ id: "b1", label: "Brand guide" },
+				{ id: "b2", label: "logo-sketch.png" },
+			]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			actions={[{ id: "create", label: "Create spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
-		<ChatActionCard state="offer" eyebrow="CREATE SPEC" title="Add the Yard logo to assets/" text="Put the logo under assets/.\n2 blocks · ai-workspace" error="1 named block is not on the workspace canvas, so the dialog leaves it out." actions={[{ id: "create", label: "Create spec…", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard
+			state="offer"
+			eyebrow="CREATE SPEC"
+			title="Add the Yard logo to assets/"
+			text="Put the logo under assets/.\n2 blocks · ai-workspace"
+			items={[
+				{ id: "b1", label: "Brand guide" },
+				{ id: "b3", label: "missing", missing: true },
+			]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			error="1 named block is not on the workspace canvas, so the dialog leaves it out."
+			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			onaction={(id) => (actionEvent = id)}
+		/>
+		<ChatActionCard
+			state="created"
+			eyebrow="SPEC CREATED"
+			title="Add the Yard logo to assets/"
+			text="Put the logo under assets/.\n1 block · ai-workspace"
+			items={[{ id: "b1", label: "Brand guide" }]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			createdText={'Project "Add the Yard logo" created · 2 projects created'}
+			actions={[
+				{ id: "open", label: "Open project →", primary: true },
+				{ id: "create", label: "Create again…" },
+			]}
+			onaction={(id) => (actionEvent = id)}
+		/>
 	</div>
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard

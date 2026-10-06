@@ -101,6 +101,11 @@ class Hotkeys {
 		return [...groups].map(([group, items]) => ({ group, items }));
 	}
 
+	/** Whether a window listener is attached (for tests and checks). */
+	get listening(): boolean {
+		return this.#listening;
+	}
+
 	/** Runs the newest row the key press matches. True when one took it. */
 	handle(event: KeyboardEvent): boolean {
 		if (event.isComposing || modalOpen()) return false;

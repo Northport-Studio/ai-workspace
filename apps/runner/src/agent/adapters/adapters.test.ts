@@ -40,6 +40,21 @@ describe("agent adapters", () => {
 		expect(events.filter((e) => e.type === "message")).toEqual([{ type: "message", text: '```json\n{"title": "Fix login redirect loop on expiry", "branch": "fix/login-redirect-loop-expiry"}\n```' }]);
 	});
 
+	test("claude: a captured rate_limit_event becomes the account's 5-hour and weekly windows", () => {
+		const limits = parseFixture("claude").find((e) => e.type === "limits");
+		expect(limits).toEqual({
+			type: "limits",
+			windows: [
+				{ kind: "five_hour", usedPercent: 8, resetsAt: "2026-10-05T23:00:00.000Z", status: "allowed" },
+				{ kind: "weekly", usedPercent: 42, resetsAt: "2026-10-09T18:00:00.000Z" },
+			],
+		});
+		// An older CLI's single window, and a rejected one.
+		const one = ADAPTERS.claude.parse(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day_opus", utilization: 1, resetsAt: 1791568800 } }), newParseState());
+		expect(one).toEqual([{ type: "limits", windows: [{ kind: "weekly_opus", usedPercent: 100, resetsAt: "2026-10-09T18:00:00.000Z", status: "rejected" }] }]);
+		expect(ADAPTERS.claude.parse('{"type":"rate_limit_event","rate_limit_info":{}}', newParseState())).toEqual([]);
+	});
+
 	test("claude: a background subagent is followed from launch to its answer, and its work stays out of the reply", () => {
 		const state = newParseState();
 		const events = parseFixture("claude", "claude-subagent", state);
@@ -89,12 +104,71 @@ describe("agent adapters", () => {
 		expect(subagentEvents(events).at(-1)).toMatchObject({ status: "completed", background: true });
 	});
 
+	test("claude: a message written mid-turn keeps stdin open until the CLI has answered it", () => {
+		const state = newParseState();
+		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-steer.jsonl"), "utf8").split("\n");
+		const closes: boolean[] = [];
+		let text = "";
+		for (const line of lines) {
+			// The runner counts the message as it writes it, which in the capture was just before the CLI queued it.
+			if (line.includes('"state":"queued"')) state.inputsPending++;
+			for (const e of ADAPTERS.claude.parse(line, state)) if (e.type === "message") text += e.text;
+			if (line.includes('"state":"completed"')) expect(state.inputsPending).toBe(0);
+			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+		}
+		// One result answers both messages; the reply heeds the second one.
+		expect(closes).toEqual([true]);
+		expect(text).toContain("BANANA");
+
+		// A result before the CLI got to the message does not close stdin.
+		const early = newParseState();
+		early.inputsPending = 1;
+		ADAPTERS.claude.parse('{"type":"result","subtype":"success","is_error":false,"result":"done"}', early);
+		expect(ADAPTERS.claude.closesInputWhen!(early)).toBe(false);
+		expect(JSON.parse(ADAPTERS.claude.userMessage!("Also this", "u1"))).toEqual({ type: "user", uuid: "u1", message: { role: "user", content: "Also this" } });
+		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect(other.userMessage).toBeUndefined();
+	});
+
+	test("claude: a background shell keeps stdin open, is listed while it runs, and the CLI carries on in its own session when it ends", () => {
+		// Captured from the real CLI with stdin left open: the shell's end brings another turn of the same session.
+		const state = newParseState();
+		const events: AgentEvent[] = [];
+		const closes: boolean[] = [];
+		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-shell.jsonl"), "utf8").split("\n");
+		for (const line of lines) {
+			events.push(...ADAPTERS.claude.parse(line, state));
+			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+		}
+		expect(closes).toEqual([false, true]);
+		const shells = events.filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
+		expect(shells[0]!.processes).toEqual([expect.objectContaining({ id: "task:bu70pkrrn", pid: 0, state: "running", command: expect.stringContaining("sleep 15") })]);
+		// At the end of the main agent's reply only the shell works: the turn reads as in the background.
+		expect(shells.find((e) => e.idle)?.processes[0]?.state).toBe("running");
+		expect(shells.at(-1)!.processes[0]).toMatchObject({ state: "exited", endedAt: expect.any(String) });
+		// One session throughout: the CLI's second turn is the same conversation.
+		expect(new Set(events.filter((e) => e.type === "session").map((e) => (e as { id: string }).id)).size).toBe(1);
+		expect(lines.filter((l) => l.includes('"type":"result"'))).toHaveLength(2);
+		// With stdin closed at the first result the CLI kills the shell instead (why stdin stays open).
+		const closed = readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-shell-closed.jsonl"), "utf8");
+		expect(closed).toContain('"status":"stopped"');
+		const after = newParseState();
+		const ended = closed.split("\n").flatMap((line) => ADAPTERS.claude.parse(line, after)).filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
+		expect(ended.at(-1)!.processes[0]).toMatchObject({ state: "stopped" });
+	});
+
 	test("claude: the prompt goes in as a stream-json user line, and a stop is a control request", () => {
 		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/opt/yard" }).join(" ")).toContain("--input-format stream-json --output-format stream-json");
 		expect(JSON.parse(ADAPTERS.claude.stdin!("Hello\nthere"))).toEqual({ type: "user", message: { role: "user", content: "Hello\nthere" } });
 		expect(JSON.parse(ADAPTERS.claude.stopTask!("t1", "r1"))).toEqual({ type: "control_request", request_id: "r1", request: { subtype: "stop_task", task_id: "t1" } });
 		// Codex and Cursor read the prompt as plain stdin and cannot stop a subagent.
 		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect([other.stdin, other.stopTask]).toEqual([undefined, undefined]);
+	});
+
+	test("claude: a command the box's memory limit ended carries yard's line naming it in its output (yard-oom.sh)", () => {
+		// Captured from the real CLI with BASH_ENV pointing at docker/box/yard-oom.sh and a stand-in cgroup.
+		const end = parseFixture("claude", "claude-oom").find((e) => e.type === "tool" && e.phase === "end");
+		expect(end).toMatchObject({ type: "tool", kind: "run", ok: false });
+		expect((end as { output?: string }).output).toContain("yard: `./run-checks.sh` was killed: the box hit its 4 GB memory limit (peak 4.0 GB). Run the tests in smaller batches or one file at a time.");
 	});
 
 	test("codex: thread id, commands, file changes, plan and final message", () => {
@@ -148,6 +222,7 @@ describe("agent adapters", () => {
 
 	test("sign-in problems are recognised", () => {
 		expect(ADAPTERS.claude.isAuthError("Invalid API key · Please run /login")).toBe(true);
+		expect(ADAPTERS.claude.isAuthError("Failed to authenticate: OAuth session expired and could not be refreshed")).toBe(true);
 		expect(ADAPTERS.claude.isAuthError("File not found")).toBe(false);
 		// Out of credit is not signed out.
 		expect(ADAPTERS.claude.isAuthError("Credit balance is too low")).toBe(false);

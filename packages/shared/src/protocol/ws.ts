@@ -36,6 +36,8 @@ export const ServerEventName = z.enum([
 	"chat.created",
 	/** Its owner closed or cleared a chat: `{ chatId, containerId }`. */
 	"chat.closed",
+	/** The background work a chat follows changed: `{ chatId, containerId, background }` (`ChatBackgroundProcess[]`, the whole list). */
+	"chat.background",
 	"presence",
 	"fs.changed",
 	"git.changed",
@@ -43,6 +45,8 @@ export const ServerEventName = z.enum([
 	"history.changed",
 	"notification",
 	"agent.login",
+	/** On a person's own channel: their agent account's plan limits changed during a turn of one of their chats, a `ChatLimitsEvent`. */
+	"agent.limits",
 	/** Edits made while the runner was away reached it: `{ docId, applied, restoreSha }`. */
 	"doc.offline",
 	/** Two writers changed one file and it could not be merged: a `FileConflict`. */

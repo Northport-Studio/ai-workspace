@@ -83,7 +83,8 @@
 		if (!wanted || !state || state.sync !== "synced" || !state.byId.has(wanted)) return;
 		untrack(() => {
 			session.focusRequest = null;
-			state.focusBlock(wanted);
+			if (session.focusKeepsSelection) state.revealBlock(wanted);
+			else state.focusBlock(wanted);
 		});
 	});
 
