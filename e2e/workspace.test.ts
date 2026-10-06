@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, addOnCanvas } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, selectionOf, toast, topCount } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, selectionOf, setRole, toast, topCount } from "./helpers.ts";
 
 /**
  * The frame around the canvas: the workspace list, sidebars, history,
@@ -624,6 +624,66 @@ describe("the workspace frame", () => {
 			await alex.waitForSelector("[data-panel]", { state: "detached", ...T });
 		}),
 		120_000,
+	);
+
+	test(
+		"the palette lists closed projects as closed, leaves New note and Open terminal out for a viewer, and signs out",
+		journey("workspace-palette-roles", pages, async () => {
+			const paletteOf = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+			const searchFor = async (page: Page, query: string) => {
+				await page.keyboard.press("Control+K");
+				await paletteOf(page).waitFor(T);
+				await paletteOf(page).getByRole("combobox", { name: "Search commands" }).fill(query);
+				return paletteOf(page);
+			};
+			const optionTitles = (page: Page) => paletteOf(page).locator("[role='option']").allInnerTexts();
+
+			// A closed project is listed, marked as closed, and opens with Enter.
+			const created = await e2e.api<{ id: string; slug: string; status: string; agentState: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Retired importer", instructions: "Retired importer. Write down what was found.", blockIds: [], repos: [] } });
+			await until("the draft of Retired importer", () => e2e.api<{ status: string; agentState: string }>("alex", `/v1/containers/${created.id}`), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await e2e.api("alex", `/v1/containers/${created.id}/close?force=true`, { method: "POST" });
+			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
+			let palette = await searchFor(alex, "retired");
+			await until("the closed project is listed", () => palette.locator("[role='option'][aria-selected='true']").innerText().catch(() => ""), (row) => row.includes("Retired importer"));
+			expect(await palette.locator("[role='option'][aria-selected='true']").innerText()).toContain("closed");
+			await alex.keyboard.press("Enter");
+			await alex.waitForURL(new RegExp(`/${org}/w/${slug}/c/${created.slug}`), T);
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+
+			// An editor has New note and Open terminal; a viewer has neither.
+			palette = await searchFor(hannah, "");
+			let titles = await optionTitles(hannah);
+			expect(titles.some((title) => title.includes("New note"))).toBe(true);
+			expect(titles.some((title) => title.includes("Open terminal"))).toBe(true);
+			await hannah.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await setRole(e2e, "hannah", "viewer");
+			try {
+				await reload(hannah);
+				palette = await searchFor(hannah, "");
+				titles = await optionTitles(hannah);
+				expect(titles.some((title) => title.includes("New note"))).toBe(false);
+				expect(titles.some((title) => title.includes("Open terminal"))).toBe(false);
+				await hannah.keyboard.press("Escape");
+				await palette.waitFor({ state: "detached", ...T });
+			} finally {
+				await setRole(e2e, "hannah", "editor");
+				await reload(hannah);
+			}
+
+			// Sign out from the palette, as someone the later tests do not need.
+			const sam = await e2e.open("sam", "/:org/w/:workspace");
+			try {
+				await sam.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+				await searchFor(sam, "sign out");
+				await sam.keyboard.press("Enter");
+				await sam.waitForURL((url) => url.pathname === "/signin", T);
+			} finally {
+				await sam.context().close();
+			}
+		}),
+		180_000,
 	);
 
 	test(
