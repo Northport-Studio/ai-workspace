@@ -53,6 +53,10 @@ export const AgentLoginState = z
 		/** Device flow: type this on the page at `url`. */
 		userCode: z.string().nullable(),
 		error: z.string().nullable(),
+		/** The runner the sign-in runs on. */
+		runner: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+		/** The online runners it could run on instead (a `runnerId` for a new start). */
+		runners: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 	})
 	.meta({ id: "AgentLoginState" });
 export type AgentLoginState = z.infer<typeof AgentLoginState>;
