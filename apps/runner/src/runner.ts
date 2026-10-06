@@ -306,6 +306,10 @@ export class Runner {
 			new ChatStore({ account: (workspaceId) => this.account(workspaceId), chown: (path, account) => this.accounts.chownTree(path, account), touched: (account) => this.sync.schedule(account) }),
 			this.docs,
 			this.sessions,
+			async (root, range) => {
+				const { root: dir, spec } = await this.rooted(root);
+				return (await this.gitOps.log(spec, dir, 50, range)).map((c) => c.message);
+			},
 		);
 		this.docRooms = new SessionDocRooms(this.docs, this.sessions, async (userId, docId) => (await this.api.call("direct.docAccess", { userId, docId })).access);
 		this.registerHandlers();

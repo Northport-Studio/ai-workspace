@@ -6,11 +6,12 @@
  * usage, an error's kind, and at the end how many questions the agent asked.
  */
 import { type ChatContextRef, ChatContextRef as ChatContextRefSchema } from "@yard/shared/contract";
-import { parseDocId } from "@yard/shared/canvas";
-import { TurnTranscript } from "@yard/shared/chat";
+import { parseDocId, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { prBody, prReport, TurnTranscript } from "@yard/shared/chat";
+import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentEvent } from "@yard/shared/contract";
 import { assemblePrompt, mirrorDocs } from "@yard/shared/prompt";
-import type { AgentTurnParams, DocRef } from "@yard/shared/protocol";
+import type { AgentTurnParams, DocRef, RootRef } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { z } from "zod";
 import type { DirectSessions } from "../direct/session.ts";
@@ -23,6 +24,16 @@ import type { ChatContent, ChatStore } from "./store.ts";
 const PRIVATE_ERROR = "The agent stopped with an error. What it said is kept on the runner.";
 
 const ReadParams = z.object({ workspaceId: z.string(), chatId: z.string(), ids: z.array(z.string()).max(500).optional(), refs: z.array(z.string()).max(50).optional() });
+/**
+ * A project's pull requests, one per repository: the browser knows the project's name, link and branches (metadata);
+ * this runner adds what the agent reported, the commits and the spec.
+ */
+const PrBodyParams = z.object({
+	workspaceId: z.string(),
+	container: z.string(),
+	header: z.string().max(2_000),
+	repos: z.array(z.object({ slug: z.string(), branch: z.string(), base: z.string(), stats: z.object({ commits: z.number(), additions: z.number(), deletions: z.number() }) })).max(50),
+});
 /** `chatId` null: a new project's request, before the project (and its chat) exists. */
 const StashParams = z.object({ workspaceId: z.string(), chatId: z.string().nullable(), text: z.string().trim().min(1).max(20_000) });
 
@@ -40,11 +51,14 @@ export class PrivateChats {
 		readonly store: ChatStore,
 		private readonly docs: DocStore,
 		private readonly sessions: DirectSessions,
+		/** Commit messages of a worktree in a range, newest first (`git.log`). */
+		private readonly commits: (root: RootRef, range: string) => Promise<string[]>,
 	) {
 		sessions.method("chat.stash", "edit", (session, params) => {
 			const p = StashParams.parse(params);
 			return { ref: store.stash(p.workspaceId, { chatId: p.chatId, userId: session.person.id, text: p.text }) };
 		});
+		sessions.method("git.prBody", "edit", (_session, params) => this.prBodies(PrBodyParams.parse(params)));
 		sessions.method("chat.read", "view", (_session, params) => {
 			const p = ReadParams.parse(params);
 			const all = store.read(p.workspaceId, p.chatId);
@@ -56,6 +70,19 @@ export class PrivateChats {
 				live: live && live.workspaceId === p.workspaceId ? { turnId: live.turnId, text: live.transcript.text, activity: live.transcript.activity, todos: live.transcript.todos } : null,
 			};
 		});
+	}
+
+	/** Each repository's pull request description, by slug (docs/security.md → Private mode). */
+	async prBodies(p: z.infer<typeof PrBodyParams>): Promise<{ bodies: Record<string, string> }> {
+		const plan = this.store.plan(p.workspaceId, p.container);
+		const { doc } = await this.docs.open({ workspaceId: p.workspaceId, container: p.container });
+		const spec = fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT));
+		const bodies: Record<string, string> = {};
+		for (const r of p.repos) {
+			const commits = await this.commits({ workspaceId: p.workspaceId, scope: "worktree", container: p.container, repo: r.slug }, `${r.base}..HEAD`);
+			bodies[r.slug] = prBody({ header: p.header, report: plan.report, branch: r.branch, base: r.base.replace(/^origin\//, ""), stats: r.stats, commits, spec, instructions: plan.instructions });
+		}
+		return { bodies };
 	}
 
 	private docRef(workspaceId: string, docId: string): DocRef {
@@ -138,6 +165,8 @@ export class PrivateChats {
 					const record: ChatContent = { id: priv.replyId, role: "agent", text: reply.text, activity: reply.activity, questions: reply.questions, actions: reply.actions, error: failed, cancelled: !!event.cancelled, at: new Date().toISOString() };
 					try {
 						this.store.put(ws, priv.chatId, record);
+						// What the agent reported when it finished implementing goes into the project's pull requests.
+						if (p.mode === "implement" && container && !failed && !event.cancelled && !reply.questions.length && reply.text.trim()) this.store.setPlan(ws, container, { report: prReport(reply.text) });
 						this.sessions.publish(ws, "chat.content", { chatId: priv.chatId, message: record });
 					} catch (err) {
 						log.error("chat_reply_unsaved", { chatId: priv.chatId, error: String(err) });

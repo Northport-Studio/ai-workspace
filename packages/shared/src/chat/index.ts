@@ -5,3 +5,4 @@ export * from "./conflict-prompt.ts";
 export * from "./title.ts";
 export * from "./git-event.ts";
 export * from "./transcript.ts";
+export * from "./pr-body.ts";

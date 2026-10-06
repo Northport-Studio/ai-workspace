@@ -1,7 +1,7 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { mirrorRepos, sheetPlace } from "./sheets.ts";
 import { addBlock, countCriteria, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
+import { nextActivity, prBody, prReport, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
@@ -970,7 +970,7 @@ export class Containers {
 	}
 
 	/** Opens a pull request, as the caller, for every pushed branch that has none. */
-	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string }): Promise<ContainerRow> {
+	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string; bodies?: Record<string, string> }): Promise<ContainerRow> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const { token } = await this.deps.githubUsers.actor(actor);
@@ -986,36 +986,36 @@ export class Containers {
 	 * One pull request per pushed branch that has none, as `actor`. Without a description from the caller, each one
 	 * says where it comes from, what the agent reported, its commits and the spec; and when the project spans
 	 * several repositories, every one of its pull requests lists the others.
+	 *
+	 * A private workspace's descriptions are written on its runner and come from the browser (`bodies`), passed to
+	 * GitHub and kept nowhere here; one opened with no browser present says only where it comes from.
 	 */
-	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string }, automatic: boolean): Promise<{ fullName: string; number: number; url: string }[]> {
-		const { links, rooms, env } = this.deps;
+	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string; bodies?: Record<string, string> }, automatic: boolean): Promise<{ fullName: string; number: number; url: string }[]> {
+		const { links, rooms, env, db } = this.deps;
 		const locked = await this.readOnlyRepos(ws.id);
 		const waiting = (await this.repoRows(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && link.stats?.pushed && link.prState !== "open" && link.prState !== "merged" && !locked.has(r.id));
 		if (!waiting.length) return [];
-		const spec = await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
-		const report = input.body === undefined ? await this.agentReport(row.id) : "";
+		const privately = links.isPrivate(runnerId) || (await isPrivateOrg(db, ws.orgId));
+		if (!privately && input.bodies) throw new RequestError(400, "invalid_request", "Only a private workspace's pull requests are described by its runner.");
+		if (privately && !automatic) {
+			const missing = waiting.filter(({ repo: r }) => input.body === undefined && input.bodies?.[r.slug] === undefined);
+			if (missing.length) throw new RequestError(400, "pr_body_required", "This workspace keeps its content on its runner: open the pull requests from a browser that can reach it.");
+		}
 		const where = `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}`;
+		const header = `From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}`;
+		// Neither is read for a private workspace: the spec and the agent's report are on its runner.
+		const spec = privately || input.body !== undefined ? "" : await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+		const report = privately || input.body !== undefined ? "" : await this.agentReport(row.id);
 		const opened: { fullName: string; number: number; url: string }[] = [];
 		// References written as `[[code:…]]` mean nothing on GitHub: they become links to the files at the base branch.
 		const linked = (await this.repoRows(row.id)).map(({ link, repo: r }) => ({ slug: r.slug, fullName: r.fullName, branch: link.base.replace(/^origin\//, "") || r.defaultBranch }));
 		for (const { link, repo: r } of waiting) {
 			const base = link.base.replace(/^origin\//, "") || r.defaultBranch;
-			let body = input.body;
+			let body = input.bodies?.[r.slug] ?? input.body;
+			if (body === undefined && privately) body = header;
 			if (body === undefined) {
 				const log = await links.call(runnerId, "git.log", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, limit: 50, range: `${link.base}..HEAD` });
-				const stats = link.stats!;
-				body = [
-					`From the project [${row.title}](${where}) in the Yard workspace “${ws.name}”.${automatic ? ` Pushed and opened automatically when the agent finished, as ${actor.name}.` : ""}`,
-					report ? `## Summary\n\n${report}` : "",
-					log.commits.length ? `## Commits\n\n${stats.commits} ${stats.commits === 1 ? "commit" : "commits"} on \`${link.branch}\` against \`${base}\`, +${stats.additions} −${stats.deletions}.\n\n${log.commits.map((c) => `- ${c.message.split("\n")[0]}`).join("\n")}` : "",
-					spec.trim()
-						? `<details>\n<summary>Spec</summary>\n\n${spec.trim().slice(0, 12_000)}\n\n</details>`
-						: row.instructions.trim()
-							? `<details>\n<summary>Request</summary>\n\n${row.instructions.trim().slice(0, 4_000)}\n\n</details>`
-							: "",
-				]
-					.filter(Boolean)
-					.join("\n\n");
+				body = prBody({ header, report, branch: link.branch, base, stats: link.stats!, commits: log.commits.map((c) => c.message), spec, instructions: row.instructions });
 			}
 			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: referencesToGithub(body, linked) });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
@@ -1037,8 +1037,7 @@ export class Containers {
 		const last = rows.find((m) => m.meta.mode === "implement" && !m.meta.error && !m.meta.cancelled && !m.meta.questions?.length && m.text.trim());
 		if (!last) return "";
 		// The buttons a reply ends with are for the chat, not for a reviewer.
-		const text = last.text.replace(/```json chat-(?:questions|actions)[\s\S]*?```/g, "").trim();
-		return text.length > 6_000 ? `${text.slice(0, 6_000)}…` : text;
+		return prReport(last.text);
 	}
 
 	/**

@@ -56,7 +56,12 @@ export interface ChatStoreDeps {
 	touched(account: WorkspaceAccount): void;
 }
 
-export const PlanFile = z.object({ instructions: z.string().default(""), plan: z.array(z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) })).default([]) });
+export const PlanFile = z.object({
+	instructions: z.string().default(""),
+	plan: z.array(z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) })).default([]),
+	/** What the agent said when it last finished implementing, for the pull request (`prReport`). */
+	report: z.string().default(""),
+});
 
 export class ChatStore {
 	/** Parsed conversations, by `<workspace>/<chat>`, with the file size they were read at. */
@@ -157,15 +162,15 @@ export class ChatStore {
 		if (!isValidContainerSlug(container)) throw new RpcError("invalid_container", "invalid container");
 		const account = this.deps.account(workspaceId);
 		const raw = safeRead(account.home, `${container}/.yard/plan.json`);
-		if (!raw) return { instructions: "", plan: [] };
+		if (!raw) return PlanFile.parse({});
 		try {
 			return PlanFile.parse(JSON.parse(raw.toString("utf8")));
 		} catch {
-			return { instructions: "", plan: [] };
+			return PlanFile.parse({});
 		}
 	}
 
-	setPlan(workspaceId: string, container: string, patch: { instructions?: string; plan?: AgentTodo[] }): void {
+	setPlan(workspaceId: string, container: string, patch: { instructions?: string; plan?: AgentTodo[]; report?: string }): void {
 		const next = { ...this.plan(workspaceId, container), ...patch };
 		this.write(this.deps.account(workspaceId), `${container}/.yard/plan.json`, `${JSON.stringify(next, null, 2)}\n`);
 	}

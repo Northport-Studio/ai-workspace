@@ -513,7 +513,17 @@ export const StartContainerBody = AgentChoice.extend({
 	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
 	focus: z.enum(["open-criteria"]).optional(),
 }).meta({ id: "StartContainerBody" });
-export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
+export const ContainerPrsBody = z
+	.object({
+		title: z.string().max(200).optional(),
+		body: z.string().max(20_000).optional(),
+		/**
+		 * Private content mode: each repository's description, by repository slug, as the runner wrote it (`git.prBody`
+		 * on the direct session). The API passes it to GitHub and keeps none of it.
+		 */
+		bodies: z.record(z.string(), z.string().max(65_000)).optional(),
+	})
+	.meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 
 export const MergeQueueItem = z
