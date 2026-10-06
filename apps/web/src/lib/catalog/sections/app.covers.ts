@@ -9,6 +9,7 @@ export const covers = [
 	"ChatActionCard",
 	"ChatActivity",
 	"SubagentList",
+	"BackgroundWorkList",
 	"SubagentThread",
 	"ChatForkConfirm",
 	"ChatMessage",

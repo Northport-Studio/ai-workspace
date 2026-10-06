@@ -30,6 +30,8 @@ export interface HistoryMessage {
 	text: string;
 	/** A git line: told to the agent (other system lines are not). */
 	git?: boolean;
+	/** A line about a command killed for memory: told to the agent too. */
+	memory?: boolean;
 }
 
 /** Where the content comes from: the API's replica and database, or a private runner's documents and files. */
@@ -47,10 +49,10 @@ export interface PromptSources {
 /** What the agent is told when it carries on a turn that was cut off. */
 export const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
-/** The conversation as the agent is told it: git lines and messages, without other system lines, each cut to `HISTORY_CHARS`. */
+/** The conversation as the agent is told it: git and memory lines and messages, without other system lines, each cut to `HISTORY_CHARS`. */
 export function historyLines(messages: HistoryMessage[]): { who: string; text: string }[] {
 	return messages
-		.filter((m) => m.role !== "system" || m.git)
+		.filter((m) => m.role !== "system" || m.git || m.memory)
 		.filter((m) => m.text.trim())
 		.map((m) => ({ who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (m.who ?? "Someone"), text: m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text }));
 }
@@ -112,7 +114,9 @@ export function assemblePrompt(refs: PromptRefs, sources: PromptSources): { prom
 		attachments: refs.attachments,
 		history: historyLines(sources.history),
 		sender: refs.resumes ? "Yard" : refs.sender,
-		message: refs.resumes ? RESUME_MESSAGE : sources.message,
+		message: refs.resumes ? refs.resumeText || RESUME_MESSAGE : sources.message,
+		environment: refs.environment,
+		background: refs.background,
 	});
 	return { prompt, context };
 }

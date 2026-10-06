@@ -8,3 +8,6 @@ export * from "./runner-load.ts";
 export * from "./github-url.ts";
 export * from "./redact.ts";
 export * from "./progress.ts";
+export * from "./criteria.ts";
+export * from "./feedback.ts";
+export * from "./memory.ts";

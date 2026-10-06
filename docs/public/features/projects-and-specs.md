@@ -93,11 +93,11 @@ First the agent reads the context and the repositories and writes
 `spec.md`. While it does, the spec page shows what it is doing right now
 (the file it reads, what it searches, the steps it just finished), and the
 title changes from "Reading the repositories…" to "Writing spec.md…" once it
-starts writing. The toolbar shows the same line, and the sidebar row lists
-"writing spec.md" with the steps under it, also for people who do not have
-the chat open. Then the project is a **Draft**: everyone with edit access can
-change the spec together in real time, and you can ask the project agent in
-the [chat](chat.md) to refine it. In a draft the agent does not touch code.
+starts writing. The toolbar shows the same line, and the sidebar row reads
+"writing spec.md", also for people who do not have the chat open. Then the
+project is a **Draft**: everyone with edit access can change the spec
+together in real time, and you can ask the project agent in the
+[chat](chat.md) to refine it. In a draft the agent does not touch code.
 
 The bar under the spec offers **Discard** (deletes the project) and
 **Work →**.
@@ -135,7 +135,11 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
-  meet or check stays unticked with an `Open:` note saying why;
+  meet or check stays unticked with an `Open:` note saying why, and the
+  spec shows that reason beside its checkbox. A criterion that fails only
+  because of the base branch shows **Blocked by base branch** instead, and
+  is ticked by Yard once the base is fixed
+  ([test baselines](test-baselines.md#blocked));
 - the sidebar row shows how far it is: while the agent works, the steps
   done across all phases (`4/9 steps · 44%`), with **Phase 2/4 · <the step
   it is on>** under it; without a progress file, the agent's task list
@@ -145,10 +149,10 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
-  not be set up reads **SETUP FAILED**. Under the task the agent is on,
-  the row lists the last few steps it finished in that task (files read,
-  edits, commands) and the one it is on now. When the agent moves to its
-  next task the list starts again; when it stops, the list goes.
+  not be set up reads **SETUP FAILED**. The row names the step, not the
+  commands the agent runs: those are in the chat and on the spec page.
+  Without a progress file or task list it says what the agent is doing
+  now, without the `cd <folder> &&` in front of a command.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
@@ -218,6 +222,11 @@ criterion with the agent's reason, and offers two ways on:
 
 Until one of them is chosen, **Merge PRs** waits and says why. **Push
 changes** and **Open PRs →** stay available.
+
+When this card and a merge conflict card show together, both start
+collapsed: each keeps its headline and its buttons, and **Show criteria** or
+**Show files** opens the full list. The area below the spec never takes more
+than half the pane and scrolls on its own, so the spec stays readable.
 
 If you send the agent a message in a finished project, the project reads
 **WORKING** (in the sidebar, the toolbar and on the canvas) with what the

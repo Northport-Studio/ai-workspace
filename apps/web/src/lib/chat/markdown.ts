@@ -40,6 +40,10 @@ md.renderer.rules.fence = (tokens, idx) => {
 	return `<pre class="hljs-host"><code>${body}</code></pre>\n`;
 };
 
+// A wide table scrolls inside its own box instead of widening the whole chat.
+md.renderer.rules.table_open = () => `<div class="md-table"><table>\n`;
+md.renderer.rules.table_close = () => `</table></div>\n`;
+
 export interface RenderOptions {
 	/**
 	 * Where a file name leads: an address inside the app, or null when the text

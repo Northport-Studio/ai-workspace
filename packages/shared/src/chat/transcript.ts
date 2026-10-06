@@ -128,6 +128,21 @@ export class TurnTranscript {
 	}
 
 	/**
+	 * A message was steered into the turn: the reply so far (credentials redacted) and its finished steps become a
+	 * message of their own, and the transcript goes on from empty with the steps still running.
+	 */
+	split(): { text: string; activity: ChatActivity[] } {
+		if (this.partial) this.blocks.push(this.partial);
+		const text = redact(this.blocks.join("\n\n")).trim();
+		const activity = this.activity.filter((a) => a.done);
+		this.activity = this.activity.filter((a) => !a.done);
+		this.blocks = [];
+		this.partial = "";
+		this.text = "";
+		return { text, activity };
+	}
+
+	/**
 	 * The reply as it is kept: credentials redacted, unfinished steps marked failed, subagents still running ended with
 	 * the turn (`failed` when it ended in an error), questions and actions read from it.
 	 */

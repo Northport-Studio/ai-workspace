@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, SubagentList, tokensText } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -34,6 +34,8 @@
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
 		limitHref?: string | null;
+		/** Where the workspace's memory limit is changed (Settings → Resources), for someone who may change it. */
+		memoryHref?: string | null;
 		/** The person may stop a running subagent, as they may stop the turn. */
 		canStopSubagents?: boolean;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
@@ -42,7 +44,7 @@
 		runnerOnline?: boolean;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -158,9 +160,10 @@
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
-	/** The clock running subagents count their time by: ticks only while one runs. */
+	/** The clock running subagents and background work count their time by: ticks only while one runs. */
 	let now = $state(Date.now());
-	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running"));
+	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
+	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0);
 	$effect(() => {
 		if (!ticking) return;
 		now = Date.now();
@@ -258,22 +261,28 @@
 					{#if message.context.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="context: {message.context.map((block) => block.title).join(', ')}" />
 					{/if}
-					<div data-chat-message="user">
+					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
 						<ChatMessage role="user" text={message.text} author={message.author && message.author.id !== me ? message.author.name : undefined} />
 					</div>
+					{#if message.steered}
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="steered · the agent read it mid-turn" />
+					{/if}
 					{#if message.attachments.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
-							tone={message.git ? gitTone(message.git.kind) : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
+							tone={message.git ? gitTone(message.git.kind) : message.memory ? "red" : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
 							href={message.git?.url}
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
+						{#if message.memory && memoryHref}
+							<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
+						{/if}
 						{#if message.usage?.held && chat.mine}
 							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 						{/if}
@@ -338,6 +347,20 @@
 					{/if}
 				{/if}
 			{/each}
+
+			{#if chat.background.length > 0}
+				<!-- What the agent left running in the box, under its last reply: it picks the result up once all of it ended. -->
+				<div data-chat-background={backgroundRunning > 0 ? "running" : "ended"}>
+					<BackgroundWorkList
+						processes={chat.background}
+						{now}
+						title={backgroundRunning > 0 ? `In background (${backgroundRunning})` : "Background work ended"}
+						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
+						stopping={chat.stoppingBackground}
+						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
+					/>
+				</div>
+			{/if}
 
 			{#if live}
 				<div class="flex flex-col gap-[11px]" data-chat-live>

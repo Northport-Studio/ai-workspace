@@ -3,6 +3,8 @@ import type * as Y from "yjs";
 import { fragmentToMarkdown } from "../doc/index.ts";
 import { BlockId, projectLinks, SPEC_FRAGMENT } from "./model.ts";
 import { addBlock, deleteBlocks, emptySpot, getBlock, readBlocks, updateBlock } from "./ops.ts";
+import { criterionKey } from "../criteria.ts";
+import type { OpenCriterion } from "../contract/agent.ts";
 
 /**
  * What the API reads from or changes in a canvas document, as named operations. The API runs them on its own replica;
@@ -17,22 +19,18 @@ const OPEN_ITEMS = 20;
 const OPEN_CHARS = 200;
 const clip = (text: string) => (text.length > OPEN_CHARS ? `${text.slice(0, OPEN_CHARS - 1).trimEnd()}…` : text);
 
-/** An acceptance criterion not ticked yet, with the reason the agent gave for leaving it open. */
-interface OpenCriterion {
-	text: string;
-	reason: string | null;
-}
-
 /**
  * Ticked and total acceptance criteria: the task-list items in a spec, not those in a fenced code block (an example
  * of a file the spec describes). `open` is the text of each unticked one, with
  * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one. That is
  * spec text: `spec.stats` answers with the counts only.
  */
-export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[] } {
+export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[]; openKeys: Set<string> } {
 	let done = 0;
 	let total = 0;
 	const open: OpenCriterion[] = [];
+	/** Every unticked criterion, past the ones kept in `open` too (`criterionKey`). */
+	const openKeys = new Set<string>();
 	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
 	let last: { item: OpenCriterion; indent: number } | null = null;
 	/** The fence of the code block being skipped (```` ``` ```` or `~~~`, maybe longer), null outside one. */
@@ -53,8 +51,9 @@ export function countCriteria(spec: string): { done: number; total: number; open
 			total++;
 			last = null;
 			if (item[2] !== " ") done++;
-			else if (open.length < OPEN_ITEMS) {
-				const entry = { text: clip(item[3]!.trim()), reason: null };
+			else openKeys.add(criterionKey(item[3]!));
+			if (item[2] === " " && open.length < OPEN_ITEMS) {
+				const entry: OpenCriterion = { text: clip(item[3]!.trim()), reason: null, blocked: null };
 				open.push(entry);
 				last = { item: entry, indent: item[1]!.length };
 			}
@@ -66,7 +65,7 @@ export function countCriteria(spec: string): { done: number; total: number; open
 			if (!last.item.reason) last.item.reason = clip(sub[2]!.replace(/^(\*\*|__)\s*/, "").trim()) || null;
 		} else if ((/^\s*/.exec(line)?.[0].length ?? 0) <= last.indent) last = null;
 	}
-	return { done, total, open };
+	return { done, total, open, openKeys };
 }
 
 interface DocOp<A extends z.ZodType, R extends z.ZodType> {

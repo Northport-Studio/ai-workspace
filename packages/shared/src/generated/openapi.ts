@@ -19550,6 +19550,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{id}/queue/{item}/steer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Push a message that has not started into the running turn: the agent reads it at its next step, without stopping. `steered` is false when the runner could not take it now; it then stays queued and runs next. 409 `cannot_steer` when the turn or the message cannot be steered (the turn waits in the runner's queue, its agent takes no messages while it works, the message is held or not a chat message). Same access as taking the message back. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    item: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            steered: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chats/{id}/queue": {
         parameters: {
             query?: never;
@@ -19755,6 +19850,101 @@ export interface paths {
                 path: {
                     id: string;
                     subagentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stopped: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{id}/background/{processId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    processId: string;
                 };
                 cookie?: never;
             };
@@ -25894,6 +26084,350 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{ws}/repos/{id}/tests/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How Yard runs a repository's tests in this workspace (404 when it has no test config) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestConfig"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        /** Set the test commands, their output formats and an optional setup for a repository */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TestConfigBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestConfig"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/repos/{id}/tests/baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest test baseline of the workspace's branch, stale when the branch moved past it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestBaselineView"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Take a test baseline at the branch's head (again, when the last one failed); answers while it runs */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TestBaselineView"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/conflicts": {
         parameters: {
             query?: never;
@@ -30972,6 +31506,7 @@ export interface components {
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
+            checkMemoryMb?: number | null;
         };
         CreateWorkspaceBody: {
             name: string;
@@ -31098,6 +31633,12 @@ export interface components {
                 netRxBytes: number | null;
                 netTxBytes: number | null;
                 pids: number | null;
+                memPeakBytes: number | null;
+                oomKills24h: number;
+                lastOomKill: {
+                    command: string | null;
+                    at: string;
+                } | null;
             }[];
             gpu: {
                 name: string;
@@ -31632,11 +32173,12 @@ export interface components {
             } | null;
             forkedFrom: components["schemas"]["ChatFork"];
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
             hasMore: boolean;
             queue: components["schemas"]["ChatQueueItem"][];
             live: components["schemas"]["ChatLive"];
+            background: components["schemas"]["ChatBackgroundProcess"][];
         };
         ChatFork: {
             chatId: string;
@@ -31677,6 +32219,15 @@ export interface components {
                 kind: "feedback";
                 title: string;
                 summary: string;
+                /** @enum {string} */
+                area?: "environment";
+            } | {
+                /** @enum {string} */
+                kind: "configure";
+                /** @enum {string} */
+                target: "workspace-runner" | "workspace-resources";
+                label: string;
+                text: string;
             } | {
                 /** @enum {string} */
                 kind: "connect";
@@ -31697,6 +32248,10 @@ export interface components {
                 files: string[];
             })[];
             feedbackSent: string[];
+            specsCreated: {
+                index: number;
+                containerId: string;
+            }[];
             error: {
                 message: string;
                 auth: boolean;
@@ -31712,6 +32267,9 @@ export interface components {
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
             onRunner?: boolean;
+            steered?: boolean;
+            continued?: boolean;
+            memory: components["schemas"]["ChatMemoryNotice"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
@@ -31768,6 +32326,12 @@ export interface components {
             resetsAt: string | null;
             held: boolean;
         } | null;
+        ChatMemoryNotice: {
+            command: string | null;
+            limitBytes: number | null;
+            peakBytes: number | null;
+            count?: number;
+        } | null;
         ChatTurnUsage: {
             inputTokens: number;
             outputTokens: number;
@@ -31784,6 +32348,7 @@ export interface components {
             };
             text: string;
             held: boolean;
+            steerable: boolean;
             ref?: string | null;
             createdAt: string;
         };
@@ -31805,7 +32370,19 @@ export interface components {
                 memPercent: number | null;
             } | null;
             startedBy: string;
+            canSteer: boolean;
         } | null;
+        ChatBackgroundProcess: {
+            id: string;
+            pid: number;
+            command: string;
+            startedAt: string;
+            /** @enum {string} */
+            state: "running" | "exited" | "stopped";
+            endedAt?: string;
+            stoppedBy?: string;
+            turnId: string;
+        };
         ChatSummary: {
             id: string;
             workspaceId: string;
@@ -31817,7 +32394,7 @@ export interface components {
             forkedFrom: components["schemas"]["ChatFork"];
             title: string | null;
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: number;
             lastActivityAt: string;
             createdAt: string;
@@ -31873,14 +32450,16 @@ export interface components {
             /** @enum {string} */
             status: "creating" | "draft" | "ready" | "done";
             /** @enum {string} */
-            agentState: "idle" | "running" | "awaiting_input" | "error";
+            agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
             error: string | null;
+            errorAuth: boolean;
             activity: components["schemas"]["ContainerActivity"];
             plan: {
                 text: string;
                 /** @enum {string} */
                 status: "pending" | "in_progress" | "completed";
             }[];
+            background: components["schemas"]["ChatBackgroundProcess"][];
             progress: components["schemas"]["ProjectProgress"];
             criteria: {
                 done: number;
@@ -31941,6 +32520,24 @@ export interface components {
         OpenCriterion: {
             text: string;
             reason: string | null;
+            blocked?: components["schemas"]["CriterionBlock"];
+        };
+        /** @default null */
+        CriterionBlock: {
+            repo: string;
+            branch: string;
+            baseSha: string;
+            failures: components["schemas"]["TestFailure"][];
+            count: number;
+            conflict: boolean;
+            checkedAt: string;
+        } | null;
+        TestFailure: {
+            /** @enum {string} */
+            kind: "test" | "type";
+            file: string;
+            name: string;
+            command?: string;
         };
         ContainerRepo: {
             repoId: string;
@@ -32000,6 +32597,11 @@ export interface components {
             attachments: string[];
             x?: number;
             y?: number;
+            fromChat?: {
+                chatId: string;
+                messageId: string;
+                index: number;
+            };
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;
@@ -32438,6 +33040,53 @@ export interface components {
             /** Format: uri */
             url: string;
         };
+        TestConfig: {
+            /** @default null */
+            setup: string | null;
+            commands: components["schemas"]["TestCommand"][];
+            repo: string;
+            updatedAt: string;
+        };
+        TestCommand: {
+            name: string;
+            run: string;
+            format: components["schemas"]["TestFormat"];
+            /** @default 30 */
+            timeoutMin: number;
+        };
+        /** @enum {string} */
+        TestFormat: "bun-test" | "playwright" | "tsc";
+        TestConfigBody: {
+            /** @default null */
+            setup: string | null;
+            commands: components["schemas"]["TestCommand"][];
+        };
+        TestBaselineView: {
+            baseline: components["schemas"]["TestBaseline"];
+            configured: boolean;
+        };
+        TestBaseline: {
+            id: string;
+            repo: string;
+            branch: string;
+            sha: string;
+            /** @enum {string} */
+            status: "running" | "ready" | "failed";
+            failures: components["schemas"]["TestFailure"][];
+            perCommand: components["schemas"]["TestCommandResult"][];
+            error: string | null;
+            startedAt: string;
+            finishedAt: string | null;
+            stale: boolean;
+        } | null;
+        TestCommandResult: {
+            name: string;
+            exit: number | null;
+            ok: boolean;
+            count: number;
+            oomKilled: boolean;
+            why: string | null;
+        };
         ConflictList: {
             conflicts: components["schemas"]["FileConflict"][];
         };
@@ -32567,9 +33216,14 @@ export interface components {
             workspaceId?: string;
             chatId?: string;
             messageId?: string;
+            /** @enum {string} */
+            area?: "environment";
             context?: components["schemas"]["FeedbackContext"];
         };
         FeedbackContext: {
+            /** @enum {string} */
+            area?: "environment";
+            runner?: components["schemas"]["FeedbackRunner"];
             path?: string;
             orgId?: string;
             workspaceId?: string;
@@ -32579,6 +33233,17 @@ export interface components {
                 w: number;
                 h: number;
             };
+        };
+        FeedbackRunner: {
+            /** @enum {string} */
+            kind: "official" | "official-pro" | "org" | "personal";
+            version: string | null;
+            /** @enum {string|null} */
+            driver: "docker" | "process" | null;
+            os: string | null;
+            arch: string | null;
+            gpu: boolean;
+            useGpu: boolean;
         };
         Feedback: {
             id: string;

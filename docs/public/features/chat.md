@@ -33,6 +33,9 @@ What the chat talks to depends on the page you are on:
 - On the **workspace canvas**, it is the **workspace agent**. Use it to
   research the repositories, write notes onto the canvas, or arrange
   material before you start a project.
+  While a workspace agent works, the workspace row at the top of the left
+  sidebar shows a dot and **Agent working** with the step it is on, so you
+  see it from a project's page too.
 - On a **project's page**, it is that **project's agent**. Use it to
   refine the spec, ask about the work, or answer its questions.
 
@@ -139,6 +142,25 @@ at once** says how many turns it runs before the next ones wait; the link
 shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner shared by every organization, turns
 start in order and only an instance admin sees either link.
+
+### Steering a queued message
+
+To tell the agent something while it works, without stopping it, **steer**
+the message into the running turn. **Steer** on a queued message (an arrow
+on a phone) sends it now: it leaves the queue, the reply so far stays where
+it is, and your message follows it in the chat, marked "steered". The agent
+reads it at its next step (after the command or edit it is on) and its reply
+goes on from there; nothing is lost and no new turn starts. To skip the
+queue for a new message, press **Steer** next to **Queue**, or
+`⌘/Ctrl+Enter`; `Enter` still queues.
+
+Steering works with Claude Code, on runners from version 0.17.0. It is not
+offered while the turn waits in the runner's queue, for Codex or Cursor
+(their CLIs read nothing after the prompt), or for messages waiting for AI
+usage, "carry on" turns and spec or implementation runs. If the agent
+cannot take the message at that moment (its turn is just ending), it stays
+queued and runs next, and a notice says so. You steer your own messages;
+the workspace owner can steer anyone's.
 
 When the runner's machine is overloaded (its CPU or memory is over the
 threshold set in the runner's settings), new turns wait too, and the chat
@@ -255,6 +277,15 @@ recorded once. The line goes into every open chat of the project that has
 messages, and the agent reads these lines too, so it knows a pull request
 was already merged.
 
+## Memory kills in the chat
+
+When the kernel ends a command in the project's container because the
+container reached its memory limit, the chat of the turn that ran it gets a
+line naming the command, the limit and the peak (when no turn was running:
+the project's recent chats). Workspace owners see a **Raise memory limit**
+link with it. The agent reads the line in its next turn. See
+[agents](agents.md#when-a-command-runs-out-of-memory).
+
 ## Questions and action cards
 
 When an agent cannot continue without you, it ends with questions. They
@@ -271,12 +302,43 @@ An agent can also end with an action card:
   integration Yard does not have yet ("Suggest it"). See
   [feedback](feedback.md).
 - **Create spec** cards come from the workspace agent when the work needs
-  a project, for example a change to a repository. **Select on canvas**
-  selects the blocks it names; **Create spec…** opens the Create spec
-  dialog already filled in with its instructions, those blocks, the
-  repositories to work in and any files to attach. Check it and choose
+  a project, for example a change to a repository. The card lists the
+  blocks it names; press one to see it on the canvas. **Create spec…**
+  opens the Create spec dialog already filled in with its instructions,
+  those blocks, the repositories to work in and any files to attach,
+  without changing what is selected on the canvas. Check it and choose
   **Create project**. A block that is no longer on the canvas is left out,
-  and the card says so.
+  and the card says so. Once a project is made from it, the card says
+  **Spec created** with the project's name and **Open project →**, for
+  everyone in the chat and after a reload. **Create again…** makes another
+  one. A reply can hold several of these cards, each on its own.
+- **Change a setting** cards point to a workspace setting that would let
+  the agent do what you asked, for example turning on the runner's GPU or
+  moving the workspace to another runner. **Open settings →** opens the
+  workspace settings on the right tab (Runner or Resources). If you cannot
+  change workspace settings, the card says that a workspace owner or admin
+  can, without the button.
+
+### When the box lacks something
+
+Agents work in a box with a fixed set of tools and no administrator
+rights. When a command fails because something is missing there (a system
+package, a GPU, a device), the agent does not quietly give up. It tries,
+in this order:
+
+1. To fix it inside the box, without administrator rights, for example
+   with a Python virtual environment or a tool installed in the home
+   folder. It says what it installed.
+2. To point you to a Yard setting that helps, with a **Change a setting**
+   card.
+3. To offer a **Missing in the environment** card: a pre-filled report to
+   the Yard team, naming what is missing and the command that failed. Yard
+   adds the runner's details itself, so the team can add what is missing
+   (for example to the box image) without anyone logging into the
+   machine. See [feedback](feedback.md#suggestions-from-the-chat).
+
+Agents never ask you to log into the runner machine, change its Docker
+setup or use administrator commands to work around it.
 
 ## Keeping a conversation
 

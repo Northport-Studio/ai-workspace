@@ -1,0 +1,13 @@
+bun test v1.4.2 (744846f84)
+
+e2e/long.test.ts:
+1 | import { expect, test } from "bun:test";
+2 | test("first fails", () => { expect(1).toBe(2); });
+                                          ^
+error: expect(received).toBe(expected)
+
+Expected: 2
+Received: 1
+
+      at <anonymous> (/work/repo/e2e/long.test.ts:2:39)
+(fail) first fails [0.26ms]

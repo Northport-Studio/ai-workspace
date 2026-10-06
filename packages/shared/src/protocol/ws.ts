@@ -36,6 +36,8 @@ export const ServerEventName = z.enum([
 	"chat.created",
 	/** Its owner closed or cleared a chat: `{ chatId, containerId }`. */
 	"chat.closed",
+	/** The background work a chat follows changed: `{ chatId, containerId, background }` (`ChatBackgroundProcess[]`, the whole list). */
+	"chat.background",
 	"presence",
 	"fs.changed",
 	"git.changed",
@@ -64,6 +66,8 @@ export const ServerEventName = z.enum([
 	"app.log",
 	/** On a workspace's channel: an app config or env value changed in some layer, `{ workspaceId, containerId }` (containerId null for the workspace layer); reload the apps. */
 	"app.config",
+	/** On a workspace's channel: a repository's test baseline started, finished or failed, `{ workspaceId, repo }` (the slug); reload it. */
+	"tests.baseline",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

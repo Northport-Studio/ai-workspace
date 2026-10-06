@@ -16,5 +16,11 @@ export const PromptRefs = z.object({
 	sender: z.string(),
 	/** A turn that carries on one that was cut off: Yard speaks, with the resume message. */
 	resumes: z.boolean().optional(),
+	/** With `resumes`: what Yard tells the agent instead of the resume message (the background work that ended). */
+	resumeText: z.string().max(20_000).optional(),
+	/** What the box can do, and what the sender may change about it (`PromptEnvironment`). */
+	environment: z.object({ runnerKind: z.enum(["official", "official-pro", "org", "personal"]), driver: z.enum(["docker", "process"]), gpu: z.boolean(), gpuOnRunner: z.boolean(), canManageWorkspace: z.boolean() }).optional(),
+	/** Background work of the chat still running. */
+	background: z.array(z.object({ command: z.string(), startedAt: z.string() })).max(200).optional(),
 });
 export type PromptRefs = z.infer<typeof PromptRefs>;

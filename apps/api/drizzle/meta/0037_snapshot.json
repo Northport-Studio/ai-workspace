@@ -1,5 +1,5 @@
 {
-  "id": "bf127dd1-233e-4dde-b188-6b91aef590e2",
+  "id": "ac03fb27-0ea7-422e-b674-634ab4a97f08",
   "prevId": "e14dafc3-884e-4987-be46-e662faa0af04",
   "version": "7",
   "dialect": "postgresql",
@@ -570,13 +570,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "private_content": {
-          "name": "private_content",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -1145,13 +1138,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "private_content": {
-          "name": "private_content",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "owner_id": {
           "name": "owner_id",
@@ -2346,12 +2332,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "kept_on_runner_id": {
-          "name": "kept_on_runner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamp with time zone",
@@ -2789,18 +2769,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "kept_on_runner_id": {
-          "name": "kept_on_runner_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kept_digest": {
-          "name": "kept_digest",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "last_used_at": {
           "name": "last_used_at",
@@ -3426,12 +3394,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "content_ref": {
-          "name": "content_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3572,6 +3534,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "error_auth": {
+          "name": "error_auth",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "plan": {
           "name": "plan",

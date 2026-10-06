@@ -50,10 +50,12 @@
 		note?: string;
 		/** A reference repository, read-only in the workspace: a lock in the header. */
 		locked?: boolean;
+		/** The test baseline of the workspace's branch: `baseline a1b2c3d · 2h old · 14 failing`. None without a test config. */
+		baseline?: { text: string; tone: "plain" | "warn" | "busy" } | null;
 		onexplore: () => void;
 	}
 
-	let { name, branch, highlights, worktrees, syncing = false, syncLabel = "cloning…", error = null, errorDetail = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", locked = false, onexplore }: Props = $props();
+	let { name, branch, highlights, worktrees, syncing = false, syncLabel = "cloning…", error = null, errorDetail = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", locked = false, baseline = null, onexplore }: Props = $props();
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
@@ -99,6 +101,11 @@
 			</span>
 		{/if}
 		<span>{highlights} highlight(s) · {worktrees} project worktree(s)</span>
+		{#if baseline}
+			<span class={cx("flex min-w-0 items-center gap-[6px]", baseline.tone === "warn" ? "text-amber" : "text-fg-4")} title={baseline.text} data-repo-baseline={baseline.tone}>
+				{#if baseline.tone === "busy"}<Spinner size={10} />{/if}<span class="min-w-0 truncate">{baseline.text}</span>
+			</span>
+		{/if}
 	</div>
 	{#if rows}
 		<div class="mx-[8px] mb-[9px] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-[8px] border border-line-dim bg-input px-[6px] py-[5px] font-mono text-[11.5px] leading-[1.75]">

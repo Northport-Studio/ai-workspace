@@ -40,7 +40,7 @@
 					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Pill tone={TONE[info.tone]} round>{info.label}</Pill></span>{/snippet}
 					{#snippet actions()}
 						{#if projects.canEdit}
-							{#if container.agentState === "running"}<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
+							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
 							<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
 						{/if}
 					{/snippet}

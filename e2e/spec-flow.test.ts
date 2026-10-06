@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction, blockActionNames } from "./harness.ts";
-import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
+import { boxOf, byId, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -28,10 +28,12 @@ beforeAll(async () => {
 	wsUrl = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 	alex = await openCanvas(e2e, "alex");
 	hannah = await openCanvas(e2e, "hannah");
+	mkdirSync(shots, { recursive: true });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
 const T = { timeout: 20_000 };
+const shots = join(import.meta.dir, "..", "test-results", "screenshots", "spec-flow-e2e");
 const pages = () => [alex, hannah];
 
 interface Ctr {
@@ -787,6 +789,84 @@ describe("the other ways a project can go", () => {
 	);
 
 	test(
+		"a done project with a merge conflict and an open criterion keeps the spec in view: both cards start collapsed and open on demand",
+		journey("spec-conflict-and-open", pages, async () => {
+			// Two projects add the same file in atlas: the first is merged, so the second's pull request conflicts with main.
+			const atlas = [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }];
+			const doneWithPr = async (title: string, instructions: string) => {
+				const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: atlas } });
+				await until(`${title} drafted`, () => containerOf(made.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+				await e2e.api("alex", `/v1/containers/${made.id}/start`, { json: {} });
+				await until(`${title} done`, () => containerOf(made.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.total === 3 && c.criteria.done >= 2, 60_000);
+				await e2e.api("alex", `/v1/containers/${made.id}/push`, { method: "POST" });
+				await e2e.api("alex", `/v1/containers/${made.id}/prs`, { json: {} });
+				return made;
+			};
+			const rival = await doneWithPr("Rival copy", "Rewrite the empty state copy.");
+			const created = await doneWithPr("Layout check", "A manual check of the layout. Tidy the grid.");
+			await e2e.api("alex", `/v1/containers/${rival.id}/merge`, { json: { method: "merge" } });
+			await until("its pull request conflicts", () => e2e.api<{ repos: { pr: { state: string; mergeable: string } | null }[] }>("alex", `/v1/containers/${created.id}`), (c) => c.repos[0]?.pr?.mergeable === "conflicting", 30_000);
+			// The worktree learns of the merged main, so the card can name the file that conflicts.
+			const worktree = `scope=worktree&container=${created.slug}&repo=atlas`;
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/git/fetch?${worktree}`, { method: "POST" });
+			const { files } = await e2e.api<{ files: string[] }>("alex", `/v1/workspaces/${workspaceId}/git/conflicts?${worktree}`);
+			expect(files).toContain("yard-changes.md");
+
+			const check = async (page: Page) => {
+				const pane = page.locator("[data-spec-pane]");
+				const conflict = pane.locator("[data-conflict-card]");
+				const open = pane.locator("[data-open-criteria='1']");
+				await conflict.waitFor(T);
+				await open.waitFor(T);
+				// Both start collapsed, each with its headline and its buttons.
+				expect(await conflict.getAttribute("data-expanded")).toBe("false");
+				expect(await open.getAttribute("data-expanded")).toBe("false");
+				await conflict.getByRole("button", { name: "Resolve with the agent" }).waitFor(T);
+				await open.getByRole("button", { name: "Continue working" }).waitFor(T);
+				await open.getByRole("button", { name: "Accept as is" }).waitFor(T);
+				expect(await open.locator("[data-open-criterion]").count()).toBe(0);
+				// The spec stays in view above a footer that takes at most half the pane.
+				await specEditor(page).locator(".paper-doc h1").waitFor(T);
+				const paneBox = (await pane.boundingBox())!;
+				const footerBox = (await pane.locator("[data-paper-footer]").boundingBox())!;
+				expect(footerBox.height).toBeLessThanOrEqual(paneBox.height / 2 + 1);
+				// Scrolled to, the spec shows above the footer, not under it.
+				await specEditor(page).locator(".paper-doc h1").scrollIntoViewIfNeeded();
+				const heading = (await specEditor(page).locator(".paper-doc h1").boundingBox())!;
+				expect(heading.y).toBeGreaterThanOrEqual(paneBox.y);
+				expect(heading.y + heading.height).toBeLessThanOrEqual(footerBox.y);
+				return { conflict, open };
+			};
+
+			// Everything above went through the API: the project is opened afresh, as someone coming to it now would.
+			await alex.goto(`${e2e.baseUrl}${e2e.path(`/:org/w/:workspace/c/${created.slug}`)}`, { waitUntil: "domcontentloaded" });
+			const { conflict, open } = await check(alex);
+			await alex.screenshot({ path: join(shots, "conflict-and-open-desktop.png") });
+			// Show criteria opens the list as it always was; it closes again.
+			await open.getByRole("button", { name: "Show criteria" }).click();
+			await until("the criteria open", () => open.getAttribute("data-expanded"), (v) => v === "true");
+			expect(await open.locator("[data-open-criterion]").innerText()).toContain("A manual check of the layout works as described");
+			expect(await open.locator("[data-open-reason]").innerText()).toBe("Open: a person has to check this by hand");
+			await open.getByRole("button", { name: "Hide criteria" }).click();
+			await until("the criteria close", () => open.getAttribute("data-expanded"), (v) => v === "false");
+			// Show files lists the file both projects added.
+			await conflict.getByRole("button", { name: "Show files" }).click();
+			await until("the files open", () => conflict.getAttribute("data-expanded"), (v) => v === "true");
+			expect(await conflict.locator("[data-conflict-files]").innerText()).toContain("yard-changes.md");
+			await conflict.getByRole("button", { name: "Hide files" }).click();
+
+			const phone = await e2e.open("alex", `/:org/w/:workspace/c/${created.slug}`, { width: 390, height: 844 });
+			await check(phone);
+			await phone.screenshot({ path: join(shots, "conflict-and-open-mobile.png") });
+			await phone.close();
+
+			await backToCanvas(alex);
+			for (const id of [rival.id, created.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+		}),
+		240_000,
+	);
+
+	test(
 		"a draft that fails says why and can still be started; a run that fails offers Resume and Back to draft",
 		journey("spec-failures", pages, async () => {
 			const failing = await createContainer("Failing draft", "Draft this.\n@@fail The model is overloaded");
@@ -990,7 +1070,7 @@ describe("the other ways a project can go", () => {
 	);
 });
 
-describe("a spec from the whole canvas, and the chat that opens when the agent starts", () => {
+describe("a spec from the pinned blocks alone, and the chat that opens when the agent starts", () => {
 	interface Meta {
 		id: string;
 		type: string;
@@ -1013,7 +1093,7 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 
 	test(
 		"with nothing selected Create spec takes only the pinned blocks: no chips, the pins listed as always included, the project links exactly them, and the chat opens on the new container",
-		journey("spec-whole-canvas", pages, async () => {
+		journey("spec-pinned-only", pages, async () => {
 			await backToCanvas(alex);
 			await fit(alex);
 			await alex.getByText("NO SELECTION", { exact: true }).waitFor(T);
@@ -1021,13 +1101,23 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			const pinned = note(alex, "Open questions").first();
 			const pinnedId = (await pinned.getAttribute("data-bid"))!;
 			await pinned.click({ position: { x: 120, y: 10 } });
-			await blockAction(pinned.getByRole("toolbar", { name: "Block actions" }), "Pin");
-			await pinned.locator("[data-pin-marker]").waitFor(T);
+			await blockAction(byId(alex, pinnedId).getByRole("toolbar", { name: "Block actions" }), "Pin");
+			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
 			await alex.keyboard.press("Escape");
 			await alex.getByText("PINNED · 1 BLOCK", { exact: true }).waitFor(T);
 			expect(await alex.locator("[data-canvas-selection-bar]").innerText()).toContain("No selection · uses 1 pinned");
 			// The chat is closed, to see it open by itself.
 			await hideChat(alex);
+
+			// "Work →" starts from the same nothing: no context chips, the pinned row.
+			await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: "Work →" }).click();
+			const work = alex.locator("[role='dialog'][aria-label='Work']");
+			await work.locator("[data-spec-context='pinned']").waitFor(T);
+			expect(await work.innerText()).toContain("CONTEXT · PINNED ONLY");
+			expect(await work.locator("button[aria-label^='Remove ']").count()).toBe(0);
+			expect(await work.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
+			await work.getByRole("button", { name: "Cancel" }).click();
+			await work.waitFor({ ...T, state: "detached" });
 
 			await alex.getByRole("button", { name: "Create spec →" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
@@ -1038,9 +1128,9 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			expect(text).not.toContain("every block on the canvas");
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(0);
 			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
-			await dialog.locator("textarea").fill("Whole canvas task. Use what is pinned.");
+			await dialog.locator("textarea").fill("Pinned only task. Start from what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
 			// It links the pinned block and nothing else.
@@ -1059,17 +1149,17 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			await fit(alex, "[data-container-canvas]");
 			await until("a card for the pinned block", () => top(alex, CTR_CANVAS).count(), (n) => n === 1);
 
-			// Unpinned again, so the projects made further on start from what they select.
-			await backToCanvas(alex);
-			await fit(alex);
-			const again = note(alex, "Open questions").first();
-			await again.click({ position: { x: 120, y: 10 } });
-			await blockAction(again.getByRole("toolbar", { name: "Block actions" }), "Unpin");
-			await until("unpinned", () => again.locator("[data-pin-marker]").count(), (n) => n === 0);
-			await alex.keyboard.press("Escape");
-			// Back on the new project, where the next steps pick it up.
-			await alex.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
-			await specEditor(alex).locator(".paper-doc").first().waitFor(T);
+			// Unpinned again for what follows, from another window: this one stays on the new project.
+			const canvasPage = await e2e.open("alex", "/:org/w/:workspace");
+			try {
+				await canvasPage.waitForSelector(CANVAS_READY, T);
+				await fit(canvasPage);
+				await byId(canvasPage, pinnedId).click({ position: { x: 120, y: 10 } });
+				await blockAction(byId(canvasPage, pinnedId).getByRole("toolbar", { name: "Block actions" }), "Unpin");
+				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
+			} finally {
+				await canvasPage.close();
+			}
 		}),
 		90_000,
 	);

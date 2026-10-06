@@ -11,6 +11,10 @@
 		text: string;
 		/** Whether this person may take it back. Defaults to true. */
 		removable?: boolean;
+		/** Whether it can be pushed into the running turn now (steered). Defaults to true when `onsteerqueued` is set. */
+		steerable?: boolean;
+		/** On its way into the running turn. */
+		steering?: boolean;
 	}
 </script>
 
@@ -26,7 +30,10 @@
 	interface Props {
 		value: string;
 		placeholder: string;
-		/** The agent is running: Send becomes Stop, with Queue beside it while there is something to send. Queue and Enter call `onsend` (the parent queues it). */
+		/**
+		 * The agent is running: Send becomes Stop, with Queue beside it while there is something to send. Queue and Enter
+		 * call `onsend` (the parent queues it); Steer and ⌘/Ctrl+Enter call `onsteer`, when it is set.
+		 */
 		working: boolean;
 		disabled?: boolean;
 		/** Text of the model pill, e.g. `Claude Opus · High`. */
@@ -44,6 +51,10 @@
 		onremovequeued?: (id: string) => void;
 		/** Takes back every removable queued message; offered when there are two or more. */
 		onclearqueued?: () => void;
+		/** Pushes a queued message into the running turn: the agent reads it at its next step. */
+		onsteerqueued?: (id: string) => void;
+		/** Sends the draft straight into the running turn instead of queueing it. Left out, only Queue is offered. */
+		onsteer?: () => void;
 		/** Offered when the text starts with `/`. */
 		commands?: ComposerCommand[];
 		/** Paths offered after `@`. */
@@ -72,6 +83,8 @@
 		onpickmodel,
 		onremovequeued,
 		onclearqueued,
+		onsteerqueued,
+		onsteer,
 		commands = [],
 		files = [],
 		onmention,
@@ -149,7 +162,9 @@
 		}
 		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
 		event.preventDefault();
-		if (canSend) onsend();
+		if (!canSend) return;
+		if (working && onsteer && (event.metaKey || event.ctrlKey)) onsteer();
+		else onsend();
 	}
 
 	function paste(event: ClipboardEvent) {
@@ -208,9 +223,22 @@
 				{/if}
 			</div>
 			{#each queued as message (message.id)}
-				<div class="flex items-center gap-[6px] rounded-[6px] bg-hover py-[4px] pl-[8px] pr-[4px] text-[11.5px] text-fg-3">
+				<div class={cx("flex items-center gap-[6px] rounded-[6px] bg-hover py-[4px] pl-[8px] pr-[4px] text-[11.5px] text-fg-3", message.steering && "opacity-60")} data-queued-message>
 					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
-					{#if onremovequeued && message.removable !== false}
+					{#if message.steering}
+						<span class="flex-none text-[11px] text-fg-4">Steering…</span>
+					{:else if onsteerqueued && message.steerable !== false}
+						<button
+							type="button"
+							aria-label="Send now without stopping"
+							title="Push into the running turn: the agent reads it at its next step"
+							onclick={() => onsteerqueued(message.id)}
+							class="flex flex-none items-center gap-[3px] rounded-[4px] border-none bg-transparent px-[4px] py-[1px] text-[11px] text-fg-4 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+						>
+							<Icon name="steer" size={12} /><span class="max-sm:hidden">Steer</span>
+						</button>
+					{/if}
+					{#if onremovequeued && message.removable !== false && !message.steering}
 						<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="flex-none border-none bg-transparent px-[4px] py-0 text-[12px] text-fg-4 hover:text-fg">×</button>
 					{/if}
 				</div>
@@ -312,6 +340,17 @@
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 			{#if working}
+				{#if canSend && onsteer}
+					<button
+						type="button"
+						onclick={onsteer}
+						aria-label="Steer"
+						title="Push into the running turn: the agent reads it at its next step (⌘/Ctrl+Enter)"
+						class="flex flex-none items-center gap-[5px] rounded-[7px] border border-line-2 bg-transparent px-[11px] py-[6px] text-[12.5px] font-semibold leading-[normal] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg max-sm:px-[9px]"
+					>
+						<Icon name="steer" size={13} class="sm:hidden" /><span class="max-sm:hidden">Steer</span>
+					</button>
+				{/if}
 				{#if canSend}
 					<button
 						type="button"

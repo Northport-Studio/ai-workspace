@@ -1,0 +1,3 @@
+{"pid":3090,"ppid":1,"pgid":3090,"turn":"evc_test1","box":"ctr-ws1-demo","startedAt":1791259922180,"cwd":"/tmp/yp","args":"sh -c sleep 30 & sleep 31; echo \"x \\\"y\\\"\""}
+{"pid":3092,"ppid":3090,"pgid":3090,"turn":"evc_test1","box":"ctr-ws1-demo","startedAt":1791259922180,"cwd":"/tmp/yp","args":"sleep 30"}
+{"pid":3093,"ppid":3090,"pgid":3090,"turn":"evc_test1","box":"ctr-ws1-demo","startedAt":1791259922180,"cwd":"/tmp/yp","args":"sleep 31"}

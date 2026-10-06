@@ -14,12 +14,15 @@ import { assemblePrompt, mirrorDocs } from "@yard/shared/prompt";
 import type { AgentTurnParams, DocRef, RootRef } from "@yard/shared/protocol";
 import type * as Y from "yjs";
 import { z } from "zod";
+import { PRIVATE_COMMAND } from "../direct/policy.ts";
 import type { DirectSessions } from "../direct/session.ts";
 import type { DocStore } from "../doc/store.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import type { ChatContent, ChatStore } from "./store.ts";
 
+/** Background processes as the API sees them: without their command lines. */
+const hideCommand = <T extends { command: string }>(p: T): T => ({ ...p, command: PRIVATE_COMMAND });
 /** What the API is told of an error the agent reported: its kind, not its words. */
 const PRIVATE_ERROR = "The agent stopped with an error. What it said is kept on the runner.";
 
@@ -122,7 +125,7 @@ export class PrivateChats {
 			if (!texts.has(chatId)) texts.set(chatId, this.store.read(ws, chatId));
 			return texts.get(chatId)!.get(id)?.text ?? "";
 		};
-		const history = priv.history.map((h) => ({ role: h.role, who: h.who, git: h.git, text: h.role === "system" ? (h.text ?? "") : textOf(h.chatId, h.id) }));
+		const history = priv.history.map((h) => ({ role: h.role, who: h.who, git: h.git, memory: h.memory, text: h.role === "system" ? (h.text ?? "") : textOf(h.chatId, h.id) }));
 		const { prompt, context } = assemblePrompt(refs, { doc: (id) => loaded.get(id) ?? null, instructions, history, message });
 
 		if (priv.userMessageId && message.trim()) {
@@ -162,7 +165,7 @@ export class PrivateChats {
 					return send({ ...event, message: PRIVATE_ERROR });
 				case "done": {
 					const reply = transcript.reply(!!event.cancelled);
-					const failed = event.cancelled ? null : (error ?? (event.code !== 0 ? { message: event.code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${event.code}.`, auth: false } : null));
+					const failed = event.cancelled ? null : (error ?? (event.code !== 0 ? { message: event.code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${event.code}.`, auth: false } : null));
 					const record: ChatContent = { id: priv.replyId, role: "agent", text: reply.text, activity: reply.activity, questions: reply.questions, actions: reply.actions, error: failed, cancelled: !!event.cancelled, at: new Date().toISOString() };
 					try {
 						this.store.put(ws, priv.chatId, record);
@@ -173,8 +176,13 @@ export class PrivateChats {
 						log.error("chat_reply_unsaved", { chatId: priv.chatId, error: String(err) });
 					}
 					if (this.live.get(priv.chatId)?.turnId === p.turnId) this.live.delete(priv.chatId);
-					return send({ ...event, summary: { questions: reply.questions.length, openTodos: transcript.todos.filter((t) => t.status !== "completed").length } });
+					return send({ ...event, ...(event.background ? { background: event.background.map(hideCommand) } : {}), summary: { questions: reply.questions.length, openTodos: transcript.todos.filter((t) => t.status !== "completed").length } });
 				}
+				// Background work and leftovers stopped: the API follows them, without their command lines.
+				case "background":
+					return send({ ...event, processes: event.processes.map(hideCommand) });
+				case "cleanup":
+					return send({ ...event, stopped: event.stopped.map(hideCommand) });
 				default:
 					return send(event);
 			}

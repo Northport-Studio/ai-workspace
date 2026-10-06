@@ -16,6 +16,9 @@ import type { ApiChannel } from "../rpc.ts";
  */
 export type ContentClass = "control" | "content";
 
+/** What a private runner sends the API in place of a command line. */
+export const PRIVATE_COMMAND = "(command kept on the runner)";
+
 export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"runner.info": "control",
 	"runner.rotateToken": "control",
@@ -44,6 +47,12 @@ export const methodPolicy: Record<RunnerMethod, ContentClass> = {
 	"box.processes": "content",
 	"box.kill": "control",
 	"box.userStopped": "control",
+	"box.memory": "control",
+	// Ids, pids and who asked; the processes' command lines are not returned.
+	"agent.background.watch": "control",
+	"agent.background.stop": "control",
+	// Command lines in, test names and output back.
+	"tests.run": "content",
 
 	// Paths are metadata; bytes and matches are not.
 	"fs.list": "control",
@@ -209,6 +218,13 @@ export function privateEvent(name: RunnerEvent, payload: unknown): unknown | nul
 			return null;
 		case "canvas.dirty":
 			return { ...(payload as object), changes: [] };
+		// Command lines, like `box.processes`: the API follows and counts the processes without them.
+		case "box.oom":
+			return { ...(payload as object), command: null };
+		case "agent.background": {
+			const p = payload as { processes: { command: string }[] };
+			return { ...p, processes: p.processes.map((x) => ({ ...x, command: PRIVATE_COMMAND })) };
+		}
 		default:
 			return payload;
 	}

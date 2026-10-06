@@ -116,6 +116,14 @@ show on the block. From then on:
 
 **Allow edits** in the same menu undoes it. Fetching still works.
 
+## Test baseline
+
+A repository with a test config shows its **test baseline** on its block:
+the commit it was taken at, how old it is and how many tests and type errors
+fail there. **Refresh test baseline** in the block's **…** menu takes a new
+one. Agents use it to tell their own failures from the ones already on the
+branch: see [Test baselines](test-baselines.md).
+
 ## Workspace logo
 
 A workspace shows a small logo next to its name in the header, the

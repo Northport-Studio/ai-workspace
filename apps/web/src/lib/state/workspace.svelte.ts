@@ -59,8 +59,6 @@ export type ContainerFlow = components["schemas"]["Container"]["flow"];
 export interface SpecRequest {
 	/** The blocks that become the new project's context, by their id on the workspace canvas. `local`: made in the project `from` and not on the workspace canvas yet (`children`: the blocks inside it, when it is a group). */
 	blocks: { id: string; label: string; local?: boolean; children?: string[]; /** The repository a repo or code block stands for: the project checks it out. */ repoId?: string }[];
-	/** Nothing was selected: they are the whole canvas. */
-	whole: boolean;
 	/** The project whose canvas the selection was made on; null for the workspace canvas. */
 	from?: { id: string; slug: string; title: string } | null;
 	/** "Start a new project…" on a finished project: the blocks are the ones `from` linked from the workspace. */
@@ -75,6 +73,15 @@ export interface SpecRequest {
 	attachments?: string[];
 	/** The sheet the blocks are on, when it is not the first. */
 	sheetId?: string | null;
+	/** The chat message and the index of the agent's spec action this was proposed by: its card says once it is created. */
+	fromChat?: SpecSource;
+}
+
+/** Where in a chat a project was proposed: a message and the index of its spec action. */
+export interface SpecSource {
+	chatId: string;
+	messageId: string;
+	index: number;
 }
 
 const CANVAS_VIEW = "canvas";
@@ -121,7 +128,7 @@ export class WorkspaceSession {
 	blockCount = $state(0);
 	/** The workspace's containers, kept live. Set once the row is known. */
 	containerState = $state.raw<ContainersState | null>(null);
-	/** "Create spec →" was pressed: the dialog is open with these blocks as context. `whole` when nothing was selected and they are the whole canvas. */
+	/** "Create spec →" was pressed: the dialog is open with these blocks as context (none when nothing was selected: the pinned ones still go in). */
 	specRequest = $state.raw<SpecRequest | null>(null);
 	/** A container whose deletion is waiting to be confirmed. */
 	deleteRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
@@ -131,6 +138,8 @@ export class WorkspaceSession {
 	takeFilesRequest = $state.raw<{ id: string; slug: string; title: string } | null>(null);
 	/** A block the workspace canvas should select and bring into view as soon as it has it. */
 	focusRequest = $state<string | null>(null);
+	/** `focusRequest` only brings the block into view: the selection stays as it is (a block named on a chat card). */
+	focusKeepsSelection = $state(false);
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
@@ -172,7 +181,9 @@ export class WorkspaceSession {
 	#sockets = new Set<string>();
 	#greeting: ReturnType<typeof setTimeout> | null = null;
 	#snapshotFor: string | null = null;
-	#canvas: CanvasBinding | null = null;
+	#canvas = $state.raw<CanvasBinding | null>(null);
+	/** Who wants to know that a project was created from a chat's spec card (the chat's cards). */
+	#specListeners = new Set<(source: SpecSource, container: ContainerDto) => void>();
 	#disposed = false;
 	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
 
@@ -193,11 +204,11 @@ export class WorkspaceSession {
 	// to whatever is here at the time.
 
 	/**
-	 * "Create spec →" on the canvas selection or, with nothing selected, on the whole canvas. `from` is the slug of the
-	 * project whose canvas that is: its blocks are named by their workspace id, and the ones made there are marked `local`.
-	 * `flow` is `direct` for "Work →": the dialog opens on starting right away, without a spec.
+	 * "Create spec →" on the canvas selection; with nothing selected, `blocks` is empty and only the pinned blocks go in.
+	 * `from` is the slug of the project whose canvas that is: its blocks are named by their workspace id, and the ones
+	 * made there are marked `local`. `flow` is `direct` for "Work →": the dialog opens on starting right away, without a spec.
 	 */
-	createSpec: (blocks: Block[], whole?: boolean, from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, whole = false, from = null, childrenOf, flow = "spec") => {
+	createSpec: (blocks: Block[], from?: string | null, childrenOf?: (block: Block) => string[], flow?: ContainerFlow) => void = (blocks, from = null, childrenOf, flow = "spec") => {
 		const source = from ? (this.containerState?.bySlug(from) ?? null) : null;
 		this.specRequest = {
 			sheetId: source ? null : this.sheetId,
@@ -207,7 +218,6 @@ export class WorkspaceSession {
 				const children = block.origin ? [] : (childrenOf?.(block) ?? []);
 				return { id: block.origin ?? block.id, label: this.titleOf(block) || "Untitled", ...repo, ...(block.origin ? {} : { local: true }), ...(children.length ? { children } : {}) };
 			}),
-			whole,
 			from: source ? { id: source.id, slug: source.slug, title: source.title } : null,
 			flow,
 		};
@@ -451,7 +461,13 @@ export class WorkspaceSession {
 			this.showAgentWork();
 		};
 		hub.start();
-		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
+		// `onReady` comes on every (re)subscription. Events sent before it were not heard: a list read before then is read
+		// again (one still on its way, or not asked yet, misses nothing).
+		const ready = () => {
+			this.#announce();
+			if (this.containerState?.loaded) void this.loadContainers();
+		};
+		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: ready }));
 		// Subscribed first, so the pongs say how this workspace's runner is doing.
 		this.#disposers.push(this.health.start());
 
@@ -611,8 +627,12 @@ export class WorkspaceSession {
 		toasts.show(text, tone, action);
 	}
 
-	/** Shows the workspace canvas with this block selected and in view; from another page that means going there first. */
-	showOnCanvas(blockId: string): void {
+	/**
+	 * Shows the workspace canvas with this block selected and in view; from another page that means going there first.
+	 * `keepSelection`: only bring it into view, the selection stays as it is.
+	 */
+	showOnCanvas(blockId: string, options: { keepSelection?: boolean } = {}): void {
+		this.focusKeepsSelection = !!options.keepSelection;
 		this.focusRequest = blockId;
 		if (this.view !== CANVAS_VIEW) void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 	}
@@ -622,32 +642,51 @@ export class WorkspaceSession {
 		return this.view === CANVAS_VIEW ? this.#canvas : null;
 	}
 
+	/** Selects this block on the workspace canvas once a sheet that has it is shown. */
+	showOnCanvasLater(blockId: string): void {
+		this.focusKeepsSelection = false;
+		this.focusRequest = blockId;
+	}
+
 	/**
-	 * "Select on canvas" on an agent's spec card: these blocks become the selection of the workspace canvas. Ids it no
-	 * longer has are skipped. From another page this goes to the canvas and shows the first one; pressing again selects them all.
+	 * The title of a block of the workspace canvas, for an agent's spec card: null when the canvas does not have it,
+	 * undefined while the workspace canvas is not the page shown (nothing to look it up on).
 	 */
-	selectOnCanvas(ids: string[]): void {
+	blockTitle(id: string): string | null | undefined {
 		const canvas = this.#workspaceCanvas;
-		if (!canvas) return this.showOnCanvas(ids[0] ?? "");
-		canvas.select(ids.filter((id) => canvas.block(id)));
+		if (!canvas) return undefined;
+		const block = canvas.block(id);
+		return block && isContextual(block) ? canvas.titleOf(block) || "Untitled" : null;
 	}
 
 	/**
 	 * "Create spec…" on an agent's spec card: the dialog, filled in with what the agent proposed. Blocks are looked up on the
-	 * workspace canvas; returns how many it does not have (gone, or the canvas is not the page shown).
+	 * workspace canvas; returns how many it does not have (gone, or the canvas is not the page shown). The canvas
+	 * selection is left as it is. `source` names the card, so it can say once the project is created.
 	 */
-	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[] }): number {
+	proposeSpec(proposal: { instructions: string; blocks: string[]; repos: string[]; files: string[] }, source?: SpecSource): number {
 		const canvas = this.#workspaceCanvas;
 		const found = proposal.blocks.map((id) => canvas?.block(id)).filter((block): block is Block => !!block && isContextual(block));
 		this.specRequest = {
 			blocks: found.map((block) => ({ id: block.id, label: this.titleOf(block) || "Untitled" })),
-			whole: false,
 			from: null,
 			instructions: proposal.instructions,
 			repos: proposal.repos,
 			attachments: proposal.files,
+			...(source ? { fromChat: source } : {}),
 		};
 		return proposal.blocks.length - found.length;
+	}
+
+	/** Hears of every project created from a chat's spec card in this tab. Returns the function that stops it. */
+	onSpecCreated(listener: (source: SpecSource, container: ContainerDto) => void): () => void {
+		this.#specListeners.add(listener);
+		return () => this.#specListeners.delete(listener);
+	}
+
+	/** The dialog created a project from a chat's spec card: that card says so right away, before the chat hears it. */
+	specCreated(source: SpecSource, container: ContainerDto): void {
+		for (const listener of this.#specListeners) listener(source, container);
 	}
 
 	/**
@@ -859,7 +898,7 @@ export class WorkspaceSession {
 		openSheet: container
 			? undefined
 			: (sheetId: string | null, blockId?: string) => {
-					if (blockId) session.focusRequest = blockId;
+					if (blockId) session.showOnCanvasLater(blockId);
 					session.openSheet(sheetId);
 				},
 		// The connection is lagging: the canvas says so (and is read-only, see above) until pings are healthy again.
@@ -899,7 +938,7 @@ export class WorkspaceSession {
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone, action) => session.toast(text, tone, action),
-		createSpec: (blocks, whole, flow) => session.createSpec(blocks, whole, container, undefined, flow),
+		createSpec: (blocks, flow) => session.createSpec(blocks, container, undefined, flow),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
 		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.

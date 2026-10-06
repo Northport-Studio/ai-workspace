@@ -1,0 +1,3 @@
+src/bad.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+src/bad.ts(2,41): error TS2339: Property 'nope' does not exist on type 'string'.
+src/x.test.ts(1,30): error TS2307: Cannot find module 'bun:test' or its corresponding type declarations.

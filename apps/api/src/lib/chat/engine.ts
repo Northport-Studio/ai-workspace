@@ -1,10 +1,10 @@
-import { compareVersions, newId, RequestError } from "@yard/shared";
+import { compareVersions, memoryKillText, newId, RequestError } from "@yard/shared";
 import { docIds } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, TurnTranscript } from "@yard/shared/chat";
-import type { AgentChoice, AgentEvent, AgentLimits, AgentLimitWindow, AgentTodo, Chat, ChatActivity, ChatDelta, ChatGitEvent, ChatLive, ChatLoadNotice, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary, ChatUsage, QueueReason } from "@yard/shared/contract";
+import type { AgentChoice, AgentEvent, AgentLimits, AgentLimitWindow, AgentTodo, BackgroundProcess, Chat, ChatActivity, ChatBackgroundProcess, ChatDelta, ChatGitEvent, ChatLive, ChatLoadNotice, ChatMemoryNotice, ChatMessage, ChatQueueItem, ChatStatus, ChatSummary, ChatUsage, QueueReason } from "@yard/shared/contract";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { isPrivateOrg } from "../private-content.ts";
@@ -12,8 +12,8 @@ import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { FIRST_SHEET_NAME, sheetPlace, sheetPrefix } from "../sheets.ts";
-import { visibleSheets, workspaceAccess } from "../workspace-scope.ts";
-import { assemblePrompt, HISTORY_MESSAGES, type HistoryMessage, mirrorDocs, type PromptRefs, type PromptRepo } from "@yard/shared/prompt";
+import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
+import { assemblePrompt, HISTORY_MESSAGES, type HistoryMessage, mirrorDocs, type PromptEnvironment, type PromptRefs, type PromptRepo, steerMessage } from "@yard/shared/prompt";
 import type * as Y from "yjs";
 
 export type ChatRow = typeof chat.$inferSelect;
@@ -24,6 +24,12 @@ type UserRow = { id: string; name: string; email: string };
 const PAGE = 60;
 /** The agent CLIs that can stop one subagent without stopping the turn. */
 const STOPS_SUBAGENTS: ReadonlySet<string> = new Set(["claude", "fake"]);
+/** The agent CLIs that read a further message while a turn runs. */
+const STEERS: ReadonlySet<string> = new Set(["claude", "fake"]);
+/** Runners from this version write a message into a running turn (`user_message`). */
+const MIN_STEER_VERSION = "0.17.0";
+/** How long a steer waits for the runner to say the message went in; past it, the message stays queued. */
+const STEER_TIMEOUT_MS = 5_000;
 /** How long a turn whose runner dropped off waits for it to come back before it ends as interrupted. */
 const TURN_RECONNECT_MS = 5 * 60_000;
 /** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
@@ -32,8 +38,20 @@ const MIN_REATTACH_VERSION = "0.10.0";
 const MAX_AUTO_RESUMES = 2;
 /** At most one rewrite of a turn's "queued for load" line per this long: its place changes with every turn that starts. */
 const LOAD_NOTICE_MS = 3_000;
+/** Memory kills in the same chat this close together are one line, rewritten as more come. */
+const MEMORY_MERGE_MS = 10_000;
+
+/** The chat line for memory kills: the last one's command, limit and peak, and how many there were. */
+export function memoryText(notice: ChatMemoryNotice): string {
+	const count = notice.count ?? 1;
+	return `${memoryKillText(notice)}${count > 1 ? ` ${count} processes were killed within a few seconds.` : ""}`;
+}
+
 /** How often held turns are checked for an account whose usage reset. */
 const USAGE_SWEEP_MS = 30_000;
+
+/** A queued chat message, not held and not a "carry on": one that can be pushed into a running turn. */
+const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat";
 
 /** The load gate's settings saved for a runner, as the runner takes them. */
 export function loadPolicyOf(row: typeof runner.$inferSelect): LoadPolicy {
@@ -62,6 +80,46 @@ const privateQuestions = (n: number): ChatQuestion[] => Array.from({ length: n }
 function turnTodos(turn: LiveTurn): AgentTodo[] {
 	if (!turn.private) return turn.transcript.todos;
 	return Array.from({ length: turn.private.summary?.openTodos ?? 0 }, () => ({ text: "", status: "pending" as const }));
+}
+
+/** Runners from this version find, follow and stop the processes a turn leaves in its box. */
+const MIN_BACKGROUND_VERSION = "0.15.0";
+
+/** A stored background entry as the chat shows it. */
+const shownBackground = ({ mode: _m, userId: _u, ...p }: StoredBackground): ChatBackgroundProcess => p;
+const runningBackground = (list: StoredBackground[]) => list.filter((p) => p.state === "running");
+/** A shell the CLI keeps open in its own turn (`<turnId>:task:<id>`), rather than a process left in the box. */
+const isCliShell = (p: { id: string }) => p.id.includes(":task:");
+
+/** "3 s", "12 min", "2 h 5 min". */
+export function durationText(ms: number): string {
+	const s = Math.max(0, Math.round(ms / 1000));
+	if (s < 60) return `${s} s`;
+	const m = Math.floor(s / 60);
+	if (m < 60) return `${m} min`;
+	return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
+const clock = (iso: string) => `${iso.slice(11, 16)} UTC`;
+const commandText = (command: string) => `\`${command.length > 120 ? `${command.slice(0, 119)}…` : command}\``;
+
+/**
+ * What the agent is told when the background work its turn left has ended: which commands finished and when, which
+ * were stopped and by whom. A process that is not the runner's child has no exit code it can know: none is claimed.
+ */
+export function backgroundEndedText(list: ChatBackgroundProcess[]): string {
+	const lines = list.map((p) => {
+		const end = p.endedAt ?? new Date().toISOString();
+		const ran = durationText(Date.parse(end) - Date.parse(p.startedAt));
+		return p.state === "stopped" ? `- ${commandText(p.command)} was stopped by ${p.stoppedBy ?? "Yard"} at ${clock(end)}, after ${ran}.` : `- ${commandText(p.command)} finished at ${clock(end)}, after ${ran}.`;
+	});
+	return [
+		"The background work your previous turn left running has ended:",
+		"",
+		...lines,
+		"",
+		"Its output is wherever you sent it (the log files you redirected it to, or the files it writes). Yard cannot tell how a process exited, so read that output before you rely on it. Then carry on: complete what is left of the work, without repeating what is already done.",
+	].join("\n");
 }
 
 interface LiveTurn {
@@ -107,6 +165,16 @@ interface LiveTurn {
 	/** Stopped because its workspace moves to another runner: it carries on there, so it is neither stopped nor failed. */
 	pausedForMove: boolean;
 	finished: boolean;
+	/** The runner said the turn started (it left the runner's queue). */
+	started: boolean;
+	/** Messages written into the turn, by queue item, waiting for the runner's `steered` answer. */
+	steers: Map<string, (ok: boolean) => void>;
+	/** Posting what steers split off: the turn's own message waits for it, so the order stays. */
+	steering: Promise<void>;
+	/** What the turn left running in the box when its CLI exited (`done.background`). */
+	leftRunning: BackgroundProcess[];
+	/** The main agent finished its reply and only the CLI's own background shells still run: the chat reads `background`. */
+	waitingOnShells: boolean;
 }
 
 export interface TurnEnd {
@@ -127,6 +195,8 @@ export interface TurnEnd {
 	turnId: string;
 	itemId: string | null;
 	resumesTurnId: string | null;
+	/** Background work still running in the chat after this turn (its own, and what earlier turns left). */
+	background: ChatBackgroundProcess[];
 }
 
 export interface SendInput extends AgentChoice {
@@ -162,6 +232,8 @@ export class ChatEngine {
 	/** A step of a running turn started or finished. */
 	readonly activityChanged: ((chat: ChatRow, step: ChatActivity) => void)[] = [];
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
+	/** The background work a chat follows changed. */
+	readonly backgroundChanged: ((chat: ChatRow) => Promise<void>)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -173,8 +245,9 @@ export class ChatEngine {
 	 */
 	async recover(): Promise<void> {
 		const { db } = this.deps;
-		// Turns the restart cut off are carried on once their runner is connected.
-		const cut = await db.select().from(chat).where(and(eq(chat.status, "running"), isNull(chat.closedAt)));
+		// Turns the restart cut off are carried on once their runner is connected. A turn kept open only for its CLI's
+		// background shells was cut off too.
+		const cut = await db.select().from(chat).where(and(sql`(${chat.status} = 'running' OR (${chat.status} = 'background' AND ${chat.turnId} IS NOT NULL))`, isNull(chat.closedAt)));
 		for (const row of cut) {
 			if (!row.userId || !row.turnId) continue;
 			// The message the turn started with says its kind and when it started (a git line may have come after it).
@@ -191,6 +264,11 @@ export class ChatEngine {
 			if (queued) await this.post(row, { role: "system", text: "Yard restarted while the agent was working. It carries on once the runner is connected." });
 		}
 		await db.update(chat).set({ status: "idle", turnId: null }).where(eq(chat.status, "running"));
+		// The CLI's shells went with its turn; what earlier turns left in the box is still followed (see `resume`).
+		for (const row of cut.filter((r) => r.status === "background")) {
+			const background = row.background.filter((p) => !isCliShell(p));
+			await db.update(chat).set({ background, turnId: null, status: runningBackground(background).length ? "background" : "idle" }).where(eq(chat.id, row.id));
+		}
 		await db.execute(sql`
 			UPDATE ${chat} SET user_id = COALESCE(
 				(SELECT ${container.createdBy} FROM ${container} WHERE ${container.id} = ${chat.containerId}),
@@ -217,6 +295,37 @@ export class ChatEngine {
 		await this.autoResume(workspaceIds).catch((err) => console.error(JSON.stringify({ tag: "chat_auto_resume_failed", error: String(err) })));
 		const rows = await this.deps.db.selectDistinct({ id: chatQueue.chatId }).from(chatQueue).innerJoin(chat, eq(chat.id, chatQueue.chatId)).where(inArray(chat.workspaceId, workspaceIds));
 		for (const r of rows) void this.drain(r.id);
+		void this.watchBackground(workspaceIds).catch((err) => console.error(JSON.stringify({ tag: "background_watch_failed", error: String(err) })));
+	}
+
+	/**
+	 * Chats still following background work have their runner watch it again (it restarted, or the API did and missed
+	 * its reports). A runner too old to know the work is taken as having nothing left: the agent resumes.
+	 */
+	private async watchBackground(workspaceIds: string[]): Promise<void> {
+		const { db, links } = this.deps;
+		const rows = await db
+			.select({ chat, slug: container.slug, runnerId: workspace.runnerId })
+			.from(chat)
+			.innerJoin(workspace, eq(workspace.id, chat.workspaceId))
+			.leftJoin(container, eq(container.id, chat.containerId))
+			.where(and(inArray(chat.workspaceId, workspaceIds), isNull(chat.closedAt), sql`jsonb_array_length(${chat.background}) > 0`));
+		for (const { chat: row, slug, runnerId } of rows) {
+			if (this.live.has(row.id)) continue;
+			const turnIds = [...new Set(runningBackground(row.background).filter((p) => !isCliShell(p)).map((p) => p.turnId))];
+			if (!turnIds.length || !runnerId) {
+				await this.onBackgroundReport(row, null, []);
+				continue;
+			}
+			const version = links.version(runnerId);
+			try {
+				if (version && compareVersions(version, MIN_BACKGROUND_VERSION) < 0) throw new Error("runner too old");
+				await links.call(runnerId, "agent.background.watch", { workspaceId: row.workspaceId, ...(slug ? { container: slug } : {}), turnIds }, { timeoutMs: 15_000 });
+			} catch (err) {
+				console.warn(JSON.stringify({ tag: "background_watch_unavailable", chatId: row.id, error: String(err) }));
+				for (const turnId of turnIds) await this.onBackgroundReport(row, turnId, []);
+			}
+		}
 	}
 
 	/**
@@ -422,7 +531,7 @@ export class ChatEngine {
 		return this.live.has(chatId) || this.starting.has(chatId);
 	}
 
-	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created" | "chat.closed", payload: unknown): void {
+	private publish(row: ChatRow, name: "chat.delta" | "chat.message" | "chat.status" | "chat.queue" | "chat.created" | "chat.closed" | "chat.background", payload: unknown): void {
 		this.deps.broker.publish(`ws:${row.workspaceId}`, name, payload);
 	}
 
@@ -449,14 +558,18 @@ export class ChatEngine {
 			questions: meta.questions ?? [],
 			actions: meta.actions ?? [],
 			feedbackSent: meta.feedbackSent ?? [],
+			specsCreated: meta.specsCreated ?? [],
 			error: meta.error ?? null,
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
+			memory: meta.memory ?? null,
 			turnUsage: meta.turnUsage ?? null,
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
 			git: meta.git ?? null,
 			...(meta.onRunner ? { onRunner: true } : {}),
+			...(meta.steered ? { steered: true } : {}),
+			...(meta.continued ? { continued: true } : {}),
 			createdAt: row.createdAt.toISOString(),
 		};
 	}
@@ -475,20 +588,20 @@ export class ChatEngine {
 	}
 
 	private toLive(turn: LiveTurn): ChatLive {
-		return { turnId: turn.turnId, text: turn.transcript.text, activity: turn.transcript.activity, subagents: turn.transcript.subagents, todos: turn.transcript.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId };
+		return { turnId: turn.turnId, text: turn.transcript.text, activity: turn.transcript.activity, subagents: turn.transcript.subagents, todos: turn.transcript.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId, canSteer: this.steerRefusal(turn) === null };
 	}
 
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? "Carry on after the interruption" : r.text || (r.contentRef ? "" : r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, ref: r.contentRef, createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.contentRef ? "" : r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), ref: r.contentRef, createdAt: r.createdAt.toISOString() }));
 	}
 
 	async state(row: ChatRow): Promise<Chat> {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
 		const { owner, forkedFrom } = await this.summary(fresh);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null };
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
 	}
 
 	/** Appends a message and tells everyone watching. */
@@ -521,10 +634,29 @@ export class ChatEngine {
 		return message;
 	}
 
+	/**
+	 * Records that a project was made from the spec action at `index` of a message, when that message is in a chat
+	 * of this workspace and the action is a spec; anything else is ignored. Appended in one statement, so two
+	 * people creating at once both stay on the list; then every open chat is told.
+	 */
+	async specCreated(workspaceId: string, from: { chatId: string; messageId: string; index: number }, containerId: string): Promise<void> {
+		const row = await this.byId(from.chatId);
+		if (!row || row.workspaceId !== workspaceId) return;
+		const [found] = await this.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.id, from.messageId), eq(chatMessage.chatId, row.id)));
+		if (found?.meta?.actions?.[from.index]?.kind !== "spec") return;
+		const entry = JSON.stringify([{ index: from.index, containerId }]);
+		const [updated] = await this.deps.db
+			.update(chatMessage)
+			.set({ meta: sql`jsonb_set(coalesce(${chatMessage.meta}, '{}'::jsonb), '{specsCreated}', coalesce(${chatMessage.meta}->'specsCreated', '[]'::jsonb) || ${entry}::jsonb)` })
+			.where(eq(chatMessage.id, from.messageId))
+			.returning();
+		if (updated) this.publish(row, "chat.message", this.toMessage(updated, await this.names([updated.userId])));
+	}
+
 	private async setStatus(row: ChatRow, status: ChatStatus): Promise<void> {
 		await this.deps.db
 			.update(chat)
-			.set({ status, turnId: status === "running" ? (this.live.get(row.id)?.turnId ?? null) : null })
+			.set({ status, turnId: status === "running" || status === "background" ? (this.live.get(row.id)?.turnId ?? null) : null })
 			.where(eq(chat.id, row.id));
 		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, status, ...(status === "running" ? { mode: this.live.get(row.id)?.mode ?? null } : {}) });
 		for (const hook of this.statusChanged) await hook(row, status).catch((err) => console.error(JSON.stringify({ tag: "chat_status_hook_failed", error: String(err) })));
@@ -546,7 +678,7 @@ export class ChatEngine {
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
-		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, ref: item!.contentRef, createdAt: item!.createdAt.toISOString() };
+		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), ref: item!.contentRef, createdAt: item!.createdAt.toISOString() };
 	}
 
 	/** Takes a waiting message back. People remove their own; `anyone` lets an owner clear others'. */
@@ -621,6 +753,78 @@ export class ChatEngine {
 		return true;
 	}
 
+	/** Why no message can be pushed into this turn now; null when one can. */
+	private steerRefusal(turn: LiveTurn | undefined): string | null {
+		if (!turn || turn.finished || turn.cancelled || !turn.stream) return "The agent is not working on a turn now.";
+		// The reply a steer splits is on a private runner, and so is the message's text.
+		if (turn.private) return "This workspace's turns take no messages while they work.";
+		if (!turn.started || turn.queuedPosition !== null) return "The turn is still waiting for the runner.";
+		if (!STEERS.has(turn.agent?.provider ?? "")) return "This agent takes no messages while it works.";
+		if (!turn.runnerVersion || compareVersions(turn.runnerVersion, MIN_STEER_VERSION) < 0) return "The runner is too old to pass a message into a running turn.";
+		return null;
+	}
+
+	/**
+	 * Pushes a queued message into the running turn: the agent reads it at its next step, and the turn goes on. People
+	 * steer their own messages; `anyone` lets an owner steer others'. Answers "queued" when the runner could not take it
+	 * now (the turn was ending): the message then stays queued and runs as the next turn, as it would have.
+	 */
+	async steer(row: ChatRow, itemId: string, userId: string, anyone: boolean): Promise<"steered" | "queued"> {
+		const { db } = this.deps;
+		const turn = this.live.get(row.id);
+		const refused = this.steerRefusal(turn);
+		if (refused || !turn) throw new RequestError(409, "cannot_steer", refused ?? undefined);
+		const [item] = await db
+			.select()
+			.from(chatQueue)
+			.where(and(eq(chatQueue.id, itemId), eq(chatQueue.chatId, row.id), anyone ? undefined : eq(chatQueue.userId, userId)));
+		if (!item) throw new RequestError(404, "queue_item_not_found");
+		if (!steerableItem(item)) throw new RequestError(409, "cannot_steer", "This message runs as a turn of its own.");
+		if (turn.steers.has(item.id)) throw new RequestError(409, "cannot_steer", "This message is already on its way to the agent.");
+		const [sender] = await db.select({ name: user.name }).from(user).where(eq(user.id, item.userId));
+		// The turn may have ended, or stopped taking messages, while the rows were read.
+		if (this.steerRefusal(turn) || !turn.stream) return "queued";
+		const ok = await new Promise<boolean>((resolve) => {
+			let waiting = true;
+			const timer = setTimeout(() => {
+				waiting = false;
+				resolve(false);
+			}, STEER_TIMEOUT_MS);
+			const answer = (delivered: boolean) => {
+				clearTimeout(timer);
+				if (turn.steers.get(item.id) === answer) turn.steers.delete(item.id);
+				// A late yes: the agent has the message all the same, so it leaves the queue rather than run twice.
+				if (!waiting) return void (delivered && this.steered(turn, item));
+				resolve(delivered);
+			};
+			turn.steers.set(item.id, answer);
+			turn.stream!.write({ type: "user_message", id: item.id, text: steerMessage({ sender: sender?.name ?? "Someone", text: item.text, attachments: item.attachments }) });
+		});
+		if (!ok) return "queued";
+		await this.steered(turn, item);
+		return "steered";
+	}
+
+	/**
+	 * A message went into the running turn: it leaves the queue, the reply so far becomes a message of its own, and the
+	 * steered message follows it, so the conversation reads in the order the agent saw it.
+	 */
+	private steered(turn: LiveTurn, item: QueueRow): Promise<void> {
+		const row = turn.chat;
+		// Taken from the live turn at once: whatever arrives from now on belongs after the steered message.
+		const { text, activity } = turn.transcript.split();
+		this.delta(turn, { chatId: row.id, turnId: turn.turnId, kind: "split" });
+		turn.steering = turn.steering.then(async () => {
+			await this.deps.db.delete(chatQueue).where(eq(chatQueue.id, item.id));
+			this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+			if (text || activity.length) {
+				await this.post(row, { role: "agent", text, meta: { activity, continued: true, ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode } });
+			}
+			await this.post(row, { role: "user", userId: item.userId, text: item.text, meta: { attachments: item.attachments, mode: item.mode, steered: true } });
+		}).catch((err) => console.error(JSON.stringify({ tag: "chat_steer_post_failed", chatId: row.id, error: String(err) })));
+		return turn.steering;
+	}
+
 	private async drain(chatId: string): Promise<void> {
 		if (this.isRunning(chatId)) return;
 		this.starting.add(chatId);
@@ -651,7 +855,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, transcript: new TurnTranscript({ chatId: row.id, turnId: "" }), private: null, queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, transcript: new TurnTranscript({ chatId: row.id, turnId: "" }), private: null, queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false, started: false, steers: new Map(), steering: Promise.resolve() };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -664,7 +868,8 @@ export class ChatEngine {
 		const postUser = async (context: ChatMessageMeta["context"] = []) => {
 			if (posted) return;
 			posted = true;
-			if (item.resumesTurnId) await this.post(row, { role: "system", text: "The agent was interrupted and carries on where it left off.", meta: { mode: item.mode } });
+			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: "The background work ended. The agent picks up its result.", meta: { mode: item.mode } });
+			else if (item.resumesTurnId) await this.post(row, { role: "system", text: "The agent was interrupted and carries on where it left off.", meta: { mode: item.mode } });
 			else if (item.contentRef) await this.post(row, { id: userMessageId, role: "user", userId: sender.id, text: "", meta: { context, attachments: item.attachments, mode: item.mode, onRunner: true } });
 			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
@@ -698,6 +903,18 @@ export class ChatEngine {
 			const place = ctr ? null : ((item.sheetId ? await sheetPlace(db, sender.id, ws.id, item.sheetId) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : (place?.docId ?? docIds.workspace(ws.id));
 			const runnerId = ws.runnerId;
+			// What the box can do, and what the sender may change about it: the agent points to a setting or suggests an environment fix.
+			const [limit] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
+			const caps = limit ? (links.capabilities(limit.id) ?? limit.capabilities) : null;
+			const gpuOnRunner = (caps?.gpu.length ?? 0) > 0;
+			const access = await workspaceAccess(db, sender.id, ws.id);
+			const environment: PromptEnvironment = {
+				runnerKind: runnerKind(limit),
+				driver: caps?.driver ?? "docker",
+				gpu: ws.useGpu && gpuOnRunner,
+				gpuOnRunner,
+				canManageWorkspace: access?.role === "owner",
+			};
 			// What the prompt is made of, as references: the same for the API and for a private runner, which reads the
 			// documents, the conversation and the message itself (`@yard/shared/prompt`).
 			const refs: PromptRefs = {
@@ -713,11 +930,15 @@ export class ChatEngine {
 				attachments: item.attachments,
 				sender: sender.name,
 				resumes: !!item.resumesTurnId,
+				// Picking up background work that ended: what Yard tells the agent about it.
+				...(item.resumesTurnId && item.text ? { resumeText: item.text } : {}),
+				environment,
+				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
 			};
-			// Git lines (a push, a merged pull request) are told to the agent too; other system lines are not.
+			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
 			let earlier = (await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), inArray(chatMessage.role, ["user", "agent", "system"]))).orderBy(desc(chatMessage.seq)).limit(HISTORY_MESSAGES))
 				.reverse()
-				.filter((m) => m.role !== "system" || m.meta?.git);
+				.filter((m) => m.role !== "system" || m.meta?.git || m.meta?.memory);
 			// A chat started from someone else's carries theirs as quoted text, before its own.
 			if (row.forkedFromId && earlier.length < HISTORY_MESSAGES) {
 				const quoted = await db
@@ -729,7 +950,7 @@ export class ChatEngine {
 				earlier = [...quoted.reverse(), ...earlier];
 			}
 			const names = await this.names(earlier.map((m) => m.userId));
-			const history: (HistoryMessage & { chatId: string; id: string })[] = earlier.map((m) => ({ chatId: m.chatId, id: m.id, role: m.role, who: m.role === "user" ? (names.get(m.userId ?? "") ?? "Someone") : null, git: !!m.meta?.git, text: m.text }));
+			const history: (HistoryMessage & { chatId: string; id: string })[] = earlier.map((m) => ({ chatId: m.chatId, id: m.id, role: m.role, who: m.role === "user" ? (names.get(m.userId ?? "") ?? "Someone") : null, git: !!m.meta?.git, ...(m.meta?.memory ? { memory: true } : {}), text: m.text }));
 
 			let prompt = "";
 			if (links.isPrivate(runnerId)) {
@@ -746,6 +967,8 @@ export class ChatEngine {
 				prompt = built.prompt;
 				await postUser(built.context.refs);
 			}
+			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
+			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));
 			this.live.set(row.id, turn);
 			await this.setStatus(row, "running");
 
@@ -753,7 +976,6 @@ export class ChatEngine {
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
 			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
-			const [limit] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
 			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
 			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const privately: AgentTurnParams["private"] = turn.private
@@ -764,7 +986,7 @@ export class ChatEngine {
 						replyId: turn.private.replyId,
 						refs,
 						// Yard's own lines (git events) carry their text; what people and the agent wrote is on the runner.
-						history: history.map((h) => ({ chatId: h.chatId, id: h.id, role: h.role, who: h.who, git: h.git, ...(h.role === "system" ? { text: h.text } : {}) })),
+						history: history.map((h) => ({ chatId: h.chatId, id: h.id, role: h.role, who: h.who, git: h.git, ...(h.memory ? { memory: true } : {}), ...(h.role === "system" ? { text: h.text } : {}) })),
 					}
 				: undefined;
 			// An account a private runner keeps runs there only, with what that runner holds; and a private runner is never
@@ -772,7 +994,7 @@ export class ChatEngine {
 			const kept = turn.agent.keptOn ?? null;
 			if (kept && kept !== ws.runnerId) throw new RequestError(412, "agent_not_connected", "That agent account is signed in on another runner. Sign in again on this runner (Account → Agents).");
 			if (!kept && links.isPrivate(ws.runnerId) && (turn.agent.credentials || turn.agent.apiKey)) throw new RequestError(412, "agent_not_connected", "This workspace keeps agent sign-ins on its runner. Sign in again on this runner (Account → Agents).");
-			const params: AgentTurnParams = { ...(privately ? { private: privately } : {}), ...(kept ? { keptAccount: true } : {}), github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials || kept ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined };
+			const params: AgentTurnParams = { ...(privately ? { private: privately } : {}), ...(kept ? { keptAccount: true } : {}), github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials || kept ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row) };
 			Object.assign(turn, { runnerId: ws.runnerId, runnerVersion: links.version(ws.runnerId), params });
 			const stream = await links.openStream(ws.runnerId, "agent.turn", params, { timeoutMs: 60_000 });
 			turn.stream = stream;
@@ -853,10 +1075,22 @@ export class ChatEngine {
 				return;
 			}
 			case "started":
+				turn.started = true;
 				turn.queuedPosition = null;
 				turn.queuedReason = null;
 				if (turn.loadNotice) this.noteLoad(turn, { state: "started" }, true);
-				return this.delta(turn, { ...ids, kind: "started" });
+				return this.delta(turn, { ...ids, kind: "started", canSteer: this.steerRefusal(turn) === null });
+			case "steered":
+				// The runner's answer to a message written into the turn; not part of the reply.
+				return turn.steers.get(event.id)?.(event.ok);
+			case "background":
+				return this.onShells(turn, event.processes, event.idle);
+			case "cleanup": {
+				if (!event.stopped.length) return;
+				const n = event.stopped.length;
+				await this.post(turn.chat, { role: "system", text: `Stopped ${n} process${n === 1 ? "" : "es"} left from the previous session: ${event.stopped.map((p) => commandText(p.command)).join(", ")}.`, meta: { mode: turn.mode } });
+				return;
+			}
 			case "text.delta":
 			case "message":
 			case "tool":
@@ -864,6 +1098,8 @@ export class ChatEngine {
 			case "todos": {
 				// A private runner keeps these itself and never sends them: the reply streams to browsers from there.
 				if (turn.private) return;
+				// The main agent at work again, after only its background shells were.
+				if (turn.waitingOnShells && (event.type === "text.delta" || event.type === "message" || event.type === "tool") && !event.parent) await this.backToWork(turn);
 				for (const delta of turn.transcript.apply(event) ?? []) this.delta(turn, delta);
 				if (event.type === "tool") {
 					const entry = turn.transcript.step(event.id);
@@ -890,6 +1126,7 @@ export class ChatEngine {
 				return this.noteLimits(turn, event.windows);
 			case "done":
 				if (turn.private && event.summary) turn.private.summary = event.summary;
+				turn.leftRunning = event.background ?? [];
 				return this.finish(turn, event.code, event.cancelled);
 			default:
 				return;
@@ -909,6 +1146,10 @@ export class ChatEngine {
 		const row = turn.chat;
 		const paused = turn.pausedForMove;
 		const cancelled = !paused && (turn.cancelled || !!cancelledByRunner);
+		// Steers still waiting for an answer did not get in: their messages stay queued and run next.
+		for (const answer of [...turn.steers.values()]) answer(false);
+		// What a steer split off is posted before the rest of the reply.
+		await turn.steering;
 		if (turn.loadNotice?.timer) clearTimeout(turn.loadNotice.timer);
 		// Ended before it ever started: its "queued for load" line says so rather than still counting places.
 		if (turn.loadNotice && turn.queuedPosition !== null && !turn.holdForUsage) this.noteLoad(turn, { state: "expired" }, true);
@@ -921,7 +1162,7 @@ export class ChatEngine {
 		}
 		try {
 			// A private runner kept the reply: the row says only that there is one, and how many questions it asked.
-			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
+			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			const reply = turn.private ? { text: "", activity: [], subagents: [], questions: privateQuestions(cancelled ? 0 : (turn.private.summary?.questions ?? 0)), actions: [] } : turn.transcript.reply(cancelled, !!error);
 			const { text, questions, actions } = reply;
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
@@ -939,6 +1180,8 @@ export class ChatEngine {
 				// Signed out, unless another turn refreshed the tokens while this one ran with the old ones.
 				if (error?.auth) await agents.rejected(turn.turnId, turn.agent, turn.userId);
 			}
+			const background = await this.afterTurn(turn, !error && !cancelled);
+
 			await this.post(row, {
 				...(turn.private ? { id: turn.private.replyId } : {}),
 				role: "agent",
@@ -946,10 +1189,10 @@ export class ChatEngine {
 				meta: { ...(turn.private ? { onRunner: true, questions: [] } : { questions }), activity: reply.activity, ...(reply.subagents.length ? { subagents: reply.subagents } : {}), ...(actions.length ? { actions } : {}), ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage }, limitsKey: usageKey(turn.userId, turn.agent) } : {}), mode: turn.mode, turnId: turn.turnId },
 			});
 			this.live.delete(row.id);
-			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : "idle");
+			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : background.length ? "background" : "idle");
 
 			if (turn.agent) await this.recordUsage(turn, error ? "error" : cancelled ? "cancelled" : "ok").catch((err) => console.error(JSON.stringify({ tag: "usage_record_failed", chatId: row.id, error: String(err) })));
-			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turnTodos(turn), continues, held: false, ...this.turnRef(turn) };
+			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turnTodos(turn), continues, held: false, ...this.turnRef(turn), background };
 			for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 		} catch (err) {
 			console.error(JSON.stringify({ tag: "turn_finish_failed", chatId: row.id, error: String(err) }));
@@ -958,6 +1201,198 @@ export class ChatEngine {
 		agents.endTurn(turn.turnId);
 		// Whatever was sent in the meantime runs next.
 		setTimeout(() => void this.drain(row.id), 0);
+	}
+
+	// ---- background work ---------------------------------------------------------------
+
+	/** Background updates of one chat, one after another: two reports at once must not both resume the agent. */
+	private readonly backgroundChains = new Map<string, Promise<unknown>>();
+
+	private serial<T>(chatId: string, fn: () => Promise<T>): Promise<T> {
+		const next = (this.backgroundChains.get(chatId) ?? Promise.resolve()).then(fn, fn);
+		const kept = next.catch(() => {});
+		this.backgroundChains.set(chatId, kept);
+		void kept.then(() => {
+			if (this.backgroundChains.get(chatId) === kept) this.backgroundChains.delete(chatId);
+		});
+		return next;
+	}
+
+	/**
+	 * Stores the chat's background work and tells everyone watching. With `resume`, work that has now all ended (and
+	 * was not collected yet) queues the turn that collects it: the agent resumes in this chat with nobody writing.
+	 */
+	private async setBackground(row: ChatRow, list: StoredBackground[], resume = false): Promise<void> {
+		const { db } = this.deps;
+		await db.update(chat).set({ background: list }).where(eq(chat.id, row.id));
+		this.publish(row, "chat.background", { chatId: row.id, containerId: row.containerId, background: list.map(shownBackground) });
+		for (const hook of this.backgroundChanged) await hook(row).catch((err) => console.error(JSON.stringify({ tag: "chat_background_hook_failed", error: String(err) })));
+		if (!resume) return;
+		const left = list.filter((p) => !isCliShell(p));
+		if (!left.length || runningBackground(left).length || row.closedAt) return;
+		const [queued] = await db.select({ id: chatQueue.id }).from(chatQueue).where(and(eq(chatQueue.chatId, row.id), isNotNull(chatQueue.resumesTurnId), sql`${chatQueue.text} <> ''`)).limit(1);
+		if (queued) return;
+		// The latest turn's kind, and its person: the work it left is theirs to pick up.
+		const last = left.reduce((a, b) => (Date.parse(b.startedAt) > Date.parse(a.startedAt) ? b : a));
+		const userId = last.userId || row.userId;
+		if (!userId) return;
+		// Not counted against `MAX_AUTO_RESUMES`: nothing was cut off.
+		await db.insert(chatQueue).values({ chatId: row.id, userId, text: backgroundEndedText(left.map(shownBackground)), mode: last.mode, resumesTurnId: last.turnId });
+		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+		void this.drain(row.id);
+	}
+
+	/** The turns whose background work a new turn in this chat must leave running: this chat's, and the other chats' of its project. */
+	private async keepBackground(row: ChatRow): Promise<string[]> {
+		const rows = await this.deps.db
+			.select({ background: chat.background })
+			.from(chat)
+			.where(and(eq(chat.workspaceId, row.workspaceId), row.containerId ? eq(chat.containerId, row.containerId) : eq(chat.id, row.id), isNull(chat.closedAt)));
+		return [...new Set(rows.flatMap((r) => runningBackground(r.background).map((p) => p.turnId)))];
+	}
+
+	/**
+	 * A turn ended: the CLI's own shells end with it, and what it left running in the box is followed from now on. Only
+	 * a project's turn that ended well is followed; anything else left behind is stopped when the next session starts.
+	 * Returns what still runs in the chat.
+	 */
+	private afterTurn(turn: LiveTurn, ok: boolean): Promise<ChatBackgroundProcess[]> {
+		return this.serial(turn.chat.id, async () => {
+			const row = (await this.byId(turn.chat.id)) ?? turn.chat;
+			const list = row.background.filter((p) => !(isCliShell(p) && p.turnId === turn.turnId));
+			const follow = ok && !!row.containerId ? turn.leftRunning : [];
+			for (const p of follow) list.push({ ...p, turnId: turn.turnId, mode: turn.mode, userId: turn.userId });
+			if (list.length !== row.background.length || follow.length) await this.setBackground(row, list);
+			return runningBackground(list).map(shownBackground);
+		});
+	}
+
+	/** The CLI's own background shells changed; with only them at work, the chat reads as in the background. */
+	private async onShells(turn: LiveTurn, processes: BackgroundProcess[], idle: boolean): Promise<void> {
+		await this.serial(turn.chat.id, async () => {
+			const row = (await this.byId(turn.chat.id)) ?? turn.chat;
+			const others = row.background.filter((p) => !(isCliShell(p) && p.turnId === turn.turnId));
+			await this.setBackground(row, [...others, ...processes.map((p) => ({ ...p, turnId: turn.turnId, mode: turn.mode, userId: turn.userId }))]);
+		});
+		if (turn.finished) return;
+		if (idle && processes.some((p) => p.state === "running") && !turn.waitingOnShells) {
+			turn.waitingOnShells = true;
+			await this.setStatus(turn.chat, "background");
+		}
+	}
+
+	/** The main agent is at work again after its background shells: the chat reads as running. */
+	private async backToWork(turn: LiveTurn): Promise<void> {
+		turn.waitingOnShells = false;
+		if (!turn.finished) await this.setStatus(turn.chat, "running");
+	}
+
+	/** The runner reports the processes a finished turn left: only for a chat of the workspace it hosts, in that box. */
+	private async onRunnerBackground(runnerId: string, p: { workspaceId: string; container: string | null; turnId: string; processes: BackgroundProcess[] }): Promise<void> {
+		const { db } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, p.workspaceId));
+		if (ws?.runnerId !== runnerId) return;
+		const rows = await db
+			.select({ chat, slug: container.slug })
+			.from(chat)
+			.leftJoin(container, eq(container.id, chat.containerId))
+			.where(and(eq(chat.workspaceId, p.workspaceId), sql`${chat.background} @> ${JSON.stringify([{ turnId: p.turnId }])}::jsonb`));
+		for (const { chat: row, slug } of rows) if ((slug ?? null) === p.container) await this.onBackgroundReport(row, p.turnId, p.processes.filter((x) => x.id.startsWith(`${p.turnId}:`)));
+	}
+
+	/**
+	 * Folds a report into the chat's list. A process the report no longer has ended; one stopped stays stopped (and by
+	 * whom); a new one of the turn (a child whose parent went away) is followed too. `turnId` null: every turn's.
+	 */
+	private onBackgroundReport(row: ChatRow, turnId: string | null, processes: BackgroundProcess[]): Promise<void> {
+		return this.serial(row.id, async () => {
+			const fresh = (await this.byId(row.id)) ?? row;
+			const now = new Date().toISOString();
+			const list: StoredBackground[] = fresh.background.map((entry) => {
+				if ((turnId !== null && entry.turnId !== turnId) || isCliShell(entry) || entry.state !== "running") return entry;
+				const reported = processes.find((p) => p.id === entry.id);
+				if (!reported) return { ...entry, state: "exited", endedAt: now };
+				return { ...entry, state: reported.state, ...(reported.endedAt ? { endedAt: reported.endedAt } : {}), ...(reported.stoppedBy ? { stoppedBy: reported.stoppedBy } : {}) };
+			});
+			const base = fresh.background.find((e) => e.turnId === turnId);
+			if (turnId && base) for (const p of processes) if (p.state === "running" && !list.some((e) => e.id === p.id)) list.push({ ...p, turnId, mode: base.mode, userId: base.userId });
+			await this.setBackground(fresh, list, true);
+		});
+	}
+
+	/** The box a chat's background work runs in, and its runner. */
+	private async boxOf(row: ChatRow): Promise<{ runnerId: string; workspaceId: string; container?: string } | null> {
+		const { db, links } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
+		if (!ws?.runnerId || !links.isOnline(ws.runnerId)) return null;
+		const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];
+		return { runnerId: ws.runnerId, workspaceId: row.workspaceId, ...(ctr ? { container: ctr.slug } : {}) };
+	}
+
+	/**
+	 * Stops one background process of the chat (SIGTERM, then SIGKILL after the runner's grace period); the others go
+	 * on. Once nothing is left running, the agent resumes as when the work ends by itself. False: it no longer ran.
+	 */
+	async stopBackground(row: ChatRow, processId: string, by: string): Promise<boolean> {
+		const fresh = (await this.byId(row.id)) ?? row;
+		const entry = fresh.background.find((p) => p.id === processId);
+		if (!entry) throw new RequestError(404, "process_not_found", "This chat follows no such process.");
+		if (entry.state !== "running") return false;
+		if (isCliShell(entry)) {
+			// A shell the CLI keeps: the CLI stops it, and its turn goes on.
+			const turn = this.live.get(row.id);
+			if (!turn?.stream || turn.finished || turn.turnId !== entry.turnId) return false;
+			turn.stream.write({ type: "stop_task", id: entry.id.slice(entry.turnId.length + 1) });
+			return true;
+		}
+		const box = await this.boxOf(fresh);
+		if (!box) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+		const { runnerId, ...ref } = box;
+		let gone = false;
+		try {
+			await this.deps.links.call(runnerId, "agent.background.stop", { ...ref, turnId: entry.turnId, pid: entry.pid, by }, { timeoutMs: 60_000 });
+		} catch (err) {
+			if ((err as { code?: string }).code !== "not_found") throw err;
+			gone = true;
+		}
+		await this.serial(row.id, async () => {
+			const now = (await this.byId(row.id)) ?? fresh;
+			const at = new Date().toISOString();
+			const list = now.background.map((p) => (p.id === processId && p.state === "running" ? { ...p, state: gone ? ("exited" as const) : ("stopped" as const), endedAt: at, ...(gone ? {} : { stoppedBy: by }) } : p));
+			await this.setBackground(now, list, true);
+		});
+		return !gone;
+	}
+
+	/**
+	 * Stops all of a chat's background work, with its project's (Stop) or as the chat goes away. Nothing is picked up
+	 * after: the list is cleared and the chat no longer waits on it.
+	 */
+	async stopAllBackground(row: ChatRow, by: string): Promise<number> {
+		const fresh = (await this.byId(row.id)) ?? row;
+		const running = runningBackground(fresh.background);
+		if (!fresh.background.length) return 0;
+		// Forgotten first: a report the runner sends while it stops them no longer finds them, so nothing resumes.
+		await this.serial(row.id, async () => {
+			await this.setBackground(fresh, []);
+			const dropped = await this.deps.db.delete(chatQueue).where(and(eq(chatQueue.chatId, row.id), isNotNull(chatQueue.resumesTurnId), sql`${chatQueue.text} <> ''`)).returning({ id: chatQueue.id });
+			if (dropped.length) this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+		});
+		const box = running.some((p) => !isCliShell(p)) ? await this.boxOf(fresh) : null;
+		if (box) {
+			const { runnerId, ...ref } = box;
+			for (const turnId of new Set(running.filter((p) => !isCliShell(p)).map((p) => p.turnId))) {
+				await this.deps.links.call(runnerId, "agent.background.stop", { ...ref, turnId, by }, { timeoutMs: 60_000 }).catch((err) => console.warn(JSON.stringify({ tag: "background_stop_failed", chatId: row.id, turnId, error: String(err) })));
+			}
+		}
+		if (fresh.status === "background" && !this.live.has(row.id)) await this.setStatus(fresh, "idle");
+		return running.length;
+	}
+
+	/** Background work still running that the project's chats follow, oldest first. */
+	async containerBackground(containerId: string): Promise<ChatBackgroundProcess[]> {
+		const rows = await this.deps.db.select({ background: chat.background }).from(chat).where(and(eq(chat.containerId, containerId), isNull(chat.closedAt)));
+		return rows.flatMap((r) => runningBackground(r.background).map(shownBackground)).sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 	}
 
 	// ---- runner load -------------------------------------------------------------------
@@ -1006,6 +1441,8 @@ export class ChatEngine {
 	/** Wires the chats to what runners report. Called once at boot. */
 	install(): void {
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
+		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
+		this.deps.links.on("agent.background", (runnerId, p) => this.onRunnerBackground(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_background_failed", error: String(err) }))));
 		this.usageSweep = setInterval(() => void this.resumeDue().catch((err) => console.error(JSON.stringify({ tag: "usage_sweep_failed", error: String(err) }))), USAGE_SWEEP_MS);
 		this.usageSweep.unref?.();
 	}
@@ -1037,6 +1474,54 @@ export class ChatEngine {
 		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
+	}
+
+	/** The memory line last posted in each chat, while more kills may still merge into it. */
+	private readonly memoryLines = new Map<string, { id: string; at: number; notice: ChatMemoryNotice }>();
+	private memoryChain: Promise<void> = Promise.resolve();
+
+	/**
+	 * The kernel ended a process in a box for memory: kept (Settings → Resources counts them), and said in the chat of
+	 * the turn running in that box, or else in the box's recent chats. Workspace and project come from the database row.
+	 */
+	private async onBoxOom(runnerId: string, p: { workspaceId: string; container: string | null; at: string; command: string | null; limitBytes: number | null; peakBytes: number | null; turnId: string | null }): Promise<void> {
+		const { db } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, p.workspaceId));
+		if (!ws || ws.runnerId !== runnerId) return;
+		let containerId: string | null = null;
+		if (p.container) {
+			const [ctr] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, p.workspaceId), eq(container.slug, p.container)));
+			if (!ctr) return;
+			containerId = ctr.id;
+		}
+		const at = Number.isNaN(Date.parse(p.at)) ? new Date() : new Date(Math.min(Date.parse(p.at), Date.now()));
+		const command = p.command?.trim().slice(0, 300) || null;
+		await db.insert(boxOomKill).values({ workspaceId: p.workspaceId, containerId, command, limitBytes: p.limitBytes, peakBytes: p.peakBytes, at });
+		// The running turn's chat, when it is in this box; otherwise the chats someone wrote in, newest first.
+		const live = p.turnId ? [...this.live.values()].find((t) => t.turnId === p.turnId && t.chat.workspaceId === p.workspaceId && (t.chat.containerId ?? null) === containerId) : undefined;
+		const rows = live ? [live.chat] : await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
+		const notice: ChatMemoryNotice = { command, limitBytes: p.limitBytes, peakBytes: p.peakBytes };
+		for (const row of rows) await this.noteMemory(row, notice);
+	}
+
+	/** Posts a memory line, or rewrites the chat's last one when it is a few seconds old (like `noteLoad`). One at a time. */
+	private noteMemory(row: ChatRow, notice: ChatMemoryNotice): Promise<void> {
+		const next = this.memoryChain.then(async () => {
+			const last = this.memoryLines.get(row.id);
+			const now = Date.now();
+			if (last && now - last.at < MEMORY_MERGE_MS) {
+				const merged: ChatMemoryNotice = { ...notice, command: notice.command ?? last.notice.command, count: (last.notice.count ?? 1) + 1 };
+				if (await this.update(row, last.id, { text: memoryText(merged), meta: { memory: merged } })) {
+					this.memoryLines.set(row.id, { id: last.id, at: now, notice: merged });
+					return;
+				}
+			}
+			const message = await this.post(row, { role: "system", text: memoryText(notice), meta: { memory: notice } });
+			this.memoryLines.set(row.id, { id: message.id, at: now, notice });
+			for (const [chatId, line] of this.memoryLines) if (now - line.at >= MEMORY_MERGE_MS) this.memoryLines.delete(chatId);
+		});
+		this.memoryChain = next.catch(() => {});
+		return next;
 	}
 
 	// ---- AI usage limits ---------------------------------------------------------------
@@ -1111,7 +1596,7 @@ export class ChatEngine {
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");
 		if (turn.agent && turn.error?.usageLimit) await this.recordUsage(turn, "error").catch(() => {});
-		const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: false, cancelled: false, questions: [], error: null, todos: turnTodos(turn), continues: false, held: true, ...this.turnRef(turn) };
+		const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: false, cancelled: false, questions: [], error: null, todos: turnTodos(turn), continues: false, held: true, ...this.turnRef(turn), background: [] };
 		for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 	}
 
@@ -1376,5 +1861,7 @@ export class ChatEngine {
 	async close(chatId: string): Promise<void> {
 		await this.deps.db.delete(chatQueue).where(eq(chatQueue.chatId, chatId));
 		this.cancel(chatId);
+		const row = await this.byId(chatId);
+		if (row) await this.stopAllBackground(row, "Yard").catch((err) => console.error(JSON.stringify({ tag: "background_stop_failed", chatId, error: String(err) })));
 	}
 }

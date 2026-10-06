@@ -21,11 +21,15 @@
 		network?: string;
 		/** Number of processes inside. */
 		processes?: number | null;
+		/** The most memory it used since it started: "3.9 GB". */
+		peak?: string | null;
+		/** Processes the kernel ended in it for memory in the last 24 hours. */
+		kills?: number;
 		/** The numbers are old (the runner is away). */
 		stale?: boolean;
 	}
 
-	let { name, kind, running, cpu, cpuText, memory, memoryText, network, processes = null, stale = false }: Props = $props();
+	let { name, kind, running, cpu, cpuText, memory, memoryText, network, processes = null, peak = null, kills = 0, stale = false }: Props = $props();
 </script>
 
 <!-- One container's live numbers: who it is, whether it runs, then CPU and memory against what it may use. -->
@@ -41,11 +45,13 @@
 			<Meter label="CPU" showLabel value={cpu} text={cpuText} {stale} />
 			<Meter label="RAM" showLabel value={memory} text={memoryText} {stale} />
 		</div>
-		{#if network || processes !== null}
-			<div class="flex flex-wrap gap-x-[14px] gap-y-[2px] font-mono text-[10.5px] text-fg-5">
-				{#if network}<span data-usage-network>{network}</span>{/if}
-				{#if processes !== null}<span>{processes} {processes === 1 ? "process" : "processes"}</span>{/if}
-			</div>
-		{/if}
+	{/if}
+	{#if (running && (network || processes !== null || peak)) || kills > 0}
+		<div class="flex flex-wrap gap-x-[14px] gap-y-[2px] font-mono text-[10.5px] text-fg-5">
+			{#if running && peak}<span data-usage-peak>peak {peak}</span>{/if}
+			{#if running && network}<span data-usage-network>{network}</span>{/if}
+			{#if running && processes !== null}<span>{processes} {processes === 1 ? "process" : "processes"}</span>{/if}
+			{#if kills > 0}<span class="text-red" data-usage-kills>{kills} memory {kills === 1 ? "kill" : "kills"} in 24 h</span>{/if}
+		</div>
 	{/if}
 </div>

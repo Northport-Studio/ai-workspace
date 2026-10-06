@@ -11,6 +11,8 @@
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
+ *   yard tests config show|set | baseline <repo> | compare <repo>
+ *   yard run [--memory [<size>]] -- <command…>
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -44,6 +46,17 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
   yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app
 
+  yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
+  yard tests config set <repo> <file.json>       set them for the workspace: { "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }
+  yard tests baseline <repo>                     take the base branch's baseline now: what already fails there
+  yard tests compare <repo> [--cached] [--for "<criterion>"]
+                                                 run this checkout's tests and sort failures into new / also on main / fixed;
+                                                 exits non-zero on new failures or a command with no result
+
+  yard run --memory [<size>] -- <command…>       run a check with more memory, when the workspace allows it and the
+                                                 runner has room: up to <size> (8g, 6144m; default: the workspace's
+                                                 "check runs may use up to"). The command always runs; its exit code is yard's.
+
 In a project's box the project is always that one. Options: --json.`;
 
 const args = process.argv.slice(2);
@@ -52,7 +65,7 @@ const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--project", "--tail", "--limit", "--offset"]);
+const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--for"]);
 const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
 
 function fail(message: string, code = 1): never {
@@ -63,6 +76,58 @@ function fail(message: string, code = 1): never {
 
 const session = process.env.YARD_BOX_SESSION;
 const runDir = process.env.YARD_RUN_DIR;
+
+/** `8g`, `8 GB`, `6144m`, `8` (gigabytes) → megabytes; null for anything else. */
+function parseSize(text: string): number | null {
+	const m = text.trim().match(/^(\d+(?:\.\d+)?)\s*(g|gb|gib|m|mb|mib)?$/i);
+	if (!m) return null;
+	const n = Number(m[1]);
+	return Math.round(/^m/i.test(m[2] ?? "g") ? n : n * 1024);
+}
+
+/**
+ * `yard run [--memory [<size>]] -- <command…>`: asks Yard to raise this box's memory limit while the command runs,
+ * runs it whatever the answer, and gives the limit back after. One argument after `--` is a shell command line.
+ */
+if (args[0] === "run") {
+	const dash = args.indexOf("--");
+	const own = dash === -1 ? args.slice(1) : args.slice(1, dash);
+	const command = dash === -1 ? [] : args.slice(dash + 1);
+	if (!command.length) fail("usage: yard run [--memory [<size>]] -- <command…>");
+	const wantsMemory = own.includes("--memory");
+	const sizeArg = own[own.indexOf("--memory") + 1];
+	const size = wantsMemory && sizeArg && !sizeArg.startsWith("--") ? parseSize(sizeArg) : undefined;
+	if (size === null) fail(`yard run: ${sizeArg} is not a size (8g, 6144m)`);
+	let raised = false;
+	if (wantsMemory) {
+		if (!session || !runDir) console.error("yard: this shell has no Yard session, so the memory limit stays as it is.");
+		else {
+			const answer = await ask({ op: "box.memory.raise", ...(size ? { memoryMb: size } : {}) }, 30_000, true);
+			if (!answer.ok) console.error(`yard: ${String(answer.error ?? answer.code).replace(/\.$/, "")}. Running at the normal limit.`);
+			else {
+				raised = !!answer.data?.applied;
+				console.error(`yard: ${answer.data?.message ?? (raised ? "memory raised" : "memory not raised")}`);
+			}
+		}
+	}
+	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
+	let child: ReturnType<typeof Bun.spawn>;
+	try {
+		child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+	} catch (err) {
+		console.error(`yard: ${argv[0]}: ${err.message ?? err}`);
+		if (raised) await ask({ op: "box.memory.lower" }, 30_000, true);
+		process.exit(127);
+	}
+	const forward = (signal: NodeJS.Signals) => () => child.kill(signal);
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, forward(signal));
+	const code = await child.exited;
+	if (raised) {
+		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
+		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
+	}
+	process.exit(child.signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[child.signalCode] ?? 0) : code);
+}
 if (!session || !runDir) {
 	if (positional.length === 0 || positional[0] === "help") {
 		console.log(USAGE);
@@ -72,7 +137,7 @@ if (!session || !runDir) {
 }
 
 /** Leaves a request for the runner and waits for Yard's answer. */
-async function ask(request: Record<string, unknown>, waitMs = 60_000): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
+async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
 	const dir = join(runDir, "cli");
 	mkdirSync(dir, { recursive: true });
 	const id = `${Date.now()}-${randomBytes(6).toString("hex")}`;
@@ -95,6 +160,7 @@ async function ask(request: Record<string, unknown>, waitMs = 60_000): Promise<{
 		await Bun.sleep(150);
 	}
 	rmSync(join(dir, `${id}.json`), { force: true });
+	if (soft) return { ok: false, code: "no_answer", error: "Yard did not answer" };
 	fail("Yard did not answer. Is the runner connected? Try again in a moment.");
 }
 
@@ -289,6 +355,98 @@ if (group === "app" || group === "apps") {
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
 	fail("usage: yard app list | start | stop | restart | reset | logs | db | config | ticket");
+}
+
+if (group === "tests" || group === "test") {
+	const scoped = project ? { project } : {};
+	const short = (sha) => (sha ? sha.slice(0, 7) : "?");
+	const failureText = (f) => `${f.file ? `${f.file} › ` : ""}${f.kind === "type" ? f.name.replace(/^(TS\d+):/, "$1: ") : f.name.replaceAll(" > ", " › ")}`;
+	const age = (b) => ago(b.finishedAt ?? b.startedAt).replace(/ ago$/, " old").replace("just now", "just taken");
+	const noResult = (perCommand) => perCommand.filter((c) => !c.ok);
+	/** Asks, then follows the job until it is done (a suite can run for many minutes). */
+	const follow = async (request, label) => {
+		let result = await ask(request, 60_000);
+		const until = Date.now() + 30 * 60_000;
+		if (result.ok && result.data?.pending && !json) console.error(`${label}…`);
+		while (result.ok && result.data?.pending) {
+			if (Date.now() > until) fail(`${label} is still running after 30 min; run the command again later.`);
+			await Bun.sleep(3_000);
+			result = await ask({ ...request, job: result.data.job }, 60_000);
+		}
+		return result;
+	};
+	const [, , sub, repo, file] = positional;
+	if (command === "config") {
+		if ((sub ?? "show") === "show") {
+			if (!repo) fail("usage: yard tests config show <repo>");
+			done(await ask({ op: "tests.config.show", ...scoped, repo }), (d) => {
+				if (!d.config) return console.log(`Yard has no test config for ${d.repo}, so it has no baseline. Set one: yard tests config set ${d.repo} <file.json>`);
+				console.log(JSON.stringify({ setup: d.config.setup, commands: d.config.commands }, null, 2));
+				if (d.baseline) console.log(`Baseline: ${d.baseline.branch}@${short(d.baseline.sha)} ${d.baseline.status}${d.baseline.stale ? " (stale)" : ""}, ${age(d.baseline)}`);
+			});
+		}
+		if (sub === "set") {
+			if (!repo || !file) fail("usage: yard tests config set <repo> <file.json>");
+			let config;
+			try {
+				config = JSON.parse(readFileSync(file, "utf8"));
+			} catch (err) {
+				fail(`cannot read ${file}: ${err.message}`);
+			}
+			done(await ask({ op: "tests.config.set", ...scoped, repo, config: { setup: config.setup ?? null, commands: config.commands } }), (d) => console.log(`Saved the test config of ${d.repo}: ${d.commands.map((c) => `${c.name} (${c.format})`).join(", ")}.`));
+		}
+		fail("usage: yard tests config show <repo> | set <repo> <file.json>");
+	}
+	if (command === "baseline") {
+		if (!target) fail("usage: yard tests baseline <repo>");
+		const result = await follow({ op: "tests.baseline", ...scoped, repo: target }, `Taking the baseline of ${target}`);
+		const failed = result.ok && result.data.baseline.status !== "ready";
+		if (json) done(failed ? { ...result, ok: false } : result, () => {});
+		done(result, (d) => {
+			const b = d.baseline;
+			if (b.status !== "ready") {
+				console.log(`${target} · ${b.branch}@${short(b.sha)}: no baseline — ${b.error ?? b.status}`);
+				process.exit(1);
+			}
+			const per = b.perCommand.map((c) => `${c.name} ${c.count}`).join(", ");
+			console.log(`${target} · ${b.branch}@${short(b.sha)}: ${b.failures.length} failing (${per})`);
+			for (const f of b.failures.slice(0, 50)) console.log(`  ${failureText(f)}`);
+			if (b.failures.length > 50) console.log(`  … and ${b.failures.length - 50} more`);
+		});
+	}
+	if (command === "compare") {
+		if (!target) fail('usage: yard tests compare <repo> [--cached] [--for "<criterion>"]');
+		const criterion = flag("--for");
+		const result = await follow({ op: "tests.compare", ...scoped, repo: target, ...(args.includes("--cached") ? { cached: true } : {}), ...(criterion ? { criterion } : {}) }, `Running the tests of ${target}`);
+		const bad = result.ok ? result.data.new.length > 0 || noResult(result.data.perCommand).length > 0 : true;
+		if (json) {
+			console.log(JSON.stringify(result));
+			process.exit(bad ? 1 : 0);
+		}
+		if (!result.ok) fail(result.error ?? result.code ?? "refused");
+		const d = result.data;
+		const b = d.baseline;
+		if (d.refreshedBaseline) console.log(`(The baseline at ${short(b.sha)} was missing or stale, so it was taken first.)`);
+		console.log(`${target} · base ${b.branch}@${short(b.sha)} (baseline ${age(b)}, ${b.failures.length} failing)`);
+		const section = (label, list, max = 30) => {
+			const head = `${label} (${list.length})`;
+			if (!list.length) return console.log(head);
+			const pad = 25;
+			console.log(`${`${head}:`.padEnd(pad)}${failureText(list[0])}`);
+			for (const f of list.slice(1, max)) console.log(`${" ".repeat(pad)}${failureText(f)}`);
+			if (list.length > max) console.log(`${" ".repeat(pad)}… and ${list.length - max} more`);
+		};
+		section("New failures", d.new);
+		section("Also fail on main", d.alsoOnBase, 15);
+		section("Fixed vs. main", d.fixed, 15);
+		for (const c of noResult(d.perCommand)) console.log(`! ${c.name}: no result — ${c.why ?? "its output could not be read"}`);
+		if (d.dirty) console.log("(Run with uncommitted changes in the checkout.)");
+		if (d.criterion === "blocked") console.log(`Criterion: blocked by base branch. Leave it unticked with "Open: blocked by base branch"; Yard re-checks it when ${b.branch} moves.`);
+		else if (d.criterion === "clear") console.log("Criterion: no failures left. Tick it.");
+		else if (d.criterion === "failing") console.log("Criterion: not blocked by the base branch — fix the new failures (or the commands with no result) first.");
+		process.exit(bad ? 1 : 0);
+	}
+	fail('usage: yard tests config show|set | baseline <repo> | compare <repo> [--cached] [--for "<criterion>"]');
 }
 
 fail(`unknown command ${group}\n\n${USAGE}`);

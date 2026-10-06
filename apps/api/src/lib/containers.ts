@@ -1,8 +1,8 @@
-import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { mirrorRepos, sheetPlace } from "./sheets.ts";
 import { addBlock, countCriteria, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, prBody, prReport, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -16,6 +16,7 @@ import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, wi
 import { notify } from "./notify.ts";
 import { isPrivateOrg } from "./private-content.ts";
 import type { GitActor } from "./github/user-auth.ts";
+import { BLOCK_FAILURES } from "./test-baselines.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -43,11 +44,17 @@ export { countCriteria };
 /** Whether two parsed progress files say the same (a stored one may be null or missing). */
 const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** How a criterion blocked by its base branch is named: `blocked by base branch (3 failures on main)`. */
+export const blockedText = (b: { count: number; branch: string }) => `blocked by base branch (${b.count} ${b.count === 1 ? "failure" : "failures"} on ${b.branch})`;
+
 /** What the "is done" notification says when criteria are still open: which ones, and what to do. */
 export function openCriteriaText(open: OpenCriterion[], count: number): string {
 	// A private runner's criteria are counted, not read: then only how many is said.
 	if (!open.length) return `The agent finished, but ${count === 1 ? "a criterion is" : `${count} criteria are`} not ticked. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
-	const listed = open.slice(0, 3).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
+	const listed = open.slice(0, 3).map((item) => {
+		const why = item.blocked ? blockedText(item.blocked) : item.reason;
+		return `“${item.text}”${why ? ` (${why})` : ""}`;
+	});
 	const more = count > listed.length ? `, and ${count - listed.length} more` : "";
 	return `The agent finished, but ${count === 1 ? "a criterion is" : "criteria are"} not ticked: ${listed.join("; ")}${more}. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
 }
@@ -55,7 +62,9 @@ export function openCriteriaText(open: OpenCriterion[], count: number): string {
 /** What "Continue working" on the open criteria asks of the agent. */
 export function openCriteriaMessage(open: OpenCriterion[]): string {
 	if (!open.length) return "Work on the acceptance criteria that are still open in spec.md. Tick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its `Open:` reason, and say so in your summary.";
-	const listed = open.map((item) => `- ${item.text}${item.reason ? `\n  (it was left open: ${item.reason})` : ""}`).join("\n");
+	const listed = open
+		.map((item) => `- ${item.text}${item.blocked ? `\n  (${blockedText(item.blocked)}: Yard re-checks it when ${item.blocked.branch} moves; do not chase those failures)` : item.reason ? `\n  (it was left open: ${item.reason})` : ""}`)
+		.join("\n");
 	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its \`Open:\` reason, and say so in your summary.`;
 }
 
@@ -76,6 +85,8 @@ export class Containers {
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
+	/** Background work still running per project, as last told by its chats: what `container.status` carries. */
+	private readonly backgrounds = new Map<string, ChatBackgroundProcess[]>();
 	/** The task of each running agent's plan that is in progress (its working step), to see when the next one begins. Gone with the activity. */
 	private readonly workingStep = new Map<string, string | null>();
 	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
@@ -124,8 +135,10 @@ export class Containers {
 			status: row.status,
 			agentState: row.agentState,
 			error: row.error,
+			errorAuth: row.errorAuth,
 			activity: this.activityOf(row),
 			plan: row.plan,
+			background: await chats.containerBackground(row.id),
 			progress: row.progress ?? null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
@@ -170,7 +183,8 @@ export class Containers {
 	}
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const background = this.backgrounds.get(row.id);
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), ...(background ? { background } : {}), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -224,6 +238,8 @@ export class Containers {
 	}
 
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
+		// A new error (or none) is not a sign-in problem unless it says so.
+		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
@@ -323,6 +339,8 @@ export class Containers {
 
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
+		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
+		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, ref: body.instructionsRef ?? null });
 		return saved;
 	}
@@ -457,6 +475,8 @@ export class Containers {
 		await this.deps.mergeQueue.drop(row, "Merge queue: the agent was stopped, so the project left the queue.");
 		let stopping = false;
 		for (const chatRow of await chats.ofContainer(row.id)) {
+			// The work it left running in the box goes too: nothing is picked up after a Stop.
+			await chats.stopAllBackground(chatRow, "Yard").catch((err) => console.error(JSON.stringify({ tag: "background_stop_failed", containerId: row.id, error: String(err) })));
 			const mode = chats.runningMode(chatRow.id);
 			// On a done project the turn that runs is a chat turn: Stop means that one.
 			if (mode !== "implement" && mode !== "spec-draft" && !(mode === "chat" && row.status === "done")) continue;
@@ -484,7 +504,7 @@ export class Containers {
 	}
 
 	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
-	private async criteriaNow(row: ContainerRow): Promise<ReturnType<typeof countCriteria>> {
+	private async criteriaNow(row: ContainerRow): Promise<{ done: number; total: number; open: OpenCriterion[] }> {
 		const stored = { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen };
 		try {
 			const ws = await this.workspaceOf(row);
@@ -503,9 +523,12 @@ export class Containers {
 		const docId = docIds.container(workspaceId, row.slug);
 		if (this.deps.links.isPrivate(runnerId)) {
 			const { done, total } = await this.deps.rooms.run(docId, runnerId, "spec.stats", {});
-			return { done, total, open: [] };
+			return { done, total, open: [], openKeys: new Set<string>() };
 		}
-		return countCriteria(await this.deps.rooms.read(docId, runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		const criteria = countCriteria(await this.deps.rooms.read(docId, runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		// Blocks are matched by criterion text, which a private runner keeps: only here.
+		await this.attachBlocks(row.id, criteria);
+		return criteria;
 	}
 
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
@@ -621,7 +644,10 @@ export class Containers {
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
-		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null };
+		// Work the agent left running in the box (this turn's, or another chat's of the project): not done yet. The turn
+		// that picks up its result, once it ends, decides that.
+		const inBackground = !failed && !end.cancelled && !end.questions.length && (end.background.length > 0 || (await this.deps.chats.containerBackground(row.id)).length > 0);
+		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : inBackground ? "background" : "idle", error: failed?.message ?? null, errorAuth: !!failed?.auth };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		else this.clearActivity(row.id);
@@ -633,7 +659,7 @@ export class Containers {
 			next = { ...next, status: "draft" };
 		} else if (end.mode === "implement" && row.status === "ready") {
 			if (end.cancelled) next = { ...next, status: "draft", agentState: "idle" };
-			else if (end.ok && !end.questions.length && end.todos.every((t) => t.status === "completed")) {
+			else if (end.ok && !end.questions.length && !inBackground && end.todos.every((t) => t.status === "completed")) {
 				// Done is decided by the to-do list: the work finished. Criteria still unticked change what is said, not the stage.
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
@@ -800,6 +826,21 @@ export class Containers {
 		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
 		return next;
+	}
+
+	/**
+	 * Criteria blocked by the base branch (`yard tests compare --for`) onto the open ones, matched by `criterionKey`.
+	 * A block whose criterion was ticked or edited away goes.
+	 */
+	private async attachBlocks(containerId: string, criteria: { open: OpenCriterion[]; openKeys: Set<string> }): Promise<void> {
+		const baselines = this.deps.testBaselines;
+		await baselines.prune(containerId, criteria.openKeys);
+		const blocks = await baselines.blocks(containerId);
+		if (!blocks.length) return;
+		for (const item of criteria.open) {
+			const b = blocks.find((x) => x.criterion === criterionKey(item.text));
+			if (b) item.blocked = { repo: b.repo, branch: b.branch, baseSha: b.baseSha, failures: b.failures.slice(0, BLOCK_FAILURES), count: b.failures.length, conflict: b.conflict, checkedAt: b.checkedAt.toISOString() };
+		}
 	}
 
 	/**
@@ -1346,12 +1387,25 @@ export class Containers {
 
 		chats.turnEnded.push((end) => this.onTurnEnd(end));
 		chats.statusChanged.push(async (row, status) => {
-			if (!row.containerId || (status !== "running" && status !== "idle")) return;
+			if (!row.containerId) return;
+			// A turn kept open only for the CLI's background shells reads as in the background, and as running once the agent is back at it.
+			if (status === "background" && chats.isRunning(row.id)) {
+				const current = await this.byId(row.containerId);
+				if (current && current.agentState === "running") await this.set(current.id, { agentState: "background" });
+				return;
+			}
+			if (status !== "running" && status !== "idle") return;
 			const current = await this.byId(row.containerId);
 			if (!current) return;
 			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
 			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
 			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
+		});
+		chats.backgroundChanged.push(async (row) => {
+			if (!row.containerId) return;
+			this.backgrounds.set(row.containerId, await chats.containerBackground(row.containerId));
+			const current = await this.byId(row.containerId);
+			if (current) this.announce(current);
 		});
 		chats.activityChanged.push((row, step) => {
 			if (row.containerId) this.onActivity(row.containerId, step);
@@ -1467,7 +1521,7 @@ export class Containers {
 		const { db } = this.deps;
 		await db
 			.update(container)
-			.set({ agentState: "error", error: INTERRUPTED })
+			.set({ agentState: "error", error: INTERRUPTED, errorAuth: false })
 			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
 		await db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
 	}

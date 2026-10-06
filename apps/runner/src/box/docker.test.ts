@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, hostPathMismatch, toBoxPath } from "./docker.ts";
@@ -122,6 +123,75 @@ describe("the box image", () => {
 			const found = Bun.spawnSync(["docker", "run", "--rm", process.env.YARD_TEST_BOX_IMAGE!, "bash", "-lc", `command -v ${tool}`]);
 			expect([tool, found.exitCode, found.stdout.toString().trim()]).toEqual([tool, 0, `/usr/local/bin/${tool}`]);
 		}
+	});
+});
+
+describe("memory kills are named in the command's own output (yard-oom.sh)", () => {
+	const hook = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "yard-oom.sh");
+	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
+
+	test("every non-interactive bash and every login shell in the box sources the hook", () => {
+		expect(dockerfile).toContain("BASH_ENV=/opt/yard/yard-oom.sh");
+		expect(dockerfile).toContain("ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh");
+		expect(dockerfile).toMatch(/COPY [^\n]*yard-oom\.sh[^\n]* \/opt\/yard\//);
+	});
+
+	/** Runs `script` as Claude Code does, in a bash with the hook and a stand-in cgroup whose oom_kill count the script may raise. */
+	function run(script: string, cgroup: { limit?: string; peak?: string } = {}) {
+		const dir = mkdtempSync(join(tmpdir(), "yard-oom-"));
+		try {
+			writeFileSync(join(dir, "memory.events"), "low 0\nhigh 0\nmax 3\noom 1\noom_kill 1\n");
+			writeFileSync(join(dir, "memory.max"), `${cgroup.limit ?? "268435456"}\n`);
+			writeFileSync(join(dir, "memory.peak"), `${cgroup.peak ?? "268431360"}\n`);
+			const quoted = `'${script.replaceAll("'", `'\\''`)}'`;
+			const env: Record<string, string> = { PATH: process.env.PATH ?? "", BASH_ENV: hook, YARD_OOM_CGROUP: dir, YARD_OOM_RECORDS: join(dir, "oom"), KILL: `printf 'oom_kill 2\\n' > ${dir}/memory.events` };
+			const res = Bun.spawnSync(["bash", "-c", `source /dev/null 2>/dev/null || true && eval ${quoted} < /dev/null && pwd -P >| /dev/null`], { env });
+			const records = (() => {
+				try {
+					return readdirSync(join(dir, "oom")).map((name) => JSON.parse(readFileSync(join(dir, "oom", name), "utf8")));
+				} catch {
+					return [];
+				}
+			})();
+			return { code: res.exitCode, stderr: res.stderr.toString(), records };
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	test.skipIf(!Bun.which("bash"))("a kill names the command, the limit and the peak, keeps the exit status, and leaves a record for the runner", () => {
+		const res = run(`echo 'checking' && eval "$KILL" && exit 137`);
+		expect(res.code).toBe(137);
+		expect(res.stderr).toContain(`yard: \`echo 'checking' && eval "$KILL" && exit 137\` was killed: the box hit its 256 MB memory limit (peak 256 MB). Run the tests in smaller batches or one file at a time.`);
+		expect(res.records).toEqual([expect.objectContaining({ command: `echo 'checking' && eval "$KILL" && exit 137`, exit: 137, limitBytes: 268435456, peakBytes: 268431360, kills: 1 })]);
+		// Gigabytes the way people pick limits, the peak to a tenth.
+		expect(run(`eval "$KILL"; exit 137`, { limit: "4294967296", peak: "4294967296" }).stderr).toContain("the box hit its 4 GB memory limit (peak 4.0 GB)");
+		expect(run(`eval "$KILL"; exit 137`, { limit: "max", peak: "5000000000" }).stderr).toContain("the machine ran out of memory (peak 4.7 GB)");
+	});
+
+	test.skipIf(!Bun.which("bash"))("exit 137 without a memory kill, or a kill in a shell the command started, says nothing more", () => {
+		const killed = run("sleep 30 & kill -9 $!; wait $!");
+		expect(killed.code).toBe(137);
+		expect(killed.stderr).not.toContain("yard:");
+		expect(killed.records).toEqual([]);
+		// Only the outermost shell watches: a nested bash names nothing of its own, its parent names the whole command.
+		const nested = run(`bash -c 'eval "$KILL"; exit 137'`);
+		expect(nested.stderr.match(/yard: /g)?.length).toBe(1);
+		expect(nested.stderr).toContain(`yard: \`bash -c 'eval "$KILL"; exit 137'\` was killed`);
+	});
+
+	const image = process.env.YARD_TEST_BOX_IMAGE;
+	const inBox = (script: string) => Bun.spawnSync(["docker", "run", "--rm", "--init", "--memory", "256m", "--memory-swap", "256m", image!, "bash", "-c", script]);
+
+	test.skipIf(!Bun.which("docker") || !image)("in a real box limited to 256 MB, a command that allocates 1 GB is named in its own output", () => {
+		const res = inBox(`python3 -c "x=bytearray(1<<30)"`);
+		expect(res.exitCode).toBe(137);
+		expect(res.stderr.toString()).toContain('yard: `python3 -c "x=bytearray(1<<30)"` was killed: the box hit its 256 MB memory limit (peak ');
+	});
+
+	test.skipIf(!Bun.which("docker") || !image)("in a real box, exit 137 from kill -9 prints no memory line", () => {
+		const res = inBox("sleep 30 & kill -9 $!; wait");
+		expect(res.stderr.toString()).not.toContain("yard:");
 	});
 });
 
