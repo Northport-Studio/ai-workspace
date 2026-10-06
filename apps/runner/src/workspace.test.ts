@@ -200,7 +200,7 @@ describe("resources and connection health", () => {
 		expect((await workspace() as unknown as { limits: unknown }).limits).toEqual({ cpus: null, memoryMb: null, shmMb: null, checkMemoryMb: null });
 		expect((await hannah.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 1, memoryMb: 512 } } })).status).toBe(403);
 		expect((await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 0, memoryMb: 16 } } })).status).toBe(400);
-		const limited = await alex.json<{ limits: { cpus: number | null; memoryMb: number | null; checkMemoryMb?: number | null } }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 1.5, memoryMb: 2048 } } });
+		const limited = await alex.json<{ limits: { cpus: number | null; memoryMb: number | null; shmMb?: number | null; checkMemoryMb?: number | null } }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: 1.5, memoryMb: 2048 } } });
 		expect(limited.limits).toEqual({ cpus: 1.5, memoryMb: 2048, shmMb: null, checkMemoryMb: null });
 		const r = runner.test.runner;
 		expect(r.boxes.spec(r.account(wsId), null)).toMatchObject({ limits: { cpus: "1.5", memory: "2048m", shm: "1024m" }, hostname: "asset-library" });
