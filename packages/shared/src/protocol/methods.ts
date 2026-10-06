@@ -7,6 +7,7 @@ import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
+import { BackgroundProcess } from "../contract/agent-events.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -212,6 +213,18 @@ export const runnerMethods = {
 	"workspace.stopBoxes": defineMethod(z.object({ workspaceId: z.string(), force: z.boolean().default(false), by: StoppedBy.optional() }), z.object({ stopped: z.number().int(), skipped: z.number().int() })),
 	"box.processes": defineMethod(BoxRef, z.object({ supported: z.boolean(), processes: z.array(z.object({ pid: z.number().int(), user: z.string(), elapsed: z.string(), rssBytes: z.number(), command: z.string() })) })),
 	"box.kill": defineMethod(BoxRef.extend({ pid: z.number().int().min(2) }), OkResult),
+	/**
+	 * Watches again the processes these finished turns left in the box (after a restart, of the runner or the API):
+	 * each turn is reported with `agent.background` once, and on every change until all its processes ended. A turn
+	 * with nothing left is reported with an empty list. Since 0.15.0.
+	 */
+	"agent.background.watch": defineMethod(BoxRef.extend({ turnIds: z.array(z.string()).max(100) }), OkResult),
+	/**
+	 * Stops a process a finished turn left in the box (and what runs below it): SIGTERM, then SIGKILL after a grace
+	 * period. Only a process that still carries that turn's tags is touched. Without `pid`, every process of the turn.
+	 * `by`: who asked, as the chat names them. Since 0.15.0.
+	 */
+	"agent.background.stop": defineMethod(BoxRef.extend({ turnId: z.string(), pid: z.number().int().min(2).optional(), by: z.string().max(200).optional() }), z.object({ stopped: z.number().int() })),
 	/** Puts an archived workspace back: provisions it and, when this runner still has its archived home, moves that back in. */
 	"workspace.unarchive": defineMethod(z.object({ workspaceId: z.string(), orgId: z.string() }), z.object({ restored: z.boolean() })),
 	/** Brings back a workspace whose home vanished while it stayed mapped: the runner's newest archived copy, else an empty home. `backupExpected`: a bucket copy exists, so a recreated home uploads nothing until `workspace.restore` refilled it. */
@@ -535,6 +548,12 @@ export const AgentTurnParams = z.object({
 	reattach: z.boolean().optional(),
 	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */
 	supersedes: z.string().optional(),
+	/**
+	 * Turns whose background work must survive this turn's start: the work this chat collects, and what other chats
+	 * of the same project still track. Every other tagged process in the box whose turn is not running here is a
+	 * leftover of an earlier session and is stopped before the agent starts.
+	 */
+	keepBackground: z.array(z.string()).max(200).optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 
@@ -634,6 +653,11 @@ export const runnerEvents = {
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
+	/**
+	 * The processes a finished turn left in its box changed: one started, exited or was stopped. `processes` is every
+	 * one the turn left, ended ones included; once none runs, this is the last report for the turn.
+	 */
+	"agent.background": z.object({ workspaceId: z.string(), container: z.string().nullable(), turnId: z.string(), processes: z.array(BackgroundProcess) }),
 	/** A project's `.yard/progress.md` changed on disk (parsed; null when it was removed or cannot be read). */
 	"container.progress": z.object({ workspaceId: z.string(), container: z.string(), progress: ProjectProgress.nullable() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),

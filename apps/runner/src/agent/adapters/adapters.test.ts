@@ -80,6 +80,33 @@ describe("agent adapters", () => {
 		expect(subagentEvents(events).at(-1)).toMatchObject({ status: "completed", background: true });
 	});
 
+	test("claude: a background shell keeps stdin open, is listed while it runs, and the CLI carries on in its own session when it ends", () => {
+		// Captured from the real CLI with stdin left open: the shell's end brings another turn of the same session.
+		const state = newParseState();
+		const events: AgentEvent[] = [];
+		const closes: boolean[] = [];
+		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-shell.jsonl"), "utf8").split("\n");
+		for (const line of lines) {
+			events.push(...ADAPTERS.claude.parse(line, state));
+			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+		}
+		expect(closes).toEqual([false, true]);
+		const shells = events.filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
+		expect(shells[0]!.processes).toEqual([expect.objectContaining({ id: "task:bu70pkrrn", pid: 0, state: "running", command: expect.stringContaining("sleep 15") })]);
+		// At the end of the main agent's reply only the shell works: the turn reads as in the background.
+		expect(shells.find((e) => e.idle)?.processes[0]?.state).toBe("running");
+		expect(shells.at(-1)!.processes[0]).toMatchObject({ state: "exited", endedAt: expect.any(String) });
+		// One session throughout: the CLI's second turn is the same conversation.
+		expect(new Set(events.filter((e) => e.type === "session").map((e) => (e as { id: string }).id)).size).toBe(1);
+		expect(lines.filter((l) => l.includes('"type":"result"'))).toHaveLength(2);
+		// With stdin closed at the first result the CLI kills the shell instead (why stdin stays open).
+		const closed = readFileSync(join(import.meta.dir, "__fixtures__", "claude-background-shell-closed.jsonl"), "utf8");
+		expect(closed).toContain('"status":"stopped"');
+		const after = newParseState();
+		const ended = closed.split("\n").flatMap((line) => ADAPTERS.claude.parse(line, after)).filter((e) => e.type === "background") as Extract<AgentEvent, { type: "background" }>[];
+		expect(ended.at(-1)!.processes[0]).toMatchObject({ state: "stopped" });
+	});
+
 	test("claude: the prompt goes in as a stream-json user line, and a stop is a control request", () => {
 		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/opt/yard" }).join(" ")).toContain("--input-format stream-json --output-format stream-json");
 		expect(JSON.parse(ADAPTERS.claude.stdin!("Hello\nthere"))).toEqual({ type: "user", message: { role: "user", content: "Hello\nthere" } });

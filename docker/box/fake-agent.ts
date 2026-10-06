@@ -14,6 +14,8 @@
  *   @@todo a | b | c             announce a plan
  *   @@step <n>                   mark the first n plan items done
  *   @@run <command>              run a shell command
+ *   @@bg <command>               start a shell command in the background and leave it running (output in
+ *                                `.yard/bg/<n>.log`); the turn ends without waiting for it
  *   @@ask <question> | a | b     ask the user (ends the turn)
  *   @@sleep <ms>                 wait
  *   @@fail <message>             end the turn with an error
@@ -29,7 +31,8 @@
  * Code), it reads the prompt as a `user` line, honours `stop_task` control
  * requests while it runs, and exits only once stdin is closed.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const streamInput = process.argv.includes("--input-format");
@@ -139,6 +142,19 @@ const sh = (command: string) =>
 		return res.stdout.toString();
 	});
 
+/** Like a `run_in_background` Bash call whose process outlives the CLI: detached, its output in a file, not waited for. */
+let bgCount = 0;
+const bg = (command: string) =>
+	useTool("Bash", { command, run_in_background: true }, () => {
+		mkdirSync(".yard/bg", { recursive: true });
+		const log = `.yard/bg/${++bgCount}.log`;
+		const fd = openSync(log, "a");
+		const child = spawn("sh", ["-c", command], { detached: true, stdio: ["ignore", fd, fd] });
+		child.unref();
+		closeSync(fd);
+		return `Command running in background with ID: bg${bgCount}. Output is being written to: ${log}`;
+	});
+
 const result = (text: string, isError: boolean) =>
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
 
@@ -227,6 +243,7 @@ for (let i = 0; i < lines.length; i++) {
 		await plan(0);
 	} else if (cmd === "step") await plan(Number(rest));
 	else if (cmd === "run") await sh(rest);
+	else if (cmd === "bg") await bg(rest);
 	else if (cmd === "sleep") await sleep(Number(rest));
 	else if (cmd === "subagent") {
 		const [description, ms, where] = rest.split("|").map((s) => s.trim());
@@ -312,6 +329,14 @@ if (mode === "spec-draft") {
 	await write("spec.md", spec);
 	await say("spec.md is ready for review.");
 	await finish("spec.md is ready for review.");
+}
+
+// Yard carries the turn on once the background work a turn left ended. The work is complete only when it finished:
+// a stopped run leaves the plan open, so a test can tell which of the two the agent was told.
+const backgroundEnded = /^The background work (?:your|the) previous turn left/m.test(latest ?? "");
+if (mode === "implement" && backgroundEnded && !/\bfinished\b/.test(latest ?? "")) {
+	await say("The background work was stopped before it finished; the plan stays open.");
+	await finish("Done.");
 }
 
 if (mode === "implement") {
