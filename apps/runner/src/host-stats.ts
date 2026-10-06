@@ -1,6 +1,17 @@
 import type { HostStats } from "@yard/shared/protocol";
 import { readFileSync, statfsSync } from "node:fs";
 import { cpus, freemem, loadavg, totalmem } from "node:os";
+import { log } from "./log.ts";
+
+/** `some avg10` of a `/proc/pressure/*` file: the share of the last ten seconds some task waited, 0–100. Null when the line is missing. */
+export function parsePressure(text: string): number | null {
+	const m = text.match(/^some\s+avg10=([\d.]+)/m);
+	return m ? Math.min(100, Number(m[1])) : null;
+}
+
+/** Pressure above this share, held for `PRESSURE_HOLD_MS`, is logged: the machine is short of CPU or disk, not merely busy. */
+export const PRESSURE_HIGH = 50;
+export const PRESSURE_HOLD_MS = 60_000;
 
 /** `MemAvailable` of `/proc/meminfo` in bytes: what can be used without swapping, page cache included. Null when the line is missing. */
 export function parseMemAvailable(meminfo: string): number | null {
@@ -32,10 +43,41 @@ function cpuTimes(): CpuTimes {
  */
 export class HostSampler {
 	private last: CpuTimes = cpuTimes();
+	/** Since when each kind of pressure has stayed high, and whether that stretch was logged. */
+	private readonly high: Record<"cpu" | "io", { since: number | null; logged: boolean }> = { cpu: { since: null, logged: false }, io: { since: null, logged: false } };
 	/** The load monitor reads more often than the pong: it keeps its own baseline, so neither shortens the other's window. */
 	private lastLoad: CpuTimes = cpuTimes();
 
-	constructor(private readonly homeRoot: string) {}
+	constructor(
+		private readonly homeRoot: string,
+		/** Tests: where the pressure files are, and the clock. */
+		private readonly pressureDir = "/proc/pressure",
+		private readonly now: () => number = Date.now,
+	) {}
+
+	/** Pressure is the whole machine's, also inside a container: the kernel does not namespace `/proc/pressure`. */
+	private pressure(kind: "cpu" | "io"): number | null {
+		if (process.platform !== "linux") return null;
+		let value: number | null = null;
+		try {
+			value = parsePressure(readFileSync(`${this.pressureDir}/${kind}`, "utf8"));
+		} catch {
+			// A kernel without PSI.
+		}
+		const state = this.high[kind];
+		if (value === null || value < PRESSURE_HIGH) {
+			if (state.logged) log.info("host_pressure_normal", { kind, pressure: value });
+			state.since = null;
+			state.logged = false;
+		} else {
+			state.since ??= this.now();
+			if (!state.logged && this.now() - state.since >= PRESSURE_HOLD_MS) {
+				state.logged = true;
+				log.warn("host_pressure_high", { kind, pressure: value, forMs: this.now() - state.since, note: kind === "cpu" ? "work on this machine keeps waiting for a CPU" : "work on this machine keeps waiting for the disk" });
+			}
+		}
+		return value === null ? null : Math.round(value * 10) / 10;
+	}
 
 	/** CPU busy since `last`, 0–100; null when the counters have not moved since. */
 	private cpuSince(which: "last" | "lastLoad"): number | null {
@@ -86,6 +128,15 @@ export class HostSampler {
 		}
 
 		const load = process.platform === "win32" ? null : (loadavg()[0] ?? null);
-		return { cpuPercent: cpuPercent === null ? null : Math.round(cpuPercent * 10) / 10, load1: load === null ? null : Math.round(load * 100) / 100, memUsedBytes, memTotalBytes, diskUsedBytes, diskTotalBytes };
+		return {
+			cpuPercent: cpuPercent === null ? null : Math.round(cpuPercent * 10) / 10,
+			load1: load === null ? null : Math.round(load * 100) / 100,
+			memUsedBytes,
+			memTotalBytes,
+			diskUsedBytes,
+			diskTotalBytes,
+			cpuPressure: this.pressure("cpu"),
+			ioPressure: this.pressure("io"),
+		};
 	}
 }

@@ -98,7 +98,7 @@ describe("workspace settings", () => {
 			await alex.getByRole("button", { name: "Workspace settings" }).click();
 			await panel(alex, "general").waitFor(T);
 			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Runner", "Resources", "Processes", "Projects", "Access"]);
+			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]);
 			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
 			// The canvas under it was not torn down by the address changing.
 			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);

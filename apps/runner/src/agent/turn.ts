@@ -30,6 +30,17 @@ export interface TurnDeps {
 const CREDENTIALS_CHECK_MS = 2_000;
 
 /**
+ * An agent CLI runs below the people using the same box: lower CPU priority and the lowest best-effort disk
+ * priority, inherited by every build, test and search it starts, so terminals and dev servers stay responsive.
+ * Raising one's own niceness needs no capability. The box image has both tools; directly on a machine (process
+ * driver) each is used only where it exists.
+ */
+export function agentArgv(driver: Pick<BoxDriver, "name">, argv: string[]): string[] {
+	const has = (tool: string) => driver.name === "docker" || !!Bun.which(tool);
+	return [...(has("nice") ? ["nice", "-n", "10"] : []), ...(has("ionice") ? ["ionice", "-c", "2", "-n", "7"] : []), ...argv];
+}
+
+/**
  * After the main agent's turn ended with stdin still open (a subagent the parser thinks is running), the longest
  * the CLI may stay silent before stdin is closed anyway. Closing it only gives up stopping subagents one by one.
  */
@@ -305,7 +316,7 @@ export class TurnRunner {
 				}
 				// A CLI that takes commands during the turn keeps stdin open until it is done; the others get the prompt and EOF.
 				const interactive = !!adapter.stdin;
-				const handle = this.deps.driver.exec(spec, adapter.argv(request), { cwd: this.deps.driver.boxPath(spec, cwd), env, ...(interactive ? { interactive: true } : { stdin: params.prompt }) });
+				const handle = this.deps.driver.exec(spec, agentArgv(this.deps.driver, adapter.argv(request)), { cwd: this.deps.driver.boxPath(spec, cwd), env, ...(interactive ? { interactive: true } : { stdin: params.prompt }) });
 				let inputOpen = interactive;
 				let idle: ReturnType<typeof setTimeout> | null = null;
 				const closeInput = () => {

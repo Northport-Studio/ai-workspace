@@ -60,6 +60,12 @@ export const RunnerCapabilities = z.object({
 	display: z.boolean(),
 	driver: z.enum(["docker", "process"]),
 	posixMode: z.enum(["host", "numeric", "off"]),
+	/**
+	 * What all of the runner's containers may use together (runner 0.13.2+): cores and MB of memory, null where
+	 * not capped, and whether the kernel enforces it for all of them at once (`yard.slice`) or for each on its own.
+	 * Null without containers (direct mode); missing on older runners.
+	 */
+	boxBudget: z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable(), slice: z.boolean() }).nullable().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 
@@ -172,6 +178,9 @@ export const HostStats = z.object({
 	/** The disk the workspaces' homes are on. */
 	diskUsedBytes: z.number().min(0).nullable(),
 	diskTotalBytes: z.number().min(0).nullable(),
+	/** Share of the last ten seconds some work waited for the CPU, and for the disk, 0–100 (`/proc/pressure`, runner 0.13.2+). Null where the kernel does not say. */
+	cpuPressure: z.number().min(0).max(100).nullable().optional(),
+	ioPressure: z.number().min(0).max(100).nullable().optional(),
 	/** The load gate (since runner 0.12.0): `ok`, or turns wait for load to come down. */
 	load: z.enum(["ok", "pressured", "critical"]).optional(),
 	/** Agent turns waiting in the runner's queue, and running. */

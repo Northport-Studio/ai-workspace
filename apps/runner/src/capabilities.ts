@@ -1,6 +1,7 @@
 import { cpus, hostname, totalmem } from "node:os";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import type { RunnerConfig } from "./config.ts";
+import type { HostMachine } from "./box/slice.ts";
 
 async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: number; stdout: string }> {
 	try {
@@ -20,7 +21,7 @@ async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: numbe
  * driver tool and Docker's nvidia runtime are present, because a GPU the
  * containers cannot reach is of no use.
  */
-export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "posixMode">): Promise<RunnerCapabilities> {
+export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "posixMode">, host: Pick<HostMachine, "cpus" | "memBytes"> | null = null): Promise<RunnerCapabilities> {
 	const docker = config.driver === "docker" ? await capture(["docker", "version", "--format", "{{.Server.Version}}"]) : { code: 1, stdout: "" };
 	let gpu: string[] = [];
 	if (docker.code === 0) {
@@ -34,8 +35,9 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		os: process.platform,
 		arch: process.arch,
 		hostname: hostname(),
-		cpus: cpus().length,
-		memBytes: totalmem(),
+		// The host's, as its Docker daemon counts them: inside a container this process may see less.
+		cpus: host?.cpus ?? cpus().length,
+		memBytes: host?.memBytes ?? totalmem(),
 		docker: docker.code === 0 && docker.stdout ? docker.stdout : null,
 		gpu,
 		display: !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),

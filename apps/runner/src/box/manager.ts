@@ -6,6 +6,7 @@ import type { RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
 import type { BoxDriver, BoxSpec } from "./driver.ts";
+import { BOX_SLICE, NO_BUDGET, type BoxBudget } from "./slice.ts";
 
 const SEEN_RUNNING_MS = 10_000;
 /** A box used this recently is not paused under load: the chat it serves is most likely about to send its next turn. */
@@ -25,9 +26,18 @@ export interface BoxStatusInfo {
 	restarted?: boolean;
 }
 
-/** A workspace's ceilings as `docker run` takes them. Memory and swap are capped together, so a box over its limit slows down or loses a process; the machine does not start swapping for it. */
-function limitsFor(limits: { cpus: number | null; memoryMb: number | null } | undefined): BoxSpec["limits"] {
-	return { ...(limits?.cpus ? { cpus: String(limits.cpus) } : {}), ...(limits?.memoryMb ? { memory: `${Math.floor(limits.memoryMb)}m` } : {}) };
+/** The lower of a workspace's own ceiling and the runner's budget; either can be unset. */
+const clamp = (own: number | null | undefined, cap: number | null): number | null => (!own ? cap : cap === null ? own : Math.min(own, cap));
+
+/**
+ * A workspace's ceilings as `docker run` takes them, held to what all boxes on the runner may use together: a
+ * box without a ceiling of its own still never takes the cores and memory kept for the host. Memory and swap are
+ * capped together, so a box over its limit slows down or loses a process; the machine does not start swapping for it.
+ */
+export function limitsFor(limits: { cpus: number | null; memoryMb: number | null } | undefined, budget: BoxBudget = NO_BUDGET): BoxSpec["limits"] {
+	const cpus = clamp(limits?.cpus, budget.cpus);
+	const memoryMb = clamp(limits?.memoryMb, budget.memoryMb);
+	return { ...(cpus ? { cpus: String(cpus) } : {}), ...(memoryMb ? { memory: `${Math.floor(memoryMb)}m` } : {}) };
 }
 
 export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;
@@ -59,12 +69,43 @@ export class BoxManager {
 	pauseGraceMs = PAUSE_GRACE_MS;
 	/** Set once the machine's capabilities are known; without a usable GPU the preference is ignored. */
 	gpuAvailable = false;
+	/** Works out what all boxes may use together (and sets up `yard.slice`). Unset: nothing is capped (the process driver). */
+	budgetSource: (() => Promise<{ budget: BoxBudget; retry: boolean }>) | null = null;
+	/** The last budget worked out; boxes are not started before it is known. */
+	current: BoxBudget = NO_BUDGET;
+	#budget: Promise<BoxBudget> | null = null;
 
 	constructor(
 		private readonly config: Pick<RunnerConfig, "dataDir" | "boxIdleMinutes"> & Partial<Pick<RunnerConfig, "shareHostDisplay">>,
 		readonly driver: BoxDriver,
 	) {
 		this.prefs = stateFile(join(config.dataDir, "state"), "boxes", { gpu: {} });
+	}
+
+	/** What all boxes may use together, worked out once. Asked again later when it could not be finished yet (the box image was missing). */
+	budget(): Promise<BoxBudget> {
+		if (!this.budgetSource) return Promise.resolve(this.current);
+		if (!this.#budget) {
+			const source = this.budgetSource;
+			this.#budget = source().then(
+				({ budget, retry }) => {
+					if (retry) this.#budget = null;
+					this.current = budget;
+					return budget;
+				},
+				(err) => {
+					log.warn("box_budget_failed", { error: String(err) });
+					this.#budget = null;
+					return this.current;
+				},
+			);
+		}
+		return this.#budget;
+	}
+
+	/** What a workspace's boxes are started with: their ceilings within the budget, and the slice they share. */
+	private shapeOf(workspaceId: string, budget: BoxBudget): Pick<BoxSpec, "limits" | "cgroupParent"> {
+		return { limits: limitsFor(this.prefs.get().limits?.[workspaceId], budget), cgroupParent: budget.slice ? BOX_SLICE : undefined };
 	}
 
 	/** Records whether a workspace's boxes get the GPU. Returns true when that changed. */
@@ -149,12 +190,14 @@ export class BoxManager {
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
 			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}) },
 			hostname: this.prefs.get().hostnames?.[account.workspaceId],
-			limits: limitsFor(this.prefs.get().limits?.[account.workspaceId]),
+			...this.shapeOf(account.workspaceId, this.current),
 		};
 	}
 
 	/** Makes sure the box is running. Concurrent callers share one start. `restart`: the runner starting a box it paused. */
-	async ensure(spec: BoxSpec, restart = false): Promise<BoxSpec> {
+	async ensure(given: BoxSpec, restart = false): Promise<BoxSpec> {
+		// A spec made before the budget was known gets it now.
+		const spec = this.budgetSource ? { ...given, ...this.shapeOf(given.workspaceId, await this.budget()) } : given;
 		this.specs.set(spec.id, spec);
 		this.lastUsed.set(spec.id, Date.now());
 		// Seen running a moment ago: asking Docker again before every command makes each one noticeably slower.

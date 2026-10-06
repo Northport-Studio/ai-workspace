@@ -9,7 +9,7 @@ import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
 export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
-export const BOX_LAYOUT = "4";
+export const BOX_LAYOUT = "5";
 
 /** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
@@ -35,7 +35,14 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
  * writes into worktrees valid whichever way they were created.
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
-export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
+export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "cgroupParent">) =>
+	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.cgroupParent ?? ""].join("/");
+
+/**
+ * Below the host when the machine is busy: half the CPU weight of an ordinary process or container, a low disk
+ * weight, and first in line for the kernel's OOM killer, so a runaway build in a box is ended before a host service.
+ */
+export const BOX_PRIORITY = { cpuShares: 512, blkioWeight: 300, oomScoreAdj: 500 } as const;
 
 /**
  * Whether `docker run` failed because the daemon found a directory where the runner wrote `etc/passwd` or `etc/group`.
@@ -65,6 +72,12 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 		"no-new-privileges",
 		"--pids-limit",
 		String(spec.limits.pids ?? 2048),
+		"--cpu-shares",
+		String(BOX_PRIORITY.cpuShares),
+		"--blkio-weight",
+		String(BOX_PRIORITY.blkioWeight),
+		"--oom-score-adj",
+		String(BOX_PRIORITY.oomScoreAdj),
 		"--label",
 		`yard.box=${spec.id}`,
 		"--label",
@@ -103,6 +116,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 	// instead of pushing the whole machine into swap.
 	if (spec.limits.memory) args.push("--memory", spec.limits.memory, "--memory-swap", spec.limits.memory);
 	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
+	if (spec.cgroupParent) args.push("--cgroup-parent", spec.cgroupParent);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
 	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
 	if (spec.hostDisplay) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);

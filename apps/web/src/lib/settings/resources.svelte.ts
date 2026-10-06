@@ -55,6 +55,35 @@ export function readBox(box: UsageBox, name: string, capacity: { cpus: number | 
 	};
 }
 
+/** CPU or disk pressure, as the runner reports it, from which the runner counts as under heavy load. */
+export const HEAVY_PRESSURE = 50;
+
+/** `26 of 32 GB`, or `900 MB of 2 GB` when the units differ. */
+function share(part: string, whole: string): string {
+	const unit = whole.split(" ")[1];
+	return part.endsWith(` ${unit}`) ? `${part.split(" ")[0]} of ${whole}` : `${part} of ${whole}`;
+}
+
+/** What all of a runner's containers may use together, as one sentence. Null when it reports none (older runners, direct mode, no reserve). */
+export function budgetText(budget: { cpus: number | null; memoryMb: number | null } | null | undefined, machine: { cpus: number; memBytes: number } | null): string | null {
+	if (!budget || (budget.cpus === null && budget.memoryMb === null)) return null;
+	const parts = [
+		budget.cpus !== null ? (machine ? `${Number(budget.cpus.toFixed(2))} of ${cores(machine.cpus)}` : cores(budget.cpus)) : null,
+		budget.memoryMb !== null ? (machine ? share(bytes(budget.memoryMb * 2 ** 20), bytes(machine.memBytes)) : bytes(budget.memoryMb * 2 ** 20)) : null,
+	].filter(Boolean);
+	return `All containers on this runner share up to ${parts.join(" and ")}; the rest is kept for the machine itself.`;
+}
+
+/** Where a workspace's limits ask for more than the runner gives all its containers together: what they get instead. */
+export function overBudget(limits: Limits, budget: { cpus: number | null; memoryMb: number | null } | null | undefined): string | null {
+	if (!budget) return null;
+	const over = [
+		limits.cpus !== null && budget.cpus !== null && limits.cpus > budget.cpus ? cores(budget.cpus) : null,
+		limits.memoryMb !== null && budget.memoryMb !== null && limits.memoryMb > budget.memoryMb ? bytes(budget.memoryMb * 2 ** 20) : null,
+	].filter(Boolean);
+	return over.length ? `This is more than the runner gives all its containers together, so each gets at most ${over.join(" and ")}.` : null;
+}
+
 const sum = (values: (number | null)[]): number | null => (values.every((value) => value === null) ? null : values.reduce<number>((total, value) => total + (value ?? 0), 0));
 
 /**
@@ -223,6 +252,22 @@ export class ResourcesState {
 		];
 	}
 
+	// ── The runner as a whole ───────────────────────────────────────────
+
+	get budget(): { cpus: number | null; memoryMb: number | null; slice: boolean } | null {
+		return this.runner.current?.capabilities?.boxBudget ?? null;
+	}
+
+	get budgetText(): string | null {
+		return budgetText(this.budget, this.runner.current?.capabilities ?? null);
+	}
+
+	/** Work on the runner's machine keeps waiting for a CPU or the disk (reported with every pong). */
+	get heavyLoad(): boolean {
+		const host = this.session.health.host;
+		return this.live && ((host?.cpuPressure ?? 0) >= HEAVY_PRESSURE || (host?.ioPressure ?? 0) >= HEAVY_PRESSURE);
+	}
+
 	// ── Limits ──────────────────────────────────────────────────────────
 
 	/** Only owners change limits, and only while the runner is there to restart the containers. */
@@ -232,6 +277,11 @@ export class ResourcesState {
 
 	get limitsDraft(): Limits {
 		return { cpus: this.cpus, memoryMb: gbToMb(this.memoryGb) };
+	}
+
+	/** The edited limits ask for more than the runner's budget, which they are held to. */
+	get limitsOverBudget(): string | null {
+		return overBudget(this.limitsDraft, this.budget);
 	}
 
 	get limitsDirty(): boolean {

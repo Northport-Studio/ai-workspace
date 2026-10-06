@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { encode } from "uqr";
 	import {
+		Banner,
 		Button,
 		ApiKeySecret,
 		ChipListField,
@@ -26,8 +27,11 @@
 		type StackedSegment,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
+	import { budgetText, overBudget } from "#lib/settings/resources.svelte.ts";
 
 	let section = $state("security");
+	/** A runner with 8 cores and 32 GB that keeps 1 core and about 6 GB for itself. */
+	const BUDGET = { cpus: 7, memoryMb: 26624, slice: true };
 	const ACCOUNT = $derived(
 		[
 			{ id: "profile", label: "Profile" },
@@ -166,11 +170,17 @@
 	</div>
 </Demo>
 
-<Demo name="LimitField" note="a limit, no limit, disabled" column>
+<Demo name="LimitField" note="a limit, no limit, disabled; above the runner's budget, with the budget line and the heavy-load notice" column>
 	<div class="flex w-full max-w-[620px] flex-col gap-[14px]">
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={32} value={cpus} presets={[{ value: null, label: "No limit" }, ...[1, 2, 4, 8, 16].map((n) => ({ value: n, label: String(n) }))]} hint="Beyond its share a container is slowed down, not stopped. This runner has 32 cores." onchange={(value) => (cpus = value)} />
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={128} value={memory} presets={[{ value: null, label: "No limit" }, ...[2, 4, 8, 16, 32].map((n) => ({ value: n, label: `${n} GB` }))]} hint="A process that needs more is stopped by the kernel." onchange={(value) => (memory = value)} />
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={128} value={8} presets={[{ value: null, label: "No limit" }, { value: 8, label: "8 GB" }]} disabled onchange={() => {}} />
+		<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]">
+			<Banner tone="amber">This runner is under heavy load: work on its machine keeps waiting for the CPU or the disk, so containers and agents may be slow.</Banner>
+			<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={8} value={8} presets={[{ value: null, label: "No limit" }, ...[1, 2, 4, 8].map((n) => ({ value: n, label: String(n) }))]} hint="Beyond its share a container is slowed down, not stopped. This runner has 8 cores." onchange={() => {}} />
+			<Banner tone="amber">{overBudget({ cpus: 8, memoryMb: null }, BUDGET)}</Banner>
+			<p class="m-0 text-[11.5px] leading-[1.5] text-fg-3">{budgetText(BUDGET, { cpus: 8, memBytes: 32 * 2 ** 30 })}</p>
+		</div>
 	</div>
 </Demo>
 

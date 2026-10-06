@@ -178,6 +178,16 @@ describe("what gets installed", () => {
 		expect(unit).toContain("WantedBy=multi-user.target");
 		expect(systemdUnit(env, linuxUser())).toContain("WantedBy=default.target");
 	});
+
+	test("systemd runs it ahead of the boxes; only root may raise its priority", () => {
+		const root = systemdUnit({ ...env, dataDir: "/var/lib/yard" }, linuxRoot);
+		expect(root).toContain("\nCPUWeight=200\n");
+		expect(root).toContain("\nIOWeight=200\n");
+		expect(root).toContain("\nNice=-5\n");
+		const user = systemdUnit(env, linuxUser());
+		expect(user).toContain("\nCPUWeight=200\n");
+		expect(user).not.toContain("Nice=");
+	});
 });
 
 describe("several runners on one machine: one service per data directory", () => {

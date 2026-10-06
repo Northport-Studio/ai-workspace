@@ -269,7 +269,11 @@ Restart=always
 RestartSec=5
 # The token was refused or the runner is not enrolled: starting it again will not help.
 RestartPreventExitStatus=${EXIT_CONFIG}
-
+# Ahead of the boxes (yard.slice) and the host's ordinary services when the machine is busy, so the link to the API,
+# file sync and RPC keep running while agents work.
+CPUWeight=200
+IOWeight=200
+${t.root ? "Nice=-5\n" : ""}
 [Install]
 WantedBy=${t.root ? "multi-user.target" : "default.target"}
 `;

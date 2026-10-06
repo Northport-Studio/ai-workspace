@@ -51,6 +51,7 @@
 		<Banner tone="amber">{session.ready ? "The runner is offline, so nothing can be measured. The numbers come back with it." : "The workspace is not set up yet, so there is nothing to measure."}{#if stale}&nbsp;What you see is the last reading.{/if}</Banner>
 	{/if}
 	{#if resources.error && !usage}<Banner tone="red">{resources.error}</Banner>{/if}
+	{#if resources.heavyLoad}<div data-heavy-load><Banner tone="amber">This runner is under heavy load: work on its machine keeps waiting for the CPU or the disk, so containers and agents may be slow.</Banner></div>{/if}
 
 	{#if usage}
 		<div data-usage={usage.supported ? "supported" : "unsupported"} data-stale={stale || undefined} class="flex min-w-0 flex-col gap-[10px]">
@@ -108,6 +109,8 @@
 	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={machine ? `A process that needs more is stopped by the kernel. This runner has ${bytes(machine.memBytes)}.` : "A process that needs more is stopped by the kernel."} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		{#if resources.limitsOverBudget}<div data-limits-over><Banner tone="amber">{resources.limitsOverBudget}</Banner></div>{/if}
+		{#if resources.budgetText}<p class="m-0 text-[11.5px] leading-[1.5] text-fg-3" data-runner-budget>{resources.budgetText}</p>{/if}
 		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5" data-limits-note>
 			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
 			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}

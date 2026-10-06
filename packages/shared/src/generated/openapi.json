@@ -1142,6 +1142,34 @@
 									"numeric",
 									"off"
 								]
+							},
+							"boxBudget": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"cpus": {
+										"type": [
+											"number",
+											"null"
+										]
+									},
+									"memoryMb": {
+										"type": [
+											"number",
+											"null"
+										]
+									},
+									"slice": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"cpus",
+									"memoryMb",
+									"slice"
+								]
 							}
 						},
 						"required": [
@@ -10020,6 +10048,34 @@
 									"host",
 									"numeric",
 									"off"
+								]
+							},
+							"boxBudget": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"cpus": {
+										"type": [
+											"number",
+											"null"
+										]
+									},
+									"memoryMb": {
+										"type": [
+											"number",
+											"null"
+										]
+									},
+									"slice": {
+										"type": "boolean"
+									}
+								},
+								"required": [
+									"cpus",
+									"memoryMb",
+									"slice"
 								]
 							}
 						},

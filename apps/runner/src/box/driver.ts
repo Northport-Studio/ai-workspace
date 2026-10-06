@@ -28,6 +28,8 @@ export interface BoxSpec {
 	/** What the box calls itself. Unset: Docker's container id. */
 	hostname?: string;
 	limits: { memory?: string; cpus?: string; pids?: number };
+	/** The systemd slice the box runs in (`yard.slice`), which holds every box on the runner to one budget. Unset: none. */
+	cgroupParent?: string;
 }
 
 export interface ExecOptions {
