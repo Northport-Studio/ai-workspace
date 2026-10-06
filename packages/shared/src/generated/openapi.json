@@ -2610,6 +2610,9 @@
 					"autoOpenPr": {
 						"type": "boolean"
 					},
+					"autoResume": {
+						"type": "boolean"
+					},
 					"mergeQueueWaitForChecks": {
 						"type": "boolean"
 					},
@@ -2704,6 +2707,7 @@
 					"autoApproveSpec",
 					"autoPush",
 					"autoOpenPr",
+					"autoResume",
 					"mergeQueueWaitForChecks",
 					"limits",
 					"historyRemote",
@@ -2898,6 +2902,9 @@
 						"type": "boolean"
 					},
 					"autoOpenPr": {
+						"type": "boolean"
+					},
+					"autoResume": {
 						"type": "boolean"
 					},
 					"mergeQueueWaitForChecks": {
@@ -5991,6 +5998,9 @@
 							},
 							"auth": {
 								"type": "boolean"
+							},
+							"interrupted": {
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -6037,6 +6047,9 @@
 					"usage": {
 						"$ref": "#/components/schemas/ChatUsageNotice"
 					},
+					"turnUsage": {
+						"$ref": "#/components/schemas/ChatTurnUsage"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6061,6 +6074,7 @@
 					"git",
 					"load",
 					"usage",
+					"turnUsage",
 					"createdAt"
 				]
 			},
@@ -6280,6 +6294,39 @@
 				"required": [
 					"resetsAt",
 					"held"
+				]
+			},
+			"ChatTurnUsage": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"inputTokens": {
+						"type": "number"
+					},
+					"outputTokens": {
+						"type": "number"
+					},
+					"cacheReadTokens": {
+						"type": "number"
+					},
+					"cacheWriteTokens": {
+						"type": "number"
+					},
+					"costUsd": {
+						"type": [
+							"number",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"inputTokens",
+					"outputTokens",
+					"cacheReadTokens",
+					"cacheWriteTokens",
+					"costUsd"
 				]
 			},
 			"ChatQueueItem": {
@@ -6555,6 +6602,127 @@
 				},
 				"required": [
 					"text"
+				]
+			},
+			"ChatUsage": {
+				"type": "object",
+				"properties": {
+					"chatId": {
+						"type": "string"
+					},
+					"totals": {
+						"type": "object",
+						"properties": {
+							"inputTokens": {
+								"type": "number"
+							},
+							"outputTokens": {
+								"type": "number"
+							},
+							"cacheReadTokens": {
+								"type": "number"
+							},
+							"cacheWriteTokens": {
+								"type": "number"
+							},
+							"costUsd": {
+								"type": [
+									"number",
+									"null"
+								]
+							},
+							"turns": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"inputTokens",
+							"outputTokens",
+							"cacheReadTokens",
+							"cacheWriteTokens",
+							"costUsd",
+							"turns"
+						]
+					},
+					"limits": {
+						"$ref": "#/components/schemas/AgentLimits"
+					}
+				},
+				"required": [
+					"chatId",
+					"totals",
+					"limits"
+				]
+			},
+			"AgentLimits": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"accountId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"windows": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AgentLimitWindow"
+						}
+					},
+					"observedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"provider",
+					"accountId",
+					"windows",
+					"observedAt"
+				]
+			},
+			"AgentLimitWindow": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string"
+					},
+					"usedPercent": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"resetsAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"allowed",
+							"warning",
+							"rejected"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"usedPercent",
+					"resetsAt"
 				]
 			},
 			"Container": {
@@ -31971,6 +32139,197 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/ChatQueueItem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/resume": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Carry on the chat's last turn after the runner went offline while the agent was working: the agent picks up where it left off; the message is not sent again. Queued, so it waits for an offline runner. 409 `nothing_to_resume` when the last turn was not cut off.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"queue": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ChatQueueItem"
+											}
+										}
+									},
+									"required": [
+										"queue"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/usage": {
+			"get": {
+				"tags": [
+					"chat"
+				],
+				"summary": "The chat's AI usage: its turns' tokens and cost, and, for the chat's owner only, the latest plan limits their agent account reported",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatUsage"
 								}
 							}
 						}

@@ -747,6 +747,36 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"the chat shows what the conversation used, and the owner's plan limits as the turn reports them; someone else sees the tokens only",
+		journey("chat-usage", pages, async () => {
+			const meter = alex.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			await send(alex, "@@limits 42 18\n@@sleep 2500\n@@say measured");
+			// While the turn still runs, the windows the CLI reported are in the header.
+			await until("the 5-hour and weekly windows", () => meter.innerText().catch(() => ""), (text) => text.includes("5h 42%") && text.includes("wk 18%"));
+			expect(await alex.locator(`${SIDEBAR}[data-chat-status='running']`).count()).toBe(1);
+			await status(alex, "idle");
+			await meter.click();
+			const details = alex.locator("[data-usage-details]");
+			await details.waitFor(T);
+			expect(await details.locator("[data-usage-window='five_hour']").innerText()).toContain("resets in");
+			await until("the conversation's tokens, without a reload", () => details.locator("[data-usage-totals]").innerText(), (text) => text.includes("This conversation") && /Total\s+[\d.]+k? tokens/.test(text));
+			// Each reply says what its own turn used.
+			expect(await alex.locator("[data-chat-message='agent']").last().locator("[data-chat-turn-usage]").textContent()).toContain("tokens");
+			await alex.keyboard.press("Escape");
+
+			const hannah = (other = await open("hannah"));
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
+			const theirs = hannah.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			await theirs.waitFor(T);
+			expect(await theirs.innerText()).toContain("tok");
+			expect(await theirs.innerText()).not.toContain("5h");
+			await hannah.context().close();
+			other = undefined;
+		}),
+		60_000,
+	);
+
+	test(
 		"a viewer can read the chat but not write",
 		journey("chat-viewer", pages, async () => {
 			await setRole(e2e, "hannah", "viewer");

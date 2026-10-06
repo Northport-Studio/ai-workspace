@@ -60,6 +60,9 @@
 		SidebarToggle,
 		SidebarWorkspaceRow,
 		TextField,
+		UsageMeter,
+		type UsageTotals,
+		type UsageWindow,
 		UserBadge,
 		WorkspaceCard,
 		containerStatusInfo,
@@ -274,6 +277,14 @@
 	let chatTab = $state("c1");
 	let chatTabEvent = $state("—");
 	let forkEvent = $state("—");
+	// UsageMeter
+	const usageNow = Date.parse("2026-10-05T12:20:00Z");
+	const usageTotals: UsageTotals = { inputTokens: 1840, outputTokens: 6210, cacheReadTokens: 3_920, cacheWriteTokens: 412, costUsd: 0.31, turns: 4 };
+	const usageWindows = (five: number, week: number, rejected = false): UsageWindow[] => [
+		{ kind: "five_hour", usedPercent: five, resetsAt: "2026-10-05T14:30:00Z", status: rejected ? "rejected" : "allowed" },
+		{ kind: "weekly", usedPercent: week, resetsAt: "2026-10-09T18:00:00Z" },
+	];
+	let usageOpen = $state<string | null>(null);
 
 	// Footer
 	let histOpen = $state(false);
@@ -828,6 +839,17 @@
 <Demo name="ChatTabs" note="above the chat: your own chats first, named by how they started, each with a × to close it, then everyone else's by name; + starts another of your own; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}. Last: {chatTabEvent}">
 	<div class="w-[340px] self-start overflow-hidden rounded-[10px] border border-line bg-surface">
 		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} onclose={(id) => (chatTabEvent = `close ${id}`)} onnew={() => (chatTabEvent = "new")} />
+	</div>
+</Demo>
+
+<Demo name="UsageMeter" note="in the chat header: what the conversation used, and the 5-hour and weekly windows of the owner's agent account when it reports them (Claude subscriptions). Accent above 80%, red once a window is used up. Press one for the details.">
+	<div class="flex min-w-0 max-w-full flex-col gap-[10px] self-start">
+		{#each [{ id: "tokens", label: "API key, Codex, Cursor: tokens and cost only", windows: [] }, { id: "ok", label: "Claude subscription", windows: usageWindows(42, 18) }, { id: "high", label: "above 80%", windows: usageWindows(86, 61) }, { id: "rejected", label: "window used up", windows: usageWindows(100, 74, true) }] as entry (entry.id)}
+			<div class="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-[4px]">
+				<span class="w-[230px] max-w-full font-mono text-[11px] text-fg-5">{entry.label}</span>
+				<UsageMeter totals={usageTotals} windows={entry.windows} observedAt="2026-10-05T12:17:00Z" now={usageNow} open={usageOpen === entry.id} ontoggle={(open) => (usageOpen = open ? entry.id : null)} />
+			</div>
+		{/each}
 	</div>
 </Demo>
 
