@@ -4,7 +4,9 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
 import { directFailed, directTicket } from "#lib/realtime/direct.ts";
 import { errorText } from "#lib/state/nav.ts";
-import { TerminalClient } from "./client.ts";
+import { directSession } from "#lib/realtime/direct-session.svelte.ts";
+import { sessionSocket } from "#lib/realtime/session-socket.ts";
+import { TerminalClient, type TerminalTarget } from "./client.ts";
 
 /** Reads a design token, e.g. `--color-bg-deep`, as the browser resolved it. */
 const token = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -126,9 +128,16 @@ export class TerminalSession {
 	}
 
 	/** Asks the API for this workspace's (or container's) terminal; it answers with the open one when there is one. */
-	async #resolve(size: { cols: number; rows: number }): Promise<string | { url: string; protocols: string[]; direct: true }> {
+	async #resolve(size: { cols: number; rows: number }): Promise<string | TerminalTarget> {
 		try {
 			const terminal = this.terminalId ? { id: await this.terminalId() } : await unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: this.container ? { container: this.container } : {} }));
+			// A private workspace's shell runs over its direct session, and nowhere else.
+			const session = directSession(this.workspaceId);
+			if (session) {
+				this.#directNow = true;
+				const params = { workspaceId: this.workspaceId, terminalId: terminal.id, cols: size.cols, rows: size.rows, ...(this.container ? { container: this.container } : {}) };
+				return { url: "", direct: true, socket: () => sessionSocket(session, "pty.open", params) };
+			}
 			// Straight to the runner when it has an address of its own; the ticket rides in the subprotocol, never in the URL.
 			const direct = await directTicket(this.workspaceId, { purpose: "terminal", terminalId: terminal.id, ...(this.container ? { container: this.container } : {}) });
 			this.#directNow = !!direct;

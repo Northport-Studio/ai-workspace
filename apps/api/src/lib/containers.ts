@@ -1,6 +1,6 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
-import { resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { mirrorRepos, sheetPlace } from "./sheets.ts";
+import { addBlock, countCriteria, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
@@ -14,6 +14,7 @@ import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
+import { isPrivateOrg } from "./private-content.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -36,45 +37,12 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
 
-/** At most this many open criteria are kept, each cut to this many characters. */
-const OPEN_ITEMS = 20;
-const OPEN_CHARS = 200;
-const clip = (text: string) => (text.length > OPEN_CHARS ? `${text.slice(0, OPEN_CHARS - 1).trimEnd()}…` : text);
-
-/**
- * Ticked and total acceptance criteria: the task-list items in a spec. `open` is the text of each unticked one, with
- * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one.
- */
-export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[] } {
-	let done = 0;
-	let total = 0;
-	const open: OpenCriterion[] = [];
-	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
-	let last: { item: OpenCriterion; indent: number } | null = null;
-	for (const line of spec.split("\n")) {
-		const item = /^(\s*)[-*+] \[( |x|X)\]\s*(.*)$/.exec(line);
-		if (item) {
-			total++;
-			last = null;
-			if (item[2] !== " ") done++;
-			else if (open.length < OPEN_ITEMS) {
-				const entry = { text: clip(item[3]!.trim()), reason: null };
-				open.push(entry);
-				last = { item: entry, indent: item[1]!.length };
-			}
-			continue;
-		}
-		if (!last || !line.trim()) continue;
-		const sub = /^(\s*)[-*+] (?:\*\*|__)?Open:(?:\*\*|__)?\s*(.*)$/i.exec(line);
-		if (sub && sub[1]!.length > last.indent) {
-			if (!last.item.reason) last.item.reason = clip(sub[2]!.replace(/^(\*\*|__)\s*/, "").trim()) || null;
-		} else if ((/^\s*/.exec(line)?.[0].length ?? 0) <= last.indent) last = null;
-	}
-	return { done, total, open };
-}
+export { countCriteria };
 
 /** What the "is done" notification says when criteria are still open: which ones, and what to do. */
 export function openCriteriaText(open: OpenCriterion[], count: number): string {
+	// A private runner's criteria are counted, not read: then only how many is said.
+	if (!open.length) return `The agent finished, but ${count === 1 ? "a criterion is" : `${count} criteria are`} not ticked. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
 	const listed = open.slice(0, 3).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
 	const more = count > listed.length ? `, and ${count - listed.length} more` : "";
 	return `The agent finished, but ${count === 1 ? "a criterion is" : "criteria are"} not ticked: ${listed.join("; ")}${more}. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
@@ -82,6 +50,7 @@ export function openCriteriaText(open: OpenCriterion[], count: number): string {
 
 /** What "Continue working" on the open criteria asks of the agent. */
 export function openCriteriaMessage(open: OpenCriterion[]): string {
+	if (!open.length) return "Work on the acceptance criteria that are still open in spec.md. Tick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its `Open:` reason, and say so in your summary.";
 	const listed = open.map((item) => `- ${item.text}${item.reason ? `\n  (it was left open: ${item.reason})` : ""}`).join("\n");
 	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its \`Open:\` reason, and say so in your summary.`;
 }
@@ -286,6 +255,12 @@ export class Containers {
 	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
+		// A private workspace's request is on its runner: the API gets its reference and a title, never its text.
+		const privately = this.deps.links.isPrivate(runnerId) || (await isPrivateOrg(db, ws.orgId));
+		if (privately && body.instructions) throw new RequestError(409, "private_runner", "This workspace keeps its content on its runner: give the request to the runner from a browser that can reach it.");
+		if (privately && (!body.instructionsRef || !body.title)) throw new RequestError(400, "invalid_request", "A private workspace's project needs a title and its request's reference.");
+		if (!privately && !body.instructions) throw new RequestError(400, "invalid_request", "Say what the project should do.");
+		if (!privately && body.instructionsRef) throw new RequestError(400, "invalid_ref", "Only a private workspace's requests are kept on its runner.");
 		// Fail now, not after the container exists, when nobody could write the spec.
 		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
@@ -306,23 +281,13 @@ export class Containers {
 		// The project starts from the sheet it was made on: its selected blocks and its pins.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
-			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			const linkable = wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
-			});
-			const linked = new Set(linkable);
-			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
-			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
-			return { linkable, repoIds, mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
-		});
+		const atPlace = await rooms.run(place.docId, runnerId, "project.place", { blockIds: body.blockIds });
+		const { linkable, mirrors } = atPlace;
+		const repoIds = new Set(atPlace.repoIds);
 		// A mirror brings its source's content, from the source's own sheet, when the creator may open that one.
-		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
-		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
-		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
+		const resolved = await mirrorRepos(db, rooms, runnerId, creator.id, ws.id, mirrors);
+		for (const id of resolved.repoIds) repoIds.add(id);
+		const sources = [...new Set(mirrors.filter((m) => resolved.present.has(m.id)).map((m) => m.source.doc))];
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
@@ -353,12 +318,12 @@ export class Containers {
 
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, ref: body.instructionsRef ?? null });
 		return saved;
 	}
 
 	/** Builds the container on the runner, then asks the agent for the spec. Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[] }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; ref?: string | null }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -379,10 +344,10 @@ export class Containers {
 				assertTransition(row.status, "ready");
 				const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: creator.id });
 				await this.syncBlock(next);
-				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "implement");
+				await chats.send(chatRow, creator, { text: row.instructions, ref: input.ref, attachments: input.attachments, ...input.choice }, "implement");
 			} else {
 				// The spec is drafted in the creator's own chat, on their agent account.
-				await chats.send(chatRow, creator, { text: row.instructions, attachments: input.attachments, ...input.choice }, "spec-draft");
+				await chats.send(chatRow, creator, { text: row.instructions, ref: input.ref, attachments: input.attachments, ...input.choice }, "spec-draft");
 			}
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
@@ -465,7 +430,9 @@ export class Containers {
 		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
 		const open = focus === "open-criteria" ? (await this.criteriaNow(row)).open : [];
-		await chats.send(chatRow, actor, { text: open.length ? openCriteriaMessage(open) : "", ...choice }, "implement");
+		// A private runner's open criteria are not read here: the agent is asked to find them in the spec. Yard's own words.
+		const focused = focus === "open-criteria" && (open.length > 0 || (!!ws.runnerId && this.deps.links.isPrivate(ws.runnerId)));
+		await chats.send(chatRow, actor, { text: focused ? openCriteriaMessage(open) : "", ...choice }, "implement", { generated: focused && !open.length });
 		return next;
 	}
 
@@ -508,10 +475,23 @@ export class Containers {
 		try {
 			const ws = await this.workspaceOf(row);
 			if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return stored;
-			return countCriteria(await this.deps.rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+			return await this.criteriaOf(ws.id, ws.runnerId, row);
 		} catch {
 			return stored;
 		}
+	}
+
+	/**
+	 * The spec's criteria. A private runner says only how many there are and how many are ticked (`spec.stats`): what
+	 * the open ones say is spec text, and stays on the runner.
+	 */
+	private async criteriaOf(workspaceId: string, runnerId: string, row: ContainerRow): Promise<ReturnType<typeof countCriteria>> {
+		const docId = docIds.container(workspaceId, row.slug);
+		if (this.deps.links.isPrivate(runnerId)) {
+			const { done, total } = await this.deps.rooms.run(docId, runnerId, "spec.stats", {});
+			return { done, total, open: [] };
+		}
+		return countCriteria(await this.deps.rooms.read(docId, runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
 	}
 
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
@@ -679,9 +659,9 @@ export class Containers {
 
 		if (end.mode === "spec-draft") {
 			if (!ws.autoApproveSpec || before !== "creating" || row.status !== "draft") return;
-			const spec = await this.deps.rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+			const spec = await this.deps.rooms.run(docIds.container(ws.id, row.slug), runnerId, "spec.stats", {});
 			// An agent that wrote nothing has nothing to approve.
-			if (!spec.trim()) return;
+			if (spec.empty) return;
 			try {
 				await say("The spec is approved automatically (a setting of this workspace): work starts now.");
 				await this.start(row, actor, {});
@@ -750,16 +730,7 @@ export class Containers {
 	private async syncBlock(row: ContainerRow): Promise<void> {
 		const ws = await this.workspaceOf(row);
 		if (!row.blockId || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return;
-		await this.deps.rooms
-			.edit(docIds.workspace(ws.id), ws.runnerId, (doc) => {
-				const block = getBlock(doc, row.blockId!);
-				if (block?.type === "container" && block.title !== row.title) updateBlock(doc, block.id, { title: row.title });
-				if (row.chatLogBlockId) {
-					const log = getBlock(doc, row.chatLogBlockId);
-					if (log?.type === "chatlog" && log.title !== row.title) updateBlock(doc, log.id, { title: row.title });
-				}
-			})
-			.catch(() => {});
+		await this.deps.rooms.run(docIds.workspace(ws.id), ws.runnerId, "container.syncTitle", { blockId: row.blockId, chatLogBlockId: row.chatLogBlockId, title: row.title }).catch(() => {});
 	}
 
 	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {
@@ -803,7 +774,7 @@ export class Containers {
 				.where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, match.repo.id)));
 		}
 		for (const event of pushes) await this.gitEvent(row, event);
-		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		const criteria = await this.criteriaOf(ws.id, ws.runnerId, row);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
@@ -904,7 +875,7 @@ export class Containers {
 		const row = await this.bySlug(workspaceId, slug);
 		// While it is being created the runner is still copying the linked blocks in.
 		if (!row || row.closedAt || row.status === "creating" || !row.links.length) return;
-		const present = await this.deps.rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => new Set(readBlocks(doc).map((b) => b.origin ?? b.id)));
+		const present = new Set((await this.deps.rooms.run(docIds.container(workspaceId, slug), runnerId, "blocks.present", {})).ids);
 		const kept = row.links.filter((id) => present.has(id));
 		if (kept.length !== row.links.length) await this.set(row.id, { links: kept });
 	}
@@ -919,11 +890,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return row;
 		try {
-			const links = await this.deps.rooms.edit(docIds.workspace(ws.id), ws.runnerId, (doc) => {
-				const frame = getBlock(doc, row.blockId!) as { type?: string; links?: string[] } | null;
-				if (frame?.type === "container") deleteBlocks(doc, [row.blockId!]);
-				return frame?.links ?? [];
-			});
+			const { links } = await this.deps.rooms.run(docIds.workspace(ws.id), ws.runnerId, "frame.remove", { blockId: row.blockId });
 			return await this.set(row.id, { blockId: null, links: [...new Set([...row.links, ...links])] }, { quiet: true });
 		} catch {
 			return row;
@@ -944,7 +911,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const current = await this.withoutFrame(row);
-		await this.deps.rooms.edit(docIds.container(ws.id, row.slug), runnerId, (doc) => deleteBlocks(doc, [blockId]));
+		await this.deps.rooms.run(docIds.container(ws.id, row.slug), runnerId, "blocks.delete", { ids: [blockId] });
 		await this.set(row.id, { links: current.links.filter((id) => id !== blockId) });
 	}
 
@@ -1203,21 +1170,7 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const author = await this.deps.githubUsers.author(actor);
-		const blockId = await rooms.edit(
-			docIds.workspace(ws.id),
-			runnerId,
-			(doc) => {
-				const blocks = readBlocks(doc);
-				const existing = blocks.find((b) => b.type === "chatlog" && b.containerId === row.id);
-				if (existing) return existing.id;
-				const frame = row.blockId ? blocks.find((b) => b.id === row.blockId) : undefined;
-				const beside = frame ? { x: frame.x + frame.w + 24, y: frame.y } : null;
-				const free = beside && !blocks.some((b) => !b.parent && b.x < beside.x + 300 && b.x + b.w > beside.x && b.y < beside.y + 120 && b.y + (b.h ?? 120) > beside.y);
-				const spot = beside && free ? beside : emptySpot(blocks, 300, 120);
-				return addBlock(doc, { type: "chatlog", x: spot.x, y: spot.y, containerId: row.id, title: row.title }).id;
-			},
-			author,
-		);
+		const { blockId } = await rooms.run(docIds.workspace(ws.id), runnerId, "chatlog.place", { containerId: row.id, frameId: row.blockId, title: row.title }, author);
 		return this.set(row.id, { chatLogBlockId: blockId });
 	}
 
@@ -1308,7 +1261,7 @@ export class Containers {
 			await links
 				.call(runnerId, "container.remove", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && ws.deleteWorktreesWhenDone })) }, { timeoutMs: 5 * 60_000 })
 				.catch((err) => console.error(JSON.stringify({ tag: "container_remove_failed", containerId: row.id, error: String(err) })));
-			if (row.blockId) await rooms.edit(docIds.workspace(ws.id), runnerId, (doc) => deleteBlocks(doc, [row.blockId!])).catch(() => {});
+			if (row.blockId) await rooms.run(docIds.workspace(ws.id), runnerId, "blocks.delete", { ids: [row.blockId] }).catch(() => {});
 		}
 		rooms.drop(docIds.container(ws.id, row.slug));
 		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();

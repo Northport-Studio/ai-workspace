@@ -122,6 +122,47 @@ viewer, a member and an admin. A new route without an entry fails the test.
 - The address is checked against the device key the runner is pinned to, so
   another machine (or another runner) cannot pose as it.
 
+## Private mode
+
+An org that runs its own runners can keep its content off Yard. The runner
+enforces it, not the API: a boundary the API keeps is a promise, one the
+runner keeps is a guarantee.
+
+- **The switch is on the machine.** `yard runner private on` (or
+  `RUNNER_PRIVATE=1`) makes the runner refuse every link call that carries
+  content with `private_runner`: file contents, diffs, commit messages,
+  document state, conflict versions, terminals, prompts, process command
+  lines, link previews, workspace exports. Those are served only to browsers
+  on the runner's own address, with a ticket. The list is
+  `apps/runner/src/direct/policy.ts`; every link method and stream must be
+  classified there (`control` or `content`), and a test fails on one that
+  is not. A name the runner does not know counts as content.
+- **The org setting** (Runners page → Private content, `PUT
+  /v1/orgs/{org}/private`) is refused unless the org has a runner that
+  reports private mode, is pinned to its machine and has a verified https
+  address; its files do not go to the platform bucket; the Yard GitHub App is
+  installed; and every active workspace is on such a runner. Once on, new
+  workspaces go only on qualifying runners, and the API answers `409
+  private_runner` on the routes that would relay content (`/fs/*`, the git
+  diff, log and commit routes, conflict versions, `GET /workspaces/{ws}/file`).
+- **What the API still sees (metadata):** people, orgs, workspace, project
+  and chat names, repository and branch names, file paths (explorer listings,
+  conflict rows, change counts), status, timing, token usage and signed
+  tickets. Anything not on this list is content.
+- **Not there yet.** Private mode is shipping in phases (spec: "Private
+  runners: customer content stays on the org's runner"). This first phase is
+  the switch and the runner's enforcement. Until the browser's direct
+  session, runner-hosted documents, runner-built prompts and runner-held
+  secrets land, a private workspace's files, canvas, chats and terminals do
+  not open from the web app: the runner refuses them on the link and nothing
+  else carries them yet. Agent credentials and GitHub tokens are still
+  sealed by the API in this phase.
+- **Caveats that stay.** Yard still serves the web app's JavaScript, and
+  whoever controls it can read what the browser reads. The API still
+  decides when agents run and what they are told. Agent providers see what
+  agents read. The browser must reach the runner's address itself (VPN,
+  corporate network, tunnel); there is no relay fallback for content.
+
 ## Rate limits
 
 Sign-in (per account and per address), sign-up, verification codes, invites,
@@ -175,7 +216,8 @@ origin.
   internet and anything the runner's network can reach. Put runners on a
   network where that is acceptable.
 - **The API you enrol a runner with can run code on it.** That is the
-  product; only enrol runners with an API you trust.
+  product; only enrol runners with an API you trust. Private mode keeps
+  content off the link but not control: the API still starts agents.
 - **The `process` driver has no isolation at all.** It exists for tests and
   refuses to start without `RUNNER_UNSAFE_NO_ISOLATION=1`.
 - **Email is not delivered yet.** Verification codes and invite links are

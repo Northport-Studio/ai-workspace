@@ -72,6 +72,8 @@ export const LinkHello = z.object({
 	instance: z.string().max(64).optional(),
 	/** Protocol 2: the machine, proven by the `challenge` / `proof` exchange that follows. */
 	device: LinkDevice.optional(),
+	/** Private content mode is on: this runner refuses content calls on the link (set on the machine, not by the API). */
+	private: z.boolean().optional(),
 });
 
 /** API → runner after a protocol-2 hello: sign this nonce with the device key. */
@@ -105,7 +107,8 @@ export const DirectTicketPayload = z.object({
 	sub: z.string(),
 	ws: z.string(),
 	ctr: z.string().nullable(),
-	purpose: z.enum(["terminal", "file"]),
+	/** `session`: a browser's direct session (`/session`), renewed over the socket with a fresh ticket before this one expires. */
+	purpose: z.enum(["terminal", "file", "session"]),
 	terminalId: z.string().optional(),
 	/** Seconds since the epoch; a ticket opens a connection only before this. */
 	exp: z.number().int(),
@@ -176,6 +179,27 @@ export const HostStats = z.object({
 export type HostStats = z.infer<typeof HostStats>;
 
 export const LinkPong = z.object({ type: z.literal("pong"), t: z.number(), host: HostStats.optional() });
+
+/**
+ * A browser's direct session (private content mode): one WebSocket to `wss://<runner>/session`, opened with a
+ * `session` ticket and carrying the link's own `rpc.req` / `rpc.res` / `stream.*` / `event` frames for the calls a
+ * private runner refuses on the link. The ticket lives a minute; the browser sends `renew` with a fresh one before it
+ * runs out, and the runner closes the session when it does, so someone removed from the workspace is out within a
+ * minute. `session` (runner → browser) answers the opening and every renewal.
+ */
+export const DirectSessionRenew = z.object({ type: z.literal("renew"), ticket: z.string().max(4096) });
+export const DirectSessionState = z.object({
+	type: z.literal("session"),
+	/** Milliseconds since the epoch: the session closes then unless renewed. */
+	expiresAt: z.number(),
+	/** Whether this person may change things here (else reads only). */
+	canEdit: z.boolean(),
+});
+/** Close codes of a direct session. */
+export const DirectSessionClose = { expired: 4401, refused: 4403 } as const;
+
+export const DirectSessionMessage = z.discriminatedUnion("type", [LinkRpcRequest, LinkRpcResponse, LinkStreamData, LinkStreamEnd, LinkEvent, DirectSessionRenew, DirectSessionState]);
+export type DirectSessionMessage = z.infer<typeof DirectSessionMessage>;
 
 export const LinkMessage = z.discriminatedUnion("type", [
 	LinkHello,

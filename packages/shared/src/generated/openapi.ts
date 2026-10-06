@@ -1128,6 +1128,180 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/orgs/{org}/private": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether private content can be turned on */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Organization id or slug */
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PrivateContentCheck"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        /** Turn private content on or off */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Organization id or slug */
+                    org: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetPrivateContentBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Org"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org}/members": {
         parameters: {
             query?: never;
@@ -29608,6 +29782,7 @@ export interface components {
             defaultModel: string | null;
             defaultEffort: string | null;
             allowedEmailDomains: string[];
+            privateContent: boolean;
             /** @enum {string} */
             role: "owner" | "admin" | "member";
             memberCount: number;
@@ -29625,6 +29800,16 @@ export interface components {
             defaultModel?: string | null;
             defaultEffort?: string | null;
             allowedEmailDomains?: string[];
+        };
+        PrivateContentCheck: {
+            ok: boolean;
+            /** @enum {string|null} */
+            reason: "no_private_runner" | "runner_unpinned" | "runner_no_direct" | "platform_bucket" | "github_app_missing" | "workspace_not_private" | null;
+            message: string | null;
+            ready: string[];
+        };
+        SetPrivateContentBody: {
+            enabled: boolean;
         };
         Member: {
             userId: string;
@@ -29783,6 +29968,7 @@ export interface components {
             mine: boolean;
             othersCanEdit: boolean;
             agentConcurrency: number | null;
+            private: boolean;
             load: components["schemas"]["RunnerLoadSettings"];
         };
         RunnerDevice: {
@@ -30104,6 +30290,9 @@ export interface components {
             head: string | null;
             lastSyncedAt: string | null;
             storageConnected: boolean;
+            privateContent: {
+                directUrl: string | null;
+            } | null;
             archivedAt: string | null;
             updatedAt: string;
             createdAt: string;
@@ -30851,6 +31040,7 @@ export interface components {
             git: components["schemas"]["ChatGitEvent"];
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
+            onRunner?: boolean;
             createdAt: string;
         };
         ChatActivity: {
@@ -30896,6 +31086,7 @@ export interface components {
             };
             text: string;
             held: boolean;
+            ref?: string | null;
             createdAt: string;
         };
         ChatLive: {
@@ -30933,7 +31124,9 @@ export interface components {
             createdAt: string;
         };
         SendChatBody: {
+            /** @default  */
             text: string;
+            ref?: string;
             /** @default [] */
             contextBlockIds: string[];
             sheetId?: string | null;
@@ -31038,7 +31231,9 @@ export interface components {
         /** @enum {string} */
         MergeQueueState: "queued" | "preparing" | "resolving" | "waiting" | "checks" | "merging" | "merged" | "failed" | "removed";
         CreateContainerBody: {
+            /** @default  */
             instructions: string;
+            instructionsRef?: string;
             /**
              * @default spec
              * @enum {string}
@@ -31727,7 +31922,7 @@ export interface components {
         };
         DirectTicketBody: {
             /** @enum {string} */
-            purpose: "terminal" | "file";
+            purpose: "terminal" | "file" | "session";
             terminalId?: string;
             container?: string;
         };
@@ -31808,6 +32003,7 @@ export interface components {
             mine: boolean;
             othersCanEdit: boolean;
             agentConcurrency: number | null;
+            private: boolean;
             load: components["schemas"]["RunnerLoadSettings"];
             org: {
                 id: string;

@@ -42,6 +42,7 @@
 		NavSwitcher,
 		NotificationItem,
 		OfflineBanner,
+		UnreachableBanner,
 		OrgSwitcher,
 		PageHeader,
 		Pill,
@@ -449,6 +450,11 @@
 	<OfflineBanner runnerName="northport-gpu-01" />
 	<OfflineBanner runnerName="yard-server-01" lastSynced="4 min ago" storage />
 	<OfflineBanner runnerName="alex-macbook" storage={false} />
+</Demo>
+
+<Demo name="UnreachableBanner" note="private workspace: the runner's own address does not answer from this browser" column>
+	<UnreachableBanner state="unreachable" url="https://vault.northport.dev" onretry={() => {}} />
+	<UnreachableBanner state="unavailable" url={null} detail="The runner is offline." />
 </Demo>
 
 <Demo name="SidebarWorkspaceRow" surface="deep">
@@ -1062,14 +1068,14 @@
 	</div>
 </Demo>
 
-<Demo name="RunnerRow" note="official, pro, org, personal; offline; trailing actions" column>
+<Demo name="RunnerRow" note="official, pro, org, personal; private; offline; trailing actions" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
 	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0">
 		{#snippet trailing()}<Button size="xs">Update</Button><Button variant="ghost" size="xs">Settings</Button>{/snippet}
 	</RunnerRow>
 	<RunnerRow name="alex-desktop" kind="personal" owner="Alex" spec="Windows · 16 CPU · 64 GB · RTX 4080" workspaces={1} online />
-	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
+	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online private>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false} lastSeen="3h ago">

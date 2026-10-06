@@ -79,6 +79,10 @@ below (the number in brackets is how those checks refer to it).
 - **(148)** Hosters 6: app settings drafted by an agent for several repositories at once, with prompt templates
 - **(149)** Hosters 7: branch environments
 
+### Private content
+
+- **(186)** Private content: an org's content stays on its own runner. Built (phase 0): `yard runner private on|off` / `RUNNER_PRIVATE`, `apps/runner/src/direct/policy.ts` classifying every link method and stream as control or content with content refused on the link (`private_runner`), `private` in `hello` and PRIVATE on the Runners page, the org's Private content switch with its checks (pinned, verified address, own bucket, Yard GitHub App, every workspace on such a runner), placement, and `409 private_runner` on the content routes. Still to do: the browser's direct session for files, diffs, conflicts and terminals; Yjs rooms and prompts on the runner; chats, comments and plans in files; agent credentials and GitHub tokens on the runner (docs/security.md → Private mode)
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list

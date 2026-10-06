@@ -46,16 +46,7 @@ export function registerScreenRoutes(v1: App, deps: AppDeps): void {
 		let blockId: string | null = null;
 		if (body.addToCanvas) {
 			const docId = body.container ? docIds.container(scope.workspace.id, body.container) : docIds.workspace(scope.workspace.id);
-			blockId = await rooms.edit(
-				docId,
-				runnerId,
-				(doc) => {
-					const blocks = readBlocks(doc);
-					const spot = emptySpot(blocks, 230, 200);
-					return addBlock(doc, { type: "image", ...spot, title: shot.path.split("/").pop()!, file: shot.path, by: scope.auth.user.name, createdAt: new Date().toISOString() }).id;
-				},
-				await githubUsers.author(scope.auth.user),
-			);
+			({ blockId } = await rooms.run(docId, runnerId, "image.place", { file: shot.path, title: shot.path.split("/").pop()!, by: scope.auth.user.name, createdAt: new Date().toISOString() }, await githubUsers.author(scope.auth.user)));
 		}
 		return c.json({ ...shot, blockId }, 200);
 	});

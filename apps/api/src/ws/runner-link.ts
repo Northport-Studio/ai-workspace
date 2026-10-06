@@ -53,13 +53,13 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 	/** The runner is who it says (and on a machine it may use): attach it and say welcome. */
 	const greet = async (ws: ServerWebSocket<WsData>, data: LinkData, message: z.infer<typeof LinkHello>) => {
 		if (data.helloTimer) clearTimeout(data.helloTimer);
-		const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance });
+		const attached = deps.links.attach(data.runnerId, data.socket!, { capabilities: message.capabilities, version: message.version, instance: message.instance, private: message.private === true });
 		if (!attached.ok) {
 			// Not greeted: closing it must not detach the connection that holds the link.
 			return ws.close(LinkCloseCode.duplicate, `another runner with this token is connected (${attached.heldBy})`.slice(0, 120));
 		}
 		data.greeted = true;
-		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
+		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, privateContent: message.private === true, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
 		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS });
 		startPings(ws, data);
 	};

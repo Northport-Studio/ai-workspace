@@ -1,11 +1,11 @@
-import { type ParsedDocId, parseDocId } from "@yard/shared/canvas";
+import { type DocOpArgs, type DocOpName, type DocOpResult, docOps, type ParsedDocId, parseDocId, runDocOp } from "@yard/shared/canvas";
 import { BinaryKind, encodeBinaryFrame, type GitAuthor } from "@yard/shared/protocol";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
 import * as syncProtocol from "y-protocols/sync";
 import * as Y from "yjs";
-import type { LinkRegistry } from "../lib/link-registry.ts";
+import { type LinkRegistry, RunnerCallError } from "../lib/link-registry.ts";
 
 const EVICT_AFTER_MS = 60_000;
 const APPLY_TIMEOUT_MS = 15_000;
@@ -78,7 +78,12 @@ export class DocRooms {
 	private async create(docId: string, runnerId: string): Promise<Room> {
 		const ref = parseDocId(docId);
 		if (!ref) throw new Error("invalid document id");
-		const loaded = await this.links.call(runnerId, "doc.load", ref);
+		// A private runner's documents live only there (docs/security.md → Private mode): no replica is made here.
+		if (this.links.isPrivate(runnerId)) throw new RunnerCallError("private_runner", "This document stays on its runner.");
+		const loaded = await this.links.call(runnerId, "doc.load", ref).catch((err) => {
+			if ((err as { code?: string }).code === "private_runner") this.links.markPrivate(runnerId, true);
+			throw err;
+		});
 		const doc = new Y.Doc();
 		Y.applyUpdate(doc, Buffer.from(loaded.state, "base64"), "runner");
 		const room: Room = { docId, ref, runnerId, doc, awareness: new Awareness(doc), members: new Map(), toRunner: Promise.resolve(), evictTimer: null };
@@ -144,6 +149,27 @@ export class DocRooms {
 	}
 
 	/**
+	 * Runs a named operation (`docOps`) on a document: on the API's replica, or, for a private runner, on the runner's
+	 * own copy (`doc.op`), which answers with the operation's result only. Callers use this rather than `read` / `edit`
+	 * for anything a private workspace needs, so both kinds of workspace go through the same code.
+	 */
+	async run<N extends DocOpName>(docId: string, runnerId: string, name: N, args: DocOpArgs<N>, author?: GitAuthor): Promise<DocOpResult<N>> {
+		const ref = parseDocId(docId);
+		if (!ref) throw new Error("invalid document id");
+		if (!this.links.isPrivate(runnerId)) {
+			try {
+				if (docOps[name].kind === "read") return await this.read(docId, runnerId, (doc) => runDocOp(doc, name, args));
+				return await this.edit(docId, runnerId, (doc) => runDocOp(doc, name, args), author);
+			} catch (err) {
+				// It turned out to be private (it refused to load the document): asked there instead.
+				if ((err as { code?: string }).code !== "private_runner") throw err;
+			}
+		}
+		const { result } = await this.links.call(runnerId, "doc.op", { ...ref, op: name, args, ...(author ? { author } : {}) });
+		return docOps[name].result.parse(result) as DocOpResult<N>;
+	}
+
+	/**
 	 * Changes a document from the API. Everyone watching sees it at once; the
 	 * promise resolves when the runner has it too.
 	 */
@@ -184,7 +210,13 @@ export class DocRooms {
 	 * again. Those who may no longer open it leave the room and their connection is told (`revoked`); for the rest
 	 * `canEdit` follows the answer at once, so a new viewer's next edit is already dropped.
 	 */
-	async recheck(docId: string, decide: (userId: string) => Promise<{ canEdit: boolean } | null>): Promise<void> {
+	async recheck(docId: string, decide: (userId: string) => Promise<{ canEdit: boolean } | null>, runnerId?: string | null): Promise<void> {
+		// A private runner holds the room itself: it asks again about everyone it has (`direct.docAccess`).
+		const ref = parseDocId(docId);
+		if (runnerId && ref && this.links.isPrivate(runnerId) && this.links.isOnline(runnerId)) {
+			await this.links.call(runnerId, "doc.recheck", ref).catch((err) => console.error(JSON.stringify({ tag: "doc_recheck_failed", docId, error: String(err) })));
+			return;
+		}
 		const room = this.rooms.get(docId);
 		if (!room) return;
 		const answers = new Map<string, { canEdit: boolean } | null>();

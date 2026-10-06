@@ -6,6 +6,7 @@ import { docPending, githubInstallation, org, orgMember, runner, user, workspace
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
+import { assertPlacement, isPrivateOrg } from "./private-content.ts";
 
 /** How the error of a workspace its runner does not know starts; such a workspace turns ready again once the runner has it back. */
 const MISSING_ON_RUNNER = "This workspace's files are not on runner";
@@ -105,6 +106,7 @@ export class Workspaces {
 			head: row.head,
 			lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
 			storageConnected: !!(await this.deps.storage.resolve({ orgId: row.orgId, workspaceId: row.id })),
+			privateContent: (await isPrivateOrg(db, row.orgId)) ? { directUrl: r?.directUrl ?? null } : null,
 			archivedAt: row.archivedAt?.toISOString() ?? null,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
@@ -123,6 +125,7 @@ export class Workspaces {
 			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
 			if (!o || o.plan === "free") throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");
 		}
+		await assertPlacement(db, orgId, row);
 		return row;
 	}
 

@@ -71,6 +71,12 @@ export const Workspace = z
 		 * only copy: while it is offline nothing can be shown (no canvas copy, no images or files) or moved.
 		 */
 		storageConnected: z.boolean(),
+		/**
+		 * The organization keeps content private (docs/security.md → Private mode): files, documents, chats and
+		 * terminals go between the browser and the runner's own address (`directUrl`) over a direct session, never
+		 * through the API. Null for everyone else.
+		 */
+		privateContent: z.object({ directUrl: z.string().nullable() }).nullable(),
 		archivedAt: z.string().nullable(),
 		updatedAt: z.string(),
 		createdAt: z.string(),

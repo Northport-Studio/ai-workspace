@@ -56,6 +56,8 @@ export interface LinkOptions {
 	device?: () => Promise<DeviceIdentity>;
 	/** The API holds this runner until an admin approves its new machine. */
 	onPending?: () => void;
+	/** Private content mode, reported in `hello`. */
+	privateContent?: boolean;
 	/**
 	 * Asked with the runner id of every welcome, before a single request is served: null when this runner may serve
 	 * from its data directory, else why not (the link then stops for good, as for a rejected token).
@@ -230,6 +232,7 @@ export class Link implements ApiChannel {
 				capabilities: await this.options.capabilities(),
 				instance: this.options.instance ?? INSTANCE,
 				...(this.device ? { device: this.device.info } : {}),
+				...(this.options.privateContent ? { private: true } : {}),
 			});
 			let lastTick = Date.now();
 			let lastPing = Date.now();

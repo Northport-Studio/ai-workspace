@@ -11,7 +11,7 @@ import { DocProvider } from "@yard/shared/realtime";
 import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
-import { isImagePath, rawFileUrl, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
+import { isImagePath, loadedFileUrl, rawFileUrl, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -109,7 +109,7 @@ export class WorkspaceFiles {
 		const ws = this.#ws;
 		if (!ws) return;
 		const logo = new WorkspaceLogo(ws, () => void this.session.refresh());
-		if (await logo.fromFile(rawFileUrl(ws, root, path), path)) this.session.toast(`${path.split("/").pop()} is now the workspace's logo.`);
+		if (await logo.fromFile(await loadedFileUrl(ws, root, path), path)) this.session.toast(`${path.split("/").pop()} is now the workspace's logo.`);
 		else this.session.toast(logo.error ?? "The logo could not be changed.", "error");
 	}
 

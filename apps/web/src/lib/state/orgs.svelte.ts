@@ -9,6 +9,7 @@ export type Member = components["schemas"]["Member"];
 export type Invite = components["schemas"]["Invite"];
 export type CreatedInvite = components["schemas"]["CreatedInvite"];
 export type OrgPatch = components["schemas"]["UpdateOrgBody"];
+export type PrivateContentCheck = components["schemas"]["PrivateContentCheck"];
 export type InviteRole = "admin" | "member";
 
 /** `example.com`, as the API stores an allowed email domain: lowercase, no `@`. Null when it is not one. */
@@ -138,6 +139,22 @@ export class OrgState {
 		return this.#run(async (org) => {
 			await unwrap(api.DELETE("/v1/orgs/{org}/members/{userId}", { params: { path: { org, userId } } }));
 			this.members = this.members.filter((m) => m.userId !== userId);
+		});
+	}
+
+	/** Whether private content can be turned on, and what is in the way (admins only). */
+	privateCheck = $state<PrivateContentCheck | null>(null);
+
+	async loadPrivateCheck(): Promise<void> {
+		await this.#run(async (org) => {
+			this.privateCheck = await unwrap(api.GET("/v1/orgs/{org}/private", { params: { path: { org } } }));
+		});
+	}
+
+	/** Turns private content on (refused with the reason when a requirement is missing) or off. */
+	setPrivateContent(enabled: boolean): Promise<boolean> {
+		return this.#run(async (org) => {
+			this.org = await unwrap(api.PUT("/v1/orgs/{org}/private", { params: { path: { org } }, body: { enabled } }));
 		});
 	}
 

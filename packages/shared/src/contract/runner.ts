@@ -29,7 +29,7 @@ export const RunnerDirect = z
 export const SetRunnerDirectBody = z.object({ url: z.string().trim().min(8).max(300) }).meta({ id: "SetRunnerDirectBody" });
 
 export const DirectTicketBody = z
-	.object({ purpose: z.enum(["terminal", "file"]), terminalId: z.string().optional(), container: z.string().optional() })
+	.object({ purpose: z.enum(["terminal", "file", "session"]), terminalId: z.string().optional(), container: z.string().optional() })
 	.meta({ id: "DirectTicketBody" });
 export const DirectTicket = z.object({ url: z.string(), ticket: z.string(), expiresAt: z.string() }).meta({ id: "DirectTicket" });
 
@@ -69,6 +69,8 @@ export const Runner = z
 		othersCanEdit: z.boolean(),
 		/** How many agent turns run at once before the next ones queue; null: the runner's own setting (4 unless the machine says otherwise). */
 		agentConcurrency: z.number().int().nullable(),
+		/** Private content mode, as the runner reports it: it refuses content calls from the API (`yard runner private on`). */
+		private: z.boolean(),
 		/** When new turns wait for the machine's load to come down. */
 		load: RunnerLoadSettings,
 	})

@@ -166,6 +166,7 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		mine: row.scope === "personal" && !!viewerId && row.ownerId === viewerId,
 		othersCanEdit: row.scope === "personal" && row.othersCanEdit,
 		agentConcurrency: row.agentConcurrency,
+		private: row.privateContent,
 		load: loadPolicyOf(row),
 	});
 

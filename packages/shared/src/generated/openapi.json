@@ -347,6 +347,9 @@
 							"type": "string"
 						}
 					},
+					"privateContent": {
+						"type": "boolean"
+					},
 					"role": {
 						"type": "string",
 						"enum": [
@@ -372,6 +375,7 @@
 					"defaultModel",
 					"defaultEffort",
 					"allowedEmailDomains",
+					"privateContent",
 					"role",
 					"memberCount",
 					"createdAt"
@@ -481,6 +485,58 @@
 						"maxItems": 20
 					}
 				}
+			},
+			"PrivateContentCheck": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean"
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"no_private_runner",
+							"runner_unpinned",
+							"runner_no_direct",
+							"platform_bucket",
+							"github_app_missing",
+							"workspace_not_private",
+							null
+						]
+					},
+					"message": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"ready": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"ok",
+					"reason",
+					"message",
+					"ready"
+				]
+			},
+			"SetPrivateContentBody": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"enabled"
+				]
 			},
 			"Member": {
 				"type": "object",
@@ -1143,6 +1199,9 @@
 							"null"
 						]
 					},
+					"private": {
+						"type": "boolean"
+					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					}
@@ -1163,6 +1222,7 @@
 					"mine",
 					"othersCanEdit",
 					"agentConcurrency",
+					"private",
 					"load"
 				]
 			},
@@ -2605,6 +2665,23 @@
 					"storageConnected": {
 						"type": "boolean"
 					},
+					"privateContent": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"directUrl": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"directUrl"
+						]
+					},
 					"archivedAt": {
 						"type": [
 							"string",
@@ -2649,6 +2726,7 @@
 					"head",
 					"lastSyncedAt",
 					"storageConnected",
+					"privateContent",
 					"archivedAt",
 					"updatedAt",
 					"createdAt"
@@ -5914,6 +5992,9 @@
 					"usage": {
 						"$ref": "#/components/schemas/ChatUsageNotice"
 					},
+					"onRunner": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6122,6 +6203,12 @@
 					"held": {
 						"type": "boolean"
 					},
+					"ref": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6311,8 +6398,12 @@
 				"properties": {
 					"text": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 20000
+						"maxLength": 20000,
+						"default": ""
+					},
+					"ref": {
+						"type": "string",
+						"pattern": "^stash_[0-9a-z]{10,40}$"
 					},
 					"contextBlockIds": {
 						"type": "array",
@@ -6355,10 +6446,7 @@
 						"type": "string",
 						"maxLength": 20
 					}
-				},
-				"required": [
-					"text"
-				]
+				}
 			},
 			"Container": {
 				"type": "object",
@@ -6815,8 +6903,12 @@
 				"properties": {
 					"instructions": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 20000
+						"maxLength": 20000,
+						"default": ""
+					},
+					"instructionsRef": {
+						"type": "string",
+						"pattern": "^stash_[0-9a-z]{10,40}$"
 					},
 					"flow": {
 						"type": "string",
@@ -6902,10 +6994,7 @@
 						"type": "string",
 						"maxLength": 20
 					}
-				},
-				"required": [
-					"instructions"
-				]
+				}
 			},
 			"UpdateContainerBody": {
 				"type": "object",
@@ -9585,7 +9674,8 @@
 						"type": "string",
 						"enum": [
 							"terminal",
-							"file"
+							"file",
+							"session"
 						]
 					},
 					"terminalId": {
@@ -9906,6 +9996,9 @@
 							"null"
 						]
 					},
+					"private": {
+						"type": "boolean"
+					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					},
@@ -9944,6 +10037,7 @@
 					"mine",
 					"othersCanEdit",
 					"agentConcurrency",
+					"private",
 					"load",
 					"org"
 				]
@@ -11220,6 +11314,198 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/private": {
+			"get": {
+				"tags": [
+					"orgs"
+				],
+				"summary": "Whether private content can be turned on",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PrivateContentCheck"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"orgs"
+				],
+				"summary": "Turn private content on or off",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetPrivateContentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Org"
 								}
 							}
 						}

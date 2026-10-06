@@ -1,7 +1,9 @@
 /**
  * Direct runner domains, the runner's side: an https endpoint browsers reach
  * on this runner's own address, so terminals and file downloads do not cross
- * the API twice. Off unless `directListen` is set.
+ * the API twice, and (private content mode) a browser's direct session
+ * (`/session`, `session.ts`) carries what the link no longer does. Off unless
+ * `directListen` is set.
  *
  * Nothing here is served without a ticket except `/.well-known/yard-runner`,
  * which only proves (with the device key) that this address is this runner.
@@ -19,6 +21,7 @@ import { readFileSync } from "node:fs";
 import type { DeviceIdentity } from "../device.ts";
 import { log } from "../log.ts";
 import type { ApiChannel, RpcRegistry, StreamContext } from "../rpc.ts";
+import type { DirectSessions, SessionPerson, SessionSocketData } from "./session.ts";
 
 export interface DirectContext {
 	runnerId: () => string | null;
@@ -27,6 +30,8 @@ export interface DirectContext {
 	device: () => DeviceIdentity | null;
 	api: () => ApiChannel;
 	registry: RpcRegistry;
+	/** Browsers' direct sessions (`/session`, private content mode). */
+	sessions: DirectSessions;
 	version: string;
 }
 
@@ -39,13 +44,18 @@ export interface DirectOptions {
 	perMinute?: number;
 }
 
-interface SocketData {
+interface TerminalSocketData {
+	kind: "terminal";
 	ticket: DirectTicketPayload;
 	stream: { data: ((chunk: unknown) => void)[]; end: ((info: { dropped: boolean }) => void)[] } | null;
 	closed: boolean;
 }
 
+type SocketData = TerminalSocketData | SessionSocketData;
+
 const TICKET_PROTOCOL = "yard-ticket.";
+/** The subprotocol a session is answered with; the browser offers it next to its ticket. */
+export const SESSION_PROTOCOL = "yard-session";
 
 /** Checks a ticket's signature, audience, expiry and purpose. Null when it does not hold. */
 export async function readTicket(raw: string, ctx: DirectContext, purpose: DirectTicketPayload["purpose"]): Promise<DirectTicketPayload | null> {
@@ -91,16 +101,29 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 	const cors = (origin: string | null): Record<string, string> =>
 		origin && ctx.webOrigins().includes(origin) ? { "access-control-allow-origin": origin, "access-control-allow-headers": "authorization", "access-control-allow-methods": "GET", vary: "origin" } : {};
 
-	/** The API says whether this ticket may still be used (once). */
-	const authorize = async (ticket: DirectTicketPayload): Promise<boolean> => {
+	/** The API says whether this ticket may still be used (once), and for whom. */
+	const authorizeFor = async (ticket: DirectTicketPayload): Promise<SessionPerson | false> => {
 		try {
-			await ctx.api().call("direct.authorize", { ticketId: ticket.tid });
-			return true;
+			const answer = await ctx.api().call("direct.authorize", { ticketId: ticket.tid });
+			// An API from before direct sessions does not say who: such a person reads only.
+			return answer.person ?? { id: ticket.sub, name: "Someone", canEdit: false, author: { name: "Someone", email: "someone@yard.invalid" } };
 		} catch (err) {
 			log.warn("direct_refused", { purpose: ticket.purpose, reason: err instanceof Error ? err.message : String(err) });
 			return false;
 		}
 	};
+	const authorize = async (ticket: DirectTicketPayload): Promise<boolean> => (await authorizeFor(ticket)) !== false;
+	ctx.sessions.renew = async (raw) => {
+		const ticket = await readTicket(raw, ctx, "session");
+		const person = ticket ? await authorizeFor(ticket) : false;
+		return ticket && person ? { ticket, person } : null;
+	};
+	const ticketIn = (req: Request): string | undefined =>
+		(req.headers.get("sec-websocket-protocol") ?? "")
+			.split(",")
+			.map((p) => p.trim())
+			.find((p) => p.startsWith(TICKET_PROTOCOL))
+			?.slice(TICKET_PROTOCOL.length);
 
 	const server = Bun.serve<SocketData, never>({
 		hostname: host || "0.0.0.0",
@@ -129,13 +152,22 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 			if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
 			if (origin && !ctx.webOrigins().includes(origin)) return new Response("origin not allowed", { status: 403 });
 
+			if (url.pathname === "/session") {
+				const raw = ticketIn(req);
+				const ticket = raw ? await readTicket(raw, ctx, "session") : null;
+				const person = ticket ? await authorizeFor(ticket) : false;
+				if (!ticket || !person) return new Response("ticket refused", { status: 403 });
+				// The subprotocol answered is a fixed name: the ticket is not echoed back.
+				const upgraded = srv.upgrade(req, { data: { kind: "session", ticket, person, expiresAt: ticket.exp * 1000, session: null }, headers: { "sec-websocket-protocol": SESSION_PROTOCOL } });
+				return upgraded ? undefined : new Response("expected a WebSocket", { status: 400 });
+			}
+
 			const terminal = url.pathname.match(/^\/terminals\/([A-Za-z0-9_-]{4,64})$/);
 			if (terminal) {
-				const offered = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((p) => p.trim());
-				const raw = offered.find((p) => p.startsWith(TICKET_PROTOCOL))?.slice(TICKET_PROTOCOL.length);
+				const raw = ticketIn(req);
 				const ticket = raw ? await readTicket(raw, ctx, "terminal") : null;
 				if (!ticket || ticket.terminalId !== terminal[1] || !(await authorize(ticket))) return new Response("ticket refused", { status: 403 });
-				const upgraded = srv.upgrade(req, { data: { ticket, stream: null, closed: false }, headers: { "sec-websocket-protocol": `${TICKET_PROTOCOL}${raw}` } });
+				const upgraded = srv.upgrade(req, { data: { kind: "terminal", ticket, stream: null, closed: false }, headers: { "sec-websocket-protocol": `${TICKET_PROTOCOL}${raw}` } });
 				return upgraded ? undefined : new Response("expected a WebSocket", { status: 400 });
 			}
 
@@ -146,7 +178,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				const path = url.searchParams.get("path") ?? "";
 				const root = ticket.ctr ? { workspaceId: ticket.ws, scope: "container" as const, container: ticket.ctr } : { workspaceId: ticket.ws, scope: "workspace" as const };
 				try {
-					const file = (await ctx.registry.dispatch("fs.read", { root, path, encoding: "base64", maxBytes: 512 * 1024 * 1024 })) as { content: string };
+					const file = (await ctx.registry.dispatch("fs.read", { root, path, encoding: "base64", maxBytes: 512 * 1024 * 1024 }, "direct")) as { content: string };
 					const type = mimeFor(path);
 					return new Response(Buffer.from(file.content, "base64"), {
 						headers: {
@@ -168,7 +200,10 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 		},
 
 		websocket: {
+			// A session carries whole files (25 MB uploads and reads, base64 in JSON).
+			maxPayloadLength: 48 * 1024 * 1024,
 			async open(ws: ServerWebSocket<SocketData>) {
+				if (ws.data.kind === "session") return ctx.sessions.open(ws as ServerWebSocket<SessionSocketData>);
 				const { ticket } = ws.data;
 				const listeners = { data: [] as ((chunk: unknown) => void)[], end: [] as ((info: { dropped: boolean }) => void)[] };
 				ws.data.stream = listeners;
@@ -180,13 +215,14 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 					onEnd: (listener) => listeners.end.push(listener),
 				};
 				try {
-					await ctx.registry.openStream("pty.open", { workspaceId: ticket.ws, container: ticket.ctr ?? undefined, terminalId: ticket.terminalId!, cols: 80, rows: 24 }, stream);
+					await ctx.registry.openStream("pty.open", { workspaceId: ticket.ws, container: ticket.ctr ?? undefined, terminalId: ticket.terminalId!, cols: 80, rows: 24 }, stream, "direct");
 				} catch (err) {
 					ws.send(JSON.stringify({ type: "system", message: err instanceof Error ? err.message : "Could not start the terminal." }));
 					ws.close(1011, "error");
 				}
 			},
 			message(ws, raw) {
+				if (ws.data.kind === "session") return void ctx.sessions.message(ws as ServerWebSocket<SessionSocketData>, raw);
 				if (typeof raw !== "string") return;
 				let parsed: ReturnType<typeof PtyClientChunk.safeParse>;
 				try {
@@ -197,6 +233,7 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 				if (parsed.success) for (const listener of ws.data.stream?.data ?? []) listener(parsed.data);
 			},
 			close(ws) {
+				if (ws.data.kind === "session") return ctx.sessions.close(ws as ServerWebSocket<SessionSocketData>);
 				ws.data.closed = true;
 				// Detaches this viewer; the shell stays for the next attach, as through the relay.
 				for (const listener of ws.data.stream?.end ?? []) listener({ dropped: true });

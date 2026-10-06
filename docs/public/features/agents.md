@@ -14,7 +14,7 @@ covers:
   - packages/shared/ui/app/AgentAccountRow.svelte
   - packages/shared/ui/app/ModelPicker.svelte
   - packages/shared/src/contract/agent.ts
-  - apps/api/src/lib/chat/prompt.ts
+  - packages/shared/src/chat/prompt.ts
 ---
 
 Yard works with three coding agents: **Claude Code**, **Codex** and

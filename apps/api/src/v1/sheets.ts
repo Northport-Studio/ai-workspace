@@ -64,10 +64,17 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	 * Everyone with the sheet open is checked again: someone who lost it is dropped from its document, someone whose
 	 * role there changed is joined again by their tab with the new one.
 	 */
-	const recheck = (row: SheetRow) => rooms.recheck(docIds.sheet(row.workspaceId, row.id), async (userId) => {
-		const access = await sheetAccess(db, userId, row.id);
-		return access ? { canEdit: canEditWorkspace(access.sheetRole) } : null;
-	});
+	const recheck = async (row: SheetRow) => {
+		const runnerId = (await deps.workspaces.where(row.workspaceId))?.runnerId ?? null;
+		await rooms.recheck(
+			docIds.sheet(row.workspaceId, row.id),
+			async (userId) => {
+				const access = await sheetAccess(db, userId, row.id);
+				return access ? { canEdit: canEditWorkspace(access.sheetRole) } : null;
+			},
+			runnerId,
+		);
+	};
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
@@ -127,7 +134,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 		// Gone from the list first, so nobody can open it again, then off every canvas; the runner keeps the files in the history.
 		await db.delete(canvasSheet).where(eq(canvasSheet.id, row.id));
 		changed(row.workspaceId);
-		await rooms.recheck(docIds.sheet(row.workspaceId, row.id), async () => null);
+		await rooms.recheck(docIds.sheet(row.workspaceId, row.id), async () => null, runnerId);
 		await rooms.settle(docIds.sheet(row.workspaceId, row.id));
 		rooms.drop(docIds.sheet(row.workspaceId, row.id));
 		await links.call(runnerId, "doc.archive", { workspaceId: row.workspaceId, sheet: row.id, author: { name: scope.auth.user.name, email: scope.auth.user.email } }, { timeoutMs: 60_000 });

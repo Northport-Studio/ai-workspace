@@ -1,4 +1,5 @@
-import { canEditWorkspace, effectiveWorkspaceRole, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { canEditWorkspace, effectiveWorkspaceRole, isValidContainerSlug, notFound, type PersonalRunnerPolicy, RequestError, type OrgRole, type WorkspaceRole } from "@yard/shared";
+import { parseDocId } from "@yard/shared/canvas";
 import { and, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
@@ -85,6 +86,24 @@ export async function sheetAccess(db: Db, userId: string, sheetId: string, key?:
 	const [member] = sheet.access === "restricted" ? await db.select({ role: canvasSheetMember.role }).from(canvasSheetMember).where(and(eq(canvasSheetMember.sheetId, sheet.id), eq(canvasSheetMember.userId, userId))) : [];
 	const standing = sheetRoleFor({ role: ws.role, userId }, sheet, member?.role ?? null);
 	return standing ? { ...ws, sheet, sheetRole: standing.role, canManage: standing.canManage } : null;
+}
+
+/**
+ * May this person open a canvas document (a workspace canvas, a sheet, a project's canvas), and change it? With the
+ * runner that holds it. The same answer for the API's live rooms and for a private runner's (`direct.docAccess`).
+ */
+export async function docAccess(db: Db, userId: string, docId: string): Promise<{ runnerId: string; canEdit: boolean } | null> {
+	const ref = parseDocId(docId);
+	if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
+	// A sheet: only for people who may open that sheet, of that workspace.
+	if (ref.sheet) {
+		const access = await sheetAccess(db, userId, ref.sheet);
+		if (!access || access.workspace.id !== ref.workspaceId || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+		return { runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.sheetRole) };
+	}
+	const access = await workspaceAccess(db, userId, ref.workspaceId);
+	if (!access || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
+	return { runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.role) };
 }
 
 /** The sheets of a workspace a person may see, in tab order, each with their standing on it. */

@@ -217,6 +217,11 @@ export const ChatMessage = z
 		load: ChatLoadNotice.nullable(),
 		/** System lines about the agent account running out of AI usage. */
 		usage: ChatUsageNotice.nullable(),
+		/**
+		 * Private content mode: what was written (the text, its context's titles, the agent's steps, questions and
+		 * offers) is kept on the workspace's runner; browsers read it there over their direct session.
+		 */
+		onRunner: z.boolean().optional(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
@@ -224,7 +229,16 @@ export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const ChatQueueItem = z
 	/** `held`: waiting for the agent account's AI usage to come back. */
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), createdAt: z.string() })
+	.object({
+		id: z.string(),
+		chatId: z.string(),
+		author: z.object({ id: z.string(), name: z.string() }),
+		text: z.string(),
+		held: z.boolean(),
+		/** Private content mode: the text is kept on the runner under this reference (`chat.stash`). */
+		ref: z.string().nullable().optional(),
+		createdAt: z.string(),
+	})
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 
@@ -288,7 +302,13 @@ export type Chat = z.infer<typeof Chat>;
 
 export const SendChatBody = z
 	.object({
-		text: z.string().trim().min(1).max(20_000),
+		/** Empty when `ref` is given. */
+		text: z.string().trim().max(20_000).default(""),
+		/**
+		 * Private content mode: the text was given to the workspace's runner (`chat.stash` on the direct session), and
+		 * this is what it is kept under. The API never gets the text of a private workspace's message.
+		 */
+		ref: z.string().regex(/^stash_[0-9a-z]{10,40}$/).optional(),
 		/** Canvas blocks to use as context. Empty means only what is pinned on the sheet, or everything linked to the container. */
 		contextBlockIds: z.array(z.string()).max(50).default([]),
 		/** The sheet of the workspace canvas that is open: the blocks above, and the pinned ones, are its. Null or absent: the first sheet. Ignored in a project. */
@@ -417,8 +437,13 @@ export type Container = z.infer<typeof Container>;
 
 export const CreateContainerBody = z
 	.object({
-		/** What to build. The title is its first sentence unless one is given. */
-		instructions: z.string().trim().min(1).max(20_000),
+		/** What to build. The title is its first sentence unless one is given. Empty when `instructionsRef` is given. */
+		instructions: z.string().trim().max(20_000).default(""),
+		/**
+		 * Private content mode: the instructions were given to the workspace's runner (`chat.stash`) and are kept there
+		 * under this reference; `title` is then required. The API never gets a private project's request.
+		 */
+		instructionsRef: z.string().regex(/^stash_[0-9a-z]{10,40}$/).optional(),
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),

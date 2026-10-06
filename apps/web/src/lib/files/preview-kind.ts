@@ -100,9 +100,15 @@ export function decodeHead(bytes: Uint8Array, truncated: boolean): string {
  * file inside the workspace (a web address, a path that climbs out) is left
  * as written.
  */
-export function workspaceUrlFor(fileUrl: string): (src: string) => string | null {
+export function workspaceUrlFor(fileUrl: string, privateFile?: (url: string) => { file: string; at: (path: string) => string } | null): (src: string) => string | null {
 	return (src) => {
 		if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith("/")) return null;
+		// A private workspace's file is a `blob:` URL: where it is comes from the cache that made it.
+		const known = fileUrl.startsWith("blob:") ? (privateFile?.(fileUrl) ?? null) : null;
+		if (known) {
+			const path = relativeTo(known.file, src);
+			return path ? known.at(path) : null;
+		}
 		let url: URL;
 		try {
 			url = new URL(fileUrl, globalThis.location?.href);
@@ -111,15 +117,21 @@ export function workspaceUrlFor(fileUrl: string): (src: string) => string | null
 		}
 		const file = url.searchParams.get("path");
 		if (!file) return null;
-		const parts = file.split("/").slice(0, -1);
-		for (const part of src.split(/[?#]/)[0]!.split("/")) {
-			if (part === "" || part === ".") continue;
-			if (part !== "..") parts.push(part);
-			else if (!parts.pop()) return null;
-		}
-		const path = parts.join("/");
-		if (!isWorkspacePath(path)) return null;
+		const path = relativeTo(file, src);
+		if (!path) return null;
 		url.searchParams.set("path", path);
 		return url.href;
 	};
+}
+
+/** `src` read from the directory of `file`, or null when it climbs out of the workspace. */
+function relativeTo(file: string, src: string): string | null {
+	const parts = file.split("/").slice(0, -1);
+	for (const part of src.split(/[?#]/)[0]!.split("/")) {
+		if (part === "" || part === ".") continue;
+		if (part !== "..") parts.push(part);
+		else if (!parts.pop()) return null;
+	}
+	const path = parts.join("/");
+	return isWorkspacePath(path) ? path : null;
 }

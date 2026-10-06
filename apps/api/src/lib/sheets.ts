@@ -2,7 +2,7 @@ import { type Block, docIds, getBlock, noteFragmentName, parseDocId, readBlocks 
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { Db } from "../db/client.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
-import type { ResolvedMirror } from "./chat/context.ts";
+import type { ResolvedMirror } from "@yard/shared/prompt";
 import { sheetAccess, workspaceAccess } from "./workspace-scope.ts";
 
 /** What the first sheet (the workspace canvas itself) is called. */
@@ -35,6 +35,25 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 	const ref = parseDocId(docId);
 	if (!ref || ref.container || ref.workspaceId !== workspaceId) return null;
 	return sheetPlace(db, userId, workspaceId, ref.sheet);
+}
+
+/**
+ * For a new project: which mirrors still have their source (on a sheet the person may open), and the repositories
+ * those sources name. Ids only, so the same for a private workspace, whose runner answers it.
+ */
+export async function mirrorRepos(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, mirrors: { id: string; source: { doc: string; block: string } }[]): Promise<{ present: Set<string>; repoIds: Set<string> }> {
+	const present = new Set<string>();
+	const repoIds = new Set<string>();
+	const byDoc = new Map<string, typeof mirrors>();
+	for (const mirror of mirrors) byDoc.set(mirror.source.doc, [...(byDoc.get(mirror.source.doc) ?? []), mirror]);
+	for (const [docId, list] of byDoc) {
+		if (!(await placeOfDoc(db, userId, workspaceId, docId))) continue;
+		const found = await rooms.run(docId, runnerId, "mirror.repos", { blockIds: list.map((m) => m.source.block) }).catch(() => null);
+		if (!found) continue;
+		for (const mirror of list) if (found.present.includes(mirror.source.block)) present.add(mirror.id);
+		for (const id of found.repoIds) repoIds.add(id);
+	}
+	return { present, repoIds };
 }
 
 /**

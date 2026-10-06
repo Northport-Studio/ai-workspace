@@ -28,6 +28,27 @@
 		return () => clearInterval(timer);
 	});
 
+	// Private content: an org setting, shown here because it is about which runners hold the content.
+	let privateBusy = $state(false);
+	$effect(() => {
+		if (org.org?.id && org.isAdmin) void org.loadPrivateCheck();
+	});
+	async function setPrivate(enabled: boolean) {
+		privateBusy = true;
+		const ok = await org.setPrivateContent(enabled);
+		privateBusy = false;
+		if (ok) toasts.show(enabled ? "Private content is on: content stays between browsers and your runners" : "Private content is off");
+		else toasts.show(org.error ?? "Could not change private content", "error");
+		void org.loadPrivateCheck();
+	}
+	const privateDescription = $derived(
+		org.org?.privateContent
+			? "On. Files, documents, terminals and prompts go straight between browsers and your private runners; Yard's API sees names, status and counts only. Browsers that cannot reach a runner's own address cannot open its content."
+			: org.privateCheck && !org.privateCheck.ok
+				? `Not available yet: ${org.privateCheck.message}`
+				: "Keep content off Yard: workspaces go only on runners that refuse to hand content to the API (yard runner private on), and browsers reach them on their own address.",
+	);
+
 	let registerOpen = $state(false);
 	/** What the dialog registers: a runner for the whole organization (admins), or a personal one only the person can use. */
 	let registerKind = $state<"org" | "personal">("personal");
@@ -306,6 +327,16 @@
 		{/if}
 	{/if}
 
+	{#if org.isAdmin && org.org}
+		<div class="mt-[16px]" data-private-content>
+			<SettingsSection title="Private content">
+				<SettingRow label="Keep content on your runners" description={privateDescription}>
+					<Toggle checked={org.org.privateContent} label="Private content" disabled={privateBusy || (!org.org.privateContent && !org.privateCheck?.ok)} onchange={(v) => setPrivate(v)} />
+				</SettingRow>
+			</SettingsSection>
+		</div>
+	{/if}
+
 	{#if org.isAdmin && latest}
 		<div class="mt-[16px]" data-runner-downloads>
 		<SettingsSection title="Runner {latest.version}">
@@ -350,6 +381,7 @@
 					workspaces={runner.workspaceCount}
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
+					private={runner.private}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
 				>
 					{#snippet trailing()}

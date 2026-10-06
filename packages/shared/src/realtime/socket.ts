@@ -30,7 +30,7 @@ export interface HubPong {
 }
 
 type EventHandler = (event: HubEvent) => void;
-type BinaryHandler = (kind: number, payload: Uint8Array) => void;
+export type BinaryHandler = (kind: number, payload: Uint8Array) => void;
 
 interface Subscription {
 	handlers: Set<EventHandler>;
@@ -55,6 +55,12 @@ export interface HubSocketOptions {
 }
 
 const DEFAULT_PING_MS = 25_000;
+
+/** Where a document's frames go: the API hub, or (private content mode) a workspace's direct session with its runner. */
+export interface DocTransport {
+	subscribeDoc(docId: string, handlers: { onBinary: BinaryHandler; onReady: () => void; onError?: (code: string) => void }): () => void;
+	sendBinary(kind: number, docId: string, payload: Uint8Array): void;
+}
 
 /** Reads the `runners` map of a pong leniently: anything that is not the expected shape is left out. */
 function readRunners(value: unknown): Record<string, RunnerHealth> {
@@ -298,7 +304,15 @@ export class HubSocket {
 	}
 
 	/** Joins a document channel. `onReady` fires on every (re)subscription so the caller can start a fresh sync. */
+	/**
+	 * Picks another transport for a document (a private workspace's direct session). Asked on every subscription and
+	 * frame; null keeps the document on this socket.
+	 */
+	docRouter: ((docId: string) => DocTransport | null) | null = null;
+
 	subscribeDoc(docId: string, handlers: { onBinary: BinaryHandler; onReady: () => void; onError?: (code: string) => void }): () => void {
+		const routed = this.docRouter?.(docId);
+		if (routed) return routed.subscribeDoc(docId, handlers);
 		const channel = `doc:${docId}`;
 		const sub = this.ensureSub(channel);
 		sub.binary.add(handlers.onBinary);
@@ -314,6 +328,8 @@ export class HubSocket {
 	}
 
 	sendBinary(kind: number, docId: string, payload: Uint8Array): void {
+		const routed = this.docRouter?.(docId);
+		if (routed) return routed.sendBinary(kind, docId, payload);
 		if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(encodeBinaryFrame(kind, docId, payload));
 	}
 

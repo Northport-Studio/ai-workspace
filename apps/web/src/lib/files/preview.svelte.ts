@@ -12,6 +12,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 import { highlightLines } from "#lib/code/highlight.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { LOADING_PIXEL, privateFileCaches } from "#lib/realtime/private-files.svelte.ts";
 import { decodeHead, workspaceUrlFor, looksBinary, PDF_PREVIEW_BYTES, TEXT_PREVIEW_BYTES, type PreviewKind } from "./preview-kind.ts";
 
 export { isTextual, mayBeText, previewKind, type PreviewKind } from "./preview-kind.ts";
@@ -32,6 +33,16 @@ export interface TextPreview {
 	error?: string;
 	refreshing?: boolean;
 }
+
+
+/** Where a private workspace's `blob:` URL is, so a Markdown file's relative pictures load from its directory too. */
+const privateFile = (url: string) => {
+	for (const cache of privateFileCaches) {
+		const file = cache.fileOf(url);
+		if (file) return { file: file.path, at: (path: string) => cache.url(path, file.container) };
+	}
+	return null;
+};
 
 /** Reads the first `limit` bytes of a response and stops the rest from coming. */
 async function readHead(response: Response, limit: number): Promise<{ bytes: Uint8Array; truncated: boolean }> {
@@ -154,6 +165,8 @@ class FilePreviews {
 	}
 
 	async #read(url: string, name: string, kind: PreviewKind, fresh: boolean): Promise<void> {
+		// A private workspace's file still on its way over the direct session: read once its `blob:` URL is here.
+		if (url === LOADING_PIXEL) return;
 		const before = this.#text.get(url);
 		try {
 			const response = await fetch(url, { credentials: "include", cache: fresh ? "no-cache" : "default" });
@@ -166,11 +179,11 @@ class FilePreviews {
 			const text = decodeHead(bytes, truncated);
 			const shown: PreviewKind = kind === "other" ? "text" : kind;
 			const entry: TextPreview = { status: "ready", text, truncated };
-			if (shown === "markdown") entry.html = renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url) });
+			if (shown === "markdown") entry.html = renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url, privateFile) });
 			if (shown === "code") entry.lines = await highlightLines(text, name);
 			this.#text.set(url, entry);
 			// Fenced code in Markdown is highlighted once its grammars have loaded.
-			if (shown === "markdown" && (await highlightFences(text)) && this.#text.get(url) === entry) this.#text.set(url, { ...entry, html: renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url) }) });
+			if (shown === "markdown" && (await highlightFences(text)) && this.#text.get(url) === entry) this.#text.set(url, { ...entry, html: renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url, privateFile) }) });
 		} catch (err) {
 			const code = (err as { code?: string }).code ?? "network";
 			// What was read before stays; it only says it is out of date.

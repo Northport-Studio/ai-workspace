@@ -239,6 +239,13 @@
       "when": 1791246909962,
       "tag": "0033_fantastic_swordsman",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1791249620917,
+      "tag": "0034_crazy_yellow_claw",
+      "breakpoints": true
     }
   ]
 }

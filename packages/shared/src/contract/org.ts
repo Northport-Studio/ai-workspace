@@ -31,6 +31,8 @@ export const Org = z
 		defaultEffort: z.string().nullable(),
 		/** Only addresses at these domains may join through invites and invite links. Empty: anyone invited. */
 		allowedEmailDomains: z.array(z.string()),
+		/** Private content: workspaces only on private runners, and content goes between browsers and the runner, never through Yard. */
+		privateContent: z.boolean(),
 		role: OrgRole,
 		memberCount: z.number().int(),
 		createdAt: z.string(),
@@ -52,6 +54,23 @@ export const UpdateOrgBody = z
 	})
 	.partial()
 	.meta({ id: "UpdateOrgBody" });
+
+/** Turns private content on or off (`PUT /orgs/{org}/private`). */
+export const SetPrivateContentBody = z.object({ enabled: z.boolean() }).meta({ id: "SetPrivateContentBody" });
+
+/**
+ * Whether private content can be turned on, and if not why: the first thing in the way. `ready` lists the runners that
+ * qualify (private, pinned, with a verified direct address).
+ */
+export const PrivateContentCheck = z
+	.object({
+		ok: z.boolean(),
+		reason: z.enum(["no_private_runner", "runner_unpinned", "runner_no_direct", "platform_bucket", "github_app_missing", "workspace_not_private"]).nullable(),
+		message: z.string().nullable(),
+		ready: z.array(z.string()),
+	})
+	.meta({ id: "PrivateContentCheck" });
+export type PrivateContentCheck = z.infer<typeof PrivateContentCheck>;
 
 export const Member = z
 	.object({

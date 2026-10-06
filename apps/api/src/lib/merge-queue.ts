@@ -604,7 +604,8 @@ export class MergeQueue {
 		let chatRow = await chats.primary(row.workspaceId, row.id, row.createdBy);
 		if (chatRow.closedAt) chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
 		const text = `${buildConflictPrompt({ dir: stuck.slug, branch: stuck.branch, base: stuck.base, files: stuck.files, inProgress })}\n\nThis turn was started by Yard's merge queue, for ${actor.name}. Commit the merge when it is resolved: Yard pushes it and merges the pull request.`;
-		const queued = await chats.send(chatRow, actor, { text }, "chat");
+		// Names and paths only: Yard's own request, also in a private workspace.
+		const queued = await chats.send(chatRow, actor, { text }, "chat", { generated: true });
 		await this.update(item, { state: "resolving", attempts: item.attempts + 1, chatId: chatRow.id, turnId: queued.id });
 		await this.say(row, `Merge queue: resolving conflicts in ${stuck.slug} (attempt ${item.attempts + 1} of ${MAX_ATTEMPTS}).`);
 		await this.announceAll(row.workspaceId);

@@ -10,6 +10,7 @@ import type { AppDeps } from "../deps.ts";
 import { findPull, mergePull, openPull, pullMergeable } from "../lib/github/pulls.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireLive, requireWorkspace, type Need } from "../lib/workspace-scope.ts";
+import { refusePrivateContent } from "../lib/private-content.ts";
 
 const tags = ["files and git"];
 const WsParam = z.object({ ws: z.string() });
@@ -51,8 +52,11 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	const { links, githubUsers, repos, env } = deps;
 
 	// Every handler: workspace access first, then the runner must be online.
-	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
+	// `content`: the route carries file contents, diffs or commit messages, which a private workspace keeps off the API.
+	// `readOnlyOk`: the route may run in a worktree of a read-only repository.
+	async function open(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, { content = false, readOnlyOk = false }: { content?: boolean; readOnlyOk?: boolean } = {}) {
 		const scope = await requireWorkspace(c, ws, need);
+		if (content) await refusePrivateContent(deps.db, scope.workspace);
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		// Reference clones are read-only for everyone: changes are made in a container's worktree.
 		if (need !== "view" && query.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Make changes in a project.");
@@ -63,20 +67,20 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(files, async (c) => {
 		const query = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view", { content: true });
 		return c.json(await links.call(runnerId, "git.files", { root }, { timeoutMs: 60_000 }), 200);
 	});
 
 	v1.openapi(readFile, async (c) => {
 		const { path, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view", { content: true });
 		const file = await links.call(runnerId, "fs.read", { root, path });
 		return c.json({ path, content: file.encoding === "utf8" ? file.content : "", binary: file.encoding === "base64", size: file.size, truncated: file.truncated }, 200);
 	});
 
 	v1.openapi(writeFile, async (c) => {
 		const { path, ...query } = c.req.valid("query");
-		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit", { content: true });
 		const { content, base } = c.req.valid("json");
 		const user = scope.auth.user;
 		// Who wrote it is passed along: when someone later saves over it from an older copy, the conflict can name them.
@@ -92,7 +96,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 		// Whoever may edit the workspace may copy out of a reference clone; taking the file away from it is refused.
 		if (from.scope === "repo" && body.move) throw new RequestError(403, "read_only", "Reference clones are read-only: copy the file instead.");
 		await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, from, from.scope === "repo" ? "view" : "edit");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, from, from.scope === "repo" ? "view" : "edit", { content: true });
 		if (body.to.scope === "repo") throw new RequestError(403, "read_only", "Reference clones are read-only. Put files in the workspace or in a project.");
 		const dir = body.dir ?? "uploads";
 		if (!BlockPath.safeParse(dir).success) throw new RequestError(400, "invalid_path", "Invalid destination.");
@@ -106,7 +110,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(remove, async (c) => {
 		const query = c.req.valid("query");
-		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit", { content: true });
 		const paths = c.req.valid("json").paths.map((p) => p.replace(/^\/+|\/+$/g, ""));
 		// What Yard keeps for itself is not deleted from the explorer: its own state, the reference clones, and a
 		// project's directory (or a worktree inside one), which have their own way out.
@@ -134,7 +138,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(grep, async (c) => {
 		const { q, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view", { content: true });
 		return c.json(await links.call(runnerId, "fs.grep", { root, query: q }), 200);
 	});
 
@@ -148,7 +152,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(commits, async (c) => {
 		const { base, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view", { content: true });
 		if (base && !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(base)) throw new RequestError(400, "invalid_ref", "Invalid base.");
 		return c.json(await links.call(runnerId, "git.log", { root, limit: 100, range: base ? `${base}..HEAD` : undefined }), 200);
 	});
@@ -161,13 +165,13 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(diff, async (c) => {
 		const { target, path, ...query } = c.req.valid("query");
-		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view");
+		const { runnerId, root } = await open(c, c.req.valid("param").ws, query, "view", { content: true });
 		return c.json(await links.call(runnerId, "git.diff", { root, target, path }, { timeoutMs: 60_000 }), 200);
 	});
 
 	v1.openapi(commit, async (c) => {
 		const query = c.req.valid("query");
-		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit");
+		const { scope, runnerId, root } = await open(c, c.req.valid("param").ws, query, "edit", { content: true });
 		const author = await githubUsers.author(scope.auth.user);
 		return c.json(await links.call(runnerId, "git.commit", { root, message: c.req.valid("json").message, author }, { timeoutMs: 60_000 }), 200);
 	});
@@ -194,7 +198,7 @@ export function registerFsRoutes(v1: App, deps: AppDeps): void {
 	/** A worktree, the repo it belongs to, and the caller's GitHub identity: what push and PR actions need. */
 	async function worktree(c: Parameters<typeof requireWorkspace>[0], ws: string, query: z.infer<typeof FsQuery>, need: Need, readOnlyOk = false) {
 		if (query.scope !== "worktree") throw new RequestError(400, "invalid_request", "This action applies to a project worktree.");
-		const opened = await open(c, ws, query, need, readOnlyOk);
+		const opened = await open(c, ws, query, need, { readOnlyOk });
 		const repoRow = await repos.mounted(opened.scope.workspace.id, query.repo!);
 		return { ...opened, repoRow };
 	}

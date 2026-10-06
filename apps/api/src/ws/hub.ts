@@ -1,13 +1,10 @@
-import { isValidContainerSlug } from "@yard/shared";
-import { parseDocId } from "@yard/shared/canvas";
-import { canEditWorkspace } from "@yard/shared";
 import { ClientMessage, decodeBinaryFrame, type ServerMessage } from "@yard/shared/protocol";
 import type { ServerWebSocket } from "bun";
 import { and, eq } from "drizzle-orm";
 import { resolveSessionToken, sessionTokenFromCookieHeader, type UserRow } from "../auth/session.ts";
 import { orgMember } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { sheetAccess, workspaceAccess } from "../lib/workspace-scope.ts";
+import { docAccess, workspaceAccess } from "../lib/workspace-scope.ts";
 import { isAllowedOrigin } from "../middleware/origin-guard.ts";
 import type { Subscriber } from "./broker.ts";
 import type { DocPeer } from "./doc-rooms.ts";
@@ -81,17 +78,8 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 		}
 		if (prefix === "ws") return (await workspaceAccess(deps.db, user.id, id)) ? { kind: "plain" } : null;
 		if (prefix === "doc") {
-			const ref = parseDocId(id);
-			if (!ref || (ref.container !== null && !isValidContainerSlug(ref.container))) return null;
-			// A sheet: only for people who may open that sheet, of that workspace. Anyone else gets what an unknown channel gets.
-			if (ref.sheet) {
-				const access = await sheetAccess(deps.db, user.id, ref.sheet);
-				if (!access || access.workspace.id !== ref.workspaceId || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
-				return { kind: "doc", runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.sheetRole) };
-			}
-			const access = await workspaceAccess(deps.db, user.id, ref.workspaceId);
-			if (!access || access.workspace.status !== "ready" || !access.workspace.runnerId) return null;
-			return { kind: "doc", runnerId: access.workspace.runnerId, canEdit: canEditWorkspace(access.role) };
+			const access = await docAccess(deps.db, user.id, id);
+			return access ? { kind: "doc", ...access } : null;
 		}
 		return null;
 	}
@@ -169,6 +157,8 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 					if (!granted) return reply(ws, { type: "sub.error", channel, code: "forbidden" });
 					if (granted.kind === "doc") {
 						const docId = channel.slice(4);
+						// A private workspace's documents are synced with its runner over the browser's direct session.
+						if (deps.links.isPrivate(granted.runnerId)) return reply(ws, { type: "sub.error", channel, code: "private_runner" });
 						try {
 							data.channels.add(channel);
 							data.docs.add(docId);

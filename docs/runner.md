@@ -989,6 +989,28 @@ a ticket except the well-known check, and limits each address to 120
 requests a minute. Uploads, screenshots and the live view still go through
 the API.
 
+## Private mode
+
+`yard runner private on` (or `RUNNER_PRIVATE=1` in the environment, which
+wins over the saved choice) switches on private content mode. It is set on
+the machine and never by the API. The runner then refuses every link call
+classified `content` in `apps/runner/src/direct/policy.ts` with
+`private_runner`, and serves those calls only on its own address (above).
+It says `private: true` in `hello`; the Runners page shows **PRIVATE** and
+`yard runner doctor` shows `"private": true`. `yard runner private off`
+turns it off; restart the runner after either.
+
+Add a new link method or stream to the policy in the same change, as
+`control` (names, ids, paths, status, counts) or `content` (anything a person
+or an agent wrote). The type and `private.test.ts` refuse one that is left
+out.
+
+An org admin then turns on **Private content** on the Runners page. That
+needs a private runner that is pinned and has a verified own address, a
+bucket of the org's own (or none), and the Yard GitHub App installed. See
+[security.md](security.md) → Private mode for what the API still sees and
+what is not built yet.
+
 ## Staying connected
 
 The link is one WebSocket the runner opens. Both ends send a ping every
