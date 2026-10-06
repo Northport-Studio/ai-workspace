@@ -21,11 +21,62 @@
  *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
  *   @@failonce <flag> <message>  fail the first time only (as above)
+ *   @@subagent <description> | <ms> [| background]
+ *                                hand work to a subagent that runs a step for <ms> and answers; in the
+ *                                background the turn goes on and takes a second turn once it is done
+ *
+ * Started with `--input-format stream-json` (as the runner starts Claude
+ * Code), it reads the prompt as a `user` line, honours `stop_task` control
+ * requests while it runs, and exits only once stdin is closed.
  */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-const prompt = await Bun.stdin.text();
+const streamInput = process.argv.includes("--input-format");
+/** Task id → stops that subagent. */
+const stoppers = new Map<string, () => void>();
+let inputClosed: Promise<void> = Promise.resolve();
+
+async function readStreamInput(): Promise<string> {
+	let first: (text: string) => void = () => {};
+	const prompt = new Promise<string>((resolve) => (first = resolve));
+	let gotPrompt = false;
+	const onLine = (line: string) => {
+		let msg: { type?: string; message?: { content?: unknown }; request_id?: string; request?: { subtype?: string; task_id?: string } };
+		try {
+			msg = JSON.parse(line);
+		} catch {
+			return;
+		}
+		if (msg.type === "user" && !gotPrompt) {
+			gotPrompt = true;
+			const content = msg.message?.content;
+			first(typeof content === "string" ? content : Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join("") : "");
+		} else if (msg.type === "control_request" && msg.request?.subtype === "stop_task") {
+			const stop = stoppers.get(msg.request.task_id ?? "");
+			stop?.();
+			// After the task's own events, as Claude Code answers.
+			setTimeout(() => emit(stop ? { type: "control_response", response: { subtype: "success", request_id: msg.request_id, response: {} } } : { type: "control_response", response: { subtype: "error", request_id: msg.request_id, error: "No such task" } }), 5);
+		}
+	};
+	inputClosed = (async () => {
+		const decoder = new TextDecoder();
+		let buffer = "";
+		for await (const chunk of Bun.stdin.stream()) {
+			buffer += decoder.decode(chunk, { stream: true });
+			let nl: number;
+			while ((nl = buffer.indexOf("\n")) !== -1) {
+				onLine(buffer.slice(0, nl));
+				buffer = buffer.slice(nl + 1);
+			}
+		}
+		if (buffer.trim()) onLine(buffer);
+		if (!gotPrompt) first("");
+	})();
+	return prompt;
+}
+
+const prompt = streamInput ? await readStreamInput() : await Bun.stdin.text();
 const session = process.argv.includes("--resume") ? process.argv[process.argv.indexOf("--resume") + 1]! : `fake-${Date.now().toString(36)}`;
 const delay = Number(process.env.FAKE_AGENT_DELAY_MS ?? 15);
 let tool = 0;
@@ -39,6 +90,7 @@ if (process.env.FAKE_AGENT_REQUIRE_CREDS === "1" || /^@@signedin\b/m.test(prompt
 	if (!creds || !existsSync(join(creds, "credentials.json"))) {
 		process.stderr.write("fake-agent: not signed in\n");
 		emit({ type: "result", subtype: "error", is_error: true, result: "fake-agent: not signed in", session_id: session });
+		await inputClosed;
 		process.exit(1);
 	}
 	// A real CLI refreshes its tokens as it runs; do the same so the round trip is exercised.
@@ -87,9 +139,67 @@ const sh = (command: string) =>
 		return res.stdout.toString();
 	});
 
-function finish(text: string, isError = false): never {
+const result = (text: string, isError: boolean) =>
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
+
+async function finish(text: string, isError = false): Promise<never> {
+	result(text, isError);
+	// Like Claude Code: subagents still running in the background bring another turn once they are done.
+	if (!isError && background.size) {
+		const answers = await Promise.all(background);
+		emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
+		await say(`Background work finished: ${answers.join("; ")}.`);
+		result("Done.", false);
+	}
+	await inputClosed;
 	process.exit(isError ? 1 : 0);
+}
+
+// --- subagents ---------------------------------------------------------------------
+// The events Claude Code prints for one (see apps/runner/src/agent/adapters/__fixtures__/claude-subagent.jsonl).
+const background = new Set<Promise<string>>();
+let tasks = 0;
+
+async function subagent(description: string, ms: number, inBackground: boolean): Promise<void> {
+	const id = `toolu_fake_${++tool}`;
+	const taskId = `task_fake_${++tasks}`;
+	const work = `@@sleep ${ms}`;
+	emit({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name: "Agent", input: { description, subagent_type: "general-purpose", prompt: work, ...(inBackground ? { run_in_background: true } : {}) } }] }, parent_tool_use_id: null, session_id: session });
+	if (inBackground) emit({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: taskId, task_type: "local_agent", description }], session_id: session });
+	emit({ type: "system", subtype: "task_started", task_id: taskId, tool_use_id: id, description, subagent_type: "general-purpose", is_backgrounded: inBackground, spawn_depth: 1, task_type: "local_agent", prompt: work, session_id: session });
+	let stop: () => void = () => {};
+	const stopped = new Promise<"stopped">((resolve) => (stop = () => resolve("stopped")));
+	stoppers.set(taskId, stop);
+	const started = Date.now();
+	const run = (async (): Promise<string> => {
+		const step = `toolu_fake_${++tool}`;
+		const sub = { parent_tool_use_id: id, session_id: session };
+		emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: `Working on: ${description}.` }] }, ...sub });
+		emit({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: step, name: "Bash", input: { command: `sleep ${ms / 1000}` } }] }, ...sub });
+		emit({ type: "system", subtype: "task_progress", task_id: taskId, tool_use_id: id, description: `Running sleep ${ms / 1000}`, subagent_type: "general-purpose", usage: { total_tokens: 100, tool_uses: 1, duration_ms: Date.now() - started }, last_tool_name: "Bash", session_id: session });
+		const outcome = await Promise.race([sleep(ms).then(() => "done" as const), stopped]);
+		stoppers.delete(taskId);
+		const usage = { total_tokens: 120, tool_uses: 1, duration_ms: Date.now() - started };
+		if (outcome === "stopped") {
+			if (inBackground) emit({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: session });
+			emit({ type: "system", subtype: "task_updated", task_id: taskId, patch: { status: "killed", end_time: Date.now() }, session_id: session });
+			emit({ type: "system", subtype: "task_notification", task_id: taskId, tool_use_id: id, status: "stopped", summary: description, session_id: session });
+			if (!inBackground) emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "[Request interrupted by user for tool use]", is_error: true }] }, parent_tool_use_id: null, session_id: session });
+			return `${description} was stopped`;
+		}
+		const answer = `${description}: finished`;
+		emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: step, content: "ok", is_error: false }] }, ...sub });
+		emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: answer }] }, ...sub });
+		if (inBackground) emit({ type: "system", subtype: "background_tasks_changed", tasks: [], session_id: session });
+		emit({ type: "system", subtype: "task_updated", task_id: taskId, patch: { status: "completed", end_time: Date.now() }, session_id: session });
+		emit({ type: "system", subtype: "task_notification", task_id: taskId, tool_use_id: id, status: "completed", summary: answer, usage, session_id: session });
+		if (!inBackground) emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: answer }], is_error: false }] }, parent_tool_use_id: null, session_id: session });
+		return answer;
+	})();
+	if (inBackground) {
+		emit({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: `Async agent launched successfully.\nagentId: ${taskId}` }] }] }, parent_tool_use_id: null, session_id: session });
+		background.add(run);
+	} else await say(`The subagent says: ${await run}.`);
 }
 
 // --- explicit directives ---------------------------------------------------------
@@ -118,29 +228,33 @@ for (let i = 0; i < lines.length; i++) {
 	} else if (cmd === "step") await plan(Number(rest));
 	else if (cmd === "run") await sh(rest);
 	else if (cmd === "sleep") await sleep(Number(rest));
+	else if (cmd === "subagent") {
+		const [description, ms, where] = rest.split("|").map((s) => s.trim());
+		await subagent(description || "Subagent", Number(ms) || 1000, where === "background");
+	}
 	else if (cmd === "ask") {
 		const [question, ...options] = rest.split("|").map((s) => s.trim());
 		const fence = JSON.stringify([{ id: "q1", question, type: options.length ? "choice" : "text", ...(options.length ? { options } : {}) }], null, 2);
 		await say(`I need one thing before I continue.\n\n\`\`\`json chat-questions\n${fence}\n\`\`\``);
-		finish("Waiting for an answer.");
-	} else if (cmd === "fail") finish(rest || "Something went wrong.", true);
+		await finish("Waiting for an answer.");
+	} else if (cmd === "fail") await finish(rest || "Something went wrong.", true);
 	else if (cmd === "usagelimitonce" || cmd === "failonce") {
 		const [flag, ...more] = rest.split(" ");
 		if (!existsSync(flag!)) {
 			writeFileSync(flag!, "");
-			if (cmd === "failonce") finish(more.join(" ") || "Something went wrong.", true);
-			finish(more[0] ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(more[0])}` : "You've hit your usage limit.", true);
+			if (cmd === "failonce") await finish(more.join(" ") || "Something went wrong.", true);
+			await finish(more[0] ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(more[0])}` : "You've hit your usage limit.", true);
 		}
 	} else if (cmd === "usagelimit") {
 		// Claude Code's own words, with the reset time as Unix seconds when there is one.
 		const message = rest ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(rest)}` : "You've hit your usage limit.";
-		finish(message, true);
+		await finish(message, true);
 	} else if (cmd === "authfail") {
 		process.stderr.write("Invalid API key · Please run /login\n");
-		finish("Invalid API key · Please run /login", true);
+		await finish("Invalid API key · Please run /login", true);
 	}
 }
-if (scripted) finish("Done.");
+if (scripted) await finish("Done.");
 
 // --- "Resolve with the agent" ------------------------------------------------------
 // The message Yard sends for a conflicting branch names the base and the worktree in its first sentence
@@ -165,7 +279,7 @@ if (conflict) {
 		if (res.exitCode !== 0 && git("rev-parse", "-q", "--verify", "MERGE_HEAD").exitCode === 0) throw new Error(res.stderr.toString());
 	});
 	await say(`${files.length} file(s) conflicted (${files.join(", ") || "none"}); both sides are kept. The merge is committed and ready to push.`);
-	finish("Done.");
+	await finish("Done.");
 }
 
 // --- default behaviour per Yard mode ----------------------------------------------
@@ -197,7 +311,7 @@ if (mode === "spec-draft") {
 	].join("\n");
 	await write("spec.md", spec);
 	await say("spec.md is ready for review.");
-	finish("spec.md is ready for review.");
+	await finish("spec.md is ready for review.");
 }
 
 if (mode === "implement") {
@@ -226,9 +340,9 @@ if (mode === "implement") {
 	for (const dir of worktrees) await sh(`cd ${JSON.stringify(dir)} && git add -A && git commit -q -m ${JSON.stringify(`Implement: ${(spec.match(/^# (.+)$/m)?.[1] ?? "spec").slice(0, 50)}`)}`);
 	await plan(todos.length);
 	await say("All steps are finished and committed in the worktrees.");
-	finish("Done.");
+	await finish("Done.");
 }
 
 const question = section("message") || prompt.trim().split("\n").at(-1) || "";
 await say(`Here is what I found about “${question.slice(0, 80)}”. I looked at the files you selected and nothing needed changing.`);
-finish("Done.");
+await finish("Done.");
