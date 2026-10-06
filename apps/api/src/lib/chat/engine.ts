@@ -904,7 +904,7 @@ export class ChatEngine {
 			const text = redact(turn.blocks.join("\n\n")).trim();
 			const questions = cancelled ? [] : parseChatQuestions(text);
 			const actions = cancelled ? [] : parseChatActions(text);
-			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
+			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was stopped or killed (exit 137)." : `The agent exited with code ${code}.`, auth: false } : null));
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
 			const continues =
 				!!error &&

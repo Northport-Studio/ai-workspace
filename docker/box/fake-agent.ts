@@ -17,6 +17,8 @@
  *   @@ask <question> | a | b     ask the user (ends the turn)
  *   @@sleep <ms>                 wait
  *   @@fail <message>             end the turn with an error
+ *   @@oom                        die as the kernel ends a CLI for memory: SIGKILL, with the box's oom_kill count
+ *                                raised (the process driver's stand-in cgroup, `$YARD_OOM_CGROUP`)
  *   @@authfail                   fail as if the account were signed out
  *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
@@ -238,6 +240,12 @@ for (let i = 0; i < lines.length; i++) {
 		await say(`I need one thing before I continue.\n\n\`\`\`json chat-questions\n${fence}\n\`\`\``);
 		await finish("Waiting for an answer.");
 	} else if (cmd === "fail") await finish(rest || "Something went wrong.", true);
+	else if (cmd === "oom") {
+		const events = join(process.env.YARD_OOM_CGROUP ?? "/nonexistent", "memory.events");
+		const kills = Number(/^oom_kill (\d+)$/m.exec(existsSync(events) ? readFileSync(events, "utf8") : "")?.[1] ?? 0);
+		if (process.env.YARD_OOM_CGROUP) writeFileSync(events, `oom 0\noom_kill ${kills + 1}\n`);
+		process.kill(process.pid, "SIGKILL");
+	}
 	else if (cmd === "usagelimitonce" || cmd === "failonce") {
 		const [flag, ...more] = rest.split(" ");
 		if (!existsSync(flag!)) {

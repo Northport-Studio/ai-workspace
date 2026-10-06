@@ -51,6 +51,13 @@ export interface ExecHandle {
 	kill(signal?: number): void;
 }
 
+/** What a box's cgroup says about its memory: the limit (null: none), the peak since it started, and how many processes the kernel ended for memory. */
+export interface BoxMemory {
+	limitBytes: number | null;
+	peakBytes: number | null;
+	oomKills: number;
+}
+
 export interface BoxDriver {
 	readonly name: "docker" | "process";
 	/** Path, as seen inside the box, of the helper scripts (yard-pty.py, askpass.sh). */
@@ -66,6 +73,8 @@ export interface BoxDriver {
 	running(id: string): Promise<boolean>;
 	/** Ids of boxes that exist from a previous run. */
 	list(): Promise<string[]>;
+	/** The box's memory as its cgroup sees it; null when it is not running or there is no cgroup to read (the process driver). Never starts a box. */
+	memory(spec: BoxSpec): Promise<BoxMemory | null>;
 }
 
 export interface RunResult {

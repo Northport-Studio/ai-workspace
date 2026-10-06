@@ -7,6 +7,7 @@ import { DockerDriver } from "./box/docker.ts";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { BoxManager } from "./box/manager.ts";
+import { OomWatcher } from "./box/oom.ts";
 import { ProcessDriver } from "./box/process.ts";
 import { detectCapabilities } from "./capabilities.ts";
 import { HostSampler } from "./host-stats.ts";
@@ -127,6 +128,8 @@ export class Runner {
 	readonly docs: DocStore;
 	readonly conflicts: ConflictStore;
 	readonly turns: TurnRunner;
+	/** Memory kills in boxes, reported as `box.oom`. */
+	readonly oom: OomWatcher;
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
@@ -154,6 +157,8 @@ export class Runner {
 				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
+						// Tests drive memory kills through a stand-in cgroup; a runner without the fake agent has none.
+						fakeMemory: config.enableFakeAgent && config.mode !== "direct",
 						// A runner installed in direct mode has no checkout next to it: `up` unpacks the helpers into the data directory.
 						toolsDir: config.mode === "direct" ? directToolsDir(config.dataDir) : undefined,
 					});
@@ -269,6 +274,18 @@ export class Runner {
 			load: this.load,
 			settleMs: config.agentSettleMs,
 			loadSettleMs: config.agentLoadSettleMs,
+			oomSeen: (boxId, oomKills) => this.oom.seen(boxId, oomKills),
+		});
+		this.oom = new OomWatcher({
+			driver: this.driver,
+			specs: () => this.boxes.knownSpecs(),
+			busy: (boxId) => this.boxes.isBusy(boxId),
+			turnIn: (boxId) => this.turns.turnIn(boxId),
+			emit: (event) => {
+				log.info("box_oom", { workspaceId: event.workspaceId, container: event.container, turnId: event.turnId });
+				this.api.emit("box.oom", event);
+			},
+			pollMs: config.oomPollMs,
 		});
 		this.load.onChange((reading) => {
 			this.turns.loadChanged();
@@ -285,8 +302,11 @@ export class Runner {
 			enableFake: config.enableFakeAgent,
 			timeScale: options.loginTimeScale,
 		});
-		this.boxes.onStatus = (spec, running, info) =>
+		this.boxes.onStatus = (spec, running, info) => {
+			// A box that starts has a new cgroup: its kill count starts again.
+			this.oom.forget(spec.id);
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
+		};
 
 		this.registerHandlers();
 
@@ -1388,6 +1408,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		this.oom.start();
 		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
@@ -1398,6 +1419,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.oom.stop();
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;

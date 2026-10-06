@@ -176,6 +176,16 @@ export class BoxManager {
 		return spec;
 	}
 
+	/** Every spec handed out since the runner started, running or not. */
+	knownSpecs(): BoxSpec[] {
+		return [...this.specs.values()];
+	}
+
+	/** Whether a terminal or an agent turn holds this box now. */
+	isBusy(boxId: string): boolean {
+		return (this.busy.get(boxId) ?? 0) > 0;
+	}
+
 	/** True while any box is held by a terminal or an agent turn. */
 	anyBusy(): boolean {
 		for (const count of this.busy.values()) if (count > 0) return true;

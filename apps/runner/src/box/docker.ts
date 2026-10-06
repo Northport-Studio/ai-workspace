@@ -4,7 +4,8 @@ import type { HostExec } from "../exec.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { RpcError } from "../rpc.ts";
-import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
+import { type BoxDriver, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, runInBox } from "./driver.ts";
+import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
 
@@ -229,6 +230,12 @@ export class DockerDriver implements BoxDriver {
 			exited: proc.exited,
 			kill: (signal) => proc.kill(signal),
 		};
+	}
+
+	/** Read inside the box, where `/sys/fs/cgroup` is the box's own cgroup (v2). A stopped box answers nothing: `docker exec` refuses it. */
+	async memory(spec: BoxSpec): Promise<BoxMemory | null> {
+		const res = await runInBox(this, spec, ["sh", "-c", cgroupMemoryScript()], { timeoutMs: 10_000, maxBytes: 64 * 1024 });
+		return res.code === 0 ? parseCgroupMemory(res.stdout) : null;
 	}
 
 	async stop(id: string): Promise<void> {

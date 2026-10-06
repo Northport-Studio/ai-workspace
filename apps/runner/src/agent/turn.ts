@@ -1,6 +1,7 @@
+import { memoryCause } from "@yard/shared";
 import type { AgentEvent } from "@yard/shared/contract";
 import type { AgentTurnParams, LoadState } from "@yard/shared/protocol";
-import type { BoxDriver, BoxSpec } from "../box/driver.ts";
+import type { BoxDriver, BoxMemory, BoxSpec } from "../box/driver.ts";
 import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
 import { ADAPTERS } from "./adapters/index.ts";
@@ -24,6 +25,8 @@ export interface TurnDeps {
 	/** The pause between two turns starting (`SETTLE_MS`), and after load came back down (`LOAD_SETTLE_MS`). */
 	settleMs?: number;
 	loadSettleMs?: number;
+	/** The agent CLI itself was ended for memory and its turn's error says so: the kill watcher need not report it again. */
+	oomSeen?(boxId: string, oomKills: number): void;
 }
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
@@ -35,8 +38,14 @@ const CREDENTIALS_CHECK_MS = 2_000;
  */
 const INPUT_IDLE_MS = 10 * 60_000;
 
-/** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
-const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
+/**
+ * Exit 137 is SIGKILL. Whether it was for memory is not guessed: the box's `oom_kill` count before and after the turn
+ * says. `memory` is what the box's cgroup said after it; null when there is no cgroup to read.
+ */
+export function killedMessage(before: BoxMemory | null, after: BoxMemory | null): string {
+	if (before && after && after.oomKills > before.oomKills) return `The agent was killed: ${memoryCause(after)}.`;
+	return before && after ? "The agent was stopped or killed (exit 137), not for lack of memory." : "The agent was stopped or killed (exit 137).";
+}
 
 /** Why a turn waits: every slot is taken, or the machine is too busy to start another. */
 export type QueueReason = "concurrency" | "load";
@@ -86,6 +95,8 @@ export class TurnRunner {
 	private running = 0;
 	private readonly queue: Waiting[] = [];
 	private readonly runningIn = new Map<string, number>();
+	/** The turns running in each box, oldest first. */
+	private readonly inBox = new Map<string, string[]>();
 	private readonly lastStartIn = new Map<string, number>();
 	private seq = 0;
 	private lastStart = 0;
@@ -102,6 +113,11 @@ export class TurnRunner {
 
 	get concurrency(): number {
 		return Math.max(1, this.limit);
+	}
+
+	/** The turn running in a box now (the newest, when several are). */
+	turnIn(boxId: string): string | null {
+		return this.inBox.get(boxId)?.at(-1) ?? null;
 	}
 
 	/** Turns waiting for a slot or for load. */
@@ -251,6 +267,9 @@ export class TurnRunner {
 				return;
 			}
 			const { spec, cwd } = box;
+			this.inBox.set(spec.id, [...(this.inBox.get(spec.id) ?? []), params.turnId]);
+			// Read now so an exit 137 can tell a memory kill from a stop.
+			const memoryBefore = await this.deps.driver.memory(spec).catch(() => null);
 			const creds = new TurnCredentials(this.deps.driver, spec, params.turnId, this.deps.chown);
 			const releaseCli = params.boxSession ? this.deps.boxCli?.hold(spec) : undefined;
 			let watch: ReturnType<typeof setInterval> | null = null;
@@ -393,8 +412,12 @@ export class TurnRunner {
 				await returnCredentials();
 
 				if (code !== 0 && !cancelled && !reportedError) {
-					const fallback = code === 137 ? KILLED_MESSAGE : `The agent exited with code ${code}.`;
-					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || fallback;
+					let message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || `The agent exited with code ${code}.`;
+					if (code === 137) {
+						const after = await this.deps.driver.memory(spec).catch(() => null);
+						message = killedMessage(memoryBefore, after);
+						if (memoryBefore && after && after.oomKills > memoryBefore.oomKills) this.deps.oomSeen?.(spec.id, after.oomKills);
+					}
 					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail), ...limitOf(stderrTail) });
 				}
 				done(cancelled ? 130 : code);
@@ -406,6 +429,9 @@ export class TurnRunner {
 				if (watch) clearInterval(watch);
 				await returning;
 				creds.dispose();
+				const others = (this.inBox.get(spec.id) ?? []).filter((id) => id !== params.turnId);
+				if (others.length) this.inBox.set(spec.id, others);
+				else this.inBox.delete(spec.id);
 				releaseCli?.();
 				box.release();
 				this.release(workspaceId);
