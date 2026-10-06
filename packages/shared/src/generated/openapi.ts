@@ -19659,6 +19659,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{id}/background/{processId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    processId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stopped: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chats/{id}/start-now": {
         parameters: {
             query?: never;
@@ -31442,11 +31537,12 @@ export interface components {
             } | null;
             forkedFrom: components["schemas"]["ChatFork"];
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
             hasMore: boolean;
             queue: components["schemas"]["ChatQueueItem"][];
             live: components["schemas"]["ChatLive"];
+            background: components["schemas"]["ChatBackgroundProcess"][];
         };
         ChatFork: {
             chatId: string;
@@ -31618,6 +31714,17 @@ export interface components {
             } | null;
             startedBy: string;
         } | null;
+        ChatBackgroundProcess: {
+            id: string;
+            pid: number;
+            command: string;
+            startedAt: string;
+            /** @enum {string} */
+            state: "running" | "exited" | "stopped";
+            endedAt?: string;
+            stoppedBy?: string;
+            turnId: string;
+        };
         ChatSummary: {
             id: string;
             workspaceId: string;
@@ -31629,7 +31736,7 @@ export interface components {
             forkedFrom: components["schemas"]["ChatFork"];
             title: string | null;
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: number;
             lastActivityAt: string;
             createdAt: string;
@@ -31683,7 +31790,7 @@ export interface components {
             /** @enum {string} */
             status: "creating" | "draft" | "ready" | "done";
             /** @enum {string} */
-            agentState: "idle" | "running" | "awaiting_input" | "error";
+            agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
             error: string | null;
             errorAuth: boolean;
             activity: components["schemas"]["ContainerActivity"];
@@ -31692,6 +31799,7 @@ export interface components {
                 /** @enum {string} */
                 status: "pending" | "in_progress" | "completed";
             }[];
+            background: components["schemas"]["ChatBackgroundProcess"][];
             progress: components["schemas"]["ProjectProgress"];
             criteria: {
                 done: number;

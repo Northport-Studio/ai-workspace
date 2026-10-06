@@ -43,6 +43,14 @@ const stopSubagent = createRoute({
 	request: { params: z.object({ id: z.string(), subagentId: z.string().max(200) }) },
 	responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses },
 });
+const stopBackground = createRoute({
+	method: "post",
+	path: "/chats/{id}/background/{processId}/stop",
+	tags,
+	summary: "Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended.",
+	request: { params: z.object({ id: z.string(), processId: z.string().max(300) }) },
+	responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses },
+});
 const startNow = createRoute({
 	method: "post",
 	path: "/chats/{id}/start-now",
@@ -220,6 +228,13 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// Like stopping the turn: anyone who can edit may, it shares no agent session.
 		const { row } = await open(c, id, "edit");
 		return c.json({ stopped: chats.stopSubagent(row.id, subagentId) }, 200);
+	});
+
+	v1.openapi(stopBackground, async (c) => {
+		const { id, processId } = c.req.valid("param");
+		// Like stopping the turn: anyone who can edit may. The process must be one this chat follows.
+		const { row, scope } = await open(c, id, "edit");
+		return c.json({ stopped: await chats.stopBackground(row, processId, scope.auth.user.name) }, 200);
 	});
 
 	v1.openapi(startNow, async (c) => {

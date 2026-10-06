@@ -37,6 +37,8 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	sender: string;
 	message: string;
+	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
+	background?: { command: string; startedAt: string }[];
 }
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
@@ -208,6 +210,14 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	return parts.join("\n\n");
 }
 
+/** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
+function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
+	if (!background?.length) return "";
+	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+	const lines = background.map((p) => `- \`${p.command}\` (running ${minutes(p.startedAt)} min)`);
+	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
+}
+
 function historySection(history: PromptInput["history"]): string {
 	if (!history.length) return "";
 	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
@@ -280,7 +290,7 @@ export function buildPrompt(input: PromptInput): string {
 			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
-	const history = historySection(input.history);
+	const history = [historySection(input.history), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {

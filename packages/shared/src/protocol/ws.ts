@@ -36,6 +36,8 @@ export const ServerEventName = z.enum([
 	"chat.created",
 	/** Its owner closed or cleared a chat: `{ chatId, containerId }`. */
 	"chat.closed",
+	/** The background work a chat follows changed: `{ chatId, containerId, background }` (`ChatBackgroundProcess[]`, the whole list). */
+	"chat.background",
 	"presence",
 	"fs.changed",
 	"git.changed",

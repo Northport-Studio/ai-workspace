@@ -34,6 +34,12 @@ describe("containerStatusInfo", () => {
 		for (const agentState of ["idle", "running", "error"] as const) expect(of("draft", agentState)).toBe("DRAFT amber");
 	});
 
+	test("work the agent left running in the box reads WORKING · IN BACKGROUND, at the Working and the Done stage", () => {
+		expect(of("ready", "background")).toBe("WORKING · IN BACKGROUND accent");
+		expect(of("done", "background")).toBe("WORKING · IN BACKGROUND accent");
+		expect(containerStatusInfo("done", { agentState: "background", criteria: { done: 1, total: 3 } }).kind).toBe("background");
+	});
+
 	test("WORKING only while the agent runs", () => {
 		expect(of("ready", "running")).toBe("WORKING accent");
 		for (const agentState of AGENT.filter((state) => state !== "running")) expect(of("ready", agentState)).not.toContain("WORKING");

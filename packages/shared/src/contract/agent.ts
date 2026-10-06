@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
-import { AgentLimitWindow, AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
+import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -70,8 +70,13 @@ export type AgentChoice = z.infer<typeof AgentChoice>;
 
 // ---- chat ----------------------------------------------------------------------------
 
-export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"]);
+/** `background`: the agent's turn ended (or waits) with work it started still running in the box; it resumes once that ends. */
+export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error", "background"]);
 export type ChatStatus = z.infer<typeof ChatStatus>;
+
+/** A background process a chat follows, and the turn that left it (`BackgroundProcess`). */
+export const ChatBackgroundProcess = BackgroundProcess.extend({ turnId: z.string() }).meta({ id: "ChatBackgroundProcess" });
+export type ChatBackgroundProcess = z.infer<typeof ChatBackgroundProcess>;
 
 /** `input` and `output`: the tool call as the agent sent it and what came back, clipped; absent on older messages. */
 /** `parent`: the subagent (its launching tool call's id) that took this step; absent for the main agent's own steps. */
@@ -327,6 +332,8 @@ export const Chat = z
 		hasMore: z.boolean(),
 		queue: z.array(ChatQueueItem),
 		live: ChatLive.nullable(),
+		/** Work the agent left running in the box, followed until it ends (ended and stopped ones stay listed until the agent resumes). */
+		background: z.array(ChatBackgroundProcess),
 	})
 	.meta({ id: "Chat" });
 export type Chat = z.infer<typeof Chat>;
@@ -363,7 +370,8 @@ export type ChatLimitsEvent = { chatId: string; limits: AgentLimits };
 
 export const ContainerStatus = z.enum(["creating", "draft", "ready", "done"]);
 export type ContainerStatus = z.infer<typeof ContainerStatus>;
-export const AgentState = z.enum(["idle", "running", "awaiting_input", "error"]);
+/** `background`: no turn runs, but work the agent started is still running in the project's box. */
+export const AgentState = z.enum(["idle", "running", "awaiting_input", "error", "background"]);
 export type AgentState = z.infer<typeof AgentState>;
 /** How a project starts: with a spec to review first, or straight to work. */
 export const ContainerFlow = z.enum(["spec", "direct"]);
@@ -463,6 +471,8 @@ export const Container = z
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
+		/** Background work still running that the project's chats follow, oldest first. */
+		background: z.array(ChatBackgroundProcess),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
 		/**
@@ -581,6 +591,8 @@ export interface ContainerStatusEvent {
 	activity?: ContainerActivity | null;
 	/** Only `activity` changed: nothing has to be read again. */
 	tick?: boolean;
+	/** The background work still running, when it is known (absent: unchanged). */
+	background?: ChatBackgroundProcess[];
 	deleted?: boolean;
 	/** Closed (archived, reopenable): gone from the sidebar and the canvas like a deleted one, but still listed among closed ones. */
 	closed?: boolean;

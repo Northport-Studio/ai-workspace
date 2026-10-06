@@ -15,6 +15,7 @@ export type ChatQueueItemDto = components["schemas"]["ChatQueueItem"];
 export type ChatActivityDto = components["schemas"]["ChatActivity"];
 export type ChatUsageDto = components["schemas"]["ChatUsage"];
 export type ChatSubagentDto = components["schemas"]["ChatSubagent"];
+export type ChatBackgroundDto = components["schemas"]["ChatBackgroundProcess"];
 export type ChatStatus = ChatDto["status"];
 export type AgentProvider = NonNullable<components["schemas"]["SendChatBody"]["provider"]>;
 type Todo = NonNullable<ChatDto["live"]>["todos"][number];
@@ -167,6 +168,10 @@ export class ChatController {
 	usage = $state.raw<ChatUsageDto | null>(null);
 	/** Subagents asked to stop whose status has not changed yet. */
 	stoppingSubagents = $state.raw<string[]>([]);
+	/** Work the agent left running in the box (ended and stopped ones stay until it picks up the result). */
+	background = $state.raw<ChatBackgroundDto[]>([]);
+	/** Background processes asked to stop whose state has not changed yet. */
+	stoppingBackground = $state.raw<string[]>([]);
 	/** The subagent whose thread is open in place of the feed. */
 	openSubagent = $state<string | null>(null);
 
@@ -299,6 +304,7 @@ export class ChatController {
 		this.#queue = chat.queue;
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
+		this.background = chat.background ?? [];
 
 		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
 		if (live) {
@@ -347,11 +353,16 @@ export class ChatController {
 		} else if (name === "chat.status") {
 			const { status } = payload as { status: ChatStatus };
 			this.status = status;
+			// A turn kept open only for its CLI's background shells is still the same turn: what it wrote stays.
+			if (status === "background" && this.live) return;
 			if (status !== "running") {
 				this.live = null;
 				this.stopping = false;
 				this.stoppingSubagents = [];
 			} else if (!this.live) this.live = emptyLive();
+		} else if (name === "chat.background") {
+			this.background = (payload as { background: ChatBackgroundDto[] }).background;
+			this.stoppingBackground = this.stoppingBackground.filter((id) => this.background.some((p) => p.id === id && p.state === "running"));
 		} else if (name === "chat.delta") {
 			const delta = payload as ChatDelta;
 			if (this.#ended.has(delta.turnId)) return;
@@ -581,6 +592,22 @@ export class ChatController {
 			return stopped;
 		} catch {
 			done();
+			return false;
+		}
+	}
+
+	/** Stops one process the agent left running; the others go on. It shows as stopping until its state changes. */
+	async stopBackground(processId: string): Promise<boolean> {
+		if (!this.id || this.stoppingBackground.includes(processId)) return false;
+		this.stoppingBackground = [...this.stoppingBackground, processId];
+		const done = () => (this.stoppingBackground = this.stoppingBackground.filter((id) => id !== processId));
+		try {
+			const { stopped } = await unwrap(api.POST("/v1/chats/{id}/background/{processId}/stop", { params: { path: { id: this.id, processId } } }));
+			if (!stopped) done();
+			return stopped;
+		} catch (err) {
+			done();
+			toasts.show(errorText(err), "error");
 			return false;
 		}
 	}
