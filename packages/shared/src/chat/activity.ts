@@ -10,7 +10,7 @@ export interface AgentActivity {
 	writingSpec: boolean;
 }
 
-/** How many finished steps are kept beside the current one. The sidebar row shows the newest few of them. */
+/** How many finished steps are kept beside the current one. The spec page shows them while the spec is drafted. */
 export const ACTIVITY_STEPS = 5;
 
 /** A step's label says what was done ("Read x"); while it runs, the line says what is being done. */
