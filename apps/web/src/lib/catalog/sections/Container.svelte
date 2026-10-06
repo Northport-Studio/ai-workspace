@@ -334,9 +334,10 @@
 	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
-<Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>
+<Demo name="CriteriaProgress" note="none, some, with a base-branch baseline, all" surface="paper" column>
 	<CriteriaProgress done={0} total={3} />
 	<CriteriaProgress done={2} total={3} />
+	<CriteriaProgress done={2} total={3} baselines={[{ repo: "atlas", branch: "main", sha: "a1b2c3d4e5", count: 14 }]} />
 	<CriteriaProgress done={3} total={3} />
 </Demo>
 
