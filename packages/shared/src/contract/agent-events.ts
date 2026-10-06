@@ -6,6 +6,20 @@ export type AgentProvider = z.infer<typeof AgentProvider>;
 export const AgentTodo = z.object({ text: z.string(), status: z.enum(["pending", "in_progress", "completed"]) });
 export type AgentTodo = z.infer<typeof AgentTodo>;
 
+/**
+ * One plan-limit window of an agent account, as the CLI reported it during a turn: Claude Code's 5-hour and weekly
+ * windows. `usedPercent` is 0–100; `resetsAt` ISO. Accounts on an API key report none.
+ */
+export const AgentLimitWindow = z
+	.object({
+		kind: z.string(),
+		usedPercent: z.number().nullable(),
+		resetsAt: z.string().nullable(),
+		status: z.enum(["allowed", "warning", "rejected"]).optional(),
+	})
+	.meta({ id: "AgentLimitWindow" });
+export type AgentLimitWindow = z.infer<typeof AgentLimitWindow>;
+
 export const ToolKind = z.enum(["read", "edit", "run", "search", "other"]);
 export type ToolKind = z.infer<typeof ToolKind>;
 
@@ -60,6 +74,8 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	 * taken out).
 	 */
 	z.object({ type: z.literal("usage"), inputTokens: z.number().optional(), outputTokens: z.number().optional(), cacheReadTokens: z.number().optional(), cacheWriteTokens: z.number().optional(), costUsd: z.number().optional() }),
+	/** The account's plan-limit windows (`five_hour`, `weekly`, `weekly_opus`, …), each time the CLI reports them. */
+	z.object({ type: z.literal("limits"), windows: z.array(AgentLimitWindow) }),
 	/**
 	 * The turn is waiting in the runner's queue: for a free slot (`concurrency`), or for the machine's load to come down
 	 * (`load`, with the CPU and memory it is at). Repeated when its place or its reason changes.

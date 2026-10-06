@@ -21,6 +21,7 @@
  *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
  *   @@failonce <flag> <message>  fail the first time only (as above)
+ *   @@limits <5h %> <week %>     report plan limits as Claude Code's rate_limit_event does
  *   @@subagent <description> | <ms> [| background]
  *                                hand work to a subagent that runs a step for <ms> and answers; in the
  *                                background the turn goes on and takes a second turn once it is done
@@ -206,7 +207,9 @@ async function subagent(description: string, ms: number, inBackground: boolean):
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.
 const latest = prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1];
-const lines = (latest ?? prompt).split("\n");
+// Told to carry on a cut-off turn in a project: the work is the spec's, as a real agent would pick it up again.
+const resumedSpec = latest?.startsWith("Your previous turn was cut off") ? prompt.match(/<spec>\n?([\s\S]*?)\n?<\/spec>/)?.[1] : undefined;
+const lines = (resumedSpec ?? latest ?? prompt).split("\n");
 let scripted = false;
 for (let i = 0; i < lines.length; i++) {
 	const line = lines[i]!.trim();
@@ -249,6 +252,12 @@ for (let i = 0; i < lines.length; i++) {
 		// Claude Code's own words, with the reset time as Unix seconds when there is one.
 		const message = rest ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(rest)}` : "You've hit your usage limit.";
 		await finish(message, true);
+	} else if (cmd === "limits") {
+		// The shape of a captured event (apps/runner/src/agent/adapters/__fixtures__/claude.jsonl).
+		const [five, week] = rest.split(" ").map(Number);
+		const now = Math.floor(Date.now() / 1000);
+		const unifiedWindows = { five_hour: { utilization: (five ?? 0) / 100, resetsAt: now + 2 * 3600 }, seven_day: { utilization: (week ?? 0) / 100, resetsAt: now + 3 * 86400 } };
+		emit({ type: "rate_limit_event", rate_limit_info: { status: (five ?? 0) >= 100 ? "rejected" : "allowed", resetsAt: now + 2 * 3600, rateLimitType: "five_hour", unifiedWindows }, session_id: session });
 	} else if (cmd === "authfail") {
 		process.stderr.write("Invalid API key · Please run /login\n");
 		await finish("Invalid API key · Please run /login", true);

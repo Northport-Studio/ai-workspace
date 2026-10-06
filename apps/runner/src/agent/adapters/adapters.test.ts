@@ -31,6 +31,21 @@ describe("agent adapters", () => {
 		expect(events.at(-1)).toEqual({ type: "usage", inputTokens: 1200, outputTokens: 340, costUsd: 0.1234 });
 	});
 
+	test("claude: a captured rate_limit_event becomes the account's 5-hour and weekly windows", () => {
+		const limits = parseFixture("claude").find((e) => e.type === "limits");
+		expect(limits).toEqual({
+			type: "limits",
+			windows: [
+				{ kind: "five_hour", usedPercent: 8, resetsAt: "2026-10-05T23:00:00.000Z", status: "allowed" },
+				{ kind: "weekly", usedPercent: 42, resetsAt: "2026-10-09T18:00:00.000Z" },
+			],
+		});
+		// An older CLI's single window, and a rejected one.
+		const one = ADAPTERS.claude.parse(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day_opus", utilization: 1, resetsAt: 1791568800 } }), newParseState());
+		expect(one).toEqual([{ type: "limits", windows: [{ kind: "weekly_opus", usedPercent: 100, resetsAt: "2026-10-09T18:00:00.000Z", status: "rejected" }] }]);
+		expect(ADAPTERS.claude.parse('{"type":"rate_limit_event","rate_limit_info":{}}', newParseState())).toEqual([]);
+	});
+
 	test("claude: a background subagent is followed from launch to its answer, and its work stays out of the reply", () => {
 		const state = newParseState();
 		const events = parseFixture("claude", "claude-subagent", state);
@@ -139,6 +154,7 @@ describe("agent adapters", () => {
 
 	test("sign-in problems are recognised", () => {
 		expect(ADAPTERS.claude.isAuthError("Invalid API key · Please run /login")).toBe(true);
+		expect(ADAPTERS.claude.isAuthError("Failed to authenticate: OAuth session expired and could not be refreshed")).toBe(true);
 		expect(ADAPTERS.claude.isAuthError("File not found")).toBe(false);
 		// Out of credit is not signed out.
 		expect(ADAPTERS.claude.isAuthError("Credit balance is too low")).toBe(false);

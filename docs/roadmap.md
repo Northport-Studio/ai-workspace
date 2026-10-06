@@ -261,6 +261,16 @@ what is still open.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
+- **One hotkey registry** — the workspace binds ⌘K / Ctrl+K (the command
+  palette) through a minimal registry (`apps/web/src/lib/hotkeys.svelte.ts`,
+  `KEYS` in `hotkey-match.ts`) kept API-compatible with PR #77's. When the
+  two meet: one registry, the `?` shortcut sheet listing it, and the canvas,
+  terminal and editor keys moved onto it. The organization pages could then
+  reuse `AccountMenu` and the palette too.
+- **Two `e2e/workspace.test.ts` journeys fail on `main`** (seen 2026-10-05):
+  "Archive from Settings…" never finds the `ARCHIVED` section on the list,
+  and "moving a block shows 1 unsaved…" often finds an extra
+  "Autosave · 1 change" between Baseline and the move.
 - **"Reconnecting to the runner" on a running turn** — a turn whose link
   dropped keeps running and is picked up again when the runner is back, but
   meanwhile the chat shows it working with no progress.
@@ -434,6 +444,13 @@ service; they are listed so they are picked up where those exist.
   Left for later on purpose: reordering the queue, letting the agent fix a
   failing build, and choosing which checks count.
 
+- **Merge queue and GitHub's API limit** — the queue waits for the reset
+  instead of failing, reads each pull request once per step and wakes only
+  for webhooks about the front item. Still open: conditional requests
+  (ETags) on `/pulls/{n}` (a 304 does not count against the limit), the
+  queue calling as the GitHub App installation instead of the user, and the
+  "limited until" being kept per API process rather than shared.
+
 ## Still to verify from earlier phases
 
 Docker driver and box image, host POSIX mode, a real bucket, a real GitHub
@@ -443,6 +460,11 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
+
+- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (twice in a row is carried on by itself, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
+- **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/runner/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
 
 ### Round of 2026-10-05 — moves that freeze, then check what arrived
 

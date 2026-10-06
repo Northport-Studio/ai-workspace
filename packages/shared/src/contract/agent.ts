@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
-import { AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
+import { AgentLimitWindow, AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
 import { TestFailure } from "./tests.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
@@ -206,6 +206,24 @@ export type ChatLoadNotice = z.infer<typeof ChatLoadNotice>;
 export const ChatUsageNotice = z.object({ resetsAt: z.string().nullable(), held: z.boolean() }).meta({ id: "ChatUsageNotice" });
 export type ChatUsageNotice = z.infer<typeof ChatUsageNotice>;
 
+/** What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. */
+export const ChatTurnUsage = z
+	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable() })
+	.meta({ id: "ChatTurnUsage" });
+export type ChatTurnUsage = z.infer<typeof ChatTurnUsage>;
+
+/** The latest plan-limit windows an agent account reported, and when (they are only seen during turns). */
+export const AgentLimits = z
+	.object({ provider: AgentProvider, accountId: z.string().nullable(), windows: z.array(AgentLimitWindow), observedAt: z.string() })
+	.meta({ id: "AgentLimits" });
+export type AgentLimits = z.infer<typeof AgentLimits>;
+
+/** A chat's AI usage: its turns' tokens and cost summed, and, for the chat's owner only, their account's plan limits. */
+export const ChatUsage = z
+	.object({ chatId: z.string(), totals: ChatTurnUsage.extend({ turns: z.number().int() }), limits: AgentLimits.nullable() })
+	.meta({ id: "ChatUsage" });
+export type ChatUsage = z.infer<typeof ChatUsage>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -227,8 +245,13 @@ export const ChatMessage = z
 		actions: z.array(ChatAction),
 		/** Ids of feedback already sent from this message's actions. */
 		feedbackSent: z.array(z.string()),
-		/** Set on a failed turn. `auth` means the sender's agent account needs signing in again. */
-		error: z.object({ message: z.string(), auth: z.boolean() }).nullable(),
+		/** Projects created from this message's spec actions, oldest first: `index` is the action's place in `actions`. */
+		specsCreated: z.array(z.object({ index: z.number().int(), containerId: z.string() })),
+		/**
+		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
+		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
+		 */
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
@@ -237,6 +260,8 @@ export const ChatMessage = z
 		load: ChatLoadNotice.nullable(),
 		/** System lines about the agent account running out of AI usage. */
 		usage: ChatUsageNotice.nullable(),
+		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
+		turnUsage: ChatTurnUsage.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
@@ -328,6 +353,12 @@ export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started" };
+
+/**
+ * `agent.limits` on the person's own channel (`user:<id>`): the plan limits of their account changed during a turn of
+ * this chat. Never sent to the workspace: only the account's owner sees them.
+ */
+export type ChatLimitsEvent = { chatId: string; limits: AgentLimits };
 
 // ---- containers ----------------------------------------------------------------------
 
@@ -447,6 +478,8 @@ export const Container = z
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
+		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
+		errorAuth: z.boolean(),
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
@@ -494,6 +527,8 @@ export const CreateContainerBody = z
 		/** Where to put the container block on the workspace canvas. */
 		x: z.number().optional(),
 		y: z.number().optional(),
+		/** The chat message and the index of its spec action this project is created from: the card then says so. */
+		fromChat: z.object({ chatId: z.string().max(64), messageId: z.string().max(64), index: z.number().int().min(0).max(50) }).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateContainerBody" });
@@ -561,6 +596,7 @@ export interface ContainerStatusEvent {
 	status: ContainerStatus;
 	agentState: AgentState;
 	error: string | null;
+	errorAuth: boolean;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
 	/** Only `activity` changed: nothing has to be read again. */

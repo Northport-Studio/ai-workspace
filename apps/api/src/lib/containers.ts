@@ -4,6 +4,7 @@ import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBl
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
+import { projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
@@ -179,6 +180,7 @@ export class Containers {
 			status: row.status,
 			agentState: row.agentState,
 			error: row.error,
+			errorAuth: row.errorAuth,
 			activity: this.activityOf(row),
 			plan: row.plan,
 			progress: row.progress ?? null,
@@ -225,7 +227,7 @@ export class Containers {
 	}
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
-		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
+		const payload: ContainerStatusEvent = { workspaceId: row.workspaceId, containerId: row.id, slug: row.slug, status: row.status, agentState: row.agentState, error: row.error, errorAuth: row.errorAuth, activity: this.activityOf(row), ...(tick ? { tick: true } : {}), ...(deleted ? { deleted: true } : {}), ...(row.closedAt ? { closed: true } : {}) };
 		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.status", payload);
 	}
 
@@ -279,6 +281,8 @@ export class Containers {
 	}
 
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
+		// A new error (or none) is not a sign-in problem unless it says so.
+		if ("error" in values && !("errorAuth" in values)) values = { ...values, errorAuth: false };
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
 		if (!options.quiet) this.announce(row);
@@ -337,12 +341,7 @@ export class Containers {
 		if (!place) throw new RequestError(404, "sheet_not_found");
 		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			const linkable = wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
-			});
+			const linkable = projectLinks(blocks, body.blockIds);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
@@ -382,6 +381,8 @@ export class Containers {
 
 		const placed = { linkable };
 		const saved = await this.set(row!.id, { links: linkable });
+		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
+		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
 		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources });
 		return saved;
 	}
@@ -485,6 +486,15 @@ export class Containers {
 		// Whoever presses Start runs the work in their own chat, on their own agent account.
 		const chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
 		if (chats.isRunning(chatRow.id) || chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is already working. Stop it first.");
+		// Resume after the runner went offline mid-turn: the cut-off turn carries on where it left off (once the runner
+		// is back, if it is not yet) rather than starting the work again.
+		if (row.status === "ready" && row.agentState === "error") {
+			for (const own of (await chats.ofContainer(row.id)).filter((c) => c.userId === actor.id && !c.closedAt)) {
+				if (!(await chats.interrupted(own))) continue;
+				await chats.resumeInterrupted(own);
+				return (await this.byId(row.id)) ?? row;
+			}
+		}
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
@@ -658,7 +668,7 @@ export class Containers {
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
-		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null };
+		let next: Partial<ContainerRow> = { agentState: failed ? "error" : end.questions.length ? "awaiting_input" : "idle", error: failed?.message ?? null, errorAuth: !!failed?.auth };
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		else this.clearActivity(row.id);
@@ -1134,7 +1144,11 @@ export class Containers {
 		}
 	}
 
-	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase"): Promise<ContainerRow> {
+	/**
+	 * Merges every open pull request of the project, or none. `known` is whether each can be merged (by repository
+	 * id), when the caller has just asked GitHub (the merge queue): those are not asked again.
+	 */
+	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase", known?: Map<string, Mergeable>): Promise<ContainerRow> {
 		const { db, env, githubUsers } = this.deps;
 		const { token } = await githubUsers.actor(actor);
 		if (this.deps.chats.busy(row.id)) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
@@ -1142,7 +1156,7 @@ export class Containers {
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const mergeable = await pullMergeable(env, token, r.fullName, link.prNumber!);
+			const mergeable = known?.get(r.id) ?? (await pullMergeable(env, token, r.fullName, link.prNumber!));
 			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
 		}
@@ -1171,7 +1185,7 @@ export class Containers {
 	 * Records a pull request opened or merged outside the Done bar (from a worktree's own Git card, or GitHub's
 	 * webhook). `by` is who did it, when that is known.
 	 */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
 		const found = (await this.repoRows(row.id)).find((r) => r.repo.id === repoId);
@@ -1412,9 +1426,12 @@ export class Containers {
 
 		chats.turnEnded.push((end) => this.onTurnEnd(end));
 		chats.statusChanged.push(async (row, status) => {
-			if (!row.containerId || status !== "running") return;
+			if (!row.containerId || (status !== "running" && status !== "idle")) return;
 			const current = await this.byId(row.containerId);
-			if (current && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			if (!current) return;
+			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
+			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
 		});
 		chats.activityChanged.push((row, step) => {
 			if (row.containerId) this.onActivity(row.containerId, step);
@@ -1530,7 +1547,7 @@ export class Containers {
 		const { db } = this.deps;
 		await db
 			.update(container)
-			.set({ agentState: "error", error: INTERRUPTED })
+			.set({ agentState: "error", error: INTERRUPTED, errorAuth: false })
 			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
 		await db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
 	}
