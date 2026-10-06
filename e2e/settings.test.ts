@@ -63,7 +63,7 @@ interface Ws {
 	autoApproveSpec: boolean;
 	autoPush: boolean;
 	autoOpenPr: boolean;
-	limits: { cpus: number | null; memoryMb: number | null; checkMemoryMb?: number | null };
+	limits: { cpus: number | null; memoryMb: number | null; shmMb?: number | null; checkMemoryMb?: number | null };
 }
 interface Ctr {
 	id: string;
@@ -296,7 +296,7 @@ describe("workspace settings", () => {
 	test(
 		"limits: an owner sets cores and memory and they are saved; a member sees them and cannot change them",
 		journey("settings-limits", pages, async () => {
-			expect((await workspace()).limits).toEqual({ cpus: null, memoryMb: null, checkMemoryMb: null });
+			expect((await workspace()).limits).toEqual({ cpus: null, memoryMb: null, shmMb: null, checkMemoryMb: null });
 			const resources = await openAt(alex, "resources");
 			const cpu = resources.locator("[data-limit='CPU']");
 			const memory = resources.locator("[data-limit='Memory']");
@@ -333,7 +333,7 @@ describe("workspace settings", () => {
 			expect(await hers.locator("[data-limits-note]").innerText()).toContain("Organization owners and admins set limits.");
 			// The API refuses her as well.
 			await expect(e2e.api("hannah", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { limits: { cpus: 1, memoryMb: 1024 } } })).rejects.toThrow();
-			expect((await workspace()).limits).toEqual({ cpus: 2.5, memoryMb: 3072, checkMemoryMb: 8192 });
+			expect((await workspace()).limits).toEqual({ cpus: 2.5, memoryMb: 3072, shmMb: null, checkMemoryMb: 8192 });
 			await closeDialog(hannah);
 
 			// "No limit" takes them away again.

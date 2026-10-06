@@ -550,6 +550,14 @@ describe("between a project and the workspace", () => {
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			const taken = page.locator(`${TOP}[data-bid="${madeId}"]`);
 			await taken.waitFor(T);
+			// Fitted below 50% the canvas shows titles only: zoom in on the block until its contents show again.
+			for (let i = 0; i < 12 && (await page.locator("[data-canvas][data-detail='titles']").count()); i++) {
+				const box = (await taken.boundingBox())!;
+				await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+				await page.keyboard.down("Control");
+				await page.mouse.wheel(0, -120);
+				await page.keyboard.up("Control");
+			}
 			await until("with the moved file's text", () => taken.innerText(), (t) => t.includes("Findings Q3"), 15_000);
 			const served = await fetch(`${e2e.apiUrl}/v1/workspaces/${ws}/file?path=${encodeURIComponent("uploads/findings-q3.md")}`, { headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex } });
 			expect(served.status).toBe(200);

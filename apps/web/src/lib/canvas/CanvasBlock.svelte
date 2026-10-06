@@ -33,7 +33,8 @@
 
 	// Zoomed far out: only the title, in a block as tall as it was drawn. About 13 px on screen whatever the zoom, but
 	// never so large that a word no longer fits the block's width or three lines its height.
-	const titleOnly = $derived(canvas.titlesOnly && block.type !== "setup");
+	// A picture stays recognisable small, as text does not: an image keeps showing it.
+	const titleOnly = $derived(canvas.titlesOnly && block.type !== "setup" && block.type !== "image");
 	const titleSize = $derived(Math.round(Math.max(14, Math.min(13 / Math.max(0.05, canvas.viewport.zoom), rect.w / 7, rect.h / 3.6))));
 
 	function dblclick(event: MouseEvent) {

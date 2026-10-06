@@ -1110,8 +1110,8 @@ export class CanvasState {
 		return { x: view.x + CLEAR.side / zoom, y: view.y + CLEAR.top / zoom, w, h };
 	}
 
-	/** Zoomed out far enough that blocks show only their titles (`TITLES_BELOW_ZOOM`). */
-	readonly titlesOnly = $derived(this.viewport.zoom < TITLES_BELOW_ZOOM);
+	/** Zoomed out far enough that blocks show only their titles (`TITLES_BELOW_ZOOM`), by the percentage the zoom control shows: at "50%" the contents are still there. */
+	readonly titlesOnly = $derived(Math.round(this.viewport.zoom * 100) < TITLES_BELOW_ZOOM * 100);
 
 	/** There are blocks, but none of them is on screen (one under the controls along the edges counts as off it). */
 	readonly lost = $derived.by(() => {
