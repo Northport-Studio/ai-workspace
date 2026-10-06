@@ -2,10 +2,15 @@
 	import { CommentBadge, CommentThread } from "@yard/shared/ui";
 	import {
 		ArchivedList,
+		CanvasSettings,
+		ShortcutSheet,
+		type CanvasSettingsValue,
 		BlockActionBar,
 		BlockFrame,
 		BlockTile,
 		BranchPicker,
+		RepoRefList,
+		type RepoRefRow,
 		CanvasOfflinePill,
 		CanvasToolbar,
 		ChatLogBlock,
@@ -104,9 +109,9 @@
 		{ kind: "row", text: "Fjord · 17 · June", cells: ["Fjord", "17", "June"] },
 	];
 	const contextItems: ContextBoxItem[] = [
-		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale." },
-		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo." },
-		{ id: "ci3", kind: "image", title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
+		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale.", x: 0, y: 0, w: 280, h: 160, badge: "IN 1 PROJECT" },
+		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo.", x: 320, y: 40, w: 280, h: 140 },
+		{ id: "ci3", kind: "image", x: 60, y: 220, w: 460, h: 240, title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
 	];
 	// File previews: the app renders and sanitises Markdown and highlights code; these are what it hands over.
 	const mdPreview: FilePreviewText = {
@@ -224,6 +229,17 @@
 	let branchCurrent = $state("main");
 	const branchMatches = $derived(allBranches.filter((branch) => branch.includes(branchQuery.trim().toLowerCase())).sort((a, b) => Number(b === branchCurrent) - Number(a === branchCurrent)));
 
+	// ── RepoRefList ──────────────────────────────────────────────────────────
+	const refPulls: RepoRefRow[] = [
+		{ id: "pr:42", number: 42, title: "Bulk select in the asset grid", branch: "feat/bulk-select", meta: "mira · into main · 2h ago", url: "#", tags: [{ label: "checks failing", tone: "red" }] },
+		{ id: "pr:39", number: 39, title: "Audit trail for deletions", branch: "feat/audit-trail", meta: "jonas · into main · 1d ago", url: "#", tags: [{ label: "conflicts", tone: "amber" }, { label: "checks passed", tone: "green" }] },
+		{ id: "pr:37", number: 37, title: "Faster thumbnails", branch: "spike/webgl-thumbnails", meta: "ext-dev · into main · 3d ago", url: "#", tags: [{ label: "draft", tone: "muted" }], blocked: "From a fork: its branch is not in this repository, so no project can push to it." },
+	];
+	const refBranches: RepoRefRow[] = allBranches.slice(0, 5).map((branch) => ({ id: `branch:${branch}`, title: branch, current: branch === "main" }));
+	let refOpen = $state<string | null>("pr:42");
+	let refBranchOpen = $state<string | null>(null);
+	const refIntents = (row: RepoRefRow) => (row.number !== undefined ? [{ id: "work", label: "Work on it" }, { id: "conflicts", label: "Fix conflicts" }, { id: "checks", label: "Fix review comments / CI" }, { id: "review", label: "Review" }] : [{ id: "work", label: "Work on it" }, { id: "review", label: "Review" }]);
+
 	let lastAction = $state("—");
 	let commentDraft = $state("");
 
@@ -247,6 +263,24 @@
 		{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true },
 		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: "Undo move (Ctrl Z)", divider: true },
 		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: "Nothing to redo", disabled: true },
+	];
+
+	/** The canvas's own toolbar: a column with tooltips that name the keys. */
+	const verticalTools: CanvasTool[] = [
+		{ id: "add", label: "Add", icon: "plus", title: "Add a block", keys: "⇧A", expanded: false },
+		{ id: "note", label: "Add note", icon: "note", primary: false, title: "Add a note", keys: "N" },
+		{ id: "upload", label: "Upload", icon: "file-up", primary: false, title: "Upload files", keys: "U" },
+		{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", keys: "⇧O" },
+		{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: "Undo move", keys: "⌘Z" },
+		{ id: "redo", label: "Redo", icon: "redo", primary: false, title: "Nothing to redo", keys: "⇧⌘Z", disabled: true },
+		{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, title: "Canvas settings", keys: "⇧S", expanded: false },
+	];
+	let canvasSettingsDemo = $state<CanvasSettingsValue>({ grid: true, snap: true, gridSnap: false, mergeReach: 4 });
+	let sheetOpen = $state(false);
+	const shortcutGroups = [
+		{ group: "Add", items: [{ label: "Add a block…", keys: "⇧A" }, { label: "Add a note", keys: "N" }, { label: "Add a repository…", keys: "⇧R" }, { label: "Upload files", keys: "U" }] },
+		{ group: "Canvas", items: [{ label: "Organize the canvas…", keys: "⇧O" }, { label: "Undo", keys: "⌘Z" }, { label: "Select all", keys: "⌘A" }] },
+		{ group: "General", items: [{ label: "Keyboard shortcuts", keys: "?" }, { label: "Switch view (Canvas, Spec, Files, Git)", keys: "1" }] },
 	];
 
 	// ── OrganizeDialog ───────────────────────────────────────────────────────
@@ -686,6 +720,21 @@
 	</div>
 </Demo>
 
+<Demo name="RepoRefList" note="the repo block's Pull requests and Branches windows: each row starts a new project with an intent; a fork's pull request cannot; loading, could not be read" surface="canvas">
+	<div class="flex h-[340px] w-[520px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="pull requests" rows={refPulls} intentsOf={refIntents} open={refOpen} emptyText="No open pull requests." onopen={(id) => (refOpen = id)} onstart={(id, intent) => (lastAction = `new project from ${id}: ${intent}`)} />
+	</div>
+	<div class="flex h-[300px] w-[380px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="branches" rows={refBranches} intentsOf={refIntents} searchable open={refBranchOpen} footnote="A project from a branch gets its own ctr/ branch, starting where this one is." onopen={(id) => (refBranchOpen = id)} onstart={(id, intent) => (lastAction = `new project from ${id}: ${intent}`)} />
+	</div>
+	<div class="flex h-[140px] w-[380px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="pull requests" rows={[]} intentsOf={refIntents} loading onopen={() => {}} onstart={() => {}} />
+	</div>
+	<div class="flex h-[140px] w-[380px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="pull requests" rows={[]} intentsOf={refIntents} error="Yard cannot read acme/atlas on GitHub. Connect GitHub under Account." onopen={() => {}} onstart={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="CanvasOfflinePill" note="top centre of a canvas while the runner is offline (or the connection lagging): red, with a spinner; the tooltip says what is on screen meanwhile" surface="canvas">
 	<CanvasOfflinePill detail="Changes are not saved until the runner is back." />
 	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
@@ -738,7 +787,7 @@
 	</div>
 </Demo>
 
-<Demo name="ContextBox" note="a group: solid card; a preview per kind (note, image, file, link, code, repo, a group inside it), one being dragged out; drop active; empty; clickable, draggable tiles; its name being typed (double-click a name to rename)" surface="canvas">
+<Demo name="ContextBox" note="a group: solid card with a read-only mini canvas of its blocks at their places in the group (one linked to a project carries its badge; blocks without a place are laid out in rows); a preview per kind (note, image, file, link, code, repo, a group inside it), one being dragged out; drop active; empty; clickable, draggable tiles; its name being typed (double-click a name to rename)" surface="canvas">
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} /></div>
 	<div class="h-[320px] w-[420px]"><ContextBox title="Everything about bulk select" items={contextKinds} draggable onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} dropActive onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
@@ -954,6 +1003,23 @@
 	<CanvasToolbar tools={tools.map((t) => (t.id === "repo" ? { ...t, expanded: true } : t))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, disabled: t.id !== "block" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
+	<div class="flex items-end gap-[24px] pr-[180px]">
+		<CanvasToolbar vertical tools={verticalTools} ontool={(id) => (lastAction = `tool ${id}`)} />
+		<CanvasToolbar vertical tools={verticalTools.map((t) => (t.id === "settings" ? { ...t, expanded: true } : { ...t, disabled: t.id !== "settings" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
+	</div>
+</Demo>
+
+<Demo name="CanvasSettings" note="the toolbar's settings popover: grid, snapping to blocks and to the grid, and how close a dragged block must come to a note to merge; saved with the account" surface="canvas">
+	<div class="w-[280px] rounded-[12px] border border-line-soft bg-surface-3 p-[12px]">
+		<CanvasSettings value={canvasSettingsDemo} onchange={(change) => (canvasSettingsDemo = { ...canvasSettingsDemo, ...change })} />
+	</div>
+</Demo>
+
+<Demo name="ShortcutSheet" note="“?” on the canvas: every shortcut the page has, by group">
+	<button type="button" class="rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" data-demo-shortcuts onclick={() => (sheetOpen = true)}>Open the shortcut sheet</button>
+	{#if sheetOpen}
+		<ShortcutSheet groups={shortcutGroups} onclose={() => (sheetOpen = false)} />
+	{/if}
 </Demo>
 
 <Demo name="OrganizeDialog" note="“Organize…” on the canvas: by type (default) or by proximity with an island distance; before and after drawn at the same scale, coloured by kind; the summary; Apply names how many blocks move">

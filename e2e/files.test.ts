@@ -4,12 +4,12 @@ import { dirname, join } from "node:path";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction } from "./harness.ts";
-import { blockWith, byId, CANVAS_READY, journey, openCanvas, posOf, selectionOf, toast, TOP, topCount, viewOf } from "./helpers.ts";
+import { blockWith, byId, CANVAS_READY, journey, openCanvas, selectionOf, toast, TOP, topCount } from "./helpers.ts";
 
 /**
- * Files beside the canvas: the sidebar's Files section, putting a file on a
- * canvas from a tree, and copying or moving files between a project and the
- * workspace. One person, one journey.
+ * Files of a workspace and a project: the Files view (a tab beside the
+ * canvas), putting a file on a canvas from its tree, and copying or moving
+ * files between a project and the workspace. One person, one journey.
  */
 let e2e: E2E;
 let page: Page;
@@ -26,10 +26,16 @@ const pages = () => [page];
 /** What the editor shows. Monaco draws spaces as no-break spaces. */
 const editorText = async () => (await page.locator(".monaco-editor .view-lines").innerText()).replace(/\u00a0/g, " ");
 
-const panel = (which = "workspace") => page.locator(`[data-files-panel='${which}']`);
-/** A row of the section, by the file's path under the root (a row also carries its git status letter, so its text is not just the name). */
-const row = (path: string, which = "workspace") => panel(which).locator(`[data-file-row="${path}"]`);
-const rowPaths = (which = "workspace") => panel(which).locator("[data-file-row]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-row") ?? ""));
+/** The tree of the Files view on screen: the workspace's, or a project's Files tab. */
+const tree = () => page.locator("[data-workbench-tree]");
+/** A row of the tree, by the file's path under the root (a row also carries its git status letter, so its text is not just the name). */
+const row = (path: string) => tree().locator(`[data-file-row="${path}"]`);
+const rowPaths = () => tree().locator("[data-file-row]").evaluateAll((els) => els.map((el) => el.getAttribute("data-file-row") ?? ""));
+/** Opens the workspace's Files view (`path` picks a project's Files tab instead, e.g. `c/<slug>?tab=files`). */
+async function openFiles(path = "files"): Promise<void> {
+	await page.goto(`${wsUrl}/${path}`, { waitUntil: "domcontentloaded" });
+	await tree().locator("[role='treeitem']").first().waitFor({ timeout: 20_000 });
+}
 const menuItem = (label: string | RegExp) => page.locator("[role='menu'] [role='menuitem']").filter({ hasText: label }).first();
 const menuLabels = () => page.locator("[role='menu'] [role='menuitem']").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()));
 
@@ -49,8 +55,8 @@ async function served(path: string, container?: string): Promise<{ status: numbe
 	return { status: res.status, text: res.ok ? await res.text() : "" };
 }
 
-async function openMenu(name: string, which = "workspace") {
-	await row(name, which).locator("[role='treeitem']").click({ button: "right" });
+async function openMenu(name: string) {
+	await row(name).locator("[role='treeitem']").click({ button: "right" });
 	await page.waitForSelector("[role='menu'] [role='menuitem']", T);
 }
 
@@ -77,41 +83,31 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => e2e?.stop());
 
-describe("the Files section beside the workspace canvas", () => {
+describe("the Files view of the workspace", () => {
 	test(
-		"it lists a file written on the runner, leaves the runner's own bookkeeping out, and shows a new file when one appears",
-		journey("files-panel-lists", pages, async () => {
-			await panel().locator("[role='treeitem']").first().waitFor(T);
+		"it lists the files on the runner and leaves the runner's own bookkeeping out",
+		journey("files-view-lists", pages, async () => {
+			await put("scope=workspace", "later.txt", "Appeared later.\n");
+			await openFiles();
 			await row("notes-from-agent.md").waitFor(T);
+			await row("later.txt").waitFor(T);
 			const paths = await rowPaths();
 			expect(paths).toContain("uploads");
 			expect(paths.some((path) => path.startsWith(".yard"))).toBe(false);
-
-			await put("scope=workspace", "later.txt", "Appeared later.\n");
-			await row("later.txt").waitFor(T);
-
-			// Folded away and back: the choice is remembered across a reload.
-			await panel().getByRole("button", { name: /FILES/ }).click();
-			await page.waitForSelector("[data-files-panel='workspace'][data-open='false']", T);
-			expect(await panel().locator("[role='treeitem']").count()).toBe(0);
-			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			await page.waitForSelector("[data-files-panel='workspace'][data-open='false']", T);
-			await panel().getByRole("button", { name: /FILES/ }).click();
-			await row("later.txt").waitFor(T);
 		}),
 		60_000,
 	);
 
 	test(
-		"hidden files stay out of both trees until “Show hidden files”, which this browser remembers; a link to one still opens it",
+		"hidden files stay out of the tree until “Show hidden files”, which this browser remembers; a link to one still opens it",
 		journey("files-hidden", pages, async () => {
-			const viewMenu = (scope: string) => page.locator(`${scope} [data-files-view-menu]`);
+			const viewMenu = () => page.locator("[data-file-workbench='workspace'] [data-files-view-menu]");
 			const showHidden = () => page.locator("[role='menu'] [role^='menuitem']").filter({ hasText: "Show hidden files" }).first();
+			await openFiles();
 			await row("notes-from-agent.md").waitFor(T);
 			expect((await rowPaths()).filter((path) => path.startsWith("."))).toEqual([]);
 
-			await viewMenu("[data-files-panel='workspace']").click();
+			await viewMenu().click();
 			expect(await showHidden().getAttribute("aria-checked")).toBe("false");
 			await showHidden().click();
 			await row(".claude").waitFor(T);
@@ -122,59 +118,54 @@ describe("the Files section beside the workspace canvas", () => {
 			await row(".claude").locator("[role='treeitem']").click();
 			await row(".claude/settings.json").waitFor(T);
 
-			// Remembered on this browser, and the Files view follows the same choice.
+			// Remembered on this browser.
 			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await row(".gitignore").waitFor(T);
-			await page.goto(`${wsUrl}/files`, { waitUntil: "domcontentloaded" });
-			const bench = page.locator("[data-file-workbench='workspace']");
-			await bench.locator("[data-file-row='.claude']").waitFor(T);
 
-			// Hidden again from the Files view's own menu: gone from its tree.
-			await viewMenu("[data-file-workbench='workspace']").click();
+			// Hidden again from the same menu: gone from the tree.
+			await page.keyboard.press("Escape");
+			await viewMenu().click();
 			expect(await showHidden().getAttribute("aria-checked")).toBe("true");
 			await showHidden().click();
-			await until("the hidden rows are gone", () => bench.locator("[data-file-row^='.']").count(), (n) => n === 0);
-			await bench.locator("[data-file-row='notes-from-agent.md']").waitFor(T);
+			await until("the hidden rows are gone", () => tree().locator("[data-file-row^='.']").count(), (n) => n === 0);
+			await row("notes-from-agent.md").waitFor(T);
 
 			// Only a view filter: a link to a hidden file still opens it.
 			await page.goto(`${wsUrl}/files?path=${encodeURIComponent(".claude/settings.json")}`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector("[data-file-workbench='workspace'] [data-code-editor][data-ready='true'] .view-line", T);
 			await until("the editor shows the hidden file", editorText, (text) => text.includes("settings of a tool"), 15_000);
-			expect(await bench.locator("[data-file-row^='.']").count()).toBe(0);
-
-			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
-			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			await row("notes-from-agent.md").waitFor(T);
-			expect((await rowPaths()).filter((path) => path.startsWith("."))).toEqual([]);
+			expect(await tree().locator("[data-file-row^='.']").count()).toBe(0);
 		}),
 		90_000,
 	);
 
 	test(
 		"Add to canvas makes a file block for the file where it is, once, as one undo step; the block opens the file",
-		journey("files-panel-add", pages, async () => {
+		journey("files-view-add-once", pages, async () => {
+			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			const before = await topCount(page);
+			await openFiles();
 			await row("notes-from-agent.md").hover();
 			await row("notes-from-agent.md").getByRole("button", { name: "Add notes-from-agent.md to canvas" }).click();
-			await until("one more block", () => topCount(page), (n) => n === before + 1);
-			const block = blockWith(page, "notes-from-agent.md");
-			await block.waitFor(T);
-			const id = (await block.getAttribute("data-bid"))!;
-			expect(await selectionOf(page)).toEqual([id]);
+			const added = toast(page, /Added notes-from-agent\.md to the workspace canvas/);
+			await added.waitFor(T);
 			// It points at the file where it is: nothing was copied.
 			expect(existsSync(join(home, "uploads", "notes-from-agent.md"))).toBe(false);
 			expect((await served("notes-from-agent.md")).text).toContain("Written on the runner.");
-			// The tree marks it.
+			// The tree marks it, and asking again adds nothing.
 			await row("notes-from-agent.md").locator("[title='On the canvas']").waitFor(T);
-
-			// Asking again shows the block that is there.
-			await page.keyboard.press("Escape");
-			await until("nothing selected", () => selectionOf(page), (ids) => ids.length === 0);
 			await row("notes-from-agent.md").locator("[role='treeitem']").focus();
 			await page.keyboard.press("Control+Enter");
-			await until("the block is selected again", () => selectionOf(page), (ids) => ids.length === 1 && ids[0] === id);
-			expect(await topCount(page)).toBe(before + 1);
+
+			await added.getByRole("button", { name: "Show on canvas" }).click();
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			const block = blockWith(page, "notes-from-agent.md");
+			await block.waitFor(T);
+			const id = (await block.getAttribute("data-bid"))!;
+			await until("the block is selected", () => selectionOf(page), (ids) => ids.length === 1 && ids[0] === id);
+			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await until("one more block", () => topCount(page), (n) => n === before + 1);
 
 			// One undo step takes it away, one redo brings it back.
 			await page.locator("[data-canvas]").focus();
@@ -189,9 +180,8 @@ describe("the Files section beside the workspace canvas", () => {
 			await page.waitForURL(/\/files\?path=notes-from-agent\.md/, T);
 			await page.waitForSelector("[data-file-workbench='workspace'] [data-code-editor][data-ready='true'] .view-line", T);
 			await until("the editor shows the file", editorText, (text) => text.includes("Written on the runner."), 15_000);
-			// A row of the panel opens a file there too.
+			// A row of the tree opens another file there.
 			await row("later.txt").locator("[role='treeitem']").click();
-			await page.waitForURL(/\/files\?path=later\.txt/, T);
 			await until("the editor shows the other file", editorText, (text) => text.includes("Appeared later."), 15_000);
 		}),
 		90_000,
@@ -201,10 +191,10 @@ describe("the Files section beside the workspace canvas", () => {
 		"from the Files view a file is added to the canvas that is not on screen, and the toast shows it there",
 		journey("files-view-add", pages, async () => {
 			await put("scope=workspace", "handoff.md", "Handoff notes.\n");
-			const tree = page.locator("[data-workbench-tree]");
-			await tree.locator("[data-file-row='handoff.md']").waitFor(T);
-			await tree.locator("[data-file-row='handoff.md']").hover();
-			await tree.getByRole("button", { name: "Add handoff.md to canvas" }).click();
+			await openFiles();
+			await row("handoff.md").waitFor(T);
+			await row("handoff.md").hover();
+			await tree().getByRole("button", { name: "Add handoff.md to canvas" }).click();
 			const note = toast(page, /Added handoff\.md to the workspace canvas/);
 			await note.waitFor(T);
 			await note.getByRole("button", { name: "Show on canvas" }).click();
@@ -219,64 +209,20 @@ describe("the Files section beside the workspace canvas", () => {
 
 	test(
 		"an image file becomes an image block that shows the picture",
-		journey("files-panel-image", pages, async () => {
-			const before = await topCount(page);
+		journey("files-view-image", pages, async () => {
+			await openFiles();
+			await row("uploads").waitFor(T);
 			if ((await row("uploads/diagram.png").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
 			await row("uploads/diagram.png").hover();
 			await row("uploads/diagram.png").getByRole("button", { name: "Add diagram.png to canvas" }).click();
+			const note = toast(page, /Added diagram\.png to the workspace canvas/);
+			await note.waitFor(T);
+			await note.getByRole("button", { name: "Show on canvas" }).click();
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			const image = blockWith(page, "diagram.png").locator("img");
 			await image.waitFor(T);
-			// The block went to the right of everything and was brought into view; blocks that are then far off screen are not mounted. Counted with all of them in view.
-			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
-			await until("one more block", () => topCount(page), (n) => n === before + 1);
 			expect(await image.getAttribute("src")).toContain(`path=${encodeURIComponent("uploads/diagram.png")}`);
 			await until("the picture has loaded", () => image.evaluate((el) => (el as HTMLImageElement).naturalWidth), (width) => width > 0);
-		}),
-		60_000,
-	);
-
-	test(
-		"a row dragged onto the canvas becomes a block at the drop point",
-		journey("files-panel-drag", pages, async () => {
-			const before = await topCount(page);
-			const from = (await row("later.txt").locator("[role='treeitem']").boundingBox())!;
-			const area = (await page.locator("[data-canvas]").boundingBox())!;
-			const drop = { x: Math.round(area.x + area.width * 0.62), y: Math.round(area.y + area.height * 0.72) };
-			// Pointer events, not HTML5 drag and drop: press, move past the threshold, a chip follows, the canvas lights up.
-			expect(await row("later.txt").locator("[role='treeitem']").getAttribute("draggable")).toBeNull();
-			await page.mouse.move(from.x + 30, from.y + from.height / 2);
-			await page.mouse.down();
-			await page.mouse.move(from.x + 33, from.y + from.height / 2 + 1);
-			// Not past the threshold yet: nothing follows the pointer.
-			expect(await page.locator("[data-file-drag-ghost]").count()).toBe(0);
-			await page.mouse.move(from.x + 60, from.y + from.height / 2 + 8, { steps: 4 });
-			const ghost = page.locator("[data-file-drag-ghost]");
-			await ghost.waitFor(T);
-			expect(await ghost.innerText()).toContain("later.txt");
-			expect(await ghost.getAttribute("data-over")).toBe("false");
-			await page.mouse.move(drop.x, drop.y, { steps: 14 });
-			await until("the chip is over the canvas", () => ghost.getAttribute("data-over"), (v) => v === "true");
-			expect(await ghost.innerText()).toContain("Release to add it to the canvas");
-			await page.getByText("Drop to add to the canvas").waitFor(T);
-			// The chip is under the pointer.
-			const chip = (await ghost.boundingBox())!;
-			expect(Math.abs(chip.x - (drop.x + 14))).toBeLessThan(3);
-			await page.mouse.up();
-			await ghost.waitFor({ state: "detached", ...T });
-			expect(await page.getByText("Drop to add to the canvas").count()).toBe(0);
-			// Letting go did not also open the file (the click that follows a drag is not one).
-			expect(page.url()).not.toContain("/files?");
-			await until("one more block", () => topCount(page), (n) => n === before + 1);
-			const block = blockWith(page, "later.txt");
-			await block.waitFor(T);
-			const id = (await block.getAttribute("data-bid"))!;
-			const view = await viewOf(page);
-			const wanted = { x: (drop.x - area.x - view.x) / view.zoom, y: (drop.y - area.y - view.y) / view.zoom };
-			const at = await posOf(page, id);
-			// A block that would sit exactly on another is stepped aside; otherwise it is where it was let go.
-			expect(Math.abs(at.x - wanted.x)).toBeLessThan(60);
-			expect(Math.abs(at.y - wanted.y)).toBeLessThan(60);
-			expect(await selectionOf(page)).toEqual([id]);
 		}),
 		60_000,
 	);
@@ -314,11 +260,12 @@ describe("previews of files on the canvas", () => {
 	const fileBlock = (name: string) => page.locator(TOP).filter({ has: page.locator("[data-file-kind]") }).filter({ hasText: name }).first();
 	const preview = (name: string) => fileBlock(name).locator("[data-file-preview]");
 
-	async function addFromPanel(name: string) {
+	/** Adds a file to the workspace canvas from the Files view's tree; the canvas is not on screen, so a toast says so. */
+	async function addFromTree(name: string) {
 		await row(name).waitFor(T);
 		await row(name).hover();
 		await row(name).getByRole("button", { name: `Add ${name} to canvas` }).click();
-		await fileBlock(name).waitFor(T);
+		await row(name).locator("[title='On the canvas']").waitFor(T);
 	}
 
 	test(
@@ -334,10 +281,13 @@ describe("previews of files on the canvas", () => {
 			writeFileSync(join(home, "brief.pdf"), "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n");
 			writeFileSync(join(home, "long.txt"), `${"A line of a long log file.\n".repeat(4000)}THE END\n`);
 			writeFileSync(join(home, "blob.bin"), Buffer.from([0, 1, 2, 3, 0, 0, 255, 254]));
-			// Written straight to the disk (as an agent would): the page lists them when it opens.
+			// Written straight to the disk (as an agent would): the Files view lists them when it opens.
+			const names = ["preview.md", "main.rs", "App.svelte", "data.json", "page.html", "clip.webm", "sound.mp3", "brief.pdf", "long.txt", "blob.bin"];
+			await openFiles();
+			for (const name of names) await addFromTree(name);
 			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			for (const name of ["preview.md", "main.rs", "App.svelte", "data.json", "page.html", "clip.webm", "sound.mp3", "brief.pdf", "long.txt", "blob.bin"]) await addFromPanel(name);
+			for (const name of names) await fileBlock(name).waitFor(T);
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 
 			// Markdown is rendered; HTML in it is shown as text, never as markup.
@@ -394,16 +344,15 @@ describe("previews of files on the canvas", () => {
 
 describe("between a project and the workspace", () => {
 	test(
-		"on a project's page the section shows the project's directory and its worktrees; a file there is moved, and a folder copied, into the workspace",
+		"a project's Files tab shows the project's directory and its worktrees; a file there is moved, and a folder copied, into the workspace",
 		journey("files-project-transfer", pages, async () => {
-			await page.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
-			await panel(slug).locator("[role='treeitem']").first().waitFor(T);
-			expect(await rowPaths(slug)).toContain("spec.md");
-			await row("out", slug).locator("[role='treeitem']").click();
-			await row("out/draft.md", slug).waitFor(T);
+			await openFiles(`c/${slug}?tab=files`);
+			expect(await rowPaths()).toContain("spec.md");
+			await row("out").locator("[role='treeitem']").click();
+			await row("out/draft.md").waitFor(T);
 
 			// Move a file out of the project.
-			await openMenu("out/draft.md", slug);
+			await openMenu("out/draft.md");
 			// Copies and moves into the workspace land on the workspace canvas unless that is turned off (on by default).
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("true");
 			await menuItem("Move to workspace").click();
@@ -412,18 +361,17 @@ describe("between a project and the workspace", () => {
 			await until("the file is in the workspace", () => existsSync(join(home, "uploads", "draft.md")), Boolean);
 			expect(readFileSync(join(home, "uploads", "draft.md"), "utf8")).toContain("A draft made in the project.");
 			expect(existsSync(join(project, "out", "draft.md"))).toBe(false);
-			await until("the row is gone from the project", () => row("out/draft.md", slug).count(), (n) => n === 0);
+			await until("the row is gone from the project", () => row("out/draft.md").count(), (n) => n === 0);
 			// On the workspace canvas: "Show on canvas" goes there, with the block selected, pointing at the moved file.
 			await moved.getByRole("button", { name: "Show on canvas" }).click();
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			const [draftId] = await until("the block is selected", () => selectionOf(page), (ids) => ids.length === 1);
 			await until("it is the moved file, with its preview", () => byId(page, draftId!).innerText(), (text) => text.includes("draft.md") && text.includes("A draft made in the project."));
-			await page.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
-			await panel(slug).locator("[role='treeitem']").first().waitFor(T);
-			if ((await row("out/result.md", slug).count()) === 0) await row("out", slug).locator("[role='treeitem']").click();
+			await openFiles(`c/${slug}?tab=files`);
+			if ((await row("out/result.md").count()) === 0) await row("out").locator("[role='treeitem']").click();
 
 			// Copy a whole folder.
-			await openMenu("out", slug);
+			await openMenu("out");
 			expect(await menuLabels()).toEqual(["Copy to workspace", "Move to workspace"]);
 			// Turned off for once: the folder is copied and nothing goes on the canvas. The menu stays open for the choice.
 			await page.locator("[data-menu-to-canvas] [role='menuitemradio']").click();
@@ -436,8 +384,8 @@ describe("between a project and the workspace", () => {
 			expect(existsSync(join(project, "out", "result.md"))).toBe(true);
 
 			// A worktree's files can be copied out, not taken away.
-			await panel(slug).locator("[data-files-worktree='atlas']").click();
-			const readme = panel(slug).locator("[data-files-tree='worktree'] [data-file-row='README.md']");
+			await openFiles(`c/${slug}?tab=files&root=atlas`);
+			const readme = page.locator("[data-file-workbench='worktree'] [data-file-row='README.md']");
 			await readme.waitFor(T);
 			await readme.locator("[role='treeitem']").click({ button: "right" });
 			await page.waitForSelector("[role='menu'] [role='menuitem']", T);
@@ -500,13 +448,13 @@ describe("between a project and the workspace", () => {
 			// Made in the project: a file there, put on the project's canvas.
 			mkdirSync(join(project, "uploads"), { recursive: true });
 			writeFileSync(join(project, "uploads", "findings-q3.md"), "# Findings Q3\n\nMade in the project.\n");
-			await page.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
-			await panel(slug).locator("[role='treeitem']").first().waitFor(T);
-			if ((await row("uploads/findings-q3.md", slug).count()) === 0) await row("uploads", slug).locator("[role='treeitem']").click();
-			await row("uploads/findings-q3.md", slug).hover();
-			await row("uploads/findings-q3.md", slug).getByRole("button", { name: "Add findings-q3.md to canvas" }).click();
-			// The project's page may still be on its Files tab from before.
-			await page.getByRole("tab", { name: "Canvas + spec" }).click();
+			await openFiles(`c/${slug}?tab=files`);
+			if ((await row("uploads/findings-q3.md").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
+			await row("uploads/findings-q3.md").hover();
+			await row("uploads/findings-q3.md").getByRole("button", { name: "Add findings-q3.md to canvas" }).click();
+			// Onto the project's canvas, the tab beside Files.
+			await row("uploads/findings-q3.md").locator("[title='On the canvas']").waitFor(T);
+			await page.locator("[data-view-tab='canvas']").click();
 			await page.locator("[data-canvas][data-sync='synced']").waitFor(T);
 			const made = page.locator(TOP, { hasText: "findings-q3.md" }).first();
 			await made.waitFor(T);
@@ -560,10 +508,9 @@ describe("between a project and the workspace", () => {
 	test(
 		"a project file added to the workspace canvas is copied into the workspace, and is still there after the project is closed",
 		journey("files-project-to-workspace-canvas", pages, async () => {
-			await page.goto(`${wsUrl}/c/${slug}`, { waitUntil: "domcontentloaded" });
-			await panel(slug).locator("[role='treeitem']").first().waitFor(T);
-			if ((await row("out/result.md", slug).count()) === 0) await row("out", slug).locator("[role='treeitem']").click();
-			await openMenu("out/result.md", slug);
+			await openFiles(`c/${slug}?tab=files`);
+			if ((await row("out/result.md").count()) === 0) await row("out").locator("[role='treeitem']").click();
+			await openMenu("out/result.md");
 			await menuItem("Add to workspace canvas").click();
 			const note = toast(page, /Copied to ~\/uploads\/result\.md and added to the workspace canvas/);
 			await note.waitFor(T);
@@ -585,7 +532,9 @@ describe("between a project and the workspace", () => {
 			// It sits to the right of what was there, off the screen a reload starts at: with everything in view.
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			await blockWith(page, "result.md").waitFor(T);
-			await row("uploads").waitFor(T);
+			await openFiles();
+			if ((await row("uploads/result.md").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
+			await row("uploads/result.md").waitFor(T);
 		}),
 		90_000,
 	);
@@ -593,28 +542,20 @@ describe("between a project and the workspace", () => {
 
 describe("without the runner", () => {
 	test(
-		"the section keeps its last listing and offers nothing that would change a file; it lists again when the runner is back",
+		"the Files view keeps its listing and offers nothing that would change a file; it offers it again when the runner is back",
 		journey("files-offline", pages, async () => {
+			await openFiles();
 			await row("notes-from-agent.md").waitFor(T);
 			await e2e.stack.runner.stop();
-			await panel().locator("[data-files-stale]").waitFor({ timeout: 20_000 });
-			await row("notes-from-agent.md").hover();
-			expect(await panel().getByRole("button", { name: /^Add .* to canvas$/ }).count()).toBe(0);
+			await until("nothing can be added", () => tree().getByRole("button", { name: /^Add .* to canvas$/ }).count(), (n) => n === 0, 20_000);
 			await openMenu("notes-from-agent.md");
-			expect(await menuLabels()).toEqual(["Open in Files", "The runner is offline."]);
 			expect(await menuItem("The runner is offline.").isDisabled()).toBe(true);
 			await page.keyboard.press("Escape");
 			await page.waitForSelector("[role='menu']", { state: "detached", ...T });
 
-			// Opened while the runner is away there is nothing to list, and the section says why.
-			await page.reload({ waitUntil: "domcontentloaded" });
-			await panel().locator("[data-files-error]").waitFor({ timeout: 20_000 });
-			expect(await panel().locator("[data-files-error]").innerText()).toContain("The runner is offline");
-
 			await e2e.stack.runner.start();
-			await row("notes-from-agent.md").waitFor({ timeout: 30_000 });
 			await row("notes-from-agent.md").hover();
-			await row("notes-from-agent.md").getByRole("button", { name: "Add notes-from-agent.md to canvas" }).waitFor(T);
+			await row("notes-from-agent.md").getByRole("button", { name: "Add notes-from-agent.md to canvas" }).waitFor({ timeout: 30_000 });
 		}),
 		120_000,
 	);

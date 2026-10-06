@@ -16,6 +16,7 @@ import {
 	freeSpot,
 	getBlock,
 	groupBlocks,
+	groupLayout,
 	groupSize,
 	isContextual,
 	isGroupable,
@@ -26,6 +27,7 @@ import {
 	noteFragmentName,
 	organize,
 	ORGANIZE_DISTANCE,
+	placeInGroup,
 	readBlocks,
 	ungroupBlocks,
 	updateBlock,
@@ -36,6 +38,7 @@ import {
 	WEB_VIEW_SIZE,
 	type BlockOf,
 	type CanvasSnapshot,
+	type GroupRect,
 	type NewBlock,
 	type OrganizeItem,
 	type OrganizeMode,
@@ -65,6 +68,8 @@ export interface PendingMove {
 	contextId: string;
 	title: string;
 	ids: string[];
+	/** Where in the group they go (its own space): they were let go over its open window. Unset: beside what it holds. */
+	at?: Point;
 	/** Titles of the groups among `ids`: putting a group inside a group gets a warning of its own. */
 	groups: string[];
 }
@@ -1141,7 +1146,7 @@ export class CanvasState {
 		if (this.conflictOf(block)) return "CONFLICT";
 		if (block.localEdit) return "LOCAL EDIT";
 		// While a project is still going it counts them; once every one is done it says where the block went, until it is archived.
-		return projectBadge(block.id, this.projects)?.text;
+		return this.#badge(block)?.text;
 	}
 
 	/** The tone of a block's badge: red for a conflict, amber for a local edit, green once its projects are done. */
@@ -1149,7 +1154,12 @@ export class CanvasState {
 		if (block.type === "mirror") return "accent";
 		if (this.conflictOf(block)) return "red";
 		if (block.localEdit) return "amber";
-		return projectBadge(block.id, this.projects)?.tone ?? "accent";
+		return this.#badge(block)?.tone ?? "accent";
+	}
+
+	/** The project badge of a block: the projects that link it, or a group it sits in. */
+	#badge(block: Block) {
+		return projectBadge(block.id, this.projects, ancestorsOf(this.doc, block.id));
 	}
 
 	/** The projects that link a block, oldest first: active ones first, then done ones. */
@@ -1172,7 +1182,7 @@ export class CanvasState {
 		const conflict = this.conflictOf(block);
 		if (conflict) return `Two versions of ${conflict.path} wait for a decision. Review the conflict`;
 		if (block.localEdit) return undefined;
-		return projectBadge(block.id, this.projects)?.title;
+		return this.#badge(block)?.title;
 	}
 
 	/** A block as a tile. `text` gives a note's lines, `inside` what a group holds, `fileUrl` where a picture loads from. */
@@ -1204,11 +1214,44 @@ export class CanvasState {
 	/** The tiles of a group: one per block directly inside it. A group inside it is one tile. */
 	contextItems(contextId: string): ContextBoxItem[] {
 		const extracting = this.extract?.id ?? null;
+		const layout = this.groupLayout(contextId);
 		return this.childrenOf(contextId).map((child) => ({
 			...this.#tile(child, { title: this.titleOf(child), text: (id) => this.notePreview(id).lines, inside: (id) => this.childrenOf(id).length, fileUrl: (path) => this.host.fileUrl(path) }),
+			...layout.get(child.id),
+			badge: this.badgeFor(child),
 			lifted: child.id === extracting,
 		}));
 	}
+
+	/** How tall a block is drawn: its own height, else as last measured on the canvas, else a guess for its kind. */
+	heightOf = (block: Block): number => block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : (this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type]));
+
+	/** Where each block inside a group is drawn, in the group's own space (`groupLayout`: members without a place of their own get one). */
+	groupLayout(groupId: string): Map<string, GroupRect> {
+		return groupLayout(this.childrenOf(groupId), this.heightOf);
+	}
+
+	/**
+	 * A block was moved inside a group's window. Members that were drawn at a place the document does not hold (an older
+	 * document's) are written where they were drawn, so nothing else jumps. One undo step.
+	 */
+	moveInGroup(groupId: string, blockId: string, x: number, y: number): void {
+		if (this.readOnly) return this.refused();
+		const moves = [...this.groupLayout(groupId)].flatMap(([id, rect]) => {
+			if (id === blockId) return [{ id, x, y }];
+			const block = this.byId.get(id);
+			return block && (block.x !== rect.x || block.y !== rect.y) ? [{ id, x: rect.x, y: rect.y }] : [];
+		});
+		this.#edit((doc) => moveBlocks(doc, moves, this.#origin), "move");
+	}
+
+	/**
+	 * The open window of a group, while one is open: `hit` tells whether a point on the canvas lies over the window, and
+	 * where in the group's space. Blocks dragged there go into the group.
+	 */
+	groupDrop: { id: string; hit: (pointer: Point) => Point | null } | null = null;
+	/** Where the dragged blocks would land in the open group window. */
+	#groupDropAt: Point | null = null;
 
 	// ── Projects ───────────────────────────────────────────────────────────
 
@@ -1391,6 +1434,8 @@ export class CanvasState {
 
 	/** The "…" menu of a block's action bar: the actions that are not icons in the bar. */
 	blockMenu = $state.raw<{ blockId: string; anchor: HTMLElement } | null>(null);
+	/** A repo block's "Pull requests" or "Branches" window: one at a time, for one block. */
+	repoWindow = $state.raw<{ blockId: string; kind: "pulls" | "branches" } | null>(null);
 
 	/** Everything a block offers, quick ones first (icons in its bar), the rest in its "…" menu. */
 	actionsFor(block: Block): BlockAction[] {
@@ -1432,7 +1477,17 @@ export class CanvasState {
 				const flag: BlockAction[] = edit && this.host.setRepoReadOnly ? [this.repoReadOnly(block) ? { id: "allow-edits", label: "Allow edits", overflow: true } : { id: "read-only", label: "Mark as read-only", overflow: true }] : [];
 				// Runs the repository's tests at the branch's head; the block shows how that went.
 				const baseline: BlockAction[] = edit && !this.host.snapshot ? [{ id: "refresh-baseline", label: "Refresh test baseline", overflow: true }] : [];
-				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...flag, ...baseline, ...more, ...del];
+				return [
+					{ id: "explore", label: "Explore files", icon: "folder" },
+					ask,
+					// New projects start from a pull request or a branch: where the page can list them (the workspace canvas).
+					...(this.host.projectFrom && this.host.loadPulls ? [{ id: "pulls", label: "Pull requests", overflow: true } satisfies BlockAction] : []),
+					...(this.host.projectFrom && this.host.loadBranches ? [{ id: "branches", label: "Branches", overflow: true } satisfies BlockAction] : []),
+					...flag,
+					...baseline,
+					...more,
+					...del,
+				];
 			}
 			case "context":
 				return [expand(), ask, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more, ...del];
@@ -1546,6 +1601,10 @@ export class CanvasState {
 				return;
 			case "take":
 				return this.askTake([blockId]);
+			case "pulls":
+			case "branches":
+				if (block.type === "repo") this.repoWindow = { blockId, kind: action };
+				return;
 			case "show-on-sheet":
 				if (anchor ?? this.blockMenu?.anchor) this.openSheetMenu([blockId], (anchor ?? this.blockMenu?.anchor)!);
 				this.blockMenu = null;
@@ -1826,6 +1885,9 @@ export class CanvasState {
 		this.viewport = zoomAbout(this.viewport, 1, this.center);
 	}
 
+	/** Screen px along the right edge that a panel over the canvas covers (the project's spec.md): Fit keeps blocks out of it. */
+	coverRight = $state(0);
+
 	/** Shows every block, zooming out as far as needed (never in past 100%). */
 	fit(): void {
 		const rects = this.topLevel.map((block) => this.rectOf(block));
@@ -1837,7 +1899,9 @@ export class CanvasState {
 		const top = Math.min(...rects.map((r) => r.y));
 		const right = Math.max(...rects.map((r) => r.x + r.w));
 		const bottom = Math.max(...rects.map((r) => r.y + r.h));
-		const { w, h } = this.size;
+		const { h } = this.size;
+		// Beside a panel over the canvas, unless that would leave too little room to show anything.
+		const w = this.size.w - this.coverRight >= 320 ? this.size.w - this.coverRight : this.size.w;
 		// Room for the mode switch above and the toolbars below.
 		const padX = 40;
 		const padTop = 64;
@@ -2271,6 +2335,22 @@ export class CanvasState {
 			this.dropTargetId = null;
 			return;
 		}
+		// Over an open group window: the group takes them, whatever lies under the window.
+		const open = this.groupDrop;
+		const group = open ? this.byId.get(open.id) : undefined;
+		const at = open && group ? open.hit(pointer) : null;
+		const above = group ? new Set(ancestorsOf(this.doc, group.id)) : null;
+		const takes = (id: string) => {
+			const block = this.byId.get(id);
+			return !!block && !!group && this.#accepts(group, block) && !above?.has(id);
+		};
+		if (at && group && [...this.drag.ids].some(takes)) {
+			this.noteDrop?.cancel();
+			this.#groupDropAt = at;
+			this.dropTargetId = group.id;
+			return;
+		}
+		this.#groupDropAt = null;
 		// Over a note that would take the block, the note is the target and no group is.
 		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer, into) ? null : this.#dropTargetAt(pointer, this.drag.ids);
 	}
@@ -2292,6 +2372,8 @@ export class CanvasState {
 		const drag = this.drag;
 		const target = this.dropTargetId;
 		const project = this.projectDropId;
+		const at = this.#groupDropAt;
+		this.#groupDropAt = null;
 		this.dropTargetId = null;
 		this.projectDropId = null;
 		if (!drag) return;
@@ -2309,7 +2391,7 @@ export class CanvasState {
 		}
 		if (commit && target) {
 			this.drag = null;
-			this.dropOn(target, [...drag.ids]);
+			this.dropOn(target, [...drag.ids], at ?? undefined);
 			return;
 		}
 		if (commit && (drag.dx !== 0 || drag.dy !== 0)) {
@@ -2341,12 +2423,12 @@ export class CanvasState {
 	 * Blocks were dropped on a group. It asks first, because moving in takes
 	 * them off the canvas. Returns the pending confirm.
 	 */
-	dropOn(targetId: string, ids: string[]): PendingMove | null {
+	dropOn(targetId: string, ids: string[], at?: Point): PendingMove | null {
 		const target = this.byId.get(targetId);
 		if (target?.type !== "context" || this.readOnly) return null;
 		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => this.#accepts(target, block));
 		if (blocks.length === 0) return null;
-		this.pendingMove = { contextId: targetId, title: target.title, ids: blocks.map((b) => b.id), groups: blocks.filter((b) => b.type === "context").map((b) => b.title) };
+		this.pendingMove = { contextId: targetId, title: target.title, ids: blocks.map((b) => b.id), groups: blocks.filter((b) => b.type === "context").map((b) => b.title), ...(at ? { at } : {}) };
 		return this.pendingMove;
 	}
 
@@ -2354,7 +2436,10 @@ export class CanvasState {
 		const move = this.pendingMove;
 		this.pendingMove = null;
 		if (!move) return;
-		this.#edit((doc) => void moveIntoContext(doc, move.ids, move.contextId, this.#origin), "move into group");
+		this.#edit((doc) => {
+			moveIntoContext(doc, move.ids, move.contextId, this.#origin);
+			placeInGroup(doc, move.ids, move.contextId, this.heightOf, move.at, this.#origin);
+		}, "move into group");
 		this.select([]);
 	}
 
@@ -2555,7 +2640,10 @@ export class CanvasState {
 		if (!pending) return;
 		const target = pending.to;
 		if (target) {
-			this.#edit((doc) => void moveIntoContext(doc, [pending.id], target, this.#origin), "move into group");
+			this.#edit((doc) => {
+				moveIntoContext(doc, [pending.id], target, this.#origin);
+				placeInGroup(doc, [pending.id], target, this.heightOf, undefined, this.#origin);
+			}, "move into group");
 			return;
 		}
 		if (!this.#edit((doc) => moveOutOfContext(doc, pending.id, pending.x, pending.y, this.#origin), "take out of group")) return;

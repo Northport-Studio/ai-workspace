@@ -2,16 +2,20 @@
  * State of one repository explorer: the file list, which folders are open,
  * the file on screen, the line range being picked and the note for the next
  * highlight. It reads the repo's reference clone; highlights themselves live
- * on the repo block and come in through `highlights()`.
+ * on the repo block and come in through `highlights()`. Like the file workbench it
+ * finds files by name (⌘/Ctrl+P), searches their text (⌘/Ctrl+Shift+F) and follows
+ * imports (⌘/Ctrl+click).
  */
 import type { Highlight } from "@yard/shared/canvas";
 import { randomToken } from "@yard/shared";
-import type { CodeLinesRange, CodeLinesRow, RepoTreeNode } from "@yard/shared/ui";
+import type { CodeLinesRange, RepoTreeNode } from "@yard/shared/ui";
 import { SvelteSet } from "svelte/reactivity";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
-import { highlightLines } from "./highlight.ts";
-import { ancestors, eventTouches, isImagePath, rangeText, treeRows } from "./roots.ts";
+import { toasts } from "#lib/state/toasts.svelte.ts";
+import { FileSearch } from "./file-search.svelte.ts";
+import type { SpecifierHit } from "./navigation.ts";
+import { ancestors, eventTouches, isImagePath, rangeText, rootLabel, treeRows } from "./roots.ts";
 
 export interface ExplorerOptions {
 	workspaceId: string;
@@ -47,29 +51,40 @@ export class ExplorerState {
 	fileError = $state<string | null>(null);
 	/** Why there is no code to show: the file is binary, or too large to read whole. */
 	notice = $state<string | null>(null);
-	rows = $state.raw<CodeLinesRow[]>([]);
+	/** The text of the file in the code column; empty while there is none to show. */
+	text = $state("");
+	/** The file has text to show (empty files included). */
+	hasText = $state(false);
 
 	selection = $state.raw<CodeLinesRange | null>(null);
 	/** A folder picked in the tree as the target of the next highlight. */
 	folder = $state<string | null>(null);
 	note = $state("");
-	/** A line to bring into view once it is on screen; replaced on every jump. */
-	reveal = $state.raw<{ line: number } | null>(null);
+	/** A line to bring into view once it is on screen, and text found there to mark; replaced on every jump. */
+	reveal = $state.raw<{ line: number; query?: string } | null>(null);
+
+	/** The left column: the tree, or a search through the files' text. */
+	sidebar = $state<"files" | "search">("files");
+	/** ⌘/Ctrl+P: the quick-open list is up. */
+	quickOpen = $state(false);
+	readonly finder: FileSearch;
 
 	/** Notes typed in the highlights list that have not reached the canvas yet. */
 	#drafts = $state.raw<Record<string, string>>({});
 	#noteTimer: ReturnType<typeof setTimeout> | null = null;
-	#anchor: number | null = null;
 	#request = 0;
 	#off: (() => void) | null = null;
 
-	constructor(private readonly options: ExplorerOptions) {}
+	constructor(private readonly options: ExplorerOptions) {
+		this.finder = new FileSearch(options.workspaceId, { scope: "repo", repo: options.repo }, () => ({ files: this.files, truncated: this.truncated }));
+	}
 
 	/** Loads the file list and follows the repository. Returns the teardown. */
 	start(): () => void {
 		const { workspaceId, repo, initial } = this.options;
 		this.#off = hub.subscribe(`ws:${workspaceId}`, (event) => {
 			if (event.name !== "git.changed" || !eventTouches({ scope: "repo", repo }, event.payload)) return;
+			this.finder.forget();
 			void this.loadFiles();
 			if (this.path) void this.#loadFile(this.path, true);
 		});
@@ -81,6 +96,7 @@ export class ExplorerState {
 		return () => {
 			this.#off?.();
 			this.#off = null;
+			this.finder.dispose();
 			this.flushNotes();
 		};
 	}
@@ -145,7 +161,6 @@ export class ExplorerState {
 	open(path: string, range?: { from?: number; to?: number }): void {
 		for (const dir of ancestors(path)) this.openDirs.add(dir);
 		this.folder = null;
-		this.#anchor = range?.from ?? null;
 		this.selection = range?.from ? { from: range.from, to: range.to ?? range.from } : null;
 		this.reveal = range?.from ? { line: range.from } : null;
 		if (path === this.path && !this.fileError) return;
@@ -158,21 +173,23 @@ export class ExplorerState {
 		const request = ++this.#request;
 		if (!quiet) {
 			this.loading = true;
-			this.rows = [];
+			this.text = "";
+			this.hasText = false;
 			this.notice = null;
 		}
 		this.fileError = null;
 		try {
 			if (isImagePath(path)) {
 				this.notice = "This is an image. Extract it to the canvas to refer to it.";
-				this.rows = [];
+				this.text = "";
+				this.hasText = false;
 				return;
 			}
 			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo, path } } }));
-			const html = file.binary ? [] : await highlightLines(file.content, path);
 			if (request !== this.#request) return;
 			this.notice = file.binary ? "This is a binary file. There is no text to show." : file.truncated ? "This file is large: only its beginning is shown." : null;
-			this.rows = html.map((line, i) => ({ n: i + 1, html: line }));
+			this.text = file.binary ? "" : file.content;
+			this.hasText = !file.binary;
 		} catch (err) {
 			if (request !== this.#request || quiet) return;
 			this.fileError = (err as { status?: number }).status === 404 ? "This file is not in the repository any more." : (err as Error)?.message || "Could not load the file.";
@@ -184,21 +201,33 @@ export class ExplorerState {
 	/** Ranges of the open file that already have a `lines` highlight. */
 	readonly marked = $derived(this.highlights.filter((h) => h.kind === "lines" && h.path === this.path && h.from !== undefined).map((h): CodeLinesRange => ({ from: h.from!, to: h.to ?? h.from! })));
 
-	/** A line number was clicked: starts a range, or with shift extends the one being picked. */
-	pickLine(n: number, shift: boolean): void {
-		this.folder = null;
-		if (shift && this.#anchor !== null) {
-			this.selection = { from: Math.min(this.#anchor, n), to: Math.max(this.#anchor, n) };
-			return;
-		}
-		// A second click on a lone picked line lets go of it.
-		if (this.selection && this.selection.from === n && this.selection.to === n) {
-			this.selection = null;
-			this.#anchor = null;
-			return;
-		}
-		this.#anchor = n;
-		this.selection = { from: n, to: n };
+	/** Lines were selected in the editor (a click or drag over the line numbers, or over the text), or the selection went. */
+	select(range: CodeLinesRange | null): void {
+		if (range) this.folder = null;
+		if (range?.from === this.selection?.from && range?.to === this.selection?.to) return;
+		this.selection = range;
+	}
+
+	// ── Finding ────────────────────────────────────────────────────────────
+
+	/** ⌘/Ctrl+Shift+F: the search column, searching for the text that was selected, if any. */
+	openSearch(selected = ""): void {
+		this.sidebar = "search";
+		this.finder.seed(selected);
+	}
+
+	/** A search hit: its file, at its line, with the match marked. */
+	openHit(path: string, line: number): void {
+		this.open(path);
+		this.selection = null;
+		this.reveal = { line, query: this.finder.searchedFor };
+	}
+
+	/** ⌘/Ctrl+click on an import: the file it names, when it is in this repository. */
+	async navigate(hit: SpecifierHit, from: string): Promise<void> {
+		const target = await this.finder.resolve(from, hit.specifier);
+		if (target) this.open(target);
+		else toasts.show(`${hit.specifier} is not a file in ${rootLabel({ scope: "repo", repo: this.options.repo })}.`, "error");
 	}
 
 	// ── Highlights ─────────────────────────────────────────────────────────
@@ -231,7 +260,6 @@ export class ExplorerState {
 		this.#commit(existing ? current.map((h) => (h.id === existing.id && note ? { ...h, note } : h)) : [...current, { id: highlightId(), ...target, note }]);
 		this.note = "";
 		this.selection = null;
-		this.#anchor = null;
 		this.folder = null;
 	}
 

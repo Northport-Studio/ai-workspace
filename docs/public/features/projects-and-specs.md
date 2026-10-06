@@ -48,6 +48,23 @@ The **Create spec** dialog has:
 Choose **Create project**. You need a connected agent; see
 [agents](agents.md).
 
+The instructions may stay empty when the project has context: at least one
+block or repository. Then tick **No instructions — the agent will work from
+the context only**; **Create project** stays off until you do. The agent works
+out the task from the context, and its first reply names the blocks and
+repositories it used.
+
+**Create without starting** sets the project up, with its worktrees and an
+empty spec, but runs no agent. It starts when you send the first message in
+its chat or write in spec.md (a few seconds after you stop typing).
+
+A new project is first named after the instructions. A few seconds later an
+agent's quick model suggests a short title and a branch name, and the project
+takes them before the agent's first commit: the title, and a branch
+`ctr/<type>-<slug>` such as `ctr/fix-login-redirect`, made unique in the
+repository. If no suggestion comes, the first name stays. A title you typed
+yourself is kept.
+
 ## Start without a spec
 
 When the task is clear and you just want it done, choose
@@ -56,35 +73,42 @@ set to **Start right away** (the switch under the instructions changes it
 either way; the button then reads **Work**). The project is set up
 the same way, shows **Setting up** meanwhile, and the agent starts working
 in the worktrees as soon as it is ready, from your instructions and the
-blocks you picked. There is no spec to review; the spec pane shows the
+blocks you picked. There is no spec to review; the Spec tab shows the
 instructions instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
 
 ## What a project is
 
 Each project gets its own directory, its own container on the runner and,
-for every repository you chose as a worktree, a worktree on the branch
-`ctr/<slug>`; read-only ones are checked out without a branch. A repository
+for every repository you chose as a worktree, a worktree on a branch of its
+own (`ctr/<slug>`, or the suggested `ctr/<type>-<slug>`; a project started from
+a pull request works on that pull request's branch); read-only ones are checked out without a branch. A repository
 the context points at is always checked out, read-only if nobody chose it. On
 the project's canvas a repo block says how that project has it. The
 blocks you selected are copied onto the project's own canvas and stay on
 the workspace canvas as well.
 
-The project page has the tabs **Canvas + spec**, **Files** and **Git**.
+The project page has the view tabs **Canvas · Spec · Files · Git · Apps**
+at the top left, next to the cursor picker (keys `1`–`4` for the first
+four; [Apps](apps.md) runs the project's apps); the project's title,
+stage, changed lines and `⋯` menu sit in the same row. The canvas always
+keeps its full size: **Spec** shows `spec.md` on its own, and the page
+button beside the title lays `spec.md` over the right of the canvas (a spec
+project opens with it there on a wide window).
 **Terminal** in the footer opens a shell in the project
 ([terminals](terminals.md)). To go back to the workspace canvas, click the
-workspace at the top of the left sidebar; while the sidebar is hidden the
-toolbar has a **← Workspace** button instead.
+workspace at the top of the left sidebar; while the sidebar is hidden or
+floating the project row has a **←** button instead.
 
 ### Rename a project
 
 Choose **Rename** in the project's menu (the `⋯` on its sidebar row, or the
-`⋯` in the project's toolbar), or click the title in the toolbar. Enter
+`⋯` beside the project's title over the canvas), or click that title. Enter
 saves, Escape leaves the title as it was. Everyone in the workspace sees the
 new title at once: in the sidebar, the toolbar and the browser tab.
 
 Only the title changes. The folder, the address of the page and the branch
-`ctr/<slug>` keep the name the project was created with, so open pull
+keep the name the project was given when it was created, so open pull
 requests still belong to it.
 
 ## The spec draft
@@ -396,7 +420,7 @@ worktrees are removed, but nothing is deleted: it is listed under
 **Closed** in the sidebar and **Reopen project** brings it back. Closing
 warns you when the agent is still working or when work is not on GitHub yet.
 
-The sidebar's sections (**Projects**, **Closed**, **Files**) work like the
+The sidebar's sections (**Projects**, **Closed**) work like the
 panes of an editor: every header stays on screen, a click on one folds or
 unfolds its section, the open ones share the height and scroll their own
 rows, and dragging the line between two open sections resizes them. The

@@ -28,6 +28,7 @@
 		TerminalFrame,
 		ToggleRow,
 		WorktreeChecklist,
+		ViewTabs,
 		ZoomButtons,
 		type CommitListItem,
 		type DiffLine,
@@ -37,19 +38,21 @@
 		type PlanStep,
 		type SpecDoneAction,
 		type WorktreeMode,
+		type ViewTab,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// Toolbar
-	let tab = $state("spec");
+	let tab = $state("canvas");
 	let lastAction = $state("—");
 	let operationOpen = $state(false);
-	const TABS = [
-		["spec", "Canvas + spec"],
-		["files", "Files"],
-		["git", "Git"],
-	] as const;
+	const TABS: ViewTab[] = [
+		{ id: "canvas", label: "Canvas", key: "1" },
+		{ id: "spec", label: "Spec", key: "2" },
+		{ id: "files", label: "Files", key: "3" },
+		{ id: "git", label: "Git", key: "4" },
+	];
 
 	// Plan and spec pane
 	const PLAN_TEXT = ["Read linked blocks and BulkActionBar.tsx", "Plan the selection model", "Selection state + shift-range", "Bulk bar with Undo", "Wire the asset grid", "Run tests and verify criteria"];
@@ -234,11 +237,7 @@
 </script>
 
 {#snippet tabSwitch()}
-	<div class="flex gap-[2px] rounded-[9px] bg-input p-[3px]" role="tablist">
-		{#each TABS as [id, label] (id)}
-			<button type="button" role="tab" aria-selected={tab === id} class="rounded-[7px] border-none px-[11px] py-[5px] text-[12px] {tab === id ? 'bg-hover-3 text-fg' : 'bg-transparent text-fg-4'}" onclick={() => (tab = id)}>{label}</button>
-		{/each}
-	</div>
+	<ViewTabs tabs={TABS} value={tab} label="Project views" onselect={(id) => (tab = id)} />
 {/snippet}
 
 {#snippet specDoc()}
@@ -256,20 +255,17 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ← Workspace; last action: {lastAction}" surface="deep" column>
-	<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} tabs={tabSwitch}>
-		{#snippet actions()}
-			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
-		{/snippet}
-	</ContainerToolbar>
-	<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={["atlas @ ctr/thumbnail-cache"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+<Demo name="ContainerToolbar" note="the open project in the row of the view tabs, top left of the canvas: creating · draft · working · in background · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ←; worktrees are in the tooltip of the line counts; last action: {lastAction}" surface="canvas" column>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} /></div>
+
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={["atlas @ ctr/thumbnail-cache"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} /></div>
 	<ContainerToolbar title="Bulk select" status="done" agentState="running" agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
 	<ContainerToolbar title="Bulk select" status="done" agentState="idle" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
 	<ContainerToolbar title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={["atlas @ ctr/share-links"]} onmenu={() => (lastAction = "menu")} />

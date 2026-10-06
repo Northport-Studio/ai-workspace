@@ -10,6 +10,7 @@
 	import {
 		Banner,
 		Button,
+		Checkbox,
 		DialogBody,
 		DialogFooter,
 		DialogHeader,
@@ -29,6 +30,7 @@
 	} from "@yard/shared/ui";
 	import { appendDictated, Dictation } from "#lib/chat/dictation.svelte.ts";
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
+	import type { ProjectSource } from "#lib/canvas/repo-refs.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -51,13 +53,15 @@
 		initialInstructions?: string;
 		initialRepos?: string[];
 		initialAttachments?: string[];
+		/** "New project from this" on a pull request or branch: that repository's worktree starts there (a pull request's: on its own branch). */
+		source?: ProjectSource;
 		oncreated: (container: ContainerDto) => void;
 		onclose: () => void;
 		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
 		sheetId?: string | null;
 	}
 
-	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, oncreated, onclose }: Props = $props();
+	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -86,12 +90,17 @@
 
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
 	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
+	/** A pull request is worked on in a worktree on its own branch: never read-only. */
+	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
 	/** Repositories marked read-only in the workspace: the project only ever reads them. */
 	const readOnlyRepos = $derived(new Set(sources.repos.filter((mounted) => mounted.readOnly).map((mounted) => mounted.repo.id)));
 	const modeOf = (id: string): WorktreeMode | undefined => {
-		const mode = picked[id] ?? (contextRepos.has(id) ? "worktree" : undefined);
+		if (pinnedWorktree(id)) return "worktree";
+		const mode = picked[id] ?? (contextRepos.has(id) || source?.repoId === id ? "worktree" : undefined);
 		return mode && readOnlyRepos.has(id) ? "readonly" : mode;
 	};
+	/** Where the source repository's worktree starts, said next to it. */
+	const sourceNote = $derived(source ? (source.pull ? `PR #${source.pull.number} · on ${source.branch}` : `from ${source.branch}`) : undefined);
 
 	const repos = $derived<WorktreeRepo[]>(
 		sources.repos
@@ -101,9 +110,9 @@
 				checked: modeOf(mounted.repo.id) !== undefined,
 				mode: modeOf(mounted.repo.id) ?? "worktree",
 				disabled: mounted.status !== "ready",
-				locked: contextRepos.has(mounted.repo.id) && mounted.status === "ready",
+				locked: (contextRepos.has(mounted.repo.id) || source?.repoId === mounted.repo.id) && mounted.status === "ready",
 				readOnly: mounted.readOnly,
-				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
@@ -121,7 +130,7 @@
 	});
 
 	function toggleRepo(id: string) {
-		if (contextRepos.has(id)) return;
+		if (contextRepos.has(id) || source?.repoId === id) return;
 		if (id in picked) {
 			const { [id]: _gone, ...rest } = picked;
 			picked = rest;
@@ -211,7 +220,14 @@
 	}
 
 	const uploading = $derived(attachments.some((item) => !item.path));
-	const canCreate = $derived(instructions.trim().length > 0 && !uploading && !creating);
+	/** Something to work from besides the text: a block, a pinned block or a repository. */
+	const hasContext = $derived(chips.length > 0 || session.pinned.length > 0 || repos.some((repo) => repo.checked));
+	const empty = $derived(instructions.trim().length === 0);
+	/** With no text the person says so: the agent then works out the task from the context alone. */
+	let noInstructions = $state(false);
+	const canCreate = $derived((!empty || (hasContext && noInstructions)) && !uploading && !creating);
+	/** Not started, the project needs no instructions yet: they can come with the first message or in spec.md. */
+	const canCreateIdle = $derived(!uploading && !creating);
 
 	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or (nothing selected) the pinned blocks alone.
 	const total = untrack(() => blocks.length);
@@ -220,8 +236,8 @@
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
-	async function create() {
-		if (!canCreate) return;
+	async function create(start = true) {
+		if (start ? !canCreate : !canCreateIdle) return;
 		creating = true;
 		error = null;
 		// A new project links blocks of the workspace canvas. What was made on the other project's canvas goes there first, under the same ids.
@@ -232,13 +248,17 @@
 		}
 		const container = await containers.create({
 			instructions: instructions.trim(),
+			start,
 			flow: chosen,
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			...(sheetId && !from ? { sheetId } : {}),
 			repos: [...ready].flatMap((repoId) => {
 				const mode = modeOf(repoId);
-				return mode ? [{ repoId, mode }] : [];
+				if (!mode) return [];
+				// From a pull request: its own branch. From a branch: a new project branch starting where that one is.
+				if (source?.repoId === repoId) return [{ repoId, mode, ...(source.pull ? { pull: source.pull.number } : { base: source.branch }) }];
+				return [{ repoId, mode }];
 			}),
 			attachments: attachments.flatMap((item) => item.path ?? []),
 			...(fromChat ? { fromChat } : {}),
@@ -318,8 +338,18 @@
 				{repos}
 				emptyText={sources.loaded ? "No repositories on this workspace yet. Add one with Repo on the canvas." : "Loading repositories…"}
 				ontoggle={toggleRepo}
-				onmode={(id, mode) => (picked = { ...picked, [id]: mode })}
+				onmode={(id, mode) => (pinnedWorktree(id) ? undefined : (picked = { ...picked, [id]: mode }))}
 			/>
+			{#if source?.pull}
+				<p class="m-0 -mt-[4px] text-[11.5px] leading-[1.45] text-fg-4" data-spec-source="pull">The project works on {source.branch}, the branch of pull request #{source.pull.number}: what it pushes updates the pull request.</p>
+			{/if}
+			{#if empty && hasContext}
+				<!-- Required: an empty box is a choice, not a slip. -->
+				<label class="flex cursor-pointer items-start gap-[9px] text-[12.5px] leading-[1.45] text-fg-2" data-spec-no-instructions>
+					<Checkbox checked={noInstructions} label="No instructions" onchange={(value) => (noInstructions = value)} />
+					<span>No instructions — the agent will work from the context only</span>
+				</label>
+			{/if}
 			{#if contextRepos.size > 0}
 				<p class="m-0 -mt-[4px] text-[11.5px] leading-[1.45] text-fg-4" data-spec-repos-note>Repositories in the context are checked out into the project. "read-only" gives the agent the code without a branch to change.</p>
 			{/if}
@@ -341,8 +371,9 @@
 			>
 				<span class="truncate">{agentLabel}</span><span aria-hidden="true">▾</span>
 			</button>
-			<div class="flex flex-none items-center gap-[8px]">
+			<div class="flex min-w-0 flex-wrap items-center justify-end gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
+				<Button variant="outline" size="sm" disabled={!canCreateIdle} title="Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit." onclick={() => void create(false)}><span data-spec-idle>Create without starting</span></Button>
 				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Work" : "Create project"}</Button>
 			</div>
 		</DialogFooter>

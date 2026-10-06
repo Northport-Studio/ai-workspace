@@ -1,7 +1,8 @@
 /**
- * State of one file workbench: the files under a root, the open file, the
- * unsaved text and saving it. Created per root; `start()` follows realtime
- * changes until its teardown is called.
+ * State of one file workbench: the files under a root, the open file and its
+ * tabs, the unsaved text and saving it, searching the root's files and
+ * following an import to its file. Created per root; `start()` follows
+ * realtime changes until its teardown is called.
  */
 import type { PaperFileNode } from "@yard/shared/ui";
 import { SvelteSet } from "svelte/reactivity";
@@ -9,7 +10,12 @@ import { api, unwrap } from "#lib/api.ts";
 import { fileView } from "#lib/files/view-options.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
-import { ancestors, eventTouches, isImagePath, rootQuery, treeRows, type CodeRoot } from "./roots.ts";
+import { FileSearch } from "./file-search.svelte.ts";
+import type { SpecifierHit } from "./navigation.ts";
+import { ancestors, eventTouches, isImagePath, rootLabel, rootQuery, treeRows, type CodeRoot } from "./roots.ts";
+import { addTab, closeTab } from "./search.ts";
+
+const INTERNAL = /^\.yard(\/|$)/;
 
 export interface OpenFile {
 	path: string;
@@ -52,17 +58,31 @@ export class WorkbenchState {
 	/** The text in the editor. */
 	draft = $state("");
 	saving = $state(false);
-	/** A file the person asked for while the open one has unsaved changes. */
-	pendingPath = $state<string | null>(null);
+	/**
+	 * What waits for "Discard changes" while the open file has unsaved ones: another file to open (`open`), and/or
+	 * its tab to close (`close`). Closing the last tab opens nothing.
+	 */
+	pending = $state.raw<{ open: string | null; close: string | null } | null>(null);
+	/** Open files, in tab order. The one on screen is `path`. */
+	tabs = $state.raw<string[]>([]);
 	/** The open file changed on disk while it had unsaved edits here. */
 	stale = $state(false);
-	/** A line the address asked for (a link in the chat), and the file it is in: the editor scrolls there. */
-	reveal = $state.raw<{ path: string; line: number } | null>(null);
+	/** A line the address asked for (a link in the chat) or a search hit, and the file it is in: the editor scrolls there and marks `query`. */
+	reveal = $state.raw<{ path: string; line: number; query?: string } | null>(null);
+
+	/** The side bar: the file tree, or searching the files' text. */
+	sidebar = $state<"files" | "search">("files");
+	/** ⌘/Ctrl+P: the quick-open list is up. */
+	quickOpen = $state(false);
+	/** ⌘/Ctrl+Shift+F, and following imports. */
+	readonly finder: FileSearch;
 
 	#request = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 
-	constructor(private readonly options: WorkbenchOptions) {}
+	constructor(private readonly options: WorkbenchOptions) {
+		this.finder = new FileSearch(options.workspaceId, options.root, () => ({ files: this.files, truncated: this.truncated }));
+	}
 
 	get root(): CodeRoot {
 		return this.options.root;
@@ -93,12 +113,15 @@ export class WorkbenchState {
 		return () => {
 			off();
 			if (this.#timer) clearTimeout(this.#timer);
+			this.finder.dispose();
 			this.#timer = null;
 		};
 	}
 
 	/** Something changed on the runner: list again, and show the open file's new text unless it is being edited. */
 	async refresh(): Promise<void> {
+		// A tsconfig or package.json may be what changed.
+		this.finder.forget();
 		await this.loadFiles();
 		const open = this.file;
 		if (!open || open.kind !== "text" || this.saving) return;
@@ -128,7 +151,8 @@ export class WorkbenchState {
 			});
 		try {
 			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
-			this.files = list.files;
+			// The runner's own bookkeeping is never shown, hidden files on or off.
+			this.files = list.files.filter((file) => !INTERNAL.test(file));
 			this.truncated = list.truncated;
 			this.listError = null;
 		} catch (err) {
@@ -153,8 +177,8 @@ export class WorkbenchState {
 	 * The address asks for a file (a link in the chat was followed): it opens, at `line` when one was given.
 	 * It does not wait for the list, and opens a file the list (cut off, or a moment old) does not have.
 	 */
-	show(path: string, line: number | null = null): void {
-		this.reveal = line ? { path, line } : null;
+	show(path: string, line: number | null = null, query?: string): void {
+		this.reveal = line ? { path, line, ...(query ? { query } : {}) } : null;
 		this.open(path);
 	}
 
@@ -167,25 +191,74 @@ export class WorkbenchState {
 	open(path: string): void {
 		if (path === this.path && !this.fileError) return;
 		if (this.dirty) {
-			this.pendingPath = path;
+			this.pending = { open: path, close: null };
 			return;
 		}
 		void this.#load(path);
 	}
 
+	/** A tab's close button. Closing the open file with unsaved changes waits for `confirmSwitch`. */
+	close(path: string): void {
+		const { tabs, next } = closeTab(this.tabs, path, this.path);
+		if (path !== this.path) {
+			this.tabs = tabs;
+			return;
+		}
+		if (this.dirty) {
+			this.pending = { open: next, close: path };
+			return;
+		}
+		this.tabs = tabs;
+		if (next) void this.#load(next);
+		else this.#clear();
+	}
+
 	confirmSwitch(): void {
-		const path = this.pendingPath;
-		this.pendingPath = null;
-		if (path) void this.#load(path);
+		const pending = this.pending;
+		this.pending = null;
+		if (!pending) return;
+		if (pending.close) this.tabs = this.tabs.filter((tab) => tab !== pending.close);
+		if (pending.open) void this.#load(pending.open);
+		else this.#clear();
 	}
 
 	cancelSwitch(): void {
-		this.pendingPath = null;
+		this.pending = null;
+	}
+
+	/** Nothing open: the last tab was closed. */
+	#clear(): void {
+		this.#request++;
+		this.path = null;
+		this.file = null;
+		this.draft = "";
+		this.fileError = null;
+		this.loading = false;
+		this.stale = false;
+		this.reveal = null;
+	}
+
+	/** ⌘/Ctrl+Shift+F: the search side bar, searching for the text that was selected in the editor, if any. */
+	openSearch(selected = ""): void {
+		this.sidebar = "search";
+		this.finder.seed(selected);
+	}
+
+	/** Opens the file an import in `from` names, when it is a file of this root. */
+	async navigate(hit: SpecifierHit, from: string): Promise<void> {
+		const target = await this.finder.resolve(from, hit.specifier);
+		if (target) {
+			this.show(target);
+			return;
+		}
+		const toast = this.options.toast ?? ((text, tone) => void toasts.show(text, tone));
+		toast(`${hit.specifier} is not a file in ${rootLabel(this.options.root)}.`, "error");
 	}
 
 	async #load(path: string): Promise<void> {
 		const request = ++this.#request;
 		for (const dir of ancestors(path)) this.openDirs.add(dir);
+		this.tabs = addTab(this.tabs, path, this.path);
 		this.path = path;
 		this.loading = true;
 		this.fileError = null;

@@ -16,4 +16,5 @@ export { default as Toggle } from "./Toggle.svelte";
 export { ICONS, ICON_NAMES, type IconName } from "./icons.ts";
 export { cx } from "./cx.ts";
 export { anchorTo, clickOutside, portal, type Placement } from "./anchor.ts";
-export { focusables, isTopmost, registerDialog, trapTab } from "./dialog-stack.ts";
+export { dialogZ, focusables, isTopmost, onDialogsChange, raiseDialog, registerDialog, trapTab } from "./dialog-stack.ts";
+export { centered, clampRect, moveRect, resizeRect, EDGES, type Edge, type Rect } from "./window-geometry.ts";

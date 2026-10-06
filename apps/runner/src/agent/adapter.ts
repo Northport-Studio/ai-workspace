@@ -11,6 +11,8 @@ export interface TurnRequest {
 	apiKey?: string;
 	/** Directory holding the runner's helper scripts, as seen inside the box. */
 	toolsDir: string;
+	/** False: no tools at all, for a one-shot question (naming a project). */
+	tools?: boolean;
 }
 
 /**

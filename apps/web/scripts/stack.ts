@@ -8,7 +8,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
 import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
 
 /** What the live runner reports with its next pongs instead of its own numbers: its machine, and boxes by workspace id. */
@@ -22,6 +22,8 @@ export interface DemoStack {
 	seeded: Seeded;
 	/** Where the live runner keeps its files (workspace homes, documents, state). */
 	dataDir: string;
+	/** The stand-in GitHub the API and the runner talk to: tests open pull requests on it. */
+	github: FakeGithub;
 	/**
 	 * The live runner: tests take it offline and bring it back on the same data. `freeze` makes it stop answering
 	 * without closing its connection, as a laptop that goes to sleep does: the API keeps thinking it is online until
@@ -36,8 +38,6 @@ export interface DemoStack {
 		fakeLoad(fake: FakeLoad | null): void;
 		forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void;
 	};
-	/** The stand-in GitHub: tests look at the pull requests it holds. */
-	github: FakeGithub;
 	/** The API forgets its live copy of a document, as it does a minute after nobody has it open. */
 	forgetDoc(docId: string): void;
 	stop(): Promise<void>;

@@ -155,6 +155,19 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, container, mode: "chat", context, history: [], message: "x" })).toContain("<context>\nNothing was selected, so everything linked to this project is listed.");
 	});
 
+	test("a project created with no instructions is told to infer the task from its context and to name what it used", () => {
+		const context = { ...none, lines: ["- NOTE “Login bug” — canvas/a.md [block a]"], empty: false };
+		const container = { slug: "login-bug", title: "New project", status: "creating" as const, instructions: "", spec: "" };
+		for (const mode of ["spec-draft", "implement"] as const) {
+			const prompt = buildPrompt({ ...base, container, mode, context, history: [], message: "" });
+			expect(prompt).toContain("gave no instructions: the task is in the linked context below");
+			expect(prompt).toContain("Begin your reply by naming the context you used");
+			expect(prompt).toContain("- NOTE “Login bug”");
+		}
+		// Instructions given: they are the task, word for word.
+		expect(buildPrompt({ ...base, container: { ...container, instructions: "Fix it." }, mode: "spec-draft", context, history: [], message: "" })).toContain("<instructions>\nFix it.\n</instructions>");
+	});
+
 	test("spec drafting and implementing address the container's worktrees", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
 		const repos = [

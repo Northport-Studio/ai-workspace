@@ -1,12 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError, sha256Hex } from "@yard/shared";
-import { ChangePasswordBody, EmailPreferences, EmailUnsubscribed, EmailUnsubscribeQuery, Me, UpdateEmailPreferencesBody, Ok, SignInBody, SignUpBody, TwoFactorChallenge, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
+import { ChangePasswordBody, EmailPreferences, EmailUnsubscribed, EmailUnsubscribeQuery, Me, Ok, type Preferences, PreferencesResponse, SignInBody, SignUpBody, TwoFactorChallenge, UpdateEmailPreferencesBody, UpdatePreferencesBody, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
 import { endAllSessions, endSession, startSession } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
-import { emailVerification, org, orgMember, user } from "../db/schema/index.ts";
+import { emailVerification, org, orgMember, user, userPreference } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { toUser } from "../lib/dto.ts";
 import { verificationCodeEmail } from "../lib/emails.ts";
@@ -26,6 +26,8 @@ const signIn = createRoute({ method: "post", path: "/auth/signin", tags, summary
 const signOut = createRoute({ method: "post", path: "/auth/signout", tags, summary: "End the current session", responses: { 200: jsonRes(Ok) } });
 const me = createRoute({ method: "get", path: "/auth/me", tags, summary: "The signed-in user and their organizations", responses: { 200: jsonRes(Me), ...errorResponses } });
 const updateMe = createRoute({ method: "patch", path: "/auth/me", tags, summary: "Update the profile", request: { body: jsonBody(UpdateProfileBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
+const getPreferences = createRoute({ method: "get", path: "/auth/me/preferences", tags, summary: "Appearance settings of the signed-in account", responses: { 200: jsonRes(PreferencesResponse), ...errorResponses } });
+const updatePreferences = createRoute({ method: "patch", path: "/auth/me/preferences", tags, summary: "Change appearance settings (each section given is merged field by field)", request: { body: jsonBody(UpdatePreferencesBody) }, responses: { 200: jsonRes(PreferencesResponse), ...errorResponses } });
 const verify = createRoute({ method: "post", path: "/auth/verify", tags, summary: "Verify the email with the 6-digit code", request: { body: jsonBody(VerifyBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
 const resend = createRoute({ method: "post", path: "/auth/verify/resend", tags, summary: "Send a new verification code", responses: { 200: jsonRes(Ok), ...errorResponses } });
 const getEmailPreferences = createRoute({ method: "get", path: "/auth/email-preferences", tags, summary: "Which optional emails the signed-in person gets", responses: { 200: jsonRes(EmailPreferences), ...errorResponses } });
@@ -113,6 +115,22 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ user: toUser(row!) }, 200);
 	});
 
+	v1.openapi(getPreferences, async (c) => {
+		const auth = requireAuth(c, { allowUnverified: true });
+		return c.json({ preferences: await readPreferences(db, auth.user.id) }, 200);
+	});
+
+	v1.openapi(updatePreferences, async (c) => {
+		const auth = requireAuth(c, { allowUnverified: true });
+		const change = c.req.valid("json");
+		const preferences = mergePreferences(await readPreferences(db, auth.user.id), change);
+		await db
+			.insert(userPreference)
+			.values({ userId: auth.user.id, prefs: preferences })
+			.onConflictDoUpdate({ target: userPreference.userId, set: { prefs: preferences } });
+		return c.json({ preferences }, 200);
+	});
+
 	v1.openapi(getEmailPreferences, async (c) => {
 		const auth = requireAuth(c, { allowUnverified: true });
 		return c.json(toEmailPreferences(auth.user), 200);
@@ -176,4 +194,18 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		await startSession(c, db, env, auth.user.id);
 		return c.json({ ok: true as const }, 200);
 	});
+}
+
+async function readPreferences(db: Db, userId: string): Promise<Preferences> {
+	const [row] = await db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, userId));
+	return row?.prefs ?? {};
+}
+
+/** Each section of `change` merged into the stored one; a section left out stays as it is. */
+export function mergePreferences(stored: Preferences, change: Preferences): Preferences {
+	const next: Preferences = { ...stored };
+	for (const key of ["layout", "files", "canvas"] as const) {
+		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
+	}
+	return next;
 }

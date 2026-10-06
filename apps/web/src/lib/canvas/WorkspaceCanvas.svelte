@@ -5,6 +5,7 @@
 	import {
 		ArchivedList,
 		CanvasOfflinePill,
+		CanvasSettings,
 		CanvasToolbar,
 		ConfirmDialog,
 		DropGhost,
@@ -21,11 +22,11 @@
 		PresenceCursor,
 		RepoPicker,
 		SelectionBar,
+		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
 		ZoomControl,
 		type ArchivedItem,
-		type CanvasTool,
 		type OrganizeDistanceChoice,
 	} from "@yard/shared/ui";
 	import { takeDialogBody } from "#lib/files/take-blocks.ts";
@@ -33,7 +34,10 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
+	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
+	import { CanvasToolbarState } from "./toolbar.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 
@@ -41,14 +45,16 @@
 		canvas: CanvasState;
 		/** A project's page brings its own selection bar (and what goes above it); it is placed where the workspace's goes. */
 		bar?: Snippet;
+		/** The view tabs (Canvas · Spec · Files · Git), top left before the pointer mode. */
+		tabs?: Snippet;
+		/** After the pointer mode in the same row: a project's title and menu. */
+		heading?: Snippet;
 	}
 
-	let { canvas, bar }: Props = $props();
+	let { canvas, bar, tabs, heading }: Props = $props();
 
 	let root = $state<HTMLDivElement>();
 	let layer = $state<HTMLDivElement>();
-	/** The toolbar's Repo button, which the repository menu hangs from. */
-	let repoAnchor = $state<HTMLElement | null>(null);
 	const repoMenu = $derived(new RepoMenuState(canvas));
 	let fileInput = $state<HTMLInputElement>();
 	/** The canvas area. */
@@ -94,71 +100,23 @@
 		return bar.left < box.right - origin.left + 6 && bar.right > box.left - origin.left - 6 && bar.top < box.bottom - origin.top + 6 && bar.bottom > box.top - origin.top - 6;
 	});
 
-	const undoTitle = $derived(canvas.history.undo ? `Undo ${canvas.history.undo} (${UNDO_KEYS})` : "Nothing to undo");
-	const redoTitle = $derived(canvas.history.redo ? `Redo ${canvas.history.redo} (${REDO_KEYS})` : "Nothing to redo");
+	// ── The toolbar (bottom left) and its keys ─────────────────────────
+	const toolbar = $derived(new CanvasToolbarState(canvas, repoMenu, { root: () => root, fileInput: () => fileInput }));
+	$effect(() => toolbar.listen());
+	/** The toolbar's Add button, which the repository menu hangs from. */
+	const repoAnchor = $derived(toolbar.anchor);
+	const settings = $derived(toolbar.settings);
+	/** Guides a drag or a resize lines up with, in canvas px. Read in a derived of its own: one does not track state it created itself. */
+	const snap = $derived(snapGuides(canvas));
+	const guides = $derived(snap.guides);
 	/** The toolbar's "Archived (N)" list. */
-	let archivedOpen = $state(false);
-	let archivedAnchor = $state<HTMLElement | null>(null);
 	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project" };
 	const archivedItems = $derived<ArchivedItem[]>(
 		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
 	);
 	$effect(() => {
-		if (archivedItems.length === 0) archivedOpen = false;
+		if (archivedItems.length === 0) toolbar.archivedOpen = false;
 	});
-	/** The toolbar's "Add" menu: a note, a link, a repository or a group. */
-	let addOpen = $state(false);
-	let addAnchor = $state<HTMLElement | null>(null);
-	const tools = $derived<CanvasTool[]>([
-		{ id: "add", label: "Add", icon: "plus", disabled: canvas.readOnly, expanded: addOpen || repoMenu.open, title: "Add a note, a link, a repository or a group" },
-		{ id: "upload", label: "Upload", icon: "upload", primary: false, disabled: canvas.readOnly },
-		{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true, disabled: canvas.readOnly || canvas.topLevel.length === 0 },
-		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: undoTitle, divider: true, disabled: canvas.readOnly || !canvas.history.undo },
-		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: redoTitle, disabled: canvas.readOnly || !canvas.history.redo },
-		// Mirrors turned off on this sheet are not drawn; this shows them, faded, to turn one on again.
-		// Blocks archived once their projects were done: listed here to restore. Gone when there are none.
-		...(archivedItems.length > 0 ? [{ id: "archived", label: `Archived (${archivedItems.length})`, icon: "archive", divider: true, expanded: archivedOpen, title: "The blocks archived once their projects were done" } satisfies CanvasTool] : []),
-		...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", divider: true, title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this sheet" : "Draw the blocks turned off on this sheet, faded" } satisfies CanvasTool] : []),
-	]);
-
-	/** What the "Add" menu adds. Its keyboard shortcuts stay as they were. */
-	function add(kind: "note" | "link" | "repo" | "group") {
-		addOpen = false;
-		// The toolbar's blocks go to a free place in view, not where a canvas menu was last opened.
-		canvas.addAt = null;
-		if (kind === "note") canvas.addNote();
-		else if (kind === "link") canvas.linkDialogOpen = true;
-		else if (kind === "group") canvas.addGroup();
-		else {
-			repoAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
-			repoMenu.toggle();
-		}
-	}
-
-	function tool(id: string) {
-		canvas.addAt = null;
-		if (id === "add") {
-			addAnchor = root?.querySelector<HTMLElement>("[data-tool='add']") ?? null;
-			addOpen = !addOpen;
-			return;
-		}
-		if (id === "archived") {
-			archivedAnchor = root?.querySelector<HTMLElement>("[data-tool='archived']") ?? null;
-			archivedOpen = !archivedOpen;
-			return;
-		}
-		if (id === "undo") canvas.undo();
-		else if (id === "redo") canvas.redo();
-		else if (id === "organize") canvas.openOrganize();
-		else if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
-		else if (id === "block") canvas.addNote();
-		else if (id === "upload") fileInput?.click();
-		else if (id === "link") canvas.linkDialogOpen = true;
-		else if (id === "repo") {
-			repoAnchor = root?.querySelector<HTMLElement>("[data-tool='repo']") ?? null;
-			repoMenu.toggle();
-		} else if (id === "context") canvas.addGroup();
-	}
 
 	/** The file chooser is open for the canvas menu's "Upload files…". */
 	let choosing = false;
@@ -173,7 +131,7 @@
 		else if (kind === "group") canvas.addGroup(at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "repo") {
-			repoAnchor = addPoint ?? null;
+			toolbar.anchor = addPoint ?? null;
 			repoMenu.show();
 		} else {
 			choosing = true;
@@ -276,7 +234,9 @@
 	const zoomBottom = $derived(zoomLifted ? 14 + toolbarHeight + 8 : 14);
 	/** Centred, the bar needs the wider of its two neighbours free on both sides. */
 	const lifted = $derived(width > 0 && barWidth + 2 * (Math.max(toolbarWidth, zoomWidth) + 14 + 12) > width);
-	const barBottom = $derived(!lifted ? 14 : zoomLifted ? zoomBottom + zoomHeight + 8 : 14 + toolbarHeight + 8);
+	/** The tools are a narrow column: a centred bar that clears it sideways only has to rise above zoom, not above the whole column. */
+	const barClearsTools = $derived(width > 0 && (width - barWidth) / 2 >= 14 + toolbarWidth + 8);
+	const barBottom = $derived(!lifted ? 14 : zoomLifted || barClearsTools ? zoomBottom + zoomHeight + 8 : 14 + toolbarHeight + 8);
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
 	let menuPoint = $state<HTMLElement | null>(null);
@@ -362,7 +322,7 @@
 		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block's text drags the block instead of being taken by the browser. -->
 		<div
 			data-canvas-surface
-			class={["canvas-dots absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
+			class={[settings.grid && "canvas-dots", "absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
 			style="cursor:{cursor};background-position:{canvas.viewport.x}px {canvas.viewport.y}px;background-size:{20 * canvas.viewport.zoom}px {20 * canvas.viewport.zoom}px"
 		>
 			<div
@@ -403,8 +363,12 @@
 
 		<!-- `--edge-*`: room the workspace frame asks for at the top corners (its "show sidebar" buttons). The pointer mode is top left; what the canvas has to say about itself is top right. -->
 		<div bind:clientHeight={controlsHeight} class="pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] z-20 flex flex-wrap items-center justify-between gap-[8px]">
-			<div bind:this={modeEl} class={["transition-opacity duration-100", modeYields ? "pointer-events-none opacity-0" : "pointer-events-auto"]} data-canvas-mode-switch={modeYields ? "yielding" : ""} inert={modeYields}>
-				<ModeSwitch mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
+			<div class="flex min-w-0 flex-wrap items-center gap-[8px]">
+				{#if tabs}<div class="pointer-events-auto flex-none" data-canvas-view-tabs>{@render tabs()}</div>{/if}
+				<div bind:this={modeEl} class={["transition-opacity duration-100", modeYields ? "pointer-events-none opacity-0" : "pointer-events-auto"]} data-canvas-mode-switch={modeYields ? "yielding" : ""} inert={modeYields}>
+					<ModeSwitch mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
+				</div>
+				{#if heading}<div class="pointer-events-auto flex min-w-0 max-w-full">{@render heading()}</div>{/if}
 			</div>
 			{#if status}
 				<div class="flex items-center gap-[7px] rounded-[8px] border border-line-soft bg-surface-3 px-[9px] py-[6px] font-mono text-[10.5px] text-fg-3" role="status" data-canvas-status={status.tone}>
@@ -435,7 +399,7 @@
 
 		<!-- The tools hold the bottom-left corner. Nothing else is in their flow: what appears and goes beside or above them (the selection bar) never moves them. -->
 		<div class="pointer-events-none absolute bottom-[14px] left-[14px] z-20 flex max-w-[calc(100%-28px)]" bind:clientWidth={toolbarWidth} bind:clientHeight={toolbarHeight} data-canvas-toolbar>
-			<CanvasToolbar {tools} ontool={tool} class="max-w-full overflow-x-auto" />
+			<CanvasToolbar vertical tools={toolbar.tools} ontool={(id) => toolbar.tool(id)} />
 		</div>
 		<!-- Zoom holds the bottom-right corner; where the tools take the whole edge (a phone) it goes above them. -->
 		<div class="pointer-events-none absolute right-[14px] z-20 flex" style="bottom:{zoomBottom}px" bind:clientWidth={zoomWidth} bind:clientHeight={zoomHeight} data-canvas-zoom>
@@ -470,12 +434,25 @@
 			<span bind:this={addPoint} class="pointer-events-none absolute h-0 w-0" style="left:{addScreen.x}px;top:{addScreen.y}px" aria-hidden="true" data-add-point></span>
 		{/if}
 
+		<!-- Snap guides: the lines a dragged or resized block has lined up with (Alt drags freely). -->
+		{#each guides as guide (`${guide.axis}${guide.at}`)}
+			{@const { x, y, zoom } = canvas.viewport}
+			<span
+				class="pointer-events-none absolute z-[5] bg-accent"
+				style={guide.axis === "x"
+					? `left:${guide.at * zoom + x}px;top:${guide.from * zoom + y - 8}px;width:1px;height:${(guide.to - guide.from) * zoom + 16}px`
+					: `top:${guide.at * zoom + y}px;left:${guide.from * zoom + x - 8}px;height:1px;width:${(guide.to - guide.from) * zoom + 16}px`}
+				aria-hidden="true"
+				data-snap-guide={guide.axis}
+			></span>
+		{/each}
+
 		<UploadDropzone visible={canvas.filesOver} hint="Images become image blocks. Other files become file blocks." />
 	</div>
 
 	{#if canvas.expanded}
-		<!-- Over the canvas, not beside it: a panel on a scrim, or the whole canvas where that would be too narrow. The frame's corner buttons stay clear of it. -->
-		<div class="contents" data-expand-pane={overlay ? "overlay" : "full"} style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
+		<!-- Over the canvas, not beside it: a window, or the whole canvas where that would be too narrow. The frame's corner buttons stay clear of it. The window is moved to the end of <body> and carries `data-expand-pane` itself. -->
+		<div class="contents" data-expand-pane={overlay ? undefined : "full"} style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
 			<ExpandOverlay {canvas} variant={overlay ? "overlay" : "full"} />
 		</div>
 	{/if}
@@ -483,12 +460,12 @@
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
 
-{#if addOpen && addAnchor}
-	<Menu anchor={addAnchor} placement="top-start" width={200} label="Add" onclose={() => (addOpen = false)}>
-		<MenuItem onselect={() => add("note")}><span data-add="note">Note</span></MenuItem>
-		<MenuItem onselect={() => add("link")}><span data-add="link">Link</span></MenuItem>
-		<MenuItem onselect={() => add("repo")}><span data-add="repo">Repository</span></MenuItem>
-		<MenuItem onselect={() => add("group")}><span data-add="group">Group</span></MenuItem>
+{#if toolbar.addOpen && toolbar.anchor}
+	<Menu anchor={toolbar.anchor} placement="right-start" width={220} label="Add" onclose={() => (toolbar.addOpen = false)}>
+		<MenuItem onselect={() => toolbar.add("note")}><span class="flex w-full justify-between gap-[12px]" data-add="note">Note<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.addNote)}</kbd></span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("link")}><span data-add="link">Link</span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("group")}><span data-add="group">Group</span></MenuItem>
 	</Menu>
 {/if}
 
@@ -574,6 +551,16 @@
 		onapply={() => canvas.applyOrganize()}
 		oncancel={() => canvas.cancelOrganize()}
 	/>
+{/if}
+
+{#if toolbar.settingsOpen && toolbar.anchor}
+	<Popover anchor={toolbar.anchor} placement="right-start" width={280} label="Canvas settings" onclose={() => (toolbar.settingsOpen = false)}>
+		<CanvasSettings value={settings} onchange={(change) => toolbar.setSettings(change)} />
+	</Popover>
+{/if}
+
+{#if hotkeys.sheetOpen}
+	<ShortcutSheet groups={hotkeys.listing} onclose={() => (hotkeys.sheetOpen = false)} />
 {/if}
 
 {#if canvas.linkDialogOpen}
@@ -731,8 +718,8 @@
 	</Menu>
 {/if}
 
-{#if archivedOpen && archivedItems.length}
-	<Popover anchor={archivedAnchor} placement="top-start" width={320} padding={8} maxHeight={360} label="Archived blocks" onclose={() => (archivedOpen = false)}>
+{#if toolbar.archivedOpen && toolbar.anchor && archivedItems.length}
+	<Popover anchor={toolbar.anchor} placement="right-start" width={320} padding={8} maxHeight={360} label="Archived blocks" onclose={() => (toolbar.archivedOpen = false)}>
 		<ArchivedList items={archivedItems} onrestore={canvas.readOnly ? undefined : (id) => canvas.restore(id)} />
 	</Popover>
 {/if}

@@ -5,17 +5,19 @@
  */
 import type { ResizeGrip } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
+import { formatKeys, hotkeys, isTyping, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
+import { MIN_SIZE } from "@yard/shared/canvas";
+import { canvasSettings, snapGuides } from "./aids.svelte.ts";
+import { bounds, GRID_PX, SNAP_PX, snapMove, snapResize } from "./snap.ts";
 
 /** Blocks on the clipboard: what one canvas copies and another (or the same) pastes. */
 export const BLOCKS_TYPE = "application/x-yard-blocks";
 
-/** The grouping key as this machine writes it. */
-const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
-export const GROUP_KEYS = MAC ? "⌘G" : "Ctrl G";
-/** Undo and Redo as this machine writes them, for the toolbar's tooltips. */
-export const UNDO_KEYS = MAC ? "⌘Z" : "Ctrl Z";
-export const REDO_KEYS = MAC ? "⇧⌘Z" : "Ctrl Shift Z";
+/** Grouping, Undo and Redo as this machine writes them, for tooltips and menus. */
+export const GROUP_KEYS = formatKeys(KEYS.group);
+export const UNDO_KEYS = formatKeys(KEYS.undo);
+export const REDO_KEYS = formatKeys(KEYS.redo);
 
 /** The expanded block's pane beside the canvas (inside the canvas root): it has its own keys and its own drops. */
 export const EXPAND_PANE = "[data-expand-pane]";
@@ -55,15 +57,32 @@ function onScrollbar(event: PointerEvent): boolean {
 	return x >= el.clientWidth || y >= el.clientHeight;
 }
 
-/** True when keystrokes on `target` are text input and must not act on the canvas. */
-export function isTyping(target: EventTarget | null): boolean {
-	if (!(target instanceof HTMLElement)) return false;
-	if (target.isContentEditable) return true;
-	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-	return target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "file"].includes(target.type);
-}
+export { isTyping };
 
 const modalOpen = () => document.querySelector("[aria-modal='true']") !== null;
+
+/**
+ * The canvas takes keys when focus is inside it or nowhere in particular. Not while it is in the expanded
+ * block's pane: the keys there are the pane's (its note's own Undo, its buttons).
+ */
+export function canvasHasFocus(root: HTMLElement): boolean {
+	const active = document.activeElement;
+	if (active?.closest(EXPAND_PANE)) return false;
+	return !active || active === document.body || root.contains(active);
+}
+
+/** What a dragged or resized block snaps to: the other blocks on screen, in canvas px. */
+function snapTargets(canvas: CanvasState, skip: ReadonlySet<string>): Rect[] {
+	const view = canvas.view;
+	return canvas.visible.filter((block) => !skip.has(block.id)).map((block) => canvas.rectOf(block)).filter((rect) => intersects(rect, view));
+}
+
+/** How a move or a resize snaps right now, or null when it does not (snapping is off, or Alt is held). */
+function snapping(canvas: CanvasState, alt: boolean): { threshold: number; grid?: number; blocks: boolean } | null {
+	const settings = canvasSettings();
+	if (alt || (!settings.snap && !settings.gridSnap)) return null;
+	return { threshold: SNAP_PX / canvas.viewport.zoom, grid: settings.gridSnap ? GRID_PX : undefined, blocks: settings.snap };
+}
 
 export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const surface = root.querySelector<HTMLElement>("[data-canvas-surface]") ?? root;
@@ -71,6 +90,9 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	let frame = 0;
 	let pending: (() => void) | null = null;
 	const touches = new Map<number, Point>();
+	const guides = snapGuides(canvas);
+	/** A drag's snapping: the box around the dragged blocks where it started, and the blocks it can line up with. */
+	let dragSnap: { box: Rect; others: Rect[] } | null = null;
 
 	/** Position relative to the canvas area, in screen px. */
 	const local = (event: { clientX: number; clientY: number }): Point => {
@@ -149,6 +171,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	function abort() {
 		flushFrame();
 		hover(null);
+		dragSnap = null;
+		guides.clear();
 		if (gesture?.kind === "drag") canvas.endDrag(false);
 		if (gesture?.kind === "extract") canvas.endExtract(false);
 		if (gesture?.kind === "marquee") canvas.marquee = null;
@@ -277,6 +301,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 					return abort();
 				}
 				canvas.beginDrag(g.ids);
+				const box = bounds(g.ids.map((id) => canvas.byId.get(id)).filter((block) => !!block).map((block) => canvas.rectOf(block)));
+				dragSnap = box ? { box, others: snapTargets(canvas, new Set(g.ids)) } : null;
 			} else if (g.kind === "extract" && !canvas.beginExtract(g.childId)) return abort();
 		}
 		if (g.kind === "pan") {
@@ -296,9 +322,22 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		} else {
 			// Off the canvas, over a project's row in the sidebar: letting go there links the blocks into that project.
 			const row = projectRowAt(event);
+			const alt = event.altKey;
 			perFrame(() => {
 				const zoom = canvas.viewport.zoom;
-				canvas.dragTo(dx / zoom, dy / zoom, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null, event.altKey);
+				// Lined up with the blocks around it (or the grid) when it comes close; Alt (which aims at a note instead), or the pointer
+				// off the canvas, lets it go free.
+				let mx = dx / zoom;
+				let my = dy / zoom;
+				const snap = dragSnap && !row ? snapping(canvas, alt) : null;
+				if (snap && dragSnap) {
+					const moved = { ...dragSnap.box, x: dragSnap.box.x + mx, y: dragSnap.box.y + my };
+					const found = snapMove(moved, snap.blocks ? dragSnap.others : [], snap.threshold, snap.grid);
+					mx += found.dx;
+					my += found.dy;
+					guides.set(found.guides);
+				} else guides.clear();
+				canvas.dragTo(mx, my, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null, alt);
 				// Only a row the canvas would link into lights up (not one of a project that is gone, nor while read-only).
 				hover(canvas.projectDropId ? row : null);
 			});
@@ -321,6 +360,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			}
 		} else if (g.kind === "drag") {
 			hover(null);
+			dragSnap = null;
+			guides.clear();
 			if (g.moved) {
 				// What Alt is at the moment of letting go decides whether a note takes the blocks.
 				canvas.dragInto(event.altKey);
@@ -385,15 +426,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 	const onPointerLeave = () => canvas.pointerAt(null);
 
-	/**
-	 * The canvas takes keys when focus is inside it or nowhere in particular. Not while it is in the expanded
-	 * block's pane: the keys there are the pane's (its note's own Undo, its buttons).
-	 */
-	const hasFocus = () => {
-		const active = document.activeElement;
-		if (active?.closest(EXPAND_PANE)) return false;
-		return !active || active === document.body || root.contains(active);
-	};
+	const hasFocus = () => canvasHasFocus(root);
 
 	/** Alt pressed or let go while blocks are dragged: a note under them takes them, or no longer does. */
 	function altDuringDrag(event: KeyboardEvent): boolean {
@@ -404,68 +437,72 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		canvas.dragInto(event.type === "keydown");
 		return true;
 	}
+	const onKeyDown = (event: KeyboardEvent) => void altDuringDrag(event);
 
-	function onKeyDown(event: KeyboardEvent) {
-		if (altDuringDrag(event)) return;
-		if (modalOpen()) return;
-		if (event.key === "Escape") {
-			// Before the `defaultPrevented` check: a focused editor claims Escape for itself, and it must still get out.
-			if (canvas.expandedId) {
-				canvas.collapse();
-				focusCanvas();
-			} else if (hasFocus()) canvas.select([]);
-			return;
-		}
-		// The expanded block's pane sits beside the canvas: the canvas keeps its keys while focus is on the canvas.
-		if (event.defaultPrevented || isTyping(event.target) || !hasFocus()) return;
-		const mod = event.metaKey || event.ctrlKey;
-		const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-		const step = event.shiftKey ? 10 : 1;
-		const done = () => event.preventDefault();
-
-		if (mod) {
-			if (event.altKey) return;
-			if (key === "a") return done(), canvas.selectAll();
-			if (key === "z") return done(), event.shiftKey ? canvas.redo() : canvas.undo();
-			if (key === "y" && event.ctrlKey) return done(), canvas.redo();
-			// Group, and with Shift ungroup. (The browser's own Ctrl+G is "find next".)
-			if (key === "g") return done(), event.shiftKey ? canvas.ungroupSelection() : canvas.groupSelection();
-			return;
-		}
-		if (event.altKey) return;
-		// By the physical key: Shift+1 is "!" on one layout and something else on the next.
-		if (event.shiftKey && event.code === "Digit1") return done(), canvas.fit();
-		if (event.shiftKey && event.code === "Digit2") return done(), canvas.goToNearest();
-		switch (key) {
-			case "v":
-				return canvas.setMode("select");
-			case "h":
-				return canvas.setMode("hand");
-			case " ":
-				// Space on a focused button presses it; anywhere else it pans while held.
-				if (event.target instanceof HTMLButtonElement) return;
-				canvas.spaceHeld = true;
-				return done();
-			case "Enter": {
+	/** The canvas's keys. The toolbar's (Add, Note, Upload, …) are registered beside the toolbar (`toolbar.svelte.ts`). */
+	const ours = () => hasFocus();
+	const nudge = (dx: number, dy: number) => (event: KeyboardEvent) => canvas.nudge(event.shiftKey ? dx * 10 : dx, event.shiftKey ? dy * 10 : dy);
+	const keys: Hotkey[] = [
+		{
+			keys: KEYS.deselect,
+			label: "Close the open block, or clear the selection",
+			group: "Canvas",
+			// A focused editor claims Escape for itself, and it must still get out.
+			whileTyping: true,
+			run: () => {
+				if (canvas.expandedId) {
+					canvas.collapse();
+					focusCanvas();
+				} else if (hasFocus()) canvas.select([]);
+				// Escape is only looked at, never taken: menus and editors keep theirs.
+				return false;
+			},
+		},
+		{ keys: KEYS.selectAll, label: "Select all", group: "Canvas", when: ours, run: () => canvas.selectAll() },
+		{ keys: KEYS.undo, label: "Undo", group: "Canvas", when: ours, run: () => canvas.undo() },
+		{ keys: KEYS.redo, label: "Redo", group: "Canvas", when: ours, run: () => canvas.redo() },
+		{ keys: "Mod+Y", label: "Redo", group: "Canvas", hidden: true, when: (event) => event.ctrlKey && ours(), run: () => canvas.redo() },
+		// The browser's own Ctrl+G is "find next".
+		{ keys: KEYS.group, label: "Group the selection", group: "Canvas", when: ours, run: () => canvas.groupSelection() },
+		{ keys: KEYS.ungroup, label: "Ungroup", group: "Canvas", when: ours, run: () => canvas.ungroupSelection() },
+		{ keys: KEYS.select, label: "Select mode", group: "Canvas", when: ours, run: () => canvas.setMode("select") },
+		{ keys: KEYS.hand, label: "Hand mode", group: "Canvas", when: ours, run: () => canvas.setMode("hand") },
+		{ keys: KEYS.fit, label: "Fit everything in view", group: "Canvas", when: ours, run: () => canvas.fit() },
+		{ keys: KEYS.nearest, label: "Go to the nearest block", group: "Canvas", when: ours, run: () => canvas.goToNearest() },
+		{
+			keys: KEYS.pan,
+			label: "Hold to pan",
+			group: "Canvas",
+			when: ours,
+			// Space on a focused button presses it; anywhere else it pans while held.
+			run: (event) => (event.target instanceof HTMLButtonElement ? false : void (canvas.spaceHeld = true)),
+		},
+		{
+			keys: KEYS.open,
+			label: "Open the selected block",
+			group: "Canvas",
+			when: ours,
+			run: (event) => {
 				// The one selected block opens: a note in the pane to write in, a group, a picture, a repository.
 				const block = canvas.singleSelection;
-				if (!block || block.parent || event.target instanceof HTMLButtonElement) return;
-				return done(), block.type === "link" || block.type === "file" ? canvas.expand(block.id) : canvas.activate(block.id);
-			}
-			case "Delete":
-			case "Backspace":
-				if (canvas.selection.size === 0) return;
-				return done(), canvas.askDelete();
-			case "ArrowLeft":
-				return done(), canvas.nudge(-step, 0);
-			case "ArrowRight":
-				return done(), canvas.nudge(step, 0);
-			case "ArrowUp":
-				return done(), canvas.nudge(0, -step);
-			case "ArrowDown":
-				return done(), canvas.nudge(0, step);
-		}
-	}
+				if (!block || block.parent || event.target instanceof HTMLButtonElement) return false;
+				if (block.type === "link" || block.type === "file") canvas.expand(block.id);
+				else canvas.activate(block.id);
+			},
+		},
+		{
+			keys: [KEYS.delete, "Backspace"],
+			label: "Delete the selection",
+			group: "Canvas",
+			when: () => ours() && canvas.selection.size > 0,
+			run: () => canvas.askDelete(),
+		},
+		{ keys: ["ArrowLeft", "Shift+ArrowLeft"], label: "Nudge (Shift: 10px)", group: "Canvas", when: ours, run: nudge(-1, 0) },
+		{ keys: ["ArrowRight", "Shift+ArrowRight"], label: "Nudge right", group: "Canvas", hidden: true, when: ours, run: nudge(1, 0) },
+		{ keys: ["ArrowUp", "Shift+ArrowUp"], label: "Nudge up", group: "Canvas", hidden: true, when: ours, run: nudge(0, -1) },
+		{ keys: ["ArrowDown", "Shift+ArrowDown"], label: "Nudge down", group: "Canvas", hidden: true, when: ours, run: nudge(0, 1) },
+	];
+	const unregister = hotkeys.register(keys);
 
 	function onKeyUp(event: KeyboardEvent) {
 		if (altDuringDrag(event)) return;
@@ -626,6 +663,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			root.removeEventListener("drop", onDrop);
 			window.removeEventListener("dragstart", onOwnDragStart, true);
 			window.removeEventListener("dragend", onOwnDragEnd, true);
+			unregister();
 			window.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("keyup", onKeyUp);
 			window.removeEventListener("blur", onBlur);
@@ -652,14 +690,25 @@ export function startResize(canvas: CanvasState, blockId: string, handle: Resize
 		// The pointer is already gone.
 	}
 	const start = { x: event.clientX, y: event.clientY };
+	const guides = snapGuides(canvas);
+	const others = snapTargets(canvas, new Set([blockId]));
+	const block = canvas.byId.get(blockId);
 
 	const onMove = (move: PointerEvent) => {
 		if (move.pointerId !== event.pointerId) return;
 		const zoom = canvas.viewport.zoom;
 		canvas.resizeBy((move.clientX - start.x) / zoom, (move.clientY - start.y) / zoom);
+		// The sides being pulled line up with the blocks around (or the grid) when they come close; Alt lets them go free.
+		const current = canvas.resizing;
+		const snap = current && block ? snapping(canvas, move.altKey) : null;
+		if (!current || !snap || !block) return guides.clear();
+		const found = snapResize(current, handle, snap.blocks ? others : [], snap.threshold, snap.grid, MIN_SIZE[block.type]);
+		canvas.resizing = { ...found.rect, id: current.id, auto: current.auto };
+		guides.set(found.guides);
 	};
 	const finish = (commit: boolean) => (up: PointerEvent) => {
 		if (up.pointerId !== event.pointerId) return;
+		guides.clear();
 		window.removeEventListener("pointermove", onMove);
 		window.removeEventListener("pointerup", onUp);
 		window.removeEventListener("pointercancel", onCancel);

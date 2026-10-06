@@ -595,6 +595,8 @@ export const Container = z
 		chatLogBlockId: z.string().nullable(),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
+		unstarted: z.boolean(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
@@ -610,15 +612,35 @@ export type Container = z.infer<typeof Container>;
 
 export const CreateContainerBody = z
 	.object({
-		/** What to build. The title is its first sentence unless one is given. */
-		instructions: z.string().trim().min(1).max(20_000),
+		/** What to build. The title is its first sentence unless one is given. Empty: the agent works from the linked context alone. */
+		instructions: z.string().trim().max(20_000).default(""),
+		/** False: the project and its worktrees are set up, but no agent turn runs until the first chat message or spec edit. */
+		start: z.boolean().default(true),
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
-		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).max(20).default([]),
+		repos: z
+			.array(
+				z.object({
+					repoId: z.string(),
+					mode: z.enum(["worktree", "readonly"]).default("worktree"),
+					/** The branch to start from instead of the one the workspace reads the repository at. */
+					base: z
+						.string()
+						.trim()
+						.min(1)
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.optional(),
+					/** An open pull request of the repository: the worktree checks out its head branch, so pushes update it. */
+					pull: z.number().int().positive().optional(),
+				}),
+			)
+			.max(20)
+			.default([]),
 		attachments: z.array(z.string().max(500)).max(20).default([]),
 		/** Where to put the container block on the workspace canvas. */
 		x: z.number().optional(),

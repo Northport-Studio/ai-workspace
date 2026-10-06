@@ -1,7 +1,6 @@
 <script lang="ts">
 	/* Git across the workspace: every container that has worktrees, with their commits, diffs and pull requests. */
 	import { untrack } from "svelte";
-	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Banner, EmptyState, PaperPane, Spinner } from "@yard/shared/ui";
 	import CodeToolbar from "#lib/code/CodeToolbar.svelte";
@@ -21,7 +20,7 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="git">
-	<CodeToolbar canvasHref={base} view="git" onview={(view) => view === "files" && goto(`${base}/files`)} />
+	<CodeToolbar canvasHref={base} view="git" />
 
 	<PaperPane flush class="flex-1">
 		<div class="flex min-h-0 flex-1 flex-col gap-[18px] overflow-auto px-[16px] py-[14px]">

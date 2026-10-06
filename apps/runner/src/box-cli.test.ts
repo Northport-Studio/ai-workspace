@@ -158,7 +158,7 @@ describe("the yard command in a box", () => {
 		const reopened = await container(project.id);
 		expect(reopened.criteria.done).toBe(0);
 		expect(reopened.criteria.ticks).toEqual([]);
-		expect(reopened.criteria.open[0]).toEqual({ text: first, reason: "the e2e cannot run here" });
+		expect(reopened.criteria.open[0]).toEqual({ text: first, reason: "the e2e cannot run here", blocked: null });
 		expect((await yard("criteria", "tick", String(total + 1))).err).toContain(`spec.md has no criterion ${total + 1}`);
 
 		// yard check: its exit code is the command's, and the result is kept with the commits.

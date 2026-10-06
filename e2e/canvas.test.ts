@@ -46,7 +46,7 @@ const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" }
 const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
 /** The size a block's frame is held at, as written on it: `auto` while its content decides the height. */
 const frameOf = (page: Page, id: string) => byId(page, id).evaluate((el) => ({ w: (el as HTMLElement).style.width, h: (el as HTMLElement).style.height }));
@@ -623,7 +623,7 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// A click that does not travel opens the context on that block.
 			await tile.click();
-			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			const overlay = alex.getByRole("dialog", { name: /^GROUP · / });
 			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await until("the overlay closed", () => overlay.count(), (n) => n === 0);
@@ -995,7 +995,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
-			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too.
 			const free = await boxOf(hannah.locator("[data-canvas-surface]"));

@@ -44,6 +44,7 @@
 		MarketingNav,
 		MemberRow,
 		ModelPicker,
+		ModeSwitch,
 		NavSwitcher,
 		NotificationItem,
 		OfflineBanner,
@@ -58,6 +59,7 @@
 		SavePanel,
 		SidebarClosedRow,
 		SidebarContainerRow,
+		SidebarPin,
 		SidebarSectionLabel,
 		SidebarToggle,
 		SidebarWorkspaceRow,
@@ -66,6 +68,7 @@
 		type UsageTotals,
 		type UsageWindow,
 		UserBadge,
+		ViewTabs,
 		WorkspaceCard,
 		containerStatusInfo,
 		type ContainerAgentState,
@@ -77,6 +80,7 @@
 		type PickerAgent,
 		type Question,
 		type QuestionAnswer,
+		type ViewTab,
 	} from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
@@ -92,6 +96,23 @@
 	let feedbackOpen = $state(false);
 	let feedbackDraft = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "The canvas jumps when I paste", body: "" });
 	let rightOpen = $state(true);
+	// SidebarPin
+	let leftPinned = $state(true);
+	let rightPinned = $state(false);
+	// ViewTabs
+	let workspaceView = $state("canvas");
+	let projectView = $state("spec");
+	const WORKSPACE_VIEWS: ViewTab[] = [
+		{ id: "canvas", label: "Canvas", key: "1" },
+		{ id: "files", label: "Files", key: "2" },
+		{ id: "git", label: "Git", key: "3" },
+	];
+	const PROJECT_VIEWS: ViewTab[] = [
+		{ id: "canvas", label: "Canvas", key: "1" },
+		{ id: "spec", label: "Spec", key: "2" },
+		{ id: "files", label: "Files", key: "3" },
+		{ id: "git", label: "Git", key: "4" },
+	];
 	// AppHeader
 	let headerEvent = $state("—");
 
@@ -505,6 +526,32 @@
 		<SidebarToggle side="right" label="Show chat" open={false} floating activity="waiting" onclick={() => (rightOpen = !rightOpen)} />
 	</div>
 	<span class="self-center font-mono text-[11px] text-fg-5">left {leftOpen ? "open" : "closed"} · right {rightOpen ? "open" : "closed"}</span>
+</Demo>
+
+<Demo name="SidebarPin" note="beside each sidebar's hide button: pinned, the sidebar is docked beside the canvas; unpinned (tinted), it floats over the canvas and hides when the pointer leaves">
+	<div class="flex items-center gap-[8px] rounded-[9px] bg-bg-deep p-[10px]">
+		<SidebarToggle side="left" label="Hide sidebar" open onclick={() => {}} />
+		<span class="flex-1 font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
+		<SidebarPin side="left" pinned={leftPinned} onclick={() => (leftPinned = !leftPinned)} />
+	</div>
+	<div class="flex items-center gap-[8px] rounded-[9px] bg-surface p-[10px]">
+		<span class="flex-1 text-[12.5px] font-semibold">Chat</span>
+		<SidebarPin side="right" name="chat" pinned={rightPinned} onclick={() => (rightPinned = !rightPinned)} />
+		<SidebarToggle side="right" label="Hide chat" open onclick={() => {}} />
+	</div>
+	<span class="self-center font-mono text-[11px] text-fg-5">left {leftPinned ? "docked" : "floating"} · chat {rightPinned ? "docked" : "floating"}</span>
+</Demo>
+
+<Demo name="ViewTabs" note="one tab bar for every view, top left of the canvas area beside the cursor picker: a workspace has Canvas · Files · Git, a project Canvas · Spec · Files · Git; keys 1–4 in the tooltips" column>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-[9px] bg-bg p-[12px]">
+		<ViewTabs tabs={WORKSPACE_VIEWS} value={workspaceView} label="Workspace views" onselect={(id) => (workspaceView = id)} />
+		<ModeSwitch mode="select" onchange={() => {}} />
+	</div>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-[9px] bg-bg p-[12px]">
+		<ViewTabs tabs={PROJECT_VIEWS} value={projectView} label="Project views" onselect={(id) => (projectView = id)} />
+		<ModeSwitch mode="select" onchange={() => {}} />
+	</div>
+	<span class="font-mono text-[11px] text-fg-5">workspace: {workspaceView} · project: {projectView}</span>
 </Demo>
 
 <Demo name="OfflineBanner" note="runner offline: the workspace is read-only" column>

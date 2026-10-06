@@ -83,10 +83,12 @@ Blocks travel both ways:
   becomes a new note; an attachment becomes an image, file or link block.
 - Let go over another note and the block moves into that note.
 - Drag an image, file, link or note block from the canvas over a note and
-  hold **Alt** (**Option** on a Mac). A line shows where it will go; let go
-  and it becomes part of the note (a whole note's text is merged in) and
-  leaves the canvas. Without Alt the block is only moved, even when you let
-  go on top of a note; a label by the pointer says which will happen.
+  hold **Alt** (**Option** on a Mac). Hold it within a few pixels of the
+  note's text for a moment and a line shows where it will go; let go and it
+  becomes part of the note (a whole note's text is merged in) and leaves the
+  canvas. Without Alt the block is only moved, even when you let go on top of
+  a note; a label by the pointer says which will happen. **Merge into a
+  note** in the canvas settings sets how close it has to be.
 
 Each move is a single step, so one Undo on the canvas takes it all back.
 

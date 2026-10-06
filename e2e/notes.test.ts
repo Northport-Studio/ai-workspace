@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, byId, caretToEnd, journey, openCanvas, posOf, setRole, toast, TOP, topCount, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, grip, journey, openCanvas, posOf, setRole, toast, TOP, topCount, WIDE } from "./helpers.ts";
 
 /**
  * A note as a list of blocks: each has a handle to move it by and a menu to
@@ -30,7 +30,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4E
 
 const note = (page: Page) => byId(page, brief);
 /** The expanded block's pane beside the canvas. */
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 /** Where each person's copy of the brief is: Alex's in the pane he writes in, Hannah's on her canvas. */
 const host = (page: Page) => (page === alex ? pane(alex) : note(page));
 const doc = (page: Page) => host(page).locator(".ProseMirror");
@@ -414,6 +414,65 @@ describe("a note is a list of blocks", () => {
 			await until("the runner's file has the image between the lists", runnerNotes, (all) => all.some((text) => /- Move to folder\n\n!\[attached\.png\]\(uploads\/[^)]+\)\n\n- \[ \] Delete/.test(text) && text.includes("## Bulk select in the asset library\n\n### Typed heading")), 15_000);
 		}),
 		120_000,
+	);
+
+	test(
+		"a note dragged over another with Alt shows the merge line only within about 4px of its text, after a short hover; let go elsewhere, nothing merges",
+		journey("notes-merge-reach", both, async () => {
+			await alex.keyboard.press("Escape");
+			if (await pane(alex).count()) await pane(alex).getByRole("button", { name: "Close" }).click();
+			await until("no pane", () => pane(alex).count(), (n) => n === 0);
+			const before = await topCount(alex);
+			const ids = () => alex.locator(TOP).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!));
+			const known = new Set(await ids());
+			// A new note, from its key, somewhere free.
+			const spot = await emptySpot(alex);
+			await alex.mouse.click(spot.x, spot.y);
+			await alex.keyboard.press("n");
+			await until("a new note", () => topCount(alex), (n) => n === before + 1);
+			const fresh = byId(alex, (await ids()).find((id) => !known.has(id))!);
+			await alex.keyboard.press("Escape");
+
+			// The brief's text and the card around it: the widest margin between them is where the pointer goes.
+			const [card, text] = [await boxOf(note(alex)), await boxOf(shownDoc(alex))];
+			const sides = [
+				{ gap: text.x - card.x, at: (d: number) => ({ x: text.x - d, y: text.y + Math.min(40, text.height / 2) }) },
+				{ gap: card.x + card.width - (text.x + text.width), at: (d: number) => ({ x: text.x + text.width + d, y: text.y + Math.min(40, text.height / 2) }) },
+				{ gap: card.y + card.height - (text.y + text.height), at: (d: number) => ({ x: text.x + text.width / 2, y: text.y + text.height + d }) },
+			].sort((a, b) => b.gap - a.gap);
+			const side = sides[0]!;
+			// The card has room outside the 4px: the far point is on the card, not beside it.
+			expect(side.gap).toBeGreaterThanOrEqual(11);
+			const line = () => note(alex).locator("[data-drop-line]").count();
+
+			const from = await grip(fresh);
+			await alex.mouse.move(from.x, from.y);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 6, from.y + 6, { steps: 2 });
+			// Alt held throughout: without it a note never takes the block, however close.
+			await alex.keyboard.down("Alt");
+			// 10px from the text, held well past the hover delay: no line.
+			const far = side.at(10);
+			await alex.mouse.move(far.x, far.y, { steps: 12 });
+			await alex.waitForTimeout(500);
+			expect(await line()).toBe(0);
+			// 3px from it: the line comes once the pointer has rested a moment.
+			const near = side.at(3);
+			await alex.mouse.move(near.x, near.y, { steps: 3 });
+			await until("the merge line shows", line, (n) => n === 1, 5000);
+			// Away again and let go on open canvas: the line goes, and nothing merged.
+			const away = await emptySpot(alex);
+			await alex.mouse.move(away.x, away.y, { steps: 10 });
+			await until("the line went", line, (n) => n === 0, 5000);
+			await alex.mouse.up();
+			await alex.keyboard.up("Alt");
+			for (const page of both()) await until("both notes are still there", () => topCount(page), (n) => n === before + 1);
+			// Put back as it was: the move, then the new note.
+			await alex.keyboard.press("Control+z");
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("the new note is gone", () => topCount(page), (n) => n === before);
+		}),
+		60_000,
 	);
 
 	test(

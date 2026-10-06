@@ -72,6 +72,8 @@ const ROUTES: Record<string, Route> = {
 
 	"GET /v1/auth/me": { policy: "user" },
 	"PATCH /v1/auth/me": { policy: "user", body: { name: "Renamed" } },
+	"GET /v1/auth/me/preferences": { policy: "user" },
+	"PATCH /v1/auth/me/preferences": { policy: "user", body: { layout: { leftPinned: false } } },
 	"GET /v1/auth/email-preferences": { policy: "user" },
 	"PUT /v1/auth/email-preferences": { policy: "user", body: { comments: true } },
 	// These three answer a signed-in caller with a business error for the sample input (wrong code, wrong password, bad token).
@@ -328,6 +330,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/processes": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/processes/kill": { policy: "ws.edit", body: { pid: 4242 } },
 	"GET /v1/workspaces/{ws}/repos/{id}/branches": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/repos/{id}/pulls": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/repos/{id}/tests/config": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/repos/{id}/tests/config": { policy: "ws.edit", body: { setup: "bun install --frozen-lockfile", commands: [{ name: "unit", run: "bun test", format: "bun-test", timeoutMin: 10 }] } },
 	"GET /v1/workspaces/{ws}/repos/{id}/tests/baseline": { policy: "ws.view" },

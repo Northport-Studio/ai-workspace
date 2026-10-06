@@ -467,6 +467,14 @@ export const runnerMethods = {
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
 	/**
+	 * Renames a container worktree's branch (`git branch -m`), for the name an AI suggested. Refused once the branch has
+	 * an upstream (it was pushed) or when `to` exists: answers `renamed: false` then, and nothing changes.
+	 */
+	"container.renameBranch": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), from: z.string(), to: z.string() }),
+		z.object({ renamed: z.boolean(), reason: z.string().optional() }),
+	),
+	/**
 	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
 	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
 	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
@@ -593,6 +601,8 @@ export const AgentTurnParams = z.object({
 	mode: z.enum(["chat", "spec-draft", "implement"]).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
+	/** False: the CLI runs with no tools at all (a one-shot question such as naming a project). */
+	tools: z.boolean().optional(),
 	/** A new stream for the running turn `turnId` after the link dropped: what it emitted meanwhile is repeated. The runner ends the stream with error `turn_gone` when it no longer has the turn. */
 	reattach: z.boolean().optional(),
 	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */

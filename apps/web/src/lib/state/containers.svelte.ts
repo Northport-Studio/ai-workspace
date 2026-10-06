@@ -354,7 +354,8 @@ export class ContainersState {
 				created = container;
 				this.#put(container);
 				this.#logsSoon();
-				this.onagentstart?.(container);
+				// Created without starting: no agent runs until the first message or spec edit.
+				if (!container.unstarted) this.onagentstart?.(container);
 			},
 		);
 		return created;
