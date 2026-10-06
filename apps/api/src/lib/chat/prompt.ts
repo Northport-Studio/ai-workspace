@@ -39,6 +39,8 @@ export interface PromptInput {
 	message: string;
 	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
 	environment?: PromptEnvironment;
+	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
+	background?: { command: string; startedAt: string }[];
 }
 
 /** The box a turn runs in, as far as it matters for what the agent may do when something is missing. */
@@ -195,6 +197,7 @@ const WORKTREES = `# Repositories in this project
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
+- Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.
 
 # Running apps
 
@@ -253,6 +256,14 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	return parts.join("\n\n");
 }
 
+/** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
+function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
+	if (!background?.length) return "";
+	const minutes = (iso: string) => Math.max(0, Math.round((now - Date.parse(iso)) / 60_000));
+	const lines = background.map((p) => `- \`${p.command}\` (running ${minutes(p.startedAt)} min)`);
+	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
+}
+
 function historySection(history: PromptInput["history"]): string {
 	if (!history.length) return "";
 	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
@@ -309,7 +320,7 @@ ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
-const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase.";
+const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
 const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team).";
@@ -325,7 +336,7 @@ export function buildPrompt(input: PromptInput): string {
 			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
-	const history = historySection(input.history);
+	const history = [historySection(input.history), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
 

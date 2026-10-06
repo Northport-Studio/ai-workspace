@@ -1,6 +1,6 @@
-import { type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
+import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
-import type { ChatDelta } from "@yard/shared/contract";
+import type { ChatDelta, ChatLimitsEvent } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -13,7 +13,9 @@ export type ChatSummaryDto = components["schemas"]["ChatSummary"];
 export type ChatMessageDto = components["schemas"]["ChatMessage"];
 export type ChatQueueItemDto = components["schemas"]["ChatQueueItem"];
 export type ChatActivityDto = components["schemas"]["ChatActivity"];
+export type ChatUsageDto = components["schemas"]["ChatUsage"];
 export type ChatSubagentDto = components["schemas"]["ChatSubagent"];
+export type ChatBackgroundDto = components["schemas"]["ChatBackgroundProcess"];
 export type ChatStatus = ChatDto["status"];
 export type AgentProvider = NonNullable<components["schemas"]["SendChatBody"]["provider"]>;
 type Todo = NonNullable<ChatDto["live"]>["todos"][number];
@@ -162,8 +164,14 @@ export class ChatController {
 	/** The container is gone: the chat can be read, not written. */
 	deleted = $state(false);
 	stopping = $state(false);
+	/** The conversation's AI usage, and (for its owner) their account's plan limits. Null until read. */
+	usage = $state.raw<ChatUsageDto | null>(null);
 	/** Subagents asked to stop whose status has not changed yet. */
 	stoppingSubagents = $state.raw<string[]>([]);
+	/** Work the agent left running in the box (ended and stopped ones stay until it picks up the result). */
+	background = $state.raw<ChatBackgroundDto[]>([]);
+	/** Background processes asked to stop whose state has not changed yet. */
+	stoppingBackground = $state.raw<string[]>([]);
 	/** The subagent whose thread is open in place of the feed. */
 	openSubagent = $state<string | null>(null);
 
@@ -245,6 +253,7 @@ export class ChatController {
 			this.#buffer = null;
 			this.#apply(chat, during);
 			this.error = null;
+			void this.loadUsage();
 			// Something other than a piece of the reply changed while the request was out: the copy may already be old.
 			if (during.some((event) => event.name !== "chat.delta") && attempt < 2) return this.#fetch(attempt + 1);
 			return true;
@@ -263,6 +272,23 @@ export class ChatController {
 		if (this.loaded || this.#disposed) return;
 		this.#apply(chat, []);
 		this.loaded = true;
+		void this.loadUsage();
+	}
+
+	/** Reads the conversation's AI usage. A failure leaves what was shown: the meter is not worth an error. */
+	async loadUsage(): Promise<boolean> {
+		if (!this.id || this.#disposed) return false;
+		const { data } = await api.GET("/v1/chats/{id}/usage", { params: { path: { id: this.id } } }).catch(() => ({ data: undefined }));
+		if (!data || this.#disposed || data.chatId !== this.id) return false;
+		this.usage = data;
+		return true;
+	}
+
+	/** Its owner's plan limits changed during a turn of this chat (their own channel; never someone else's). */
+	limitsChanged(event: ChatLimitsEvent): void {
+		if (event.chatId !== this.id || this.#disposed) return;
+		const totals = this.usage?.totals ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null, turns: 0 };
+		this.usage = { chatId: event.chatId, totals, limits: event.limits };
 	}
 
 	#apply(chat: ChatDto, during: Buffered[]): void {
@@ -278,6 +304,7 @@ export class ChatController {
 		this.#queue = chat.queue;
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
+		this.background = chat.background ?? [];
 
 		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
 		if (live) {
@@ -326,11 +353,16 @@ export class ChatController {
 		} else if (name === "chat.status") {
 			const { status } = payload as { status: ChatStatus };
 			this.status = status;
+			// A turn kept open only for its CLI's background shells is still the same turn: what it wrote stays.
+			if (status === "background" && this.live) return;
 			if (status !== "running") {
 				this.live = null;
 				this.stopping = false;
 				this.stoppingSubagents = [];
 			} else if (!this.live) this.live = emptyLive();
+		} else if (name === "chat.background") {
+			this.background = (payload as { background: ChatBackgroundDto[] }).background;
+			this.stoppingBackground = this.stoppingBackground.filter((id) => this.background.some((p) => p.id === id && p.state === "running"));
 		} else if (name === "chat.delta") {
 			const delta = payload as ChatDelta;
 			if (this.#ended.has(delta.turnId)) return;
@@ -361,6 +393,13 @@ export class ChatController {
 		const at = this.messages.findIndex((existing) => existing.id === message.id);
 		if (at >= 0) this.messages = this.messages.map((existing, i) => (i === at ? message : existing));
 		else this.messages = [...this.messages, message].sort((a, b) => a.seq - b.seq);
+		if (message.role === "agent" && at < 0 && message.turnUsage && this.usage) {
+			// What the turn used counts in the conversation's total at once, without another read.
+			const t = this.usage.totals;
+			const u = message.turnUsage;
+			const costUsd = u.costUsd === null ? t.costUsd : (t.costUsd ?? 0) + u.costUsd;
+			this.usage = { ...this.usage, totals: { inputTokens: t.inputTokens + u.inputTokens, outputTokens: t.outputTokens + u.outputTokens, cacheReadTokens: t.cacheReadTokens + u.cacheReadTokens, cacheWriteTokens: t.cacheWriteTokens + u.cacheWriteTokens, costUsd, turns: t.turns + 1 } };
+		} else if (message.role === "agent" && at < 0 && message.turnUsage) void this.loadUsage();
 		if (message.role === "agent") {
 			// The finished reply takes the place of the one being streamed.
 			if (this.live?.turnId) this.#ended.add(this.live.turnId);
@@ -471,6 +510,29 @@ export class ChatController {
 	/** The failed turn, or the messages held for AI usage, are being sent again. */
 	retrying = $state(false);
 	resuming = $state(false);
+	/** The turn the runner going offline cut off is being carried on. */
+	resumingTurn = $state(false);
+
+	/**
+	 * Carries on the turn the runner going offline cut off: the agent picks up where it left off; nothing is sent again.
+	 * While the runner is offline it waits in the queue and starts when the runner is back.
+	 */
+	async resumeInterrupted(): Promise<boolean> {
+		if (!this.id || this.resumingTurn) return false;
+		this.resumingTurn = true;
+		try {
+			const { queue } = await unwrap(api.POST("/v1/chats/{id}/resume", { params: { path: { id: this.id } } }));
+			for (const item of queue) this.#seen.add(item.id);
+			this.#queue = queue;
+			if (this.status === "error") this.status = "idle";
+			return true;
+		} catch (err) {
+			toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.resumingTurn = false;
+		}
+	}
 
 	/** Sends again what the last turn was asked, after it ended in an error. */
 	async retry(): Promise<boolean> {
@@ -530,6 +592,22 @@ export class ChatController {
 			return stopped;
 		} catch {
 			done();
+			return false;
+		}
+	}
+
+	/** Stops one process the agent left running; the others go on. It shows as stopping until its state changes. */
+	async stopBackground(processId: string): Promise<boolean> {
+		if (!this.id || this.stoppingBackground.includes(processId)) return false;
+		this.stoppingBackground = [...this.stoppingBackground, processId];
+		const done = () => (this.stoppingBackground = this.stoppingBackground.filter((id) => id !== processId));
+		try {
+			const { stopped } = await unwrap(api.POST("/v1/chats/{id}/background/{processId}/stop", { params: { path: { id: this.id, processId } } }));
+			if (!stopped) done();
+			return stopped;
+		} catch (err) {
+			done();
+			toasts.show(errorText(err), "error");
 			return false;
 		}
 	}
@@ -760,6 +838,19 @@ export class ChatTabs {
 		return [...mine, ...others];
 	}
 
+	/**
+	 * The agents at work here: how many chats run a turn, and the step the newest of them is on (or finished last),
+	 * when this tab has followed its turn. For the workspace row in the left sidebar.
+	 */
+	get agents(): { running: number; activity: string | null } {
+		const running = this.chats.filter((chat) => chat.status === "running").sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+		for (const chat of running) {
+			const step = this.registry.peek(chat.id)?.live?.activity.findLast((entry) => !entry.parent);
+			if (step) return { running: running.length, activity: activityText(step) };
+		}
+		return { running: running.length, activity: null };
+	}
+
 	load(): Promise<boolean> {
 		this.#load ??= this.#fetch().finally(() => (this.#load = null));
 		return this.#load;
@@ -979,6 +1070,8 @@ export class ChatRegistry {
 	#chats = new Map<string, ChatController>();
 	#tabs = new Map<string, ChatTabs>();
 	#off: (() => void) | null = null;
+	/** The person's own channel: their agent account's plan limits. */
+	#offUser: (() => void) | null = null;
 	/** The subscription has been confirmed once; later confirmations are reconnects. */
 	#joined = false;
 	#disposed = false;
@@ -1011,6 +1104,11 @@ export class ChatRegistry {
 		return chat;
 	}
 
+	/** The controller of one chat if something made it already; never makes one. */
+	peek(chatId: string): ChatController | undefined {
+		return this.#chats.get(chatId);
+	}
+
 	/** A chat was closed: nothing shows it any more. */
 	forget(chatId: string): void {
 		this.#chats.get(chatId)?.dispose();
@@ -1020,6 +1118,13 @@ export class ChatRegistry {
 	#listen(): void {
 		const workspaceId = this.#host.workspaceId();
 		if (this.#off || this.#disposed || !workspaceId) return;
+		const userId = this.#host.user().id;
+		if (userId)
+			this.#offUser = hub.subscribe(`user:${userId}`, (event) => {
+				if (event.name !== "agent.limits") return;
+				const payload = event.payload as ChatLimitsEvent;
+				this.#chats.get(payload.chatId)?.limitsChanged(payload);
+			});
 		this.#off = hub.subscribe(
 			`ws:${workspaceId}`,
 			(event) => {
@@ -1044,6 +1149,8 @@ export class ChatRegistry {
 		this.#disposed = true;
 		this.#off?.();
 		this.#off = null;
+		this.#offUser?.();
+		this.#offUser = null;
 		for (const chat of this.#chats.values()) chat.dispose();
 		for (const tabs of this.#tabs.values()) tabs.dispose();
 		this.#chats.clear();

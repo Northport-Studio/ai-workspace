@@ -14,13 +14,20 @@
  *   @@todo a | b | c             announce a plan
  *   @@step <n>                   mark the first n plan items done
  *   @@run <command>              run a shell command
+ *   @@bg <command>               start a shell command in the background and leave it running (output in
+ *                                `.yard/bg/<n>.log`); the turn ends without waiting for it
  *   @@ask <question> | a | b     ask the user (ends the turn)
  *   @@sleep <ms>                 wait
  *   @@fail <message>             end the turn with an error
+ *   @@oom                        die as the kernel ends a CLI for memory: SIGKILL, with the box's oom_kill count
+ *                                raised (the process driver's stand-in cgroup, `$YARD_OOM_CGROUP`)
+ *   @@sigkill                    die of SIGKILL with no memory kill (stopped from outside)
+ *   @@history                    reply with the earlier messages the prompt carries (`<conversation>`)
  *   @@authfail                   fail as if the account were signed out
  *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
  *   @@failonce <flag> <message>  fail the first time only (as above)
+ *   @@limits <5h %> <week %>     report plan limits as Claude Code's rate_limit_event does
  *   @@subagent <description> | <ms> [| background]
  *                                hand work to a subagent that runs a step for <ms> and answers; in the
  *                                background the turn goes on and takes a second turn once it is done
@@ -29,7 +36,8 @@
  * Code), it reads the prompt as a `user` line, honours `stop_task` control
  * requests while it runs, and exits only once stdin is closed.
  */
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const streamInput = process.argv.includes("--input-format");
@@ -139,6 +147,19 @@ const sh = (command: string) =>
 		return res.stdout.toString();
 	});
 
+/** Like a `run_in_background` Bash call whose process outlives the CLI: detached, its output in a file, not waited for. */
+let bgCount = 0;
+const bg = (command: string) =>
+	useTool("Bash", { command, run_in_background: true }, () => {
+		mkdirSync(".yard/bg", { recursive: true });
+		const log = `.yard/bg/${++bgCount}.log`;
+		const fd = openSync(log, "a");
+		const child = spawn("sh", ["-c", command], { detached: true, stdio: ["ignore", fd, fd] });
+		child.unref();
+		closeSync(fd);
+		return `Command running in background with ID: bg${bgCount}. Output is being written to: ${log}`;
+	});
+
 const result = (text: string, isError: boolean) =>
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
 
@@ -206,7 +227,9 @@ async function subagent(description: string, ms: number, inBackground: boolean):
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.
 const latest = prompt.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1];
-const lines = (latest ?? prompt).split("\n");
+// Told to carry on a cut-off turn in a project: the work is the spec's, as a real agent would pick it up again.
+const resumedSpec = latest?.startsWith("Your previous turn was cut off") ? prompt.match(/<spec>\n?([\s\S]*?)\n?<\/spec>/)?.[1] : undefined;
+const lines = (resumedSpec ?? latest ?? prompt).split("\n");
 let scripted = false;
 for (let i = 0; i < lines.length; i++) {
 	const line = lines[i]!.trim();
@@ -227,6 +250,7 @@ for (let i = 0; i < lines.length; i++) {
 		await plan(0);
 	} else if (cmd === "step") await plan(Number(rest));
 	else if (cmd === "run") await sh(rest);
+	else if (cmd === "bg") await bg(rest);
 	else if (cmd === "sleep") await sleep(Number(rest));
 	else if (cmd === "subagent") {
 		const [description, ms, where] = rest.split("|").map((s) => s.trim());
@@ -238,6 +262,14 @@ for (let i = 0; i < lines.length; i++) {
 		await say(`I need one thing before I continue.\n\n\`\`\`json chat-questions\n${fence}\n\`\`\``);
 		await finish("Waiting for an answer.");
 	} else if (cmd === "fail") await finish(rest || "Something went wrong.", true);
+	else if (cmd === "sigkill") process.kill(process.pid, "SIGKILL");
+	else if (cmd === "history") await say(prompt.match(/<conversation>\n?([\s\S]*?)\n?<\/conversation>/)?.[1]?.trim() || "(no history)");
+	else if (cmd === "oom") {
+		const events = join(process.env.YARD_OOM_CGROUP ?? "/nonexistent", "memory.events");
+		const kills = Number(/^oom_kill (\d+)$/m.exec(existsSync(events) ? readFileSync(events, "utf8") : "")?.[1] ?? 0);
+		if (process.env.YARD_OOM_CGROUP) writeFileSync(events, `oom 0\noom_kill ${kills + 1}\n`);
+		process.kill(process.pid, "SIGKILL");
+	}
 	else if (cmd === "usagelimitonce" || cmd === "failonce") {
 		const [flag, ...more] = rest.split(" ");
 		if (!existsSync(flag!)) {
@@ -249,6 +281,12 @@ for (let i = 0; i < lines.length; i++) {
 		// Claude Code's own words, with the reset time as Unix seconds when there is one.
 		const message = rest ? `Claude AI usage limit reached|${Math.floor(Date.now() / 1000) + Number(rest)}` : "You've hit your usage limit.";
 		await finish(message, true);
+	} else if (cmd === "limits") {
+		// The shape of a captured event (apps/runner/src/agent/adapters/__fixtures__/claude.jsonl).
+		const [five, week] = rest.split(" ").map(Number);
+		const now = Math.floor(Date.now() / 1000);
+		const unifiedWindows = { five_hour: { utilization: (five ?? 0) / 100, resetsAt: now + 2 * 3600 }, seven_day: { utilization: (week ?? 0) / 100, resetsAt: now + 3 * 86400 } };
+		emit({ type: "rate_limit_event", rate_limit_info: { status: (five ?? 0) >= 100 ? "rejected" : "allowed", resetsAt: now + 2 * 3600, rateLimitType: "five_hour", unifiedWindows }, session_id: session });
 	} else if (cmd === "authfail") {
 		process.stderr.write("Invalid API key · Please run /login\n");
 		await finish("Invalid API key · Please run /login", true);
@@ -312,6 +350,16 @@ if (mode === "spec-draft") {
 	await write("spec.md", spec);
 	await say("spec.md is ready for review.");
 	await finish("spec.md is ready for review.");
+}
+
+// Yard carries the turn on once the background work a turn left ended. The work is complete only when it finished:
+// a stopped run leaves the plan open, so a test can tell which of the two the agent was told.
+const backgroundEnded = /^The background work (?:your|the) previous turn left/m.test(latest ?? "");
+if (mode === "implement" && backgroundEnded && !/\bfinished\b/.test(latest ?? "")) {
+	todos = ["Run the background work again"];
+	await plan(0);
+	await say("The background work was stopped before it finished; the plan stays open.");
+	await finish("Done.");
 }
 
 if (mode === "implement") {

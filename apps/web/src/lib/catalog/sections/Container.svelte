@@ -237,6 +237,7 @@
 	<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" tabs={tabSwitch} />
 	<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+	<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
 	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} tabs={tabSwitch}>
 		{#snippet actions()}
 			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>

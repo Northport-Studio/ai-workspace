@@ -136,6 +136,13 @@
 			disabled={!canManage}
 			onchange={(checked) => form.setAutoOpenPr(checked)}
 		/>
+		<ToggleRow
+			title="Carry on interrupted work when the runner is back"
+			description="When the runner goes offline while an agent is working, its turn carries on where it left off once the runner reconnects, once per reconnect. Off: the chat waits for its owner to press Resume."
+			checked={form.autoResume}
+			disabled={!canManage}
+			onchange={(checked) => (form.autoResume = checked)}
+		/>
 		<div data-merge-queue-checks>
 			<ToggleRow
 				title="Merge queue: wait for CI checks before merging"

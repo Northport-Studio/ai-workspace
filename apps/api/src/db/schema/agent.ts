@@ -1,8 +1,8 @@
 import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatSubagent, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
@@ -73,8 +73,10 @@ export const container = pgTable(
 		/** `spec`: the agent writes spec.md and waits for Work. `direct`: it starts working as soon as the project is set up. */
 		flow: text("flow", { enum: ["spec", "direct"] }).notNull().default("spec"),
 		status: text("status", { enum: ["creating", "draft", "ready", "done"] }).notNull().default("creating"),
-		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		agentState: text("agent_state", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		error: text("error"),
+		/** The error was the agent account's sign-in being refused: it needs signing in again, not a retry. */
+		errorAuth: boolean("error_auth").notNull().default(false),
 		plan: jsonb("plan").$type<AgentTodo[]>().notNull().default([]),
 		/** The agent's `.yard/progress.md`, parsed by the runner. Kept across turns: Start and Retry do not clear it. */
 		progress: jsonb("progress").$type<ProjectProgress>(),
@@ -213,9 +215,14 @@ export const chat = pgTable(
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
 		forkedSeq: integer("forked_seq"),
-		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
+		/**
+		 * Work the chat's turns left running in the box, followed until it ends; then the agent resumes. Ended and
+		 * stopped entries stay until that turn starts. `mode` and `userId`: what the resume runs as.
+		 */
+		background: jsonb("background").$type<StoredBackground[]>().notNull().default([]),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -223,6 +230,9 @@ export const chat = pgTable(
 	},
 	(t) => [index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId)],
 );
+
+/** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
+export type StoredBackground = ChatBackgroundProcess & { mode: TurnMode; userId: string };
 
 export interface ChatMessageMeta {
 	context?: ChatContextRef[];
@@ -234,8 +244,17 @@ export interface ChatMessageMeta {
 	actions?: ChatAction[];
 	/** Feedback ids sent from this message's actions. */
 	feedbackSent?: string[];
-	error?: { message: string; auth: boolean };
+	/** Projects created from this message's spec actions, oldest first. */
+	specsCreated?: { index: number; containerId: string }[];
+	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
+	error?: { message: string; auth: boolean; interrupted?: boolean };
 	cancelled?: boolean;
+	/** Agent messages: the turn they came from (a continuation points its `resumesTurnId` at it). */
+	turnId?: string;
+	/** Agent messages: what the turn used, as its CLI reported it. */
+	turnUsage?: ChatTurnUsage;
+	/** Agent messages: the `agent_limit_snapshot` key of the account the turn ran with (never shown). */
+	limitsKey?: string;
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
@@ -245,6 +264,8 @@ export interface ChatMessageMeta {
 	load?: ChatLoadNotice;
 	/** A system line saying the agent account ran out of AI usage: its turns wait until `resetsAt`, or until resumed. */
 	usage?: ChatUsageNotice;
+	/** A system line saying the kernel ended a command in the box for memory. Told to the agent in the next turn's history. */
+	memory?: ChatMemoryNotice;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -311,6 +332,20 @@ export const agentUsageLimit = pgTable("agent_usage_limit", {
 	createdAt: createdAt(),
 });
 
+/**
+ * The latest plan-limit windows an agent account reported during a turn (Claude Code's 5-hour and weekly windows).
+ * `key` is the same as `agent_usage_limit`'s. Only seen during turns: `observedAt` says how old they are.
+ */
+export const agentLimitSnapshot = pgTable("agent_limit_snapshot", {
+	key: text("key").primaryKey(),
+	userId: text("user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "cascade" }),
+	provider: text("provider", { enum: PROVIDERS }).notNull(),
+	windows: jsonb("windows").$type<AgentLimitWindow[]>().notNull().default([]),
+	observedAt: ts("observed_at").notNull(),
+});
+
 export const notification = pgTable(
 	"notification",
 	{
@@ -372,4 +407,26 @@ export const docPending = pgTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("doc_pending_doc_idx").on(t.docId, t.createdAt)],
+);
+
+/**
+ * A process the kernel ended in a workspace's box because the box reached its memory limit (`box.oom` from the
+ * runner). Kept for a week: Settings → Resources counts the last day's.
+ */
+export const boxOomKill = pgTable(
+	"box_oom_kill",
+	{
+		id: id("oom"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** The project whose box it was; null: the workspace's own box. */
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** The bash command it happened in, when the box's hook recorded one. */
+		command: text("command"),
+		limitBytes: bigint("limit_bytes", { mode: "number" }),
+		peakBytes: bigint("peak_bytes", { mode: "number" }),
+		at: ts("at").notNull(),
+	},
+	(t) => [index("box_oom_kill_workspace_at_idx").on(t.workspaceId, t.at)],
 );

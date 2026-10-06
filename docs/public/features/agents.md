@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -15,6 +15,14 @@ covers:
   - packages/shared/ui/app/ModelPicker.svelte
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
+  - docker/box/yard-oom.sh
+  - apps/runner/src/box/oom.ts
+  - apps/runner/src/box/headroom.ts
+  - apps/runner/src/container/deps-cache.ts
+  - apps/web/src/lib/settings/ResourcesTab.svelte
+  - apps/runner/src/agent/background.ts
+  - apps/runner/src/agent/adapters/**
+  - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
 Yard works with three coding agents: **Claude Code**, **Codex** and
@@ -102,6 +110,51 @@ on as a linked, read-only code block rather than a copy, a note opens sized
 for what it holds (wide when it has pictures or tables), and an agent can
 gather what belongs together into a titled group, one per topic.
 
+## When a command runs out of memory
+
+A workspace can cap how much memory each of its containers may use
+(**Settings → Resources → Limits**). When a command an agent runs (a type
+check, a test suite) pushes its container over that limit, the kernel ends
+it. Yard says so by name instead of leaving a bare `Killed`:
+
+- In the command's own output, which the agent reads:
+  ``yard: `bun run check` was killed: the box hit its 4 GB memory limit (peak 4.0 GB). Run the tests in smaller batches or one file at a time.``
+- In the project's chat, as a line with the command, the limit and the
+  peak, and, for workspace owners, a **Raise memory limit** link to the
+  limit. Several kills within a few seconds are one line. The agent reads
+  this line in its next turn too.
+- When the agent program itself is ended for memory, its turn's error says
+  so, with the limit and the peak. When it was stopped any other way, the
+  error does not mention memory.
+
+Agents are told not to just run the same command again, but to run tests in
+smaller batches or one file at a time, or to borrow memory for one command:
+
+```sh
+yard run --memory -- bun run check
+yard run --memory 8g -- bun test
+```
+
+That works when an owner has set **Check runs may use up to** under the
+memory limit. The container's limit is raised in place while the command
+runs (it does not restart) and goes back afterwards, after an hour at the
+latest. It is raised only when the runner has the extra memory free, plus
+1 GB, and is not under heavy load; otherwise the command runs at the normal
+limit and says why. The command always runs, and `yard run` ends with its
+exit code.
+
+**Settings → Resources** shows each container's peak memory and how many
+processes were ended for memory in the last 24 hours, with the most recent
+command.
+
+Dependencies an agent installed in a worktree are kept: when a project's
+worktree is removed (the project is done or closed) its `node_modules` are
+put aside and come back when it is checked out again with the same
+lockfile, and a new project on the same repository and lockfile starts with
+a linked copy of another project's. Package caches (bun, npm, pnpm) live in
+the workspace's home and move with the workspace. Agents are told to
+install only when the lockfile changed or a module is missing.
+
 ## What an agent is told
 
 With every message, the agent gets:
@@ -122,12 +175,59 @@ priority, but the agent can still read the whole repository.
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
 
+## Work left running in the background
+
+An agent can start a long command and end its turn without waiting for it:
+"the full test run is going in the background, I'll pick up when it
+finishes". Yard notices every process the turn left running in the
+project's container, and the project reads **WORKING · IN BACKGROUND**
+instead of DONE. The sidebar, the toolbar and the canvas card name the
+command and how long it has run; the chat lists each one under the agent's
+last reply, with a **Stop** button for each.
+
+- When the last of them ends (or is stopped), the agent carries on **in the
+  same chat** by itself: Yard tells it which commands finished and when,
+  and which were stopped and by whom. It reads their output where it sent
+  it (Yard cannot know an exit code). Only that turn decides whether the
+  project is done.
+- A message you send meanwhile runs as usual; the agent is told what still
+  runs, and the work stays followed.
+- **Stop** on the project also stops its background work, and nothing is
+  picked up after.
+- Before a new session starts in a project, processes an earlier session
+  left behind are stopped, so they do not fight the new one for ports, the
+  database or memory. The chat says which ones were stopped. Work a chat is
+  still waiting on, in this or another chat of the project, is kept.
+- Claude Code keeps its own background shells (`run_in_background`) open in
+  the same turn; the project shows the same background state, and the agent
+  continues in its own session when they finish (for up to 6 hours, after
+  which they are followed like any other process).
+
+A process that clears its own environment, or a service started outside the
+container (an app run by Yard's hosting), is not followed.
+
 ## When an account runs out of usage
 
 When an agent account hits its AI usage limit, its turns wait instead of
 failing, in every chat that uses it; other people's accounts carry on. They
 start again by themselves when the provider said the limit resets, or with
 **Resume** in the chat. See [chat](chat.md#sending-queue-and-stop).
+
+## Plan limits
+
+What each agent tells Yard about its account's limits, shown in the chat's
+[usage indicator](chat.md#ai-usage):
+
+| Agent | Tokens | Cost | Plan limits |
+| --- | --- | --- | --- |
+| Claude Code, signed in with a subscription | yes | yes | 5-hour and weekly windows (and per-model weekly ones when Claude has them), with their reset times |
+| Claude Code with an API key | yes | yes | none |
+| Codex | yes | no | none (not reported by `codex exec`) |
+| Cursor | no | no | none |
+
+Limits are what the agent CLI reports during a turn, kept with the time they
+were seen. When a window is used up, its reset time is when waiting turns
+start again, if the error itself did not say.
 
 ## When an agent needs you
 

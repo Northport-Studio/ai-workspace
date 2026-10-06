@@ -31,7 +31,7 @@ import type { AppDeps } from "../deps.ts";
 import { mimeFor, safeFileName } from "../lib/files.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
-import { limitsOf } from "../lib/workspaces.ts";
+import { limitsDto, recentOomKills, withOomKills } from "../lib/workspaces.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { keys } from "../lib/storage.ts";
 import type { TerminalRecord } from "../lib/terminals.ts";
@@ -235,8 +235,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
 		const projects = await deps.containers.list(scope.workspace.id);
-		const measured = await links.call(runnerId, "workspace.usage", { workspaceId: scope.workspace.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 60_000 });
-		return c.json({ ...measured, measuredAt: new Date().toISOString(), limits: limitsOf(scope.workspace) }, 200);
+		const [measured, kills] = await Promise.all([links.call(runnerId, "workspace.usage", { workspaceId: scope.workspace.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 60_000 }), recentOomKills(db, scope.workspace.id, projects)]);
+		return c.json({ ...measured, boxes: withOomKills(measured.boxes, kills), measuredAt: new Date().toISOString(), limits: limitsDto(scope.workspace) }, 200);
 	});
 
 	v1.openapi(orgUsage, async (c) => {
@@ -250,8 +250,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 				if (!online || ws.status !== "ready") return { ...base, usage: null, error: online ? null : "The runner is offline." };
 				try {
 					const projects = await deps.containers.list(ws.id);
-					const got = await links.call(ws.runnerId!, "workspace.usage", { workspaceId: ws.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 20_000 });
-					return { ...base, usage: { ...got, measuredAt: new Date().toISOString(), limits: limitsOf(ws) }, error: null };
+					const [got, kills] = await Promise.all([links.call(ws.runnerId!, "workspace.usage", { workspaceId: ws.id, containers: projects.map((p) => p.slug) }, { timeoutMs: 20_000 }), recentOomKills(db, ws.id, projects)]);
+					return { ...base, usage: { ...got, boxes: withOomKills(got.boxes, kills), measuredAt: new Date().toISOString(), limits: limitsDto(ws) }, error: null };
 				} catch (err) {
 					return { ...base, usage: null, error: err instanceof Error ? err.message : String(err) };
 				}

@@ -19659,6 +19659,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{id}/background/{processId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    processId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            stopped: boolean;
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chats/{id}/start-now": {
         parameters: {
             query?: never;
@@ -19841,6 +19936,192 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Carry on the chat's last turn after the runner went offline while the agent was working: the agent picks up where it left off; the message is not sent again. Queued, so it waits for an offline runner. 409 `nothing_to_resume` when the last turn was not cut off. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            queue: components["schemas"]["ChatQueueItem"][];
+                        };
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The chat's AI usage: its turns' tokens and cost, and, for the chat's owner only, the latest plan limits their agent account reported */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatUsage"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -30560,6 +30841,7 @@ export interface components {
             autoApproveSpec: boolean;
             autoPush: boolean;
             autoOpenPr: boolean;
+            autoResume: boolean;
             mergeQueueWaitForChecks: boolean;
             limits: components["schemas"]["WorkspaceLimits"];
             historyRemote: string | null;
@@ -30596,6 +30878,7 @@ export interface components {
         WorkspaceLimits: {
             cpus: number | null;
             memoryMb: number | null;
+            checkMemoryMb?: number | null;
         };
         CreateWorkspaceBody: {
             name: string;
@@ -30616,6 +30899,7 @@ export interface components {
             autoApproveSpec?: boolean;
             autoPush?: boolean;
             autoOpenPr?: boolean;
+            autoResume?: boolean;
             mergeQueueWaitForChecks?: boolean;
             limits?: components["schemas"]["WorkspaceLimits"];
             historyRemote?: string | null;
@@ -30721,6 +31005,12 @@ export interface components {
                 netRxBytes: number | null;
                 netTxBytes: number | null;
                 pids: number | null;
+                memPeakBytes: number | null;
+                oomKills24h: number;
+                lastOomKill: {
+                    command: string | null;
+                    at: string;
+                } | null;
             }[];
             gpu: {
                 name: string;
@@ -31254,11 +31544,12 @@ export interface components {
             } | null;
             forkedFrom: components["schemas"]["ChatFork"];
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: components["schemas"]["ChatMessage"][];
             hasMore: boolean;
             queue: components["schemas"]["ChatQueueItem"][];
             live: components["schemas"]["ChatLive"];
+            background: components["schemas"]["ChatBackgroundProcess"][];
         };
         ChatFork: {
             chatId: string;
@@ -31328,9 +31619,14 @@ export interface components {
                 files: string[];
             })[];
             feedbackSent: string[];
+            specsCreated: {
+                index: number;
+                containerId: string;
+            }[];
             error: {
                 message: string;
                 auth: boolean;
+                interrupted?: boolean;
             } | null;
             cancelled: boolean;
             agent: {
@@ -31341,6 +31637,8 @@ export interface components {
             git: components["schemas"]["ChatGitEvent"];
             load: components["schemas"]["ChatLoadNotice"];
             usage: components["schemas"]["ChatUsageNotice"];
+            memory: components["schemas"]["ChatMemoryNotice"];
+            turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
         ChatActivity: {
@@ -31396,6 +31694,19 @@ export interface components {
             resetsAt: string | null;
             held: boolean;
         } | null;
+        ChatMemoryNotice: {
+            command: string | null;
+            limitBytes: number | null;
+            peakBytes: number | null;
+            count?: number;
+        } | null;
+        ChatTurnUsage: {
+            inputTokens: number;
+            outputTokens: number;
+            cacheReadTokens: number;
+            cacheWriteTokens: number;
+            costUsd: number | null;
+        } | null;
         ChatQueueItem: {
             id: string;
             chatId: string;
@@ -31426,6 +31737,17 @@ export interface components {
             } | null;
             startedBy: string;
         } | null;
+        ChatBackgroundProcess: {
+            id: string;
+            pid: number;
+            command: string;
+            startedAt: string;
+            /** @enum {string} */
+            state: "running" | "exited" | "stopped";
+            endedAt?: string;
+            stoppedBy?: string;
+            turnId: string;
+        };
         ChatSummary: {
             id: string;
             workspaceId: string;
@@ -31437,7 +31759,7 @@ export interface components {
             forkedFrom: components["schemas"]["ChatFork"];
             title: string | null;
             /** @enum {string} */
-            status: "idle" | "running" | "awaiting_input" | "error";
+            status: "idle" | "running" | "awaiting_input" | "error" | "background";
             messages: number;
             lastActivityAt: string;
             createdAt: string;
@@ -31454,6 +31776,32 @@ export interface components {
             model?: string;
             effort?: string;
         };
+        ChatUsage: {
+            chatId: string;
+            totals: {
+                inputTokens: number;
+                outputTokens: number;
+                cacheReadTokens: number;
+                cacheWriteTokens: number;
+                costUsd: number | null;
+                turns: number;
+            };
+            limits: components["schemas"]["AgentLimits"];
+        };
+        AgentLimits: {
+            /** @enum {string} */
+            provider: "claude" | "codex" | "cursor" | "fake";
+            accountId: string | null;
+            windows: components["schemas"]["AgentLimitWindow"][];
+            observedAt: string;
+        } | null;
+        AgentLimitWindow: {
+            kind: string;
+            usedPercent: number | null;
+            resetsAt: string | null;
+            /** @enum {string} */
+            status?: "allowed" | "warning" | "rejected";
+        };
         Container: {
             id: string;
             workspaceId: string;
@@ -31465,14 +31813,16 @@ export interface components {
             /** @enum {string} */
             status: "creating" | "draft" | "ready" | "done";
             /** @enum {string} */
-            agentState: "idle" | "running" | "awaiting_input" | "error";
+            agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
             error: string | null;
+            errorAuth: boolean;
             activity: components["schemas"]["ContainerActivity"];
             plan: {
                 text: string;
                 /** @enum {string} */
                 status: "pending" | "in_progress" | "completed";
             }[];
+            background: components["schemas"]["ChatBackgroundProcess"][];
             progress: components["schemas"]["ProjectProgress"];
             criteria: {
                 done: number;
@@ -31590,6 +31940,11 @@ export interface components {
             attachments: string[];
             x?: number;
             y?: number;
+            fromChat?: {
+                chatId: string;
+                messageId: string;
+                index: number;
+            };
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;

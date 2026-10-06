@@ -12,11 +12,20 @@
 		title?: string;
 	}
 
+	/** Something the card names, as a small label under its text: a block a spec card would link. */
+	export interface ChatActionItem {
+		id: string;
+		label: string;
+		/** It is not there any more: shown struck through, and not pressable. */
+		missing?: boolean;
+	}
+
 	/**
 	 * `offer`: a sentence and buttons (connect something, or suggest it). `form`: the "suggest this" form, title and
 	 * details editable. `sent`: the suggestion went out. `connected`: what the card offered to connect is there.
+	 * `created`: what the card offered was made (a project from a spec card); its buttons stay, to open it or make another.
 	 */
-	export type ChatActionState = "offer" | "form" | "sent" | "connected";
+	export type ChatActionState = "offer" | "form" | "sent" | "connected" | "created";
 </script>
 
 <script lang="ts">
@@ -33,6 +42,10 @@
 		title: string;
 		/** A sentence under the title. Line breaks are kept. */
 		text?: string;
+		/** Labels under the text: what the card names. */
+		items?: ChatActionItem[];
+		/** A label was pressed (missing ones cannot be). Without it the labels are plain text. */
+		onitem?: (id: string) => void;
 		actions?: ChatActionButton[];
 		/** The id of the action in flight: its button spins and the others wait. */
 		busy?: string | null;
@@ -53,6 +66,8 @@
 		sentText?: string;
 		/** Connected state: what is said. */
 		connectedText?: string;
+		/** Created state: what is said, e.g. `Project "Fix chat cards" created`. */
+		createdText?: string;
 	}
 
 	let {
@@ -60,6 +75,8 @@
 		eyebrow,
 		title,
 		text,
+		items = [],
+		onitem,
 		actions = [],
 		busy = null,
 		onaction,
@@ -73,9 +90,10 @@
 		oncancel,
 		sentText = "Sent — thank you",
 		connectedText = "Connected ✓",
+		createdText = "Created",
 	}: Props = $props();
 
-	const done = $derived(state === "sent" || state === "connected");
+	const done = $derived(state === "sent" || state === "connected" || state === "created");
 	const dot = $derived(done ? "bg-green" : state === "form" ? "bg-accent" : "bg-amber");
 	const canSend = $derived(formTitle.trim().length > 0 && !sending);
 </script>
@@ -90,6 +108,28 @@
 		</span>
 		<span class="break-words text-[12.5px] font-semibold leading-[1.45] text-fg">{title}</span>
 		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-[12px] leading-[1.5] text-fg-3">{text}</span>{/if}
+		{#if items.length > 0 && state !== "sent"}
+			<div class="mt-[4px] flex flex-wrap gap-[5px]" data-chat-action-items>
+				{#each items as item (item.id)}
+					{#if onitem && !item.missing}
+						<button
+							type="button"
+							class="max-w-[200px] truncate rounded-[5px] border-none bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3 hover:bg-hover-3 hover:text-fg"
+							title={`Show "${item.label}" on the canvas`}
+							data-chat-action-item={item.id}
+							onclick={() => onitem(item.id)}>{item.label}</button
+						>
+					{:else}
+						<span
+							class={cx("max-w-[200px] truncate rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px]", item.missing ? "text-fg-4 line-through" : "text-fg-3")}
+							title={item.missing ? "Not on the workspace canvas any more" : undefined}
+							data-chat-action-item={item.id}
+							data-missing={item.missing ? "" : undefined}>{item.label}</span
+						>
+					{/if}
+				{/each}
+			</div>
+		{/if}
 	</div>
 
 	{#if state === "form"}
@@ -107,6 +147,8 @@
 	{:else}
 		{#if state === "connected"}
 			<span class="flex items-center gap-[7px] text-[12px] font-medium text-green" role="status">{connectedText}</span>
+		{:else if state === "created"}
+			<span class="flex items-start gap-[7px] break-words text-[12px] leading-[1.45] text-fg-2" role="status" data-chat-action-created><span class="text-green" aria-hidden="true">✓</span><span class="min-w-0">{createdText}</span></span>
 		{/if}
 		{#if error}<span class="text-[11.5px] leading-[1.45] text-red-text" role="alert" data-chat-action-error>{error}</span>{/if}
 		{#if actions.length > 0}

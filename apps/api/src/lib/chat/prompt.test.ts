@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName } from "@yard/shared/canvas";
+import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { buildContext, wantedMirrors } from "./context.ts";
+import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
 import { buildPrompt } from "./prompt.ts";
 
 function canvas() {
@@ -32,6 +32,22 @@ describe("chat context", () => {
 		const project = buildContext(doc, [], (slug) => slug, true);
 		expect(project.lines.length).toBeGreaterThan(1);
 		expect(project.notes.map((n) => n.title)).toEqual(["House rules"]);
+	});
+
+	test("an archived block is not context, nor linked into a new project, even while its document still says it is pinned", () => {
+		const { doc, note, ctx, inside } = canvas();
+		const pinned = addBlock(doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
+		const archived = addBlock(doc, { type: "note", x: 0, y: 0, title: "Old rules", pinned: true, archived: { at: "2026-10-05T10:00:00.000Z", project: "Billing" } });
+		const group = addBlock(doc, { type: "context", x: 0, y: 0, title: "Old group", pinned: true, archived: { at: "2026-10-05T10:00:00.000Z" } });
+		const member = addBlock(doc, { type: "link", x: 0, y: 0, title: "Old link", url: "https://example.com/old", parent: group.id });
+		const none = buildContext(doc, [], (slug) => `repos/${slug}`);
+		expect(none.lines).toEqual([`- NOTE “House rules” — canvas/${pinned.id}.md (pinned: always relevant) [block ${pinned.id}]`]);
+		// Not even when it is sent as selected.
+		const selected = buildContext(doc, [archived.id, member.id, note.id], (slug) => `repos/${slug}`);
+		expect(selected.refs.map((r) => r.id).sort()).toEqual([note.id, pinned.id].sort());
+		expect(projectLinks(readBlocks(doc), [])).toEqual([pinned.id]);
+		expect(projectLinks(readBlocks(doc), [note.id, archived.id, ctx.id]).sort()).toEqual([note.id, ctx.id, pinned.id].sort());
+		expect(projectLinks(readBlocks(doc), [inside.id])).toContain(inside.id);
 	});
 
 	test("a sheet's own pins are its context; a mirror is listed as its source, from its own sheet; one turned off or unresolved is left out", () => {
@@ -191,6 +207,9 @@ describe("prompts", () => {
 		expect(work).toContain("set `state: blocked` and put the question in `last_action`");
 		expect(work).toContain("Do not write progress into spec.md.");
 		expect(work).not.toContain("Keep a to-do list of your plan");
+		expect(work).toContain("Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.");
+		// After a memory kill: smaller pieces, not the same command again.
+		expect(work).toContain("If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`");
 		// A follow-up once the work is under way keeps the same file; a draft does not touch it.
 		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
 		expect(followUp).toContain("add its steps to `.yard/progress.md`");
