@@ -64,6 +64,8 @@ export class MergeQueue {
 	private readonly limitSaid = new Map<string, number>();
 	/** The head commits of the item's open pull requests, as last read: GitHub's CI events name the commit. */
 	private readonly heads = new Map<string, Set<string>>();
+	/** Per workspace: when a webhook last brought a wake forward (at most once a minute). */
+	private readonly shortened = new Map<string, number>();
 	/** Per workspace: no wake before this (GitHub's rate limit holds until then). */
 	private readonly holds = new Map<string, number>();
 	private sweep: ReturnType<typeof setInterval> | null = null;
@@ -73,6 +75,8 @@ export class MergeQueue {
 	backoffMs = [5_000, 15_000, 30_000, 60_000, 120_000];
 	/** CI checks still running after this long fail the item. */
 	checksTimeoutMs = 60 * 60_000;
+	/** A webhook wakes the queue this long after it arrives, so a burst of them (one CI run sends many) is one step. */
+	webhookDelayMs = 10_000;
 	/** Added to a rate-limit wait, so queues do not all call again in the same second. */
 	limitJitterMs = 5_000;
 
@@ -489,6 +493,21 @@ export class MergeQueue {
 		return this.backoffMs[Math.min(n, this.backoffMs.length - 1)]!;
 	}
 
+	/**
+	 * GitHub said something about the front item's pull request: the queue looks again soon. A wake already coming
+	 * sooner is kept, so a burst of events is one step; a longer backoff is cut short at most once a minute.
+	 */
+	private nudge(workspaceId: string): void {
+		const now = Date.now();
+		const existing = this.timers.get(workspaceId);
+		if (existing && existing.at <= now + this.webhookDelayMs) return;
+		if (existing) {
+			if (now - (this.shortened.get(workspaceId) ?? 0) < 60_000) return;
+			this.shortened.set(workspaceId, now);
+		}
+		this.kick(workspaceId, this.webhookDelayMs);
+	}
+
 	/** Waits a little longer each time, then looks again. */
 	private wait(item: ItemRow): Step {
 		this.kick(item.workspaceId, this.backoff(item));
@@ -771,18 +790,32 @@ export class MergeQueue {
 				.where(and(eq(workspace.runnerId, runnerId), inArray(mergeQueueItem.state, ACTIVE)));
 			for (const r of rows) this.kick(r.id, 1_000);
 		});
-		// GitHub says a pull request changed, or CI finished: the queues with that repository look again.
+		// GitHub says the front item's pull request changed, or its CI moved on: that queue looks again. Events about
+		// anything else in the repository (other branches, pushes to the base and their CI) are not its business.
 		githubWebhook.push(async (event, payload) => {
-			if (event !== "pull_request" && event !== "check_suite" && event !== "check_run" && event !== "status") return;
-			const fullName = (payload as { repository?: { full_name?: string } }).repository?.full_name;
-			if (!fullName) return;
+			const about = aboutOf(event, payload);
+			if (!about) return;
 			const rows = await db
 				.selectDistinct({ id: mergeQueueItem.workspaceId })
 				.from(mergeQueueItem)
 				.innerJoin(containerRepo, eq(containerRepo.containerId, mergeQueueItem.containerId))
 				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-				.where(and(eq(repo.fullName, fullName), inArray(mergeQueueItem.state, ACTIVE)));
-			for (const r of rows) this.kick(r.id, 2_000);
+				.where(and(eq(repo.fullName, about.fullName), inArray(mergeQueueItem.state, ACTIVE)));
+			for (const r of rows) {
+				const [front] = await this.active(r.id);
+				if (!front) continue;
+				const links = await db
+					.select({ branch: containerRepo.branch, prNumber: containerRepo.prNumber })
+					.from(containerRepo)
+					.innerJoin(repo, eq(repo.id, containerRepo.repoId))
+					.where(and(eq(containerRepo.containerId, front.containerId), eq(repo.fullName, about.fullName)));
+				const heads = this.heads.get(front.id);
+				const ours = links.some((l) => (l.prNumber !== null && about.numbers.includes(l.prNumber)) || about.branches.includes(l.branch)) || about.shas.some((sha) => heads?.has(sha));
+				if (!ours) continue;
+				// Waiting for CI: only a check that finished can change the answer; polling covers the rest.
+				if (front.state === "checks" && !about.finished) continue;
+				this.nudge(r.id);
+			}
 		});
 	}
 
@@ -806,5 +839,43 @@ export class MergeQueue {
 		this.timers.clear();
 		if (this.sweep) clearInterval(this.sweep);
 		this.sweep = null;
+	}
+}
+
+interface PullRef {
+	number?: number;
+}
+
+/**
+ * What a GitHub webhook is about, for matching it to a queued pull request: its repository, the pull request numbers,
+ * branches and commits it names, and whether it says something finished (a check completed, a status that is not
+ * pending). Null for events the queue does not follow.
+ */
+export function aboutOf(event: string, payload: unknown): { fullName: string; numbers: number[]; branches: string[]; shas: string[]; finished: boolean } | null {
+	const p = payload as {
+		action?: string;
+		repository?: { full_name?: string };
+		pull_request?: { number?: number; head?: { ref?: string; sha?: string } };
+		check_run?: { status?: string; head_sha?: string; pull_requests?: PullRef[]; check_suite?: { head_branch?: string | null } };
+		check_suite?: { status?: string; head_sha?: string; head_branch?: string | null; pull_requests?: PullRef[] };
+		sha?: string;
+		state?: string;
+		branches?: { name?: string }[];
+	};
+	const fullName = p.repository?.full_name;
+	if (!fullName) return null;
+	const list = <T>(...values: (T | null | undefined)[]): T[] => values.filter((v): v is T => v !== null && v !== undefined);
+	const numbers = (prs: PullRef[] | undefined) => list(...(prs ?? []).map((pr) => pr.number));
+	switch (event) {
+		case "pull_request":
+			return { fullName, numbers: list(p.pull_request?.number), branches: list(p.pull_request?.head?.ref), shas: list(p.pull_request?.head?.sha), finished: true };
+		case "check_run":
+			return { fullName, numbers: numbers(p.check_run?.pull_requests), branches: list(p.check_run?.check_suite?.head_branch), shas: list(p.check_run?.head_sha), finished: p.action === "completed" || p.check_run?.status === "completed" };
+		case "check_suite":
+			return { fullName, numbers: numbers(p.check_suite?.pull_requests), branches: list(p.check_suite?.head_branch), shas: list(p.check_suite?.head_sha), finished: p.action === "completed" || p.check_suite?.status === "completed" };
+		case "status":
+			return { fullName, numbers: [], branches: list(...(p.branches ?? []).map((b) => b.name)), shas: list(p.sha), finished: p.state !== "pending" };
+		default:
+			return null;
 	}
 }
