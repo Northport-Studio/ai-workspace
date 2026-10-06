@@ -7,6 +7,7 @@ import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { ContainerRow } from "./containers.ts";
 import { pullChecks, pullHeadSha, pullMergeable } from "./github/pulls.ts";
+import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
@@ -22,6 +23,12 @@ const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
 const MAX_ATTEMPTS = 2;
 /** Errors in a row (GitHub or the runner not answering) before an item is given up. */
 const MAX_ERRORS = 3;
+/** Secondary rate limits in a row on one item (no step getting through between them) before it is given up. */
+const MAX_SECONDARY_LIMITS = 5;
+/** Below this many requests left of the hour, the queue waits for the reset: page loads and merges by hand keep the rest. */
+const RESERVE = 100;
+/** A wait for GitHub's rate limit is at most this long; the step then finds out again. */
+const MAX_LIMIT_WAIT_MS = 60 * 60_000;
 /** How many finished items `list` shows. */
 const HISTORY = 10;
 
@@ -52,6 +59,11 @@ export class MergeQueue {
 	private readonly ended = new Map<string, TurnEnd>();
 	/** Why the agent's last attempt did not resolve the conflicts, for the message when the attempts run out. */
 	private readonly why = new Map<string, string>();
+	/** Secondary rate limits in a row, by item; and until when the item's chat was told the queue waits for GitHub. */
+	private readonly secondaryLimits = new Map<string, number>();
+	private readonly limitSaid = new Map<string, number>();
+	/** Per workspace: no wake before this (GitHub's rate limit holds until then). */
+	private readonly holds = new Map<string, number>();
 	private sweep: ReturnType<typeof setInterval> | null = null;
 	private stopped = false;
 
@@ -59,6 +71,8 @@ export class MergeQueue {
 	backoffMs = [5_000, 15_000, 30_000, 60_000, 120_000];
 	/** CI checks still running after this long fail the item. */
 	checksTimeoutMs = 60 * 60_000;
+	/** Added to a rate-limit wait, so queues do not all call again in the same second. */
+	limitJitterMs = 5_000;
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -309,6 +323,8 @@ export class MergeQueue {
 		this.refusals.delete(item.id);
 		this.ended.delete(item.id);
 		this.why.delete(item.id);
+		this.secondaryLimits.delete(item.id);
+		this.limitSaid.delete(item.id);
 		await this.update(item, { state, error: state === "merged" ? null : line, finishedAt: new Date(), chatId: null, turnId: null });
 		await this.say(row, state === "failed" ? `Merge queue: ${line}` : line);
 		if (state === "failed") {
@@ -345,12 +361,18 @@ export class MergeQueue {
 
 	// ---- advancing ---------------------------------------------------------------------
 
-	/** Advances the workspace's queue after `delayMs` (at once by default). A sooner wake replaces a later one. */
+	/**
+	 * Advances the workspace's queue after `delayMs` (at once by default). A sooner wake replaces a later one, but
+	 * none comes before a rate-limit hold ends.
+	 */
 	kick(workspaceId: string, delayMs = 0): void {
 		if (this.stopped) return;
-		const at = Date.now() + delayMs;
+		const hold = this.holds.get(workspaceId) ?? 0;
+		if (hold <= Date.now()) this.holds.delete(workspaceId);
+		const at = Math.max(Date.now() + delayMs, hold);
+		delayMs = at - Date.now();
 		const existing = this.timers.get(workspaceId);
-		if (existing && existing.at <= at) return;
+		if (existing && existing.at <= at && existing.at >= hold) return;
 		if (existing) clearTimeout(existing.timer);
 		const timer = setTimeout(() => {
 			this.timers.delete(workspaceId);
@@ -390,6 +412,7 @@ export class MergeQueue {
 			try {
 				step = await this.step(item);
 				this.errors.delete(item.id);
+				this.secondaryLimits.delete(item.id);
 			} catch (err) {
 				step = await this.failed(item, err);
 			}
@@ -413,6 +436,7 @@ export class MergeQueue {
 			this.kick(item.workspaceId, this.backoff(item));
 			return "wait";
 		}
+		if (err instanceof GithubRateLimitError) return this.rateLimited(item, row, err);
 		const refused = err instanceof RequestError && err.status >= 400 && err.status < 500;
 		const count = (this.errors.get(item.id) ?? 0) + 1;
 		this.errors.set(item.id, count);
@@ -423,6 +447,37 @@ export class MergeQueue {
 		}
 		this.kick(item.workspaceId, this.backoff(item));
 		return "wait";
+	}
+
+	/**
+	 * GitHub's rate limit for the token of the person who queued it: not the item's fault, so it is not counted as an
+	 * error. The queue waits until the reset GitHub gave (and calls nothing meanwhile), saying so once in the chat.
+	 * GitHub asks for a cap on retries after secondary limits: after `MAX_SECONDARY_LIMITS` in a row the item fails.
+	 */
+	private async rateLimited(item: ItemRow, row: ContainerRow | null, err: GithubRateLimitError): Promise<Step> {
+		const now = Date.now();
+		const secondary = err.kind === "secondary" ? (this.secondaryLimits.get(item.id) ?? 0) + 1 : (this.secondaryLimits.get(item.id) ?? 0);
+		this.secondaryLimits.set(item.id, secondary);
+		console.warn(JSON.stringify({ tag: "merge_queue_rate_limited", itemId: item.id, state: item.state, kind: err.kind, resetAt: new Date(err.resetAt).toISOString(), secondary }));
+		if (row && secondary >= MAX_SECONDARY_LIMITS) {
+			await this.finish(item, row, "failed", `GitHub kept refusing with its secondary rate limit (${secondary} times in a row): ${err.message.slice(0, 200)} Retry in a few minutes.`);
+			return "next";
+		}
+		const waitMs = Math.min(Math.max(err.resetAt - now, 0) + Math.round(Math.random() * this.limitJitterMs), MAX_LIMIT_WAIT_MS);
+		this.holds.set(item.workspaceId, now + waitMs);
+		if (row && (this.limitSaid.get(item.id) ?? 0) <= now) {
+			this.limitSaid.set(item.id, err.resetAt);
+			const at = new Date(now + waitMs).toISOString().slice(11, 16);
+			await this.say(row, `Merge queue: GitHub's API limit is reached; it carries on at ${at} UTC.`);
+		}
+		this.kick(item.workspaceId, waitMs);
+		return "wait";
+	}
+
+	/** Few of the hour's GitHub requests left for the token: the queue waits for the reset, as for the limit itself. */
+	private spare(token: string): void {
+		const budget = budgetOf(token);
+		if (budget && budget.remaining < RESERVE) throw new GithubRateLimitError(budget.resetAt, "primary", `Only ${budget.remaining} GitHub API requests are left until the limit resets.`);
 	}
 
 	private backoff(item: ItemRow): number {
@@ -503,6 +558,7 @@ export class MergeQueue {
 
 		// 3. Check: can GitHub merge every one of them?
 		const { token, author } = await githubUsers.actor(actor);
+		this.spare(token);
 		const states = [];
 		for (const r of open) states.push({ ...r, mergeable: await pullMergeable(env, token, r.repo.fullName, r.link.prNumber!, 0) });
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
