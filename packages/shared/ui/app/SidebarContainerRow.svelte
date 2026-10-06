@@ -33,7 +33,12 @@
 		caption?: string;
 		/** A request for this project is in flight: its quick actions wait. */
 		busy?: boolean;
-		onselect: () => void;
+		/** Picked with ⌘/Ctrl- or Shift-click, to act on several projects at once. */
+		selected?: boolean;
+		/** Its place in the merge queue, in a few words ("queued #2", "resolving conflicts", "merge failed"). */
+		queue?: { label: string; tone: "accent" | "amber" | "red" } | null;
+		/** The row was clicked; the event says whether ⌘/Ctrl or Shift was held. */
+		onselect: (event: MouseEvent) => void;
 		/** Quick action, shown while the agent runs: stop it. */
 		onstop?: () => void;
 		/** Quick action, shown when starting (or going on) is the next step. `startLabel` says which: "Work", "Resume". */
@@ -68,6 +73,8 @@
 		progress = null,
 		caption,
 		busy = false,
+		selected = false,
+		queue = null,
 		onselect,
 		onstop,
 		onstart,
@@ -144,14 +151,18 @@
 		type="button"
 		onclick={onselect}
 		aria-current={active ? "page" : undefined}
+		data-selected={selected || undefined}
 		class={cx(
 			"flex w-full flex-col gap-[7px] rounded-[9px] border p-[10px] text-left text-fg transition-colors duration-100",
-			dropActive ? "border-accent bg-accent/18" : active ? "border-accent/40 bg-accent/13" : "border-line-dim bg-transparent hover:bg-white/4",
+			dropActive ? "border-accent bg-accent/18" : selected ? "border-accent bg-accent/10" : active ? "border-accent/40 bg-accent/13" : "border-line-dim bg-transparent hover:bg-white/4",
 			// The canvas marks the row itself (`data-project-drop-over`) while blocks are dragged over it.
 			"group-data-[project-drop-over]:border-accent group-data-[project-drop-over]:bg-accent/18",
 		)}
 	>
 		<span class="flex items-center gap-[7px]">
+			{#if selected}
+				<span class="grid size-[13px] flex-none place-items-center rounded-[4px] bg-accent text-[9px] leading-none text-white" aria-hidden="true" data-row-selected>✓</span>
+			{/if}
 			{#if needsInput}
 				<StatusDot tone="amber" size={7} halo label="agent needs input" />
 			{:else if info.tone === "red"}
@@ -189,6 +200,12 @@
 			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px] text-fg-4">
 				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
 				{@render count()}
+			</span>
+		{/if}
+		{#if queue}
+			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px]", TONES[queue.tone])} title="Merge queue" data-merge-queue={queue.label}>
+				<Icon name="pull-request" size={11} class="flex-none" />
+				<span class="min-w-0 truncate">merge queue · {queue.label}</span>
 			</span>
 		{/if}
 		{#if caption}

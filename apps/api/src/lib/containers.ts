@@ -126,6 +126,11 @@ export class Containers {
 		return this.deps.db.select().from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), isNotNull(container.closedAt))).orderBy(desc(container.closedAt));
 	}
 
+	/** The project's repositories with their branch and pull request rows. */
+	reposOf(containerId: string) {
+		return this.repoRows(containerId);
+	}
+
 	private repoRows(containerId: string) {
 		return this.deps.db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, containerId)).orderBy(repo.slug);
 	}
@@ -153,6 +158,7 @@ export class Containers {
 			chatLogBlockId: row.chatLogBlockId,
 			closedAt: row.closedAt?.toISOString() ?? null,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
+			mergeQueue: await this.deps.mergeQueue.placeOf(row),
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
 				slug: r.slug,
@@ -180,6 +186,11 @@ export class Containers {
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		};
+	}
+
+	/** Tells everyone in the workspace to read the project again (its place in the merge queue changed). */
+	announceRow(row: ContainerRow): void {
+		this.announce(row);
 	}
 
 	private announce(row: ContainerRow, deleted = false, tick = false): void {
@@ -245,7 +256,7 @@ export class Containers {
 	}
 
 	/** Where in the web app a container is, for notifications. */
-	private async href(row: ContainerRow): Promise<string> {
+	async href(row: ContainerRow): Promise<string> {
 		const [place] = await this.deps.db.select({ ws: workspace.slug, org: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 		return place ? `/${place.org}/w/${place.ws}/c/${row.slug}` : "/app";
 	}
@@ -430,6 +441,7 @@ export class Containers {
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
 		if (row.status !== "ready") assertTransition(row.status, "ready");
 		await this.restoreWorktrees(row);
+		if (row.status === "done") await this.deps.mergeQueue.drop(row, `Merge queue: ${actor.name} started work on the project again, so it left the queue.`);
 		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
 		const open = focus === "open-criteria" ? (await this.criteriaNow(row)).open : [];
@@ -440,6 +452,8 @@ export class Containers {
 	/** Stops the agent's spec or implementation run, in whoever's chat it is. A container that was being worked on goes back to draft. */
 	async stop(row: ContainerRow): Promise<ContainerRow> {
 		const { chats } = this.deps;
+		// Stopping a queued project's agent takes it out of the merge queue: it is not merged behind anyone's back.
+		await this.deps.mergeQueue.drop(row, "Merge queue: the agent was stopped, so the project left the queue.");
 		let stopping = false;
 		for (const chatRow of await chats.ofContainer(row.id)) {
 			const mode = chats.runningMode(chatRow.id);
@@ -516,7 +530,7 @@ export class Containers {
 	}
 
 	/** Checks removed worktrees out again before the container is worked on. */
-	private async restoreWorktrees(row: ContainerRow): Promise<void> {
+	async restoreWorktrees(row: ContainerRow): Promise<void> {
 		const { db, links } = this.deps;
 		const removed = (await this.repoRows(row.id)).filter(({ link }) => link.stats?.removed);
 		if (!removed.length) return;
@@ -835,7 +849,7 @@ export class Containers {
 	}
 
 	/** The repositories marked read-only in a workspace: never checked out as a worktree, written to or pushed. */
-	private async readOnlyRepos(workspaceId: string): Promise<Set<string>> {
+	async readOnlyRepos(workspaceId: string): Promise<Set<string>> {
 		const rows = await this.deps.db.select({ repoId: workspaceRepo.repoId }).from(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(workspaceRepo.readOnly, true)));
 		return new Set(rows.map((r) => r.repoId));
 	}
