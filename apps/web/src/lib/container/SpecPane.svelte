@@ -187,7 +187,15 @@
 					return;
 				}
 			}
-			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[repo.slug] ?? []), inProgress)) finishing = null;
+			let files = inProgress ? repo.conflicted : (conflictFiles[repo.slug] ?? []);
+			// The fetch moved the base: the conflicts are worked out again against it, not taken from before.
+			if (!inProgress) {
+				files = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: gitParams(repo) }))
+					.then((found) => found.files)
+					.catch(() => files);
+				conflictFiles = { ...conflictFiles, [repo.slug]: files };
+			}
+			if (await session.resolveWithAgent(container.id, repo, files, inProgress)) finishing = null;
 		} catch (err) {
 			failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {

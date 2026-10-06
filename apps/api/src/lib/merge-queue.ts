@@ -1,8 +1,8 @@
-import { RequestError } from "@yard/shared";
+import { newId, RequestError } from "@yard/shared";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { MergeQueue as MergeQueueDto, MergeQueueItem as MergeQueueItemDto, MergeQueueState } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
-import { container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
+import { chatMessage, container, containerRepo, mergeQueueItem, repo, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { ContainerRow } from "./containers.ts";
@@ -57,6 +57,8 @@ export class MergeQueue {
 	private readonly refusals = new Map<string, number>();
 	/** How the queue's own resolving turn ended, by item, until its next step reads it. */
 	private readonly ended = new Map<string, TurnEnd>();
+	/** Agent turns that belong to the item's resolving message: cut off and carried on, the continuation is still its turn. */
+	private readonly turns = new Map<string, Set<string>>();
 	/** Why the agent's last attempt did not resolve the conflicts, for the message when the attempts run out. */
 	private readonly why = new Map<string, string>();
 	/** Secondary rate limits in a row, by item; and until when the item's chat was told the queue waits for GitHub. */
@@ -328,6 +330,7 @@ export class MergeQueue {
 		this.errors.delete(item.id);
 		this.refusals.delete(item.id);
 		this.ended.delete(item.id);
+		this.turns.delete(item.id);
 		this.why.delete(item.id);
 		this.secondaryLimits.delete(item.id);
 		this.limitSaid.delete(item.id);
@@ -561,7 +564,7 @@ export class MergeQueue {
 			if (link.mode !== "worktree" || locked.has(r.id) || link.prState !== "open" || !link.prNumber) continue;
 			const pr = await read(r, link.prNumber);
 			if (pr.state !== link.prState || pr.number !== link.prNumber || pr.mergeable !== (link.prMergeable ?? null))
-				await containers.recordPr(row.workspaceId, row.slug, r.id, { number: pr.number, url: pr.url, state: pr.state, mergeable: pr.mergeable }, { name: null, onGitHub: true });
+				await containers.recordPr(row.workspaceId, row.slug, r.id, { number: pr.number, url: pr.url, state: pr.state, mergeable: pr.mergeable, headSha: pr.headSha }, { name: null, onGitHub: true });
 		}
 		await containers.refresh(row).catch(() => row);
 		const trees = async () => (await containers.reposOf(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && !locked.has(r.id) && ((link.stats?.commits ?? 0) > 0 || (link.stats?.dirty ?? 0) > 0 || !!link.prNumber));
@@ -575,7 +578,7 @@ export class MergeQueue {
 		// 2. Prepare: everything pushed, every branch with a pull request. A merge left half done (the runner or Yard
 		// restarted under it) is finished by the agent, not thrown away.
 		const half = repos.find((r) => r.link.stats?.operation === "merge" && !r.link.stats.removed);
-		if (half) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
+		if (half) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: await this.conflictedNow(ws.runnerId, row, half.repo.slug, half.link.stats!.conflicted ?? []) }, true);
 		const dirty = repos.filter((r) => (r.link.stats?.dirty ?? 0) > 0 && !r.link.stats?.removed);
 		if (dirty.length) {
 			await this.finish(item, row, "failed", `${dirty.map((r) => r.repo.slug).join(", ")} ${dirty.length === 1 ? "has" : "have"} uncommitted changes. Commit or discard them, then Retry.`);
@@ -609,7 +612,11 @@ export class MergeQueue {
 
 		// 4. Conflicts: the base is merged in on the runner; what git cannot merge goes to the agent.
 		if (conflicting.length) {
-			item = await this.move(item, row, "preparing", `Merge queue: ${conflicting.map((s) => s.repo.slug).join(", ")} ${conflicting.length === 1 ? "conflicts" : "conflict"} with the base. Merging the base in.`);
+			// The chat already says "PR #N … has conflicts" for each of them: the queue does not say it a second time.
+			let said = true;
+			for (const s of conflicting) said &&= await containers.conflictSaid(row, s.repo.slug, s.link.prNumber!, pulls.get(s.repo.id)?.headSha);
+			const line = said ? undefined : `Merge queue: ${conflicting.map((s) => s.repo.slug).join(", ")} ${conflicting.length === 1 ? "conflicts" : "conflict"} with the base. Merging the base in.`;
+			item = await this.move(item, row, "preparing", line);
 			if (conflicting.some((s) => s.link.stats?.removed)) await containers.restoreWorktrees(row);
 			const stuck: { slug: string; branch: string; base: string; files: string[] }[] = [];
 			let merged = false;
@@ -679,6 +686,16 @@ export class MergeQueue {
 		return this.merged(item, row, "Merged by the merge queue.");
 	}
 
+	/** The files a merge left half done still conflicts on, read from the worktree now (the stored stats may be older). */
+	private async conflictedNow(runnerId: string | null, row: ContainerRow, slug: string, stored: string[]): Promise<string[]> {
+		if (!runnerId) return stored;
+		const root = { workspaceId: row.workspaceId, scope: "worktree" as const, container: row.slug, repo: slug };
+		return this.deps.links
+			.call(runnerId, "git.status", { root })
+			.then((status) => status.conflicted)
+			.catch(() => stored);
+	}
+
 	/** The project's pull requests are merged: the item is done, and the project closed when that was asked. */
 	private async merged(item: ItemRow, row: ContainerRow, line: string): Promise<Step> {
 		await this.finish(item, row, "merged", line);
@@ -703,9 +720,19 @@ export class MergeQueue {
 		let chatRow = await chats.primary(row.workspaceId, row.id, row.createdBy);
 		if (chatRow.closedAt) chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
 		const text = `${buildConflictPrompt({ dir: stuck.slug, branch: stuck.branch, base: stuck.base, files: stuck.files, inProgress })}\n\nThis turn was started by Yard's merge queue, for ${actor.name}. Commit the merge when it is resolved: Yard pushes it and merges the pull request.`;
-		const queued = await chats.send(chatRow, actor, { text }, "chat");
-		await this.update(item, { state: "resolving", attempts: item.attempts + 1, chatId: chatRow.id, turnId: queued.id });
-		await this.say(row, `Merge queue: resolving conflicts in ${stuck.slug} (attempt ${item.attempts + 1} of ${MAX_ATTEMPTS}).`);
+		// Recorded before the message is sent: a turn that starts and ends before `send` returns is still the queue's.
+		const turnId = newId("que");
+		this.ended.delete(item.id);
+		this.turns.delete(item.id);
+		const before = item;
+		item = await this.update(item, { state: "resolving", attempts: item.attempts + 1, chatId: chatRow.id, turnId });
+		try {
+			await chats.send(chatRow, actor, { text, id: turnId }, "chat");
+		} catch (err) {
+			await this.update(item, { state: before.state, attempts: before.attempts, chatId: before.chatId, turnId: before.turnId });
+			throw err;
+		}
+		await this.say(row, `Merge queue: resolving conflicts in ${stuck.slug} (attempt ${item.attempts} of ${MAX_ATTEMPTS}).`);
 		await this.announceAll(row.workspaceId);
 		return "wait";
 	}
@@ -717,20 +744,19 @@ export class MergeQueue {
 	 */
 	private async whileResolving(item: ItemRow, row: ContainerRow, end: TurnEnd | null): Promise<Step> {
 		const { chats, containers, db } = this.deps;
-		if (item.chatId && (chats.isRunning(item.chatId) || (await chats.queue(item.chatId)).length)) return "wait";
+		if (item.chatId) {
+			if (chats.isRunning(item.chatId) || (await chats.queue(item.chatId)).length) return "wait";
+			// The agent's background work still runs: its result comes back as a turn of its own.
+			if ((await chats.byId(item.chatId))?.status === "background") return "wait";
+		}
 		this.ended.delete(item.id);
 		const fresh = await containers.refresh(row).catch(() => row);
 		const trees = (await containers.reposOf(fresh.id)).filter(({ link }) => link.mode === "worktree" && link.stats && !link.stats.removed);
 		const half = trees.find(({ link }) => link.stats!.operation);
 		const dirty = trees.find(({ link }) => link.stats!.dirty > 0);
-		if (end?.questions.length) {
-			await this.finish(item, row, "failed", `The agent asked a question while resolving conflicts: ${end.questions[0]!.question.slice(0, 200)} Answer it in the chat, then Retry.`);
-			return "next";
-		}
-		// How the turn ended is not known here (Yard restarted since, or the turn was carried on after the runner came
-		// back): the chat still says whether it waits for an answer.
-		if (!end && item.chatId && (await chats.byId(item.chatId))?.status === "awaiting_input") {
-			await this.finish(item, row, "failed", "The agent asked a question while resolving conflicts. Answer it in the chat, then Retry.");
+		const question = end ? (end.questions[0]?.question ?? null) : await this.askedSince(item);
+		if (question) {
+			await this.finish(item, row, "failed", `The agent asked a question while resolving conflicts: ${question.slice(0, 200)} Answer it in the chat, then Retry.`);
 			return "next";
 		}
 		if (!half && !dirty && (!end || end.ok)) {
@@ -739,14 +765,16 @@ export class MergeQueue {
 			await this.announceAll(row.workspaceId);
 			return "again";
 		}
-		const why = end?.error?.message ?? (half ? `a ${half.link.stats!.operation} is still half done in ${half.repo.slug}` : dirty ? `${dirty.repo.slug} has uncommitted changes` : "the agent stopped");
+		const why = end?.error?.message ?? (half ? `the agent stopped without resolving the conflicts: a ${half.link.stats!.operation} is still half done in ${half.repo.slug}` : dirty ? `the agent stopped without resolving the conflicts: ${dirty.repo.slug} has uncommitted changes` : "the agent stopped without resolving the conflicts");
 		this.why.set(item.id, why);
 		if (half || dirty) {
 			const where = (half ?? dirty)!;
 			// Once more, while attempts are left: a merge the agent left half done is finished, not started again.
 			if (item.attempts < MAX_ATTEMPTS && half?.link.stats!.operation === "merge") {
 				const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.queuedBy));
-				if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
+				const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
+				const files = await this.conflictedNow(ws?.runnerId ?? null, row, half.repo.slug, half.link.stats!.conflicted ?? []);
+				if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files }, true);
 			}
 			await this.finish(item, row, "failed", `Conflicts in ${where.repo.slug} could not be resolved: ${why.replace(/[.\s]+$/, "")}. Resolve them in the project, then Retry.`);
 			return "next";
@@ -758,6 +786,30 @@ export class MergeQueue {
 	}
 
 	/**
+	 * The question the agent asked in the item's chat since the queue's resolve message was sent, when its latest
+	 * reply asks one. The chat's status is not trusted for this: an earlier turn's unanswered question leaves it at
+	 * `awaiting_input`. The item's row was last written when that message was sent.
+	 */
+	private async askedSince(item: ItemRow): Promise<string | null> {
+		if (!item.chatId) return null;
+		const [last] = await this.deps.db
+			.select({ meta: chatMessage.meta, createdAt: chatMessage.createdAt })
+			.from(chatMessage)
+			.where(and(eq(chatMessage.chatId, item.chatId), eq(chatMessage.role, "agent")))
+			.orderBy(desc(chatMessage.seq))
+			.limit(1);
+		if (!last || last.createdAt < item.updatedAt) return null;
+		return last.meta.questions?.[0]?.question ?? null;
+	}
+
+	/** Whether a turn that ended is the item's resolving turn: its message, steered into another turn, or carried on. */
+	private isOurs(item: ItemRow, end: TurnEnd): boolean {
+		if (item.chatId !== end.chat.id || !item.turnId) return false;
+		if (end.itemId === item.turnId || end.steered.includes(item.turnId)) return true;
+		return !!end.resumesTurnId && !!this.turns.get(item.id)?.has(end.resumesTurnId);
+	}
+
+	/**
 	 * A turn ended in a project. The end of the queue's own resolving turn is kept for the item's next step (which
 	 * runs in `advance`, never beside it); any turn ending may free the front item, so the queue looks again.
 	 */
@@ -765,10 +817,13 @@ export class MergeQueue {
 		if (!end.chat.containerId) return;
 		if (!end.held) {
 			const item = await this.item(end.chat.workspaceId, end.chat.containerId, ["resolving"]);
-			const ours = !!item && item.chatId === end.chat.id && !!item.turnId && (item.turnId === end.itemId || item.turnId === end.resumesTurnId);
-			// Cut off by the runner going away: the engine carries the turn on, and its continuation is the one to wait for.
-			if (ours && end.continues) await this.update(item, { turnId: end.turnId });
-			else if (ours) this.ended.set(item.id, end);
+			if (item && this.isOurs(item, end)) {
+				const turns = this.turns.get(item.id) ?? new Set();
+				turns.add(end.turnId);
+				this.turns.set(item.id, turns);
+				// Cut off by the runner going away: the engine carries the turn on, and its continuation is the one to wait for.
+				if (!end.continues) this.ended.set(item.id, end);
+			}
 		}
 		this.kick(end.chat.workspaceId);
 	}

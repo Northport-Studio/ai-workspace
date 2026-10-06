@@ -461,6 +461,10 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure
+
+- **The merge queue with a real agent.** Queue two projects that change the same line, answer nothing, and let a real agent (Claude Code, Codex) resolve the second one: its item never reads "asked a question" unless that turn's own reply has a `chat-questions` block, also when an earlier question in the project's chat was left unanswered. The chat has one "PR #N … has conflicts" line per head commit, not one per GitHub recheck. Covered by `apps/api/src/lib/merge-queue.test.ts` with stubs, and the full-stack `merge-queue.test.ts` with the scripted agent. The conflict prompt gained a paragraph on numbered migrations; the captured CLI samples were not refreshed for it (no signed-in CLI where this was built).
+
 ### Round of 2026-10-06 — memory kills named, check runs borrow memory, node_modules kept
 
 - **A real OOM on a Docker runner, with each CLI.** Rebuild the box image (`yard runner up` does it; the context hash changed), set a workspace's memory limit to 2 GB, and in a project ask the agent to run `python3 -c "x=bytearray(3<<30)"`. Its tool output ends with ``yard: `python3 …` was killed: the box hit its 2 GB memory limit (peak 2.0 GB)…``, the chat gets one line with **Raise memory limit** (owners only), and the next turn's agent mentions it. Do this with Claude Code, Codex and Cursor: only Claude Code was checked with the real CLI (`claude-oom.jsonl`); Codex runs commands with `bash -lc` and Cursor with `$SHELL -c` (the image sets `SHELL=/bin/bash`), so both should source the hook, but neither was signed in where this was built. A CLI that runs commands some other way still gets the chat line (from the runner's cgroup reading), without the command.

@@ -5,7 +5,7 @@ import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat"
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { projectLinks } from "./chat/context.ts";
-import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, isNotNull, desc, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { chat, chatMessage, container, containerRepo, org, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
@@ -1194,7 +1194,7 @@ export class Containers {
 	 * Records a pull request opened or merged outside the Done bar (from a worktree's own Git card, or GitHub's
 	 * webhook). `by` is who did it, when that is known.
 	 */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null; headSha?: string }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
 		const found = (await this.repoRows(row.id)).find((r) => r.repo.id === repoId);
@@ -1209,7 +1209,7 @@ export class Containers {
 	 * merged, closed, reopened, or now in conflict. Only a change of the stored row is said, so the same merge noticed
 	 * from a button, the webhook and the sweep is one line.
 	 */
-	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean }): Promise<void> {
+	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null; headSha?: string }, by: { name: string | null; onGitHub: boolean }): Promise<void> {
 		const where = and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id));
 		const before = await this.deps.db.transaction(async (tx) => {
 			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable }).from(containerRepo).where(where).for("update");
@@ -1231,8 +1231,29 @@ export class Containers {
 			const kind = pr.state === "merged" ? "pr_merged" : pr.state === "closed" ? "pr_closed" : "pr_reopened";
 			await this.gitEvent(row, event(kind));
 		}
-		// Conflicts are noticed, not done by anyone.
-		if (pr.state === "open" && pr.mergeable === "conflicting" && (!samePr || before.prMergeable !== "conflicting")) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+		// Conflicts are noticed, not done by anyone. GitHub goes conflicting → unknown → conflicting after every push to
+		// either branch: the line is said once per pull request and head commit.
+		if (pr.state === "open" && pr.mergeable === "conflicting" && (!samePr || before.prMergeable !== "conflicting") && !(await this.conflictSaid(row, r.slug, pr.number, pr.headSha))) {
+			await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false, ...(pr.headSha ? { sha: pr.headSha } : {}) });
+		}
+	}
+
+	/**
+	 * Whether the project's chats already say that this pull request has conflicts, for this head: the latest line about
+	 * the repository's branch (a push, or a line about this pull request) is that conflict line. A push in between, or
+	 * another head commit when both are known, means it is new.
+	 */
+	async conflictSaid(row: ContainerRow, repoSlug: string, number: number, headSha?: string): Promise<boolean> {
+		const lines = await this.deps.db
+			.select({ meta: chatMessage.meta })
+			.from(chatMessage)
+			.innerJoin(chat, eq(chat.id, chatMessage.chatId))
+			.where(and(eq(chat.containerId, row.id), eq(chatMessage.role, "system"), sql`${chatMessage.meta}->'git'->>'repo' = ${repoSlug}`))
+			.orderBy(desc(chatMessage.createdAt), desc(chatMessage.seq))
+			.limit(20);
+		const last = lines.map((l) => l.meta.git!).find((g) => g.kind === "pushed" || g.number === number);
+		if (!last || last.kind !== "pr_conflicting" || last.number !== number) return false;
+		return !headSha || !last.sha || last.sha === headSha;
 	}
 
 	/** A line in the project's chats. Never fails what it reports on. */

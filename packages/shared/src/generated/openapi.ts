@@ -32121,6 +32121,7 @@ export interface components {
             commits?: number;
             number?: number;
             url?: string;
+            sha?: string;
             by: string | null;
             onGitHub: boolean;
         } | null;

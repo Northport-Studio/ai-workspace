@@ -222,6 +222,8 @@ export const ChatGitEvent = z
 		commits: z.number().int().optional(),
 		number: z.number().int().optional(),
 		url: z.string().optional(),
+		/** The pull request's head commit, when it was known (a conflict is said once per head). */
+		sha: z.string().optional(),
 		/** A Yard name, or a GitHub login when `onGitHub`. Null: not known (an agent's or a terminal's push). */
 		by: z.string().nullable(),
 		onGitHub: z.boolean(),

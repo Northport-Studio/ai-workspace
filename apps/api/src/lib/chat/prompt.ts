@@ -218,6 +218,7 @@ When you are asked to bring a worktree up to date or to resolve conflicts:
 - In a merge, \`HEAD\` is this project's branch and \`MERGE_HEAD\` is the base. For every conflicted file (\`git diff --name-only --diff-filter=U\`) read the whole file, not only the markers, and keep what both sides wanted. When they cannot both hold, keep what the base does and re-apply this branch's change on top.
 - Never take one side wholesale (\`git checkout --ours .\`, \`--theirs .\`, \`-X ours\`): that throws work away silently.
 - Generated files (lockfiles, generated clients, snapshots, migration journals) are regenerated with the repository's own command after the sources are resolved, not merged by hand.
+- Numbered migrations both sides added (Drizzle's \`NNNN_*.sql\` plus \`meta/_journal.json\` and snapshots): keep the base's migrations and journal, delete this branch's generated migration, and regenerate it with the repository's command (e.g. \`bun run db:generate\`), so it gets the next number.
 - No conflict marker may remain. Run the repository's fast checks (type check, unit tests, linters) and the tests for the files that conflicted, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
 - If you cannot settle a file with confidence, stop with the merge in place and ask; do not guess and do not abort work a person has not seen.`;
 
