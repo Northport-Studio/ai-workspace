@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-03
+updated: 2026-10-05
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -59,6 +59,12 @@ opens on its canvas. From there:
 - invite people to the workspace from **Share**;
 - select the blocks that describe a task and choose **Create spec →** to
   start a project.
+
+**Settings** at the bottom of the left sidebar opens the workspace's
+settings. Your avatar at the top right opens the account menu: your
+account, the organization's settings, its runners and hosters, and
+**Sign out**. `⌘K` (or `Ctrl+K`) searches the workspace's projects, blocks,
+settings and actions ([hotkeys](reference/hotkeys.md)).
 
 [Canvas basics](tutorials/canvas-basics.md) and [your first
 project](tutorials/first-project.md) walk through both.

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLoginState, Chat, ChatMessage, ChatSummary, Container, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -228,6 +228,53 @@ describe("the workspace chat", () => {
 		expect(after.messages.some((m) => m.text.includes("from hannah") || m.text === "@@say first")).toBe(false);
 	}, 90_000);
 
+	test("Clear all takes back the waiting messages; a member cannot clear someone else's", async () => {
+		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
+		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");
+		await say(alex, chatId, "@@say cleared one");
+		await say(alex, chatId, "@@say cleared two");
+		expect(await hannah.json<unknown>(`/v1/chats/${chatId}/queue`, { method: "DELETE" })).toEqual({ removed: 0 });
+		expect((await chatOf(alex, chatId)).queue).toHaveLength(2);
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/queue`, { method: "DELETE" })).toEqual({ removed: 2 });
+		expect((await chatOf(hannah, chatId)).queue).toEqual([]);
+
+		// The running turn is untouched, and nothing runs after it.
+		expect((await chatOf(alex, chatId)).status).toBe("running");
+		await alex.json(`/v1/chats/${chatId}/cancel`, { method: "POST" });
+		const after = await settled(alex, chatId);
+		expect(after.messages.some((m) => m.text.startsWith("cleared") || m.text.startsWith("@@say cleared"))).toBe(false);
+	}, 90_000);
+
+	test("subagents: listed while they run, their work kept out of the reply, one stopped while the turn goes on", async () => {
+		await say(alex, chatId, "@@say Handing off.\n@@subagent Count files | 200\n@@subagent Slow count | 20000\n@@say Carried on.");
+		// The live snapshot (what a reload draws) lists them.
+		let live: Chat["live"] = null;
+		await until(async () => !!(live = (await chatOf(alex, chatId)).live)?.subagents.some((s) => s.description === "Slow count" && s.canStop), 10_000, "the second subagent");
+		const slow = live!.subagents.find((s) => s.description === "Slow count")!;
+		expect(live!.subagents.find((s) => s.description === "Count files")).toMatchObject({ status: "completed", agentType: "general-purpose", canStop: false, text: "Working on: Count files.\n\nCount files: finished" });
+		expect(live!.text).not.toContain("Working on");
+
+		// Nobody outside the workspace can, and a subagent that is unknown or done is not stopped.
+		expect((await mallory.request(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).status).toBe(404);
+		const done = live!.subagents.find((s) => s.description === "Count files")!;
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${done.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/toolu_unknown/stop`, { method: "POST" })).toEqual({ stopped: false });
+
+		const startedAt = Date.now();
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: true });
+		const after = await settled(alex, chatId);
+		expect(Date.now() - startedAt).toBeLessThan(8000);
+		const reply = lastAgent(after);
+		expect(reply).toMatchObject({ text: "Handing off.\n\nThe subagent says: Count files: finished.\n\nThe subagent says: Slow count was stopped.\n\nCarried on.", cancelled: false, error: null });
+		// Kept with the message: each subagent with its own steps.
+		expect(reply.subagents.map((s) => [s.description, s.status, s.canStop])).toEqual([["Count files", "completed", false], ["Slow count", "stopped", false]]);
+		expect(reply.subagents.every((s) => s.endedAt)).toBe(true);
+		expect(reply.activity.filter((a) => a.parent === slow.id)).toEqual([expect.objectContaining({ kind: "run", done: true })]);
+		expect(reply.activity.filter((a) => !a.parent).map((a) => a.label)).toEqual(["Delegated: Count files", "Delegated: Slow count"]);
+		// Finished: nothing left to stop.
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
+	}, 90_000);
+
 	test("a question from the agent puts the chat in 'awaiting input'", async () => {
 		await say(alex, chatId, "@@ask Which table holds assets?|assets|files");
 		const after = await settled(alex, chatId);
@@ -361,8 +408,16 @@ describe("containers", () => {
 
 	test("Work: the agent implements the spec, its plan is shown, and the starter is told when it is done", async () => {
 		events.length = 0;
+		// A progress file edited by hand (in a terminal) reaches the project and everyone watching, without a turn.
+		writeFileSync(join(dir("bulk-select"), ".yard", "progress.md"), "---\nstate: blocked\nlast_action: Which grid?\n---\n- [x] 1. Read the spec\n- [!] 2. Pick the grid\n");
+		await until(() => events.some((e) => e.name === "container.progress"), 8000, "the progress event");
+		expect((events.find((e) => e.name === "container.progress")!.payload as { progress: { state: string } }).progress.state).toBe("blocked");
+		expect((await container(first.id)).progress).toMatchObject({ state: "blocked", lastAction: "Which grid?", phases: [{ title: null, steps: [{ status: "done" }, { status: "blocked" }] }] });
+
 		const started = await alex.json<Container>(`/v1/containers/${first.id}/start`, { json: {} });
-		expect(started).toMatchObject({ status: "ready", agentState: "running" });
+		expect(started).toMatchObject({ status: "ready", agentState: "running", plan: [] });
+		// Unlike the CLI's to-do list, starting a new turn does not clear it: the agent continues from it.
+		expect(started.progress?.state).toBe("blocked");
 		expect((await alex.request(`/v1/containers/${first.id}/start`, { json: {} })).status).toBe(409);
 
 		await until(async () => (await container(first.id)).status === "done", 40_000, "the work to finish");
@@ -373,6 +428,15 @@ describe("containers", () => {
 		expect(done.repos[0]).toMatchObject({ commits: 1, dirty: 0, pushed: false, unpushed: 1 });
 		expect(done.additions).toBeGreaterThan(0);
 		expect(events.some((e) => e.name === "container.plan")).toBe(true);
+		// The scripted agent kept a phased progress file and committed once, at the end of the phase that changed code.
+		expect(done.progress).toMatchObject({ state: "done", phases: [{ title: "Understand the work" }, { title: "Implement and verify" }] });
+		const steps = done.progress!.phases.flatMap((phase) => phase.steps);
+		expect(steps.every((step) => step.status === "done")).toBe(true);
+		expect(steps.at(-1)!.commit).toMatch(/^[0-9a-f]{7,}$/);
+
+		// A missed `container.progress` event (the runner was away) is made up for when the project is read again.
+		await (stack.api.deps.containers as unknown as { set(id: string, values: { progress: null }, o: { quiet: boolean }): Promise<unknown> }).set(first.id, { progress: null }, { quiet: true });
+		expect((await container(first.id)).progress).toMatchObject({ state: "done" });
 
 		// Committed as the person who started the work, under their GitHub identity.
 		const log = await alex.json<{ commits: { author: string; email: string }[] }>(`/v1/workspaces/${wsId}/git/commits?scope=worktree&container=bulk-select&repo=atlas&base=origin/main`);
@@ -932,6 +996,83 @@ describe("work goes on with nobody watching", () => {
 		expect(after.messages.some((m) => m.role === "system" && m.text.includes("carries on"))).toBe(true);
 		expect(lastAgent(after)).toMatchObject({ error: null, cancelled: false });
 	}, 120_000);
+
+	/** Runs a long turn and has its runner lose it after Yard already carried it on as often as it does by itself. */
+	async function cutOff(chatId: string): Promise<Chat> {
+		await settled(alex, chatId, 60_000);
+		await say(alex, chatId, "@@say started\n@@sleep 20000");
+		await until(async () => (await chatOf(alex, chatId)).status === "running", 10_000, "the turn to run");
+		expect(await stack.api.deps.chats.loseTurns(wsId)).toBe(1);
+		const after = await settled(alex, chatId);
+		expect(after.status).toBe("error");
+		expect(lastAgent(after).error).toMatchObject({ message: "The runner went offline while the agent was working.", interrupted: true });
+		return after;
+	}
+	const resumeOf = (who: Person, chatId: string) => who.request(`/v1/chats/${chatId}/resume`, { method: "POST" });
+	const errorCode = async (res: Response) => [res.status, ((await res.json()) as { code: string }).code];
+
+	test("a turn the runner lost ends interrupted; Resume carries it on with the resume prompt, not the message again", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await cutOff(chat.id);
+		// Only the chat's owner resumes it: it runs on their agent account.
+		expect(await errorCode(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_chat"]);
+		expect((await resumeOf(mallory, chat.id)).status).toBe(404);
+		expect((await resumeOf(alex, chat.id)).status).toBe(200);
+		const after = await settled(alex, chat.id);
+		expect(after.status).toBe("idle");
+		expect(after.messages.some((m) => m.role === "system" && m.text === "The agent was interrupted and carries on where it left off.")).toBe(true);
+		// The agent was told to carry on (the scripted one quotes what it was asked), not sent "@@say started" again.
+		expect(lastAgent(after).text).toContain("Your previous turn was cut off");
+		expect(lastAgent(after).error).toBeNull();
+		// Nothing left to resume.
+		expect(await errorCode(await resumeOf(alex, chat.id))).toEqual([409, "nothing_to_resume"]);
+	}, 60_000);
+
+	test("an interrupted chat carries on by itself when its runner is back, unless the workspace turned that off", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		expect((await alex.json<{ autoResume: boolean }>(`/v1/workspaces/${wsId}`)).autoResume).toBe(true);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: false } });
+		await cutOff(chat.id);
+		// The runner comes back: with the setting off, the chat waits for someone to press Resume.
+		stack.api.deps.links.drop(runner.runnerId, "test: runner away");
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+		await Bun.sleep(500);
+		expect((await chatOf(alex, chat.id)).status).toBe("error");
+
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: true } });
+		stack.api.deps.links.drop(runner.runnerId, "test: runner away again");
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+		await until(async () => lastAgent(await chatOf(alex, chat.id)).text.includes("Your previous turn was cut off"), 20_000, "the turn to carry on by itself");
+		expect((await settled(alex, chat.id)).status).toBe("idle");
+	}, 60_000);
+
+	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await settled(alex, chat.id, 60_000);
+		const before = await alex.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
+		const mark = alexEvents.length;
+		await say(alex, chat.id, "@@limits 42 18\n@@say measured");
+		const after = await settled(alex, chat.id);
+		const used = lastAgent(after).turnUsage!;
+		expect(used.outputTokens).toBe(64);
+		expect(used.inputTokens).toBeGreaterThan(0);
+		// The owner was told during the turn, on their own channel.
+		await until(() => alexEvents.slice(mark).some((e) => e.name === "agent.limits"), 5000, "the limits event");
+		const told = alexEvents.slice(mark).find((e) => e.name === "agent.limits")!.payload as { chatId: string; limits: AgentLimits };
+		expect(told.chatId).toBe(chat.id);
+		expect(told.limits.windows.map((w) => [w.kind, w.usedPercent])).toEqual([["five_hour", 42], ["weekly", 18]]);
+
+		const mine = await alex.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
+		expect(mine.totals.turns).toBe(before.totals.turns + 1);
+		expect(mine.totals.outputTokens).toBe(before.totals.outputTokens + 64);
+		expect(mine.limits?.windows.map((w) => w.kind)).toEqual(["five_hour", "weekly"]);
+		expect(mine.limits?.windows[0]!.resetsAt).toBeTruthy();
+		// Someone else sees how much the conversation used, not the owner's plan.
+		const theirs = await hannah.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
+		expect(theirs.totals).toEqual(mine.totals);
+		expect(theirs.limits).toBeNull();
+		expect((await mallory.request(`/v1/chats/${chat.id}/usage`)).status).toBe(404);
+	}, 60_000);
 });
 
 describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", () => {

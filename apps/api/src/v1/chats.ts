@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
-import { Chat, ChatMessage, ChatQueueItem, ChatSummary, Ok, SendChatBody } from "@yard/shared/contract";
+import { Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, Ok, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
@@ -33,7 +33,16 @@ const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A 
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
 const unqueue = createRoute({ method: "delete", path: "/chats/{id}/queue/{item}", tags, summary: "Take back a message that has not started", request: { params: IdParam.extend({ item: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const clearQueue = createRoute({ method: "delete", path: "/chats/{id}/queue", tags, summary: "Clear the messages that have not started (an owner clears everyone's, anyone else their own)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses } });
 const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
+const stopSubagent = createRoute({
+	method: "post",
+	path: "/chats/{id}/subagents/{subagentId}/stop",
+	tags,
+	summary: "Stop one subagent of the running turn (by the id of the tool call that launched it); the turn goes on. `stopped` is false when it does not run, or its agent CLI cannot stop it alone.",
+	request: { params: z.object({ id: z.string(), subagentId: z.string().max(200) }) },
+	responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses },
+});
 const startNow = createRoute({
 	method: "post",
 	path: "/chats/{id}/start-now",
@@ -44,6 +53,23 @@ const startNow = createRoute({
 });
 
 const retry = createRoute({ method: "post", path: "/chats/{id}/retry", tags, summary: "Send again what the chat's last turn was asked, after it ended in an error; it carries on from the conversation so far", request: { params: IdParam }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
+const resume = createRoute({
+	method: "post",
+	path: "/chats/{id}/resume",
+	tags,
+	summary:
+		"Carry on the chat's last turn after the runner went offline while the agent was working: the agent picks up where it left off; the message is not sent again. Queued, so it waits for an offline runner. 409 `nothing_to_resume` when the last turn was not cut off.",
+	request: { params: IdParam },
+	responses: { 200: jsonRes(z.object({ queue: z.array(ChatQueueItem) })), ...errorResponses },
+});
+const usage = createRoute({
+	method: "get",
+	path: "/chats/{id}/usage",
+	tags,
+	summary: "The chat's AI usage: its turns' tokens and cost, and, for the chat's owner only, the latest plan limits their agent account reported",
+	request: { params: IdParam },
+	responses: { 200: jsonRes(ChatUsage), ...errorResponses },
+});
 const resumeUsage = createRoute({
 	method: "post",
 	path: "/chats/{id}/resume-usage",
@@ -170,6 +196,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ ok: true as const }, 200);
 	});
 
+	v1.openapi(clearQueue, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		const removed = await chats.clearQueue(row, scope.auth.user.id, scope.role === "owner");
+		return c.json({ removed }, 200);
+	});
+
 	v1.openapi(cancel, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "edit");
 		// Stopping a container's spec or implementation run also moves its stage, so that path owns it. Anyone who
@@ -181,6 +213,13 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 			return c.json({ stopped: true }, 200);
 		}
 		return c.json({ stopped: chats.cancel(row.id) }, 200);
+	});
+
+	v1.openapi(stopSubagent, async (c) => {
+		const { id, subagentId } = c.req.valid("param");
+		// Like stopping the turn: anyone who can edit may, it shares no agent session.
+		const { row } = await open(c, id, "edit");
+		return c.json({ stopped: chats.stopSubagent(row.id, subagentId) }, 200);
 	});
 
 	v1.openapi(startNow, async (c) => {
@@ -201,6 +240,20 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		requireLive(scope, (id) => links.isOnline(id));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		return c.json(await chats.retry(row, scope.auth.user), 200);
+	});
+
+	v1.openapi(resume, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		// The continuation runs on the chat owner's agent account, like a retry.
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can resume it.");
+		if (scope.workspace.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		return c.json({ queue: await chats.resumeInterrupted(row) }, 200);
+	});
+
+	v1.openapi(usage, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "view");
+		return c.json(await chats.usage(row, scope.auth.user.id), 200);
 	});
 
 	v1.openapi(resumeUsage, async (c) => {

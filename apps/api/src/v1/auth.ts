@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError, sha256Hex } from "@yard/shared";
-import { ChangePasswordBody, Me, Ok, SignInBody, SignUpBody, TwoFactorChallenge, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
+import { ChangePasswordBody, EmailPreferences, EmailUnsubscribed, EmailUnsubscribeQuery, Me, UpdateEmailPreferencesBody, Ok, SignInBody, SignUpBody, TwoFactorChallenge, UpdateProfileBody, UserResponse, VerifyBody } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { dummyVerify, hashPassword, verifyPassword } from "../auth/password.ts";
@@ -9,6 +9,8 @@ import type { Db } from "../db/client.ts";
 import { emailVerification, org, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { toUser } from "../lib/dto.ts";
+import { verificationCodeEmail } from "../lib/emails.ts";
+import { EMAIL_CATEGORIES, preferenceColumns, toEmailPreferences, verifyUnsubscribeToken } from "../lib/email-preferences.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp, requireAuth } from "../middleware/auth.ts";
@@ -26,6 +28,16 @@ const me = createRoute({ method: "get", path: "/auth/me", tags, summary: "The si
 const updateMe = createRoute({ method: "patch", path: "/auth/me", tags, summary: "Update the profile", request: { body: jsonBody(UpdateProfileBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
 const verify = createRoute({ method: "post", path: "/auth/verify", tags, summary: "Verify the email with the 6-digit code", request: { body: jsonBody(VerifyBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
 const resend = createRoute({ method: "post", path: "/auth/verify/resend", tags, summary: "Send a new verification code", responses: { 200: jsonRes(Ok), ...errorResponses } });
+const getEmailPreferences = createRoute({ method: "get", path: "/auth/email-preferences", tags, summary: "Which optional emails the signed-in person gets", responses: { 200: jsonRes(EmailPreferences), ...errorResponses } });
+const putEmailPreferences = createRoute({ method: "put", path: "/auth/email-preferences", tags, summary: "Turn optional emails on or off", request: { body: jsonBody(UpdateEmailPreferencesBody) }, responses: { 200: jsonRes(EmailPreferences), ...errorResponses } });
+const unsubscribe = createRoute({
+	method: "post",
+	path: "/email/unsubscribe",
+	tags,
+	summary: "Turn one category of optional email off from the link in the email (no sign-in; RFC 8058 one-click)",
+	request: { query: EmailUnsubscribeQuery },
+	responses: { 200: jsonRes(EmailUnsubscribed), ...errorResponses },
+});
 const changePassword = createRoute({ method: "put", path: "/auth/password", tags, summary: "Change the password", request: { body: jsonBody(ChangePasswordBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 /** Issues a fresh 6-digit code and "sends" it. Earlier unused codes stop working. */
@@ -33,12 +45,7 @@ export async function issueVerificationCode(deps: AppDeps, target: { id: string;
 	const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, "0");
 	await deps.db.delete(emailVerification).where(and(eq(emailVerification.userId, target.id), isNull(emailVerification.consumedAt)));
 	await deps.db.insert(emailVerification).values({ userId: target.id, codeHash: await sha256Hex(`${target.id}:${code}`), expiresAt: new Date(Date.now() + CODE_TTL_MS) });
-	await deps.mailer.send({
-		to: target.email,
-		kind: "verify",
-		subject: "Your Yard verification code",
-		text: `Your Yard code is ${code}. It expires in 15 minutes.`,
-	});
+	await deps.mailer.send({ to: target.email, kind: "verify", ...verificationCodeEmail(deps, code) });
 }
 
 export async function listUserOrgs(db: Db, userId: string) {
@@ -104,6 +111,27 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c, { allowUnverified: true });
 		const [row] = await db.update(user).set({ name: c.req.valid("json").name }).where(eq(user.id, auth.user.id)).returning();
 		return c.json({ user: toUser(row!) }, 200);
+	});
+
+	v1.openapi(getEmailPreferences, async (c) => {
+		const auth = requireAuth(c, { allowUnverified: true });
+		return c.json(toEmailPreferences(auth.user), 200);
+	});
+
+	v1.openapi(putEmailPreferences, async (c) => {
+		const auth = requireAuth(c, { allowUnverified: true });
+		const set = preferenceColumns(c.req.valid("json"));
+		const [row] = Object.keys(set).length ? await db.update(user).set(set).where(eq(user.id, auth.user.id)).returning() : [auth.user];
+		return c.json(toEmailPreferences(row!), 200);
+	});
+
+	// The link is the credential: an HMAC over the person and the category, so it turns off that one category and nothing else.
+	v1.openapi(unsubscribe, async (c) => {
+		const { u, c: category, t } = c.req.valid("query");
+		if (!verifyUnsubscribeToken(deps, u, category, t)) throw new RequestError(400, "invalid_link", "This unsubscribe link is not valid.");
+		const [row] = await db.update(user).set({ [EMAIL_CATEGORIES[category].column]: false }).where(eq(user.id, u)).returning({ id: user.id });
+		if (!row) throw new RequestError(400, "invalid_link", "This unsubscribe link is not valid.");
+		return c.json({ category }, 200);
 	});
 
 	v1.openapi(verify, async (c) => {

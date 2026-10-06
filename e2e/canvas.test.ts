@@ -288,7 +288,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			expect(await selectionBar(alex)).toContain("NO SELECTION");
+			expect(await selectionBar(alex)).toMatch(/NO SELECTION|PINNED · /);
 
 			// A marquee from empty canvas over the brief and the context below it.
 			const brief = await boxOf(byId(alex, ids.brief));
@@ -940,7 +940,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("Escape");
 			await until("Esc closed Expand", () => overlay.count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
-			await until("selection cleared", () => selectionBar(alex), (t) => t.includes("NO SELECTION"));
+			await until("selection cleared", () => selectionBar(alex), (t) => /NO SELECTION|PINNED · /.test(t));
 		}),
 		60_000,
 	);
@@ -997,6 +997,17 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
 			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			// The canvas menu's Add entries are off too.
+			const free = await boxOf(hannah.locator("[data-canvas-surface]"));
+			await hannah.mouse.click(free.x + free.width - 40, free.y + free.height - 140, { button: "right" });
+			const menu = hannah.getByRole("menu", { name: "Canvas" });
+			await menu.waitFor({ timeout: 5000 });
+			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) });
+			for (const command of ["add-note", "add-link", "add-repo", "add-group", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
+			// The other commands are as before: Organize… is off, Select all and Fit to screen still work.
+			expect(await entry("organize").isDisabled()).toBe(true);
+			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
+			await hannah.keyboard.press("Escape");
 
 			// She can select and look, not move, delete, edit or resize.
 			const start = await posOf(hannah, ids.thread);

@@ -31,7 +31,7 @@ export interface Rule {
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
 const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["canvas", "canvas-view", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue"] as const;
 /** The agent answering, in a chat or a project. */
@@ -177,6 +177,11 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/account/security/**", "apps/web/src/lib/state/security.svelte.ts", "apps/web/src/lib/state/webauthn.ts", "apps/api/src/v1/two-factor.ts", "apps/api/src/auth/totp.ts", "packages/shared/ui/settings/QrCode.svelte", "packages/shared/ui/settings/RecoveryCodes.svelte"],
 		run: ["security"],
 	},
+	{
+		why: "email preferences, the unsubscribe page and the email templates",
+		paths: ["apps/web/src/routes/(app)/account/email/**", "apps/web/src/routes/(auth)/email/**", "apps/web/src/lib/state/email-preferences.svelte.ts", "apps/api/src/lib/email-layout.ts", "apps/api/src/lib/email-preferences.ts", "apps/api/src/lib/emails.ts", "apps/api/scripts/email-preview.ts"],
+		run: ["email"],
+	},
 	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org"] },
 
 	// --- account, organization, runners ----------------------------------------------------------------------------
@@ -257,7 +262,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
 	{
 		why: "runners",
-		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
+		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
 		run: ["org", "settings", "runner-load"],
 	},
 	{
@@ -355,7 +360,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/workspace/ChatSidebar.svelte",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
-			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker}.svelte",
+			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker,Subagent*}.svelte",
 			"packages/shared/src/chat/**",
 			"apps/api/src/lib/chat/**",
 			"apps/api/src/v1/chats.ts",
@@ -386,7 +391,9 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/canvas/{SheetTabs,SheetAccessDialog}.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
 		run: ["sheets", "canvas"],
 	},
+	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
+	{ why: "keyboard shortcuts (the hotkey registry) and the workspace's command palette", paths: ["apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/palette/**"], run: ["workspace", "canvas", "canvas-tools", "notes"] },
 	{
 		why: "the workspace frame: header, sidebars, footer",
 		paths: ["apps/web/src/routes/(app)/*/w/*/+page.svelte", "apps/web/src/lib/workspace/**", "packages/shared/ui/app/**", "packages/shared/ui/app.ts"],

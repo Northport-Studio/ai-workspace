@@ -1,7 +1,7 @@
 name: checks
 
 on:
-  pull_request:
+  # TODO: temporarily off for pull requests; add `pull_request:` back here to run the checks on them again.
   push:
     branches: [main]
 

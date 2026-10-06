@@ -1,6 +1,6 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { isValidContainerSlug } from "@yard/shared";
+import { isValidContainerSlug, PROGRESS_FILE, parseProgressFile } from "@yard/shared";
 import { Block, blocksMap, emptySpot, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
@@ -421,7 +421,7 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 			conflicted: status.conflicted,
 		});
 	}
-	return { repos: out };
+	return { repos: out, progress: parseProgressFile(safeReadText(containerDir(account, slug), PROGRESS_FILE)) };
 }
 
 /** Removes worktree checkouts of a container that is done. The directory, spec and canvas stay. */

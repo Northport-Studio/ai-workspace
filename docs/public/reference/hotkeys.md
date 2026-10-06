@@ -1,11 +1,14 @@
 ---
 title: Hotkeys
 slug: reference/hotkeys
-description: Every keyboard shortcut in Yard, on the canvas, in notes and specs, in chat, in files and in terminals.
+description: Every keyboard shortcut in Yard, in a workspace, on the canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
+  - apps/web/src/lib/hotkeys.svelte.ts
+  - apps/web/src/lib/hotkey-match.ts
+  - apps/web/src/lib/palette/palette.svelte.ts
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/editor/RichEditor.svelte
   - packages/shared/src/doc/schema.ts
@@ -17,6 +20,22 @@ covers:
 
 On a Mac, `⌘` stands in for `Ctrl` everywhere below unless a row says
 otherwise.
+
+## Workspace
+
+These work anywhere in a workspace: on the canvas, in a note, in the chat
+and on the Files and Git views. Inside a terminal or the code editor,
+`Ctrl+K` stays theirs.
+
+| Keys | What they do |
+| --- | --- |
+| `⌘K` (Mac) or `Ctrl+K` | Command palette: open it, or close it again. Type part of a project's title, a block's title, a settings page or an action (New note, Connect repository, Create spec, New workspace, Share workspace, Open terminal, Sign out). |
+| `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
+
+The workspace settings open from **Settings** at the bottom of the left
+sidebar, and from the account menu (your avatar, top right), which also
+leads to your account, the organization's settings, its runners and
+hosters, and **Sign out**.
 
 ## On the canvas
 
@@ -40,6 +59,7 @@ chat.
 | `⌘/Ctrl+Z` | Undo. |
 | `⌘/Ctrl+Shift+Z` or `Ctrl+Y` | Redo. |
 | `Shift` + click | Add a block to the selection, or take it out. |
+| hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
 | wheel | Pan; over a selected block that scrolls, scroll it. |
 

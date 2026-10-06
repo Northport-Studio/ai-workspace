@@ -6,6 +6,7 @@ import { newId } from "@yard/shared";
 import {
 	addBlock,
 	ancestorsOf,
+	archivedIds,
 	Block,
 	blocksMap,
 	blockTitle,
@@ -28,7 +29,6 @@ import {
 	readBlocks,
 	ungroupBlocks,
 	updateBlock,
-	usageCounts,
 	DEFAULT_HEIGHT,
 	DEFAULT_WIDTH,
 	isWebView,
@@ -52,9 +52,11 @@ import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
+import { projectBadge, truncate } from "./project-badge.ts";
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
+import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 
 /** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
@@ -189,6 +191,8 @@ const STALL_MAX_MS = 20_000;
 const REFUSAL_QUIET_MS = 4000;
 /** Below this width the top controls take the whole edge. */
 const NARROW_PX = 640;
+/** The view is remembered this long after it last moved. */
+const VIEW_SAVE_MS = 300;
 /** A note with nothing in it yet: label, one line, padding. */
 const EMPTY_NOTE_HEIGHT = 62;
 /** Room kept for a new link block: its page's preview adds a line for the site and two of description once it has been read. */
@@ -343,11 +347,18 @@ export class CanvasState {
 	pendingOrganize = $state.raw<PendingOrganize | null>(null);
 	/** The canvas menu (a right-click on the canvas), where it was opened: screen px relative to the canvas area. */
 	canvasMenu = $state.raw<Point | null>(null);
+	/**
+	 * Where the canvas menu was opened, in canvas px: what its Add entries put there. Kept while the link dialog, the
+	 * repository picker or the file chooser it opened is up (a pan or a zoom meanwhile does not move it), cleared when
+	 * that ends. The toolbar clears it, so its blocks go to a free place in view.
+	 */
+	addAt = $state.raw<Point | null>(null);
 
 	/** Selection rectangle being drawn, in screen px relative to the canvas area. */
 	marquee = $state.raw<Rect | null>(null);
 	/** Blocks being dragged and how far (canvas px). Written to the document on release. */
-	drag = $state.raw<{ ids: ReadonlySet<string>; dx: number; dy: number } | null>(null);
+	/** `pointer`: where it was last held (canvas px); `into`: Alt is held, so letting go over a note puts the blocks into it. */
+	drag = $state.raw<{ ids: ReadonlySet<string>; dx: number; dy: number; pointer: Point | null; into: boolean; projectId: string | null } | null>(null);
 	/** A block being resized and its box so far. `auto`: only its width is changing and its height still follows its content. */
 	resizing = $state.raw<(Rect & { id: string; auto: boolean }) | null>(null);
 	/** A block being pulled out of a group by its tile. */
@@ -407,6 +418,8 @@ export class CanvasState {
 	#shown: Opened | null = null;
 	#next: Opened | null = null;
 	#wasOffline = false;
+	/** The canvas whose view has been placed (restored or fitted) since it opened; its view is remembered from then on. */
+	#placed: string | null = null;
 	#refusedAt = -Infinity;
 	readonly #stopEffects: () => void;
 
@@ -474,6 +487,15 @@ export class CanvasState {
 					this.#blocksDirty = true;
 					this.#flush();
 				});
+			});
+			// The view is remembered a moment after the person stops moving around, once it has been placed.
+			$effect(() => {
+				const viewport = this.viewport;
+				const size = this.size;
+				const docId = untrack(() => this.#placed);
+				if (!docId) return;
+				const timer = setTimeout(() => saveViewport(docId, viewport, size), VIEW_SAVE_MS);
+				return () => clearTimeout(timer);
 			});
 			// A document that does not open is tried again.
 			$effect(() => {
@@ -600,7 +622,10 @@ export class CanvasState {
 			opened.stop.push(
 				provider.onState((state) => {
 					this.sync = state;
-					if (state === "synced") opened.synced = true;
+					if (state === "synced") {
+						opened.synced = true;
+						this.#placeInitial();
+					}
 				}),
 			);
 
@@ -701,20 +726,55 @@ export class CanvasState {
 		// selected, counted or measured. (A group placeholder of that age is read as an empty group, see `upgradeBlock`.)
 		const all = readBlocks(this.doc).filter(isOnCanvas).sort(byCreation);
 		this.#allBlocks = all;
-		// A mirror turned off on this sheet is not drawn, unless "Show hidden" is on.
-		const blocks = this.host.showHidden ? all : all.filter((block) => !(block.type === "mirror" && block.hidden));
+		// An archived block, and what is inside an archived group, is not drawn: the "Archived" list brings it back.
+		// A mirror turned off on this sheet is not drawn either, unless "Show hidden" is on.
+		const archived = archivedIds(all);
+		const blocks = all.filter((block) => !archived.has(block.id) && (this.host.showHidden || !(block.type === "mirror" && block.hidden)));
 		this.blocks = blocks;
 		const ids = new Set<string>();
-		for (const block of blocks) {
-			ids.add(block.id);
-			if (block.type === "note") this.#scope(block.id);
-		}
+		for (const block of blocks) ids.add(block.id);
+		// Archived notes too: undoing a change to one, or restoring it, needs its text in the history's scope.
+		for (const block of all) if (block.type === "note") this.#scope(block.id);
 		// Things that pointed at a block someone removed, or moved into a context (it is no longer on the canvas to be selected).
 		const selectable = (id: string) => ids.has(id) && !this.byId.get(id)?.parent;
 		if ([...this.selection].some((id) => !selectable(id))) this.select([...this.selection].filter(selectable));
 		if (this.expandedId && !ids.has(this.expandedId)) this.collapse();
 		for (const id of this.heights.keys()) if (!ids.has(id)) this.heights.delete(id);
 		if (this.#uploaded.size) this.#settleUploads(blocks);
+		this.#placeInitial();
+	}
+
+	/**
+	 * Places the view once per canvas, the first moment its size and its blocks are both known: back where it was
+	 * left when that still shows a block, else the view it starts with when that shows one, otherwise fitted around
+	 * every block (or, when they are too far apart for that, on the block nearest the middle). An empty canvas keeps
+	 * the view it starts with. A live document that replaces the snapshot shown first does not move the view again.
+	 */
+	#placeInitial(): void {
+		const shown = this.#shown;
+		if (!shown || this.#placed === shown.docId || this.#blocksDirty || this.size.w === 0 || this.size.h === 0) return;
+		// A live document that has not arrived yet holds nothing to place the view by.
+		if (!shown.snapshot && !shown.synced) return;
+		this.#placed = shown.docId;
+		const rects = this.topLevel.map((block) => this.rectOf(block));
+		if (rects.length === 0) return;
+		const shows = ({ x, y, zoom }: Viewport) => {
+			const view = { x: -x / zoom, y: -y / zoom, w: this.size.w / zoom, h: this.size.h / zoom };
+			return rects.some((rect) => intersects(rect, view));
+		};
+		const saved = loadViewport(shown.docId, this.size);
+		if (saved && shows(saved)) this.viewport = saved;
+		// Nothing remembered (or nothing left in it): the view it starts with, when that shows a block.
+		else if (!shows(this.viewport)) {
+			this.fit();
+			// Blocks too far apart to fit at the smallest zoom can leave only the empty middle in view: the block nearest it then.
+			if (!shows(this.viewport)) {
+				const { x, y, w, h } = this.view;
+				const mid = { x: x + w / 2, y: y + h / 2 };
+				const distance = (rect: Rect) => Math.hypot(rect.x + rect.w / 2 - mid.x, rect.y + rect.h / 2 - mid.y);
+				this.#reveal(rects.reduce((best, rect) => (distance(rect) < distance(best) ? rect : best)));
+			}
+		}
 	}
 
 	/**
@@ -819,6 +879,7 @@ export class CanvasState {
 		this.projectMenu = null;
 		this.pendingOrganize = null;
 		this.canvasMenu = null;
+		this.addAt = null;
 		this.renamingId = null;
 		this.pendingMove = null;
 		this.pendingGroup = null;
@@ -974,10 +1035,10 @@ export class CanvasState {
 	readonly hasHidden = $derived(this.#allBlocks.some((block) => block.type === "mirror" && block.hidden));
 	/** Blocks drawn on the canvas itself (not inside a context). */
 	readonly topLevel = $derived(this.blocks.filter((block) => !block.parent));
-	/** The open projects of the workspace this canvas belongs to. None on a project's own canvas. */
+	/** The projects of the workspace this canvas belongs to, open and closed. None on a project's own canvas. */
 	readonly projects = $derived.by((): readonly CanvasProject[] => (this.host.container ? [] : (this.host.projects ?? [])));
-	/** How many projects link each block: counted from the projects, not from the document. */
-	readonly usage = $derived(usageCounts(this.projects));
+	/** The archived blocks on the canvas itself, most recently archived first. */
+	readonly archived = $derived(this.#allBlocks.filter((block) => block.archived && !block.parent).sort((a, b) => (b.archived?.at ?? "").localeCompare(a.archived?.at ?? "")));
 	readonly selectedBlocks = $derived(this.blocks.filter((block) => this.selection.has(block.id)));
 	/** The selected blocks that can become context for a spec or a chat message. */
 	readonly contextualSelection = $derived(this.selectedBlocks.filter(isContextual));
@@ -1078,13 +1139,26 @@ export class CanvasState {
 		}
 		if (this.conflictOf(block)) return "CONFLICT";
 		if (block.localEdit) return "LOCAL EDIT";
-		const count = this.usage.get(block.id) ?? 0;
-		return count > 0 ? `IN ${count} PROJECT${count > 1 ? "S" : ""}` : undefined;
+		// While a project is still going it counts them; once every one is done it says where the block went, until it is archived.
+		return projectBadge(block.id, this.projects)?.text;
 	}
 
-	/** The projects that link a block, oldest first. */
+	/** The tone of a block's badge: red for a conflict, amber for a local edit, green once its projects are done. */
+	badgeTone(block: Block): "accent" | "amber" | "red" | "green" {
+		if (block.type === "mirror") return "accent";
+		if (this.conflictOf(block)) return "red";
+		if (block.localEdit) return "amber";
+		return projectBadge(block.id, this.projects)?.tone ?? "accent";
+	}
+
+	/** The projects that link a block, oldest first: active ones first, then done ones. */
 	projectsOf(blockId: string): CanvasProject[] {
 		return this.projects.filter((project) => project.links.includes(blockId));
+	}
+
+	/** The done projects (closed, or every pull request merged or closed) that link a block. */
+	doneOf(blockId: string): CanvasProject[] {
+		return this.projects.filter((project) => project.state === "done" && project.links.includes(blockId));
 	}
 
 	/** The names behind a block's `IN N PROJECTS` badge. */
@@ -1097,8 +1171,7 @@ export class CanvasState {
 		const conflict = this.conflictOf(block);
 		if (conflict) return `Two versions of ${conflict.path} wait for a decision. Review the conflict`;
 		if (block.localEdit) return undefined;
-		const projects = this.projectsOf(block.id);
-		return projects.length ? `Linked into ${projects.map((project) => `"${project.title}"`).join(", ")}` : undefined;
+		return projectBadge(block.id, this.projects)?.title;
 	}
 
 	/** A block as a tile. `text` gives a note's lines, `inside` what a group holds, `fileUrl` where a picture loads from. */
@@ -1202,7 +1275,8 @@ export class CanvasState {
 		if (this.projectMenu?.anchor === anchor) return this.closeProjectMenu();
 		const linkable = ids.filter((id) => this.#linkable(this.byId.get(id)));
 		if (linkable.length === 0) return;
-		if (this.readOnly) return this.refused();
+		// The badge's menu follows the block to its projects, which anyone may do; linking needs the right to edit.
+		if (this.readOnly && from !== "badge") return this.refused();
 		this.projectMenu = { ids: linkable, anchor, from };
 	}
 
@@ -1214,20 +1288,61 @@ export class CanvasState {
 	 * What the projects menu offers for its blocks: the projects that do not link all of them yet, and the ones
 	 * that link any of them (to unlink from).
 	 */
-	readonly projectChoices = $derived.by((): { link: CanvasProject[]; unlink: CanvasProject[] } => {
+	readonly projectChoices = $derived.by((): { link: CanvasProject[]; unlink: CanvasProject[]; active: CanvasProject[]; done: CanvasProject[]; archive: boolean } => {
 		const ids = this.projectMenu?.ids ?? [];
+		// A closed project takes no more blocks and lets go of none: it is only followed.
+		const open = this.projects.filter((project) => !project.closed);
+		const linking = this.projects.filter((project) => ids.some((id) => project.links.includes(id)));
+		const active = linking.filter((project) => project.state === "active");
+		const done = linking.filter((project) => project.state === "done");
 		return {
-			link: this.projects.filter((project) => ids.some((id) => !project.links.includes(id))),
-			unlink: this.projects.filter((project) => ids.some((id) => project.links.includes(id))),
+			link: this.canLink ? open.filter((project) => ids.some((id) => !project.links.includes(id))) : [],
+			unlink: this.canLink ? open.filter((project) => ids.some((id) => project.links.includes(id))) : [],
+			active,
+			done,
+			archive: ids.length === 1 && active.length === 0 && done.length > 0 && this.canArchive(ids[0]!),
 		};
 	});
+
+	// ── Archive ────────────────────────────────────────────────────────────
+
+	/** A block that "Archive" may put away: a top-level one on the workspace canvas, for someone who can edit it. */
+	canArchive(blockId: string): boolean {
+		const block = this.byId.get(blockId);
+		return !!block && !block.parent && !block.archived && !this.readOnly && !this.host.container;
+	}
+
+	/**
+	 * Puts a block away once the projects it was linked into are done: it is no longer drawn, no longer pinned and no
+	 * longer context, and the "Archived" list brings it back. One undo step.
+	 */
+	archive(blockId: string): void {
+		const block = this.byId.get(blockId);
+		if (!block || !this.canArchive(blockId)) return;
+		const project = this.doneOf(blockId)[0]?.title;
+		const archived = { at: new Date().toISOString(), by: firstName(this.host.user.name), ...(project ? { project: truncate(project, 200) } : {}) };
+		const title = this.titleOf(block);
+		if (this.projectMenu?.ids.includes(blockId)) this.closeProjectMenu();
+		const ok = this.#edit((doc) => void updateBlock(doc, blockId, { archived, pinned: undefined } as Partial<Block>, this.#origin), "archive");
+		if (!ok) return;
+		if (this.selection.has(blockId)) this.select([...this.selection].filter((id) => id !== blockId));
+		this.host.toast(`Archived "${title}"`, "default", { label: "Undo", run: () => this.restore(blockId, false) });
+	}
+
+	/** Brings an archived block back, where it was. `say`: toast it (the toast's own Undo does not). */
+	restore(blockId: string, say = true): void {
+		const block = this.#allBlocks.find((candidate) => candidate.id === blockId);
+		if (!block?.archived) return;
+		const ok = this.#edit((doc) => void updateBlock(doc, blockId, { archived: undefined } as Partial<Block>, this.#origin), "restore");
+		if (ok && say) this.host.toast(`Restored "${this.titleOf(block)}"`);
+	}
 
 	/**
 	 * Links workspace blocks into a project: the runner copies them onto the project's canvas, and they stay where
 	 * they are on this one. From the projects menu, or by dropping the blocks on the project's row in the sidebar.
 	 */
 	async linkTo(containerId: string, ids: string[]): Promise<void> {
-		const project = this.projects.find((candidate) => candidate.id === containerId);
+		const project = this.projects.find((candidate) => candidate.id === containerId && !candidate.closed);
 		const link = this.host.linkToContainer?.bind(this.host);
 		if (!project || !link) return;
 		if (this.readOnly) return this.refused();
@@ -1248,7 +1363,7 @@ export class CanvasState {
 
 	/** Unlinks workspace blocks from a project: the project lets go of its copies, the blocks stay on this canvas. */
 	async unlinkFrom(containerId: string, ids: string[]): Promise<void> {
-		const project = this.projects.find((candidate) => candidate.id === containerId);
+		const project = this.projects.find((candidate) => candidate.id === containerId && !candidate.closed);
 		const unlink = this.host.unlinkFromContainer?.bind(this.host);
 		if (!project || !unlink) return;
 		if (this.readOnly) return this.refused();
@@ -1661,6 +1776,7 @@ export class CanvasState {
 		this.size = { w, h };
 		// On a narrow screen the controls span the top edge: start with the first blocks (and their action bar) below them.
 		if (first && w < NARROW_PX && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: -24, y: 48, zoom: 1 };
+		this.#placeInitial();
 	}
 
 	get center(): Point {
@@ -1890,8 +2006,8 @@ export class CanvasState {
 	 * view and straight into its name. A group is only a grouping of blocks of this canvas: nothing is offered or
 	 * copied from other workspaces. One undo step.
 	 */
-	addGroup(): Block | null {
-		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, undefined, "add group");
+	addGroup(at?: Point): Block | null {
+		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
 		if (!group) return null;
 		this.#reveal(this.rectOf(group));
 		// "Group 3" is a placeholder, not what anyone would call it.
@@ -2122,24 +2238,32 @@ export class CanvasState {
 	}
 
 	beginDrag(ids: Iterable<string>): void {
-		this.drag = { ids: new Set(ids), dx: 0, dy: 0 };
+		this.drag = { ids: new Set(ids), dx: 0, dy: 0, pointer: null, into: false, projectId: null };
 	}
 
 	/**
 	 * Moves the dragged blocks by `dx`,`dy` (canvas px) from where they started; `pointer` picks the group they
 	 * would drop into. `projectId`: the pointer is off the canvas, over that project's row in the sidebar.
+	 * `into`: Alt is held; only then does a note the blocks are over take them.
 	 */
-	dragTo(dx: number, dy: number, pointer: Point, projectId: string | null = null): void {
+	dragTo(dx: number, dy: number, pointer: Point, projectId: string | null = null, into = false): void {
 		if (!this.drag) return;
-		this.drag = { ids: this.drag.ids, dx, dy };
-		this.projectDropId = projectId && this.canLink && this.projects.some((project) => project.id === projectId) && [...this.drag.ids].some((id) => this.#linkable(this.byId.get(id))) ? projectId : null;
+		this.drag = { ids: this.drag.ids, dx, dy, pointer, into, projectId };
+		this.projectDropId = projectId && this.canLink && this.projects.some((project) => project.id === projectId && !project.closed) && [...this.drag.ids].some((id) => this.#linkable(this.byId.get(id))) ? projectId : null;
 		if (this.projectDropId) {
 			this.noteDrop?.cancel();
 			this.dropTargetId = null;
 			return;
 		}
 		// Over a note that would take the block, the note is the target and no group is.
-		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer) ? null : this.#dropTargetAt(pointer, this.drag.ids);
+		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer, into) ? null : this.#dropTargetAt(pointer, this.drag.ids);
+	}
+
+	/** Alt was pressed or let go mid-drag: aims again where the blocks are held, so the note's line shows or goes at once. */
+	dragInto(into: boolean): void {
+		const drag = this.drag;
+		if (!drag || drag.into === into || !drag.pointer) return;
+		this.dragTo(drag.dx, drag.dy, drag.pointer, drag.projectId, into);
 	}
 
 	/**
@@ -2631,6 +2755,8 @@ export class CanvasState {
 	focusBlock(blockId: string): void {
 		const block = this.byId.get(blockId);
 		if (!block || block.parent) return;
+		// Asked for before the view was placed: this block is where the canvas opens, not the remembered view.
+		if (this.#shown) this.#placed = this.#shown.docId;
 		this.select([blockId]);
 		this.#reveal(this.rectOf(block));
 	}
@@ -2642,22 +2768,24 @@ export class CanvasState {
 	}
 
 	/**
-	 * Puts a mounted repository on the canvas: its block goes into the first
-	 * free place and is brought into view. A repository that already has a
-	 * block is shown instead of added twice.
+	 * Puts a mounted repository on the canvas: its block goes at `at` (the
+	 * canvas menu's point), else into the first free place, and is brought into
+	 * view. A repository that already has a block is shown instead of added twice.
 	 */
-	addRepo(repo: MountedRepoInfo): Block | null {
+	addRepo(repo: MountedRepoInfo, at?: Point): Block | null {
 		const existing = this.repoBlock(repo.repoId);
 		if (existing) {
 			this.focusBlock(existing.id);
 			return existing;
 		}
 		// With the heights that are on screen, not the ones assumed for blocks nobody measured.
-		const spot = emptySpot(
-			this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
-			DEFAULT_WIDTH.repo,
-			ESTIMATED_HEIGHT.repo,
-		);
+		const spot = at
+			? freeSpot(this.blocks, at.x, at.y)
+			: emptySpot(
+					this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
+					DEFAULT_WIDTH.repo,
+					ESTIMATED_HEIGHT.repo,
+				);
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], by: firstName(this.host.user.name) }, this.#origin);
@@ -2785,6 +2913,7 @@ export class CanvasState {
 	);
 
 	destroy(): void {
+		if (this.#placed) saveViewport(this.#placed, this.viewport, this.size);
 		this.mirrors.destroy();
 		this.#stopComments();
 		this.#detach?.();

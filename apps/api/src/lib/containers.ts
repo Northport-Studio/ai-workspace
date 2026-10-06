@@ -2,8 +2,9 @@ import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFrom
 import { resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion } from "@yard/shared/contract";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
+import { projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
@@ -36,13 +37,17 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
 
+/** Whether two parsed progress files say the same (a stored one may be null or missing). */
+const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
 /** At most this many open criteria are kept, each cut to this many characters. */
 const OPEN_ITEMS = 20;
 const OPEN_CHARS = 200;
 const clip = (text: string) => (text.length > OPEN_CHARS ? `${text.slice(0, OPEN_CHARS - 1).trimEnd()}…` : text);
 
 /**
- * Ticked and total acceptance criteria: the task-list items in a spec. `open` is the text of each unticked one, with
+ * Ticked and total acceptance criteria: the task-list items in a spec, not those in a fenced code block (an example
+ * of a file the spec describes). `open` is the text of each unticked one, with
  * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one.
  */
 export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[] } {
@@ -51,7 +56,19 @@ export function countCriteria(spec: string): { done: number; total: number; open
 	const open: OpenCriterion[] = [];
 	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
 	let last: { item: OpenCriterion; indent: number } | null = null;
+	/** The fence of the code block being skipped (```` ``` ```` or `~~~`, maybe longer), null outside one. */
+	let fence: string | null = null;
 	for (const line of spec.split("\n")) {
+		const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence) {
+			if (marker && marker[0] === fence[0] && marker.length >= fence.length && !line.trim().slice(marker.length).trim()) fence = null;
+			continue;
+		}
+		if (marker) {
+			fence = marker;
+			last = null;
+			continue;
+		}
 		const item = /^(\s*)[-*+] \[( |x|X)\]\s*(.*)$/.exec(line);
 		if (item) {
 			total++;
@@ -153,6 +170,7 @@ export class Containers {
 			error: row.error,
 			activity: this.activityOf(row),
 			plan: row.plan,
+			progress: row.progress ?? null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
@@ -308,12 +326,7 @@ export class Containers {
 		if (!place) throw new RequestError(404, "sheet_not_found");
 		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...body.blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			const linkable = wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
-			});
+			const linkable = projectLinks(blocks, body.blockIds);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
@@ -458,6 +471,15 @@ export class Containers {
 		// Whoever presses Start runs the work in their own chat, on their own agent account.
 		const chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
 		if (chats.isRunning(chatRow.id) || chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is already working. Stop it first.");
+		// Resume after the runner went offline mid-turn: the cut-off turn carries on where it left off (once the runner
+		// is back, if it is not yet) rather than starting the work again.
+		if (row.status === "ready" && row.agentState === "error") {
+			for (const own of (await chats.ofContainer(row.id)).filter((c) => c.userId === actor.id && !c.closedAt)) {
+				if (!(await chats.interrupted(own))) continue;
+				await chats.resumeInterrupted(own);
+				return (await this.byId(row.id)) ?? row;
+			}
+		}
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		await agents.resolve(actor.id, choice, await agents.defaultsFor(ws, row));
@@ -625,7 +647,7 @@ export class Containers {
 		}
 		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
 		const href = await this.href(row);
-		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href });
+		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result" });
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		const failed = end.continues ? null : end.error;
@@ -810,8 +832,11 @@ export class Containers {
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
 		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || JSON.stringify(criteria.open) !== JSON.stringify(row.criteriaOpen);
-		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || gitState(rows) !== gitState(await this.repoRows(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}) }, { quiet: true });
+		// The progress file as it is now: a `container.progress` event that was missed (a reconnect) is made up for here.
+		const progress = status.progress === undefined || sameProgress(status.progress, row.progress) ? undefined : status.progress;
+		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || progress !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}) }, { quiet: true });
+		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
 		return next;
 	}
@@ -868,6 +893,10 @@ export class Containers {
 			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: tree.repo });
 		}
 		return changed;
+	}
+
+	private publishProgress(row: ContainerRow): void {
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.progress", { workspaceId: row.workspaceId, containerId: row.id, progress: row.progress ?? null });
 	}
 
 	/** The repositories marked read-only in a workspace: never checked out as a worktree, written to or pushed. */
@@ -1082,7 +1111,11 @@ export class Containers {
 		}
 	}
 
-	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase"): Promise<ContainerRow> {
+	/**
+	 * Merges every open pull request of the project, or none. `known` is whether each can be merged (by repository
+	 * id), when the caller has just asked GitHub (the merge queue): those are not asked again.
+	 */
+	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase", known?: Map<string, Mergeable>): Promise<ContainerRow> {
 		const { db, env, githubUsers } = this.deps;
 		const { token } = await githubUsers.actor(actor);
 		if (this.deps.chats.busy(row.id)) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
@@ -1090,7 +1123,7 @@ export class Containers {
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const mergeable = await pullMergeable(env, token, r.fullName, link.prNumber!);
+			const mergeable = known?.get(r.id) ?? (await pullMergeable(env, token, r.fullName, link.prNumber!));
 			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
 		}
@@ -1119,7 +1152,7 @@ export class Containers {
 	 * Records a pull request opened or merged outside the Done bar (from a worktree's own Git card, or GitHub's
 	 * webhook). `by` is who did it, when that is known.
 	 */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
 		const found = (await this.repoRows(row.id)).find((r) => r.repo.id === repoId);
@@ -1360,9 +1393,12 @@ export class Containers {
 
 		chats.turnEnded.push((end) => this.onTurnEnd(end));
 		chats.statusChanged.push(async (row, status) => {
-			if (!row.containerId || status !== "running") return;
+			if (!row.containerId || (status !== "running" && status !== "idle")) return;
 			const current = await this.byId(row.containerId);
-			if (current && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			if (!current) return;
+			if (status === "running" && current.agentState !== "running") await this.set(current.id, { agentState: "running", error: null });
+			// A cut-off turn queued to carry on (it may wait for the runner): no longer the project's error.
+			else if (status === "idle" && current.agentState === "error" && (await chats.resuming(row.id))) await this.set(current.id, { agentState: "idle", error: null });
 		});
 		chats.activityChanged.push((row, step) => {
 			if (row.containerId) this.onActivity(row.containerId, step);
@@ -1375,6 +1411,14 @@ export class Containers {
 			this.onPlan(current.id, todos);
 			this.deps.broker.publish(`ws:${row.workspaceId}`, "container.plan", { workspaceId: row.workspaceId, containerId: current.id, plan: todos });
 			this.refreshSoon(current.id);
+		});
+
+		// The agent's progress file changed on disk: stored, and shown at once to everyone viewing the workspace.
+		links.on("container.progress", async (runnerId, p) => {
+			if (!(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			const row = await this.bySlug(p.workspaceId, p.container);
+			if (!row || sameProgress(p.progress, row.progress)) return;
+			this.publishProgress(await this.set(row.id, { progress: p.progress }, { quiet: true }));
 		});
 
 		// Commits and edits inside a container change what its cards show.

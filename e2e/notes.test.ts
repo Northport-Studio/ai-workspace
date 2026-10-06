@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boxOf, byId, caretToEnd, journey, openCanvas, setRole, TOP, topCount, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, journey, openCanvas, posOf, setRole, toast, TOP, topCount, WIDE } from "./helpers.ts";
 
 /**
  * A note as a list of blocks: each has a handle to move it by and a menu to
@@ -42,6 +42,12 @@ async function openPane() {
 	await shownDoc(alex).locator("h2").dblclick();
 	await pane(alex).waitFor({ timeout: 5000 });
 	await until("the pane's note is editable", () => doc(alex).getAttribute("contenteditable"), (v) => v === "true");
+}
+/** Alex closes the expanded brief, back to the canvas. */
+async function closePane() {
+	if (!(await pane(alex).count())) return;
+	await pane(alex).getByRole("button", { name: "Close" }).click();
+	await pane(alex).waitFor({ state: "detached", timeout: 5000 });
 }
 /** The blocks of the brief, top to bottom, as short strings: `h2:Bulk select…`, `ul:Delete|Move to folder`, `image:pasted.png`. */
 const outline = (page: Page, root: Locator = doc(page)) =>
@@ -84,14 +90,20 @@ async function handleOf(page: Page, target: Locator, root: Locator = host(page))
 }
 
 /** Drags from a handle (or any point) to another point, the way a hand does: press, travel, let go. */
-async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>) {
+/** `alt`: Alt is held once the drag is under way (a canvas block goes into a note only then) and let go after the drop. */
+async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, during?: () => Promise<void>, alt = false) {
 	await page.mouse.move(from.x, from.y);
 	await page.mouse.down();
 	await page.mouse.move(from.x + 4, from.y + 6, { steps: 2 });
+	if (alt) await page.keyboard.down("Alt");
 	await page.mouse.move(to.x, to.y, { steps: 10 });
 	await during?.();
 	await page.mouse.up();
+	if (alt) await page.keyboard.up("Alt");
 }
+
+/** The label by the pointer while a canvas block is held over a note or the spec. */
+const carried = (page: Page) => page.locator("[data-block-ghost='carried']");
 
 async function openMenu(page: Page, target: Locator, root?: Locator) {
 	const grip = await handleOf(page, target, root);
@@ -106,17 +118,25 @@ async function turnInto(page: Page, target: Locator, kind: string, root?: Locato
 	await menu(page).waitFor({ state: "detached", timeout: 5000 });
 }
 
-/** A point on the open canvas with nothing on it or near it. */
+/** A point on the open canvas with nothing on it or near it. With a note expanded, a point on the scrim over such a place. */
 async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	const spot = await page.evaluate(() => {
 		const surface = document.querySelector("[data-canvas-surface]")!;
+		const scrim = document.querySelector<HTMLElement>("[data-canvas] [data-expand-scrim]");
 		const frame = surface.getBoundingClientRect();
-		for (let y = frame.bottom - 160; y > frame.top + 80; y -= 40) {
-			for (let x = frame.left + 60; x < frame.right - 320; x += 40) {
-				if ([[0, 0], [-30, -30], [260, -30], [-30, 120], [260, 120]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === surface)) return { x, y };
+		const open: { x: number; y: number }[] = [];
+		// What is under the scrim is looked at with the scrim out of the way.
+		if (scrim) scrim.style.visibility = "hidden";
+		try {
+			for (let y = frame.bottom - 160; y > frame.top + 80; y -= 40) {
+				for (let x = frame.left + 60; x < frame.right - 320; x += 40) {
+					if ([[0, 0], [-30, -30], [260, -30], [-30, 120], [260, 120]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === surface)) open.push({ x, y });
+				}
 			}
+		} finally {
+			if (scrim) scrim.style.visibility = "";
 		}
-		return null;
+		return open.find(({ x, y }) => !scrim || document.elementFromPoint(x, y) === scrim) ?? null;
 	});
 	if (!spot) throw new Error("no empty spot on the canvas");
 	return spot;
@@ -188,7 +208,7 @@ describe("a note is a list of blocks", () => {
 			expect(await menu(alex).getByRole("menuitem").allInnerTexts()).toEqual([expect.stringContaining("Turn into"), "Attach image or file below…", "Duplicate", "Move up", "Move down", "Delete"]);
 			expect(await menu(alex).getByRole("menuitem", { name: "Move up" }).isDisabled()).toBe(true);
 			await menu(alex).getByRole("menuitem", { name: /^Turn into/ }).click();
-			expect(await menu(alex).getByRole("menuitemradio").allInnerTexts()).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code"].map((label) => expect.stringContaining(label)));
+			expect(await menu(alex).getByRole("menuitemradio").allInnerTexts()).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code", "Table"].map((label) => expect.stringContaining(label)));
 			expect(await menu(alex).getByRole("menuitemradio", { name: "Text" }).getAttribute("aria-checked")).toBe("true");
 			await menu(alex).getByRole("menuitemradio", { name: "Heading 1" }).click();
 			for (const page of both()) await until("the paragraph is a heading", () => outline(page), (o) => o[0] === "h1:Teams with big libraries");
@@ -287,7 +307,7 @@ describe("a note is a list of blocks", () => {
 		"an image dragged out of a note becomes a canvas block where it is let go, and dragged back onto the note goes in again",
 		journey("notes-canvas-dnd", both, async () => {
 			const before = await topCount(alex);
-			// Out of the pane, onto the canvas beside it.
+			// Out of the expanded note, let go on the scrim beside it: it lands on the canvas underneath.
 			await openPane();
 			const withImage = await outline(alex);
 			const without = withImage.filter((line) => line !== "image:attached.png");
@@ -319,37 +339,76 @@ describe("a note is a list of blocks", () => {
 				await until("redo took it out of the note", () => outline(page), same(without));
 			}
 
-			// Back in: the canvas block is dragged over the note; a line shows where it would go; let go, it is part of the note.
+			// Back in, on the canvas (the expanded note covers it): the canvas block is dragged over the brief's card; a line shows where it would go; let go, it is part of the note.
+			await closePane();
 			const block = await boxOf(onCanvas(alex));
-			const todo = await boxOf(doc(alex).locator("ul[data-type='taskList']"));
-			await dragTo(alex, { x: block.x + block.width / 2, y: block.y + 30 }, { x: todo.x + 50, y: todo.y - 3 }, async () => {
-				await until("the drop line in the note", () => pane(alex).locator("[data-drop-line]").count(), (n) => n === 1);
-			});
+			const todo = await boxOf(shownDoc(alex).locator("ul[data-type='taskList']"));
+			await dragTo(
+				alex,
+				{ x: block.x + block.width / 2, y: block.y + 30 },
+				{ x: todo.x + 50, y: todo.y - 3 },
+				async () => {
+					await until("the drop line in the note", () => note(alex).locator("[data-drop-line]").count(), (n) => n === 1);
+					expect(await carried(alex).textContent()).toContain("Put into");
+					// Alt let go without moving: the line goes at once, and the label says how to bring it back.
+					await alex.keyboard.up("Alt");
+					await until("no drop line without Alt", () => note(alex).locator("[data-drop-line]").count(), (n) => n === 0);
+					await until("the label says to hold Alt", () => carried(alex).textContent(), (t) => !!t?.includes("Hold Alt to put it into"));
+					await alex.keyboard.down("Alt");
+					await until("the drop line again with Alt", () => note(alex).locator("[data-drop-line]").count(), (n) => n === 1);
+				},
+				true,
+			);
 			const index = without.findIndex((line) => line.startsWith("todo:"));
 			const inside = [...without.slice(0, index), "image:attached.png", ...without.slice(index)];
 			for (const page of both()) {
 				await until("the canvas block is gone", () => onCanvas(page).count(), (n) => n === 0);
-				await until("the image is in the note, above the to-do", () => outline(page), same(inside));
-				await until("and shows", () => loaded(doc(page).locator("img[alt='attached.png']")), (w) => w > 0, 20_000);
+				await until("the image is in the note, above the to-do", () => outline(page, shownDoc(page)), same(inside));
+				await until("and shows", () => loaded(shownDoc(page).locator("img[alt='attached.png']")), (w) => w > 0, 20_000);
 			}
 			expect(await topCount(alex)).toBe(before);
-			expect(await pane(alex).locator("[data-drop-line]").count()).toBe(0);
+			expect(await note(alex).locator("[data-drop-line]").count()).toBe(0);
 
 			// Text goes out too: a heading let go on the canvas is a note of its own with that heading in it.
+			await openPane();
 			const heading = await handleOf(alex, doc(alex).locator("h3"));
 			const place = await emptySpot(alex);
 			await dragTo(alex, heading, place);
 			for (const page of both()) {
 				await until("a new note holds the heading", () => page.locator(TOP).filter({ has: page.locator("h3", { hasText: "Typed heading" }) }).count(), (n) => n === 1);
-				await until("the brief no longer has it", () => doc(page).locator("h3").count(), (n) => n === 0);
+				await until("the brief no longer has it", () => shownDoc(page).locator("h3").count(), (n) => n === 0);
 			}
-			// And a note dragged onto a note merges into it.
+			await closePane();
+			// A note dragged onto a note without Alt is only moved: Hannah lets it go over the brief on her canvas.
 			const made = alex.locator(TOP).filter({ has: alex.locator("h3", { hasText: "Typed heading" }) }).filter({ hasNot: alex.locator(`[data-bid="${brief}"]`) });
-			const card = await boxOf(made);
-			const top = await boxOf(doc(alex).locator("h2"));
-			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 });
+			const madeId = (await made.getAttribute("data-bid"))!;
+			const briefBefore = await outline(alex, shownDoc(alex));
+			const was = await posOf(hannah, madeId);
+			const theirs = await boxOf(byId(hannah, madeId));
+			const body = await boxOf(shownDoc(hannah).locator("h2"));
+			await dragTo(hannah, { x: theirs.x + theirs.width - 30, y: theirs.y + 10 }, { x: body.x + 60, y: body.y + body.height + 3 }, async () => {
+				await until("the label says to hold Alt", () => carried(hannah).textContent(), (t) => !!t?.includes("Hold Alt to put it into"));
+				expect(await note(hannah).locator("[data-drop-line]").count()).toBe(0);
+			});
 			for (const page of both()) {
-				await until("the heading is back in the brief, under its first heading", () => outline(page), (o) => o[1] === "h3:Typed heading");
+				await until("the note is moved, not merged", () => posOf(page, madeId), (at) => at.x !== was.x || at.y !== was.y);
+				expect(await byId(page, madeId).locator("h3", { hasText: "Typed heading" }).count()).toBe(1);
+				expect(await outline(page, shownDoc(page))).toEqual(briefBefore);
+				expect(await topCount(page)).toBe(before + 1);
+			}
+			expect(await carried(hannah).count()).toBe(0);
+			expect(await toast(hannah, /Moved into/).count()).toBe(0);
+			// Put back where it was (Hannah's own step), so Alex finds it there.
+			await hannah.keyboard.press("Control+z");
+			await until("undo put the note back", () => posOf(alex, madeId), (at) => at.x === was.x && at.y === was.y);
+
+			// With Alt held, a note dragged onto a note merges into it.
+			const card = await boxOf(made);
+			const top = await boxOf(shownDoc(alex).locator("h2"));
+			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 }, undefined, true);
+			await toast(alex, /Moved into "[^"]{1,40}"\. Undo brings it back/).waitFor({ timeout: 5000 });
+			for (const page of both()) {
+				await until("the heading is back in the brief, under its first heading", () => outline(page, shownDoc(page)), (o) => o[1] === "h3:Typed heading");
 				await until("and its note is gone", () => topCount(page), (n) => n === before);
 			}
 			await until("the runner's file has the image between the lists", runnerNotes, (all) => all.some((text) => /- Move to folder\n\n!\[attached\.png\]\(uploads\/[^)]+\)\n\n- \[ \] Delete/.test(text) && text.includes("## Bulk select in the asset library\n\n### Typed heading")), 15_000);
@@ -386,7 +445,7 @@ describe("a note is a list of blocks", () => {
 			await alex.keyboard.type("/");
 			const slash = alex.locator("[data-slash-menu]");
 			await slash.waitFor({ timeout: 5000 });
-			expect((await slash.getByRole("option").allInnerTexts()).map((text) => text.split("\n").pop()!.trim())).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code", "Divider", "Image or file"]);
+			expect((await slash.getByRole("option").allInnerTexts()).map((text) => text.split("\n").pop()!.trim())).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do", "Quote", "Code", "Table", "Divider", "Image or file"]);
 			await alex.keyboard.type("num");
 			await until("only the numbered list is left", () => slash.getByRole("option").count(), (n) => n === 1);
 			await alex.keyboard.press("Enter");

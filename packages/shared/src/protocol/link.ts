@@ -89,6 +89,11 @@ export const LinkWelcome = z.object({
 	directKeys: z.array(z.object({ kid: z.string(), publicKey: z.string() })).optional(),
 	/** The web app's origins: the only pages a runner's direct endpoint answers. */
 	webOrigins: z.array(z.string()).optional(),
+	/** How the runner is listed on the Runners page, so its log says what it is connected as. */
+	name: z.string().optional(),
+	scope: z.enum(["official", "org", "personal"]).optional(),
+	/** The organization an `org` runner belongs to. */
+	org: z.string().nullable().optional(),
 });
 
 /**
@@ -175,7 +180,29 @@ export const HostStats = z.object({
 });
 export type HostStats = z.infer<typeof HostStats>;
 
-export const LinkPong = z.object({ type: z.literal("pong"), t: z.number(), host: HostStats.optional() });
+/**
+ * What one of a workspace's boxes uses against the limits its workspace
+ * set, sampled with `docker stats` in the background since runner 0.13.1.
+ * `cpuPercent` is Docker's figure (100 = one core); `cpuLimit` is in cores.
+ * A limit is null when the workspace has none for that resource.
+ */
+export const BoxStats = z.object({
+	/** The project's container slug; null for the workspace's own box. */
+	container: z.string().nullable(),
+	cpuPercent: z.number().min(0).nullable(),
+	cpuLimit: z.number().min(0).nullable(),
+	memBytes: z.number().min(0).nullable(),
+	memLimitBytes: z.number().min(0).nullable(),
+});
+export type BoxStats = z.infer<typeof BoxStats>;
+
+export const LinkPong = z.object({
+	type: z.literal("pong"),
+	t: z.number(),
+	host: HostStats.optional(),
+	/** The running boxes' numbers, by workspace id. Absent on the process driver and before runner 0.13.1. */
+	boxes: z.record(z.string(), z.array(BoxStats)).optional(),
+});
 
 export const LinkMessage = z.discriminatedUnion("type", [
 	LinkHello,

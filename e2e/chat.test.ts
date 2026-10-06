@@ -115,13 +115,16 @@ describe("the workspace chat", () => {
 	);
 
 	test(
-		"during a long turn Stop replaces Send; a second message queues and can be taken back; Stop ends the turn",
+		"during a long turn Stop replaces Send and Queue shows with text; messages queue, can be taken back one by one or all at once; Stop ends the turn",
 		journey("chat-stop", pages, async () => {
-			await send(alex, "@@say working\n@@sleep 15000");
+			await send(alex, "@@say working\n@@sleep 30000");
 			await status(alex, "running");
 			await alex.waitForSelector(`${SIDEBAR} button:text-is('Stop')`, T);
 			expect(await alex.locator(`${SIDEBAR} button:text-is('Send')`).count()).toBe(0);
 			await alex.waitForSelector("[data-chat-streaming] >> text=working", T);
+			// Queue shows next to Stop only while there is something to send.
+			const queueButton = alex.locator(`${SIDEBAR} button[aria-label='Queue']`);
+			expect(await queueButton.count()).toBe(0);
 
 			// Typing still works while it runs; Enter queues.
 			await send(alex, "second message for the queue", "enter");
@@ -136,6 +139,22 @@ describe("the workspace chat", () => {
 			await until("the queue is empty on the server", chatState, (s) => s.queue.length === 0);
 			expect((await chatState()).status).toBe("running");
 
+			// The Queue button queues too, and Clear all takes every queued message back.
+			await alex.fill(`${SIDEBAR} textarea`, "queued by the button");
+			await queueButton.waitFor(T);
+			expect(await queueButton.getAttribute("title")).toBe("Queue this message to send when the turn ends");
+			await queueButton.click();
+			await strip.waitFor(T);
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			expect(await queueButton.count()).toBe(0);
+			expect(await strip.locator("button:text-is('Clear all')").count()).toBe(0);
+			await send(alex, "and one more", "enter");
+			await until("both are queued on the server", chatState, (s) => s.queue.length === 2);
+			await strip.locator("button:text-is('Clear all')").click();
+			await strip.waitFor({ state: "detached", ...T });
+			await until("the queue is empty on the server", chatState, (s) => s.queue.length === 0);
+			expect((await chatState()).status).toBe("running");
+
 			await alex.click(`${SIDEBAR} button:text-is('Stop')`);
 			await status(alex, "idle");
 			const stopped = alex.locator("[data-chat-stopped]").last();
@@ -144,7 +163,7 @@ describe("the workspace chat", () => {
 			await alex.waitForSelector(`${SIDEBAR} button:text-is('Send')`, T);
 			const state = await chatState();
 			expect(state.messages[state.messages.length - 1]!.cancelled).toBe(true);
-			expect(state.messages.some((m) => m.text === "second message for the queue")).toBe(false);
+			expect(state.messages.some((m) => ["second message for the queue", "queued by the button", "and one more"].includes(m.text))).toBe(false);
 		}),
 		90_000,
 	);
@@ -253,6 +272,82 @@ describe("the workspace chat", () => {
 			expect((await lastAgent(alex)).split("Alpha").length).toBe(2);
 		}),
 		90_000,
+	);
+
+	test(
+		"a subagent is listed while it runs, survives a reload, opens in its own thread, and stops alone while the turn finishes",
+		journey("chat-subagents", pages, async () => {
+			await send(alex, "@@say Handing off.\n@@subagent Count files | 300\n@@subagent Slow count | 40000\n@@say Carried on.");
+			const list = alex.locator("[data-chat-subagents='live']");
+			const slow = () => list.locator("[data-subagent]:has-text('Slow count')");
+			await slow().locator("[data-subagent-stop]").waitFor(T);
+			expect(await list.locator("h3").textContent()).toBe("Running agents (1)");
+			expect(await slow().innerText()).toContain("general-purpose");
+			expect(await list.locator("[data-subagent]:has-text('Count files')").getAttribute("data-subagent-status")).toBe("completed");
+			// Its time counts up while it runs.
+			const first = await slow().locator("[data-subagent-duration]").innerText();
+			await until("the duration ticks", () => slow().locator("[data-subagent-duration]").innerText(), (now) => now !== first, 5000);
+			// The main step list has the hand-offs, not what the subagents did; the reply has none of their text.
+			const steps = alex.locator("[data-chat-activity='live']");
+			await steps.locator("button[aria-expanded]").click();
+			expect(await steps.locator("li").allInnerTexts()).toEqual(["Delegated: Count files", "Delegated: Slow count"]);
+			expect(await streamed(alex)).not.toContain("Working on:");
+
+			// After a reload the list is drawn from the live turn.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await slow().locator("[data-subagent-stop]").waitFor(T);
+
+			// Its thread opens over the feed: what it was asked, its steps, and Stop.
+			const feedTop = await alex.locator("[data-chat-feed]").evaluate((el) => el.scrollTop);
+			await slow().locator("button[title^='Open']").click();
+			const thread = alex.locator("[data-subagent-view] [data-subagent-thread]");
+			await thread.waitFor(T);
+			await thread.locator("[data-subagent-prompt] summary").click();
+			expect(await thread.locator("[data-subagent-prompt]").innerText()).toContain("@@sleep 40000");
+			expect(await thread.locator("[data-subagent-steps]").innerText()).toContain("Ran sleep 40");
+			expect(await thread.innerText()).toContain("Working on: Slow count.");
+			await thread.locator("[data-subagent-stop]").click();
+			await until("only the subagent stops", () => thread.locator("[data-subagent-state]").innerText(), (text) => text === "stopped", 10_000);
+			// The turn goes on to its end.
+			await status(alex, "idle");
+			expect(flat(await lastAgent(alex))).toBe("Handing off. The subagent says: Count files: finished. The subagent says: Slow count was stopped. Carried on.");
+			// The finished thread stays open, read-only.
+			expect(await thread.locator("[data-subagent-stop]").count()).toBe(0);
+			// Esc goes back to the chat where it was.
+			await alex.keyboard.press("Escape");
+			await thread.waitFor({ state: "detached", ...T });
+			expect(Math.abs((await alex.locator("[data-chat-feed]").evaluate((el) => el.scrollTop)) - feedTop)).toBeLessThan(400);
+
+			// The stored message keeps them: its Delegated step opens the other one's thread.
+			const done = alex.locator("[data-chat-activity]:not([data-chat-activity='live'])").last();
+			await done.locator("button[aria-expanded]").click();
+			await done.locator("[data-step-opens]:has-text('Delegated: Count files')").click();
+			await thread.waitFor(T);
+			expect(await thread.innerText()).toContain("Count files: finished");
+			expect(await thread.locator("[data-subagent-state]").innerText()).toBe("done");
+			await thread.locator("[data-subagent-back]").click();
+			await thread.waitFor({ state: "detached", ...T });
+			const stored = (await e2e.api<{ messages: { role: string; subagents: { description: string; status: string }[] }[] }>("alex", `/v1/workspaces/${workspaceId}/chat`)).messages.filter((m) => m.role === "agent").pop()!;
+			expect(stored.subagents.map((s) => [s.description, s.status])).toEqual([["Count files", "completed"], ["Slow count", "stopped"]]);
+
+			// On a phone the thread fills the chat and fits.
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 });
+			try {
+				await phone.getByRole("button", { name: "Show chat" }).click();
+				await phone.locator(`${SIDEBAR} [data-subagent]:has-text('Slow count')`).last().locator("button[title^='Open']").click();
+				const small = phone.locator("[data-subagent-view] [data-subagent-thread]");
+				await small.waitFor(T);
+				const box = (await small.boundingBox())!;
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(390);
+				expect(await small.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+				await small.locator("[data-subagent-back]").click();
+				await small.waitFor({ state: "detached", ...T });
+			} finally {
+				await phone.context().close();
+			}
+		}),
+		120_000,
 	);
 
 	test(
@@ -737,6 +832,36 @@ describe("the workspace chat", () => {
 			}
 		}),
 		90_000,
+	);
+
+	test(
+		"the chat shows what the conversation used, and the owner's plan limits as the turn reports them; someone else sees the tokens only",
+		journey("chat-usage", pages, async () => {
+			const meter = alex.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			await send(alex, "@@limits 42 18\n@@sleep 2500\n@@say measured");
+			// While the turn still runs, the windows the CLI reported are in the header.
+			await until("the 5-hour and weekly windows", () => meter.innerText().catch(() => ""), (text) => text.includes("5h 42%") && text.includes("wk 18%"));
+			expect(await alex.locator(`${SIDEBAR}[data-chat-status='running']`).count()).toBe(1);
+			await status(alex, "idle");
+			await meter.click();
+			const details = alex.locator("[data-usage-details]");
+			await details.waitFor(T);
+			expect(await details.locator("[data-usage-window='five_hour']").innerText()).toContain("resets in");
+			await until("the conversation's tokens, without a reload", () => details.locator("[data-usage-totals]").innerText(), (text) => text.includes("This conversation") && /Total\s+[\d.]+k? tokens/.test(text));
+			// Each reply says what its own turn used.
+			expect(await alex.locator("[data-chat-message='agent']").last().locator("[data-chat-turn-usage]").textContent()).toContain("tokens");
+			await alex.keyboard.press("Escape");
+
+			const hannah = (other = await open("hannah"));
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
+			const theirs = hannah.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			await theirs.waitFor(T);
+			expect(await theirs.innerText()).toContain("tok");
+			expect(await theirs.innerText()).not.toContain("5h");
+			await hannah.context().close();
+			other = undefined;
+		}),
+		60_000,
 	);
 
 	test(

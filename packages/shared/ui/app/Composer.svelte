@@ -26,7 +26,7 @@
 	interface Props {
 		value: string;
 		placeholder: string;
-		/** The agent is running: Send becomes Stop. Enter still sends (the parent queues it). */
+		/** The agent is running: Send becomes Stop, with Queue beside it while there is something to send. Queue and Enter call `onsend` (the parent queues it). */
 		working: boolean;
 		disabled?: boolean;
 		/** Text of the model pill, e.g. `Claude Opus · High`. */
@@ -42,6 +42,8 @@
 		/** Receives the pill element so the parent can anchor the model picker to it. */
 		onpickmodel: (anchor: HTMLElement) => void;
 		onremovequeued?: (id: string) => void;
+		/** Takes back every removable queued message; offered when there are two or more. */
+		onclearqueued?: () => void;
 		/** Offered when the text starts with `/`. */
 		commands?: ComposerCommand[];
 		/** Paths offered after `@`. */
@@ -69,6 +71,7 @@
 		onremoveattachment,
 		onpickmodel,
 		onremovequeued,
+		onclearqueued,
 		commands = [],
 		files = [],
 		onmention,
@@ -86,6 +89,7 @@
 	let dragDepth = $state(0);
 
 	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
+	const removable = $derived(onremovequeued ? queued.filter((m) => m.removable !== false).length : 0);
 
 	// Grow with the content from 3 rows up to MAX_ROWS, then scroll.
 	$effect(() => {
@@ -197,7 +201,12 @@
 	{/if}
 	{#if queued.length > 0}
 		<div class="flex flex-col gap-[4px]" aria-label="Queued messages">
-			<span class="font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">QUEUED · {queued.length}</span>
+			<div class="flex items-center justify-between gap-[6px]">
+				<span class="font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">QUEUED · {queued.length}</span>
+				{#if onclearqueued && removable > 1}
+					<button type="button" onclick={onclearqueued} class="flex-none rounded-[4px] border-none bg-transparent px-[4px] py-0 text-[11px] text-fg-4 transition-colors duration-100 hover:text-fg">Clear all</button>
+				{/if}
+			</div>
 			{#each queued as message (message.id)}
 				<div class="flex items-center gap-[6px] rounded-[6px] bg-hover py-[4px] pl-[8px] pr-[4px] text-[11.5px] text-fg-3">
 					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
@@ -303,6 +312,17 @@
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
 			{#if working}
+				{#if canSend}
+					<button
+						type="button"
+						onclick={onsend}
+						aria-label="Queue"
+						title="Queue this message to send when the turn ends"
+						class="flex flex-none items-center gap-[5px] rounded-[7px] border-none bg-accent px-[13px] py-[7px] text-[12.5px] font-semibold leading-[normal] text-white transition-[filter] duration-100 hover:brightness-110 max-sm:px-[10px]"
+					>
+						<Icon name="send" size={13} class="sm:hidden" /><span class="max-sm:hidden">Queue</span>
+					</button>
+				{/if}
 				<button
 					type="button"
 					onclick={onstop}

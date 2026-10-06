@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -25,7 +25,7 @@ You need a workspace on a runner, an agent account connected under
 On the canvas, select the blocks the agent should start from: the note
 that describes the change, the mockup, the link to the research, the
 repository. Pinned blocks always go along; with nothing selected, they are
-the whole context.
+the only context.
 
 ## 2. Create spec
 
@@ -73,7 +73,8 @@ and a button that cannot be pressed yet says why:
    the bar offers **Resolve conflicts** instead: the agent merges the base
    in and commits, you push, and then it can be merged.
 4. **Close project** archives the project with its chat and files. It
-   stays under **Closed** in the sidebar and can be reopened.
+   stays under **Closed** in the sidebar and can be reopened. The blocks it
+   linked keep a `DONE IN "<project>"` badge; its menu can archive them.
 
 A project without a repository, or without commits, ends differently: the
 bar offers **Take files into the workspace…** to bring what the agent made

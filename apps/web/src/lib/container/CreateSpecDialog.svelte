@@ -213,9 +213,10 @@
 	const uploading = $derived(attachments.some((item) => !item.path));
 	const canCreate = $derived(instructions.trim().length > 0 && !uploading && !creating);
 
-	// What the chips are, said above them: the selection, or the blocks the agent's proposal named.
+	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or (nothing selected) the pinned blocks alone.
 	const total = untrack(() => blocks.length);
-	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : fromChat ? "CONTEXT FROM THE AGENT'S PROPOSAL" : total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION");
+	const pinnedOnly = $derived(!linked && !fromChat && total === 0);
+	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : fromChat ? "CONTEXT FROM THE AGENT'S PROPOSAL" : pinnedOnly ? "CONTEXT · PINNED ONLY" : "CONTEXT FROM SELECTION");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -282,11 +283,17 @@
 					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Work."}
 				</p>
 			</div>
-			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : "selection"} data-spec-from={from?.slug}>
+			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : pinnedOnly ? "pinned" : "selection"} data-spec-from={from?.slug}>
 				<SelectionChips
 					{chips}
 					label={chipsLabel}
-					emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : total === 0 ? "No blocks selected. Pinned blocks and the instructions will be used." : "Every block was removed. Pinned blocks and the instructions will be used."}
+					emptyText={linked
+						? "No blocks are linked into it. The instructions alone will be used."
+						: pinnedOnly
+							? "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more."
+							: total === 0
+								? "No blocks named. Pinned blocks and the instructions will be used."
+								: "Every block was removed. Pinned blocks and the instructions will be used."}
 					onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
 				/>
 				{#if from && total > 0}

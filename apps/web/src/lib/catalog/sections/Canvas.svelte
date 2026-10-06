@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { CommentBadge, CommentThread } from "@yard/shared/ui";
 	import {
+		ArchivedList,
 		BlockActionBar,
 		BlockFrame,
 		BlockTile,
@@ -373,8 +374,8 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders)" surface="canvas">
-	<div class="relative h-[250px] w-full">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis)" surface="canvas">
+	<div class="relative h-[300px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
 		</BlockFrame>
@@ -405,6 +406,19 @@
 		</BlockFrame>
 		<BlockFrame id="fr5" x={730} y={150} width={200} selected={false} badge="LOCAL EDIT" badgeTone="amber">
 			<LinkBlock title="Edited only in a project" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame
+			id="fr9"
+			x={500}
+			y={200}
+			width={200}
+			selected={false}
+			badge={'DONE IN "BULK SELECT IN THE ASSET LI…"'}
+			badgeTone="green"
+			badgeLabel={'Done in "Bulk select in the asset library" · PR #12 merged'}
+			onbadge={() => (lastAction = "badge: done menu")}
+		>
+			<LinkBlock title="Done: its project merged" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<BlockFrame id="fr6" x={960} y={56} width={200} height={130} selected={false} resizable onresizestart={(grip) => (lastResize = grip)}>
 			<LinkBlock title="A height of its own: the content fills it" url="figma.com/file/AL3" />
@@ -965,8 +979,28 @@
 	{/if}
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected with pinned blocks (a spec from the pinned blocks alone), nothing selected or pinned, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
-	<SelectionBar count={0} pinned={2} summary="No selection · pinned blocks only" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
+<Demo name="ArchivedList" note="the toolbar's “Archived (N)” popover: blocks archived once their projects were done, with Restore; a viewer's list has no Restore; empty" surface="canvas">
+	<div class="flex flex-wrap items-start gap-[16px]">
+		<div class="w-[320px] rounded-[12px] border border-line-soft bg-surface-3 p-[8px] shadow-toolbar">
+			<ArchivedList
+				items={[
+					{ id: "a1", title: "Bulk select: interview notes", kind: "Note", project: "Bulk select in the asset library", when: "2h ago" },
+					{ id: "a2", title: "figma.com/file/AL3", kind: "Link", project: "Billing banner copy", when: "3 Oct" },
+				]}
+				onrestore={(id) => (lastAction = `restore ${id}`)}
+			/>
+		</div>
+		<div class="w-[320px] rounded-[12px] border border-line-soft bg-surface-3 p-[8px] shadow-toolbar">
+			<ArchivedList items={[{ id: "a3", title: "UI rules", kind: "Group", project: "Billing banner copy", when: "3 Oct" }]} />
+		</div>
+		<div class="w-[320px] rounded-[12px] border border-line-soft bg-surface-3 p-[8px] shadow-toolbar">
+			<ArchivedList items={[]} />
+		</div>
+	</div>
+</Demo>
+
+<Demo name="SelectionBar" note="nothing selected (the pinned blocks), nothing selected or pinned, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
+	<SelectionBar count={0} pinned={2} summary="No selection · uses 2 pinned" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />

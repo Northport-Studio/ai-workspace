@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
+import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
+import { AgentLimitWindow, AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -53,6 +54,10 @@ export const AgentLoginState = z
 		/** Device flow: type this on the page at `url`. */
 		userCode: z.string().nullable(),
 		error: z.string().nullable(),
+		/** The runner the sign-in runs on. */
+		runner: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+		/** The online runners it could run on instead (a `runnerId` for a new start). */
+		runners: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 	})
 	.meta({ id: "AgentLoginState" });
 export type AgentLoginState = z.infer<typeof AgentLoginState>;
@@ -69,8 +74,20 @@ export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"])
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
 /** `input` and `output`: the tool call as the agent sent it and what came back, clipped; absent on older messages. */
-export const ChatActivity = z.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional() }).meta({ id: "ChatActivity" });
+/** `parent`: the subagent (its launching tool call's id) that took this step; absent for the main agent's own steps. */
+export const ChatActivity = z
+	.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional(), parent: z.string().optional() })
+	.meta({ id: "ChatActivity" });
 export type ChatActivity = z.infer<typeof ChatActivity>;
+
+/**
+ * A subagent of a turn. Its steps are the turn's activity with `parent` = `id`. `text`: what it wrote, clipped.
+ * `canStop`: it runs and its agent CLI can stop it alone.
+ */
+export const ChatSubagent = z
+	.object({ ...SubagentFields.shape, startedAt: z.string(), endedAt: z.string().optional(), text: z.string().optional(), canStop: z.boolean() })
+	.meta({ id: "ChatSubagent" });
+export type ChatSubagent = z.infer<typeof ChatSubagent>;
 
 export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
 
@@ -188,6 +205,24 @@ export type ChatLoadNotice = z.infer<typeof ChatLoadNotice>;
 export const ChatUsageNotice = z.object({ resetsAt: z.string().nullable(), held: z.boolean() }).meta({ id: "ChatUsageNotice" });
 export type ChatUsageNotice = z.infer<typeof ChatUsageNotice>;
 
+/** What one agent turn used, as its CLI reported it. `costUsd` is null when the CLI reports no cost. */
+export const ChatTurnUsage = z
+	.object({ inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable() })
+	.meta({ id: "ChatTurnUsage" });
+export type ChatTurnUsage = z.infer<typeof ChatTurnUsage>;
+
+/** The latest plan-limit windows an agent account reported, and when (they are only seen during turns). */
+export const AgentLimits = z
+	.object({ provider: AgentProvider, accountId: z.string().nullable(), windows: z.array(AgentLimitWindow), observedAt: z.string() })
+	.meta({ id: "AgentLimits" });
+export type AgentLimits = z.infer<typeof AgentLimits>;
+
+/** A chat's AI usage: its turns' tokens and cost summed, and, for the chat's owner only, their account's plan limits. */
+export const ChatUsage = z
+	.object({ chatId: z.string(), totals: ChatTurnUsage.extend({ turns: z.number().int() }), limits: AgentLimits.nullable() })
+	.meta({ id: "ChatUsage" });
+export type ChatUsage = z.infer<typeof ChatUsage>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -202,6 +237,8 @@ export const ChatMessage = z
 		attachments: z.array(z.string()),
 		/** Agent messages: what it did while writing this. */
 		activity: z.array(ChatActivity),
+		/** Agent messages: the subagents it handed work to. */
+		subagents: z.array(ChatSubagent),
 		questions: z.array(ChatQuestionDto),
 		/** Offers the agent made instead of doing something itself. */
 		actions: z.array(ChatAction),
@@ -209,8 +246,11 @@ export const ChatMessage = z
 		feedbackSent: z.array(z.string()),
 		/** Projects created from this message's spec actions, oldest first: `index` is the action's place in `actions`. */
 		specsCreated: z.array(z.object({ index: z.number().int(), containerId: z.string() })),
-		/** Set on a failed turn. `auth` means the sender's agent account needs signing in again. */
-		error: z.object({ message: z.string(), auth: z.boolean() }).nullable(),
+		/**
+		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
+		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
+		 */
+		error: z.object({ message: z.string(), auth: z.boolean(), interrupted: z.boolean().optional() }).nullable(),
 		cancelled: z.boolean(),
 		agent: z.object({ provider: AgentProvider, model: z.string().nullable() }).nullable(),
 		/** System lines about the project's branches. */
@@ -219,6 +259,8 @@ export const ChatMessage = z
 		load: ChatLoadNotice.nullable(),
 		/** System lines about the agent account running out of AI usage. */
 		usage: ChatUsageNotice.nullable(),
+		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
+		turnUsage: ChatTurnUsage.nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "ChatMessage" });
@@ -236,6 +278,7 @@ export const ChatLive = z
 		turnId: z.string(),
 		text: z.string(),
 		activity: z.array(ChatActivity),
+		subagents: z.array(ChatSubagent),
 		todos: z.array(AgentTodo),
 		queuedPosition: z.number().int().nullable(),
 		/** Why it waits, while it does; with the runner's CPU and memory when it waits for load. */
@@ -305,9 +348,16 @@ export const SendChatBody = z
 export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "text"; text: string }
 	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
+	| { chatId: string; turnId: string; kind: "subagent"; subagent: ChatSubagent }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started" };
+
+/**
+ * `agent.limits` on the person's own channel (`user:<id>`): the plan limits of their account changed during a turn of
+ * this chat. Never sent to the workspace: only the account's owner sees them.
+ */
+export type ChatLimitsEvent = { chatId: string; limits: AgentLimits };
 
 // ---- containers ----------------------------------------------------------------------
 
@@ -362,6 +412,27 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
+/** The agent's progress file (`.yard/progress.md`) as the runner parsed it: steps grouped by phase, each with its state. */
+export const ProjectProgress = z
+	.object({
+		state: z.enum(PROGRESS_STATES).nullable(),
+		/** 1-based. */
+		currentPhase: z.number().int().nullable(),
+		updated: z.string().nullable(),
+		lastAction: z.string().nullable(),
+		phases: z.array(
+			z.object({
+				/** Null for the steps of a file without phases. */
+				title: z.string().nullable(),
+				steps: z.array(z.object({ n: z.number().int().nullable(), text: z.string(), status: z.enum(["pending", "in_progress", "done", "blocked"]), note: z.string().nullable(), commit: z.string().nullable() })),
+			}),
+		),
+	})
+	.meta({ id: "ProjectProgress" });
+export type ProjectProgress = z.infer<typeof ProjectProgress>;
+// The schema and the parser's result are the same shape.
+true satisfies (ParsedProgress extends ProjectProgress ? (ProjectProgress extends ParsedProgress ? true : false) : false);
+
 /** An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it). */
 export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable() }).meta({ id: "OpenCriterion" });
 export type OpenCriterion = z.infer<typeof OpenCriterion>;
@@ -390,6 +461,8 @@ export const Container = z
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
+		/** The agent's progress file, kept across turns. Null when the project has none. */
+		progress: ProjectProgress.nullable(),
 		/**
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
 		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change).

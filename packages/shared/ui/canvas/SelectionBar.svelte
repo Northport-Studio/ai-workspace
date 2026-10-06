@@ -45,7 +45,7 @@
 	let { count, pinned = 0, summary, disabled = false, oncreate, onstart, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "" }: Props = $props();
 
 	const blocks = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
-	const head = $derived(count > 0 ? `SELECTION · ${blocks(count)}` : pinned > 0 ? `NO SELECTION · ${pinned} PINNED` : "NO SELECTION");
+	const head = $derived(count > 0 ? `SELECTION · ${blocks(count)}` : pinned > 0 ? `PINNED · ${blocks(pinned)}` : "NO SELECTION");
 </script>
 
 <div

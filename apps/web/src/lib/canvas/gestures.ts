@@ -225,13 +225,18 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, shift: event.shiftKey, fromControl: control, moved: false });
 	}
 
-	/** A right-click on the canvas opens its menu (Organize…, Undo, Redo, Select all, Fit). Fields and links keep the browser's. */
+	/**
+	 * A right-click on the canvas opens its menu (Add…, Upload, Organize…, Undo, Redo, Select all, Fit). Fields and links
+	 * keep the browser's. The point is kept in canvas px too, for what the menu adds there.
+	 */
 	function onContextMenu(event: MouseEvent) {
 		const target = event.target instanceof Element ? event.target : null;
 		if (target?.closest("input, textarea, a[href], [contenteditable='true']")) return;
 		event.preventDefault();
 		abort();
-		canvas.canvasMenu = local(event);
+		const point = local(event);
+		canvas.canvasMenu = point;
+		canvas.addAt = canvas.toCanvas(point);
 	}
 
 	/** The browser's own drag (of a link, an image, selected text) would cancel the pointer mid-gesture. */
@@ -293,7 +298,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			const row = projectRowAt(event);
 			perFrame(() => {
 				const zoom = canvas.viewport.zoom;
-				canvas.dragTo(dx / zoom, dy / zoom, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null);
+				canvas.dragTo(dx / zoom, dy / zoom, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null, event.altKey);
 				// Only a row the canvas would link into lights up (not one of a project that is gone, nor while read-only).
 				hover(canvas.projectDropId ? row : null);
 			});
@@ -317,6 +322,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		} else if (g.kind === "drag") {
 			hover(null);
 			if (g.moved) {
+				// What Alt is at the moment of letting go decides whether a note takes the blocks.
+				canvas.dragInto(event.altKey);
 				canvas.endDrag(true);
 				swallowClick();
 			} else if (!g.shift && !g.fromControl && canvas.selection.size > 1) {
@@ -388,7 +395,18 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		return !active || active === document.body || root.contains(active);
 	};
 
+	/** Alt pressed or let go while blocks are dragged: a note under them takes them, or no longer does. */
+	function altDuringDrag(event: KeyboardEvent): boolean {
+		if (event.key !== "Alt" || gesture?.kind !== "drag" || !gesture.moved) return false;
+		// Not the browser's: Alt on its own would open the window's menu bar.
+		event.preventDefault();
+		flushFrame();
+		canvas.dragInto(event.type === "keydown");
+		return true;
+	}
+
 	function onKeyDown(event: KeyboardEvent) {
+		if (altDuringDrag(event)) return;
 		if (modalOpen()) return;
 		if (event.key === "Escape") {
 			// Before the `defaultPrevented` check: a focused editor claims Escape for itself, and it must still get out.
@@ -450,10 +468,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 
 	function onKeyUp(event: KeyboardEvent) {
+		if (altDuringDrag(event)) return;
 		if (event.key === " ") canvas.spaceHeld = false;
 	}
 	const onBlur = () => {
 		canvas.spaceHeld = false;
+		// The key may be let go in another window: it no longer counts as held.
+		canvas.dragInto(false);
 	};
 
 	/** Ctrl/Cmd+C and X on the canvas: the selected blocks go on the clipboard as blocks and as text. */
