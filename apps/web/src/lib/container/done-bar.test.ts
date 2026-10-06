@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { doneBar } from "./done-bar.ts";
+import { doneBar, projectState } from "./done-bar.ts";
 import { firstStep, gitStep, GIT_STEPS } from "./git-ladder.ts";
 
 type Container = components["schemas"]["Container"];
@@ -212,5 +212,30 @@ describe("the bar under a finished project's spec", () => {
 		// Pushing and opening pull requests are still the next step: a draft PR is still useful.
 		expect(road(project([repo({ commits: 2 })]), 1)).toBe("push: Push changes* | (Open PRs →) | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true })]), 1)).toBe("open-prs: (Push changes) | Open PRs →* | Close project");
+	});
+});
+
+describe("projectState", () => {
+	const at = (patch: Partial<Container>, repos: Repo[] = []) => ({ status: "ready", agentState: "running", flow: "spec", closedAt: null, ...patch, repos }) as Container;
+	const numbered = (number: number, state: "open" | "closed" | "merged") => ({ ...pr(state), number, url: `https://github.com/northport/atlas/pull/${number}` });
+
+	test("an open project without pull requests is active, with its status", () => {
+		expect(projectState(at({}))).toEqual({ state: "active", label: "Working", prs: [], closed: false });
+		expect(projectState(at({ status: "draft", agentState: "idle" }))).toMatchObject({ state: "active", label: "Draft" });
+		// Done by its agent, but nothing merged: still active for the blocks it links.
+		expect(projectState(at({ status: "done", agentState: "idle" }))).toMatchObject({ state: "active", label: "Done" });
+	});
+
+	test("done once every worktree pull request is merged or closed", () => {
+		expect(projectState(at({ status: "done" }, [repo({ pr: numbered(12, "merged") })]))).toEqual({ state: "done", label: "PR #12 merged", prs: [{ url: "https://github.com/northport/atlas/pull/12", number: 12, state: "merged" }], closed: false });
+		expect(projectState(at({}, [repo({ pr: numbered(12, "merged") }), repo({ slug: "web", pr: numbered(3, "closed") })]))).toMatchObject({ state: "done", label: "2 PRs merged or closed" });
+		expect(projectState(at({}, [repo({ pr: numbered(12, "merged") }), repo({ slug: "web", pr: numbered(3, "open") })]))).toMatchObject({ state: "active", label: "Working" });
+		// A read-only checkout has no pull request of its own to wait for.
+		expect(projectState(at({}, [repo({ pr: numbered(12, "merged") }), repo({ slug: "docs", mode: "readonly" })]))).toMatchObject({ state: "done" });
+	});
+
+	test("a closed project is done, with or without pull requests", () => {
+		expect(projectState(at({ closedAt: "2026-10-05T10:00:00.000Z" }))).toEqual({ state: "done", label: "Closed", prs: [], closed: true });
+		expect(projectState(at({ closedAt: "2026-10-05T10:00:00.000Z" }, [repo({ pr: numbered(4, "open") })]))).toMatchObject({ state: "done", label: "Closed", closed: true, prs: [{ number: 4, state: "open" }] });
 	});
 });

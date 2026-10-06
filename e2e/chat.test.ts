@@ -275,6 +275,82 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"a subagent is listed while it runs, survives a reload, opens in its own thread, and stops alone while the turn finishes",
+		journey("chat-subagents", pages, async () => {
+			await send(alex, "@@say Handing off.\n@@subagent Count files | 300\n@@subagent Slow count | 40000\n@@say Carried on.");
+			const list = alex.locator("[data-chat-subagents='live']");
+			const slow = () => list.locator("[data-subagent]:has-text('Slow count')");
+			await slow().locator("[data-subagent-stop]").waitFor(T);
+			expect(await list.locator("h3").textContent()).toBe("Running agents (1)");
+			expect(await slow().innerText()).toContain("general-purpose");
+			expect(await list.locator("[data-subagent]:has-text('Count files')").getAttribute("data-subagent-status")).toBe("completed");
+			// Its time counts up while it runs.
+			const first = await slow().locator("[data-subagent-duration]").innerText();
+			await until("the duration ticks", () => slow().locator("[data-subagent-duration]").innerText(), (now) => now !== first, 5000);
+			// The main step list has the hand-offs, not what the subagents did; the reply has none of their text.
+			const steps = alex.locator("[data-chat-activity='live']");
+			await steps.locator("button[aria-expanded]").click();
+			expect(await steps.locator("li").allInnerTexts()).toEqual(["Delegated: Count files", "Delegated: Slow count"]);
+			expect(await streamed(alex)).not.toContain("Working on:");
+
+			// After a reload the list is drawn from the live turn.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await slow().locator("[data-subagent-stop]").waitFor(T);
+
+			// Its thread opens over the feed: what it was asked, its steps, and Stop.
+			const feedTop = await alex.locator("[data-chat-feed]").evaluate((el) => el.scrollTop);
+			await slow().locator("button[title^='Open']").click();
+			const thread = alex.locator("[data-subagent-view] [data-subagent-thread]");
+			await thread.waitFor(T);
+			await thread.locator("[data-subagent-prompt] summary").click();
+			expect(await thread.locator("[data-subagent-prompt]").innerText()).toContain("@@sleep 40000");
+			expect(await thread.locator("[data-subagent-steps]").innerText()).toContain("Ran sleep 40");
+			expect(await thread.innerText()).toContain("Working on: Slow count.");
+			await thread.locator("[data-subagent-stop]").click();
+			await until("only the subagent stops", () => thread.locator("[data-subagent-state]").innerText(), (text) => text === "stopped", 10_000);
+			// The turn goes on to its end.
+			await status(alex, "idle");
+			expect(flat(await lastAgent(alex))).toBe("Handing off. The subagent says: Count files: finished. The subagent says: Slow count was stopped. Carried on.");
+			// The finished thread stays open, read-only.
+			expect(await thread.locator("[data-subagent-stop]").count()).toBe(0);
+			// Esc goes back to the chat where it was.
+			await alex.keyboard.press("Escape");
+			await thread.waitFor({ state: "detached", ...T });
+			expect(Math.abs((await alex.locator("[data-chat-feed]").evaluate((el) => el.scrollTop)) - feedTop)).toBeLessThan(400);
+
+			// The stored message keeps them: its Delegated step opens the other one's thread.
+			const done = alex.locator("[data-chat-activity]:not([data-chat-activity='live'])").last();
+			await done.locator("button[aria-expanded]").click();
+			await done.locator("[data-step-opens]:has-text('Delegated: Count files')").click();
+			await thread.waitFor(T);
+			expect(await thread.innerText()).toContain("Count files: finished");
+			expect(await thread.locator("[data-subagent-state]").innerText()).toBe("done");
+			await thread.locator("[data-subagent-back]").click();
+			await thread.waitFor({ state: "detached", ...T });
+			const stored = (await e2e.api<{ messages: { role: string; subagents: { description: string; status: string }[] }[] }>("alex", `/v1/workspaces/${workspaceId}/chat`)).messages.filter((m) => m.role === "agent").pop()!;
+			expect(stored.subagents.map((s) => [s.description, s.status])).toEqual([["Count files", "completed"], ["Slow count", "stopped"]]);
+
+			// On a phone the thread fills the chat and fits.
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 });
+			try {
+				await phone.getByRole("button", { name: "Show chat" }).click();
+				await phone.locator(`${SIDEBAR} [data-subagent]:has-text('Slow count')`).last().locator("button[title^='Open']").click();
+				const small = phone.locator("[data-subagent-view] [data-subagent-thread]");
+				await small.waitFor(T);
+				const box = (await small.boundingBox())!;
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(390);
+				expect(await small.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+				await small.locator("[data-subagent-back]").click();
+				await small.waitFor({ state: "detached", ...T });
+			} finally {
+				await phone.context().close();
+			}
+		}),
+		120_000,
+	);
+
+	test(
 		"asking an agent you are not signed in to shows Connect an agent and gives the message back; the scripted agent then answers",
 		journey("chat-no-agent", pages, async () => {
 			// Sam has no agent account. The scripted agent would answer by default, so the remembered pick is Claude Code.
@@ -540,6 +616,94 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"spec cards: Create spec opens the card's own blocks without touching the selection, and only that card says it was created, live and after a reload; Create again makes another",
+		journey("chat-spec-cards", pages, async () => {
+			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
+			const notes = await alex.locator(`${TOP}:has(.paper-doc)`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")!));
+			expect(notes.length).toBeGreaterThanOrEqual(3);
+			const [a, b, other] = notes as [string, string, string];
+			const fence = JSON.stringify([
+				{ kind: "spec", title: "Fix the chat cards", instructions: "Fix the chat cards. One step, and remember what was made.", blocks: [a, b, "blk_gone"] },
+				{ kind: "spec", title: "Pinned only", instructions: "Pinned only. Nothing selected means the pinned blocks.", blocks: [other] },
+			]);
+			await send(alex, ["@@say Two projects.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			const cards = alex.locator("[data-chat-action-kind='spec']");
+			await status(alex, "idle");
+			const first = cards.nth(-2);
+			const second = cards.last();
+			await first.waitFor(T);
+			// One button each, and the blocks each names: a missing one says so.
+			expect(await first.getByRole("button", { name: "Select on canvas" }).count()).toBe(0);
+			expect(await first.locator("[data-chat-action]").allInnerTexts()).toEqual(["Create spec…"]);
+			expect(await first.locator("[data-chat-action-item]").count()).toBe(3);
+			expect(await first.locator("[data-chat-action-item][data-missing]").innerText()).toBe("missing");
+			expect(await second.locator("[data-chat-action-item]").count()).toBe(1);
+
+			// Something else is selected on the canvas. Pressing a block on a card shows it, and the selection stays.
+			await alex.locator("[data-view='canvas']").getByRole("button", { name: "Fit" }).click();
+			await alex.locator(`${TOP}[data-bid="${other}"]`).click({ position: { x: 40, y: 12 } });
+			const bar = alex.locator("[data-canvas-selection-bar]");
+			await until("one block selected", () => bar.innerText(), (t) => t.includes("SELECTION · 1 BLOCK"));
+			const selection = await bar.innerText();
+			await first.locator(`[data-chat-action-item='${a}']`).click();
+			expect(await bar.innerText()).toBe(selection);
+
+			// Create spec… on card 1: its own blocks, the selection unchanged.
+			await first.getByRole("button", { name: "Create spec…" }).click();
+			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
+			expect(await dialog.innerText()).toContain("CONTEXT FROM THE AGENT'S PROPOSAL");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			expect(await first.locator("[data-chat-action-error]").innerText()).toContain("1 named block is not on the workspace canvas");
+			expect(await bar.innerText()).toBe(selection);
+
+			// Another window of the same chat sees the card change without a reload.
+			const watcher = await open("alex");
+			try {
+				await watcher.locator("[data-chat-action-kind='spec']").nth(-2).waitFor(T);
+				await dialog.getByRole("button", { name: "Create project" }).click();
+				await alex.waitForURL(/\/c\/fix-the-chat-cards[^/?]*$/, T);
+				const watched = watcher.locator("[data-chat-action-kind='spec']");
+				await watched.nth(-2).locator("[data-chat-action-state='created']").waitFor(T);
+				expect(await watched.nth(-2).innerText()).toContain("SPEC CREATED");
+				expect(await watched.last().locator("[data-chat-action-state='offer']").count()).toBe(1);
+			} finally {
+				await watcher.close();
+			}
+			const message = (await chatState()).messages.filter((m) => m.role === "agent").pop() as unknown as { specsCreated: { index: number; containerId: string }[] };
+			expect(message.specsCreated.map((entry) => entry.index)).toEqual([0]);
+
+			// After a reload, back on the workspace: card 1 is created, card 2 still an offer.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await first.locator("[data-chat-action-state='created']").waitFor(T);
+			expect(await first.locator("[data-chat-action-created]").innerText()).toContain('Project "Fix the chat cards" created');
+			expect(await first.getByRole("button", { name: "Open project →" }).count()).toBe(1);
+			expect(await second.locator("[data-chat-action-state='offer']").count()).toBe(1);
+			expect(await second.getByRole("button", { name: "Create spec…" }).count()).toBe(1);
+
+			// Create again… opens the same dialog; a second project is counted on card 1 only.
+			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
+			await first.getByRole("button", { name: "Create again…" }).click();
+			await dialog.locator("[data-spec-context='proposal']").waitFor(T);
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
+			await dialog.locator("textarea").fill("Fix the chat cards again. Second try.");
+			await dialog.getByRole("button", { name: "Create project" }).click();
+			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*$/, T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+			await until("both projects on card 1", () => first.locator("[data-chat-action-created]").innerText().catch(() => ""), (t) => t.includes('"Fix the chat cards again"') && t.includes("2 projects"));
+			expect(await second.locator("[data-chat-action-state='offer']").count()).toBe(1);
+			// Open project → goes to the latest one.
+			await first.getByRole("button", { name: "Open project →" }).click();
+			await alex.waitForURL(/\/c\/fix-the-chat-cards-again[^/?]*$/, T);
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
+		}),
+		120_000,
+	);
+
+	test(
 		"in a long conversation Load earlier brings the older page in without moving what is being read",
 		journey("chat-load-earlier", pages, async () => {
 			// Sixty messages fit a page: make the conversation longer than that, through the API.
@@ -668,6 +832,36 @@ describe("the workspace chat", () => {
 			}
 		}),
 		90_000,
+	);
+
+	test(
+		"the chat shows what the conversation used, and the owner's plan limits as the turn reports them; someone else sees the tokens only",
+		journey("chat-usage", pages, async () => {
+			const meter = alex.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			await send(alex, "@@limits 42 18\n@@sleep 2500\n@@say measured");
+			// While the turn still runs, the windows the CLI reported are in the header.
+			await until("the 5-hour and weekly windows", () => meter.innerText().catch(() => ""), (text) => text.includes("5h 42%") && text.includes("wk 18%"));
+			expect(await alex.locator(`${SIDEBAR}[data-chat-status='running']`).count()).toBe(1);
+			await status(alex, "idle");
+			await meter.click();
+			const details = alex.locator("[data-usage-details]");
+			await details.waitFor(T);
+			expect(await details.locator("[data-usage-window='five_hour']").innerText()).toContain("resets in");
+			await until("the conversation's tokens, without a reload", () => details.locator("[data-usage-totals]").innerText(), (text) => text.includes("This conversation") && /Total\s+[\d.]+k? tokens/.test(text));
+			// Each reply says what its own turn used.
+			expect(await alex.locator("[data-chat-message='agent']").last().locator("[data-chat-turn-usage]").textContent()).toContain("tokens");
+			await alex.keyboard.press("Escape");
+
+			const hannah = (other = await open("hannah"));
+			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
+			const theirs = hannah.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			await theirs.waitFor(T);
+			expect(await theirs.innerText()).toContain("tok");
+			expect(await theirs.innerText()).not.toContain("5h");
+			await hannah.context().close();
+			other = undefined;
+		}),
+		60_000,
 	);
 
 	test(

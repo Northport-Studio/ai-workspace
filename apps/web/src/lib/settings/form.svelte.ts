@@ -18,6 +18,8 @@ export class SettingsForm {
 	autoApproveSpec = $state(false);
 	autoPush = $state(false);
 	autoOpenPr = $state(false);
+	/** A turn the runner going offline cut off carries on by itself when the runner is back. */
+	autoResume = $state(true);
 	/** The merge queue waits for every CI check of a pull request to pass before it merges it. */
 	mergeQueueWaitForChecks = $state(false);
 	useGpu = $state(false);
@@ -52,6 +54,7 @@ export class SettingsForm {
 		this.autoApproveSpec = workspace.autoApproveSpec;
 		this.autoPush = workspace.autoPush;
 		this.autoOpenPr = workspace.autoOpenPr;
+		this.autoResume = workspace.autoResume;
 		this.mergeQueueWaitForChecks = workspace.mergeQueueWaitForChecks;
 		this.useGpu = workspace.useGpu;
 		this.historyRemote = workspace.historyRemote ?? null;
@@ -217,6 +220,7 @@ export class SettingsForm {
 		if (this.autoApproveSpec !== workspace.autoApproveSpec) patch.autoApproveSpec = this.autoApproveSpec;
 		if (this.autoPush !== workspace.autoPush) patch.autoPush = this.autoPush;
 		if (this.autoOpenPr !== workspace.autoOpenPr) patch.autoOpenPr = this.autoOpenPr;
+		if (this.autoResume !== workspace.autoResume) patch.autoResume = this.autoResume;
 		if (this.mergeQueueWaitForChecks !== workspace.mergeQueueWaitForChecks) patch.mergeQueueWaitForChecks = this.mergeQueueWaitForChecks;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
 		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;

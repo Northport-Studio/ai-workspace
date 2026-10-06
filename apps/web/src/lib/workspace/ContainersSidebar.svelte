@@ -105,7 +105,7 @@
 	/** "+ New project": the Create spec dialog, with the blocks selected on the canvas on screen (if any) as context. */
 	function newProject() {
 		const blocks = session.contextBlocks;
-		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
 	}
 
 	// ── Several at once, and the merge queue ────────────────────────────
@@ -208,7 +208,7 @@
 						{@const working = workingSteps(container)}
 						{@const starts = canEdit ? startLabel(container) : null}
 						{@const busy = !!projects?.isBusy(container.id)}
-						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source}>
+						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
 							<SidebarContainerRow
 								title={container.title}
 								status={container.status}
@@ -220,7 +220,9 @@
 								deletions={container.deletions}
 								active={session.view === container.slug}
 								{progress}
-								caption={working.caption ?? undefined}
+								phase={progress?.phase}
+								blocked={progress?.blocked}
+								caption={working.caption ?? progress?.current ?? undefined}
 								steps={working.steps}
 								live={working.live}
 								{busy}

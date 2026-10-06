@@ -18,8 +18,8 @@
 	interface Props {
 		/** Number of selected blocks. */
 		count: number;
-		/** Blocks a spec would start from when nothing is selected: the whole canvas. */
-		total?: number;
+		/** Pinned blocks: with nothing selected a spec starts from these alone. */
+		pinned?: number;
 		/** Selected titles joined, or what happens with nothing selected. */
 		summary: string;
 		disabled?: boolean;
@@ -42,10 +42,10 @@
 		class?: string;
 	}
 
-	let { count, total = 0, summary, disabled = false, oncreate, onstart, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "" }: Props = $props();
+	let { count, pinned = 0, summary, disabled = false, oncreate, onstart, spec = true, groupable = 0, ongroup, groupKeys = "Ctrl G", actions = [], onaction, class: klass = "" }: Props = $props();
 
 	const blocks = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
-	const head = $derived(count > 0 ? `SELECTION · ${blocks(count)}` : total > 0 ? `WHOLE CANVAS · ${blocks(total)}` : "EMPTY CANVAS");
+	const head = $derived(count > 0 ? `SELECTION · ${blocks(count)}` : pinned > 0 ? `PINNED · ${blocks(pinned)}` : "NO SELECTION");
 </script>
 
 <div

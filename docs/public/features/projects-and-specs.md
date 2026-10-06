@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -12,6 +12,7 @@ covers:
   - packages/shared/ui/container/**
   - apps/api/src/v1/containers.ts
   - apps/api/src/lib/containers.ts
+  - packages/shared/src/progress.ts
   - apps/web/src/lib/workspace/project-selection.svelte.ts
   - apps/web/src/lib/workspace/QueueMergeDialog.svelte
   - apps/api/src/lib/merge-queue.ts
@@ -25,9 +26,10 @@ are listed in the left sidebar under **Projects**.
 ## Create a spec
 
 Select the blocks that describe the task on the canvas and choose
-**Create spec →** in the selection bar. With nothing selected, the whole
-canvas is used. You can also start one from **+ New** beside Projects in the
-sidebar.
+**Create spec →** in the selection bar. With nothing selected, only the
+pinned blocks are used: the dialog lists them under **ALWAYS INCLUDED ·
+PINNED**, and pinned blocks go into every new project anyway. You can also
+start one from **+ New** beside Projects in the sidebar.
 
 The **Create spec** dialog has:
 
@@ -109,18 +111,37 @@ project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
-`IN N PROJECTS` badge that lists the projects and offers **Unlink from …**.
+`IN N PROJECTS` badge. Pressing it lists the projects with their status;
+choose one to open it. Editors also find **Unlink from …** there.
+
+Once every project that links a block is done (closed, or all its pull
+requests merged or closed), the badge turns green and reads
+`DONE IN "<project>"` (or `DONE IN N PROJECTS`). Its menu links each pull
+request on GitHub and offers **Archive note**, which puts the block away. See
+[archived blocks](canvas.md#archived-blocks).
 
 ## Work
 
 **Work →** hands the spec to the agent. While it works:
 
-- the **Agent plan** card shows its task list, step by step;
+- the agent keeps its steps in a progress file, `.yard/progress.md` in the
+  project: each step is pending, in progress, done or blocked, with notes
+  for whoever goes on. Bigger work is split into **phases**, and each phase
+  is committed on its own. The file is kept across turns, so Stop and Start
+  (or Retry, or a follow-up in the chat) continue where the work stopped,
+  and another agent can pick it up;
+- the **Progress** card shows those steps grouped by phase, with each
+  phase's count and the commit that finished it (without a progress file,
+  the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
   meet or check stays unticked with an `Open:` note saying why;
-- the sidebar row shows how far it is (`4/6 tasks` while the agent works,
-  `9/10 criteria` once it is done) and what it is doing: **WORKING**
+- the sidebar row shows how far it is: while the agent works, the steps
+  done across all phases (`4/9 steps · 44%`), with **Phase 2/4 · <the step
+  it is on>** under it; without a progress file, the agent's task list
+  (`4/6 tasks`). Once the project is done it counts the criteria
+  (`9/10 criteria`). A blocked step turns the bar and caption amber. The
+  row also says what the agent is doing: **WORKING**
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
@@ -327,6 +348,23 @@ project **merge failed** with the names of the failing checks; checks still
 running after 60 minutes do the same. Either way the queue goes on with the
 next project. Reading checks needs the GitHub App's **Checks** and **Commit
 statuses** read permissions.
+
+### GitHub's API limit
+
+The queue calls GitHub as the person who queued the project, so it shares
+their GitHub API limit (5,000 requests an hour) with everything else Yard
+does for them. When GitHub says that limit is reached, the project is not
+marked failed: the queue waits until GitHub's reset time, says once in the
+project's chat when it carries on (**Merge queue: GitHub's API limit is
+reached; it carries on at 14:05 UTC.**), and makes no GitHub calls with that
+token meanwhile. It also pauses when fewer than 100 requests are left in
+the hour, so opening projects and merging by hand keep working. After
+GitHub's shorter "secondary" limit five times in a row, the project is
+marked **merge failed**; **Retry** a few minutes later.
+
+The queue only looks again when GitHub reports something about the queued
+pull request (a push to its branch, its own CI finishing). Pushes to the
+base branch and CI for other branches do not wake it.
 
 ## Close, reopen or delete
 

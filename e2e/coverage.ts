@@ -360,7 +360,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/workspace/ChatSidebar.svelte",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
-			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker}.svelte",
+			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker,Subagent*}.svelte",
 			"packages/shared/src/chat/**",
 			"apps/api/src/lib/chat/**",
 			"apps/api/src/v1/chats.ts",
@@ -393,6 +393,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
+	{ why: "keyboard shortcuts (the hotkey registry) and the workspace's command palette", paths: ["apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/palette/**"], run: ["workspace", "canvas", "canvas-tools", "notes"] },
 	{
 		why: "the workspace frame: header, sidebars, footer",
 		paths: ["apps/web/src/routes/(app)/*/w/*/+page.svelte", "apps/web/src/lib/workspace/**", "packages/shared/ui/app/**", "packages/shared/ui/app.ts"],

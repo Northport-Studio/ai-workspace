@@ -11,6 +11,12 @@ import { join } from "node:path";
 import { startFakeGithub } from "@yard/shared/testing";
 import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
 
+/** What the live runner reports with its next pongs instead of its own numbers: its machine, and boxes by workspace id. */
+export interface FakeLoad {
+	host?: Record<string, number | null>;
+	boxes?: Record<string, { container: string | null; cpuPercent: number | null; cpuLimit: number | null; memBytes: number | null; memLimitBytes: number | null }[]>;
+}
+
 export interface DemoStack {
 	apiUrl: string;
 	seeded: Seeded;
@@ -20,9 +26,16 @@ export interface DemoStack {
 	 * The live runner: tests take it offline and bring it back on the same data. `freeze` makes it stop answering
 	 * without closing its connection, as a laptop that goes to sleep does: the API keeps thinking it is online until
 	 * a call to it times out. `stop` then ends the frozen one, and `start` boots a new one. `forceLoad` sets what its
-	 * load monitor reads (it never reads the machine here), to hold turns for load.
+	 * load monitor reads (it never reads the machine here), to hold turns for load. `fakeLoad` replaces the machine and
+	 * box numbers its pong reports, for the workspace's "Under load".
 	 */
-	runner: { stop(): Promise<void>; start(): Promise<void>; freeze(): void; forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void };
+	runner: {
+		stop(): Promise<void>;
+		start(): Promise<void>;
+		freeze(): void;
+		fakeLoad(fake: FakeLoad | null): void;
+		forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void;
+	};
 	stop(): Promise<void>;
 }
 
@@ -95,6 +108,19 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			},
 			async start() {
 				runner ??= await boot();
+			},
+			fakeLoad(fake) {
+				// The real pong path, with made-up numbers: the runner without containers has no box numbers of its own.
+				const link = runner?.link as { options: { hostStats?: () => unknown; boxStats?: () => unknown } } | undefined;
+				if (!link) return;
+				const own = (link.options as { ownHostStats?: () => unknown }).ownHostStats ?? link.options.hostStats;
+				(link.options as { ownHostStats?: () => unknown }).ownHostStats = own;
+				let n = 0;
+				link.options.hostStats = fake?.host ? () => fake.host : own;
+				// The API counts a box snapshot only when it differs from the last one (the runner samples every 30 s): each pong is a new one.
+				link.options.boxStats = fake?.boxes
+					? () => Object.fromEntries(Object.entries(fake.boxes!).map(([id, boxes]) => [id, boxes.map((b) => ({ ...b, cpuPercent: b.cpuPercent === null ? null : b.cpuPercent + (n++ % 2) / 10 }))]))
+					: () => ({});
 			},
 			forceLoad(sample) {
 				runner?.load.force(sample);

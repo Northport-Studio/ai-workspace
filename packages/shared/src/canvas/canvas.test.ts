@@ -1,7 +1,7 @@
 import { newId } from "../ids.ts";
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
-import { addBlock, ancestorsOf, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
+import { addBlock, ancestorsOf, archivedIds, blocksMap, blockTitle, deleteBlocks, docIds, edgesFor, emptySpot, getBlock, nearestFreeSpot, overlapsAny, groupBlocks, isContextual, isOnCanvas, linkToContainer, moveBlocks, moveIntoContext, moveOutOfContext, noteSizeFor, parseDocId, readBlocks, ungroupBlocks, updateBlock, usageCounts } from "./index.ts";
 
 function seeded() {
 	const doc = new Y.Doc();
@@ -224,5 +224,24 @@ describe("noteSizeFor", () => {
 		expect(size.w).toBeGreaterThanOrEqual(480);
 		expect(size.h).toBe(560);
 		expect(noteSizeFor("| a | b |\n| - | - |\n| 1 | 2 |\n\n![x](uploads/x.png)\n").w).toBe(560);
+	});
+});
+
+describe("archived blocks", () => {
+	test("the flag parses and is kept; an archived block, and what is inside an archived group, is not context", () => {
+		const { doc, note, context } = seeded();
+		const inner = addBlock(doc, { type: "note", x: 0, y: 0, title: "Inside" });
+		moveIntoContext(doc, [inner.id], context.id);
+		updateBlock(doc, note.id, { archived: { at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" }, pinned: true });
+		updateBlock(doc, context.id, { archived: { at: "2026-10-05T10:00:00.000Z" } });
+		const other = new Y.Doc();
+		Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+		const archived = getBlock(other, note.id)!;
+		expect(archived.archived).toEqual({ at: "2026-10-05T10:00:00.000Z", by: "Ana", project: "Billing banner" });
+		expect(isContextual(archived)).toBe(false);
+		expect(isContextual(getBlock(other, inner.id)!)).toBe(true);
+		expect([...archivedIds(readBlocks(other))].sort()).toEqual([note.id, context.id, inner.id].sort());
+		updateBlock(doc, note.id, { archived: undefined });
+		expect(isContextual(getBlock(doc, note.id)!)).toBe(true);
 	});
 });

@@ -1,5 +1,5 @@
 {
-  "id": "0304409b-52c8-4081-adff-5bef4333dda9",
+  "id": "863ca0be-76d1-4967-a2ef-35f9ffc104cb",
   "prevId": "a2abed9b-f3ec-4766-a504-e78d32c82bb7",
   "version": "7",
   "dialect": "postgresql",
@@ -3470,19 +3470,18 @@
           "primaryKey": false,
           "notNull": false
         },
-        "error_auth": {
-          "name": "error_auth",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "plan": {
           "name": "plan",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "progress": {
+          "name": "progress",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "criteria_done": {
           "name": "criteria_done",

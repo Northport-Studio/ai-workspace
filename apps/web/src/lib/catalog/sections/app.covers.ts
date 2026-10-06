@@ -8,6 +8,8 @@ export const covers = [
 	"CardRow",
 	"ChatActionCard",
 	"ChatActivity",
+	"SubagentList",
+	"SubagentThread",
 	"ChatForkConfirm",
 	"ChatMessage",
 	"ChatTabs",
@@ -45,4 +47,5 @@ export const covers = [
 	"FilePeek",
 	"GithubPill",
 	"GithubPeek",
+	"UsageMeter",
 ];

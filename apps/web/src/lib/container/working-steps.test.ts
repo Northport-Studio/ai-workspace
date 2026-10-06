@@ -18,6 +18,12 @@ describe("the steps a sidebar row lists", () => {
 		expect(working).toEqual({ caption: "Write the code", steps: ["Read a.ts", "Read b.ts"], live: "Editing row.svelte" });
 	});
 
+	test("with a progress file its current step is the working step, before the plan's task", () => {
+		const progress = { state: "working", currentPhase: 1, updated: null, lastAction: null, phases: [{ title: "Build", steps: [{ n: 1, text: "Parser", status: "done", note: null, commit: null }, { n: 2, text: "Runner reads the file", status: "in_progress", note: null, commit: null }] }] } as Container["progress"];
+		const working = workingSteps(project({ plan, progress, activity: { text: "Editing store.ts", steps: ["Read a.ts"], writingSpec: false } }));
+		expect(working).toEqual({ caption: "Runner reads the file", steps: ["Read a.ts"], live: "Editing store.ts" });
+	});
+
 	test("while the spec is drafted the working step is writing spec.md (setting up without a spec)", () => {
 		const activity = { text: "Reading schema.ts", steps: ["Read a.ts"], writingSpec: false };
 		expect(workingSteps(project({ status: "creating", activity }))).toEqual({ caption: "writing spec.md", steps: ["Read a.ts"], live: "Reading schema.ts" });

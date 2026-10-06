@@ -6,6 +6,7 @@
 import {
 	apiMethods,
 	type ApiMethod,
+	type BoxStats,
 	type HostStats,
 	LINK_PROTOCOL_VERSION,
 	LinkCloseCode,
@@ -46,6 +47,8 @@ export interface LinkOptions {
 	capabilities: () => RunnerCapabilities | Promise<RunnerCapabilities>;
 	/** How busy this machine is, sent with every pong. Without it the runner reports nothing. */
 	hostStats?: () => HostStats;
+	/** The latest numbers of the running boxes against their workspaces' limits, by workspace id, sent with every pong. */
+	boxStats?: () => Record<string, BoxStats[]>;
 	/** The API rejected the token or the protocol version; reconnecting will not help. */
 	onFatal?: (reason: string) => void;
 	/** Tells this process apart from another with the same token; one random id per process unless a test sets it. */
@@ -327,19 +330,21 @@ export class Link implements ApiChannel {
 				this.webOrigins = message.webOrigins ?? [];
 				this.runnerId = message.runnerId;
 				this.backoff = this.options.backoffMinMs ?? BACKOFF_MIN_MS;
-				log.info("link_connected", { runnerId: message.runnerId });
+				log.info("link_connected", { runnerId: message.runnerId, name: message.name, scope: message.scope, org: message.org ?? undefined, api: this.options.apiUrl });
 				this.options.onConnected?.(message.runnerId);
 				for (const [id, method, params] of this.early.splice(0)) void this.handleRequest(id, method, params);
 				return;
 			}
 			case "ping": {
 				let host: HostStats | undefined;
+				let boxes: Record<string, BoxStats[]> | undefined;
 				try {
 					host = this.options.hostStats?.();
+					boxes = this.options.boxStats?.();
 				} catch {
 					// The pong matters more than the numbers.
 				}
-				this.send({ type: "pong", t: message.t, ...(host ? { host } : {}) });
+				this.send({ type: "pong", t: message.t, ...(host ? { host } : {}), ...(boxes ? { boxes } : {}) });
 				return;
 			}
 			case "pong":

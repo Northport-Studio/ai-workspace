@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName } from "@yard/shared/canvas";
+import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { buildContext, wantedMirrors } from "./context.ts";
+import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
 import { buildPrompt } from "./prompt.ts";
 
 function canvas() {
@@ -32,6 +32,22 @@ describe("chat context", () => {
 		const project = buildContext(doc, [], (slug) => slug, true);
 		expect(project.lines.length).toBeGreaterThan(1);
 		expect(project.notes.map((n) => n.title)).toEqual(["House rules"]);
+	});
+
+	test("an archived block is not context, nor linked into a new project, even while its document still says it is pinned", () => {
+		const { doc, note, ctx, inside } = canvas();
+		const pinned = addBlock(doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
+		const archived = addBlock(doc, { type: "note", x: 0, y: 0, title: "Old rules", pinned: true, archived: { at: "2026-10-05T10:00:00.000Z", project: "Billing" } });
+		const group = addBlock(doc, { type: "context", x: 0, y: 0, title: "Old group", pinned: true, archived: { at: "2026-10-05T10:00:00.000Z" } });
+		const member = addBlock(doc, { type: "link", x: 0, y: 0, title: "Old link", url: "https://example.com/old", parent: group.id });
+		const none = buildContext(doc, [], (slug) => `repos/${slug}`);
+		expect(none.lines).toEqual([`- NOTE “House rules” — canvas/${pinned.id}.md (pinned: always relevant) [block ${pinned.id}]`]);
+		// Not even when it is sent as selected.
+		const selected = buildContext(doc, [archived.id, member.id, note.id], (slug) => `repos/${slug}`);
+		expect(selected.refs.map((r) => r.id).sort()).toEqual([note.id, pinned.id].sort());
+		expect(projectLinks(readBlocks(doc), [])).toEqual([pinned.id]);
+		expect(projectLinks(readBlocks(doc), [note.id, archived.id, ctx.id]).sort()).toEqual([note.id, ctx.id, pinned.id].sort());
+		expect(projectLinks(readBlocks(doc), [inside.id])).toContain(inside.id);
 	});
 
 	test("a sheet's own pins are its context; a mirror is listed as its source, from its own sheet; one turned off or unresolved is left out", () => {
@@ -177,5 +193,26 @@ describe("prompts", () => {
 		const pushes = buildPrompt({ ...base, repos, container: { ...container, status: "ready", autoPush: true, autoOpenPr: true }, mode: "implement", context: none, history: [], message: "" });
 		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
 		expect(pushes).not.toContain("once they have reviewed the work");
+	});
+
+	test("the implementing agent keeps .yard/progress.md: reconciled first, per step, in phases, one commit per phase", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
+		const work = buildPrompt({ ...base, repos, container, mode: "implement", context: none, history: [], message: "" });
+		expect(work).toContain("read `.yard/progress.md` if it exists, check it against `git log` and `git status` in each worktree");
+		expect(work).toContain("continue from the first step that is not done");
+		expect(work).toContain("Mark a step `[~]` when you start it and `[x]` when it has landed");
+		expect(work).toContain("Use phases (`## Phase N: <title>`) when the work has more than about 8 steps");
+		expect(work).toContain("At the end of each phase, commit in each worktree the phase touched: stage only the paths that phase changed (never `git add -A`)");
+		expect(work).toContain("set `state: blocked` and put the question in `last_action`");
+		expect(work).toContain("Do not write progress into spec.md.");
+		expect(work).not.toContain("Keep a to-do list of your plan");
+		// A follow-up once the work is under way keeps the same file; a draft does not touch it.
+		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
+		expect(followUp).toContain("add its steps to `.yard/progress.md`");
+		expect(followUp).toContain("# Progress file");
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/progress.md");
+		// The spec groups bigger work into phases, so the progress file can follow them.
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "creating", spec: "" }, mode: "spec-draft", context: none, history: [], message: "Add bulk select." })).toContain('"### Phase N: <title>" sections');
 	});
 });

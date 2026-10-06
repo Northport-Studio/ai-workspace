@@ -145,6 +145,10 @@ export class TerminalSession {
 	#state(state: "connecting" | "open" | "waiting" | "ended", detail?: string): void {
 		if (this.#disposed) return;
 		if (state === "open") {
+			// Every attach replays the shell's recent output, and after a runner restart it is a new shell: start from a
+			// blank screen, or each reconnect stacks the replay (a prompt per restart) on what is already there. Written
+			// in the stream (RIS) rather than `reset()`, so output still queued from the old socket cannot land after it.
+			this.#term?.write("\x1bc");
 			this.direct = this.#directNow;
 			this.message = null;
 			this.canReconnect = false;
