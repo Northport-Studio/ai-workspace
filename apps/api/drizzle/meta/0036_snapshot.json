@@ -1,5 +1,5 @@
 {
-  "id": "e7b9edcd-a40f-417f-937b-1315fbd52d86",
+  "id": "e14dafc3-884e-4987-be46-e662faa0af04",
   "prevId": "863ca0be-76d1-4967-a2ef-35f9ffc104cb",
   "version": "7",
   "dialect": "postgresql",
@@ -570,13 +570,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "private_content": {
-          "name": "private_content",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -1145,13 +1138,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "private_content": {
-          "name": "private_content",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "owner_id": {
           "name": "owner_id",
@@ -2019,6 +2005,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "auto_resume": {
+          "name": "auto_resume",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "merge_queue_wait_for_checks": {
           "name": "merge_queue_wait_for_checks",
@@ -2938,6 +2931,64 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.agent_limit_snapshot": {
+      "name": "agent_limit_snapshot",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "windows": {
+          "name": "windows",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "observed_at": {
+          "name": "observed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agent_limit_snapshot_user_id_user_id_fk": {
+          "name": "agent_limit_snapshot_user_id_user_id_fk",
+          "tableFrom": "agent_limit_snapshot",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.agent_usage_limit": {
       "name": "agent_usage_limit",
       "schema": "",
@@ -3339,12 +3390,6 @@
         },
         "held_by": {
           "name": "held_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "content_ref": {
-          "name": "content_ref",
           "type": "text",
           "primaryKey": false,
           "notNull": false

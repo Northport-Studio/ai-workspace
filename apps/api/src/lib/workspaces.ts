@@ -106,6 +106,7 @@ export class Workspaces {
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
+			autoResume: row.autoResume,
 			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
 			limits: limitsOf(row),
 			historyRemote: row.historyRemote,

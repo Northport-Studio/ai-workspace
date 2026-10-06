@@ -50,6 +50,7 @@ export { default as SidebarToggle } from "./app/SidebarToggle.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
 export { default as SubagentThread } from "./app/SubagentThread.svelte";
+export { default as UsageMeter, costText, resetText, tokensText, windowName, type UsageTotals, type UsageWindow } from "./app/UsageMeter.svelte";
 export { default as UserBadge } from "./app/UserBadge.svelte";
 export { default as WorkspaceCard } from "./app/WorkspaceCard.svelte";
 export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, type AppRowState, type AppRowUrl } from "./app/AppRow.svelte";

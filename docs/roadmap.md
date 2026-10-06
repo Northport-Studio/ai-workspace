@@ -457,6 +457,11 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
+
+- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (twice in a row is carried on by itself, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
+- **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/runner/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
+
 ### Round of 2026-10-05 — moves that freeze, then check what arrived
 
 - **Two real runners on 0.13.0 (Docker):** start an agent on a long task in a project and open a terminal, then move the workspace. The chat says "Paused while the workspace moves to another runner", the terminal ends, `docker ps` on the old machine shows no box of the workspace, and once it is "ready" on the new runner the agent carries on in the same chat on its own. The API logs `workspace_move_verified` with the file count and digest. Delete a note before moving and check it does not come back. With the old runner still on 0.12.x the move works as before and logs `workspace_move_not_frozen` and `workspace_move_unverified`. Covered by the full-stack tests with the process driver only.
