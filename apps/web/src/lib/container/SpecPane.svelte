@@ -246,7 +246,7 @@
 	function newProject() {
 		const current = canvas;
 		const linked = current ? current.topLevel.filter((block) => isContextual(block) && !!block.origin) : [];
-		session.createSpec(linked, false, container.slug);
+		session.createSpec(linked, container.slug);
 		if (session.specRequest) session.specRequest = { ...session.specRequest, linked: true };
 	}
 

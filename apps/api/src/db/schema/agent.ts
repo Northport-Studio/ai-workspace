@@ -234,6 +234,8 @@ export interface ChatMessageMeta {
 	actions?: ChatAction[];
 	/** Feedback ids sent from this message's actions. */
 	feedbackSent?: string[];
+	/** Projects created from this message's spec actions, oldest first. */
+	specsCreated?: { index: number; containerId: string }[];
 	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
 	error?: { message: string; auth: boolean; interrupted?: boolean };
 	cancelled?: boolean;

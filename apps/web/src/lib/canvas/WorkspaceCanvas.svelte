@@ -450,13 +450,13 @@
 					{:else}
 						<SelectionBar
 							count={selected.length}
-							total={pinnedCount}
+							pinned={pinnedCount}
 							{summary}
 							disabled={canvas.readOnly}
 							actions={sheetActions}
 							onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
-							oncreate={() => (selected.length ? canvas.host.createSpec(selected) : canvas.host.createSpec([], true))}
-							onstart={() => (selected.length ? canvas.host.createSpec(selected, false, "direct") : canvas.host.createSpec([], true, "direct"))}
+							oncreate={() => canvas.host.createSpec(selected)}
+							onstart={() => canvas.host.createSpec(selected, "direct")}
 						/>
 					{/if}
 				</div>

@@ -860,7 +860,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in); the refused-send card. Last action: {actionEvent}">
+<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in, with the blocks it names), and created (open it, or create again); the refused-send card. Last action: {actionEvent}">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state={suggestState}
@@ -892,10 +892,42 @@
 			eyebrow="CREATE SPEC"
 			title="Add the Yard logo to assets/"
 			text={"Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks · ai-workspace · 3 files"}
-			actions={[{ id: "select", label: "Select on canvas" }, { id: "create", label: "Create spec…", primary: true }]}
+			items={[
+				{ id: "b1", label: "Brand guide" },
+				{ id: "b2", label: "logo-sketch.png" },
+			]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			actions={[{ id: "create", label: "Create spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
-		<ChatActionCard state="offer" eyebrow="CREATE SPEC" title="Add the Yard logo to assets/" text="Put the logo under assets/.\n2 blocks · ai-workspace" error="1 named block is not on the workspace canvas, so the dialog leaves it out." actions={[{ id: "create", label: "Create spec…", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard
+			state="offer"
+			eyebrow="CREATE SPEC"
+			title="Add the Yard logo to assets/"
+			text="Put the logo under assets/.\n2 blocks · ai-workspace"
+			items={[
+				{ id: "b1", label: "Brand guide" },
+				{ id: "b3", label: "missing", missing: true },
+			]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			error="1 named block is not on the workspace canvas, so the dialog leaves it out."
+			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			onaction={(id) => (actionEvent = id)}
+		/>
+		<ChatActionCard
+			state="created"
+			eyebrow="SPEC CREATED"
+			title="Add the Yard logo to assets/"
+			text="Put the logo under assets/.\n1 block · ai-workspace"
+			items={[{ id: "b1", label: "Brand guide" }]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			createdText={'Project "Add the Yard logo" created · 2 projects created'}
+			actions={[
+				{ id: "open", label: "Open project →", primary: true },
+				{ id: "create", label: "Create again…" },
+			]}
+			onaction={(id) => (actionEvent = id)}
+		/>
 	</div>
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard

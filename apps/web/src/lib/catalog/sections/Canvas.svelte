@@ -1000,7 +1000,7 @@
 </Demo>
 
 <Demo name="SelectionBar" note="nothing selected (the pinned blocks), nothing selected or pinned, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
-	<SelectionBar count={0} total={2} summary="No selection · uses 2 pinned" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
+	<SelectionBar count={0} pinned={2} summary="No selection · uses 2 pinned" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />

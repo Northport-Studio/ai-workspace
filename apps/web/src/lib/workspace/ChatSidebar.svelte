@@ -103,10 +103,22 @@
 				runnerOnline: () => session.runnerOnline,
 				accounts: agent.accounts,
 				inProject: () => !!session.chatScope,
-				proposeSpec: (action) => session.proposeSpec(action),
-				selectOnCanvas: (ids) => session.selectOnCanvas(ids),
+				proposeSpec: (action, source) => session.proposeSpec(action, source),
+				blockTitle: (id) => session.blockTitle(id),
+				showOnCanvas: (id) => session.showOnCanvas(id, { keepSelection: true }),
+				project: (id) => {
+					const containers = session.containerState;
+					const open = containers?.byId(id);
+					if (open) return { id, slug: open.slug, title: open.title, closed: false };
+					const closed = containers?.closed.find((item) => item.id === id);
+					if (closed) return { id, slug: closed.slug, title: closed.title, closed: true };
+					return containers?.loaded ? null : undefined;
+				},
+				openProject: (id, slug) => session.openContainer(id, slug),
 			}),
 	);
+	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
+	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
 	const canAct = $derived(workspace.role !== "viewer");
 	const org = getOrgState();
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
@@ -307,7 +319,7 @@
 		if (!chat) return;
 		const text = chat.draft.trim();
 		const blocks = session.contextBlocks;
-		session.createSpec(blocks, false, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
+		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
 		if (session.specRequest && text) session.specRequest = { ...session.specRequest, instructions: text };
 		chat.draft = "";
 	}

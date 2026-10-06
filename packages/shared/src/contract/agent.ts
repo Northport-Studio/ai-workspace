@@ -244,6 +244,8 @@ export const ChatMessage = z
 		actions: z.array(ChatAction),
 		/** Ids of feedback already sent from this message's actions. */
 		feedbackSent: z.array(z.string()),
+		/** Projects created from this message's spec actions, oldest first: `index` is the action's place in `actions`. */
+		specsCreated: z.array(z.object({ index: z.number().int(), containerId: z.string() })),
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
 		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
@@ -503,6 +505,8 @@ export const CreateContainerBody = z
 		/** Where to put the container block on the workspace canvas. */
 		x: z.number().optional(),
 		y: z.number().optional(),
+		/** The chat message and the index of its spec action this project is created from: the card then says so. */
+		fromChat: z.object({ chatId: z.string().max(64), messageId: z.string().max(64), index: z.number().int().min(0).max(50) }).optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "CreateContainerBody" });

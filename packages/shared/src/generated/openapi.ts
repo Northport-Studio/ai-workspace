@@ -31507,6 +31507,10 @@ export interface components {
                 files: string[];
             })[];
             feedbackSent: string[];
+            specsCreated: {
+                index: number;
+                containerId: string;
+            }[];
             error: {
                 message: string;
                 auth: boolean;
@@ -31804,6 +31808,11 @@ export interface components {
             attachments: string[];
             x?: number;
             y?: number;
+            fromChat?: {
+                chatId: string;
+                messageId: string;
+                index: number;
+            };
             /** @enum {string} */
             provider?: "claude" | "codex" | "cursor" | "fake";
             model?: string;

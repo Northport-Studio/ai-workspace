@@ -4,7 +4,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction, blockActionNames } from "./harness.ts";
-import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
+import { boxOf, byId, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -990,7 +990,7 @@ describe("the other ways a project can go", () => {
 	);
 });
 
-describe("a spec from the whole canvas, and the chat that opens when the agent starts", () => {
+describe("a spec from the pinned blocks alone, and the chat that opens when the agent starts", () => {
 	interface Meta {
 		id: string;
 		type: string;
@@ -1013,7 +1013,7 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 
 	test(
 		"with nothing selected Create spec takes only the pinned blocks: no chips, the pins listed as always included, the project links exactly them, and the chat opens on the new container",
-		journey("spec-whole-canvas", pages, async () => {
+		journey("spec-pinned-only", pages, async () => {
 			await backToCanvas(alex);
 			await fit(alex);
 			await alex.getByText("NO SELECTION", { exact: true }).waitFor(T);
@@ -1021,13 +1021,23 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			const pinned = note(alex, "Open questions").first();
 			const pinnedId = (await pinned.getAttribute("data-bid"))!;
 			await pinned.click({ position: { x: 120, y: 10 } });
-			await blockAction(pinned.getByRole("toolbar", { name: "Block actions" }), "Pin");
-			await pinned.locator("[data-pin-marker]").waitFor(T);
+			await blockAction(byId(alex, pinnedId).getByRole("toolbar", { name: "Block actions" }), "Pin");
+			await byId(alex, pinnedId).locator("[data-pin-marker]").waitFor(T);
 			await alex.keyboard.press("Escape");
 			await alex.getByText("PINNED · 1 BLOCK", { exact: true }).waitFor(T);
 			expect(await alex.locator("[data-canvas-selection-bar]").innerText()).toContain("No selection · uses 1 pinned");
 			// The chat is closed, to see it open by itself.
 			await hideChat(alex);
+
+			// "Work →" starts from the same nothing: no context chips, the pinned row.
+			await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: "Work →" }).click();
+			const work = alex.locator("[role='dialog'][aria-label='Work']");
+			await work.locator("[data-spec-context='pinned']").waitFor(T);
+			expect(await work.innerText()).toContain("CONTEXT · PINNED ONLY");
+			expect(await work.locator("button[aria-label^='Remove ']").count()).toBe(0);
+			expect(await work.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
+			await work.getByRole("button", { name: "Cancel" }).click();
+			await work.waitFor({ ...T, state: "detached" });
 
 			await alex.getByRole("button", { name: "Create spec →" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
@@ -1038,9 +1048,9 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			expect(text).not.toContain("every block on the canvas");
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(0);
 			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
-			await dialog.locator("textarea").fill("Whole canvas task. Use what is pinned.");
+			await dialog.locator("textarea").fill("Pinned only task. Start from what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
 			// It links the pinned block and nothing else.
@@ -1059,17 +1069,17 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 			await fit(alex, "[data-container-canvas]");
 			await until("a card for the pinned block", () => top(alex, CTR_CANVAS).count(), (n) => n === 1);
 
-			// Unpinned again, so the projects made further on start from what they select.
-			await backToCanvas(alex);
-			await fit(alex);
-			const again = note(alex, "Open questions").first();
-			await again.click({ position: { x: 120, y: 10 } });
-			await blockAction(again.getByRole("toolbar", { name: "Block actions" }), "Unpin");
-			await until("unpinned", () => again.locator("[data-pin-marker]").count(), (n) => n === 0);
-			await alex.keyboard.press("Escape");
-			// Back on the new project, where the next steps pick it up.
-			await alex.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
-			await specEditor(alex).locator(".paper-doc").first().waitFor(T);
+			// Unpinned again for what follows, from another window: this one stays on the new project.
+			const canvasPage = await e2e.open("alex", "/:org/w/:workspace");
+			try {
+				await canvasPage.waitForSelector(CANVAS_READY, T);
+				await fit(canvasPage);
+				await byId(canvasPage, pinnedId).click({ position: { x: 120, y: 10 } });
+				await blockAction(byId(canvasPage, pinnedId).getByRole("toolbar", { name: "Block actions" }), "Unpin");
+				await until("unpinned", () => byId(canvasPage, pinnedId).locator("[data-pin-marker]").count(), (n) => n === 0);
+			} finally {
+				await canvasPage.close();
+			}
 		}),
 		90_000,
 	);

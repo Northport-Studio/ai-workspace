@@ -8,6 +8,7 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
+import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
 export type ChatAction = ChatMessageDto["actions"][number];
@@ -26,10 +27,18 @@ export interface ChatActionsHost {
 	accounts: AgentAccountsState;
 	/** A project's chat is shown: spec cards only make sense next to the workspace canvas. */
 	inProject(): boolean;
-	/** Opens "Create spec" filled in with a spec action; returns how many of its blocks the canvas does not have. */
-	proposeSpec(action: SpecAction): number;
-	/** Selects these blocks on the workspace canvas. */
-	selectOnCanvas(ids: string[]): void;
+	/**
+	 * Opens "Create spec" filled in with a spec action, leaving the canvas selection as it is; returns how many of its
+	 * blocks the canvas does not have. `source` names the card, so the project created is recorded on it.
+	 */
+	proposeSpec(action: SpecAction, source: SpecSource): number;
+	/** The title of a workspace canvas block: null when the canvas does not have it, undefined while it cannot be looked up. */
+	blockTitle(id: string): string | null | undefined;
+	/** Brings a block of the workspace canvas into view, without selecting it. */
+	showOnCanvas(id: string): void;
+	/** A project of the workspace: `closed` when it was closed; null when it is gone; undefined while that is not known yet. */
+	project(id: string): { id: string; slug: string; title: string; closed: boolean } | null | undefined;
+	openProject(id: string, slug: string): void;
 }
 
 /** A suggestion as the person is editing it. */
@@ -86,6 +95,11 @@ export class ChatActionsState {
 	suggesting = $state.raw<Record<string, boolean>>({});
 	/** Blocks a spec card named that the canvas did not have when it was opened, by action key. */
 	missing = $state.raw<Record<string, number>>({});
+	/**
+	 * Projects this tab created from spec cards, oldest first, by action key: the card says so right away, before the
+	 * message comes back with them (`specsCreated`).
+	 */
+	created = $state.raw<Record<string, string[]>>({});
 	/** The action key whose suggestion is being sent. */
 	sending = $state<string | null>(null);
 	/** Why a suggestion was not sent, by action key. */
@@ -222,13 +236,44 @@ export class ChatActionsState {
 		return this.host.inProject();
 	}
 
-	/** "Create spec…" on a spec card: the dialog, filled in. */
-	openSpec(key: string, action: SpecAction): void {
-		this.missing = { ...this.missing, [key]: this.host.proposeSpec(action) };
+	/** "Create spec…" (or "Create again…") on the spec card at `index` of `message`: the dialog, filled in. */
+	openSpec(message: ChatMessageDto, index: number, action: SpecAction): void {
+		const key = actionKey(message.id, index);
+		this.missing = { ...this.missing, [key]: this.host.proposeSpec(action, { chatId: message.chatId, messageId: message.id, index }) };
 	}
 
-	selectOnCanvas(ids: string[]): void {
-		this.host.selectOnCanvas(ids);
+	/** The dialog created a project from a spec card of this chat. */
+	markCreated(source: SpecSource, containerId: string): void {
+		const key = actionKey(source.messageId, source.index);
+		const had = this.created[key] ?? [];
+		if (!had.includes(containerId)) this.created = { ...this.created, [key]: [...had, containerId] };
+	}
+
+	/** The projects created from the spec card at `index` of `message`, oldest first: what the message says, then what this tab just made. */
+	createdFor(message: ChatMessageDto, index: number): string[] {
+		const recorded = (message.specsCreated ?? []).filter((entry) => entry.index === index).map((entry) => entry.containerId);
+		const local = this.created[actionKey(message.id, index)] ?? [];
+		return [...recorded, ...local.filter((id) => !recorded.includes(id))];
+	}
+
+	/** The blocks a spec card names, with their titles on the workspace canvas. */
+	specBlocks(action: SpecAction): { id: string; label: string; missing?: boolean }[] {
+		return action.blocks.map((id) => {
+			const title = this.host.blockTitle(id);
+			return title === null ? { id, label: "missing", missing: true } : { id, label: title ?? "block" };
+		});
+	}
+
+	showBlock(id: string): void {
+		this.host.showOnCanvas(id);
+	}
+
+	project(id: string): ReturnType<ChatActionsHost["project"]> {
+		return this.host.project(id);
+	}
+
+	openProject(id: string, slug: string): void {
+		this.host.openProject(id, slug);
 	}
 
 	// ── Suggestions ─────────────────────────────────────────────────────

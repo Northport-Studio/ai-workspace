@@ -91,10 +91,10 @@ export interface CanvasHost {
 	/** `action` puts a button on the toast, e.g. "Undo". */
 	toast(text: string, tone?: "default" | "error", action?: { label: string; run: () => void }): void;
 	/**
-	 * "Create spec →" was pressed with these blocks selected or, with `whole`, with nothing selected: then they are every block of the canvas that can be context.
-	 * `flow` is `direct` for "Work →": a project that skips the spec.
+	 * "Create spec →" was pressed with these blocks selected; with nothing selected `blocks` is empty, and the new project
+	 * gets only the pinned blocks. `flow` is `direct` for "Work →": a project that skips the spec.
 	 */
-	createSpec(blocks: Block[], whole?: boolean, flow?: "spec" | "direct"): void;
+	createSpec(blocks: Block[], flow?: "spec" | "direct"): void;
 	/** A project was opened ("Open chat" on its chat log). */
 	openContainer(containerId: string, slug: string): void;
 	/** "Ask AI" on a block: start a chat message about it. */
