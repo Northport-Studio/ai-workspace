@@ -15,11 +15,16 @@
 		busy?: boolean;
 		/** Nothing can be started from here (a viewer). */
 		readonly?: boolean;
+		/** Open pull requests of the project that are drafts on GitHub. */
+		drafts?: number;
 		oncontinue: () => void;
 		onaccept: () => void;
 	}
 
-	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, oncontinue, onaccept }: Props = $props();
+	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, drafts = 0, oncontinue, onaccept }: Props = $props();
+
+	/** What happens to pull requests meanwhile: they are drafts, and Yard marks them ready once nothing is open. */
+	const prLine = $derived(drafts > 0 ? `${drafts === 1 ? "Its pull request is a draft" : `Its ${drafts} pull requests are drafts`} until then; Yard marks ${drafts === 1 ? "it" : "them"} ready for review.` : "Pull requests open as drafts until then.");
 
 	/** More than this many are folded into "and N more". */
 	const SHOWN = 6;
@@ -47,7 +52,7 @@
 		<div class="flex flex-wrap items-center gap-[8px]">
 			<Button variant="amber" size="xs" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
 			<Button variant="on-done" size="xs" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
-			<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">Merging waits until the agent works on them or you accept the project as it is.</span>
+			<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>
 		</div>
 	{/if}
 </div>

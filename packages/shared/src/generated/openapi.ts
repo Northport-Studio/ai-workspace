@@ -31373,6 +31373,7 @@ export interface components {
             url?: string;
             by: string | null;
             onGitHub: boolean;
+            openCriteria?: string;
         } | null;
         ChatLoadNotice: {
             /** @enum {string} */

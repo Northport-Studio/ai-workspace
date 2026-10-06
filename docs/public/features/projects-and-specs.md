@@ -200,16 +200,30 @@ conflicts, nothing is merged and the message names it.
 ### Done with criteria still open
 
 When the agent finished its work but left acceptance criteria unticked, the
-project reads **DONE · N OPEN** in amber instead of a green **DONE**, and the
-"is done" notification names them. A card above the bar lists each open
-criterion with the agent's reason, and offers two ways on:
+project never reads plain **DONE**: it reads **N/M · K OPEN** in amber (for
+example **10/11 · 1 OPEN**) in the sidebar, the toolbar, on the canvas and in
+Settings → Projects, and the bar under the spec is headed the same way
+(`10/11 · 1 open`). The notification says it "finished" rather than "is
+done", and a line in the chat names the open criteria with the agent's
+reasons. A card above the bar lists each open criterion and offers two ways
+on:
 
 - **Continue working** sets the agent to work on the open criteria.
 - **Accept as is** keeps them unticked and lets the project go on to merge.
   A later change to the criteria takes the acceptance back.
 
 Until one of them is chosen, **Merge PRs** waits and says why. **Push
-changes** and **Open PRs →** stay available.
+changes** and **Open PRs →** stay available, but pull requests opened while
+criteria are open are **drafts**, and their description starts with an
+**Open criteria** checklist. **Open PRs →** asks you to confirm first. Push
+and pull request lines in the chat end by naming the open criteria. Once
+the last criterion is ticked, or the project is accepted as is, Yard takes
+the section out and marks the drafts ready for review.
+
+Agents tick each criterion as soon as it is verified, with `yard criteria
+tick`, and run their checks with `yard check`. Yard keeps each tick and the
+last check with the commit it was verified on (hover the criteria count to
+see them), so ticks survive the runner losing its copy of spec.md.
 
 If you send the agent a message in a finished project, the project reads
 **WORKING** (in the sidebar, the toolbar and on the canvas) with what the

@@ -295,7 +295,7 @@
 			{@render specDoc()}
 			{#snippet footer()}
 				<div class="flex flex-col gap-[8px]">
-					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 					<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
 				</div>
 			{/snippet}
@@ -392,7 +392,7 @@
 	<ConflictCard title="main conflicts with this branch" files={Array.from({ length: 11 }, (_, i) => `src/file-${i + 1}.ts`)} readonly onresolve={() => {}} />
 </Demo>
 
-<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one, saying pull requests stay drafts (or that its draft is marked ready once they are ticked or accepted) · continuing · read-only; last action: {lastAction}" surface="paper" column>
 	<OpenCriteriaCard open={2} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />

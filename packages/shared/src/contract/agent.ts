@@ -182,6 +182,8 @@ export const ChatGitEvent = z
 		/** A Yard name, or a GitHub login when `onGitHub`. Null: not known (an agent's or a terminal's push). */
 		by: z.string().nullable(),
 		onGitHub: z.boolean(),
+		/** The spec criteria still open when it was pushed or opened (`1 of 3 criteria still open: “…”`), said after it. */
+		openCriteria: z.string().optional(),
 	})
 	.meta({ id: "ChatGitEvent" });
 export type ChatGitEvent = z.infer<typeof ChatGitEvent>;

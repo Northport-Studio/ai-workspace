@@ -154,8 +154,8 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(acceptCriteria, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit", false);
-		return c.json(await containers.toDto(await containers.acceptCriteria(row)), 200);
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false);
+		return c.json(await containers.toDto(await containers.acceptCriteria(row, scope.auth.user.id)), 200);
 	});
 
 	v1.openapi(push, async (c) => {

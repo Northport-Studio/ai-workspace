@@ -13,7 +13,8 @@ import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
-import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { findPull, markPullReady, mergePull, openPull, pullBody, pullMergeable, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { notify } from "./notify.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
@@ -138,6 +139,8 @@ export class Containers {
 	private readonly workingStep = new Map<string, string | null>();
 	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
 	private readonly pushers = new Map<string, { name: string; at: number }>();
+	/** Each project's pull requests are brought in step with its criteria one run at a time (`syncCriteriaPulls`). */
+	private readonly criteriaPulls = new Map<string, Promise<void>>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -528,10 +531,90 @@ export class Containers {
 	 * "Accept as is": a done project whose criteria are not all ticked is let through to push and merge. Nothing is
 	 * ticked; the next change to the criteria takes the acceptance back.
 	 */
-	async acceptCriteria(row: ContainerRow): Promise<ContainerRow> {
+	async acceptCriteria(row: ContainerRow, actorId?: string): Promise<ContainerRow> {
 		if (row.status !== "done") throw new RequestError(409, "invalid_transition", "Only a done project's open criteria can be accepted.");
 		if (row.criteriaDone >= row.criteriaTotal) return row;
-		return this.set(row.id, { criteriaAcceptedAt: new Date() });
+		const next = await this.set(row.id, { criteriaAcceptedAt: new Date() });
+		// Its draft pull requests lose their "Open criteria" section and are marked ready for review.
+		this.syncCriteriaPullsSoon(next, actorId);
+		return next;
+	}
+
+	/**
+	 * The criteria still open that nobody accepted, as they are now: what push and pull request messages name, and
+	 * whether pull requests open as drafts. `sentence` is empty when none are open.
+	 */
+	private async openNow(row: ContainerRow): Promise<{ done: number; total: number; open: OpenCriterion[]; count: number; sentence: string }> {
+		const fresh = (await this.byId(row.id)) ?? row;
+		const now = await this.criteriaNow(fresh);
+		const count = fresh.criteriaAcceptedAt ? 0 : Math.max(0, now.total - now.done);
+		return { ...now, count, sentence: count ? criteriaSentence(now, now.open) : "" };
+	}
+
+	/** A system line in each of the project's open chats that has messages; in its first chat when none has. */
+	private async sayInChats(row: ContainerRow, text: string): Promise<void> {
+		const { chats } = this.deps;
+		const open = (await chats.ofContainer(row.id)).filter((c) => !c.closedAt && c.nextSeq > 1);
+		const targets = open.length ? open : [await chats.primary(row.workspaceId, row.id, row.createdBy)];
+		for (const target of targets) if (!target.closedAt) await chats.post(target, { role: "system", text }).catch(() => {});
+	}
+
+	/** `syncCriteriaPulls`, after any run still going for the project; never fails what called it. */
+	private syncCriteriaPullsSoon(row: ContainerRow, actorId?: string): void {
+		const before = this.criteriaPulls.get(row.id) ?? Promise.resolve();
+		const run = before
+			.then(() => this.syncCriteriaPulls(row, actorId))
+			.catch((err) => console.error(JSON.stringify({ tag: "criteria_pulls_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })))
+			.finally(() => {
+				if (this.criteriaPulls.get(row.id) === run) this.criteriaPulls.delete(row.id);
+			});
+		this.criteriaPulls.set(row.id, run);
+	}
+
+	/**
+	 * Keeps the project's open pull requests in step with its criteria: their "Open criteria" section lists the ones
+	 * still open (or goes), and once none are (all ticked, or accepted as is) its drafts are marked ready for review.
+	 * Acts as whoever started the work, else `actorId`, with their GitHub token. What fails is logged and said in the
+	 * chat; nothing waits for it.
+	 */
+	async syncCriteriaPulls(row: ContainerRow, actorId?: string): Promise<void> {
+		const { env, githubUsers } = this.deps;
+		const pulls = (await this.repoRows(row.id)).filter(({ link }) => link.mode === "worktree" && link.prState === "open" && link.prNumber);
+		if (!pulls.length) return;
+		const fresh = (await this.byId(row.id)) ?? row;
+		const accepted = !!fresh.criteriaAcceptedAt;
+		const open = accepted ? [] : fresh.criteriaOpen;
+		const count = accepted ? 0 : Math.max(0, fresh.criteriaTotal - fresh.criteriaDone);
+		const who = [fresh.startedBy, actorId].filter((id): id is string => !!id);
+		let token: string | null = null;
+		for (const id of who) {
+			token = await githubUsers.token(id).catch(() => null);
+			if (token) break;
+		}
+		if (!token) {
+			if (count === 0 && pulls.some(({ link }) => link.prDraft)) await this.sayInChats(fresh, "The draft pull requests could not be marked ready for review: nobody who worked on this project has GitHub connected. Mark them ready on GitHub.");
+			return;
+		}
+		const readied: string[] = [];
+		const failed: string[] = [];
+		for (const { link, repo: r } of pulls) {
+			try {
+				const body = await pullBody(env, token, r.fullName, link.prNumber!);
+				const next = withOpenCriteria(body, count ? open : []);
+				if (next !== body) await setPullBody(env, token, r.fullName, link.prNumber!, next);
+				if (count === 0 && link.prDraft) {
+					await markPullReady(env, token, r.fullName, link.prNumber!);
+					await this.deps.db.update(containerRepo).set({ prDraft: false }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+					readied.push(`${r.fullName}#${link.prNumber}`);
+				}
+			} catch (err) {
+				console.error(JSON.stringify({ tag: "criteria_pull_sync_failed", containerId: row.id, repo: r.fullName, number: link.prNumber, error: String(err instanceof Error ? err.message : err) }));
+				failed.push(`${r.fullName}#${link.prNumber}: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`);
+			}
+		}
+		if (readied.length) await this.sayInChats(fresh, `Pull requests marked ready for review: ${accepted ? "the open criteria were accepted as is" : "all criteria ticked"} (${readied.join(", ")}).`);
+		if (failed.length) await this.sayInChats(fresh, `The pull requests could not be brought in step with the criteria: ${failed.join("; ")}`);
+		if (readied.length) this.announce(fresh);
 	}
 
 	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
@@ -807,8 +890,11 @@ export class Containers {
 				next = { ...next, status: "done" };
 				const criteria = await this.criteriaNow(row);
 				const open = criteria.total - criteria.done;
-				if (open > 0) await tell("done", finishedTitle(row.title, criteria), openCriteriaText(criteria.open, open));
-				else await tell("done", finishedTitle(row.title, criteria), "The agent finished the spec. Review the changes and open pull requests.");
+				if (open > 0) {
+					await tell("done", finishedTitle(row.title, criteria), openCriteriaText(criteria.open, open));
+					// Said in the chat too, whether or not anything is pushed: the project is not finished as the spec asks.
+					if (!row.criteriaAcceptedAt) await this.deps.chats.post(end.chat, { role: "system", text: `The agent finished with ${criteriaSentence(criteria, criteria.open)}. Continue working, or accept as is.` }).catch(() => {});
+				} else await tell("done", finishedTitle(row.title, criteria), "The agent finished the spec. Review the changes and open pull requests.");
 			}
 		}
 		const updated = await this.set(row.id, next);
@@ -899,12 +985,17 @@ export class Containers {
 		if (ws.autoOpenPr) {
 			try {
 				const opened = await this.openPulls(current, ws, runnerId, actor, git.token, {}, true);
-				if (opened.length) done.push(`Opened ${opened.length === 1 ? "a pull request" : "pull requests"}: ${opened.map((p) => p.url).join(" , ")}`);
+				const drafts = opened.some((p) => p.draft) ? "draft " : "";
+				if (opened.length) done.push(`Opened ${opened.length === 1 ? `a ${drafts}pull request` : `${drafts}pull requests`}: ${opened.map((p) => p.url).join(" , ")}`);
 			} catch (err) {
 				failed.push(`A pull request could not be opened: ${reason(err)}`);
 			}
 		}
-		if (done.length || failed.length) await say([...done, ...failed].join("\n"));
+		if (done.length || failed.length) {
+			// What was pushed or opened is not finished as the spec asks while criteria are open: the message ends saying so.
+			const open = done.length ? (await this.openNow(row)).sentence : "";
+			await say([...done, ...failed, ...(open ? [`${open}.`] : [])].join("\n"));
+		}
 		const last = await this.byId(row.id);
 		if (last) this.announce(last);
 	}
@@ -986,6 +1077,8 @@ export class Containers {
 		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
+		// The pull requests say which criteria are open, and are drafts until none are.
+		if (criteriaChanged && rows.some(({ link }) => link.prState === "open" && link.prNumber)) this.syncCriteriaPullsSoon(next);
 		return next;
 	}
 
@@ -1171,11 +1264,14 @@ export class Containers {
 	}
 
 	/** Opens a pull request, as the caller, for every pushed branch that has none. */
-	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string }): Promise<ContainerRow> {
+	async openPrs(row: ContainerRow, actor: UserRef, input: { title?: string; body?: string; allowOpenCriteria?: boolean }): Promise<ContainerRow> {
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const { token } = await this.deps.githubUsers.actor(actor);
 		await this.refresh(row);
+		// Opening them with criteria open is a choice someone confirms: they open as drafts.
+		const open = await this.openNow(row);
+		if (open.count > 0 && !input.allowOpenCriteria) throw new RequestError(409, "criteria_open", `${open.sentence}. Pull requests open as drafts until they are ticked or accepted.`);
 		const opened = await this.openPulls(row, ws, runnerId, actor, token, input, false);
 		if (!opened.length) throw new RequestError(409, "nothing_to_open", "There is no pushed branch without a pull request. Push the changes first.");
 		const next = await this.byId(row.id);
@@ -1188,7 +1284,7 @@ export class Containers {
 	 * says where it comes from, what the agent reported, its commits and the spec; and when the project spans
 	 * several repositories, every one of its pull requests lists the others.
 	 */
-	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string }, automatic: boolean): Promise<{ fullName: string; number: number; url: string }[]> {
+	private async openPulls(row: ContainerRow, ws: WorkspaceRow, runnerId: string, actor: UserRef, token: string, input: { title?: string; body?: string }, automatic: boolean): Promise<{ fullName: string; number: number; url: string; draft: boolean }[]> {
 		const { links, rooms, env } = this.deps;
 		const locked = await this.readOnlyRepos(ws.id);
 		const waiting = (await this.repoRows(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && link.stats?.pushed && link.prState !== "open" && link.prState !== "merged" && !locked.has(r.id));
@@ -1196,7 +1292,10 @@ export class Containers {
 		const spec = await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
 		const report = input.body === undefined ? await this.agentReport(row.id) : "";
 		const where = `${env.PUBLIC_WEB_URL.replace(/\/$/, "")}${await this.href(row)}`;
-		const opened: { fullName: string; number: number; url: string }[] = [];
+		// Criteria still open (and not accepted): the pull requests are drafts, and say which ones first.
+		const criteria = await this.openNow(row);
+		const draft = criteria.count > 0;
+		const opened: { fullName: string; number: number; url: string; draft: boolean }[] = [];
 		// References written as `[[code:…]]` mean nothing on GitHub: they become links to the files at the base branch.
 		const linked = (await this.repoRows(row.id)).map(({ link, repo: r }) => ({ slug: r.slug, fullName: r.fullName, branch: link.base.replace(/^origin\//, "") || r.defaultBranch }));
 		for (const { link, repo: r } of waiting) {
@@ -1218,9 +1317,10 @@ export class Containers {
 					.filter(Boolean)
 					.join("\n\n");
 			}
-			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: referencesToGithub(body, linked) });
+			const text = referencesToGithub(body, linked);
+			const pr = await openPull(env, token, { fullName: r.fullName, branch: link.branch, base, title: input.title ?? row.title, body: draft ? withOpenCriteria(text, criteria.open) : text, draft });
 			await this.setPr(row, r, link, pr, { name: actor.name, onGitHub: false });
-			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url });
+			opened.push({ fullName: r.fullName, number: pr.number, url: pr.url, draft: pr.draft });
 		}
 		await this.linkPulls(row, token).catch((err) => console.error(JSON.stringify({ tag: "pr_link_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));
 		return opened;
@@ -1311,14 +1411,14 @@ export class Containers {
 	 * merged, closed, reopened, or now in conflict. Only a change of the stored row is said, so the same merge noticed
 	 * from a button, the webhook and the sweep is one line.
 	 */
-	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean }): Promise<void> {
+	private async setPr(row: ContainerRow, r: { id: string; slug: string }, link: { branch: string; base: string }, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null; draft?: boolean }, by: { name: string | null; onGitHub: boolean }): Promise<void> {
 		const where = and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id));
 		const before = await this.deps.db.transaction(async (tx) => {
 			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable }).from(containerRepo).where(where).for("update");
 			if (!old) return null;
 			await tx
 				.update(containerRepo)
-				.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable !== undefined ? { prMergeable: pr.mergeable } : {}) })
+				.set({ prNumber: pr.number, prUrl: pr.url, prState: pr.state, ...(pr.mergeable !== undefined ? { prMergeable: pr.mergeable } : {}), ...(pr.draft !== undefined ? { prDraft: pr.draft } : {}) })
 				.where(where);
 			return old;
 		});
@@ -1339,6 +1439,11 @@ export class Containers {
 
 	/** A line in the project's chats. Never fails what it reports on. */
 	private async gitEvent(row: ContainerRow, event: ChatGitEvent): Promise<void> {
+		// A push or a pull request opened while criteria are open says which ones.
+		if ((event.kind === "pushed" || event.kind === "pr_opened") && !event.openCriteria) {
+			const open = await this.openNow(row).catch(() => null);
+			if (open?.sentence) event = { ...event, openCriteria: open.sentence };
+		}
 		await this.deps.chats.postGitEvent(row.workspaceId, row.id, event).catch((err) => console.warn(JSON.stringify({ tag: "git_event_failed", containerId: row.id, kind: event.kind, error: String(err) })));
 	}
 
@@ -1368,7 +1473,7 @@ export class Containers {
 			// Whether an open one can be merged changes with every push to either branch: asked each time. Reads are not held up
 			// by GitHub still computing it (`unknown` is shown as "Checking…" and asked again), a push waits once.
 			const mergeable = pr.state === "open" ? await pullMergeable(env, token, r.fullName, pr.number, options.retryMs ?? 0).catch(() => link.prMergeable ?? ("unknown" as const)) : null;
-			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable) continue;
+			if (pr.state === link.prState && pr.number === link.prNumber && mergeable === link.prMergeable && pr.draft === link.prDraft) continue;
 			await this.setPr(row, r, link, { ...pr, mergeable }, { name: null, onGitHub: true });
 			mergedNow ||= pr.state === "merged";
 		}

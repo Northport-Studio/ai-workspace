@@ -8,7 +8,7 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { modelFor } from "@yard/shared/contract";
-	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, criteriaSentence, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { summarizeProgress } from "@yard/shared";
@@ -73,6 +73,8 @@
 	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
 	/** The merge waiting for its confirm: merging alone, or merging and then closing the project. */
 	let confirmMerge = $state<"merge" | "merge-close" | null>(null);
+	/** "Open PRs →" with spec criteria open: confirmed first, then they open as drafts. */
+	let confirmPrs = $state(false);
 	/** "Queue for merge" waits for its confirm. */
 	let confirmQueue = $state(false);
 
@@ -221,6 +223,7 @@
 		else if (action === "resolve" && repo) void resolve(repo);
 		else if (action === "git") ongit(target);
 		else if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
+		else if (action === "prs" && openCount > 0) confirmPrs = true;
 		else if (action === "prs") void act(() => containers.openPrs(container.id), "Pull requests opened");
 		else if (action === "merge" || action === "merge-close") confirmMerge = action;
 		else if (action === "view-prs") ongit();
@@ -311,6 +314,7 @@
 					open={openCount}
 					total={container.criteria.total}
 					items={container.criteria.open}
+					drafts={prs.filter((item) => item.state === "open" && item.draft).length}
 					{busy}
 					continuing={containers.isBusy(container.id, "start")}
 					accepting={containers.isBusy(container.id, "accept")}
@@ -465,6 +469,19 @@
 			confirmQueue = false;
 			void openSettings("general");
 		}}
+	/>
+{/if}
+
+{#if confirmPrs}
+	<ConfirmDialog
+		title="Open draft pull requests?"
+		body={`${criteriaSentence(container.criteria, container.criteria.open)}. Pull requests open as drafts, with these criteria listed first; Yard marks them ready for review once the criteria are ticked or accepted.`}
+		confirmLabel="Open draft PRs"
+		onconfirm={() => {
+			confirmPrs = false;
+			void act(() => containers.openPrs(container.id, { allowOpenCriteria: true }), "Draft pull requests opened");
+		}}
+		oncancel={() => (confirmPrs = false)}
 	/>
 {/if}
 

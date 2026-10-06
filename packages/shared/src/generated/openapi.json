@@ -6202,6 +6202,9 @@
 					},
 					"onGitHub": {
 						"type": "boolean"
+					},
+					"openCriteria": {
+						"type": "string"
 					}
 				},
 				"required": [
