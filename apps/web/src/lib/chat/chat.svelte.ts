@@ -63,6 +63,8 @@ export interface LiveTurn {
 	queuedReason: "concurrency" | "load" | null;
 	/** The runner's CPU and memory when it held the turn for load. */
 	load: { cpuPercent: number | null; memPercent: number | null } | null;
+	/** A queued message can be pushed into this turn now (steered). */
+	canSteer: boolean;
 }
 
 /** A message waiting for the agent. `pending` ones have not reached the server yet. */
@@ -73,6 +75,10 @@ export interface QueueEntry {
 	pending: boolean;
 	/** Waiting for the agent account's AI usage to come back. */
 	held: boolean;
+	/** A chat message that may be pushed into a running turn (see `LiveTurn.canSteer` for whether the turn takes one). */
+	steerable: boolean;
+	/** On its way into the running turn. */
+	steering: boolean;
 }
 
 export interface ChatAttachment {
@@ -115,7 +121,7 @@ interface Buffered {
 	payload: unknown;
 }
 
-const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], subagents: [], todos: [], queuedPosition: null, queuedReason: null, load: null });
+const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], subagents: [], todos: [], queuedPosition: null, queuedReason: null, load: null, canSteer: false });
 let counter = 0;
 
 function problemOf(err: unknown): SendProblem {
@@ -186,6 +192,8 @@ export class ChatController {
 	#seen = new Set<string>();
 	/** Unsent messages taken back before the server answered. */
 	#withdrawn = new Set<string>();
+	/** Queue ids on their way into the running turn. */
+	#steering = $state.raw<string[]>([]);
 	/** Turns whose final message has arrived: a late delta must not reopen them. */
 	#ended = new Set<string>();
 	/** Events that arrived while a load was out. */
@@ -209,7 +217,7 @@ export class ChatController {
 
 	/** Waiting messages, oldest first: the server's, then the ones on their way there. */
 	get queue(): QueueEntry[] {
-		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held })), ...this.#pending];
+		return [...this.#queue.map((item) => ({ id: item.id, text: item.text, author: item.author, pending: false, held: item.held, steerable: item.steerable, steering: this.#steering.includes(item.id) })), ...this.#pending];
 	}
 
 	get running(): boolean {
@@ -279,7 +287,7 @@ export class ChatController {
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
 
-		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
+		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load, canSteer: chat.live.canSteer } : null;
 		if (live) {
 			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
 			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
@@ -353,15 +361,17 @@ export class ChatController {
 			return { ...next, subagents: at < 0 ? [...next.subagents, delta.subagent] : next.subagents.map((s, i) => (i === at ? delta.subagent : s)) };
 		}
 		if (delta.kind === "todos") return { ...next, todos: delta.todos };
-		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null };
-		return { ...next, queuedPosition: null, queuedReason: null, load: null };
+		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null, canSteer: false };
+		// A message was steered in: the reply so far arrives as a message of its own, and the live one starts again.
+		if (delta.kind === "split") return { ...next, text: "", activity: next.activity.filter((step) => !step.done) };
+		return { ...next, queuedPosition: null, queuedReason: null, load: null, canSteer: delta.canSteer };
 	}
 
 	#message(message: ChatMessageDto): void {
 		const at = this.messages.findIndex((existing) => existing.id === message.id);
 		if (at >= 0) this.messages = this.messages.map((existing, i) => (i === at ? message : existing));
 		else this.messages = [...this.messages, message].sort((a, b) => a.seq - b.seq);
-		if (message.role === "agent") {
+		if (message.role === "agent" && !message.continued) {
 			// The finished reply takes the place of the one being streamed.
 			if (this.live?.turnId) this.#ended.add(this.live.turnId);
 			this.live = null;
@@ -377,14 +387,19 @@ export class ChatController {
 
 	/** Queues a message. It shows in the queue at once and starts when the agent is free. */
 	async send(text: string, options: SendOptions = {}): Promise<boolean> {
+		return (await this.#send(text, options)) !== null;
+	}
+
+	/** `send`, answering with the queued item (null when it was not queued). */
+	async #send(text: string, options: SendOptions): Promise<ChatQueueItemDto | null> {
 		const body = text.trim();
-		if (!body) return false;
+		if (!body) return null;
 		if (!this.id && !(await this.load())) {
 			this.problem = { code: "error", message: this.error ?? "The chat could not be loaded." };
-			return false;
+			return null;
 		}
 		const user = this.host.user();
-		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false };
+		const entry: QueueEntry = { id: `pending-${++counter}`, text: body, author: { id: user.id, name: user.name }, pending: true, held: false, steerable: false, steering: false };
 		this.#pending = [...this.#pending, entry];
 		this.problem = null;
 		try {
@@ -397,47 +412,61 @@ export class ChatController {
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
 			if (this.#withdrawn.delete(entry.id)) {
 				void this.unqueue(item.id);
-				return false;
+				return null;
 			}
 			// The socket usually says so first. When it has not yet, show the item until it does.
 			if (!this.#seen.has(item.id)) {
 				this.#seen.add(item.id);
 				this.#queue = [...this.#queue, item];
 			}
-			return true;
+			return item;
 		} catch (err) {
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
 			this.#withdrawn.delete(entry.id);
 			this.problem = problemOf(err);
 			if (this.problem.code === "container_deleted") this.deleted = true;
-			return false;
+			return null;
 		}
 	}
 
 	/** Sends what is in the composer with the chosen agent. The draft comes back if the send is refused. */
 	async submit(choice: AgentChoice = {}): Promise<boolean> {
+		return (await this.#submit(choice)) !== null;
+	}
+
+	/**
+	 * Sends what is in the composer straight into the running turn: it is queued, then steered. When the turn cannot
+	 * take it now, it stays queued and runs next.
+	 */
+	async steerDraft(choice: AgentChoice = {}): Promise<boolean> {
+		const item = await this.#submit(choice);
+		return item ? this.steer(item.id) : false;
+	}
+
+	/** `submit`, answering with the queued item (null when nothing was queued). */
+	async #submit(choice: AgentChoice): Promise<ChatQueueItemDto | null> {
 		if (this.uploading) {
 			toasts.show("Wait for the upload to finish.");
-			return false;
+			return null;
 		}
 		if (!this.mine) {
-			if (!this.draft.trim() && !this.attachments.length) return false;
+			if (!this.draft.trim() && !this.attachments.length) return null;
 			// Someone else's chat: asked first, because it starts a chat of this person's own.
 			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
-			return false;
+			return null;
 		}
 		const draft = this.draft;
 		const files = this.attachments;
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
-		if (!text) return false;
+		if (!text) return null;
 		this.draft = "";
 		this.attachments = [];
-		const ok = await this.send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
-		if (!ok && this.problem) {
+		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
 			this.attachments = [...files, ...this.attachments];
 		}
-		return ok;
+		return item;
 	}
 
 	/** The turn that waits in the runner's queue is being started ahead of it. */
@@ -568,6 +597,27 @@ export class ChatController {
 			if (!this.#queue.some((item) => item.id === itemId) && before.some((item) => item.id === itemId)) this.#queue = before;
 			toasts.show(errorText(err), "error");
 			return false;
+		}
+	}
+
+	/**
+	 * Pushes a waiting message into the running turn: the agent reads it at its next step, without stopping. When the
+	 * runner cannot take it now, it stays queued and runs next, and a toast says so.
+	 */
+	async steer(itemId: string): Promise<boolean> {
+		if (!this.id || this.#steering.includes(itemId)) return false;
+		this.#steering = [...this.#steering, itemId];
+		try {
+			const { steered } = await unwrap(api.POST("/v1/chats/{id}/queue/{item}/steer", { params: { path: { id: this.id, item: itemId } } }));
+			if (!steered) toasts.show("The agent could not take it now; it stays queued.");
+			return steered;
+		} catch (err) {
+			if (err instanceof ApiRequestError && err.status === 404) toasts.show("That message has already started.");
+			else if (err instanceof ApiRequestError && err.code === "cannot_steer") toasts.show(`${err.message || "It cannot go into this turn."} It stays queued.`);
+			else toasts.show(errorText(err), "error");
+			return false;
+		} finally {
+			this.#steering = this.#steering.filter((id) => id !== itemId);
 		}
 	}
 

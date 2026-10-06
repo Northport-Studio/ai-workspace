@@ -139,6 +139,25 @@ shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner shared by every organization, turns
 start in order and only an instance admin sees either link.
 
+### Steering a queued message
+
+To tell the agent something while it works, without stopping it, **steer**
+the message into the running turn. **Steer** on a queued message (an arrow
+on a phone) sends it now: it leaves the queue, the reply so far stays where
+it is, and your message follows it in the chat, marked "steered". The agent
+reads it at its next step (after the command or edit it is on) and its reply
+goes on from there; nothing is lost and no new turn starts. To skip the
+queue for a new message, press **Steer** next to **Queue**, or
+`⌘/Ctrl+Enter`; `Enter` still queues.
+
+Steering works with Claude Code, on runners from version 0.15.0. It is not
+offered while the turn waits in the runner's queue, for Codex or Cursor
+(their CLIs read nothing after the prompt), or for messages waiting for AI
+usage, "carry on" turns and spec or implementation runs. If the agent
+cannot take the message at that moment (its turn is just ending), it stays
+queued and runs next, and a notice says so. You steer your own messages;
+the workspace owner can steer anyone's.
+
 When the runner's machine is overloaded (its CPU or memory is over the
 threshold set in the runner's settings), new turns wait too, and the chat
 says so: "The runner is under heavy load (CPU 94%). Your message is queued

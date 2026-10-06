@@ -31493,6 +31493,7 @@ export interface components {
             };
             text: string;
             held: boolean;
+            steerable: boolean;
             createdAt: string;
         };
         ChatLive: {

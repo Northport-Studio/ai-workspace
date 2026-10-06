@@ -6318,6 +6318,9 @@
 					"held": {
 						"type": "boolean"
 					},
+					"steerable": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6328,6 +6331,7 @@
 					"author",
 					"text",
 					"held",
+					"steerable",
 					"createdAt"
 				]
 			},

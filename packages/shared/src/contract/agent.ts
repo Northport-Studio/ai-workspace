@@ -246,8 +246,12 @@ export const ChatMessage = z
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const ChatQueueItem = z
-	/** `held`: waiting for the agent account's AI usage to come back. */
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), createdAt: z.string() })
+	/**
+	 * `held`: waiting for the agent account's AI usage to come back. `steerable`: a chat message that may be pushed into
+	 * a running turn (not held, not a "carry on" after an interruption, not a spec draft or implementation); whether the
+	 * turn takes one now is `ChatLive.canSteer`.
+	 */
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), steerable: z.boolean(), createdAt: z.string() })
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 

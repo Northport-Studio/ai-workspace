@@ -47,6 +47,9 @@ const LOAD_NOTICE_MS = 3_000;
 /** How often held turns are checked for an account whose usage reset. */
 const USAGE_SWEEP_MS = 30_000;
 
+/** A queued chat message, not held and not a "carry on": one that can be pushed into a running turn. */
+const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat";
+
 /** The load gate's settings saved for a runner, as the runner takes them. */
 export function loadPolicyOf(row: typeof runner.$inferSelect): LoadPolicy {
 	return { cpuThreshold: row.cpuThreshold, memoryThreshold: row.memoryThreshold, hysteresis: row.loadHysteresis, maxQueueWaitMinutes: row.maxQueueWaitMinutes, autoPauseIdleBoxes: row.autoPauseIdleBoxes, busyIdleMinutes: row.busyIdleMinutes };
@@ -452,7 +455,7 @@ export class ChatEngine {
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? "Carry on after the interruption" : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? "Carry on after the interruption" : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), createdAt: r.createdAt.toISOString() }));
 	}
 
 	async state(row: ChatRow): Promise<Chat> {
@@ -512,7 +515,7 @@ export class ChatEngine {
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
-		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, createdAt: item!.createdAt.toISOString() };
+		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), createdAt: item!.createdAt.toISOString() };
 	}
 
 	/** Takes a waiting message back. People remove their own; `anyone` lets an owner clear others'. */
@@ -611,7 +614,7 @@ export class ChatEngine {
 			.from(chatQueue)
 			.where(and(eq(chatQueue.id, itemId), eq(chatQueue.chatId, row.id), anyone ? undefined : eq(chatQueue.userId, userId)));
 		if (!item) throw new RequestError(404, "queue_item_not_found");
-		if (!item.text.trim() || item.resumesTurnId || item.heldBy || item.mode !== "chat") throw new RequestError(409, "cannot_steer", "This message runs as a turn of its own.");
+		if (!steerableItem(item)) throw new RequestError(409, "cannot_steer", "This message runs as a turn of its own.");
 		if (turn.steers.has(item.id)) throw new RequestError(409, "cannot_steer", "This message is already on its way to the agent.");
 		const [sender] = await db.select({ name: user.name }).from(user).where(eq(user.id, item.userId));
 		// The turn may have ended, or stopped taking messages, while the rows were read.

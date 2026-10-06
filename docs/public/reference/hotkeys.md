@@ -71,6 +71,7 @@ a quote and ` ``` ` for code.
 | Keys | What they do |
 | --- | --- |
 | `Enter` | Send the message. While the agent is working it waits in the queue and goes next. |
+| `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
 | `⌘/Ctrl+Enter` | In **Create spec**: create the project. |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
