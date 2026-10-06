@@ -582,6 +582,26 @@ export class ChatController {
 		}
 	}
 
+	/** Takes back every waiting message this person may remove: their own, or everyone's with `anyone` (owners). */
+	async clearQueue(anyone = false): Promise<boolean> {
+		for (const pending of this.#pending) this.#withdrawn.add(pending.id);
+		this.#pending = [];
+		if (!this.id) return true;
+		const me = this.host.user().id;
+		const before = this.#queue;
+		const kept = before.filter((item) => !anyone && item.author.id !== me);
+		this.#queue = kept;
+		try {
+			await unwrap(api.DELETE("/v1/chats/{id}/queue", { params: { path: { id: this.id } } }));
+			return true;
+		} catch (err) {
+			// Nothing was removed: show what is still waiting, unless the server has said otherwise since.
+			if (this.#queue === kept) this.#queue = before;
+			toasts.show(errorText(err), "error");
+			return false;
+		}
+	}
+
 	setAnswer(questionId: string, value: string | string[]): void {
 		this.answers = { ...this.answers, [questionId]: value };
 	}

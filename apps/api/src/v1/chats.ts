@@ -33,6 +33,7 @@ const get = createRoute({ method: "get", path: "/chats/{id}", tags, summary: "A 
 const older = createRoute({ method: "get", path: "/chats/{id}/messages", tags, summary: "Older messages", request: { params: IdParam, query: z.object({ before: z.coerce.number().int().positive() }) }, responses: { 200: jsonRes(z.object({ messages: z.array(ChatMessage), hasMore: z.boolean() })), ...errorResponses } });
 const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, summary: "Send a message to the agent (queued if it is busy)", request: { params: IdParam, body: jsonBody(SendChatBody) }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
 const unqueue = createRoute({ method: "delete", path: "/chats/{id}/queue/{item}", tags, summary: "Take back a message that has not started", request: { params: IdParam.extend({ item: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const clearQueue = createRoute({ method: "delete", path: "/chats/{id}/queue", tags, summary: "Clear the messages that have not started (an owner clears everyone's, anyone else their own)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses } });
 const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
 const startNow = createRoute({
 	method: "post",
@@ -185,6 +186,12 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		const { row, scope } = await open(c, id, "edit");
 		await chats.unqueue(row, item, scope.auth.user.id, scope.role === "owner");
 		return c.json({ ok: true as const }, 200);
+	});
+
+	v1.openapi(clearQueue, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		const removed = await chats.clearQueue(row, scope.auth.user.id, scope.role === "owner");
+		return c.json({ removed }, 200);
 	});
 
 	v1.openapi(cancel, async (c) => {

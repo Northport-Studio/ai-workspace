@@ -531,6 +531,16 @@ export class ChatEngine {
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 	}
 
+	/** Takes back every waiting message: the person's own, or all of them with `anyone`. Returns how many went. */
+	async clearQueue(row: ChatRow, userId: string, anyone: boolean): Promise<number> {
+		const removed = await this.deps.db
+			.delete(chatQueue)
+			.where(and(eq(chatQueue.chatId, row.id), anyone ? undefined : eq(chatQueue.userId, userId)))
+			.returning({ id: chatQueue.id });
+		if (removed.length) this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+		return removed.length;
+	}
+
 	/**
 	 * Queues the continuation of a turn that was cut off, ahead of what was sent meanwhile (it sorts by the cut-off
 	 * turn's start). False when the chat is closed, or its turns were carried on too many times in a row.
