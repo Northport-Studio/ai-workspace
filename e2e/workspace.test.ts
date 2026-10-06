@@ -470,6 +470,8 @@ describe("the workspace frame", () => {
 			await openPalette();
 			const sections = await palette.locator("[data-palette-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-palette-section")));
 			expect(sections).toEqual(["Projects", "Actions"]);
+			// The palette's own shortcut, from KEYS, as this machine writes it.
+			expect(await palette.innerText()).toContain("Ctrl K");
 			// ↓ and ↑ move the selection.
 			const first = await selectedRow();
 			await alex.keyboard.press("ArrowDown");
