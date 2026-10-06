@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
+	import { fade } from "svelte/transition";
 	import { organizeSummary } from "@yard/shared/canvas";
 	import {
 		ArchivedList,
@@ -8,6 +9,7 @@
 		ConfirmDialog,
 		DropGhost,
 		EdgeLayer,
+		LostViewPill,
 		Marquee,
 		CommentThread,
 		Menu,
@@ -66,6 +68,12 @@
 	const PILL_BESIDE_FROM = 860;
 	/** Height of the controls along the top edge (they wrap onto two rows on a phone). */
 	let controlsHeight = $state(0);
+	/** Height of the offline pill while it shows: the "Nothing in view" pill goes under it. */
+	let offlineHeight = $state(0);
+	/** Top centre, as the offline pill: beside the controls where there is room, under them where not. */
+	const pillTop = $derived(width < PILL_BESIDE_FROM ? 14 + controlsHeight + 8 : 14);
+	/** No block is on screen: offer the way back, once the press that took the view away has ended. */
+	const lost = $derived(canvas.lost && !canvas.pressing && !canvas.expanded);
 
 	$effect(() => canvas.setSize(width, height));
 
@@ -358,8 +366,15 @@
 
 		{#if offline}
 			<!-- Top centre, and red: the banner above the page is easy to miss; this one is where the work is. Under the controls where they take the whole edge. -->
-			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{width < PILL_BESIDE_FROM ? 14 + controlsHeight + 8 : 14}px">
-				<span class="pointer-events-auto max-w-full" data-canvas-status="offline" data-canvas-offline-pill><CanvasOfflinePill detail={offlineDetail} /></span>
+			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{pillTop}px">
+				<span class="pointer-events-auto max-w-full" bind:clientHeight={offlineHeight} data-canvas-status="offline" data-canvas-offline-pill><CanvasOfflinePill detail={offlineDetail} /></span>
+			</div>
+		{/if}
+
+		{#if lost}
+			<!-- Every block is off screen: the way back, where the offline pill would be (under it while it shows). -->
+			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{offline ? pillTop + offlineHeight + 8 : pillTop}px" in:fade={{ duration: 120 }}>
+				<span class="pointer-events-auto flex max-w-full" data-canvas-lost><LostViewPill class="max-w-full" onnearest={() => canvas.goToNearest()} onfit={() => canvas.fit()} /></span>
 			</div>
 		{/if}
 

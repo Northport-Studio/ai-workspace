@@ -50,7 +50,7 @@ import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
-import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
+import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import { projectBadge, truncate } from "./project-badge.ts";
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
@@ -178,6 +178,8 @@ export interface RemotePerson {
 
 /** How far outside the viewport (canvas px) blocks stay mounted. */
 const CULL_MARGIN = 400;
+/** Room along the edges of the view kept for the controls (screen px): the mode switch above, the toolbars below. */
+const CLEAR = { side: 24, top: 64, bottom: 84 };
 const PRESENCE_MS = 100;
 /** How often an unavailable document is tried again once editing should be possible. */
 const RETRY_MS = 2500;
@@ -1036,6 +1038,22 @@ export class CanvasState {
 		return { x: -x / zoom, y: -y / zoom, w: w / zoom, h: h / zoom };
 	}
 
+	/** The part of the view clear of the controls along its edges (the mode switch above, the toolbars below), in canvas coordinates. */
+	get #clearView(): Rect {
+		const view = this.view;
+		const zoom = this.viewport.zoom;
+		const w = Math.max(1, view.w - (CLEAR.side * 2) / zoom);
+		const h = Math.max(1, view.h - (CLEAR.top + CLEAR.bottom) / zoom);
+		return { x: view.x + CLEAR.side / zoom, y: view.y + CLEAR.top / zoom, w, h };
+	}
+
+	/** There are blocks, but none of them is on screen (one under the controls along the edges counts as off it). */
+	readonly lost = $derived.by(() => {
+		if (this.topLevel.length === 0) return false;
+		const clear = this.#clearView;
+		return !this.topLevel.some((block) => intersects(this.rectOf(block), clear));
+	});
+
 	/** Blocks to mount: those on screen (plus a margin), and any that must not lose their state. */
 	readonly visible = $derived.by(() => {
 		const view = this.view;
@@ -1667,12 +1685,12 @@ export class CanvasState {
 
 	/** Pans just far enough for a box (canvas coordinates) to be on screen, clear of the controls along the edges. */
 	#reveal(rect: Rect): void {
-		const view = this.view;
+		const clear = this.#clearView;
 		const zoom = this.viewport.zoom;
-		const left = view.x + 24 / zoom;
-		const right = view.x + view.w - 24 / zoom;
-		const top = view.y + 64 / zoom;
-		const bottom = view.y + view.h - 84 / zoom;
+		const left = clear.x;
+		const right = clear.x + clear.w;
+		const top = clear.y;
+		const bottom = clear.y + clear.h;
 		// The far edge first, then the near one: a box larger than the view shows its top-left corner.
 		let dx = Math.min(0, right - (rect.x + rect.w));
 		let dy = Math.min(0, bottom - (rect.y + rect.h));
@@ -1753,6 +1771,28 @@ export class CanvasState {
 			zoom,
 			x: padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
 			y: padTop + (h - padTop - padBottom - (bottom - top) * zoom) / 2 - top * zoom,
+		};
+	}
+
+	/**
+	 * Centres the block nearest the middle of the view, at the same zoom, or zoomed out just enough for it to fit
+	 * (never past the smallest zoom). Selects nothing and changes no block: the view is not part of the document.
+	 */
+	goToNearest(): void {
+		const rects = this.topLevel.map((block) => this.rectOf(block));
+		const clear = this.#clearView;
+		const index = nearestRect({ x: clear.x + clear.w / 2, y: clear.y + clear.h / 2 }, rects);
+		const rect = rects[index];
+		if (!rect) return;
+		const current = this.viewport.zoom;
+		// The clear area in screen px, which stays the same at any zoom.
+		const areaW = clear.w * current;
+		const areaH = clear.h * current;
+		const zoom = clampZoom(Math.min(current, areaW / Math.max(1, rect.w), areaH / Math.max(1, rect.h)));
+		this.viewport = {
+			zoom,
+			x: CLEAR.side + areaW / 2 - (rect.x + rect.w / 2) * zoom,
+			y: CLEAR.top + areaH / 2 - (rect.y + rect.h / 2) * zoom,
 		};
 	}
 

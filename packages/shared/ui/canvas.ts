@@ -10,6 +10,7 @@ export { default as CodeLines, type CodeLinesRange, type CodeLinesRow } from "./
 export { default as ContainerBox, type ContainerBoxStatus, type LinkedBlock, type LinkedBlockKind } from "./canvas/ContainerBox.svelte";
 export { default as ContextBox, type ContextBoxItem } from "./canvas/ContextBox.svelte";
 export { default as DropGhost } from "./canvas/DropGhost.svelte";
+export { default as LostViewPill } from "./canvas/LostViewPill.svelte";
 export { default as EdgeLayer, sourceEdgePath, type CanvasEdge, type CanvasRect } from "./canvas/EdgeLayer.svelte";
 export { default as ExpandShell } from "./canvas/ExpandShell.svelte";
 export { default as FileAttachmentBlock } from "./canvas/FileAttachmentBlock.svelte";

@@ -1,0 +1,79 @@
+/*
+ * How far a project is and what its agent is doing, in the words the sidebar, the toolbar and the canvas card use.
+ * Plain logic, so it can be tested on its own.
+ */
+import type { components } from "@yard/shared/client";
+import { stepText } from "./working-steps.ts";
+
+type ContainerDto = components["schemas"]["Container"];
+
+/**
+ * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
+ * else nothing. The spec page, the toolbar and the canvas block show this line; the sidebar row lists `workingSteps()`.
+ */
+export function activityLine(container: ContainerDto): string | null {
+	if (container.agentState !== "running") return null;
+	if (container.activity?.text) return container.activity.text;
+	const plan = container.plan ?? [];
+	const at = plan.find((step) => step.status === "in_progress");
+	return (at && stepText(at)) || null;
+}
+
+/** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
+export function agentLine(container: ContainerDto): string | null {
+	if (container.agentState !== "running") return null;
+	const live = activityLine(container);
+	if (container.status === "creating") return live ?? (container.flow === "direct" ? "setting up" : "agent writing spec.md");
+	if (container.status === "done") return live ? `${live} · was done` : "agent working · was done";
+	if (live) return live;
+	if (container.status !== "ready") return "agent running";
+	const plan = container.plan;
+	if (plan.length === 0) return "agent running";
+	const current = plan.findIndex((step) => step.status !== "completed");
+	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
+}
+
+/** What the status label needs of a project's criteria (`containerStatusInfo`): DONE · N OPEN until they are ticked or accepted. */
+export function statusCriteria(container: ContainerDto): { done: number; total: number; accepted: boolean } {
+	return { done: container.criteria.done, total: container.criteria.total, accepted: !!container.criteria.acceptedAt };
+}
+
+/** Criteria a done project still has open that nobody accepted: what holds its merge back. 0 otherwise. */
+export function openCriteria(container: ContainerDto): number {
+	if (container.status !== "done" || container.criteria.acceptedAt) return 0;
+	return Math.max(0, container.criteria.total - container.criteria.done);
+}
+
+/** How far a project's work is, for its row in the sidebar. */
+export interface ContainerProgress {
+	done: number;
+	total: number;
+	/** Whole percent done, 0–100. */
+	percent: number;
+	/** What is counted: the agent's own task list, or (without one) the criteria ticked in the spec. */
+	source: "plan" | "criteria";
+	/** The task the agent is on, while it works. */
+	current: string | null;
+}
+
+
+/**
+ * Progress of a project that is being worked on (or is done): the agent's task list as completed/total, falling back
+ * to the spec's acceptance criteria when the agent keeps no list. A done project counts its criteria whenever the spec
+ * has any: the list only drives progress while the work is under way, so a later chat turn's list cannot make a
+ * finished project look unfinished. Null when there is nothing to count yet.
+ */
+export function containerProgress(container: ContainerDto): ContainerProgress | null {
+	if (container.status !== "ready" && container.status !== "done") return null;
+	const plan = container.plan ?? [];
+	const byCriteria = container.status === "done" && container.criteria.total > 0;
+	if (plan.length > 0 && !byCriteria) {
+		const done = plan.filter((step) => step.status === "completed").length;
+		const working = container.agentState === "running";
+		const at = plan.find((step) => step.status === "in_progress") ?? plan.find((step) => step.status !== "completed");
+		return { done, total: plan.length, percent: Math.round((done / plan.length) * 100), source: "plan", current: working && at ? stepText(at) || null : null };
+	}
+	const { done, total } = container.criteria;
+	if (total > 0) return { done: Math.min(done, total), total, percent: Math.round((Math.min(done, total) / total) * 100), source: "criteria", current: null };
+	return null;
+}

@@ -27,6 +27,7 @@
 		LinkBlock,
 		LinkedCard,
 		LocalEditsBar,
+		LostViewPill,
 		Marquee,
 		ModeSwitch,
 		NoteAttachment,
@@ -690,6 +691,11 @@
 	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
 </Demo>
 
+<Demo name="LostViewPill" note="top centre of a canvas whose blocks are all off screen (panned or zoomed away): go to the nearest block, or fit them all; the tooltips name the shortcuts" surface="canvas">
+	<LostViewPill onnearest={() => {}} onfit={() => {}} />
+	<div class="w-[300px] overflow-hidden"><LostViewPill class="max-w-full" onnearest={() => {}} onfit={() => {}} /></div>
+</Demo>
+
 <Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path, filling a resized block (scrolls); Markdown and JSON open rendered, with View and Raw tabs in the top right" surface="canvas">
 	<div class="h-[130px] w-[230px] self-start"><FileBlock path="users/BulkActionBar.tsx" repo="northport/atlas" html={bulkBarHtml.join("\n")} range=":1–6" /></div>
 	<div class="w-[290px] self-start"><FileBlock path="apps/web/src/users/BulkActionBar.tsx" repo="northport/atlas" lines={bulkBar.slice(0, 4)} /></div>
@@ -803,6 +809,9 @@
 	</div>
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Billing banner copy" status="done" agentState="idle" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
+	</div>
+	<div class="h-[230px] w-[440px]">
+		<ContainerBox title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={1} {linked} specLine="spec.md · 9/10 criteria" selected={false} />
 	</div>
 	<div class="h-[200px] w-[440px]">
 		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
