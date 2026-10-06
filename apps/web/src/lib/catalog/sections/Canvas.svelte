@@ -26,6 +26,7 @@
 		LinkBlock,
 		LinkedCard,
 		LocalEditsBar,
+		LostViewPill,
 		Marquee,
 		ModeSwitch,
 		NoteAttachment,
@@ -674,6 +675,11 @@
 <Demo name="CanvasOfflinePill" note="top centre of a canvas while the runner is offline (or the connection lagging): red, with a spinner; the tooltip says what is on screen meanwhile" surface="canvas">
 	<CanvasOfflinePill detail="Changes are not saved until the runner is back." />
 	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
+</Demo>
+
+<Demo name="LostViewPill" note="top centre of a canvas whose blocks are all off screen (panned or zoomed away): go to the nearest block, or fit them all; the tooltips name the shortcuts" surface="canvas">
+	<LostViewPill onnearest={() => {}} onfit={() => {}} />
+	<div class="w-[300px] overflow-hidden"><LostViewPill class="max-w-full" onnearest={() => {}} onfit={() => {}} /></div>
 </Demo>
 
 <Demo name="FileBlock" note="plain lines, highlighted html with a line range, long path, filling a resized block (scrolls); Markdown and JSON open rendered, with View and Raw tabs in the top right" surface="canvas">
