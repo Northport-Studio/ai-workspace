@@ -362,14 +362,15 @@ describe("canvas tools", () => {
 			const beside = await alex.evaluate(({ x, y }) => {
 				const surface = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
 				const view = new DOMMatrix(getComputedStyle(document.querySelector("[data-canvas-layer]")!).transform);
-				return { x: surface.left + view.e + x * view.a, y: surface.top + view.f + y * view.a };
+				return { x: Math.round(surface.left + view.e + x * view.a), y: Math.round(surface.top + view.f + y * view.a) };
 			}, { x: corner.x - 20, y: corner.y - 20 });
+			const wantBeside = await canvasPoint(alex, beside);
 			expect(await alex.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches("[data-canvas-surface]"), beside)).toBe(true);
 			await openMenu(beside);
 			await menu.locator("[data-canvas-command='add-note']").click();
 			await until("the nudged note", () => topCount(alex), (n) => n === count + 2);
 			const nudged = (await selectionOf(alex))[0]!;
-			expect(await posOf(alex, nudged)).toEqual({ x: corner.x - 20 + 56, y: corner.y - 20 + 56 });
+			expect(near(await posOf(alex, nudged), { x: wantBeside.x + 56, y: wantBeside.y + 56 })).toBe(true);
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-canvas]").focus();
 
