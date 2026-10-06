@@ -42,14 +42,19 @@ export function parseTaggedProcesses(text: string): TaggedProcess[] {
 	return out.filter((p) => p.pid > 1 && !PLUMBING.test(p.args));
 }
 
-/** Every process in the box that carries its tags, of any turn. Empty when the helper could not run. */
-export async function listTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[]> {
-	const res = await runInBox(driver, spec, ["sh", join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 });
-	if (res.code !== 0) {
-		log.warn("box_procs_failed", { box: spec.id, code: res.code, error: res.stderr.slice(0, 200) });
-		return [];
+/** Every process in the box that carries its tags, of any turn. Null when the helper could not run (the box is gone, or a hiccup). */
+export async function readTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[] | null> {
+	const res = await runInBox(driver, spec, ["sh", join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
+	if (!res || res.code !== 0) {
+		log.warn("box_procs_failed", { box: spec.id, code: res?.code ?? null, error: res?.stderr.slice(0, 200) ?? "" });
+		return null;
 	}
 	return parseTaggedProcesses(res.stdout);
+}
+
+/** As `readTaggedProcesses`, empty when the helper could not run. */
+export async function listTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[]> {
+	return (await readTaggedProcesses(driver, spec)) ?? [];
 }
 
 /** The processes of one turn (all of them, children too). */
@@ -224,8 +229,9 @@ export class BackgroundWatcher {
 		}
 		box.polling = true;
 		try {
-			const running = await this.driver.running(box.spec.id);
-			const all = running ? await listTaggedProcesses(this.driver, box.spec) : [];
+			// A box that is not running has nothing running in it; one whose listing failed for a moment is looked at again.
+			const all = (await readTaggedProcesses(this.driver, box.spec)) ?? ((await this.driver.running(box.spec.id)) ? null : []);
+			if (!all) return;
 			const now = new Date().toISOString();
 			for (const [turnId, known] of box.turns) {
 				const alive = roots(all.filter((p) => p.turn === turnId)).map(toBackground);

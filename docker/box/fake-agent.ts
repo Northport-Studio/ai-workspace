@@ -335,6 +335,8 @@ if (mode === "spec-draft") {
 // a stopped run leaves the plan open, so a test can tell which of the two the agent was told.
 const backgroundEnded = /^The background work (?:your|the) previous turn left/m.test(latest ?? "");
 if (mode === "implement" && backgroundEnded && !/\bfinished\b/.test(latest ?? "")) {
+	todos = ["Run the background work again"];
+	await plan(0);
 	await say("The background work was stopped before it finished; the plan stays open.");
 	await finish("Done.");
 }
