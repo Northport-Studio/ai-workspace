@@ -64,8 +64,24 @@ export interface FakeGithub {
 	conflictUntilPush: Map<number, string | null>;
 	/** Pull request numbers whose merge is refused, as branch protection does while a review is required. */
 	refuseMerge: Set<number>;
+	/** Every REST request, in order: the token it came with (empty without one), and whether it was answered "rate limited". */
+	requests: FakeRequest[];
+	/** How many REST requests came with this token. */
+	requestCount(token: string): number;
+	/** Answers the next `count` REST requests with GitHub's primary rate limit: 403, `x-ratelimit-remaining: 0`, resetting in `resetInSeconds`. */
+	rateLimit(count: number, resetInSeconds?: number): void;
+	/** When set, every REST answer reports this much of the hourly budget left (`x-ratelimit-remaining` / `-reset`, epoch seconds). */
+	budget: { remaining: number; reset: number } | null;
 	git(repo: string, ...args: string[]): Promise<string>;
 	stop(): void;
+}
+
+export interface FakeRequest {
+	token: string;
+	method: string;
+	path: string;
+	at: number;
+	limited: boolean;
 }
 
 async function run(cwd: string, ...args: string[]): Promise<string> {
@@ -120,146 +136,174 @@ export function startFakeGithub(): FakeGithub {
 		return repo;
 	}
 
+	let limitNext = { count: 0, reset: 0 };
+
 	const server = Bun.serve({
 		port: 0,
 		async fetch(req) {
-			const url = new URL(req.url);
-			const path = url.pathname;
-			const body = req.method === "GET" ? null : ((await req.json().catch(() => null)) as Record<string, unknown> | null);
-
-			// --- browser-facing pages -------------------------------------------------
-			if (path === "/login/oauth/authorize") {
-				const back = new URL(url.searchParams.get("redirect_uri")!);
-				back.searchParams.set("code", `code_${acting}`);
-				back.searchParams.set("state", url.searchParams.get("state") ?? "");
-				return Response.redirect(back.toString(), 302);
+			const path = new URL(req.url).pathname;
+			// Browser pages and the OAuth token endpoint are not the REST API: not counted, never rate limited.
+			if (path.startsWith("/login/") || path.startsWith("/apps/")) return handle(req);
+			const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+			const request: FakeRequest = { token, method: req.method, path, at: Date.now(), limited: false };
+			fake.requests.push(request);
+			if (limitNext.count > 0) {
+				limitNext.count--;
+				request.limited = true;
+				const id = userFor(req)?.id ?? 0;
+				return new Response(JSON.stringify({ message: `API rate limit exceeded for user ID ${id}.`, documentation_url: "https://docs.github.com/rest/overview/rate-limits-for-the-rest-api" }), {
+					status: 403,
+					headers: { "content-type": "application/json", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-used": "5000", "x-ratelimit-reset": String(limitNext.reset), "x-ratelimit-resource": "core" },
+				});
 			}
-			if (/^\/apps\/[^/]+\/installations\/new$/.test(path)) {
-				const back = new URL(fake.installCallback);
-				back.searchParams.set("installation_id", String(fake.nextInstallationId));
-				back.searchParams.set("setup_action", "install");
-				// With "Request user authorization during installation" GitHub also returns an OAuth code.
-				back.searchParams.set("code", `code_${acting}`);
-				back.searchParams.set("state", url.searchParams.get("state") ?? "");
-				return Response.redirect(back.toString(), 302);
+			const res = await handle(req);
+			if (fake.budget) {
+				res.headers.set("x-ratelimit-limit", "5000");
+				res.headers.set("x-ratelimit-remaining", String(fake.budget.remaining));
+				res.headers.set("x-ratelimit-reset", String(fake.budget.reset));
+				res.headers.set("x-ratelimit-resource", "core");
 			}
-
-			// --- OAuth token endpoint -------------------------------------------------
-			if (path === "/login/oauth/access_token") {
-				if (body?.grant_type === "refresh_token") {
-					const m = String(body.refresh_token ?? "").match(/^ghr_([A-Za-z0-9-]+)/);
-					if (!m || !users.has(m[1]!)) return json({ error: "bad_refresh_token" });
-					fake.refreshes++;
-					return json({ access_token: `ghu_${m[1]}_r${fake.refreshes}`, expires_in: 28800, refresh_token: `ghr_${m[1]}`, refresh_token_expires_in: 15897600 });
-				}
-				const login = String(body?.code ?? "").replace(/^code_/, "");
-				if (!users.has(login)) return json({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." });
-				return json({ access_token: `ghu_${login}`, expires_in: 28800, refresh_token: `ghr_${login}`, refresh_token_expires_in: 15897600 });
-			}
-
-			// --- REST -----------------------------------------------------------------
-			const user = userFor(req);
-			if (path === "/user") return user ? json({ id: user.id, login: user.login, name: user.name, email: null }) : json({ message: "Bad credentials" }, 401);
-			if (path === "/user/emails") return user ? json([{ email: user.email, primary: true, verified: true }]) : json({ message: "Bad credentials" }, 401);
-			if (path === "/user/repos" && req.method === "GET") return user ? json([...repos.values()].filter((r) => user.repos.has(r.fullName)).map(repoJson)) : json({ message: "Bad credentials" }, 401);
-
-			let m = path.match(/^\/app\/installations\/(\d+)(\/access_tokens)?$/);
-			if (m) {
-				const inst = installations.get(Number(m[1]));
-				if (!inst) return notFound();
-				if (m[2]) return json({ token: `ghs_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
-				return json({ id: Number(m[1]), account: { login: inst.account, type: inst.type }, suspended_at: null });
-			}
-
-			m = path.match(/^\/user\/installations\/(\d+)\/repositories$/);
-			if (m) {
-				const inst = installations.get(Number(m[1]));
-				if (!user || !inst) return notFound();
-				const list = [...repos.values()].filter((r) => r.fullName.startsWith(`${inst.account}/`) && canSee(user, r));
-				return json({ total_count: list.length, repositories: list.map(repoJson) });
-			}
-
-			if ((path === "/user/repos" || /^\/orgs\/[^/]+\/repos$/.test(path)) && req.method === "POST") {
-				if (!user) return json({ message: "Bad credentials" }, 401);
-				const owner = path === "/user/repos" ? user.login : path.split("/")[2]!;
-				const fullName = `${owner}/${String(body?.name)}`;
-				if (repos.has(fullName)) return json({ message: "name already exists on this account" }, 422);
-				const created = await createRepo(fullName, { private: body?.private !== false });
-				user.repos.add(fullName);
-				return json(repoJson(created), 201);
-			}
-
-			// One pull request: like GitHub, only this (not the list) says whether it can be merged.
-			m = path.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/);
-			if (m && req.method === "GET") {
-				const repo = repos.get(m[1]!);
-				const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
-				if (!repo || !pull) return notFound();
-				const sha = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`).catch(() => "");
-				if (fake.conflictUntilPush.has(pull.number) && (fake.conflictUntilPush.get(pull.number) ?? sha) !== sha) fake.conflictUntilPush.delete(pull.number);
-				else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
-				const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
-				const mergeable = pull.state === "open" ? !forced && (await canMerge(repo.dir, pull)) : null;
-				return json({ ...pullJson(pull), head: { ref: pull.head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
-			}
-
-			m = path.match(/^\/repos\/([^/]+\/[^/]+)\/commits\/([0-9a-f]+)\/(check-runs|status)$/);
-			if (m && req.method === "GET") {
-				const repo = repos.get(m[1]!);
-				if (!repo || !canSee(user, repo)) return notFound();
-				fake.checkReads++;
-				if (fake.checksForbidden) return json({ message: "Resource not accessible by integration" }, 403);
-				const found = fake.checks.get(m[2]!) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
-				if (m[3] === "check-runs") return json({ total_count: found.runs.length, check_runs: found.runs });
-				const states = found.statuses.map((x) => x.state);
-				const state = states.some((x) => x === "failure" || x === "error") ? "failure" : states.every((x) => x === "success") && states.length ? "success" : "pending";
-				return json({ state, total_count: found.statuses.length, statuses: found.statuses });
-			}
-
-			m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)(\/merge)?)?)?$/);
-			if (m) {
-				const repo = repos.get(m[1]!);
-				const viaInstallation = (req.headers.get("authorization") ?? "").includes("ghs_");
-				if (!repo || (!viaInstallation && !canSee(user, repo))) return notFound();
-				if (!m[2]) return json(repoJson(repo));
-				if (m[3] && !m[4]) {
-					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
-					if (!pull) return notFound();
-					if (req.method === "PATCH") {
-						if (!user) return json({ message: "Bad credentials" }, 401);
-						if (typeof body?.body === "string") pull.body = body.body;
-						if (typeof body?.title === "string") pull.title = body.title;
-					}
-					return json(pullJson(pull));
-				}
-				if (m[3]) {
-					const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
-					if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);
-					if (!(await canMerge(repo.dir, pull))) return json({ message: "Pull Request has merge conflicts" }, 405);
-					if (fake.refuseMerge.has(pull.number)) return json({ message: "At least 1 approving review is required by reviewers with write access." }, 405);
-					fake.merges.push(pull.number);
-					const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
-					await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
-					pull.state = "closed";
-					pull.mergedAt = new Date().toISOString();
-					return json({ merged: true });
-				}
-				if (req.method === "GET") {
-					const head = url.searchParams.get("head")?.split(":")[1];
-					return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head)).sort((a, b) => b.number - a.number).map(pullJson));
-				}
-				if (!user) return json({ message: "Bad credentials" }, 401);
-				const head = String(body?.head);
-				const exists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "");
-				if (!exists || pulls.some((p) => p.repo === repo.fullName && p.head === head && p.state === "open")) return json({ message: "Validation Failed" }, 422);
-				const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login };
-				pulls.push(pull);
-				return json(pullJson(pull), 201);
-			}
-
-			return notFound();
+			return res;
 		},
 	});
+
+	async function handle(req: Request): Promise<Response> {
+		const url = new URL(req.url);
+		const path = url.pathname;
+		const body = req.method === "GET" ? null : ((await req.json().catch(() => null)) as Record<string, unknown> | null);
+
+		// --- browser-facing pages -------------------------------------------------
+		if (path === "/login/oauth/authorize") {
+			const back = new URL(url.searchParams.get("redirect_uri")!);
+			back.searchParams.set("code", `code_${acting}`);
+			back.searchParams.set("state", url.searchParams.get("state") ?? "");
+			return Response.redirect(back.toString(), 302);
+		}
+		if (/^\/apps\/[^/]+\/installations\/new$/.test(path)) {
+			const back = new URL(fake.installCallback);
+			back.searchParams.set("installation_id", String(fake.nextInstallationId));
+			back.searchParams.set("setup_action", "install");
+			// With "Request user authorization during installation" GitHub also returns an OAuth code.
+			back.searchParams.set("code", `code_${acting}`);
+			back.searchParams.set("state", url.searchParams.get("state") ?? "");
+			return Response.redirect(back.toString(), 302);
+		}
+
+		// --- OAuth token endpoint -------------------------------------------------
+		if (path === "/login/oauth/access_token") {
+			if (body?.grant_type === "refresh_token") {
+				const m = String(body.refresh_token ?? "").match(/^ghr_([A-Za-z0-9-]+)/);
+				if (!m || !users.has(m[1]!)) return json({ error: "bad_refresh_token" });
+				fake.refreshes++;
+				return json({ access_token: `ghu_${m[1]}_r${fake.refreshes}`, expires_in: 28800, refresh_token: `ghr_${m[1]}`, refresh_token_expires_in: 15897600 });
+			}
+			const login = String(body?.code ?? "").replace(/^code_/, "");
+			if (!users.has(login)) return json({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." });
+			return json({ access_token: `ghu_${login}`, expires_in: 28800, refresh_token: `ghr_${login}`, refresh_token_expires_in: 15897600 });
+		}
+
+		// --- REST -----------------------------------------------------------------
+		const user = userFor(req);
+		if (path === "/user") return user ? json({ id: user.id, login: user.login, name: user.name, email: null }) : json({ message: "Bad credentials" }, 401);
+		if (path === "/user/emails") return user ? json([{ email: user.email, primary: true, verified: true }]) : json({ message: "Bad credentials" }, 401);
+		if (path === "/user/repos" && req.method === "GET") return user ? json([...repos.values()].filter((r) => user.repos.has(r.fullName)).map(repoJson)) : json({ message: "Bad credentials" }, 401);
+
+		let m = path.match(/^\/app\/installations\/(\d+)(\/access_tokens)?$/);
+		if (m) {
+			const inst = installations.get(Number(m[1]));
+			if (!inst) return notFound();
+			if (m[2]) return json({ token: `ghs_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
+			return json({ id: Number(m[1]), account: { login: inst.account, type: inst.type }, suspended_at: null });
+		}
+
+		m = path.match(/^\/user\/installations\/(\d+)\/repositories$/);
+		if (m) {
+			const inst = installations.get(Number(m[1]));
+			if (!user || !inst) return notFound();
+			const list = [...repos.values()].filter((r) => r.fullName.startsWith(`${inst.account}/`) && canSee(user, r));
+			return json({ total_count: list.length, repositories: list.map(repoJson) });
+		}
+
+		if ((path === "/user/repos" || /^\/orgs\/[^/]+\/repos$/.test(path)) && req.method === "POST") {
+			if (!user) return json({ message: "Bad credentials" }, 401);
+			const owner = path === "/user/repos" ? user.login : path.split("/")[2]!;
+			const fullName = `${owner}/${String(body?.name)}`;
+			if (repos.has(fullName)) return json({ message: "name already exists on this account" }, 422);
+			const created = await createRepo(fullName, { private: body?.private !== false });
+			user.repos.add(fullName);
+			return json(repoJson(created), 201);
+		}
+
+		// One pull request: like GitHub, only this (not the list) says whether it can be merged.
+		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/);
+		if (m && req.method === "GET") {
+			const repo = repos.get(m[1]!);
+			const pull = repo ? pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![2])) : undefined;
+			if (!repo || !pull) return notFound();
+			const sha = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`).catch(() => "");
+			if (fake.conflictUntilPush.has(pull.number) && (fake.conflictUntilPush.get(pull.number) ?? sha) !== sha) fake.conflictUntilPush.delete(pull.number);
+			else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
+			const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
+			const mergeable = pull.state === "open" ? !forced && (await canMerge(repo.dir, pull)) : null;
+			return json({ ...pullJson(pull), head: { ref: pull.head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+		}
+
+		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/commits\/([0-9a-f]+)\/(check-runs|status)$/);
+		if (m && req.method === "GET") {
+			const repo = repos.get(m[1]!);
+			if (!repo || !canSee(user, repo)) return notFound();
+			fake.checkReads++;
+			if (fake.checksForbidden) return json({ message: "Resource not accessible by integration" }, 403);
+			const found = fake.checks.get(m[2]!) ?? fake.checks.get("*") ?? { runs: [], statuses: [] };
+			if (m[3] === "check-runs") return json({ total_count: found.runs.length, check_runs: found.runs });
+			const states = found.statuses.map((x) => x.state);
+			const state = states.some((x) => x === "failure" || x === "error") ? "failure" : states.every((x) => x === "success") && states.length ? "success" : "pending";
+			return json({ state, total_count: found.statuses.length, statuses: found.statuses });
+		}
+
+		m = path.match(/^\/repos\/([^/]+\/[^/]+)(\/pulls(?:\/(\d+)(\/merge)?)?)?$/);
+		if (m) {
+			const repo = repos.get(m[1]!);
+			const viaInstallation = (req.headers.get("authorization") ?? "").includes("ghs_");
+			if (!repo || (!viaInstallation && !canSee(user, repo))) return notFound();
+			if (!m[2]) return json(repoJson(repo));
+			if (m[3] && !m[4]) {
+				const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
+				if (!pull) return notFound();
+				if (req.method === "PATCH") {
+					if (!user) return json({ message: "Bad credentials" }, 401);
+					if (typeof body?.body === "string") pull.body = body.body;
+					if (typeof body?.title === "string") pull.title = body.title;
+				}
+				return json(pullJson(pull));
+			}
+			if (m[3]) {
+				const pull = pulls.find((p) => p.repo === repo.fullName && p.number === Number(m![3]));
+				if (!pull || pull.state !== "open") return json({ message: "Pull Request is not mergeable" }, 405);
+				if (!(await canMerge(repo.dir, pull))) return json({ message: "Pull Request has merge conflicts" }, 405);
+				if (fake.refuseMerge.has(pull.number)) return json({ message: "At least 1 approving review is required by reviewers with write access." }, 405);
+				fake.merges.push(pull.number);
+				const head = await run(repo.dir, "rev-parse", `refs/heads/${pull.head}`);
+				await run(repo.dir, "update-ref", `refs/heads/${pull.base}`, head);
+				pull.state = "closed";
+				pull.mergedAt = new Date().toISOString();
+				return json({ merged: true });
+			}
+			if (req.method === "GET") {
+				const head = url.searchParams.get("head")?.split(":")[1];
+				return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head)).sort((a, b) => b.number - a.number).map(pullJson));
+			}
+			if (!user) return json({ message: "Bad credentials" }, 401);
+			const head = String(body?.head);
+			const exists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "");
+			if (!exists || pulls.some((p) => p.repo === repo.fullName && p.head === head && p.state === "open")) return json({ message: "Validation Failed" }, 422);
+			const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login };
+			pulls.push(pull);
+			return json(pullJson(pull), 201);
+		}
+
+		return notFound();
+	}
 
 	const fake: FakeGithub = {
 		url: `http://localhost:${server.port}`,
@@ -273,6 +317,12 @@ export function startFakeGithub(): FakeGithub {
 		checkReads: 0,
 		conflictUntilPush: new Map(),
 		refuseMerge: new Set(),
+		requests: [],
+		requestCount: (token) => fake.requests.filter((r) => r.token === token).length,
+		rateLimit(count, resetInSeconds = 60) {
+			limitNext = { count, reset: Math.ceil(Date.now() / 1000) + resetInSeconds };
+		},
+		budget: null,
 		addUser(login, options = {}) {
 			const user: FakeUser = { id: ++userSeq, login, name: options.name ?? login, email: options.email ?? `${login}@example.com`, repos: new Set(options.repos ?? []) };
 			users.set(login, user);
