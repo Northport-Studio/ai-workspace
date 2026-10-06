@@ -963,7 +963,8 @@ export class ChatEngine {
 			const code = (err as { code?: string }).code;
 			turn.error = { message: err instanceof Error ? err.message : "The agent could not be started.", auth: code === "agent_not_connected" };
 			// The runner went away before the turn got going ("The runner disconnected."): carried on as a cut-off turn is.
-			if (code === "runner_offline") turn.interrupted = true;
+			// A spec draft is not: its project starts the draft again itself (as after a restart, see `recover`).
+			if (code === "runner_offline" && item.mode !== "spec-draft") turn.interrupted = true;
 			if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "turn_start_failed", chatId: row.id, error: String(err) }));
 			this.live.set(row.id, turn);
 			await this.finish(turn, 1);
