@@ -78,15 +78,21 @@ export class MergeQueue {
 	}
 
 	/** Where a project is in its queue, for its `Container`: null when it is not in it (or no longer). */
-	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null } | null> {
+	async placeOf(row: ContainerRow): Promise<{ state: MergeQueueState; position: number; error: string | null; paused: boolean } | null> {
 		const item = await this.item(row.workspaceId, row.id);
 		if (!item) return null;
-		if (item.state === "failed") return { state: "failed", position: 0, error: item.error };
+		const paused = !!(await this.pausedAt(row.workspaceId));
+		if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused };
 		const ahead = await this.deps.db
 			.select({ n: sql<number>`count(*)::int` })
 			.from(mergeQueueItem)
 			.where(and(eq(mergeQueueItem.workspaceId, row.workspaceId), inArray(mergeQueueItem.state, ACTIVE), sql`${mergeQueueItem.position} < ${item.position}`));
-		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error };
+		return { state: item.state, position: (ahead[0]?.n ?? 0) + 1, error: item.error, paused };
+	}
+
+	private async pausedAt(workspaceId: string): Promise<Date | null> {
+		const [ws] = await this.deps.db.select({ at: workspace.mergeQueuePausedAt }).from(workspace).where(eq(workspace.id, workspaceId));
+		return ws?.at ?? null;
 	}
 
 	/** The active items in order, then the failed ones, then the most recently finished. */
@@ -101,7 +107,11 @@ export class MergeQueue {
 			.where(and(eq(mergeQueueItem.workspaceId, workspaceId), notInArray(mergeQueueItem.state, HELD)))
 			.orderBy(desc(mergeQueueItem.finishedAt))
 			.limit(HISTORY);
-		const [ws] = await db.select({ wait: workspace.mergeQueueWaitForChecks }).from(workspace).where(eq(workspace.id, workspaceId));
+		const [ws] = await db
+			.select({ wait: workspace.mergeQueueWaitForChecks, pausedAt: workspace.mergeQueuePausedAt, by: { id: user.id, name: user.name } })
+			.from(workspace)
+			.leftJoin(user, eq(user.id, workspace.mergeQueuePausedBy))
+			.where(eq(workspace.id, workspaceId));
 		let place = 0;
 		const dto = (r: (typeof held)[number]): MergeQueueItemDto => ({
 			id: r.item.id,
@@ -121,7 +131,8 @@ export class MergeQueue {
 		});
 		const active = held.filter((r) => ACTIVE.includes(r.item.state)).map(dto);
 		const failed = held.filter((r) => r.item.state === "failed").map(dto);
-		return { items: [...active, ...failed, ...done.map(dto)], waitForChecks: !!ws?.wait };
+		const paused = ws?.pausedAt ? { at: ws.pausedAt.toISOString(), by: ws.by?.id ? { id: ws.by.id, name: ws.by.name } : null } : null;
+		return { items: [...active, ...failed, ...done.map(dto)], waitForChecks: !!ws?.wait, paused };
 	}
 
 	// ---- changing ----------------------------------------------------------------------
@@ -214,6 +225,55 @@ export class MergeQueue {
 		} catch (err) {
 			console.error(JSON.stringify({ tag: "merge_queue_drop_failed", containerId: row.id, error: String(err) }));
 		}
+	}
+
+	/**
+	 * Stops the queue: nothing in it moves on until `resume`, also after a restart. A step already under way (a push,
+	 * a merge sent to GitHub) finishes; the queue's own conflict-resolution turn is stopped, and that attempt does not
+	 * count. Merging by hand keeps working. Queuing more projects is allowed: they wait.
+	 */
+	async pause(ws: WorkspaceRow, actor: UserRef): Promise<void> {
+		const { db, chats } = this.deps;
+		const [paused] = await db
+			.update(workspace)
+			.set({ mergeQueuePausedAt: new Date(), mergeQueuePausedBy: actor.id })
+			.where(and(eq(workspace.id, ws.id), isNull(workspace.mergeQueuePausedAt)))
+			.returning({ id: workspace.id });
+		if (!paused) return;
+		for (const item of await this.active(ws.id)) {
+			const row = await this.deps.containers.byId(item.containerId);
+			if (!row) continue;
+			if (item.state === "resolving") {
+				await this.update(item, { state: "queued", attempts: Math.max(0, item.attempts - 1), chatId: null, turnId: null });
+				this.ended.delete(item.id);
+				const chatRow = item.chatId ? await chats.byId(item.chatId) : null;
+				if (chatRow) {
+					if (item.turnId) await chats.unqueue(chatRow, item.turnId, item.queuedBy, true).catch(() => {});
+					chats.cancel(chatRow.id);
+				}
+			}
+			await this.say(row, `${actor.name} paused the merge queue.`);
+		}
+		await this.announceAll(ws.id);
+	}
+
+	/** Lets a paused queue carry on where it stopped. */
+	async resume(ws: WorkspaceRow, actor: UserRef): Promise<void> {
+		const { db } = this.deps;
+		const [resumed] = await db
+			.update(workspace)
+			.set({ mergeQueuePausedAt: null, mergeQueuePausedBy: null })
+			.where(and(eq(workspace.id, ws.id), sql`${workspace.mergeQueuePausedAt} is not null`))
+			.returning({ id: workspace.id });
+		if (!resumed) return;
+		for (const item of await this.active(ws.id)) {
+			// Time spent paused does not count against the CI checks' time limit.
+			if (item.state === "checks") await this.update(item, { checksSince: new Date() });
+			const row = await this.deps.containers.byId(item.containerId);
+			if (row) await this.say(row, `${actor.name} resumed the merge queue.`);
+		}
+		await this.announceAll(ws.id);
+		this.kick(ws.id);
 	}
 
 	private async containerOf(workspaceId: string, containerId: string): Promise<ContainerRow> {
@@ -322,6 +382,8 @@ export class MergeQueue {
 
 	private async run(workspaceId: string): Promise<void> {
 		for (let guard = 0; guard < 100 && !this.stopped; guard++) {
+			// Paused: `resume` wakes it.
+			if (await this.pausedAt(workspaceId)) return;
 			const [item] = await this.active(workspaceId);
 			if (!item) return;
 			let step: Step;
@@ -335,11 +397,23 @@ export class MergeQueue {
 		}
 	}
 
-	/** An unexpected error in a step: a refusal fails the item at once, a hiccup (GitHub, the runner) is tried again a few times. */
+	/**
+	 * An unexpected error in a step: a refusal fails the item at once, a hiccup (GitHub) is tried again a few times.
+	 * The runner going away (restarting, updating) is no fault of the item: it waits for the runner, however long.
+	 */
 	private async failed(item: ItemRow, err: unknown): Promise<Step> {
-		const row = await this.deps.containers.byId(item.containerId);
+		const { containers, db, links } = this.deps;
+		const row = await containers.byId(item.containerId);
 		const message = (err instanceof Error ? err.message : String(err)).slice(0, 400);
-		const refused = err instanceof RequestError && err.status >= 400 && err.status < 500 && err.code !== "runner_offline";
+		const code = err instanceof RequestError ? err.code : null;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, item.workspaceId));
+		if (code === "runner_offline" || code === "runner_elsewhere" || !ws?.runnerId || !links.isOnline(ws.runnerId)) {
+			console.warn(JSON.stringify({ tag: "merge_queue_runner_away", itemId: item.id, state: item.state, error: message }));
+			// Its return wakes the queue (`install`); the timer is for a runner that came back while this step failed.
+			this.kick(item.workspaceId, this.backoff(item));
+			return "wait";
+		}
+		const refused = err instanceof RequestError && err.status >= 400 && err.status < 500;
 		const count = (this.errors.get(item.id) ?? 0) + 1;
 		this.errors.set(item.id, count);
 		console.warn(JSON.stringify({ tag: "merge_queue_step_failed", itemId: item.id, state: item.state, error: message, refused, count }));
@@ -404,7 +478,10 @@ export class MergeQueue {
 			return this.merged(item, row, "Merged by hand; the merge queue moves on.");
 		}
 
-		// 2. Prepare: everything pushed, every branch with a pull request.
+		// 2. Prepare: everything pushed, every branch with a pull request. A merge left half done (the runner or Yard
+		// restarted under it) is finished by the agent, not thrown away.
+		const half = repos.find((r) => r.link.stats?.operation === "merge" && !r.link.stats.removed);
+		if (half) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
 		const dirty = repos.filter((r) => (r.link.stats?.dirty ?? 0) > 0 && !r.link.stats?.removed);
 		if (dirty.length) {
 			await this.finish(item, row, "failed", `${dirty.map((r) => r.repo.slug).join(", ")} ${dirty.length === 1 ? "has" : "have"} uncommitted changes. Commit or discard them, then Retry.`);
@@ -551,6 +628,12 @@ export class MergeQueue {
 			await this.finish(item, row, "failed", `The agent asked a question while resolving conflicts: ${end.questions[0]!.question.slice(0, 200)} Answer it in the chat, then Retry.`);
 			return "next";
 		}
+		// How the turn ended is not known here (Yard restarted since, or the turn was carried on after the runner came
+		// back): the chat still says whether it waits for an answer.
+		if (!end && item.chatId && (await chats.byId(item.chatId))?.status === "awaiting_input") {
+			await this.finish(item, row, "failed", "The agent asked a question while resolving conflicts. Answer it in the chat, then Retry.");
+			return "next";
+		}
 		if (!half && !dirty && (!end || end.ok)) {
 			await this.update(item, { state: "preparing", chatId: null, turnId: null });
 			await this.say(row, "Merge queue: the conflicts are resolved. Pushing and merging.");
@@ -581,9 +664,12 @@ export class MergeQueue {
 	 */
 	private async onTurnEnd(end: TurnEnd): Promise<void> {
 		if (!end.chat.containerId) return;
-		if (!end.held && !end.continues) {
+		if (!end.held) {
 			const item = await this.item(end.chat.workspaceId, end.chat.containerId, ["resolving"]);
-			if (item && item.chatId === end.chat.id && item.turnId === end.itemId) this.ended.set(item.id, end);
+			const ours = !!item && item.chatId === end.chat.id && !!item.turnId && (item.turnId === end.itemId || item.turnId === end.resumesTurnId);
+			// Cut off by the runner going away: the engine carries the turn on, and its continuation is the one to wait for.
+			if (ours && end.continues) await this.update(item, { turnId: end.turnId });
+			else if (ours) this.ended.set(item.id, end);
 		}
 		this.kick(end.chat.workspaceId);
 	}

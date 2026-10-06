@@ -205,6 +205,8 @@
 		else if (action === "queue") confirmQueue = true;
 		else if (action === "dequeue") void act(() => containers.dequeueMerge(container.id), "Removed from the merge queue");
 		else if (action === "queue-retry") void act(() => containers.retryMerge(container.id), "Back in the merge queue");
+		else if (action === "queue-pause") void act(() => containers.pauseMergeQueue(), "Merge queue paused");
+		else if (action === "queue-resume") void act(() => containers.resumeMergeQueue(), "Merge queue resumed");
 	}
 
 	async function queue(options: { method: "merge" | "squash" | "rebase"; closeAfter: boolean }) {

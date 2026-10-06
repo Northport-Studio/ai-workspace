@@ -11,7 +11,7 @@ type ContainerRepoDto = components["schemas"]["ContainerRepo"];
 
 /** One thing the bar under a finished project's spec offers. */
 export interface DoneAction {
-	id: "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry";
+	id: "finish" | "git" | "push" | "resolve" | "prs" | "merge" | "merge-close" | "view-prs" | "take-files" | "close" | "queue" | "queued" | "dequeue" | "queue-retry" | "queue-pause" | "queue-resume";
 	label: string;
 	/** The step that comes next: drawn as the bar's main button. */
 	primary?: boolean;
@@ -61,7 +61,10 @@ export function doneBar(container: ContainerDto): DoneBar {
 	if (queued && container.mergeQueue?.state === "failed") {
 		return { kind: "queue-failed", head: queued.head, text: queued.text, actions: [{ id: "queue-retry", label: "Retry", primary: true }, { id: "dequeue", label: "Remove from queue" }, close] };
 	}
-	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "dequeue", label: "Remove from queue" }, close] };
+	if (queued && container.mergeQueue?.paused) {
+		return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queue-resume", label: queued.button, primary: true }, { id: "dequeue", label: "Remove from queue" }, close] };
+	}
+	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }, close] };
 	return ladder(container);
 }
 

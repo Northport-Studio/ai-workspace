@@ -271,7 +271,14 @@ and `done → ready | draft`; anything else is refused
   most). Then `mergePrs` and, with `closeAfter`, `close`. A failed item
   stays listed and the queue goes on. It is woken by queuing, turn ends,
   the PR / check webhooks, a backoff timer, a runner coming back, start-up
-  and a one-minute sweep.
+  and a one-minute sweep. `pause` / `resume` set `workspace.mergeQueuePausedAt`
+  (kept across restarts; `run` returns while it is set) and stop the queue's
+  own resolving turn without counting the attempt. The runner going away is
+  never an item's fault: `failed` waits for it instead of counting errors. A
+  merge left half done in a worktree goes to the agent with
+  `inProgress: true`. A resolving turn the engine carries on after a dropped
+  link is followed by `TurnEnd.resumesTurnId`. After a restart, a chat left
+  `awaiting_input` counts as the agent asking a question.
 - **Close project** is the normal end: the project leaves the canvas and the
   sidebar, its worktrees go, and its directory moves to `~/.archived/`.
   Nothing is deleted; it is listed under "Closed" in the sidebar, its

@@ -161,6 +161,16 @@
 		else session.toast(projects.error ?? "It could not be queued again.", "error");
 	}
 
+	/** The projects the merge queue still works on (failed ones wait for Retry), and whether it is paused. */
+	const inQueue = $derived(containers.filter((container) => container.mergeQueue && container.mergeQueue.state !== "failed"));
+	const queuePaused = $derived(inQueue.some((container) => container.mergeQueue?.paused));
+
+	async function pauseQueue(pause: boolean) {
+		if (!projects) return;
+		if (await (pause ? projects.pauseMergeQueue() : projects.resumeMergeQueue())) session.toast(pause ? "Merge queue paused" : "Merge queue resumed");
+		else session.toast(projects.error ?? `The merge queue could not be ${pause ? "paused" : "resumed"}.`, "error");
+	}
+
 	async function reopen(container: ContainerDto) {
 		if (!projects) return;
 		if (await projects.reopen(container.id)) {
@@ -229,6 +239,21 @@
 						<div class="mx-[6px] my-[4px] flex-none rounded-[8px] border border-dashed border-line-2 p-[11px] text-[12px] leading-[1.5] text-fg-4">"Create spec" on the canvas starts a project for a task. Select blocks first to use only those as context.</div>
 					{/each}
 				</div>
+				{#if inQueue.length > 0}
+					<!-- The workspace's merge queue at a glance, with the switch that stops it (and lets it carry on). -->
+					<div class="mb-[6px] flex flex-none items-center gap-[8px] rounded-[9px] border px-[10px] py-[6px] {queuePaused ? 'border-amber/40 bg-surface-2' : 'border-line-2 bg-surface'}" data-merge-queue-strip={queuePaused ? "paused" : "running"}>
+						<span class="min-w-0 flex-1 truncate font-mono text-[11px] {queuePaused ? 'text-amber' : 'text-fg-3'}">{queuePaused ? "Merge queue paused" : `Merge queue · ${inQueue.length}`}</span>
+						{#if canEdit}
+							<button
+								type="button"
+								class="-mr-[4px] rounded-[5px] border-none bg-transparent px-[6px] py-[2px] text-[11.5px] text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-45"
+								disabled={!!projects?.busy?.startsWith("queue-")}
+								data-merge-queue-toggle
+								onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button
+							>
+						{/if}
+					</div>
+				{/if}
 				{#if picked.length > 0}
 					{@const notDone = picked.filter((container) => container.status !== "done").length}
 					<!-- What can be done with the selected rows: for now, queue them for merge. -->
@@ -315,6 +340,7 @@
 			<MenuItem onselect={() => void dequeue(target)}>Remove from merge queue</MenuItem>
 		{:else if target.mergeQueue}
 			<MenuItem onselect={() => void dequeue(target)}>Remove from merge queue</MenuItem>
+			<MenuItem onselect={() => void pauseQueue(!target.mergeQueue?.paused)}>{target.mergeQueue.paused ? "Resume merge queue" : "Pause merge queue"}</MenuItem>
 		{/if}
 		<MenuDivider />
 		<MenuItem onselect={() => session.closeContainer(target.id, target.slug)}>Close project</MenuItem>

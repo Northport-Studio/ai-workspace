@@ -465,6 +465,30 @@ export class ContainersState {
 		return this.#run(`queue-retry:${id}`, () => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: this.workspaceId, containerId: id } } })), () => this.#soon(id));
 	}
 
+	/**
+	 * Pauses (or resumes) the workspace's whole merge queue. The rows show it at once; the API announces it to
+	 * everyone else.
+	 */
+	pauseMergeQueue(): Promise<boolean> {
+		return this.#run(
+			"queue-pause",
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/pause", { params: { path: { ws: this.workspaceId } } })),
+			() => this.#pausedQueue(true),
+		);
+	}
+
+	resumeMergeQueue(): Promise<boolean> {
+		return this.#run(
+			"queue-resume",
+			() => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/resume", { params: { path: { ws: this.workspaceId } } })),
+			() => this.#pausedQueue(false),
+		);
+	}
+
+	#pausedQueue(paused: boolean): void {
+		for (const container of this.items) if (container.mergeQueue) this.#patch(container.id, { mergeQueue: { ...container.mergeQueue, paused } });
+	}
+
 	/** Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`). */
 	remove(id: string, force = false): Promise<boolean> {
 		return this.#run(

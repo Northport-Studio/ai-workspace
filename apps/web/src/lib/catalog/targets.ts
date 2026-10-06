@@ -4,7 +4,7 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
-import { DEMO_QUEUE_CONTAINERS } from "./merge-queue-demo.ts";
+import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
@@ -47,6 +47,7 @@ const QUEUE_MOCKS: Mocks = [
 	{ path: "^/v1/workspaces/[^/]+/containers$", query: "closed=true", body: { containers: [] } },
 	{ path: "^/v1/workspaces/[^/]+/containers$", query: "", body: { containers: DEMO_QUEUE_CONTAINERS } },
 ];
+const QUEUE_PAUSED_MOCKS: Mocks = [QUEUE_MOCKS[0]!, { ...QUEUE_MOCKS[1]!, body: { containers: DEMO_QUEUE_PAUSED } }];
 /** Two Done projects and one still being worked on, picked with Ctrl-click. */
 const QUEUE_PICK: Steps = [
 	{ waitFor: "[data-container-row='export-to-csv']" },
@@ -1225,6 +1226,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The merge queue: Done projects queued in the sidebar, at each state (stand-in container list: the stack seeds one draft).
 	{ id: "workspace-merge-queue", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS },
 	{ id: "workspace-merge-queue", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }] },
+	// Paused: the strip over the projects offers Resume, and every queued row says the queue is paused.
+	{ id: "workspace-merge-queue-paused", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS },
+	{ id: "workspace-merge-queue-paused", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }] },
 	// ⌘/Ctrl-click picks rows: the bar under the projects queues the Done ones and says how many are left out.
 	{ id: "workspace-merge-queue-selection", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: QUEUE_PICK },
 	{ id: "workspace-merge-queue-selection", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }, ...QUEUE_PICK] },

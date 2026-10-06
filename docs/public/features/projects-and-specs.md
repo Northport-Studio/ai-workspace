@@ -271,6 +271,27 @@ While the queue runs you can still merge any project by hand, queue more
 again, stopping its agent, closing or deleting it takes it out of the
 queue.
 
+### Pause the queue
+
+While projects are in the queue, a line above the projects in the sidebar
+says **Merge queue · 3** with **Pause**. Pausing stops the whole queue for
+the workspace until someone presses **Resume** (there, in a queued
+project's row menu, or in the bar under its spec, which says **Merge queue
+paused**). A step already under way finishes (a merge already sent to
+GitHub stands). If the agent is resolving conflicts for the queue, its turn
+is stopped and that try does not count. You can still merge by hand and
+queue more projects while the queue is paused; they wait. Editors can pause
+and resume.
+
+### Restarts
+
+The queue is kept in Yard's database, so it survives a restart of Yard
+and of the runner. Pausing does too: a paused queue stays paused. When the
+runner goes away (an update, a reboot), the queue waits for it however long
+it takes and carries on where it was. An agent turn the restart cut off is
+carried on by itself. A merge the restart left half done in a worktree is
+finished by the agent, not refused.
+
 ### Wait for CI checks
 
 **Settings → General → Merge queue: wait for CI checks before merging** is

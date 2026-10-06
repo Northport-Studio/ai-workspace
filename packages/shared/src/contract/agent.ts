@@ -398,7 +398,7 @@ export const Container = z
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
 		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
-		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable() }).nullable(),
+		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -458,7 +458,14 @@ export const MergeQueueItem = z
 	.meta({ id: "MergeQueueItem" });
 export type MergeQueueItem = z.infer<typeof MergeQueueItem>;
 /** The active items in order, then failed ones, then the most recently finished. */
-export const MergeQueue = z.object({ items: z.array(MergeQueueItem), waitForChecks: z.boolean() }).meta({ id: "MergeQueue" });
+export const MergeQueue = z
+	.object({
+		items: z.array(MergeQueueItem),
+		waitForChecks: z.boolean(),
+		/** Paused by someone: nothing moves on until it is resumed. */
+		paused: z.object({ at: z.string(), by: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
+	})
+	.meta({ id: "MergeQueue" });
 export type MergeQueue = z.infer<typeof MergeQueue>;
 export const EnqueueMergeBody = z
 	.object({

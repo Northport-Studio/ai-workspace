@@ -7,7 +7,7 @@
 /** A fixed clock, so screenshots do not change from run to run. */
 const T0 = Date.UTC(2026, 9, 4, 9, 41, 0);
 
-type Place = { state: string; position: number; error: string | null } | null;
+type Place = { state: string; position: number; error: string | null; paused?: boolean } | null;
 
 function project(n: number, title: string, status: "draft" | "ready" | "done", place: Place, over: { additions?: number; deletions?: number; agentState?: string; pr?: "open" | "conflicting" | null } = {}) {
 	const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24);
@@ -54,7 +54,7 @@ function project(n: number, title: string, status: "draft" | "ready" | "done", p
 				pr,
 			},
 		],
-		mergeQueue: place,
+		mergeQueue: place ? { paused: false, ...place } : null,
 		additions: over.additions ?? 40,
 		deletions: over.deletions ?? 6,
 		createdBy: { id: "usr_demo", name: "Alex Kim" },
@@ -73,3 +73,6 @@ export const DEMO_QUEUE_CONTAINERS = [
 	project(6, "Bulk select", "done", null, { additions: 212, deletions: 38, pr: "open" }),
 	project(7, "Keyboard shortcuts", "ready", null, { agentState: "running", additions: 18, deletions: 2 }),
 ];
+
+/** The same workspace with its merge queue paused: every row still in the queue says so. */
+export const DEMO_QUEUE_PAUSED = DEMO_QUEUE_CONTAINERS.map((c) => (c.mergeQueue && c.mergeQueue.state !== "failed" ? { ...c, mergeQueue: { ...c.mergeQueue, paused: true } } : c));

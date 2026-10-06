@@ -352,6 +352,8 @@ const ROUTES: Record<string, Route> = {
 	},
 	"DELETE /v1/workspaces/{ws}/merge-queue/{containerId}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/merge-queue/{containerId}/retry": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/merge-queue/pause": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/merge-queue/resume": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },

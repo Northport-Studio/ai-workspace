@@ -2,7 +2,8 @@
  * The merge queue with a real API, a real runner, the stand-in GitHub and the scripted agent: Done projects are
  * merged one at a time in queue order, pushed and given pull requests first, their conflicts with the base resolved
  * by their agent; a project that cannot be merged fails without holding up the next one; the workspace's "wait for
- * CI checks" setting; merging by hand while the queue runs; and an API restart in the middle.
+ * CI checks" setting; merging by hand while the queue runs; pausing and resuming it; and restarts of the API and of
+ * the runner in the middle.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { AgentAccount, AgentLoginState, Chat, Container, MergeQueue } from "@yard/shared/contract";
@@ -10,6 +11,7 @@ import type { AgentAccount, AgentLoginState, Chat, Container, MergeQueue } from 
 type Enqueued = { queue: MergeQueue; skipped: { containerId: string; reason: string }[] };
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
+import { createTestRunner, type TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
 
 let gh: FakeGithub;
@@ -18,6 +20,9 @@ let alex: Person;
 let viewer: Person;
 let wsId: string;
 let atlasId: string;
+let runner: Awaited<ReturnType<TestStack["startRunner"]>>;
+/** Runners started again on the first one's data directory (a restart), stopped at the end. */
+const restarted: TestRunner[] = [];
 const events: HubEvent[] = [];
 let socket: HubSocket;
 
@@ -27,6 +32,18 @@ const itemOf = async (id: string) => (await queue()).items.find((i) => i.contain
 const enqueue = (ids: string[], extra: Record<string, unknown> = {}) => alex.request(`/v1/workspaces/${wsId}/merge-queue`, { json: { containerIds: ids, ...extra } });
 const chatLines = async (c: Container) => (await alex.json<Chat>(`/v1/chats/${c.chatId}`)).messages.map((m) => m.text);
 const state = async (id: string) => (await itemOf(id))?.state;
+const pause = (who: Person, on: boolean) => who.request(`/v1/workspaces/${wsId}/merge-queue/${on ? "pause" : "resume"}`, { method: "POST", json: {} });
+const chatIdle = async (c: Container) => {
+	const chat = await alex.json<Chat>(`/v1/chats/${c.chatId}`);
+	return chat.status !== "running" && chat.queue.length === 0 && !chat.live;
+};
+
+/** Two Done projects on the same line of the same file: once the first merged, the second conflicts with the base. */
+async function conflicting(name: string): Promise<[Container, Container]> {
+	const first = await project(`${name} one`, `${name}.md`, `- ${name} from the first`);
+	const second = await project(`${name} two`, `${name}.md`, `- ${name} from the second`);
+	return [first, second];
+}
 
 /** A Done project whose agent wrote one file in atlas and committed it; nothing pushed, no pull request. */
 async function project(title: string, file: string, line: string): Promise<Container> {
@@ -51,7 +68,7 @@ beforeAll(async () => {
 	const invite = await alex.json<{ url: string }>(`/v1/orgs/${orgId}/invites`, { json: { role: "member" } });
 	viewer = await stack.signUp("val@northport.dev", "Val");
 	await viewer.json(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, { method: "POST", json: {} });
-	const runner = await stack.startRunner(alex, orgId);
+	runner = await stack.startRunner(alex, orgId);
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Atlas", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 15_000, "workspace");
 	await alex.json(`/v1/workspaces/${wsId}/share/members/${viewer.id}`, { method: "PUT", json: { role: "viewer" } });
@@ -87,6 +104,7 @@ beforeAll(async () => {
 	await until(() => ready, 5000, "subscribed");
 }, 120_000);
 afterAll(async () => {
+	for (const r of restarted) await r.stop();
 	socket?.stop();
 	gh?.stop();
 	await stack?.stop();
@@ -277,4 +295,89 @@ describe("the merge queue", () => {
 		await until(async () => (await state(j.id)) === "merged", 90_000, "merged after the restart");
 		expect(gh.pulls.find((p) => p.head === `ctr/${j.slug}`)?.mergedAt).toBeTruthy();
 	}, 180_000);
+
+	test("Pause stops the queue, also across an API restart; Resume carries on; only editors do either", async () => {
+		const p = await project("Breadcrumbs", "breadcrumbs.md", "- breadcrumbs");
+		expect((await pause(viewer, true)).status).toBe(403);
+		const paused = (await (await pause(alex, true)).json()) as MergeQueue;
+		expect(paused.paused?.by?.name).toBe("Alex K");
+		const merges = gh.merges.length;
+		// Queuing while paused is allowed: it waits.
+		expect((await enqueue([p.id])).status).toBe(200);
+		expect((await container(p.id)).mergeQueue).toMatchObject({ state: "queued", position: 1, paused: true });
+
+		await stack.restartApi();
+		(globalThis as { reshorten?: () => void }).reshorten?.();
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner back");
+		await Bun.sleep(1_500);
+		expect(await state(p.id)).toBe("queued");
+		expect(gh.merges.length).toBe(merges);
+		expect((await queue()).paused).not.toBeNull();
+
+		expect((await pause(viewer, false)).status).toBe(403);
+		expect((await pause(alex, false)).status).toBe(200);
+		await until(async () => (await state(p.id)) === "merged", 60_000, "merged once resumed");
+		expect((await queue()).paused).toBeNull();
+		const lines = await chatLines(p);
+		// Paused before it was queued: only the projects in the queue are told, so this one hears only of the resume.
+		expect(lines).not.toContain("Alex K paused the merge queue.");
+		expect(lines).toContain("Alex K resumed the merge queue.");
+	}, 180_000);
+
+	test("Pause while the agent resolves conflicts stops its turn without using up an attempt; Resume resolves and merges", async () => {
+		const [a, b] = await conflicting("legend");
+		sabotage = "@@sleep 60000";
+		await enqueue([a.id, b.id], { closeAfter: false });
+		await until(async () => (await state(b.id)) === "resolving", 90_000, "the agent resolving");
+		expect((await pause(alex, true)).status).toBe(200);
+		expect(await itemOf(b.id)).toMatchObject({ state: "queued", attempts: 0 });
+		await until(() => chatIdle(b), 20_000, "the agent's turn stopped");
+		await Bun.sleep(1_000);
+		expect(await state(b.id)).toBe("queued");
+
+		sabotage = null;
+		await pause(alex, false);
+		await until(async () => (await state(b.id)) === "merged", 90_000, "merged after resuming");
+		expect((await itemOf(b.id))!.attempts).toBe(1);
+		expect(await gh.git("northport/atlas", "show", "main:legend.md")).toContain("- legend from the second");
+	}, 240_000);
+
+	test("the runner restarting while the agent resolves conflicts: the queue waits for it and carries on", async () => {
+		const [a, b] = await conflicting("palette");
+		sabotage = "@@sleep 60000";
+		await enqueue([a.id, b.id], { closeAfter: false });
+		await until(async () => (await state(b.id)) === "resolving", 90_000, "the agent resolving");
+
+		// The runner process stops (an update, a reboot) and starts again on the same data directory.
+		await runner.test.stop();
+		await until(() => !stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner gone");
+		sabotage = null;
+		await Bun.sleep(1_000);
+		expect(await state(b.id)).toBe("resolving");
+		const again = createTestRunner({ RUNNER_DATA_DIR: runner.test.dataDir });
+		restarted.push(again);
+		await again.runner.connect(stack.api.url, runner.token, { backoffMinMs: 40 }).waitUntilConnected(10_000);
+		runner = { ...runner, test: again };
+
+		await until(async () => (await state(b.id)) === "merged", 120_000, "merged after the runner came back");
+		expect((await itemOf(b.id))!.attempts).toBeLessThanOrEqual(2);
+		expect(await gh.git("northport/atlas", "show", "main:palette.md")).toContain("- palette from the second");
+	}, 300_000);
+
+	test("a merge left half done in a worktree (cut off by a restart) is finished by the agent, not refused", async () => {
+		const [a, b] = await conflicting("badges");
+		await alex.json(`/v1/containers/${a.id}/push`, { method: "POST" });
+		await alex.json(`/v1/containers/${a.id}/prs`, { json: {} });
+		await alex.json(`/v1/containers/${a.id}/merge`, { json: { method: "merge" } });
+		// What a merge cut off in the middle leaves: MERGE_HEAD and conflict markers in the tree.
+		await alex.json(`/v1/chats/${b.chatId}/messages`, { json: { text: "@@run cd atlas && git fetch -q origin && (git merge origin/main || true)" } });
+		await until(() => chatIdle(b), 30_000, "the half merge");
+		await until(async () => (await container(b.id)).repos[0]!.operation === "merge", 10_000, "the merge to show as half done");
+
+		await enqueue([b.id]);
+		await until(async () => (await state(b.id)) === "merged", 90_000, "merged");
+		const lines = await chatLines(b);
+		expect(lines.some((t) => t.startsWith("Merge queue: resolving conflicts in atlas (attempt 1 of 2)"))).toBe(true);
+		expect(await gh.git("northport/atlas", "show", "main:badges.md")).toContain("- badges from the second");
+	}, 240_000);
 });

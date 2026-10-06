@@ -24,6 +24,7 @@ export function conflictedRepos(container: ContainerDto): string[] {
 export function queueCaption(container: ContainerDto): { label: string; tone: MergeQueueTone } | null {
 	const place = container.mergeQueue;
 	if (!place) return null;
+	if (place.paused && place.state !== "failed" && place.state !== "merged" && place.state !== "removed") return { label: "queue paused", tone: "amber" };
 	switch (place.state) {
 		case "queued":
 			return { label: `queued #${place.position}`, tone: "accent" };
@@ -47,6 +48,9 @@ export function queueStatus(container: ContainerDto): { head: string; text: stri
 	if (!place || place.state === "merged" || place.state === "removed") return null;
 	const repos = conflictedRepos(container);
 	const where = repos.length ? ` in ${repos.join(", ")}` : "";
+	if (place.paused && place.state !== "failed") {
+		return { head: `Merge queue paused · ${ordinal(place.position)}`, text: "The workspace's merge queue is paused: nothing is pushed or merged until someone resumes it. Merging by hand still works.", button: "Resume queue" };
+	}
 	switch (place.state) {
 		case "queued":
 			return {

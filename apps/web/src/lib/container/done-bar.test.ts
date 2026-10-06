@@ -181,12 +181,19 @@ describe("the bar under a finished project's spec", () => {
 
 	test("in the merge queue: the bar says where the queue is, and offers Remove (and Retry once it failed)", () => {
 		const open = [AT.conflict!];
-		expect(road(project(open, { state: "queued", position: 2, error: null }))).toBe("queued: Queued……* | Remove from queue | Close project");
-		expect(doneBar(project(open, { state: "queued", position: 2, error: null })).head).toBe("Queued for merge · 2nd");
-		expect(doneBar(project(open, { state: "resolving", position: 1, error: null })).head).toBe("Merge queue: resolving conflicts in atlas");
-		expect(doneBar(project(open, { state: "checks", position: 1, error: null })).head).toBe("Merge queue: waiting for CI");
-		const failed = doneBar(project(open, { state: "failed", position: 0, error: "CI failed in atlas: build." }));
-		expect(road(project(open, { state: "failed", position: 0, error: "CI failed in atlas: build." }))).toBe("queue-failed: Retry* | Remove from queue | Close project");
+		expect(road(project(open, { state: "queued", position: 2, error: null, paused: false }))).toBe("queued: Queued……* | Pause queue | Remove from queue | Close project");
+		expect(doneBar(project(open, { state: "queued", position: 2, error: null, paused: false })).head).toBe("Queued for merge · 2nd");
+		expect(doneBar(project(open, { state: "resolving", position: 1, error: null, paused: false })).head).toBe("Merge queue: resolving conflicts in atlas");
+		expect(doneBar(project(open, { state: "checks", position: 1, error: null, paused: false })).head).toBe("Merge queue: waiting for CI");
+		const failed = doneBar(project(open, { state: "failed", position: 0, error: "CI failed in atlas: build.", paused: false }));
+		expect(road(project(open, { state: "failed", position: 0, error: "CI failed in atlas: build.", paused: false }))).toBe("queue-failed: Retry* | Remove from queue | Close project");
 		expect([failed.head, failed.text]).toEqual(["Merge queue failed", "CI failed in atlas: build."]);
+	});
+
+	test("with the merge queue paused: the bar says so and offers Resume; a failed item still offers Retry", () => {
+		const open = [AT.conflict!];
+		expect(road(project(open, { state: "resolving", position: 1, error: null, paused: true }))).toBe("queued: Resume queue* | Remove from queue | Close project");
+		expect(doneBar(project(open, { state: "queued", position: 3, error: null, paused: true })).head).toBe("Merge queue paused · 3rd");
+		expect(road(project(open, { state: "failed", position: 0, error: "CI failed.", paused: true }))).toBe("queue-failed: Retry* | Remove from queue | Close project");
 	});
 });
