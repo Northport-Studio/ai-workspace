@@ -10,8 +10,8 @@ export interface AgentActivity {
 	writingSpec: boolean;
 }
 
-/** How many finished steps are kept beside the current one. */
-export const ACTIVITY_STEPS = 3;
+/** How many finished steps are kept beside the current one. The sidebar row shows the newest few of them. */
+export const ACTIVITY_STEPS = 5;
 
 /** A step's label says what was done ("Read x"); while it runs, the line says what is being done. */
 const PROGRESSIVE: [RegExp, string][] = [
@@ -46,4 +46,9 @@ export function nextActivity(current: AgentActivity | null, step: ChatActivity):
 	if (!step.done) return { text: activityText(step), steps, writingSpec };
 	const finished = activityText(step);
 	return { text: current?.text ?? finished, steps: steps.at(-1) === finished ? steps : [...steps, finished].slice(-ACTIVITY_STEPS), writingSpec };
+}
+
+/** The same activity with no finished steps: a new working step (the next task of the plan) has begun. */
+export function resetSteps(current: AgentActivity | null): AgentActivity | null {
+	return current && { ...current, steps: [] };
 }

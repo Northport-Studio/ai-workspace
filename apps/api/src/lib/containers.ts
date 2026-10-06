@@ -1,8 +1,8 @@
 import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import { nextActivity, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -106,6 +106,8 @@ export class Containers {
 	private prSweep: ReturnType<typeof setInterval> | null = null;
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
+	/** The task of each running agent's plan that is in progress (its working step), to see when the next one begins. Gone with the activity. */
+	private readonly workingStep = new Map<string, string | null>();
 	/** Who pushed a project's branch from Yard just now (`<container>:<repo>`), so the push line the next measure finds names them. */
 	private readonly pushers = new Map<string, { name: string; at: number }>();
 
@@ -212,6 +214,11 @@ export class Containers {
 		const entry = this.activity.get(containerId) ?? { now: nextActivity(null, step), sentAt: 0, timer: null };
 		entry.now = nextActivity(this.activity.has(containerId) ? entry.now : null, step);
 		this.activity.set(containerId, entry);
+		this.tickActivity(containerId, entry);
+	}
+
+	/** Announces the project's activity, at most once per `ACTIVITY_MS`. */
+	private tickActivity(containerId: string, entry: { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }): void {
 		if (entry.timer) return;
 		const send = () => {
 			entry.timer = null;
@@ -231,6 +238,19 @@ export class Containers {
 		const entry = this.activity.get(containerId);
 		if (entry?.timer) clearTimeout(entry.timer);
 		this.activity.delete(containerId);
+		this.workingStep.delete(containerId);
+	}
+
+	/** The plan changed: when another task is now in progress, the steps listed so far belonged to the one before and are dropped. */
+	private onPlan(containerId: string, todos: AgentTodo[]): void {
+		const task = todos.find((todo) => todo.status === "in_progress")?.text.trim() || null;
+		const before = this.workingStep.get(containerId);
+		this.workingStep.set(containerId, task);
+		if (before === undefined || before === task) return;
+		const entry = this.activity.get(containerId);
+		if (!entry || entry.now.steps.length === 0) return;
+		entry.now = resetSteps(entry.now)!;
+		this.tickActivity(containerId, entry);
 	}
 
 	private async set(id: string, values: Partial<ContainerRow>, options: { quiet?: boolean } = {}): Promise<ContainerRow> {
@@ -1361,6 +1381,7 @@ export class Containers {
 			const current = await this.byId(row.containerId);
 			if (!current) return;
 			await this.set(current.id, { plan: todos }, { quiet: true });
+			this.onPlan(current.id, todos);
 			this.deps.broker.publish(`ws:${row.workspaceId}`, "container.plan", { workspaceId: row.workspaceId, containerId: current.id, plan: todos });
 			this.refreshSoon(current.id);
 		});

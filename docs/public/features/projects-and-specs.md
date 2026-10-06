@@ -92,8 +92,9 @@ First the agent reads the context and the repositories and writes
 `spec.md`. While it does, the spec page shows what it is doing right now
 (the file it reads, what it searches, the steps it just finished), and the
 title changes from "Reading the repositories…" to "Writing spec.md…" once it
-starts writing. The sidebar row and the toolbar show the same line, also for
-people who do not have the chat open. Then the project is a **Draft**: everyone with edit access can
+starts writing. The toolbar shows the same line, and the sidebar row lists
+"writing spec.md" with the steps under it, also for people who do not have
+the chat open. Then the project is a **Draft**: everyone with edit access can
 change the spec together in real time, and you can ask the project agent in
 the [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
@@ -136,7 +137,10 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
-  not be set up reads **SETUP FAILED**.
+  not be set up reads **SETUP FAILED**. Under the task the agent is on,
+  the row lists the last few steps it finished in that task (files read,
+  edits, commands) and the one it is on now. When the agent moves to its
+  next task the list starts again; when it stops, the list goes.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose

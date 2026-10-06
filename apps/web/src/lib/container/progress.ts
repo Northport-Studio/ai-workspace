@@ -4,16 +4,13 @@
  */
 import { summarizeProgress, type ProgressSummary } from "@yard/shared";
 import type { components } from "@yard/shared/client";
+import { stepText } from "./working-steps.ts";
 
 type ContainerDto = components["schemas"]["Container"];
 
-type PlanStep = ContainerDto["plan"][number];
-/** A step's words. The agent's task list calls them `content`; the API has also sent them as `text`. */
-const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
-
 /**
  * What the agent is doing right now, as one line: the step it is on, else the task of its plan it works at,
- * else nothing. The spec page, the toolbar, the sidebar row and the canvas block all show this line.
+ * else nothing. The spec page, the toolbar and the canvas block show this line; the sidebar row lists `workingSteps()`.
  */
 export function activityLine(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;
