@@ -1,9 +1,11 @@
-import { chownSync, mkdirSync } from "node:fs";
+import { chownSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
-import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
+import { safeRead, safeWrite } from "../fs/safe.ts";
+import type { BoxDriver, BoxMemory, BoxSpec, ExecHandle, ExecOptions } from "./driver.ts";
+import { OOM_DIR, parseCgroupMemory } from "./oom.ts";
 
 /**
  * Runs "box" commands as plain host processes in the workspace home: no
@@ -22,7 +24,17 @@ export interface ProcessDriverOptions {
 	asWorkspaceUser?: boolean;
 	/** Where the helper scripts are. A compiled runner unpacks them here; from a checkout they are read from `docker/box`. */
 	toolsDir?: string;
+	/**
+	 * Tests only: each box gets a stand-in cgroup in its run directory (`cgroup/memory.*`, a 256 MB limit) that
+	 * `memory()` reads, and its bash commands run with the memory-kill hook pointed at it. A command (or `raiseOomKill`)
+	 * that raises its `oom_kill` count looks to the runner like the kernel ending a process for memory.
+	 */
+	fakeMemory?: boolean;
 }
+
+/** The stand-in cgroup of `fakeMemory`, under a box's run directory. */
+export const FAKE_CGROUP_DIR = "cgroup";
+const FAKE_LIMIT = 256 * 1024 * 1024;
 
 /** `setpriv` arguments that turn the runner's root into the workspace user, with no supplementary groups and no way back. */
 export const dropPrivileges = (uid: number, gid: number) => ["setpriv", `--reuid=${uid}`, `--regid=${gid}`, "--clear-groups", "--no-new-privs", "--"];
@@ -41,12 +53,14 @@ export class ProcessDriver implements BoxDriver {
 	readonly name = "process" as const;
 	readonly toolsDir: string;
 	private readonly asWorkspaceUser: boolean;
+	private readonly fakeMemory: boolean;
 	private readonly live = new Set<string>();
 
 	constructor(unsafeNoIsolation: boolean, options: ProcessDriverOptions = {}) {
 		if (!unsafeNoIsolation) throw new Error("the process driver has no isolation and is disabled");
 		this.toolsDir = options.toolsDir ?? join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "..", "docker", "box");
 		this.asWorkspaceUser = !!options.asWorkspaceUser;
+		this.fakeMemory = !!options.fakeMemory;
 	}
 
 	runPath(spec: BoxSpec): string {
@@ -67,6 +81,13 @@ export class ProcessDriver implements BoxDriver {
 				// Not root after all: commands then run as this account, which owns the directory already.
 			}
 		}
+		if (this.fakeMemory && !existsSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.events"))) {
+			mkdirSync(join(spec.runDir, FAKE_CGROUP_DIR), { recursive: true });
+			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.events"), "oom 0\noom_kill 0\n");
+			writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.peak"), `${FAKE_LIMIT - 4096}\n`);
+		}
+		// A box that starts gets its workspace's limit, as `docker run` gives it.
+		if (this.fakeMemory && !this.live.has(spec.id)) writeFileSync(join(spec.runDir, FAKE_CGROUP_DIR, "memory.max"), `${spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : FAKE_LIMIT}\n`);
 		this.live.add(spec.id);
 	}
 
@@ -74,7 +95,7 @@ export class ProcessDriver implements BoxDriver {
 		const interactive = !!options.interactive;
 		const proc = Bun.spawn(this.asWorkspaceUser ? [...dropPrivileges(spec.uid, spec.gid), ...argv] : argv, {
 			cwd: options.cwd ?? spec.workdir,
-			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...spec.env, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user, ...options.env },
+			env: { PATH: process.env.PATH ?? "", LANG: "C.UTF-8", ...browserEnv(), ...this.oomEnv(spec), ...spec.env, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user, ...options.env },
 			stdout: "pipe",
 			stderr: "pipe",
 			stdin: interactive || options.stdin !== undefined ? "pipe" : "ignore",
@@ -108,5 +129,32 @@ export class ProcessDriver implements BoxDriver {
 
 	async list(): Promise<string[]> {
 		return [...this.live];
+	}
+
+	/** Null: there is no cgroup around a host process. With `fakeMemory`, the box's stand-in one. */
+	async memory(spec: BoxSpec): Promise<BoxMemory | null> {
+		if (!this.fakeMemory || !this.live.has(spec.id)) return null;
+		const read = (name: string) => safeRead(spec.runDir, `${FAKE_CGROUP_DIR}/${name}`)?.toString("utf8") ?? "";
+		return parseCgroupMemory(`${read("memory.events")}\n---\n${read("memory.max")}\n---\n${read("memory.peak")}`);
+	}
+
+	/** Only the stand-in cgroup's limit, with `fakeMemory`; a host process has none. */
+	async setMemory(spec: BoxSpec, memory: string): Promise<boolean> {
+		if (!this.fakeMemory || !this.live.has(spec.id)) return false;
+		safeWrite(spec.runDir, `${FAKE_CGROUP_DIR}/memory.max`, `${Number.parseInt(memory, 10) * 1024 * 1024}\n`);
+		return true;
+	}
+
+	/** Tests: the kernel ended a process in this box for memory, in `command` (null: outside any bash command). */
+	raiseOomKill(spec: BoxSpec, command: string | null): void {
+		const kills = (parseCgroupMemory(safeRead(spec.runDir, `${FAKE_CGROUP_DIR}/memory.events`)?.toString("utf8") ?? "")?.oomKills ?? 0) + 1;
+		safeWrite(spec.runDir, `${FAKE_CGROUP_DIR}/memory.events`, `oom 0\noom_kill ${kills}\n`);
+		if (command !== null) safeWrite(spec.runDir, `${OOM_DIR}/${Math.floor(Date.now() / 1000)}-${process.pid}${kills}.json`, JSON.stringify({ at: new Date().toISOString(), command, limitBytes: FAKE_LIMIT, peakBytes: FAKE_LIMIT - 4096, kills: 1 }));
+	}
+
+	/** With `fakeMemory`, bash commands carry the hook a real box has, pointed at the stand-in cgroup. */
+	private oomEnv(spec: BoxSpec): Record<string, string> {
+		if (!this.fakeMemory) return {};
+		return { BASH_ENV: join(this.toolsDir, "yard-oom.sh"), YARD_OOM_CGROUP: join(spec.runDir, FAKE_CGROUP_DIR), YARD_OOM_RECORDS: join(spec.runDir, OOM_DIR) };
 	}
 }

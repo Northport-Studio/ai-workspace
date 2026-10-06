@@ -22,7 +22,7 @@ export interface TestWorkspace {
 }
 
 /** The first runner version that has `tests.run`. */
-export const TESTS_RUNNER_VERSION = "0.15.0";
+export const TESTS_RUNNER_VERSION = "0.18.0";
 /** At most this many failures of a blocked criterion are kept on it. */
 export const BLOCK_FAILURES = 10;
 /** How long a setup may take on the runner (`apps/runner/src/tests/run.ts`), on top of the commands' own timeouts. */

@@ -122,6 +122,13 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
 		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb);
 		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb });
+		if (limits !== undefined) {
+			// What a check run may borrow sits on top of the memory limit: without one there is nothing to raise.
+			const memoryMb = limits.memoryMb;
+			const check = memoryMb === null ? null : limits.checkMemoryMb === undefined ? ws.checkMemoryMb : limits.checkMemoryMb;
+			if (check !== null && memoryMb !== null && check < memoryMb) throw new RequestError(400, "check_memory_below_limit", "Check runs may use at least the memory limit.");
+			if (check !== ws.checkMemoryMb) values.checkMemoryMb = check;
+		}
 		// Pull requests are opened for pushed branches, so the one switch needs the other.
 		const autoPush = rest.autoOpenPr && rest.autoPush === undefined ? true : (rest.autoPush ?? ws.autoPush);
 		const autoOpenPr = autoPush && (rest.autoOpenPr ?? ws.autoOpenPr);
@@ -182,7 +189,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (limitsChanged) {
 			// Same as the GPU: the runner applies it by restarting the workspace's boxes, so it has to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
-			await links.call(ws.runnerId, "workspace.provision", { ...provisionParams(ws), gpu: rest.useGpu ?? ws.useGpu, limits: limits! }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...provisionParams(ws), gpu: rest.useGpu ?? ws.useGpu, limits: { cpus: limits!.cpus, memoryMb: limits!.memoryMb } }, { timeoutMs: 180_000 });
 		}
 
 		// A note about a move that did not happen has been seen once the settings are saved again.

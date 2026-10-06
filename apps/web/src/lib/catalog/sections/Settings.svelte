@@ -119,15 +119,20 @@
 	</div>
 </Demo>
 
-<Demo name="StatTile" note="with a trend, with a meter, without a reading, stale">
+<Demo name="StatTile" note="with a trend, with a meter, without a reading, stale, memory kills with the last command">
 	<div class="grid w-full max-w-[720px] grid-cols-2 gap-[8px] md:grid-cols-4">
 		<StatTile label="CPU" value="7%" detail="2.1 of 32 cores on this runner">
 			{#snippet trend()}<Sparkline points={CPU} label="CPU over the last two minutes" format={(v) => `${v} cores`} width={54} />{/snippet}
 		</StatTile>
 		<StatTile label="GPU · RTX 4090" value="64%" detail="9.1 GB of 24 GB video memory"><Meter label="GPU memory" value={0.38} /></StatTile>
 		<StatTile label="Network" value="—" detail="not measured" />
-		<StatTile label="Memory" value="2.4 GB" detail="of 128 GB on this runner" stale>
+		<StatTile label="Memory" value="2.4 GB" detail="peak 3.9 GB · of 128 GB" stale>
 			{#snippet trend()}<Sparkline points={MEMORY} label="Memory over the last two minutes" format={(v) => `${v} GB`} width={54} stale />{/snippet}
+		</StatTile>
+	</div>
+	<div class="w-full max-w-[720px]">
+		<StatTile label="Memory kills (24 h)" value="2" detail="last: bun run check · Bulk select for assets · 4m ago">
+			<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg">Raise the memory limit</button>
 		</StatTile>
 	</div>
 </Demo>
@@ -149,10 +154,10 @@
 	</div>
 </Demo>
 
-<Demo name="UsageRow" note="the workspace's container, a project near its limits, a stopped one, stale" column>
+<Demo name="UsageRow" note="the workspace's container, a project near its limits with its peak and memory kills, a stopped one, stale" column>
 	<div class="flex w-full max-w-[620px] flex-col gap-[6px]">
 		<UsageRow name="Workspace" kind="workspace" running cpu={0.2} cpuText="0.4 of 2 cores" memory={0.3} memoryText="1.2 GB of 4 GB" network="↓ 1.2 GB  ↑ 340 MB" processes={14} />
-		<UsageRow name="Bulk select for assets" kind="project" running cpu={0.86} cpuText="1.7 of 2 cores" memory={0.96} memoryText="3.8 GB of 4 GB" network="↓ 96 MB  ↑ 12 MB" processes={31} />
+		<UsageRow name="Bulk select for assets" kind="project" running cpu={0.86} cpuText="1.7 of 2 cores" memory={0.96} memoryText="3.8 GB of 4 GB" network="↓ 96 MB  ↑ 12 MB" processes={31} peak="4.0 GB" kills={2} />
 		<UsageRow name="Thumbnail cache" kind="project" running={false} cpu={null} cpuText="—" memory={null} memoryText="—" />
 		<UsageRow name="Importer for the old asset format" kind="project" running cpu={null} cpuText="212%" memory={null} memoryText="820 MB" network="↓ 4 MB  ↑ 1 MB" processes={3} stale />
 	</div>
@@ -166,11 +171,12 @@
 	</div>
 </Demo>
 
-<Demo name="LimitField" note="a limit, no limit, disabled" column>
+<Demo name="LimitField" note="a limit, no limit, disabled, what check runs may borrow" column>
 	<div class="flex w-full max-w-[620px] flex-col gap-[14px]">
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={32} value={cpus} presets={[{ value: null, label: "No limit" }, ...[1, 2, 4, 8, 16].map((n) => ({ value: n, label: String(n) }))]} hint="Beyond its share a container is slowed down, not stopped. This runner has 32 cores." onchange={(value) => (cpus = value)} />
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={128} value={memory} presets={[{ value: null, label: "No limit" }, ...[2, 4, 8, 16, 32].map((n) => ({ value: n, label: `${n} GB` }))]} hint="A process that needs more is stopped by the kernel." onchange={(value) => (memory = value)} />
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={128} value={8} presets={[{ value: null, label: "No limit" }, { value: 8, label: "8 GB" }]} disabled onchange={() => {}} />
+		<LimitField label="Check runs may use up to" unit="GB" step={0.5} min={4} max={128} value={8} presets={[{ value: null, label: "Off" }, ...[8, 16, 32].map((n) => ({ value: n, label: `${n} GB` }))]} hint="“yard run --memory -- <command>” in a container raises its limit to this while the command runs, when the runner has the memory to spare. The container does not restart." onchange={() => {}} />
 	</div>
 </Demo>
 

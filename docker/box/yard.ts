@@ -12,6 +12,7 @@
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
  *   yard tests config show|set | baseline <repo> | compare <repo>
+ *   yard run [--memory [<size>]] -- <command…>
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -52,6 +53,10 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  run this checkout's tests and sort failures into new / also on main / fixed;
                                                  exits non-zero on new failures or a command with no result
 
+  yard run --memory [<size>] -- <command…>       run a check with more memory, when the workspace allows it and the
+                                                 runner has room: up to <size> (8g, 6144m; default: the workspace's
+                                                 "check runs may use up to"). The command always runs; its exit code is yard's.
+
 In a project's box the project is always that one. Options: --json.`;
 
 const args = process.argv.slice(2);
@@ -71,6 +76,58 @@ function fail(message: string, code = 1): never {
 
 const session = process.env.YARD_BOX_SESSION;
 const runDir = process.env.YARD_RUN_DIR;
+
+/** `8g`, `8 GB`, `6144m`, `8` (gigabytes) → megabytes; null for anything else. */
+function parseSize(text: string): number | null {
+	const m = text.trim().match(/^(\d+(?:\.\d+)?)\s*(g|gb|gib|m|mb|mib)?$/i);
+	if (!m) return null;
+	const n = Number(m[1]);
+	return Math.round(/^m/i.test(m[2] ?? "g") ? n : n * 1024);
+}
+
+/**
+ * `yard run [--memory [<size>]] -- <command…>`: asks Yard to raise this box's memory limit while the command runs,
+ * runs it whatever the answer, and gives the limit back after. One argument after `--` is a shell command line.
+ */
+if (args[0] === "run") {
+	const dash = args.indexOf("--");
+	const own = dash === -1 ? args.slice(1) : args.slice(1, dash);
+	const command = dash === -1 ? [] : args.slice(dash + 1);
+	if (!command.length) fail("usage: yard run [--memory [<size>]] -- <command…>");
+	const wantsMemory = own.includes("--memory");
+	const sizeArg = own[own.indexOf("--memory") + 1];
+	const size = wantsMemory && sizeArg && !sizeArg.startsWith("--") ? parseSize(sizeArg) : undefined;
+	if (size === null) fail(`yard run: ${sizeArg} is not a size (8g, 6144m)`);
+	let raised = false;
+	if (wantsMemory) {
+		if (!session || !runDir) console.error("yard: this shell has no Yard session, so the memory limit stays as it is.");
+		else {
+			const answer = await ask({ op: "box.memory.raise", ...(size ? { memoryMb: size } : {}) }, 30_000, true);
+			if (!answer.ok) console.error(`yard: ${String(answer.error ?? answer.code).replace(/\.$/, "")}. Running at the normal limit.`);
+			else {
+				raised = !!answer.data?.applied;
+				console.error(`yard: ${answer.data?.message ?? (raised ? "memory raised" : "memory not raised")}`);
+			}
+		}
+	}
+	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
+	let child: ReturnType<typeof Bun.spawn>;
+	try {
+		child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+	} catch (err) {
+		console.error(`yard: ${argv[0]}: ${err.message ?? err}`);
+		if (raised) await ask({ op: "box.memory.lower" }, 30_000, true);
+		process.exit(127);
+	}
+	const forward = (signal: NodeJS.Signals) => () => child.kill(signal);
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, forward(signal));
+	const code = await child.exited;
+	if (raised) {
+		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
+		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
+	}
+	process.exit(child.signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[child.signalCode] ?? 0) : code);
+}
 if (!session || !runDir) {
 	if (positional.length === 0 || positional[0] === "help") {
 		console.log(USAGE);
@@ -80,7 +137,7 @@ if (!session || !runDir) {
 }
 
 /** Leaves a request for the runner and waits for Yard's answer. */
-async function ask(request: Record<string, unknown>, waitMs = 60_000): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
+async function ask(request: Record<string, unknown>, waitMs = 60_000, soft = false): Promise<{ ok: boolean; data?: any; code?: string; error?: string }> {
 	const dir = join(runDir, "cli");
 	mkdirSync(dir, { recursive: true });
 	const id = `${Date.now()}-${randomBytes(6).toString("hex")}`;
@@ -103,6 +160,7 @@ async function ask(request: Record<string, unknown>, waitMs = 60_000): Promise<{
 		await Bun.sleep(150);
 	}
 	rmSync(join(dir, `${id}.json`), { force: true });
+	if (soft) return { ok: false, code: "no_answer", error: "Yard did not answer" };
 	fail("Yard did not answer. Is the runner connected? Try again in a moment.");
 }
 

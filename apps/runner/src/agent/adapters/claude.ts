@@ -27,10 +27,46 @@ function update(state: ParseState, subagent: SubagentFields, patch: Partial<Suba
 
 const ENDED: Record<string, SubagentStatus> = { completed: "completed", killed: "stopped", stopped: "stopped", failed: "failed", error: "failed" };
 
+/** The background shells as an event: the whole list, ended ones included. */
+const shellsEvent = (state: ParseState): AgentEvent => ({ type: "background", processes: [...state.backgroundShells.values()], idle: state.mainIdle });
+
+/**
+ * Background shells (`task_type: "local_bash"`) as `background_tasks_changed` lists them, and how they ended
+ * (`task_notification`). See `__fixtures__/claude-background-shell.jsonl`: with stdin open the CLI stays alive while
+ * one runs and, once it finished, carries on in the same session by itself; with stdin closed it kills them
+ * (`claude-background-shell-closed.jsonl`).
+ */
+function shellEvents(msg: Record<string, unknown>, state: ParseState): AgentEvent[] {
+	const now = new Date().toISOString();
+	if (msg.subtype === "background_tasks_changed") {
+		const tasks = (Array.isArray(msg.tasks) ? (msg.tasks as { task_id?: string; task_type?: string; description?: string }[]) : []).filter((t) => t?.task_type === "local_bash" && str(t.task_id));
+		let changed = false;
+		for (const t of tasks) {
+			if (state.backgroundShells.has(t.task_id!)) continue;
+			state.backgroundShells.set(t.task_id!, { id: `task:${t.task_id}`, pid: 0, command: str(t.description).slice(0, 500) || "Background command", startedAt: now, state: "running" });
+			changed = true;
+		}
+		for (const [taskId, shell] of state.backgroundShells) {
+			if (shell.state !== "running" || tasks.some((t) => t.task_id === taskId)) continue;
+			state.backgroundShells.set(taskId, { ...shell, state: "exited", endedAt: now });
+			changed = true;
+		}
+		return changed ? [shellsEvent(state)] : [];
+	}
+	if (msg.subtype === "task_notification") {
+		const shell = state.backgroundShells.get(str(msg.task_id));
+		const stopped = ENDED[str(msg.status)] === "stopped";
+		if (!shell || !stopped || shell.state === "stopped") return [];
+		state.backgroundShells.set(str(msg.task_id), { ...shell, state: "stopped", endedAt: shell.endedAt ?? now });
+		return [shellsEvent(state)];
+	}
+	return [];
+}
+
 /**
  * Claude Code's `system` lines about tasks (see `__fixtures__/claude-subagent.jsonl`): `task_started`,
- * `task_progress`, `task_updated`, `task_notification` and `background_tasks_changed`. Only agents count:
- * background shells and monitors are tasks too.
+ * `task_progress`, `task_updated`, `task_notification` and `background_tasks_changed`. Only agents count here:
+ * background shells are followed apart (`shellEvents`), and monitors are tasks too.
  */
 function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentEvent[] {
 	if (msg.subtype === "background_tasks_changed") {
@@ -91,6 +127,12 @@ function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentE
  * with a `stop_task` control request (`__fixtures__/claude-stop-task.jsonl`).
  * The CLI only exits once stdin is closed.
  *
+ * Further `user` lines written while the turn runs are read at the CLI's next
+ * step and answered within the same turn (`__fixtures__/claude-steer.jsonl`).
+ * Given a `uuid`, the CLI reports each one with `command_lifecycle` lines
+ * (`queued`, `started`, `completed`), and `completed` comes before the one
+ * `result` that answers it all; stdin stays open until then.
+ *
  * `bypassPermissions` because nobody can answer a permission prompt in a
  * headless turn; the box and the workspace uid are the real boundary.
  * Never `--permission-mode plan`: it waits for interactive approval.
@@ -139,10 +181,14 @@ export const claude: AgentAdapter = {
 
 	stdin: (prompt) => `${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`,
 
+	userMessage: (text, uuid) => `${JSON.stringify({ type: "user", uuid, message: { role: "user", content: text } })}\n`,
+
 	stopTask: (taskId, requestId) => `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "stop_task", task_id: taskId } })}\n`,
 
-	// After the main agent's turn ends, once no subagent works in the background (each that ends brings another turn).
-	closesInputWhen: (state) => state.atResult && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running"),
+	// After the main agent's turn ends, once no subagent works in the background and no background shell runs (each
+	// that ends brings another turn; closing stdin earlier would make the CLI kill its shells), and every message
+	// written into the turn has been answered.
+	closesInputWhen: (state) => state.atResult && state.inputsPending === 0 && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running") && ![...state.backgroundShells.values()].some((s) => s.state === "running"),
 
 	parse(line, state) {
 		const msg = safeJson(line);
@@ -153,10 +199,16 @@ export const claude: AgentAdapter = {
 		const parent = typeof msg.parent_tool_use_id === "string" ? rootOf(state, msg.parent_tool_use_id) : undefined;
 		const of = parent ? { parent } : {};
 
+		// The main agent at work again (a new turn of the CLI's own, after background work ended).
+		if (!parent && (msg.type === "assistant" || msg.type === "stream_event" || (msg.type === "system" && msg.subtype === "init"))) state.mainIdle = false;
+
 		if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string") {
 			events.push({ type: "session", id: msg.session_id, ...(typeof msg.model === "string" && msg.model ? { model: msg.model } : {}) });
+		} else if (msg.type === "command_lifecycle") {
+			// Only messages written with a uuid are reported: the prompt is not, so each `completed` is one of ours.
+			if (msg.state === "completed") state.inputsPending = Math.max(0, state.inputsPending - 1);
 		} else if (msg.type === "system" && typeof msg.subtype === "string") {
-			events.push(...subagentEvents(msg, state));
+			events.push(...shellEvents(msg, state), ...subagentEvents(msg, state));
 		} else if (msg.type === "stream_event") {
 			const event = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
 			if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
@@ -218,6 +270,9 @@ export const claude: AgentAdapter = {
 		} else if (msg.type === "result") {
 			state.sawResult = true;
 			state.atResult = true;
+			state.mainIdle = true;
+			// Only shells still at work: the turn stays open for them, shown as in the background.
+			if ([...state.backgroundShells.values()].some((s) => s.state === "running")) events.push(shellsEvent(state));
 			const usage = msg.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
 			if (usage || typeof msg.total_cost_usd === "number") {
 				// `input_tokens` leaves out what came from (or went into) the prompt cache, which is most of a long turn.

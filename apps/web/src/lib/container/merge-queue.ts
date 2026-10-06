@@ -6,6 +6,7 @@ import type { components } from "@yard/shared/client";
 
 type ContainerDto = components["schemas"]["Container"];
 export type MergeQueuePlace = NonNullable<ContainerDto["mergeQueue"]>;
+export type MergeQueueDto = components["schemas"]["MergeQueue"];
 export type MergeQueueTone = "accent" | "amber" | "red";
 
 /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th, 21st. */
@@ -13,6 +14,18 @@ export function ordinal(n: number): string {
 	const tens = n % 100;
 	const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
 	return `${n}${suffix}`;
+}
+
+/**
+ * A project's place as the API's `placeOf` gives it on its `Container`, from the whole queue an action answered with.
+ * Null when it holds no item there (skipped, or already finished).
+ */
+export function placeIn(queue: MergeQueueDto, containerId: string): MergeQueuePlace | null {
+	const item = queue.items.find((entry) => entry.containerId === containerId && entry.state !== "merged" && entry.state !== "removed");
+	if (!item) return null;
+	const paused = !!queue.paused;
+	if (item.state === "failed") return { state: "failed", position: 0, error: item.error, paused };
+	return { state: item.state, position: item.position ?? 0, error: item.error, paused };
 }
 
 /** The worktrees the queue is merging the base into: those whose pull request conflicts, or with a merge half done. */

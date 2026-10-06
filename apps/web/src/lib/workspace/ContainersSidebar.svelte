@@ -6,7 +6,7 @@
 	 */
 	import { untrack } from "svelte";
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { containerProgress, statusCriteria, workingSteps, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { backgroundCaption, containerProgress, statusCriteria, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
@@ -213,7 +213,7 @@
 				<div class={BODY}>
 					{#each containers as container (container.id)}
 						{@const progress = containerProgress(container)}
-						{@const working = workingSteps(container)}
+						{@const caption = workingCaption(container)}
 						{@const starts = canEdit ? startLabel(container) : null}
 						{@const busy = !!projects?.isBusy(container.id)}
 						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
@@ -230,15 +230,13 @@
 								{progress}
 								phase={progress?.phase}
 								blocked={progress?.blocked}
-								caption={working.caption ?? progress?.current ?? undefined}
-								steps={working.steps}
-								live={working.live}
+								caption={backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
 								{busy}
 								selected={selection.has(container.id)}
 								queue={queueCaption(container)}
 								dropId={container.id}
 								onselect={(event) => rowClick(container, event)}
-								onstop={canEdit && container.status === "ready" && container.agentState === "running" ? () => void stop(container) : undefined}
+								onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
 								onstart={starts ? () => void start(container) : undefined}
 								startLabel={starts ?? undefined}
 								onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}

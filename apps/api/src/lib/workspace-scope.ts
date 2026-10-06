@@ -15,6 +15,10 @@ export type WorkspaceRow = typeof workspace.$inferSelect;
 export const personalPolicy = (r: Pick<typeof runner.$inferSelect, "scope" | "ownerId" | "othersCanEdit"> | null | undefined): PersonalRunnerPolicy | null =>
 	r?.scope === "personal" && r.ownerId ? { ownerId: r.ownerId, othersCanEdit: r.othersCanEdit } : null;
 
+/** How a runner is shown: shared by Yard (on a paid plan or not), an organization's, or one person's. */
+export const runnerKind = (r: Pick<typeof runner.$inferSelect, "scope" | "tier"> | null | undefined): "official" | "official-pro" | "org" | "personal" =>
+	r?.scope === "personal" ? "personal" : r?.scope === "org" ? "org" : r?.tier === "pro" ? "official-pro" : "official";
+
 export interface WorkspaceScope {
 	auth: AuthContext;
 	org: OrgRow;

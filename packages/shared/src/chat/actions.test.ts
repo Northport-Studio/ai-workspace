@@ -21,4 +21,13 @@ describe("chat actions", () => {
 			{ kind: "spec", title: "Bare", instructions: "Just do it", blocks: [], repos: [], files: [] },
 		]);
 	});
+
+	test("a configure offer and environment feedback are kept; malformed ones are dropped", () => {
+		const reply =
+			'The box has no GPU.\n\n```json chat-actions\n[{"kind":"configure","target":"workspace-runner","label":"Turn on the GPU","text":"Use the runner\'s GPU in the Runner settings."},{"kind":"feedback","area":"environment","title":"ffmpeg is missing","summary":"ffmpeg: command not found"},{"kind":"configure","target":"runner-host","label":"x","text":"y"},{"kind":"configure","target":"workspace-resources","label":"More memory"},{"kind":"feedback","area":"docker","title":"x","summary":"y"}]\n```';
+		expect(parseChatActions(reply)).toEqual([
+			{ kind: "configure", target: "workspace-runner", label: "Turn on the GPU", text: "Use the runner's GPU in the Runner settings." },
+			{ kind: "feedback", area: "environment", title: "ffmpeg is missing", summary: "ffmpeg: command not found" },
+		]);
+	});
 });

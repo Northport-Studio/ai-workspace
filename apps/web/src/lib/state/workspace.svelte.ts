@@ -437,7 +437,13 @@ export class WorkspaceSession {
 			this.showAgentWork();
 		};
 		hub.start();
-		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
+		// `onReady` comes on every (re)subscription. Events sent before it were not heard: a list read before then is read
+		// again (one still on its way, or not asked yet, misses nothing).
+		const ready = () => {
+			this.#announce();
+			if (this.containerState?.loaded) void this.loadContainers();
+		};
+		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: ready }));
 		// Subscribed first, so the pongs say how this workspace's runner is doing.
 		this.#disposers.push(this.health.start());
 

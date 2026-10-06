@@ -2819,6 +2819,14 @@
 						],
 						"minimum": 256,
 						"maximum": 4194304
+					},
+					"checkMemoryMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 256,
+						"maximum": 4194304
 					}
 				},
 				"required": [
@@ -3327,6 +3335,36 @@
 										"number",
 										"null"
 									]
+								},
+								"memPeakBytes": {
+									"type": [
+										"number",
+										"null"
+									]
+								},
+								"oomKills24h": {
+									"type": "integer"
+								},
+								"lastOomKill": {
+									"type": [
+										"object",
+										"null"
+									],
+									"properties": {
+										"command": {
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"at": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"command",
+										"at"
+									]
 								}
 							},
 							"required": [
@@ -3337,7 +3375,10 @@
 								"memLimitBytes",
 								"netRxBytes",
 								"netTxBytes",
-								"pids"
+								"pids",
+								"memPeakBytes",
+								"oomKills24h",
+								"lastOomKill"
 							]
 						}
 					},
@@ -5679,7 +5720,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"messages": {
@@ -5699,6 +5741,12 @@
 					},
 					"live": {
 						"$ref": "#/components/schemas/ChatLive"
+					},
+					"background": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatBackgroundProcess"
+						}
 					}
 				},
 				"required": [
@@ -5711,7 +5759,8 @@
 					"messages",
 					"hasMore",
 					"queue",
-					"live"
+					"live",
+					"background"
 				]
 			},
 			"ChatFork": {
@@ -5885,12 +5934,50 @@
 										"summary": {
 											"type": "string",
 											"maxLength": 2000
+										},
+										"area": {
+											"type": "string",
+											"enum": [
+												"environment"
+											]
 										}
 									},
 									"required": [
 										"kind",
 										"title",
 										"summary"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"configure"
+											]
+										},
+										"target": {
+											"type": "string",
+											"enum": [
+												"workspace-runner",
+												"workspace-resources"
+											]
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 140
+										},
+										"text": {
+											"type": "string",
+											"maxLength": 500
+										}
+									},
+									"required": [
+										"kind",
+										"target",
+										"label",
+										"text"
 									]
 								},
 								{
@@ -6065,6 +6152,15 @@
 					"usage": {
 						"$ref": "#/components/schemas/ChatUsageNotice"
 					},
+					"steered": {
+						"type": "boolean"
+					},
+					"continued": {
+						"type": "boolean"
+					},
+					"memory": {
+						"$ref": "#/components/schemas/ChatMemoryNotice"
+					},
 					"turnUsage": {
 						"$ref": "#/components/schemas/ChatTurnUsage"
 					},
@@ -6093,6 +6189,7 @@
 					"git",
 					"load",
 					"usage",
+					"memory",
 					"turnUsage",
 					"createdAt"
 				]
@@ -6315,6 +6412,40 @@
 					"held"
 				]
 			},
+			"ChatMemoryNotice": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"command": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"limitBytes": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"peakBytes": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"count": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"command",
+					"limitBytes",
+					"peakBytes"
+				]
+			},
 			"ChatTurnUsage": {
 				"type": [
 					"object",
@@ -6378,6 +6509,9 @@
 					"held": {
 						"type": "boolean"
 					},
+					"steerable": {
+						"type": "boolean"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -6388,6 +6522,7 @@
 					"author",
 					"text",
 					"held",
+					"steerable",
 					"createdAt"
 				]
 			},
@@ -6481,6 +6616,9 @@
 					},
 					"startedBy": {
 						"type": "string"
+					},
+					"canSteer": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -6492,7 +6630,50 @@
 					"queuedPosition",
 					"queuedReason",
 					"load",
-					"startedBy"
+					"startedBy",
+					"canSteer"
+				]
+			},
+			"ChatBackgroundProcess": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"pid": {
+						"type": "integer"
+					},
+					"command": {
+						"type": "string"
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"running",
+							"exited",
+							"stopped"
+						]
+					},
+					"endedAt": {
+						"type": "string"
+					},
+					"stoppedBy": {
+						"type": "string"
+					},
+					"turnId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"pid",
+					"command",
+					"startedAt",
+					"state",
+					"turnId"
 				]
 			},
 			"ChatSummary": {
@@ -6543,7 +6724,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"messages": {
@@ -6784,7 +6966,8 @@
 							"idle",
 							"running",
 							"awaiting_input",
-							"error"
+							"error",
+							"background"
 						]
 					},
 					"error": {
@@ -6820,6 +7003,12 @@
 								"text",
 								"status"
 							]
+						}
+					},
+					"background": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatBackgroundProcess"
 						}
 					},
 					"progress": {
@@ -6995,6 +7184,7 @@
 					"errorAuth",
 					"activity",
 					"plan",
+					"background",
 					"progress",
 					"criteria",
 					"chatId",
@@ -9972,6 +10162,12 @@
 					"messageId": {
 						"type": "string"
 					},
+					"area": {
+						"type": "string",
+						"enum": [
+							"environment"
+						]
+					},
 					"context": {
 						"$ref": "#/components/schemas/FeedbackContext"
 					}
@@ -9984,6 +10180,15 @@
 			"FeedbackContext": {
 				"type": "object",
 				"properties": {
+					"area": {
+						"type": "string",
+						"enum": [
+							"environment"
+						]
+					},
+					"runner": {
+						"$ref": "#/components/schemas/FeedbackRunner"
+					},
 					"path": {
 						"type": "string",
 						"maxLength": 300
@@ -10024,6 +10229,67 @@
 						]
 					}
 				}
+			},
+			"FeedbackRunner": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"official",
+							"official-pro",
+							"org",
+							"personal"
+						]
+					},
+					"version": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"driver": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"docker",
+							"process",
+							null
+						]
+					},
+					"os": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"arch": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"gpu": {
+						"type": "boolean"
+					},
+					"useGpu": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kind",
+					"version",
+					"driver",
+					"os",
+					"arch",
+					"gpu",
+					"useGpu"
+				]
 			},
 			"Feedback": {
 				"type": "object",
@@ -32037,6 +32303,112 @@
 				}
 			}
 		},
+		"/v1/chats/{id}/queue/{item}/steer": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Push a message that has not started into the running turn: the agent reads it at its next step, without stopping. `steered` is false when the runner could not take it now; it then stays queued and runs next. 409 `cannot_steer` when the turn or the message cannot be steered (the turn waits in the runner's queue, its agent takes no messages while it works, the message is held or not a chat message). Same access as taking the message back.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "item",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"steered": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"steered"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/chats/{id}/queue": {
 			"delete": {
 				"tags": [
@@ -32255,6 +32627,113 @@
 						},
 						"required": true,
 						"name": "subagentId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stopped": {
+											"type": "boolean"
+										}
+									},
+									"required": [
+										"stopped"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/background/{processId}/stop": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "Stop one process the agent left running in the box (SIGTERM, then SIGKILL after a grace period); the others go on. Once none runs, the agent resumes in this chat. `stopped` is false when it had already ended.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 300
+						},
+						"required": true,
+						"name": "processId",
 						"in": "path"
 					}
 				],

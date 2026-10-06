@@ -15,11 +15,15 @@
 		busy?: boolean;
 		/** Nothing can be started from here (a viewer). */
 		readonly?: boolean;
+		/** The criteria and the hint show. Collapsed, only the headline and the two buttons. */
+		expanded?: boolean;
+		/** Offers "Show criteria" / "Hide criteria"; without it the card has no toggle. */
+		ontoggle?: (expanded: boolean) => void;
 		oncontinue: () => void;
 		onaccept: () => void;
 	}
 
-	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, oncontinue, onaccept }: Props = $props();
+	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, expanded = true, ontoggle, oncontinue, onaccept }: Props = $props();
 
 	/** More than this many are folded into "and N more". */
 	const SHOWN = 6;
@@ -27,9 +31,9 @@
 </script>
 
 <!-- A finished project with spec criteria still unticked: which ones, why, and the two ways on. Merging waits for one of them. -->
-<div class="flex flex-col gap-[8px] rounded-[10px] border border-amber-tint/35 bg-paper-panel px-[12px] py-[10px] text-fg" data-open-criteria={open}>
+<div class="flex flex-col gap-[8px] rounded-[10px] border border-amber-tint/35 bg-paper-panel px-[12px] py-[10px] text-fg" data-open-criteria={open} data-expanded={expanded}>
 	<span class="text-[12.5px] leading-[1.45] text-fg-2"><b class="font-semibold text-amber">{open} of {total} criteria {open === 1 ? "is" : "are"} not ticked</b> · the agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span>
-	{#if items.length > 0}
+	{#if expanded && items.length > 0}
 		<ul class="m-0 flex list-none flex-col gap-[5px] p-0 text-[12px] leading-[1.45]" data-open-criteria-items>
 			{#each items.slice(0, SHOWN) as item, i (i)}
 				<li class="flex min-w-0 gap-[7px]" data-open-criterion>
@@ -44,11 +48,16 @@
 			{#if rest > 0}<li class="pl-[19px] text-fg-5">and {rest} more</li>{/if}
 		</ul>
 	{/if}
-	{#if !readonly}
+	{#if !readonly || (ontoggle && items.length > 0)}
 		<div class="flex flex-wrap items-center gap-[8px]">
-			<Button variant="amber" size="xs" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
-			<Button variant="on-done" size="xs" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
-			<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">Merging waits until the agent works on them or you accept the project as it is.</span>
+			{#if !readonly}
+				<Button variant="amber" size="xs" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
+				<Button variant="on-done" size="xs" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
+			{/if}
+			{#if ontoggle && items.length > 0}
+				<button type="button" class="border-none bg-transparent px-[2px] py-0 text-[11.5px] text-fg-3 underline decoration-fg-5 underline-offset-2 hover:text-fg" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>
+			{/if}
+			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">Merging waits until the agent works on them or you accept the project as it is.</span>{/if}
 		</div>
 	{/if}
 </div>

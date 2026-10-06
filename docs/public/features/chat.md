@@ -143,6 +143,25 @@ shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner shared by every organization, turns
 start in order and only an instance admin sees either link.
 
+### Steering a queued message
+
+To tell the agent something while it works, without stopping it, **steer**
+the message into the running turn. **Steer** on a queued message (an arrow
+on a phone) sends it now: it leaves the queue, the reply so far stays where
+it is, and your message follows it in the chat, marked "steered". The agent
+reads it at its next step (after the command or edit it is on) and its reply
+goes on from there; nothing is lost and no new turn starts. To skip the
+queue for a new message, press **Steer** next to **Queue**, or
+`⌘/Ctrl+Enter`; `Enter` still queues.
+
+Steering works with Claude Code, on runners from version 0.17.0. It is not
+offered while the turn waits in the runner's queue, for Codex or Cursor
+(their CLIs read nothing after the prompt), or for messages waiting for AI
+usage, "carry on" turns and spec or implementation runs. If the agent
+cannot take the message at that moment (its turn is just ending), it stays
+queued and runs next, and a notice says so. You steer your own messages;
+the workspace owner can steer anyone's.
+
 When the runner's machine is overloaded (its CPU or memory is over the
 threshold set in the runner's settings), new turns wait too, and the chat
 says so: "The runner is under heavy load (CPU 94%). Your message is queued
@@ -258,6 +277,15 @@ recorded once. The line goes into every open chat of the project that has
 messages, and the agent reads these lines too, so it knows a pull request
 was already merged.
 
+## Memory kills in the chat
+
+When the kernel ends a command in the project's container because the
+container reached its memory limit, the chat of the turn that ran it gets a
+line naming the command, the limit and the peak (when no turn was running:
+the project's recent chats). Workspace owners see a **Raise memory limit**
+link with it. The agent reads the line in its next turn. See
+[agents](agents.md#when-a-command-runs-out-of-memory).
+
 ## Questions and action cards
 
 When an agent cannot continue without you, it ends with questions. They
@@ -284,6 +312,33 @@ An agent can also end with an action card:
   **Spec created** with the project's name and **Open project →**, for
   everyone in the chat and after a reload. **Create again…** makes another
   one. A reply can hold several of these cards, each on its own.
+- **Change a setting** cards point to a workspace setting that would let
+  the agent do what you asked, for example turning on the runner's GPU or
+  moving the workspace to another runner. **Open settings →** opens the
+  workspace settings on the right tab (Runner or Resources). If you cannot
+  change workspace settings, the card says that a workspace owner or admin
+  can, without the button.
+
+### When the box lacks something
+
+Agents work in a box with a fixed set of tools and no administrator
+rights. When a command fails because something is missing there (a system
+package, a GPU, a device), the agent does not quietly give up. It tries,
+in this order:
+
+1. To fix it inside the box, without administrator rights, for example
+   with a Python virtual environment or a tool installed in the home
+   folder. It says what it installed.
+2. To point you to a Yard setting that helps, with a **Change a setting**
+   card.
+3. To offer a **Missing in the environment** card: a pre-filled report to
+   the Yard team, naming what is missing and the command that failed. Yard
+   adds the runner's details itself, so the team can add what is missing
+   (for example to the box image) without anyone logging into the
+   machine. See [feedback](feedback.md#suggestions-from-the-chat).
+
+Agents never ask you to log into the runner machine, change its Docker
+setup or use administrator commands to work around it.
 
 ## Keeping a conversation
 

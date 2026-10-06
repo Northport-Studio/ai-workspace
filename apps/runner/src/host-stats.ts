@@ -63,6 +63,12 @@ export class HostSampler {
 		return { memUsedBytes, memTotalBytes };
 	}
 
+	/** What the machine can still give without swapping (`MemAvailable`), in bytes. */
+	availableBytes(): number | null {
+		const { memUsedBytes, memTotalBytes } = this.memory();
+		return memUsedBytes === null || memTotalBytes === null ? null : memTotalBytes - memUsedBytes;
+	}
+
 	/** CPU and memory in use, 0–100, for the load monitor. */
 	load(): { cpuPercent: number | null; memPercent: number | null } {
 		const { memUsedBytes, memTotalBytes } = this.memory();

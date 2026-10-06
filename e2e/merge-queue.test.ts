@@ -9,6 +9,8 @@ import { journey, openCanvas } from "./helpers.ts";
  */
 let e2e: E2E;
 let alex: Page;
+let other: Page | undefined;
+let watcher: Page | undefined;
 let workspaceId: string;
 
 beforeAll(async () => {
@@ -80,6 +82,79 @@ describe("the merge queue", () => {
 			const done = (id: string) => queue.items.find((i) => i.containerId === id)!;
 			expect([done(first.id).state, done(second.id).state]).toEqual(["merged", "merged"]);
 			expect(done(first.id).finishedAt < done(second.id).finishedAt).toBe(true);
+		}),
+		180_000,
+	);
+
+	test(
+		"Queue for merge on a project's Done bar shows on its sidebar row at once, here and in another tab",
+		journey("merge-queue-done-bar", () => [alex, other], async () => {
+			const project = await doneProject("Queue from the bar", "queue-bar.md");
+			// Paused, the queue holds the project at "queued": the fake GitHub would otherwise merge it before it can be seen.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
+			other = await openCanvas(e2e, "alex");
+			const otherRow = other.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
+			await otherRow.waitFor(T);
+			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}`), { waitUntil: "domcontentloaded" });
+			await row(project.slug).waitFor(T);
+			expect(await row(project.slug).getAttribute("data-merge-queue-state")).toBeNull();
+
+			// On this bar "Queue for merge" is one of the ways to finish beside "Push changes".
+			await alex.locator("[data-done-more='push']").click(T);
+			await alex.getByRole("menuitem", { name: "Queue for merge" }).click(T);
+			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });
+			await dialog.getByRole("button", { name: "Queue for merge" }).click(T);
+
+			// No reload, and no waiting on a re-read: the action's own answer puts the row in the queue.
+			const queued = (page: Page) => page.locator(`[data-sidebar='left'] [data-container-row='${project.slug}'][data-status='done'][data-merge-queue-state='queued']`);
+			await queued(alex).waitFor({ timeout: 1_000 });
+			await alex.locator("[data-sidebar='left'] [data-merge-queue-strip]").waitFor({ timeout: 1_000 });
+			// The other tab hears it from the workspace channel.
+			await queued(other).waitFor(T);
+			await other.locator("[data-sidebar='left'] [data-merge-queue-strip]").waitFor(T);
+			expect(await other.locator("[data-sidebar='left'] [data-merge-queue-strip]").innerText()).toContain("Merge queue paused");
+			// Let the queue carry on and finish with it.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
+			await row(project.slug).waitFor({ state: "detached", timeout: 90_000 });
+		}),
+		180_000,
+	);
+
+	test(
+		"a tab whose realtime connection dropped shows what was queued meanwhile once it is back, without a reload",
+		journey("merge-queue-reconnect", () => [watcher], async () => {
+			const project = await doneProject("Queue while away", "queue-away.md");
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
+			const context = await e2e.context("alex");
+			watcher = await context.newPage();
+			// The hub socket goes through the test, which can cut it and refuse new ones for a while.
+			let down = false;
+			const open = new Set<{ close: () => Promise<void> }>();
+			await watcher.routeWebSocket(/\/ws$/, (ws) => {
+				if (down) return void ws.close();
+				const server = ws.connectToServer();
+				ws.onMessage((message) => server.send(message));
+				server.onMessage((message) => ws.send(message));
+				open.add(ws);
+				ws.onClose(() => open.delete(ws));
+			});
+			await watcher.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			const watched = watcher.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
+			await watched.waitFor(T);
+
+			down = true;
+			for (const ws of [...open]) await ws.close();
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue`, { json: { containerIds: [project.id], method: "squash", closeAfter: true } });
+			await until("the project to be queued", () => containerOf(project.id), (c) => c.mergeQueue?.state === "queued");
+			await new Promise((resolve) => setTimeout(resolve, 1_500));
+			// Its event went out while this tab was not listening.
+			expect(await watched.getAttribute("data-merge-queue-state")).toBeNull();
+
+			down = false;
+			await watcher.locator(`[data-sidebar='left'] [data-container-row='${project.slug}'][data-merge-queue-state='queued']`).waitFor(T);
+			await watcher.locator("[data-sidebar='left'] [data-merge-queue-strip]").waitFor(T);
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/resume`, { method: "POST" });
+			await row(project.slug).waitFor({ state: "detached", timeout: 90_000 });
 		}),
 		180_000,
 	);

@@ -125,5 +125,5 @@ projects are not re-checked.
 
 ## Runner version
 
-Test runs need runner 0.15.0 or newer. An older runner answers "update the
+Test runs need runner 0.18.0 or newer. An older runner answers "update the
 runner to use test baselines".

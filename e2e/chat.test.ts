@@ -169,6 +169,52 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"during a long turn a queued message is steered into it: it leaves the queue, shows as steered while the turn runs, and the agent answers it; ⌘/Ctrl+Enter steers the draft",
+		journey("chat-steer", pages, async () => {
+			await send(alex, "@@say working\n@@sleep 12000\n@@say end");
+			await status(alex, "running");
+			await alex.waitForSelector("[data-chat-streaming] >> text=working", T);
+
+			await send(alex, "steer this one", "enter");
+			const strip = alex.locator(`${SIDEBAR} [aria-label='Queued messages']`);
+			await strip.waitFor(T);
+			const steer = strip.locator("[aria-label='Send now without stopping']");
+			await steer.waitFor(T);
+			expect(await steer.getAttribute("title")).toBe("Push into the running turn: the agent reads it at its next step");
+			await steer.click();
+			await strip.waitFor({ state: "detached", ...T });
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-steered] >> text=steer this one`, T);
+			await alex.waitForSelector(`${SIDEBAR} >> text=steered · the agent read it mid-turn`, T);
+			// The turn goes on: nothing stopped it and nothing new started.
+			expect((await chatState()).status).toBe("running");
+			expect(await alex.locator(`${SIDEBAR} button:text-is('Stop')`).count()).toBe(1);
+
+			// The draft goes straight in with ⌘/Ctrl+Enter, past the queue; Steer sits next to Queue meanwhile.
+			await alex.fill(`${SIDEBAR} textarea`, "and this one too");
+			await alex.waitForSelector(`${SIDEBAR} button[aria-label='Steer']`, T);
+			await alex.press(`${SIDEBAR} textarea`, "ControlOrMeta+Enter");
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-steered] >> text=and this one too`, T);
+			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
+			expect((await chatState()).status).toBe("running");
+
+			await status(alex, "idle");
+			const reply = flat(await lastAgent(alex));
+			expect(reply).toContain("Steered: steer this one");
+			expect(reply).toContain("Steered: and this one too");
+			const state = await chatState();
+			expect(state.queue).toEqual([]);
+			const tail = state.messages.slice(-4).map((m) => [m.role, m.text]);
+			expect(tail).toEqual([
+				["agent", "working"],
+				["user", "steer this one"],
+				["user", "and this one too"],
+				["agent", expect.stringContaining("Steered: steer this one")],
+			]);
+		}),
+		90_000,
+	);
+
+	test(
 		"a question from the agent is a form; submitting it sends the answer and the chat is idle again",
 		journey("chat-question", pages, async () => {
 			await send(alex, "@@ask Which table holds assets?|assets|files");
@@ -887,6 +933,28 @@ describe("the workspace chat", () => {
 			other = undefined;
 		}),
 		60_000,
+	);
+});
+
+describe("memory kills in the chat", () => {
+	test(
+		"a command the box's memory limit ended is named in one line, and Raise memory limit opens Settings → Resources",
+		journey("chat-memory", pages, async () => {
+			// The process driver's stand-in cgroup: the command raises its kill count and dies as a killed one would.
+			const killed = `bash -c 'n=$(sed -n "s/^oom_kill //p" "$YARD_OOM_CGROUP/memory.events"); printf "oom_kill %d\\n" $((n + 1)) > "$YARD_OOM_CGROUP/memory.events"; exit 137'`;
+			await send(alex, `@@run ${killed}\n@@sleep 6000\n@@say carried on`);
+			const line = alex.locator(`${SIDEBAR} [data-chat-memory]`).last();
+			await line.waitFor({ timeout: 30_000 });
+			expect(await line.innerText()).toContain("was killed: the box hit its 256 MB memory limit (peak 256 MB).");
+			await status(alex, "idle");
+			expect(await alex.locator(`${SIDEBAR} [data-chat-memory]`).count()).toBe(1);
+			await line.locator("[data-chat-raise-memory]").click();
+			await alex.waitForSelector("[data-dialog='workspace-settings'] [data-limits]", T);
+			expect(new URL(alex.url()).searchParams.get("settings")).toBe("resources");
+			await alex.keyboard.press("Escape");
+			await alex.waitForSelector("[data-dialog='workspace-settings']", { state: "detached", ...T });
+		}),
+		90_000,
 	);
 });
 
