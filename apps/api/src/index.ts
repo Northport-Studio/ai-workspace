@@ -42,6 +42,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	deps.wsRoutes.push(runnerLinkRoute(deps), hosterLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
 
+	/** Requests that wait on a runner's git or a file transfer, which can take minutes. */
+	const LONG_REQUEST = /\/git\/(fetch|pull|update|push|pr(\/merge)?)$|\/fs\/transfer$|\/repos\/[^/]+\/(fetch|branch)$/;
 	const server = Bun.serve<WsData>({
 		port: options.port ?? env.PORT,
 		async fetch(req, srv) {
@@ -57,10 +59,15 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 				}
 				return new Response("not found", { status: 404 });
 			}
+			// git and transfer calls wait on the runner for minutes: the idle timeout below must not cut them off (the
+			// proxy in front then answers 502 without CORS headers, which the browser reports as "Failed to fetch").
+			if (LONG_REQUEST.test(url.pathname)) srv.timeout(req, 0);
 			// Rate limits key on the client address; behind a trusted proxy that is the first forwarded hop.
 			const forwarded = env.TRUST_PROXY ? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() : undefined;
 			return app.fetch(req, { ip: forwarded || srv.requestIP(req)?.address });
 		},
+		// Bun's default is 10 seconds, shorter than many requests that wait on a runner; 255 is its maximum.
+		idleTimeout: 255,
 		websocket: { ...websocketHandlers, idleTimeout: 120, maxPayloadLength: 16 * 1024 * 1024 },
 	});
 
@@ -71,6 +78,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps,
 		async stop() {
 			deps.containers.shutdown();
+			deps.repos.shutdown();
+			deps.chats.shutdown();
 			deps.retention.stop();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.

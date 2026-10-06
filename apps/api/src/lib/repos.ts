@@ -1,6 +1,6 @@
 import { RequestError } from "@yard/shared";
 import type { Repo } from "@yard/shared/contract";
-import { and, count, eq, inArray, isNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { container, containerRepo, githubInstallation, org, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
@@ -15,6 +15,27 @@ export const toRepo = (row: RepoRow): Repo => ({
 	defaultBranch: row.defaultBranch,
 	createdAt: row.createdAt.toISOString(),
 });
+
+type MountRow = typeof workspaceRepo.$inferSelect;
+
+/** A clone or fetch that started longer ago than this did not end in a way anyone saw (the API restarted): it is over. */
+const SYNC_STALE_MS = 25 * 60_000;
+/** A repository whose last clone or fetch failed is tried again this often while its runner is online. */
+export const RETRY_FAILED_MS = 5 * 60_000;
+
+/** What a mounted repository is doing now, as the canvas block and `yard repo list` both say it. */
+export type RepoState = "cloning" | "fetching" | "ready" | "error" | "offline";
+
+/**
+ * The state of a mounted repository from what is true now: a clone or fetch that is running, the runner being
+ * offline, then the outcome of the last attempt. A past error is not the state once a later attempt is running or
+ * has succeeded.
+ */
+export function repoState(row: Pick<MountRow, "status" | "syncingAt">, runnerOnline: boolean, now = Date.now()): RepoState {
+	if (!runnerOnline) return "offline";
+	if (row.syncingAt && now - row.syncingAt.getTime() < SYNC_STALE_MS) return row.status === "cloning" ? "cloning" : "fetching";
+	return row.status;
+}
 
 export interface GithubRepoInfo {
 	full_name: string;
@@ -77,6 +98,19 @@ export class Repos {
 	}
 
 	/** A repo mounted in a workspace, by its slug. 404 when it is not mounted there. */
+	/**
+	 * Refuses when the repository is a read-only reference in this workspace: no worktree of it, nothing written to
+	 * one made before it was marked, nothing pushed. Unknown slugs pass (other checks say they are not there).
+	 */
+	async refuseReadOnly(workspaceId: string, by: { slug: string } | { repoId: string }): Promise<void> {
+		const [row] = await this.deps.db
+			.select({ fullName: repo.fullName, readOnly: workspaceRepo.readOnly })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.where(and(eq(workspaceRepo.workspaceId, workspaceId), "slug" in by ? eq(repo.slug, by.slug) : eq(repo.id, by.repoId)));
+		if (row?.readOnly) throw readOnlyError(row.fullName);
+	}
+
 	async mounted(workspaceId: string, slug: string): Promise<RepoRow> {
 		const [row] = await this.deps.db
 			.select({ repo })
@@ -190,7 +224,11 @@ export class Repos {
 		return undefined;
 	}
 
-	/** Clones or fetches on the runner, in the background, and records how it went. One at a time per workspace and repo: a second call waits for the first. */
+	/**
+	 * Clones or fetches on the runner and records how it went: while it runs, when it ended, and since when an error
+	 * has been the outcome. Each change is announced (`git.changed`), so the canvas follows without reloading. One at a
+	 * time per workspace and repo: a second call waits for the first.
+	 */
 	sync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
 		const key = `${ws.id}\n${row.id}`;
 		const running = this.#syncing.get(key);
@@ -212,22 +250,24 @@ export class Repos {
 	async #runSync(ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, userId: string | null): Promise<void> {
 		const { db, links, broker } = this.deps;
 		const where = and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id));
-		const [before] = await db.select({ branch: workspaceRepo.branch, status: workspaceRepo.status, head: workspaceRepo.head, error: workspaceRepo.error }).from(workspaceRepo).where(where);
-		let changed: boolean;
+		const announce = () => broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
+		const [before] = await db.select({ branch: workspaceRepo.branch }).from(workspaceRepo).where(where);
+		await db.update(workspaceRepo).set({ syncingAt: new Date(), ...(userId ? { syncedBy: userId } : {}) }).where(where);
+		announce();
 		try {
 			if (!ws.runnerId) throw new Error("the workspace has no runner");
 			const token = await this.readToken(ws.orgId, userId, row.fullName);
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
-			await db.update(workspaceRepo).set({ status: "ready", error: null, head: result.head }).where(where);
+			await db.update(workspaceRepo).set({ status: "ready", error: null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
-			changed = before?.status !== "ready" || before.head !== result.head;
 		} catch (err) {
 			const error = cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300);
-			await db.update(workspaceRepo).set({ status: "error", error }).where(where);
-			changed = before?.status !== "error" || before.error !== error;
+			// The same failure again keeps the time it first happened; anything else starts now.
+			const errorAt = sql`case when ${workspaceRepo.status} = 'error' and ${workspaceRepo.error} = ${error} then coalesce(${workspaceRepo.errorAt}, now()) else now() end`;
+			await db.update(workspaceRepo).set({ status: "error", error, errorAt, syncingAt: null, checkedAt: new Date() }).where(where);
 		}
-		// A fetch that found nothing new says nothing: every open tab would read the files again for it.
-		if (changed) broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
+		// The start was announced, so the end is too: the repository block stops saying `fetching…`.
+		announce();
 	}
 
 	/** After a push on GitHub: fetches every workspace that reads the repository at that branch. */
@@ -245,6 +285,32 @@ export class Repos {
 		}
 	}
 
+	/**
+	 * Tries again the repositories whose last clone or fetch failed, on the runners that are online (all of them, or
+	 * one that just came back), as the person who last synced each. One already being tried is left alone, and with
+	 * `checkedBefore` one tried since then.
+	 */
+	async retryFailed(runnerId?: string, checkedBefore?: Date): Promise<number> {
+		const { db, links } = this.deps;
+		const stale = new Date(Date.now() - SYNC_STALE_MS);
+		const rows = await db
+			.select({ mount: workspaceRepo, repo, ws: { id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId } })
+			.from(workspaceRepo)
+			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
+			.innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId))
+			.where(and(eq(workspaceRepo.status, "error"), isNotNull(workspace.runnerId), runnerId ? eq(workspace.runnerId, runnerId) : undefined, or(isNull(workspaceRepo.syncingAt), lt(workspaceRepo.syncingAt, stale)), checkedBefore ? or(isNull(workspaceRepo.checkedAt), lt(workspaceRepo.checkedAt, checkedBefore)) : undefined));
+		let tried = 0;
+		for (const { mount, repo: row, ws } of rows) {
+			const who = mount.syncedBy ?? row.createdBy;
+			if (!ws.runnerId || !links.isOnline(ws.runnerId) || !who) continue;
+			tried++;
+			void this.sync(ws, row, who).catch(() => {});
+		}
+		return tried;
+	}
+
+	#retryTimer: ReturnType<typeof setInterval> | null = null;
+
 	install(): void {
 		// A push to a branch a workspace reads moves its copy: the repository block, its excerpts and the explorer follow.
 		this.deps.githubWebhook.push((event, payload) => {
@@ -258,5 +324,24 @@ export class Repos {
 			const [row] = await this.deps.db.select({ n: count() }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, workspaceId));
 			return { repoCount: row?.n ?? 0 };
 		});
+		// A failure is not the last word: a runner coming back fetches what failed (often because it went away), and
+		// what still fails is tried again now and then.
+		this.deps.links.onStatus((runnerId, online) => {
+			if (online) void this.retryFailed(runnerId).catch((err) => console.error(JSON.stringify({ tag: "repo_retry_failed", runnerId, error: String(err) })));
+		});
+		if (this.deps.env.NODE_ENV !== "test") {
+			// Not one that was just tried (someone pressed fetch a moment ago).
+			this.#retryTimer = setInterval(() => void this.retryFailed(undefined, new Date(Date.now() - 60_000)).catch(() => {}), RETRY_FAILED_MS);
+			this.#retryTimer.unref?.();
+		}
+	}
+
+	/** Stops trying failed repositories again, at shutdown. */
+	shutdown(): void {
+		if (this.#retryTimer) clearInterval(this.#retryTimer);
+		this.#retryTimer = null;
 	}
 }
+
+/** What every refusal for a read-only repository says. */
+export const readOnlyError = (fullName: string) => new RequestError(409, "repo_read_only", `${fullName} is read-only in this workspace. Allow edits on its repository block to change it.`);

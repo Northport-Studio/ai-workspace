@@ -4,7 +4,7 @@ slug: features/groups-and-contexts
 description: Gather blocks into named groups, nest them, and decide what an agent sees as context.
 section: Features
 order: 10
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/canvas/blocks/Context.svelte
   - apps/web/src/lib/canvas/canvas.svelte.ts

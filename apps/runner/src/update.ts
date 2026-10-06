@@ -87,6 +87,32 @@ export function pathNotice(binDir: string, options: { env?: Record<string, strin
 	return `${bin} is not on your PATH. Add it with (put the line in your shell's profile to keep it):\n${line}`;
 }
 
+/**
+ * Another `yard` that the shell finds before this one (`command -v yard`): an older install in `/usr/local/bin`
+ * from a root install, say, while this one is in `~/.yard/bin`. Its path, or null when the first `yard` on `PATH` is
+ * this executable (also through a link), or there is none.
+ */
+export function shadowingYard(exe: string, options: { env?: Record<string, string | undefined>; platform?: NodeJS.Platform } = {}): string | null {
+	const env = options.env ?? process.env;
+	if ((options.platform ?? process.platform) === "win32") return null;
+	const real = (path: string) => {
+		try {
+			return realpathSync(path);
+		} catch {
+			return null;
+		}
+	};
+	const first = Bun.which("yard", { PATH: env.PATH ?? "" });
+	if (!first) return null;
+	const mine = real(exe) ?? exe;
+	return (real(first) ?? first) === mine ? null : first;
+}
+
+/** One warning for a shadowing `yard`, with what removes it. `version` is what that one says about itself, when it does. */
+export function shadowWarning(path: string, version: string | null): string {
+	return `Another yard${version ? ` (${version})` : ""} at ${path} comes first on PATH. Remove it: rm ${path}`;
+}
+
 const sha256 = (data: Uint8Array) => new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
 /**

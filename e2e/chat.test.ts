@@ -192,6 +192,34 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"a note under the questions goes in the same message as the answers; Ctrl+Enter sends it",
+		journey("chat-question-note", pages, async () => {
+			await send(alex, "@@ask Which table holds assets?|assets|files");
+			await status(alex, "awaiting_input");
+			const card = alex.locator("[data-chat-questions='open']");
+			await card.waitFor(T);
+			const note = card.locator("[data-questions-note] textarea");
+			const submit = card.locator("button:text-is('Submit')");
+			// Whitespace is not a note.
+			await note.fill("   ");
+			expect(await submit.isDisabled()).toBe(true);
+			await card.locator("[role='radio'] >> text=files").click();
+			await note.fill("Keep the old table.");
+			// Enter is a new line, not a send.
+			await note.press("Enter");
+			await note.pressSequentially("It is still read by the importer.");
+			expect(await note.inputValue()).toBe("Keep the old table.\nIt is still read by the importer.");
+			await note.press("Control+Enter");
+			await alex.waitForSelector("[data-chat-message='user'] >> text=**Anything else**", T);
+			await status(alex, "idle");
+			await alex.waitForSelector("[data-chat-questions]", { state: "detached", ...T });
+			const state = await chatState();
+			expect(state.messages.filter((m) => m.role === "user").pop()!.text).toBe("**Which table holds assets?**\nfiles\n\n**Anything else**\nKeep the old table.\nIt is still read by the importer.");
+		}),
+		60_000,
+	);
+
+	test(
 		"two people on the same chat both see the reply stream; the other's message carries their name",
 		journey("chat-two-people", pages, async () => {
 			const hannah = (other = await open("hannah"));

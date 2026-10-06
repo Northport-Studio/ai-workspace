@@ -12,12 +12,15 @@
 		note?: string;
 		/** Required by the context: always checked, only the mode can change. */
 		locked?: boolean;
+		/** A reference repository, read-only in the workspace: the mode is always read-only and cannot be switched. */
+		readOnly?: boolean;
 	}
 </script>
 
 <script lang="ts">
 	import Checkbox from "../Checkbox.svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		repos: WorktreeRepo[];
@@ -56,6 +59,9 @@
 				{#if repo.note}<span class="flex-none font-mono text-[11px] text-fg-6">{repo.note}</span>{/if}
 			{:else if repo.checked || repo.locked}
 				{#if repo.locked && repo.note}<span class="flex-none font-mono text-[11px] text-fg-6" data-repo-locked>{repo.note}</span>{/if}
+				{#if repo.readOnly}
+					<span class="flex flex-none items-center gap-[4px] rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11px] text-amber" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={11} />read-only</span>
+				{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<div class="flex flex-none items-center gap-[2px] rounded-[6px] bg-input p-[2px]" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
 					{#each MODES as mode (mode.value)}
@@ -72,6 +78,7 @@
 						</button>
 					{/each}
 				</div>
+				{/if}
 			{/if}
 		</div>
 	{:else}

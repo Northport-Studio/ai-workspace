@@ -1,0 +1,95 @@
+<script lang="ts" module>
+	export interface LogLine {
+		seq: number;
+		/** Milliseconds since the epoch. */
+		t: number;
+		/** `build`: fetching and building; `run`: the app itself; `system`: the hoster. */
+		stream: "build" | "run" | "system";
+		text: string;
+	}
+</script>
+
+<script lang="ts">
+	import { tick } from "svelte";
+	import { cx } from "../cx.ts";
+	import Button from "../Button.svelte";
+	import Spinner from "../Spinner.svelte";
+
+	interface Props {
+		lines: LogLine[];
+		/** The backlog is still being read. */
+		loading?: boolean;
+		/** New lines arrive as the app writes them. */
+		live?: boolean;
+		error?: string | null;
+		/** Header text, e.g. the app's name. */
+		title?: string;
+		oncopy?: () => void;
+		onclear?: () => void;
+		onclose?: () => void;
+		class?: string;
+	}
+
+	let { lines, loading = false, live = false, error = null, title, oncopy, onclear, onclose, class: klass = "" }: Props = $props();
+
+	let scroller = $state<HTMLDivElement | null>(null);
+	/** Following the end; scrolling up pauses it until the end is reached again. */
+	let following = $state(true);
+
+	const STREAM: Record<LogLine["stream"], string> = {
+		build: "text-fg-4",
+		run: "text-fg",
+		system: "text-accent-text",
+	};
+
+	const time = (t: number) => {
+		const d = new Date(t);
+		return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+	};
+
+	function onscroll() {
+		if (!scroller) return;
+		following = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+	}
+
+	async function toEnd() {
+		await tick();
+		if (scroller) scroller.scrollTop = scroller.scrollHeight;
+	}
+
+	$effect(() => {
+		void lines.length;
+		if (following) void toEnd();
+	});
+</script>
+
+<div class={cx("flex min-h-0 flex-col overflow-hidden bg-paper-panel text-fg", klass)} data-log-view data-log-lines={lines.length}>
+	<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line px-[12px] py-[7px]">
+		{#if title}<span class="min-w-0 truncate font-mono text-[12px] font-semibold">{title}</span>{/if}
+		{#if live}<span class="flex items-center gap-[5px] font-mono text-[10.5px] text-green"><span class="size-[6px] rounded-full bg-green"></span>live</span>{/if}
+		<span class="flex-1"></span>
+		{#if !following && lines.length}
+			<Button variant="ghost" size="xs" onclick={() => ((following = true), void toEnd())}>Jump to latest</Button>
+		{/if}
+		{#if oncopy}<Button variant="ghost" size="xs" disabled={!lines.length} onclick={() => oncopy()}>Copy</Button>{/if}
+		{#if onclear}<Button variant="ghost" size="xs" disabled={!lines.length} onclick={() => onclear()}>Clear</Button>{/if}
+		{#if onclose}<Button variant="ghost" size="xs" onclick={() => onclose()}>Close</Button>{/if}
+	</div>
+	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-[11.5px] leading-[1.55]" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
+		{#if error}
+			<p class="m-0 px-[12px] py-[6px] text-red">{error}</p>
+		{/if}
+		{#each lines as line (line.seq)}
+			<div class={cx("flex gap-[10px] px-[12px] hover:bg-white/4", STREAM[line.stream])} data-stream={line.stream}>
+				<span class="flex-none select-none text-fg-5">{time(line.t)}</span>
+				<span class="min-w-0 whitespace-pre-wrap break-words">{line.text}</span>
+			</div>
+		{:else}
+			{#if loading}
+				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-fg-5"><Spinner size={9} />Reading the log…</div>
+			{:else if !error}
+				<p class="m-0 px-[12px] py-[6px] text-fg-5">No log lines yet.</p>
+			{/if}
+		{/each}
+	</div>
+</div>

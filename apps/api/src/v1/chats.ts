@@ -39,9 +39,19 @@ const startNow = createRoute({
 	method: "post",
 	path: "/chats/{id}/start-now",
 	tags,
-	summary: "Start the turn that waits in the runner's queue now, over the runner's limit (on an official runner: instance admins only)",
-	request: { params: IdParam },
+	summary: "Start the turn that waits in the runner's queue now, over the runner's limit (on an official runner: instance admins only). While it waits for the runner's load, only with `confirmLoad=true` (the person saw the warning); otherwise 409 `runner_overloaded`.",
+	request: { params: IdParam, query: z.object({ confirmLoad: z.enum(["true", "false"]).optional() }) },
 	responses: { 200: jsonRes(z.object({ started: z.boolean() })), ...errorResponses },
+});
+
+const retry = createRoute({ method: "post", path: "/chats/{id}/retry", tags, summary: "Send again what the chat's last turn was asked, after it ended in an error; it carries on from the conversation so far", request: { params: IdParam }, responses: { 200: jsonRes(ChatQueueItem), ...errorResponses } });
+const resumeUsage = createRoute({
+	method: "post",
+	path: "/chats/{id}/resume-usage",
+	tags,
+	summary: "Usage is available again for the agent account holding this chat's messages: they, and the account's other held messages, go back into the queue",
+	request: { params: IdParam },
+	responses: { 200: jsonRes(z.object({ chats: z.number().int() })), ...errorResponses },
 });
 
 export function registerChatRoutes(v1: App, deps: AppDeps): void {
@@ -187,6 +197,24 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		// An organization's or a person's own machine is theirs to load. An official runner is shared by every organization: its limit holds.
 		if (host?.scope === "official" && !isInstanceAdmin(scope.auth)) throw new RequestError(403, "forbidden", "Turns on a shared runner start in order. Only an instance admin can start one ahead of the queue.");
 		if (host?.version && compareVersions(host.version, MIN_CONCURRENCY_VERSION) < 0) throw new RequestError(409, "runner_update_required", `This runner (${host.version}) is too old to start a waiting turn. Update it to ${MIN_CONCURRENCY_VERSION} or later.`);
+		// Waiting for the machine's load: starting it adds to that load, so the person confirms first.
+		if (chats.queuedReason(row.id) === "load" && c.req.valid("query").confirmLoad !== "true") throw new RequestError(409, "runner_overloaded", "The runner is overloaded. Starting now may slow down other workspaces.");
 		return c.json({ started: chats.startNow(row.id) }, 200);
+	});
+
+	v1.openapi(retry, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Start your own from it to write here.");
+		requireLive(scope, (id) => links.isOnline(id));
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		return c.json(await chats.retry(row, scope.auth.user), 200);
+	});
+
+	v1.openapi(resumeUsage, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		// Held messages run on the chat owner's account: theirs to resume.
+		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "Only the person whose agent account it is can resume it.");
+		const key = await chats.heldKey(row.id);
+		return c.json({ chats: key ? await chats.resumeUsage(key) : 0 }, 200);
 	});
 }

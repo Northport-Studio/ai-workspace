@@ -7,6 +7,9 @@ import { addBlock, noteFragmentName, readBlocks, updateBlock } from "@yard/share
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { type ApiChannel, RpcError, type StreamContext } from "../rpc.ts";
+import { DEFAULT_LOAD_POLICY } from "@yard/shared/protocol";
+import { LoadMonitor, type LoadSample } from "../load.ts";
+import { usageLimitOf } from "./adapter.ts";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
 
@@ -18,7 +21,7 @@ let home: string;
 function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
 	const chunks: E[] = [];
 	const dataListeners: ((chunk: unknown) => void)[] = [];
-	const endListeners: (() => void)[] = [];
+	const endListeners: ((info: { dropped: boolean }) => void)[] = [];
 	let ended: number | null = null;
 	const ctx: StreamContext = {
 		sid: "s",
@@ -32,7 +35,10 @@ function openStream<E>(name: "agent.turn" | "agent.login", params: unknown) {
 		chunks,
 		opened,
 		send: (chunk: unknown) => dataListeners.forEach((l) => l(chunk)),
-		drop: () => endListeners.forEach((l) => l()),
+		/** The link went away under the stream. */
+		drop: () => endListeners.forEach((l) => l({ dropped: true })),
+		/** The API ended the stream itself. */
+		close: () => endListeners.forEach((l) => l({ dropped: false })),
 		get ended() {
 			return ended;
 		},
@@ -43,7 +49,7 @@ const turn = (extra: Record<string, unknown>) => openStream<AgentEvent>("agent.t
 const text = (events: AgentEvent[]) => events.filter((e) => e.type === "message").map((e) => (e as { text: string }).text).join("\n");
 
 beforeAll(async () => {
-	t = createTestRunner({ RUNNER_AGENT_CONCURRENCY: "1" });
+	t = createTestRunner({ RUNNER_AGENT_CONCURRENCY: "1", RUNNER_AGENT_SETTLE_MS: "50", RUNNER_AGENT_LOAD_SETTLE_MS: "200" });
 	home = (await t.call("workspace.provision", { workspaceId: WS, orgId: "org_x" })).home;
 });
 afterAll(() => t.stop());
@@ -85,7 +91,7 @@ describe("agent turns", () => {
 		await until(() => long.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
 		const queued = turn({ prompt: "@@say after" });
 		await until(() => queued.chunks.some((e) => e.type === "queued"), 5000, "queued");
-		expect(queued.chunks[0]).toEqual({ type: "queued", position: 1 });
+		expect(queued.chunks[0]).toEqual({ type: "queued", position: 1, reason: "concurrency" });
 		expect(queued.chunks.some((e) => e.type === "started")).toBe(false);
 
 		const startedAt = Date.now();
@@ -99,15 +105,15 @@ describe("agent turns", () => {
 		expect(text(queued.chunks)).toBe("after");
 	});
 
-	test("a queued turn can be cancelled without ever starting, and a dropped link stops a running turn", async () => {
+	test("a queued turn can be cancelled without ever starting, and a stream the API closes stops a running turn", async () => {
 		const long = turn({ prompt: "@@sleep 20000" });
 		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
 		const waiting = turn({ prompt: "@@say hi" });
 		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
 		waiting.send({ type: "cancel" });
 		expect(waiting.chunks.at(-1)).toMatchObject({ type: "done", code: 130, cancelled: true });
-		long.drop();
-		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped on link drop");
+		long.close();
+		await until(() => long.chunks.some((e) => e.type === "done"), 6000, "stopped when the stream closed");
 	});
 
 	test("a queued turn starts over the limit when asked to; a higher limit starts the ones that wait", async () => {
@@ -116,13 +122,13 @@ describe("agent turns", () => {
 		const first = turn({ prompt: "@@say first\n@@sleep 20000" });
 		const second = turn({ prompt: "@@say second" });
 		await until(() => second.chunks.some((e) => e.type === "queued"), 5000);
-		expect(second.chunks[0]).toEqual({ type: "queued", position: 2 });
+		expect(second.chunks[0]).toEqual({ type: "queued", position: 2, reason: "concurrency" });
 
 		// Started ahead of the queue: it runs beside the long one, and the turn behind it moves up.
 		first.send({ type: "start" });
 		await until(() => first.chunks.some((e) => e.type === "text.delta"), 10_000, "started over the limit");
 		expect(long.ended).toBeNull();
-		expect(second.chunks.at(-1)).toEqual({ type: "queued", position: 1 });
+		expect(second.chunks.at(-1)).toEqual({ type: "queued", position: 1, reason: "concurrency" });
 		expect(second.chunks.some((e) => e.type === "started")).toBe(false);
 
 		// Two run, the limit becomes three: the waiting turn fits. Back to the runner's own setting afterwards.
@@ -235,6 +241,219 @@ describe("agent turns", () => {
 			t.runner.api = before;
 		}
 	}, 30_000);
+});
+
+describe("load gate", () => {
+	const WS2 = "ws_agent2000000000000000000000";
+	const order: string[] = [];
+	const started = (s: { chunks: AgentEvent[] }) => s.chunks.some((e) => e.type === "started");
+	const done = (s: { ended: number | null }) => s.ended !== null;
+
+	beforeAll(async () => {
+		await t.call("workspace.provision", { workspaceId: WS2, orgId: "org_x" });
+	});
+
+	test("the monitor smooths spikes, waits before holding turns, and only lets go below the hysteresis line", () => {
+		let now = 0;
+		let sample: LoadSample = { cpuPercent: 20, memPercent: 30 };
+		const states: string[] = [];
+		const m = new LoadMonitor({ read: () => sample, now: () => now });
+		m.onChange((r) => states.push(r.state));
+		const run = (ms: number, s: LoadSample) => {
+			sample = s;
+			for (const end = now + ms; now < end; ) {
+				now += 1000;
+				m.tick();
+			}
+		};
+		run(30_000, { cpuPercent: 20, memPercent: 30 });
+		// A 14 s spike to 100% CPU does nothing.
+		run(14_000, { cpuPercent: 100, memPercent: 30 });
+		expect(m.state).toBe("ok");
+		run(30_000, { cpuPercent: 20, memPercent: 30 });
+		// Sustained, it does; just over the threshold is `pressured`.
+		run(40_000, { cpuPercent: 92, memPercent: 30 });
+		expect(m.state).toBe("pressured");
+		// Below the threshold but above threshold - hysteresis (80): still held.
+		run(60_000, { cpuPercent: 85, memPercent: 30 });
+		expect(m.state).toBe("pressured");
+		run(60_000, { cpuPercent: 70, memPercent: 30 });
+		expect(m.state).toBe("ok");
+		// Memory alone counts, and well over the line is critical.
+		run(60_000, { cpuPercent: 10, memPercent: 99 });
+		expect(m.state).toBe("critical");
+		// New thresholds apply at once.
+		m.setPolicy({ ...DEFAULT_LOAD_POLICY, memoryThreshold: 100, hysteresis: 0 });
+		run(5_000, { cpuPercent: 10, memPercent: 99 });
+		expect(m.state).toBe("ok");
+		expect(states).toEqual(["pressured", "ok", "critical", "ok"]);
+	});
+
+	test("usage limits are told apart from other errors, with the reset time when the CLI gives one", () => {
+		const now = Date.parse("2026-10-05T12:00:00Z");
+		expect(usageLimitOf("Claude AI usage limit reached|1791460800")).toEqual({ resetsAt: new Date(1791460800 * 1000).toISOString() });
+		expect(usageLimitOf("You've hit your usage limit. Upgrade to Pro or try again in 2 hours 5 minutes.", now)).toEqual({ resetsAt: new Date(now + 125 * 60_000).toISOString() });
+		expect(usageLimitOf("5-hour limit reached ∙ resets 3pm")).toEqual({});
+		expect(usageLimitOf("Invalid API key · Please run /login")).toBeNull();
+		expect(usageLimitOf("The tests do not pass.")).toBeNull();
+	});
+
+	test("under load new turns wait, running ones finish, and they start again in order once load is down", async () => {
+		await t.call("runner.setConcurrency", { agentConcurrency: 3 });
+		const running = turn({ prompt: "@@say running\n@@sleep 400\n@@say still" });
+		await until(() => started(running), 5000, "first turn started");
+		t.runner.load.force({ cpuPercent: 95, memPercent: 20 });
+		expect(t.runner.load.state).toBe("critical");
+
+		const ensured: string[] = [];
+		const ensure = t.runner.boxes.ensure.bind(t.runner.boxes);
+		t.runner.boxes.ensure = (spec, restart) => {
+			ensured.push(spec.id);
+			return ensure(spec, restart);
+		};
+		try {
+			const queued = turn({ prompt: "@@say later" });
+			await until(() => queued.chunks.some((e) => e.type === "queued"), 5000, "queued for load");
+			expect(queued.chunks[0]).toEqual({ type: "queued", position: 1, reason: "load", cpuPercent: 95, memPercent: 20 });
+			// The turn already running carries on to the end.
+			await until(() => done(running), 10_000, "running turn finished");
+			expect(text(running.chunks)).toBe("running\nstill");
+			// Waiting, it started no box.
+			await new Promise((r) => setTimeout(r, 300));
+			expect(started(queued)).toBe(false);
+			expect(ensured).toEqual([]);
+
+			// Memory alone holds turns too; CPU back down below the threshold but above the hysteresis line still holds.
+			t.runner.load.force({ cpuPercent: 10, memPercent: 93 });
+			expect(t.runner.load.state).not.toBe("ok");
+			t.runner.load.force({ cpuPercent: 85, memPercent: 20 });
+			expect(t.runner.load.state).not.toBe("ok");
+			await new Promise((r) => setTimeout(r, 300));
+			expect(started(queued)).toBe(false);
+
+			t.runner.load.force({ cpuPercent: 40, memPercent: 20 });
+			expect(t.runner.load.state).toBe("ok");
+			await until(() => done(queued), 10_000, "queued turn ran");
+			expect(text(queued.chunks)).toBe("later");
+			expect(ensured.length).toBeGreaterThan(0);
+		} finally {
+			t.runner.boxes.ensure = ensure;
+			t.runner.load.force(null);
+			t.runner.load.force({ cpuPercent: 0, memPercent: 0 });
+		}
+	});
+
+	test("chat turns go first, and one workspace's backlog does not starve another; none is lost", async () => {
+		await t.call("runner.setConcurrency", { agentConcurrency: 1 });
+		t.runner.load.force({ cpuPercent: 99, memPercent: 20 });
+		order.length = 0;
+		const make = (ws: string, name: string, mode: string) => {
+			const s = openStream<AgentEvent>("agent.turn", { workspaceId: ws, turnId: `t-${name}`, provider: "fake", mode, prompt: `@@say ${name}` });
+			const write = s.chunks.push.bind(s.chunks);
+			s.chunks.push = (...events: AgentEvent[]) => {
+				if (events.some((e) => e.type === "started")) order.push(name);
+				return write(...events);
+			};
+			return s;
+		};
+		// One workspace queues a backlog of project work first; the other workspace's work and a chat come later.
+		const all = [make(WS, "a1", "implement"), make(WS, "a2", "implement"), make(WS, "a3", "implement"), make(WS2, "b1", "implement"), make(WS2, "b2", "implement"), make(WS, "chat", "chat")];
+		await until(() => all.every((s) => s.chunks.some((e) => e.type === "queued")), 5000, "all queued");
+		const positions = Object.fromEntries(all.map((s, i) => [["a1", "a2", "a3", "b1", "b2", "chat"][i], (s.chunks.at(-1) as { position: number }).position]));
+		expect(positions.chat).toBe(1);
+
+		t.runner.load.force({ cpuPercent: 30, memPercent: 20 });
+		await until(() => all.every(done), 20_000, "every queued turn ran");
+		expect(order).toEqual(["chat", "b1", "a1", "b2", "a2", "a3"]);
+		expect(all.every((s) => s.chunks.filter((e) => e.type === "done").length === 1)).toBe(true);
+		await t.call("runner.setConcurrency", { agentConcurrency: null });
+	});
+
+	test("Start now runs a turn held for load; a turn that waits longer than the limit fails with a clear message", async () => {
+		t.runner.load.force({ cpuPercent: 99, memPercent: 20 });
+		try {
+			const forced = turn({ prompt: "@@say forced" });
+			await until(() => forced.chunks.some((e) => e.type === "queued"), 5000);
+			forced.send({ type: "start" });
+			await until(() => done(forced), 10_000, "started on request");
+			expect(text(forced.chunks)).toBe("forced");
+
+			t.runner.turns.setMaxQueueWait(0.005);
+			const expired = turn({ prompt: "@@say never" });
+			await until(() => done(expired), 5000, "gave up waiting");
+			expect(expired.chunks.find((e) => e.type === "error")).toMatchObject({ message: expect.stringContaining("waited 1 minute in the runner's queue") });
+			expect(started(expired)).toBe(false);
+		} finally {
+			t.runner.turns.setMaxQueueWait(null);
+			t.runner.load.force({ cpuPercent: 0, memPercent: 0 });
+		}
+	});
+
+	test("idle boxes paused at critical start again once load is back; a box a person stopped never does", async () => {
+		const boxes = t.runner.boxes;
+		const statuses: { id: string; running: boolean; paused?: boolean; restarted?: boolean; stoppedBy?: string | null }[] = [];
+		const onStatus = boxes.onStatus;
+		boxes.onStatus = (spec, running, info) => statuses.push({ id: spec.id, running, ...info });
+		boxes.pauseGraceMs = 0;
+		const spec = boxes.spec(t.runner.accounts.lookup(WS2)!, null);
+		try {
+			await boxes.ensure(spec);
+			await boxes.balance("critical", { autoPauseIdleBoxes: false }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+
+			// One box per reading, the one idle longest first: the other workspace's box, used earlier, goes before this one.
+			const other = boxes.spec(t.runner.accounts.lookup(WS)!, null).id;
+			await boxes.balance("critical", { autoPauseIdleBoxes: true }, 0);
+			expect(statuses.map((x) => x.id)).toEqual([other]);
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+			await boxes.balance("critical", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(false);
+			expect(boxes.stoppedBy(spec.id)).toBe("system");
+			expect(statuses.at(-1)).toMatchObject({ id: spec.id, running: false, stoppedBy: "system", paused: true });
+
+			// Not while turns wait: they come first.
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 2);
+			expect(await boxes.driver.running(spec.id)).toBe(false);
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(other)).toBe(true);
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+			expect(boxes.stoppedBy(spec.id)).toBeNull();
+			expect(statuses.filter((x) => x.running)).toEqual([expect.objectContaining({ running: true, restarted: true }), expect.objectContaining({ running: true, restarted: true })]);
+
+			// A person stops it: no load cycle brings it back, and a later system stop does not turn it into the runner's.
+			await t.call("box.stop", { workspaceId: WS2, by: "user" });
+			expect(boxes.stoppedBy(spec.id)).toBe("user");
+			await boxes.stop(spec.id, { by: "system", paused: true });
+			expect(boxes.stoppedBy(spec.id)).toBe("user");
+			await boxes.balance("critical", { autoPauseIdleBoxes: true }, 0);
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(false);
+			// A project's Stop while its box is paused keeps it down; a running box is left alone.
+			await boxes.ensure(spec);
+			await boxes.stop(spec.id, { by: "system", paused: true });
+			await t.call("box.userStopped", { workspaceId: WS2 });
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(false);
+			await boxes.ensure(spec);
+			await t.call("box.userStopped", { workspaceId: WS2 });
+			expect(await boxes.driver.running(spec.id)).toBe(true);
+			expect(boxes.stoppedBy(spec.id)).toBeNull();
+			// Stopping a workspace's runtime counts as a person's stop too.
+			await boxes.ensure(spec);
+			await t.call("workspace.stopBoxes", { workspaceId: WS2, force: true, by: "user" });
+			await boxes.balance("ok", { autoPauseIdleBoxes: true }, 0);
+			expect(await boxes.driver.running(spec.id)).toBe(false);
+			// Its next turn starts it, as it always did.
+			const next = openStream<AgentEvent>("agent.turn", { workspaceId: WS2, turnId: "t-after-stop", provider: "fake", prompt: "@@say back" });
+			await until(() => done(next), 10_000);
+			expect(text(next.chunks)).toBe("back");
+			expect(boxes.stoppedBy(spec.id)).toBeNull();
+		} finally {
+			boxes.onStatus = onStatus;
+			boxes.pauseGraceMs = 60_000;
+		}
+	});
 });
 
 describe("agent sign-in", () => {

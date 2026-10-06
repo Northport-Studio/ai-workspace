@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { loadConfig } from "./config.ts";
+import { loadConfig, validateDataDir } from "./config.ts";
 import { scrub, redact } from "./log.ts";
 import { dropPrivileges } from "./box/process.ts";
 import { configPath, loadPersistedConfig, savePersistedConfig, updatePersistedConfig } from "./persist.ts";
@@ -54,5 +54,33 @@ describe("runner config", () => {
 	test("registered secrets are scrubbed from log lines", () => {
 		redact("ghs_supersecrettoken");
 		expect(scrub("pushing with ghs_supersecrettoken now")).toBe("pushing with [redacted] now");
+	});
+});
+
+describe("--data-dir", () => {
+	test("a new or empty directory, or one a runner already used, is taken as an absolute path", () => {
+		const root = tmp();
+		expect(validateDataDir(join(root, "new"))).toEqual({ dir: join(root, "new") });
+		expect(validateDataDir("yard-a", root)).toEqual({ dir: join(root, "yard-a") });
+		mkdirSync(join(root, "empty", "lost+found"), { recursive: true });
+		expect(validateDataDir(join(root, "empty"))).toEqual({ dir: join(root, "empty") });
+		const used = join(root, "used");
+		savePersistedConfig(used, { mode: "docker" });
+		mkdirSync(join(used, "home"));
+		expect(validateDataDir(used)).toEqual({ dir: used });
+		const owned = join(root, "owned");
+		mkdirSync(join(owned, "state"), { recursive: true });
+		writeFileSync(join(owned, "state", "owner.json"), "{}");
+		writeFileSync(join(owned, "runner.pid"), "");
+		expect(validateDataDir(owned)).toEqual({ dir: owned });
+	});
+
+	test("a directory with other things in it is refused, with a clear message", () => {
+		const root = tmp();
+		writeFileSync(join(root, "notes.txt"), "mine");
+		const res = validateDataDir(root);
+		expect(res).toEqual({ error: expect.stringContaining(`${root} already has other files in it (notes.txt) and is not a Yard data directory`) });
+		expect(validateDataDir(join(root, "notes.txt"))).toEqual({ error: expect.stringContaining("is a file") });
+		expect(validateDataDir("  ")).toEqual({ error: "--data-dir needs a path" });
 	});
 });

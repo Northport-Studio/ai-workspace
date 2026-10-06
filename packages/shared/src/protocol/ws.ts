@@ -48,6 +48,17 @@ export const ServerEventName = z.enum([
 	"conflict.resolved",
 	/** A comment thread was started, answered, edited, resolved or reopened: the `CommentThread` as it is now. */
 	"comment.thread",
+	/**
+	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
+	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.
+	 */
+	"sheets.changed",
+	/** On a project's channel: an app instance changed state, `{ containerId, repo, name, instance }` (an `AppInstance`, null once reset). */
+	"app.status",
+	/** On a project's channel: new log lines of an app, `{ containerId, repo, name, instanceId, lines }`. */
+	"app.log",
+	/** On a workspace's channel: an app config or env value changed in some layer, `{ workspaceId, containerId }` (containerId null for the workspace layer); reload the apps. */
+	"app.config",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

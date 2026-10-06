@@ -51,9 +51,11 @@ import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
-import type { CanvasHost, CanvasPerson, CanvasProject, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
+import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
+import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
+import { sourcesOf } from "#lib/code/sources.svelte.ts";
 
 /** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
 export interface PendingMove {
@@ -417,9 +419,14 @@ export class CanvasState {
 	/** Comment threads on this canvas's blocks. */
 	readonly comments: CommentsState;
 	#stopComments: () => void;
+	/** The documents the mirrors on this canvas show blocks of. */
+	readonly mirrors: MirrorSources;
+	/** "Show on sheet…": the sheets menu, for these blocks, hanging from `anchor`. */
+	sheetMenu = $state.raw<{ ids: string[]; anchor: HTMLElement } | null>(null);
 
 	constructor(host: CanvasHost) {
 		this.host = host;
+		this.mirrors = new MirrorSources(host.socket, () => host.sheets);
 		this.comments = new CommentsState(host.workspaceId, host.container);
 		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
@@ -449,6 +456,21 @@ export class CanvasState {
 				const readOnly = this.readOnly;
 				untrack(() => {
 					if (readOnly) this.#halt();
+				});
+			});
+			// Each sheet a mirror here comes from is followed while the mirror is here.
+			$effect(() => {
+				const own = host.docId;
+				const wanted = new Set(this.#allBlocks.flatMap((block) => (block.type === "mirror" && block.source.doc !== own ? [block.source.doc] : [])));
+				void host.sheets;
+				untrack(() => this.mirrors.follow(wanted));
+			});
+			// "Show hidden": mirrors turned off on this sheet come and go.
+			$effect(() => {
+				void host.showHidden;
+				untrack(() => {
+					this.#blocksDirty = true;
+					this.#flush();
 				});
 			});
 			// A document that does not open is tried again.
@@ -675,7 +697,10 @@ export class CanvasState {
 		this.#blocksDirty = false;
 		// A project's frame, which older documents may still hold, is not part of the canvas: it is never drawn,
 		// selected, counted or measured. (A group placeholder of that age is read as an empty group, see `upgradeBlock`.)
-		const blocks = readBlocks(this.doc).filter(isOnCanvas).sort(byCreation);
+		const all = readBlocks(this.doc).filter(isOnCanvas).sort(byCreation);
+		this.#allBlocks = all;
+		// A mirror turned off on this sheet is not drawn, unless "Show hidden" is on.
+		const blocks = this.host.showHidden ? all : all.filter((block) => !(block.type === "mirror" && block.hidden));
 		this.blocks = blocks;
 		const ids = new Set<string>();
 		for (const block of blocks) {
@@ -941,6 +966,10 @@ export class CanvasState {
 	// ── Derived views of the document ──────────────────────────────────────
 
 	readonly byId = $derived(new Map(this.blocks.map((block) => [block.id, block])));
+	/** Every block of the document, also mirrors turned off on this sheet that are not drawn. */
+	#allBlocks = $state.raw<Block[]>([]);
+	/** Some mirror here is turned off: the toolbar offers "Show hidden". */
+	readonly hasHidden = $derived(this.#allBlocks.some((block) => block.type === "mirror" && block.hidden));
 	/** Blocks drawn on the canvas itself (not inside a context). */
 	readonly topLevel = $derived(this.blocks.filter((block) => !block.parent));
 	/** The open projects of the workspace this canvas belongs to. None on a project's own canvas. */
@@ -971,6 +1000,7 @@ export class CanvasState {
 	titleOf(block: Block): string {
 		// The note's own first line; the title stored on the block is only what it was when the note was created.
 		if (block.type === "note") return this.notePreview(block.id).title || plainLine(block.title) || "Note";
+		if (block.type === "mirror") return this.mirrors.titleOf(block);
 		return blockTitle(block);
 	}
 
@@ -1024,6 +1054,10 @@ export class CanvasState {
 
 	/** `IN N PROJECT(S)` for a block that projects link to; `LOCAL EDIT` on a project's canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
+		if (block.type === "mirror") {
+			const view = this.mirrors.view(block);
+			return view.status === "ok" ? `FROM ${view.sheet.name.toUpperCase()}` : undefined;
+		}
 		if (this.conflictOf(block)) return "CONFLICT";
 		if (block.localEdit) return "LOCAL EDIT";
 		const count = this.usage.get(block.id) ?? 0;
@@ -1088,7 +1122,56 @@ export class CanvasState {
 
 	/** A block that can be linked into a project: one that sits on the canvas itself and is neither a placeholder nor a chat log. */
 	#linkable(block: Block | undefined): boolean {
-		return !!block && !block.parent && isGroupable(block);
+		// A mirror is not linked into a project: what it shows belongs to another sheet.
+		return !!block && !block.parent && isGroupable(block) && block.type !== "mirror";
+	}
+
+	// ── Sheets and mirrors ─────────────────────────────────────────────────
+
+	/** The sheets a block here can be shown on: the others this person may change. */
+	get otherSheets(): CanvasSheet[] {
+		return (this.host.sheets ?? []).filter((sheet) => sheet.docId !== this.host.docId && sheet.canEdit);
+	}
+
+	/** What a mirror shows right now. */
+	mirrorView(block: BlockOf<"mirror">): MirrorView {
+		return this.mirrors.view(block);
+	}
+
+	/** Opens the "Show on sheet…" menu for these blocks. */
+	openSheetMenu(ids: string[], anchor: HTMLElement): void {
+		this.sheetMenu = this.sheetMenu && this.sheetMenu.ids.join() === ids.join() ? null : { ids, anchor };
+	}
+
+	/**
+	 * Shows blocks of this sheet on another one: each gets a mirror there, at a free spot, the size it is here. A
+	 * mirror stands for its own source, so showing one shows the original.
+	 */
+	async showOnSheet(sheet: CanvasSheet, ids: string[]): Promise<void> {
+		this.sheetMenu = null;
+		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => isGroupable(block));
+		if (blocks.length === 0 || this.readOnly) return;
+		try {
+			for (const block of blocks) {
+				const source = block.type === "mirror" ? block.source : { doc: this.host.docId, block: block.id };
+				await this.mirrors.show(sheet, source, { w: block.w, h: block.h }, this.host.user.name);
+			}
+			const what = blocks.length === 1 ? `"${this.titleOf(blocks[0]!)}"` : `${blocks.length} blocks`;
+			this.host.toast(`${what} ${blocks.length === 1 ? "is" : "are"} shown on ${sheet.name} too.`);
+		} catch {
+			this.host.toast(`It could not be shown on ${sheet.name}.`, "error");
+		}
+	}
+
+	/** Turns a mirror off on this sheet, or on again. The other sheets keep theirs. One undo step. */
+	setMirrorHidden(blockId: string, hidden: boolean): void {
+		const block = this.byId.get(blockId);
+		if (block?.type !== "mirror" || !!block.hidden === hidden) return;
+		this.#edit((doc) => void updateBlock(doc, blockId, { hidden: hidden || undefined } as Partial<Block>, this.#origin), hidden ? "turn off" : "turn on");
+		if (hidden && !this.host.showHidden) {
+			this.select([]);
+			this.host.toast("Turned off on this sheet. “Show hidden” in the toolbar shows it again.");
+		}
 	}
 
 	/** Linking is on offer: this is the workspace canvas, it can be edited, and the page can link. */
@@ -1192,14 +1275,29 @@ export class CanvasState {
 		// Viewers read comments; people who can edit write them.
 		const comments = this.comments.threadsOfBlock(block.id).length;
 		const comment: BlockAction[] = !this.readOnly || comments ? [{ id: "comment", label: comments ? `Comments (${comments})` : "Comment", overflow: true }] : [];
-		const more: BlockAction[] = [...comment, ...(this.readOnly ? [] : [...this.#pinAction([block]).map((a) => ({ ...a, overflow: true })), ...project, ...unlink])];
+		// "Show on sheet…": the same block, at its own place on another sheet.
+		const sheets: BlockAction[] = edit && !this.host.container && isGroupable(block) && this.otherSheets.length ? [{ id: "show-on-sheet", label: "Show on sheet…", menu: true, overflow: true, expanded: this.sheetMenu?.ids.includes(block.id) ?? false }] : [];
+		const more: BlockAction[] = [...comment, ...(this.readOnly ? [] : [...this.#pinAction([block]).map((a) => ({ ...a, overflow: true })), ...project, ...sheets, ...unlink])];
 		switch (block.type) {
+			case "mirror": {
+				const view = this.mirrors.view(block);
+				return [
+					...(view.status === "ok" ? [{ id: "go-to-original", label: "Go to original", icon: "expand" } satisfies BlockAction, ask] : []),
+					...(edit ? [block.hidden ? ({ id: "show-here", label: "Turn on on this sheet", overflow: true } satisfies BlockAction) : ({ id: "hide-here", label: "Turn off on this sheet", overflow: true } satisfies BlockAction)] : []),
+					...(view.status === "ok" ? sheets : []),
+					...(view.status === "ok" && !this.readOnly ? this.#pinAction([block]).map((a) => ({ ...a, overflow: true })) : []),
+					...(this.readOnly ? [] : [{ id: "delete", label: "Remove from this sheet…", tone: "danger", overflow: true } satisfies BlockAction]),
+				];
+			}
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
 			case "setup":
 				return [];
-			case "repo":
-				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...more, ...del];
+			case "repo": {
+				// A reference repository is read-only in the workspace: marked (and unmarked) from its block.
+				const flag: BlockAction[] = edit && this.host.setRepoReadOnly ? [this.repoReadOnly(block) ? { id: "allow-edits", label: "Allow edits", overflow: true } : { id: "read-only", label: "Mark as read-only", overflow: true }] : [];
+				return [{ id: "explore", label: "Explore files", icon: "folder" }, ask, ...flag, ...more, ...del];
+			}
 			case "context":
 				return [expand(), ask, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more, ...del];
 			case "link":
@@ -1232,6 +1330,21 @@ export class CanvasState {
 		}
 	}
 
+	/** Whether a repo block's repository is marked read-only in the workspace. */
+	repoReadOnly(block: BlockOf<"repo">): boolean {
+		return !!sourcesOf(this.host.workspaceId).repo(block.repoId)?.readOnly;
+	}
+
+	async setRepoReadOnly(block: BlockOf<"repo">, readOnly: boolean): Promise<void> {
+		try {
+			await this.host.setRepoReadOnly?.(block.repoId, readOnly);
+			sourcesOf(this.host.workspaceId).refresh();
+			this.host.toast(readOnly ? `${block.title} is read-only in this workspace: projects only read it, and agents leave it alone.` : `${block.title} can be changed in projects again.`);
+		} catch (err) {
+			this.host.toast(`That did not work. ${(err as Error)?.message ?? ""}`.trim(), "error");
+		}
+	}
+
 	/** Turns a file or image block's preview off (name, path, size and type only) or on again. One undo step. */
 	setPreview(blockId: string, on: boolean): void {
 		const block = this.byId.get(blockId);
@@ -1259,7 +1372,7 @@ export class CanvasState {
 	runAction(blockId: string, action: string, anchor?: HTMLElement): void {
 		const block = this.byId.get(blockId);
 		if (!block) return;
-		if (action !== "more" && action !== "link") this.blockMenu = null;
+		if (action !== "more" && action !== "link" && action !== "show-on-sheet") this.blockMenu = null;
 		switch (action) {
 			case "more":
 				this.blockMenu = this.blockMenu?.blockId === blockId || !anchor ? null : { blockId, anchor };
@@ -1273,6 +1386,10 @@ export class CanvasState {
 			case "preview-on":
 			case "preview-off":
 				return this.setPreview(blockId, action === "preview-on");
+			case "read-only":
+			case "allow-edits":
+				if (block.type === "repo") void this.setRepoReadOnly(block, action === "read-only");
+				return;
 			case "link":
 				// From the "…" menu the project menu hangs where that menu was.
 				if (anchor ?? this.blockMenu?.anchor) this.openProjectMenu([blockId], (anchor ?? this.blockMenu?.anchor)!, "block");
@@ -1280,6 +1397,19 @@ export class CanvasState {
 				return;
 			case "take":
 				return this.askTake([blockId]);
+			case "show-on-sheet":
+				if (anchor ?? this.blockMenu?.anchor) this.openSheetMenu([blockId], (anchor ?? this.blockMenu?.anchor)!);
+				this.blockMenu = null;
+				return;
+			case "hide-here":
+			case "show-here":
+				return this.setMirrorHidden(blockId, action === "hide-here");
+			case "go-to-original":
+				if (block.type === "mirror") {
+					const sheet = this.mirrors.sheetOf(block.source.doc);
+					if (sheet) this.host.openSheet?.(sheet.id, block.source.block);
+				}
+				return;
 			case "expand":
 			case "explore":
 				return this.expand(blockId);
@@ -2609,6 +2739,7 @@ export class CanvasState {
 	);
 
 	destroy(): void {
+		this.mirrors.destroy();
 		this.#stopComments();
 		this.#detach?.();
 		this.#detach = null;
