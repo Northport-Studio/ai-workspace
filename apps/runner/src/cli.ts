@@ -15,6 +15,7 @@ import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
 import { hosterCommand } from "./cli/hoster.ts";
 import { DEFAULT_API_URL } from "./cli/util.ts";
+import { checkDataDirShared } from "./data-dir-mount.ts";
 import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import { loadDevice } from "./device.ts";
 import { Link } from "./link.ts";
@@ -653,7 +654,11 @@ async function start(config: RunnerConfig, hooks: { onConnected?: (runnerId: str
 	const runner = new Runner(config);
 	log.info("runner_starting", { version: RUNNER_VERSION, api: config.apiUrl, mode: config.mode, posixMode: config.posixMode, dataDir: config.dataDir });
 	if (config.mode === "direct") log.warn("not_containerized", { note: "direct mode: workspaces run as processes on this machine" });
-	else if (config.driver === "docker") void refreshBoxImage(config);
+	else if (config.driver === "docker") {
+		const unshared = checkDataDirShared(config.dataDir);
+		if (unshared) log.error("data_dir_not_shared", { dataDir: config.dataDir, note: unshared });
+		void refreshBoxImage(config);
+	}
 
 	// A Mac that idles to sleep drops the link and every workspace with it. The assertion ends with this process.
 	if (process.platform === "darwin" && config.keepAwake) {

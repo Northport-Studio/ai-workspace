@@ -31,9 +31,9 @@ export interface Rule {
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
 const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["canvas", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["canvas", "canvas-view", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace"] as const;
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load"] as const;
 
@@ -177,6 +177,11 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/account/security/**", "apps/web/src/lib/state/security.svelte.ts", "apps/web/src/lib/state/webauthn.ts", "apps/api/src/v1/two-factor.ts", "apps/api/src/auth/totp.ts", "packages/shared/ui/settings/QrCode.svelte", "packages/shared/ui/settings/RecoveryCodes.svelte"],
 		run: ["security"],
 	},
+	{
+		why: "email preferences, the unsubscribe page and the email templates",
+		paths: ["apps/web/src/routes/(app)/account/email/**", "apps/web/src/routes/(auth)/email/**", "apps/web/src/lib/state/email-preferences.svelte.ts", "apps/api/src/lib/email-layout.ts", "apps/api/src/lib/email-preferences.ts", "apps/api/src/lib/emails.ts", "apps/api/scripts/email-preview.ts"],
+		run: ["email"],
+	},
 	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org"] },
 
 	// --- account, organization, runners ----------------------------------------------------------------------------
@@ -257,7 +262,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
 	{
 		why: "runners",
-		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
+		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
 		run: ["org", "settings", "runner-load"],
 	},
 	{
@@ -305,7 +310,7 @@ export const RULES: readonly Rule[] = [
 		run: ["screenshot"],
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
-	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte"], run: ["spec-flow", "frame"] },
+	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte", "packages/shared/ui/container/OpenCriteriaCard.svelte", "apps/web/src/lib/container/progress.ts"], run: ["spec-flow", "frame"] },
 	{
 		why: "terminals",
 		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],
@@ -316,6 +321,12 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/*/w/*/git/**", "apps/web/src/lib/code/**", "apps/web/src/lib/canvas/blocks/Code.svelte", "packages/shared/ui/canvas/{CodeLines,FileBlock,JsonTree,ViewSwitch}.svelte", "packages/shared/ui/container/{CodeView,CommitBox,CommitList,Diff*,GitCard,GitActionBar,ConflictCard,GitOperationDialog,FilePathBar,PaperFileTree,PaperPane,WorktreeChecklist}.svelte", "packages/shared/ui/app/GitPanelRow.svelte", "apps/runner/src/git/**", "docker/box/askpass.sh"],
 		run: ["code", "files", "spec-flow", "groups", "workspace"],
 	},
+	{
+		why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time",
+		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
+		run: ["merge-queue", "spec-flow"],
+	},
+	{ why: "the sidebar's project list (and its multi-select)", paths: ["apps/web/src/lib/workspace/ContainersSidebar.svelte"], run: [...WORKSPACE, "merge-queue"] },
 	{
 		why: "projects",
 		paths: [
@@ -349,7 +360,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/workspace/ChatSidebar.svelte",
 			"apps/web/src/lib/canvas/blocks/ChatLog.svelte",
 			"packages/shared/ui/canvas/ChatLogBlock.svelte",
-			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker}.svelte",
+			"packages/shared/ui/app/{Chat*,Composer,ContextChips,QuestionsCard,ModelPicker,Subagent*}.svelte",
 			"packages/shared/src/chat/**",
 			"apps/api/src/lib/chat/**",
 			"apps/api/src/v1/chats.ts",
@@ -380,6 +391,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/canvas/{SheetTabs,SheetAccessDialog}.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
 		run: ["sheets", "canvas"],
 	},
+	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },
 	{
 		why: "the workspace frame: header, sidebars, footer",

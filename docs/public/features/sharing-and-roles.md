@@ -4,7 +4,7 @@ slug: features/sharing-and-roles
 description: Organization and workspace roles, the Share dialog, organization-wide access, invites and allowed email domains.
 section: Features
 order: 12
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/canvas/SheetAccessDialog.svelte

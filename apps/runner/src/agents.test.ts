@@ -228,6 +228,53 @@ describe("the workspace chat", () => {
 		expect(after.messages.some((m) => m.text.includes("from hannah") || m.text === "@@say first")).toBe(false);
 	}, 90_000);
 
+	test("Clear all takes back the waiting messages; a member cannot clear someone else's", async () => {
+		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
+		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");
+		await say(alex, chatId, "@@say cleared one");
+		await say(alex, chatId, "@@say cleared two");
+		expect(await hannah.json<unknown>(`/v1/chats/${chatId}/queue`, { method: "DELETE" })).toEqual({ removed: 0 });
+		expect((await chatOf(alex, chatId)).queue).toHaveLength(2);
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/queue`, { method: "DELETE" })).toEqual({ removed: 2 });
+		expect((await chatOf(hannah, chatId)).queue).toEqual([]);
+
+		// The running turn is untouched, and nothing runs after it.
+		expect((await chatOf(alex, chatId)).status).toBe("running");
+		await alex.json(`/v1/chats/${chatId}/cancel`, { method: "POST" });
+		const after = await settled(alex, chatId);
+		expect(after.messages.some((m) => m.text.startsWith("cleared") || m.text.startsWith("@@say cleared"))).toBe(false);
+	}, 90_000);
+
+	test("subagents: listed while they run, their work kept out of the reply, one stopped while the turn goes on", async () => {
+		await say(alex, chatId, "@@say Handing off.\n@@subagent Count files | 200\n@@subagent Slow count | 20000\n@@say Carried on.");
+		// The live snapshot (what a reload draws) lists them.
+		let live: Chat["live"] = null;
+		await until(async () => !!(live = (await chatOf(alex, chatId)).live)?.subagents.some((s) => s.description === "Slow count" && s.canStop), 10_000, "the second subagent");
+		const slow = live!.subagents.find((s) => s.description === "Slow count")!;
+		expect(live!.subagents.find((s) => s.description === "Count files")).toMatchObject({ status: "completed", agentType: "general-purpose", canStop: false, text: "Working on: Count files.\n\nCount files: finished" });
+		expect(live!.text).not.toContain("Working on");
+
+		// Nobody outside the workspace can, and a subagent that is unknown or done is not stopped.
+		expect((await mallory.request(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).status).toBe(404);
+		const done = live!.subagents.find((s) => s.description === "Count files")!;
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${done.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/toolu_unknown/stop`, { method: "POST" })).toEqual({ stopped: false });
+
+		const startedAt = Date.now();
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: true });
+		const after = await settled(alex, chatId);
+		expect(Date.now() - startedAt).toBeLessThan(8000);
+		const reply = lastAgent(after);
+		expect(reply).toMatchObject({ text: "Handing off.\n\nThe subagent says: Count files: finished.\n\nThe subagent says: Slow count was stopped.\n\nCarried on.", cancelled: false, error: null });
+		// Kept with the message: each subagent with its own steps.
+		expect(reply.subagents.map((s) => [s.description, s.status, s.canStop])).toEqual([["Count files", "completed", false], ["Slow count", "stopped", false]]);
+		expect(reply.subagents.every((s) => s.endedAt)).toBe(true);
+		expect(reply.activity.filter((a) => a.parent === slow.id)).toEqual([expect.objectContaining({ kind: "run", done: true })]);
+		expect(reply.activity.filter((a) => !a.parent).map((a) => a.label)).toEqual(["Delegated: Count files", "Delegated: Slow count"]);
+		// Finished: nothing left to stop.
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
+	}, 90_000);
+
 	test("a question from the agent puts the chat in 'awaiting input'", async () => {
 		await say(alex, chatId, "@@ask Which table holds assets?|assets|files");
 		const after = await settled(alex, chatId);

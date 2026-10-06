@@ -63,6 +63,9 @@ contexts](../features/groups-and-contexts.md).
   any mode. `V` goes back to selecting.
 - Scroll to pan; `⌘/Ctrl` + scroll or a pinch zooms.
 - `Enter` opens the selected block: a note to write in, a group, a picture.
+- Each canvas, sheet and project opens where you last left it on this
+  browser. If nothing would be in view there any more, it opens fitted
+  around all its blocks.
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 

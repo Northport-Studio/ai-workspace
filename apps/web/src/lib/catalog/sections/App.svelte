@@ -19,6 +19,9 @@
 		CardRow,
 		ChatActionCard,
 		ChatActivity,
+		SubagentList,
+		type SubagentRow,
+		SubagentThread,
 		ChatForkConfirm,
 		ChatMessage,
 		ChatTabs,
@@ -116,18 +119,19 @@
 	let closedOpen = $state(false);
 	let closedAction = $state("—");
 	let rowMenu = $state("—");
-	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number }; caption?: string }[] = [
-		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md" },
+	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number; source?: "plan" | "criteria" }; criteria?: { done: number; total: number }; caption?: string; steps?: string[]; live?: string }[] = [
+		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md", steps: ["Read asset-grid.svelte"], live: "Reading selection.svelte.ts" },
 		{ id: "c1", title: "Billing banner copy", status: "draft", agent: "idle", add: 0, del: 0 },
-		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows" },
+		{ id: "c2", title: "Asset grid keyboard navigation and focus rings across every view", status: "ready", agent: "running", add: 184, del: 37, progress: { done: 3, total: 5 }, caption: "Arrow keys move the focus ring across rows", steps: ["Read AssetGrid.svelte", "Read packages/shared/ui/focus-ring.ts", "Edited apps/web/src/lib/assets/AssetGrid.svelte"], live: "Running bun test apps/web/src/lib/assets/grid-keys.test.ts" },
 		{ id: "c3", title: "Upload retry with backoff", status: "ready", agent: "awaiting_input", add: 42, del: 6, progress: { done: 1, total: 4 } },
 		{ id: "c5", title: "Thumbnail cache", status: "ready", agent: "idle", add: 12, del: 3, progress: { done: 2, total: 6 } },
 		{ id: "c6", title: "Search index rebuild", status: "ready", agent: "error", error: "The runner went offline while the agent was working.", add: 31, del: 4, progress: { done: 1, total: 5 } },
 		{ id: "c7", title: "Fix the footer links (no spec)", status: "creating", agent: "error", direct: true, error: "The repository could not be checked out.", add: 0, del: 0 },
-		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: "idle", add: 96, del: 12, progress: { done: 5, total: 5 } },
+		{ id: "c4", title: "Undo for bulk delete", status: "done", agent: "idle", add: 96, del: 12, progress: { done: 5, total: 5, source: "criteria" }, criteria: { done: 5, total: 5 } },
+		{ id: "c8", title: "Share links that expire", status: "done", agent: "idle", add: 141, del: 20, progress: { done: 9, total: 10, source: "criteria" }, criteria: { done: 9, total: 10 } },
 	];
 
-	const statusCases: [ContainerStatus, ContainerAgentState, boolean][] = [
+	const statusCases: [ContainerStatus, ContainerAgentState, boolean, { done: number; total: number; accepted?: boolean }?][] = [
 		["creating", "running", false],
 		["creating", "running", true],
 		["creating", "error", false],
@@ -137,6 +141,8 @@
 		["ready", "error", false],
 		["ready", "idle", false],
 		["done", "idle", false],
+		["done", "idle", false, { done: 9, total: 10 }],
+		["done", "idle", false, { done: 9, total: 10, accepted: true }],
 	];
 
 	// Chat
@@ -169,6 +175,24 @@
 		{ id: "s8", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);
+
+	// Subagents: times are fixed against `subagentNow`, so the demo looks the same at every capture.
+	const subagentNow = Date.parse("2026-10-05T10:02:00Z");
+	const subagentRows: SubagentRow[] = [
+		{ id: "a1", description: "Find every caller of useSelection", agentType: "Explore", status: "running", startedAt: "2026-10-05T10:01:18Z", lastStep: "Running Searched useSelection in northport/atlas", canStop: true },
+		{ id: "a2", description: "Run the asset tests", agentType: "general-purpose", status: "running", startedAt: "2026-10-05T09:58:51Z", canStop: true },
+		{ id: "a3", description: "Count files", agentType: "general-purpose", status: "completed", startedAt: "2026-10-05T09:55:00Z", endedAt: "2026-10-05T09:55:09Z", canStop: false },
+		{ id: "a4", description: "Slow count", agentType: "general-purpose", status: "stopped", startedAt: "2026-10-05T09:50:00Z", endedAt: "2026-10-05T09:50:41Z", canStop: false },
+		{ id: "a5", description: "Migrate the fixtures", status: "failed", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:42:13Z", canStop: false },
+	];
+	let subagentStopping = $state<string[]>(["a2"]);
+	let subagentOpened = $state("—");
+	let subagentStepsOpen = $state(true);
+	const subagentSteps: ActivityStep[] = [
+		{ id: "t1", kind: "search", label: "Searched useSelection", detail: "northport/atlas" },
+		{ id: "t2", kind: "read", label: "Read AssetGrid.tsx", detail: "apps/web/src/assets/AssetGrid.tsx", href: "#SubagentThread" },
+		{ id: "t3", kind: "run", label: "Ran rg -n useSelection", input: '{\n  "command": "rg -n useSelection"\n}', output: "src/assets/AssetGrid.tsx:12\nsrc/assets/BulkActionBar.tsx:4" },
+	];
 	let activityDoneOpen = $state(false);
 
 	let chips = $state([
@@ -287,6 +311,20 @@
 		{ note: "awaiting_device", state: { phase: "awaiting_device", url: "https://auth.openai.com/codex/device", userCode: "QK7M-2XWP", error: null } },
 		{ note: "authorized", state: { phase: "authorized", url: null, userCode: null, error: null } },
 		{ note: "expired", state: { phase: "expired", url: null, userCode: null, error: "The sign-in took too long. Start again." } },
+		{
+			note: "error, other runners",
+			state: {
+				phase: "error",
+				url: null,
+				userCode: null,
+				error: "could not start box ws-ws_agentlogin: docker: Error response from daemon: not a directory",
+				runner: { id: "rnr_laptop", name: "Laptop" },
+				runners: [
+					{ id: "rnr_laptop", name: "Laptop" },
+					{ id: "rnr_hel", name: "debian-server-hel-1" },
+				],
+			},
+		},
 		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	];
 </script>
@@ -476,7 +514,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done; quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over ({rowMenu})"
+	note="creating, draft, working (the agent's task list as done/total · %, the task it is on under it, then the last 3 steps it finished in that task (✓) and the one it is on (spinner), each one line with the full text on hover), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -486,12 +524,15 @@
 				status={c.status}
 				direct={c.direct}
 				agentState={c.agent}
+				criteria={c.criteria}
 				statusTitle={c.error}
 				additions={c.add}
 				deletions={c.del}
 				active={sidebarView === c.id}
 				progress={c.progress}
 				caption={c.caption}
+				steps={c.steps}
+				live={c.live}
 				dropId={c.id}
 				onselect={() => (sidebarView = c.id)}
 				onstop={c.status === "ready" && c.agent === "running" ? () => (rowMenu = `stop ${c.title}`) : undefined}
@@ -505,13 +546,21 @@
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
-		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6 }} caption="Editing done-bar.ts" onselect={() => {}} />
+		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
+		<div class="h-[26px]"></div>
+		<!-- Selected with ⌘/Ctrl- or Shift-click, and the merge queue's states. -->
+		<SidebarContainerRow title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · queued" status="done" agentState="idle" additions={40} deletions={6} active={false} queue={{ label: "queued #2", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · merging" status="done" agentState="idle" additions={88} deletions={12} active={false} queue={{ label: "merging", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · resolving" status="done" agentState="running" additions={88} deletions={12} active={false} queue={{ label: "resolving conflicts", tone: "amber" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · waiting for CI" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "waiting for CI", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue · failed" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "merge failed", tone: "red" }} onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
 		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
-		{#each statusCases as [status, agentState, direct] (`${status} ${agentState} ${direct}`)}
-			{@const info = containerStatusInfo(status, { direct, agentState })}
-			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} + {agentState}{direct ? " (direct)" : ""} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
+		{#each statusCases as [status, agentState, direct, criteria] (`${status} ${agentState} ${direct} ${JSON.stringify(criteria)}`)}
+			{@const info = containerStatusInfo(status, { direct, agentState, criteria })}
+			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} + {agentState}{direct ? " (direct)" : ""}{criteria ? ` ${criteria.done}/${criteria.total}${criteria.accepted ? " accepted" : ""}` : ""} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
 		{/each}
 	</div>
 </Demo>
@@ -573,6 +622,27 @@
 	</div>
 </Demo>
 
+<Demo name="SubagentList" note="the turn's subagents above its steps: running ones count their time up and can be stopped one by one (one is stopping), finished ones open read-only; without onstop (a finished turn) there are no Stop buttons">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-[9px] bg-surface p-[14px]">
+		<SubagentList subagents={subagentRows} now={subagentNow} title="Running agents (2)" stopping={subagentStopping} onopen={(id) => (subagentOpened = id)} onstop={(id) => (subagentStopping = [...subagentStopping, id])} />
+		<SubagentList subagents={subagentRows.slice(2)} now={subagentNow} title="Agents (3)" onopen={(id) => (subagentOpened = id)} />
+		<span class="font-mono text-[11px] text-fg-5">opened: {subagentOpened}</span>
+	</div>
+</Demo>
+
+<Demo name="SubagentThread" note="one subagent's own thread, in place of the feed: what it was asked (collapsed), its steps, its reply; running with Stop, and finished (read-only)">
+	<div class="flex flex-wrap gap-[14px]">
+		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
+			<SubagentThread subagent={{ ...subagentRows[0]!, prompt: "Find every place that calls useSelection in northport/atlas and list the files with line numbers.", background: true }} steps={subagentSteps} now={subagentNow} stepsOpen={subagentStepsOpen} onsteps={() => (subagentStepsOpen = !subagentStepsOpen)} onback={() => {}} onstop={() => {}} />
+		</div>
+		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
+			<SubagentThread subagent={{ ...subagentRows[2]!, prompt: "Run `ls /etc | wc -l` and report the number.", summary: "104" }} steps={[{ id: "u1", kind: "run", label: "Ran ls /etc | wc -l", output: "104" }]} now={subagentNow} stepsOpen={false} onsteps={() => {}} onback={() => {}}>
+				{#snippet reply()}<ChatMessage role="assistant" html={"<p>There are <strong>104</strong> entries in <code>/etc</code>.</p>"} />{/snippet}
+			</SubagentThread>
+		</div>
+	</div>
+</Demo>
+
 <Demo name="ComposerSuggest" note="what a composer offers while typing: /commands at the start, @files after a space; the highlighted row is picked with Enter or Tab">
 	<div class="flex w-[340px] flex-col gap-[12px]">
 		<div class="relative mt-[150px] h-[1px]"><ComposerSuggest id="demo-commands" items={demoCommands.map((command) => ({ kind: "command" as const, command }))} active={1} onpick={() => {}} onhover={() => {}} /></div>
@@ -608,7 +678,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Stop while working; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue and Stop while working; Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -624,6 +694,7 @@
 			onremoveattachment={(id) => (attachments = attachments.filter((a) => a.id !== id))}
 			onpickmodel={() => (pickerOpen = !pickerOpen)}
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
+			onclearqueued={() => (queued = [])}
 			commands={demoCommands}
 			files={demoFiles}
 			onmention={(path) => (attachments = [...attachments, { id: `f${++nextId}`, name: path.split("/").pop()! }])}
@@ -651,6 +722,28 @@
 				/>
 			</div>
 		{/if}
+	</div>
+	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+		<Composer
+			value="Then run the e2e suite"
+			placeholder="Ask about the workspace or the open project…"
+			working
+			modelLabel="Claude Opus · High"
+			attachments={[]}
+			queued={[
+				{ id: "s1", text: "Also keep Undo working after a bulk delete" },
+				{ id: "s2", text: "Add a test for selecting across pages" },
+				{ id: "s3", text: "Hannah: Check the empty state too", removable: false },
+			]}
+			oninput={() => {}}
+			onsend={() => {}}
+			onstop={() => {}}
+			onattach={() => {}}
+			onremoveattachment={() => {}}
+			onpickmodel={() => {}}
+			onremovequeued={() => {}}
+			onclearqueued={() => {}}
+		/>
 	</div>
 	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
@@ -1277,7 +1370,7 @@
 					runnersHref={item.runnersHref}
 					oncodechange={(v) => (loginCode = v)}
 					onsubmit={() => (connectionEvent = `submit ${loginCode}`)}
-					onrestart={() => (connectionEvent = "restart")}
+					onrestart={(runnerId) => (connectionEvent = runnerId ? `restart on ${runnerId}` : "restart")}
 					oncancel={() => (connectionEvent = "cancel")}
 					oncopy={(text) => (connectionEvent = `copy ${text}`)}
 				/>

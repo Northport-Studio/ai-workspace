@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	import type { PillTone } from "../Pill.svelte";
-	import { containerStatusInfo, type ContainerAgentState } from "../app/container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria } from "../app/container-status.ts";
 	import type { BlockTileItem } from "./BlockTile.svelte";
 
 	export type ContainerBoxStatus = "creating" | "draft" | "ready" | "done";
@@ -35,6 +35,8 @@
 		agentState: ContainerAgentState;
 		/** The project skips the spec: it reads SETTING UP while it is created. */
 		direct?: boolean;
+		/** The spec's criteria: a done project with some still open (and not accepted) reads DONE · N OPEN. */
+		criteria?: ContainerStatusCriteria | null;
 		additions: number;
 		deletions: number;
 		/** Number of worktrees. */
@@ -54,6 +56,7 @@
 		agentText,
 		agentState,
 		direct = false,
+		criteria = null,
 		additions,
 		deletions,
 		worktrees,
@@ -63,7 +66,7 @@
 		onopen,
 	}: Props = $props();
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
 	const tiles = $derived<BlockTileItem[]>(linked.map((block) => ({ id: block.id, kind: TILE_KIND[block.kind], title: block.title, linked: true })));
 	const count = (n: number) => `${n} ${n === 1 ? "BLOCK" : "BLOCKS"}`;
 </script>

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, noteFragmentName, readBlocks, updateBlock } from "@yard/shared/canvas";
+import { addBlock, boxOf, groupBlocks, noteFragmentName, noteHeightFor, readBlocks, updateBlock } from "@yard/shared/canvas";
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { type ApiChannel, RpcError, type StreamContext } from "../rpc.ts";
@@ -73,6 +73,32 @@ describe("agent turns", () => {
 		// The file the agent wrote is on the canvas as a note by the time the turn ends.
 		const doc = await t.runner.docs.open({ workspaceId: WS, container: null });
 		expect(readBlocks(doc.doc).some((b) => b.type === "note" && b.file === "canvas/summary.md")).toBe(true);
+	});
+
+	test("a background subagent keeps the turn open until it is done, which ends once; its work is filed under it", async () => {
+		const s = turn({ prompt: "@@subagent Count files | 300 | background\n@@say Launched." });
+		await until(() => s.ended !== null, 15_000, "turn end");
+		expect(s.chunks.filter((e) => e.type === "done")).toEqual([{ type: "done", code: 0 }]);
+		const subagents = s.chunks.filter((e) => e.type === "subagent") as Extract<AgentEvent, { type: "subagent" }>[];
+		expect(subagents.at(-1)).toMatchObject({ description: "Count files", background: true, status: "completed", summary: "Count files: finished" });
+		const id = subagents[0]!.id;
+		expect(s.chunks).toContainEqual(expect.objectContaining({ type: "tool", phase: "end", kind: "run", parent: id }));
+		expect(text(s.chunks.filter((e) => e.type !== "message" || !e.parent))).toBe("Launched.\nBackground work finished: Count files: finished.");
+	});
+
+	test("stopping one subagent ends only that one; the main agent finishes its turn", async () => {
+		const s = turn({ prompt: "@@subagent Slow count | 20000\n@@say Carried on." });
+		await until(() => s.chunks.some((e) => e.type === "subagent" && e.taskId && e.status === "running"), 10_000, "subagent started");
+		const id = (s.chunks.find((e) => e.type === "subagent") as { id: string }).id;
+		// Unknown ids are ignored.
+		s.send({ type: "stop_task", id: "toolu_nope" });
+		const startedAt = Date.now();
+		s.send({ type: "stop_task", id });
+		await until(() => s.ended !== null, 10_000, "turn end");
+		expect(Date.now() - startedAt).toBeLessThan(5000);
+		expect(s.chunks.filter((e) => e.type === "subagent").at(-1)).toMatchObject({ id, status: "stopped" });
+		expect(s.chunks.at(-1)).toEqual({ type: "done", code: 0 });
+		expect(text(s.chunks)).toContain("Carried on.");
 	});
 
 	test("a failing turn reports the error; an account problem is flagged as such", async () => {
@@ -633,6 +659,37 @@ describe("containers", () => {
 		const extra = addBlock(ws.doc, { type: "link", x: 0, y: 0, title: "Figma", url: "https://figma.com/file/AL3" });
 		expect((await t.call("container.copyBlocks", { workspaceId: WS, slug: SLUG, direction: "link", blockIds: [extra.id] })).copied).toBe(1);
 		expect(readBlocks(ctr.doc).find((b) => b.id === extra.id)).toMatchObject({ origin: extra.id, title: "Figma" });
+	});
+
+	test("cards linked into a project keep clear of each other, whatever their size", async () => {
+		const ws = await t.runner.docs.open({ workspaceId: WS, container: null });
+		const long = addBlock(ws.doc, { type: "note", x: 0, y: 0, w: 300, title: "Long" });
+		applyMarkdownToFragment(ws.doc.getXmlFragment(noteFragmentName(long.id)), `# Long\n\n${"A line of the note.\n\n".repeat(20)}`, "api");
+		const members = [0, 1, 2, 3, 4].map((i) => addBlock(ws.doc, { type: "link", x: 2000 + i * 300, y: 0, title: `Link ${i}`, url: `https://example.com/${i}` }));
+		const group = groupBlocks(ws.doc, members.map((b) => b.id), { title: "Workspace UX" })!;
+		const wide = addBlock(ws.doc, { type: "note", x: 0, y: 0, w: 520, title: "Wide" });
+		applyMarkdownToFragment(ws.doc.getXmlFragment(noteFragmentName(wide.id)), "# Wide\n\nA table and a picture.\n\nMore text.\n", "api");
+		// Notes as tall as their text is drawn.
+		const overlaps = (blocks: ReturnType<typeof readBlocks>) => {
+			const measure = (b: (typeof blocks)[number]) => (b.type === "note" ? noteHeightFor(fragmentToMarkdown(ws.doc.getXmlFragment(noteFragmentName(b.id))), b.w) : undefined);
+			const top = blocks.filter((b) => !b.parent).map((b) => ({ id: b.id, ...boxOf(b, measure) }));
+			return top.flatMap((a, i) => top.slice(i + 1).filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).map((b) => `${a.id}/${b.id}`));
+		};
+
+		await t.call("container.create", { workspaceId: WS, slug: "layout", repos: [], blockIds: [long.id, group.id, wide.id], attachments: [] });
+		const ctr = await t.runner.docs.open({ workspaceId: WS, container: "layout" });
+		expect(readBlocks(ctr.doc).filter((b) => b.parent === group.id)).toHaveLength(5);
+		expect(overlaps(readBlocks(ctr.doc))).toEqual([]);
+		// The long note is measured by its text, not taken for a short card.
+		const placedLong = readBlocks(ctr.doc).find((b) => b.id === long.id)!;
+		const below = readBlocks(ctr.doc).filter((b) => !b.parent && b.id !== long.id && b.x < placedLong.x + placedLong.w && placedLong.x < b.x + b.w && b.y > placedLong.y);
+		for (const b of below) expect(b.y).toBeGreaterThan(placedLong.y + 400);
+
+		// Linking more into a project that already has cards does not cover them either.
+		const more = addBlock(ws.doc, { type: "note", x: 0, y: 0, w: 480, title: "More" });
+		applyMarkdownToFragment(ws.doc.getXmlFragment(noteFragmentName(more.id)), `# More\n\n${"Another line.\n\n".repeat(8)}`, "api");
+		await t.call("container.copyBlocks", { workspaceId: WS, slug: "layout", direction: "link", blockIds: [more.id] });
+		expect(overlaps(readBlocks(ctr.doc))).toEqual([]);
 	});
 
 	test("removing a container deletes its worktrees and moves its files to trash", async () => {

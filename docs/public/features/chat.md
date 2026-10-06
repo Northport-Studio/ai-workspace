@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -16,6 +16,8 @@ covers:
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
   - packages/shared/ui/app/ChatActionCard.svelte
+  - packages/shared/ui/app/SubagentList.svelte
+  - packages/shared/ui/app/SubagentThread.svelte
   - apps/api/src/v1/chats.ts
   - apps/api/src/lib/chat/**
 ---
@@ -122,10 +124,14 @@ uploaded, the agent is told where they are.
 ## Sending, queue and stop
 
 `Enter` sends; `Shift+Enter` starts a new line. A chat runs one message at
-a time. While the agent works, **Send** becomes **Stop**, and anything you
-send meanwhile waits in a **Queued** list above the composer, where you can
-take it back with ×. When the runner is busy with other turns, the chat
-shows your place in its queue ("Queued · position 1 on the runner"). **Start
+a time. While the agent works, **Send** becomes **Stop**, and once you type
+something (or attach a file) a **Queue** button appears next to it; on a
+phone it is an arrow. **Queue** or `Enter` puts the message in a **Queued**
+list above the composer and leaves the running turn alone. Queued messages
+start one at a time, in the order they were sent, when the turn ends, also
+after **Stop**. Take one back with ×, or all of yours with **Clear all**
+(shown with two or more; the workspace owner clears everyone's). When the
+runner is busy with other turns, the chat shows your place in its queue ("Queued · position 1 on the runner"). **Start
 now** next to it runs your turn right away, on top of what the runner is
 already doing. **Change limit** opens the runner's settings, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
@@ -181,6 +187,27 @@ Markdown link.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**.
+
+## Subagents
+
+An agent can hand parts of its work to subagents (Claude Code's Agent
+tool), in the foreground or in the background. While any runs, the turn
+shows **Running agents** above its steps: what each was asked to do, its
+kind, whether it runs, is done, failed or was stopped, and how long it has
+run. The list comes back after a reload.
+
+What a subagent does stays out of the main reply and step list: there the
+hand-off is one step, **Delegated: …**. Press a subagent in the list, or
+its Delegated step, to open its own thread in place of the chat: what it
+was asked, its steps (each opens to show what it sent and got back) and
+what it answered. **Chat** or Esc goes back to where you were. Finished
+replies keep their subagents, so their threads open afterwards too,
+read-only.
+
+**Stop** on a subagent ends that subagent only: the agent is told it was
+stopped and carries on with its turn. The chat's own Stop still ends
+everything. Stopping one subagent works with Claude Code; Codex and Cursor
+do not report subagents.
 
 ## Pushes and pull requests in the chat
 

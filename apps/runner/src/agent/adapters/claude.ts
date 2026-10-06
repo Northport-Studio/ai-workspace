@@ -1,9 +1,95 @@
-import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
-import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
+import { type AgentEvent, type AgentTodo, type SubagentFields, type SubagentStatus, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentAdapter, describeTool, type ParseState, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
+
+/** The tools that hand work to a subagent (`Task` in older versions). */
+const SUBAGENT_TOOLS = new Set(["Agent", "Task"]);
+
+const str = (value: unknown): string => (typeof value === "string" ? value : "");
+const clipText = (text: string) => (text.length > TOOL_TEXT_MAX ? `${text.slice(0, TOOL_TEXT_MAX - 1)}…` : text);
+
+/** The top-level subagent a tool call belongs to. */
+function rootOf(state: ParseState, id: string): string {
+	let current = id;
+	for (let hops = 0; hops < 20; hops++) {
+		const up = state.parentOf.get(current);
+		if (!up) break;
+		current = up;
+	}
+	return current;
+}
+
+/** Applies a change to a subagent and returns the event announcing it as it now is. */
+function update(state: ParseState, subagent: SubagentFields, patch: Partial<SubagentFields>): AgentEvent {
+	const next = { ...subagent, ...patch };
+	state.subagents.set(subagent.id, next);
+	return { type: "subagent", ...next };
+}
+
+const ENDED: Record<string, SubagentStatus> = { completed: "completed", killed: "stopped", stopped: "stopped", failed: "failed", error: "failed" };
+
+/**
+ * Claude Code's `system` lines about tasks (see `__fixtures__/claude-subagent.jsonl`): `task_started`,
+ * `task_progress`, `task_updated`, `task_notification` and `background_tasks_changed`. Only agents count:
+ * background shells and monitors are tasks too.
+ */
+function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentEvent[] {
+	if (msg.subtype === "background_tasks_changed") {
+		const tasks = Array.isArray(msg.tasks) ? (msg.tasks as { task_type?: string }[]) : [];
+		state.backgroundRunning = tasks.filter((t) => t?.task_type === "local_agent").length;
+		return [];
+	}
+	const taskId = str(msg.task_id);
+	if (!taskId) return [];
+	if (msg.subtype === "task_started") {
+		if (msg.task_type !== undefined && msg.task_type !== "local_agent") return [];
+		const id = str(msg.tool_use_id);
+		// A subagent's own subagent is followed as part of the top-level one.
+		if (!id || state.parentOf.has(id)) return [];
+		state.taskToTool.set(taskId, id);
+		const known = state.subagents.get(id);
+		const base: SubagentFields = known ?? { id, description: str(msg.description) || "Subagent", status: "running" };
+		return [
+			update(state, base, {
+				taskId,
+				...(str(msg.description) ? { description: str(msg.description) } : {}),
+				...(str(msg.subagent_type) ? { agentType: str(msg.subagent_type) } : {}),
+				...(typeof msg.is_backgrounded === "boolean" ? { background: msg.is_backgrounded } : {}),
+				...(str(msg.prompt) ? { prompt: clipText(str(msg.prompt)) } : {}),
+			}),
+		];
+	}
+	const id = state.taskToTool.get(taskId);
+	const subagent = id ? state.subagents.get(id) : undefined;
+	if (!subagent) return [];
+	const usage = (msg.usage ?? {}) as { tool_uses?: unknown; duration_ms?: unknown };
+	const counts = { ...(typeof usage.tool_uses === "number" ? { toolUses: usage.tool_uses } : {}), ...(typeof usage.duration_ms === "number" ? { durationMs: usage.duration_ms } : {}) };
+	if (msg.subtype === "task_progress") {
+		// Late progress from a subagent that already ended changes nothing.
+		if (subagent.status !== "running") return [];
+		return [update(state, subagent, { ...(str(msg.description) ? { lastStep: str(msg.description) } : {}), ...counts })];
+	}
+	if (msg.subtype === "task_updated") {
+		const status = ENDED[str((msg.patch as { status?: unknown } | undefined)?.status)];
+		if (!status || subagent.status !== "running") return [];
+		return [update(state, subagent, { status })];
+	}
+	if (msg.subtype === "task_notification") {
+		const status = ENDED[str(msg.status)] ?? subagent.status;
+		// A stopped task's "summary" is only its description again.
+		const summary = str(msg.summary) && str(msg.summary) !== subagent.description ? { summary: clipText(str(msg.summary)) } : {};
+		return [update(state, subagent, { status: subagent.status === "running" ? status : subagent.status, ...summary, ...counts })];
+	}
+	return [];
+}
 
 /**
  * Claude Code in print mode with `--output-format stream-json`: one JSON
  * object per line. See `__fixtures__/claude.jsonl` for a captured sample.
+ *
+ * The prompt goes in with `--input-format stream-json` as one `user` line,
+ * and stdin stays open while subagents run, so one of them can be stopped
+ * with a `stop_task` control request (`__fixtures__/claude-stop-task.jsonl`).
+ * The CLI only exits once stdin is closed.
  *
  * `bypassPermissions` because nobody can answer a permission prompt in a
  * headless turn; the box and the workspace uid are the real boundary.
@@ -11,7 +97,7 @@ import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usage
  */
 export const claude: AgentAdapter = {
 	argv(request) {
-		const argv = ["claude", "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
+		const argv = ["claude", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
 		if (request.model) argv.push("--model", request.model);
 		if (request.resume) argv.push("--resume", request.resume);
 		return argv;
@@ -26,35 +112,64 @@ export const claude: AgentAdapter = {
 		return env;
 	},
 
+	stdin: (prompt) => `${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`,
+
+	stopTask: (taskId, requestId) => `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "stop_task", task_id: taskId } })}\n`,
+
+	// After the main agent's turn ends, once no subagent works in the background (each that ends brings another turn).
+	closesInputWhen: (state) => state.atResult && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running"),
+
 	parse(line, state) {
 		const msg = safeJson(line);
 		if (!msg) return [];
 		const events: AgentEvent[] = [];
+		state.atResult = false;
+		// What a subagent prints carries the id of the call that launched it; a subagent's own subagents count as theirs.
+		const parent = typeof msg.parent_tool_use_id === "string" ? rootOf(state, msg.parent_tool_use_id) : undefined;
+		const of = parent ? { parent } : {};
 
 		if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string") {
 			events.push({ type: "session", id: msg.session_id, ...(typeof msg.model === "string" && msg.model ? { model: msg.model } : {}) });
+		} else if (msg.type === "system" && typeof msg.subtype === "string") {
+			events.push(...subagentEvents(msg, state));
 		} else if (msg.type === "stream_event") {
 			const event = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
 			if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
 				state.streamed = true;
-				events.push({ type: "text.delta", text: event.delta.text });
+				events.push({ type: "text.delta", text: event.delta.text, ...of });
 			}
 		} else if (msg.type === "assistant") {
 			const content = ((msg.message as { content?: unknown })?.content ?? []) as { type: string; text?: string; id?: string; name?: string; input?: Record<string, unknown> }[];
-			for (const block of content) {
+			for (const block of Array.isArray(content) ? content : []) {
 				if (block.type === "text" && block.text) {
 					// With partial messages on, the text already went out as deltas.
-					events.push({ type: "message", text: block.text });
+					events.push({ type: "message", text: block.text, ...of });
 				} else if (block.type === "tool_use" && block.id && block.name) {
-					if (block.name === "TodoWrite") {
+					// A subagent's plan is its own, not the turn's.
+					if (block.name === "TodoWrite" && !parent) {
 						const todos = ((block.input?.todos as { content?: string; status?: string }[]) ?? []).map(
 							(t): AgentTodo => ({ text: String(t.content ?? ""), status: t.status === "completed" ? "completed" : t.status === "in_progress" ? "in_progress" : "pending" }),
 						);
 						events.push({ type: "todos", items: todos });
 					}
 					const described = describeTool(block.name, block.input);
-					state.tools.set(block.id, described);
-					events.push({ type: "tool", id: block.id, phase: "start", ...described, input: toolInput(block.input) });
+					state.tools.set(block.id, { ...described, ...of });
+					events.push({ type: "tool", id: block.id, phase: "start", ...described, input: toolInput(block.input), ...of });
+					if (parent) state.parentOf.set(block.id, parent);
+					else if (SUBAGENT_TOOLS.has(block.name)) {
+						// Listed at once, before the CLI's own `task_started` arrives.
+						const i = block.input ?? {};
+						const subagent: SubagentFields = {
+							id: block.id,
+							description: str(i.description) || "Subagent",
+							status: "running",
+							...(str(i.subagent_type) ? { agentType: str(i.subagent_type) } : {}),
+							...(i.run_in_background === true ? { background: true } : {}),
+							...(str(i.prompt) ? { prompt: clipText(str(i.prompt)) } : {}),
+						};
+						state.subagents.set(block.id, subagent);
+						events.push({ type: "subagent", ...subagent });
+					}
 				}
 			}
 			state.streamed = false;
@@ -65,10 +180,16 @@ export const claude: AgentAdapter = {
 					if (block.type !== "tool_result" || !block.tool_use_id) continue;
 					const started = state.tools.get(block.tool_use_id);
 					if (started) events.push({ type: "tool", id: block.tool_use_id, phase: "end", ...started, ok: !block.is_error, output: toolOutput(block.content) });
+					// A subagent in the foreground ends with its call; one in the background only started.
+					const subagent = state.subagents.get(block.tool_use_id);
+					if (subagent?.status === "running" && (!subagent.background || block.is_error)) {
+						events.push(update(state, subagent, { status: block.is_error ? "failed" : "completed" }));
+					}
 				}
 			}
 		} else if (msg.type === "result") {
 			state.sawResult = true;
+			state.atResult = true;
 			const usage = msg.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
 			if (usage || typeof msg.total_cost_usd === "number") {
 				// `input_tokens` leaves out what came from (or went into) the prompt cache, which is most of a long turn.

@@ -12,6 +12,10 @@ covers:
   - packages/shared/ui/container/**
   - apps/api/src/v1/containers.ts
   - apps/api/src/lib/containers.ts
+  - apps/web/src/lib/workspace/project-selection.svelte.ts
+  - apps/web/src/lib/workspace/QueueMergeDialog.svelte
+  - apps/api/src/lib/merge-queue.ts
+  - apps/api/src/v1/merge-queue.ts
 ---
 
 A **project** is one piece of work handed to an agent. It starts from a
@@ -87,8 +91,9 @@ First the agent reads the context and the repositories and writes
 `spec.md`. While it does, the spec page shows what it is doing right now
 (the file it reads, what it searches, the steps it just finished), and the
 title changes from "Reading the repositories…" to "Writing spec.md…" once it
-starts writing. The sidebar row and the toolbar show the same line, also for
-people who do not have the chat open. Then the project is a **Draft**: everyone with edit access can
+starts writing. The toolbar shows the same line, and the sidebar row lists
+"writing spec.md" with the steps under it, also for people who do not have
+the chat open. Then the project is a **Draft**: everyone with edit access can
 change the spec together in real time, and you can ask the project agent in
 the [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
@@ -111,12 +116,18 @@ drag the block onto the project's row in the sidebar. Linked blocks carry an
 **Work →** hands the spec to the agent. While it works:
 
 - the **Agent plan** card shows its task list, step by step;
-- a progress bar counts the acceptance criteria ticked in `spec.md`;
-- the sidebar row shows how far it is and what it is doing: **WORKING**
+- a progress bar counts the acceptance criteria ticked in `spec.md`. The
+  agent ticks a criterion only once it is met and verified; one it cannot
+  meet or check stays unticked with an `Open:` note saying why;
+- the sidebar row shows how far it is (`4/6 tasks` while the agent works,
+  `9/10 criteria` once it is done) and what it is doing: **WORKING**
   while the agent runs, **STOPPED** if it stopped before finishing, and
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
-  not be set up reads **SETUP FAILED**.
+  not be set up reads **SETUP FAILED**. Under the task the agent is on,
+  the row lists the last few steps it finished in that task (files read,
+  edits, commands) and the one it is on now. When the agent moves to its
+  next task the list starts again; when it stops, the list goes.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
@@ -131,6 +142,10 @@ agent carries on. The field under the questions takes anything else the agent
 should know, a correction or a constraint, and goes with your answers in the
 same message.
 
+To hear about it by email too, turn on **Agent needs my input** (and **Agent
+finished or failed**, for a finished spec or an error) in **Account → Email**.
+Both are off until you do.
+
 ## Done: push, pull requests, merge
 
 When the work is done, the bar under the spec always names the next step:
@@ -141,6 +156,10 @@ When the work is done, the bar under the spec always names the next step:
    archives the project. To merge and keep the project open, choose
    **Merge PRs only** from the arrow beside it.
 4. **Close project** archives it.
+
+Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the arrow
+beside the main button, puts the project in the workspace's
+[merge queue](#merge-queue).
 
 These act with the GitHub account of the person who presses them
 (**Account → GitHub**). A button that cannot be used yet says why. With no
@@ -164,6 +183,20 @@ Anything in the way comes first, whatever the state of the pull requests:
 
 **Merge PRs** merges all of a project's pull requests or none: if one
 conflicts, nothing is merged and the message names it.
+
+### Done with criteria still open
+
+When the agent finished its work but left acceptance criteria unticked, the
+project reads **DONE · N OPEN** in amber instead of a green **DONE**, and the
+"is done" notification names them. A card above the bar lists each open
+criterion with the agent's reason, and offers two ways on:
+
+- **Continue working** sets the agent to work on the open criteria.
+- **Accept as is** keeps them unticked and lets the project go on to merge.
+  A later change to the criteria takes the acceptance back.
+
+Until one of them is chosen, **Merge PRs** waits and says why. **Push
+changes** and **Open PRs →** stay available.
 
 If you send the agent a message in a finished project, the project reads
 **WORKING** (in the sidebar, the toolbar and on the canvas) with what the
@@ -208,7 +241,92 @@ A workspace owner can let Yard take these steps by itself, under
 Each step runs as the person whose agent turn just ended, with their GitHub
 account, and the chat says what was done. Nothing is pushed while the agent
 is waiting for an answer, after an error or a stop, or when that person has
-no GitHub connection (the chat says so). Merging stays with people.
+no GitHub connection (the chat says so). Merging stays with people, or
+with the [merge queue](#merge-queue) when someone queues a project.
+
+## Merge queue
+
+The merge queue merges finished projects one at a time, in the order they
+were queued, on the server: it carries on with every page closed.
+
+- **Queue several at once.** In the sidebar, **⌘-click** (Ctrl-click on
+  Windows and Linux) rows to pick them, or **Shift-click** to pick every row
+  between the last one and this one. A plain click still opens a project. A
+  bar under the projects says how many are selected and offers **Queue for
+  merge**. Only **Done** projects are queued; the bar says how many of the
+  selection are not.
+- **Queue one.** **Queue for merge** in a Done project's row menu (⋯), or
+  in the arrow beside the main button of the bar under its spec.
+
+The confirm lists the projects in order and lets you pick the merge method
+(squash by default) and whether each project is **closed after merging**
+(on by default; off leaves it open as Done with merged pull requests). It
+also says whether the queue waits for CI.
+
+For each project, in turn, the queue:
+
+1. looks the pull requests up again. Merged already (by hand, here or on
+   GitHub): the project counts as merged and the queue moves on.
+2. pushes what is not on GitHub yet and opens the missing pull requests,
+   as the person who queued it.
+3. asks GitHub whether every pull request can be merged, and waits while
+   GitHub is still working it out.
+4. when one conflicts with its base, merges the base into the branch. A
+   clean merge is pushed and the project goes on without an agent. When git
+   cannot merge it, the project's agent gets a turn to resolve the
+   conflicts in the project's chat; once it has committed the merge, the
+   queue pushes it. The agent gets two tries.
+5. with **wait for CI checks** on, waits until every check of every pull
+   request has passed.
+6. merges the pull requests, then closes the project if that was asked.
+
+Each step is a line in the project's chat, and each row in the sidebar
+shows where its project is (**queued #2**, **merging**, **resolving
+conflicts**, **waiting for CI**, **merge failed**) for everyone in the
+workspace. The bar under the spec says the same, with **Remove from
+queue**.
+
+A project the queue cannot merge (conflicts still there after two tries,
+a failing CI check, GitHub refusing the merge) is marked **merge failed**
+with the reason, and the queue goes on with the next one. **Retry** puts it
+back at the end of the queue; **Remove from queue** takes it out.
+
+While the queue runs you can still merge any project by hand, queue more
+(they go to the end) or take one out. Starting work on a queued project
+again, stopping its agent, closing or deleting it takes it out of the
+queue.
+
+### Pause the queue
+
+While projects are in the queue, a line above the projects in the sidebar
+says **Merge queue · 3** with **Pause**. Pausing stops the whole queue for
+the workspace until someone presses **Resume** (there, in a queued
+project's row menu, or in the bar under its spec, which says **Merge queue
+paused**). A step already under way finishes (a merge already sent to
+GitHub stands). If the agent is resolving conflicts for the queue, its turn
+is stopped and that try does not count. You can still merge by hand and
+queue more projects while the queue is paused; they wait. Editors can pause
+and resume.
+
+### Restarts
+
+The queue is kept in Yard's database, so it survives a restart of Yard
+and of the runner. Pausing does too: a paused queue stays paused. When the
+runner goes away (an update, a reboot), the queue waits for it however long
+it takes and carries on where it was. An agent turn the restart cut off is
+carried on by itself. A merge the restart left half done in a worktree is
+finished by the agent, not refused.
+
+### Wait for CI checks
+
+**Settings → General → Merge queue: wait for CI checks before merging** is
+off at first: the queue merges as soon as GitHub allows it (branch
+protection still applies). Turned on, every check run and commit status on
+a pull request's latest commit must pass first. A failing check marks the
+project **merge failed** with the names of the failing checks; checks still
+running after 60 minutes do the same. Either way the queue goes on with the
+next project. Reading checks needs the GitHub App's **Checks** and **Commit
+statuses** read permissions.
 
 ## Close, reopen or delete
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentProvider, AgentTodo, ToolKind } from "./agent-events.ts";
+import { AgentProvider, AgentTodo, SubagentFields, ToolKind } from "./agent-events.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -53,6 +53,10 @@ export const AgentLoginState = z
 		/** Device flow: type this on the page at `url`. */
 		userCode: z.string().nullable(),
 		error: z.string().nullable(),
+		/** The runner the sign-in runs on. */
+		runner: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
+		/** The online runners it could run on instead (a `runnerId` for a new start). */
+		runners: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
 	})
 	.meta({ id: "AgentLoginState" });
 export type AgentLoginState = z.infer<typeof AgentLoginState>;
@@ -69,8 +73,20 @@ export const ChatStatus = z.enum(["idle", "running", "awaiting_input", "error"])
 export type ChatStatus = z.infer<typeof ChatStatus>;
 
 /** `input` and `output`: the tool call as the agent sent it and what came back, clipped; absent on older messages. */
-export const ChatActivity = z.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional() }).meta({ id: "ChatActivity" });
+/** `parent`: the subagent (its launching tool call's id) that took this step; absent for the main agent's own steps. */
+export const ChatActivity = z
+	.object({ id: z.string(), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), done: z.boolean(), input: z.string().optional(), output: z.string().optional(), parent: z.string().optional() })
+	.meta({ id: "ChatActivity" });
 export type ChatActivity = z.infer<typeof ChatActivity>;
+
+/**
+ * A subagent of a turn. Its steps are the turn's activity with `parent` = `id`. `text`: what it wrote, clipped.
+ * `canStop`: it runs and its agent CLI can stop it alone.
+ */
+export const ChatSubagent = z
+	.object({ ...SubagentFields.shape, startedAt: z.string(), endedAt: z.string().optional(), text: z.string().optional(), canStop: z.boolean() })
+	.meta({ id: "ChatSubagent" });
+export type ChatSubagent = z.infer<typeof ChatSubagent>;
 
 export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), type: z.enum(["choice", "multi", "text"]), options: z.array(z.string()).optional() });
 
@@ -202,6 +218,8 @@ export const ChatMessage = z
 		attachments: z.array(z.string()),
 		/** Agent messages: what it did while writing this. */
 		activity: z.array(ChatActivity),
+		/** Agent messages: the subagents it handed work to. */
+		subagents: z.array(ChatSubagent),
 		questions: z.array(ChatQuestionDto),
 		/** Offers the agent made instead of doing something itself. */
 		actions: z.array(ChatAction),
@@ -234,6 +252,7 @@ export const ChatLive = z
 		turnId: z.string(),
 		text: z.string(),
 		activity: z.array(ChatActivity),
+		subagents: z.array(ChatSubagent),
 		todos: z.array(AgentTodo),
 		queuedPosition: z.number().int().nullable(),
 		/** Why it waits, while it does; with the runner's CPU and memory when it waits for load. */
@@ -303,6 +322,7 @@ export const SendChatBody = z
 export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "text"; text: string }
 	| { chatId: string; turnId: string; kind: "tool"; activity: ChatActivity }
+	| { chatId: string; turnId: string; kind: "subagent"; subagent: ChatSubagent }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
 	| { chatId: string; turnId: string; kind: "started" };
@@ -360,6 +380,20 @@ export type ContainerRepo = z.infer<typeof ContainerRepo>;
 export const ContainerActivity = z.object({ text: z.string(), steps: z.array(z.string()), writingSpec: z.boolean() }).meta({ id: "ContainerActivity" });
 export type ContainerActivity = z.infer<typeof ContainerActivity>;
 
+/** An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it). */
+export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable() }).meta({ id: "OpenCriterion" });
+export type OpenCriterion = z.infer<typeof OpenCriterion>;
+
+/**
+ * Where a project is in its workspace's merge queue. `queued`: waiting its turn. `preparing`: pushing, opening pull
+ * requests, merging the base in. `resolving`: the agent fixes conflicts. `waiting`: GitHub is still working out
+ * whether it can merge. `checks`: waiting for CI (only with the workspace's setting on). `merging`, then `merged`.
+ * `failed` stays in the list (Retry, Remove); `removed` was taken out.
+ */
+export const MergeQueueState = z.enum(["queued", "preparing", "resolving", "waiting", "checks", "merging", "merged", "failed", "removed"]).meta({ id: "MergeQueueState" });
+export type MergeQueueState = z.infer<typeof MergeQueueState>;
+export const MergeMethod = z.enum(["merge", "squash", "rebase"]).meta({ id: "MergeMethod" });
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -374,8 +408,11 @@ export const Container = z
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
-		/** Spec acceptance criteria: ticked / total. */
-		criteria: z.object({ done: z.number().int(), total: z.number().int() }),
+		/**
+		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
+		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change).
+		 */
+		criteria: z.object({ done: z.number().int(), total: z.number().int(), open: z.array(OpenCriterion), acceptedAt: z.string().nullable() }),
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
@@ -387,6 +424,8 @@ export const Container = z
 		closedAt: z.string().nullable(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
+		/** Its place in the workspace's merge queue, while it is in it (failed included); null otherwise. */
+		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -421,9 +460,54 @@ export const AttachContainerReposBody = z
 	.object({ repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).min(1).max(20) })
 	.meta({ id: "AttachContainerReposBody" });
 export const ContainerBlocksBody = z.object({ blockIds: z.array(z.string()).min(1).max(100), /** Linking from a sheet other than the first. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "ContainerBlocksBody" });
-export const StartContainerBody = AgentChoice.meta({ id: "StartContainerBody" });
+export const StartContainerBody = AgentChoice.extend({
+	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
+	focus: z.enum(["open-criteria"]).optional(),
+}).meta({ id: "StartContainerBody" });
 export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
-export const ContainerMergeBody = z.object({ method: z.enum(["merge", "squash", "rebase"]).default("squash") }).meta({ id: "ContainerMergeBody" });
+export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
+
+export const MergeQueueItem = z
+	.object({
+		id: z.string(),
+		containerId: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		state: MergeQueueState,
+		/** 1 for the item being worked on or next, counting only active items; null once it is finished or failed. */
+		position: z.number().int().nullable(),
+		method: MergeMethod,
+		closeAfter: z.boolean(),
+		attempts: z.number().int(),
+		error: z.string().nullable(),
+		queuedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+		finishedAt: z.string().nullable(),
+	})
+	.meta({ id: "MergeQueueItem" });
+export type MergeQueueItem = z.infer<typeof MergeQueueItem>;
+/** The active items in order, then failed ones, then the most recently finished. */
+export const MergeQueue = z
+	.object({
+		items: z.array(MergeQueueItem),
+		waitForChecks: z.boolean(),
+		/** Paused by someone: nothing moves on until it is resumed. */
+		paused: z.object({ at: z.string(), by: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable(),
+	})
+	.meta({ id: "MergeQueue" });
+export type MergeQueue = z.infer<typeof MergeQueue>;
+export const EnqueueMergeBody = z
+	.object({
+		/** In the order they should be merged. */
+		containerIds: z.array(z.string()).min(1).max(50),
+		method: MergeMethod.default("squash"),
+		/** Close each project after its pull requests are merged. */
+		closeAfter: z.boolean().default(true),
+	})
+	.meta({ id: "EnqueueMergeBody" });
+/** What was queued, and why the others were not. */
+export const EnqueueMergeResult = z.object({ queue: MergeQueue, skipped: z.array(z.object({ containerId: z.string(), reason: z.string() })) }).meta({ id: "EnqueueMergeResult" });
 
 /** What `container.status` carries. */
 export interface ContainerStatusEvent {

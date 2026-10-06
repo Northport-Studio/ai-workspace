@@ -8,6 +8,7 @@ import { Agents } from "./lib/agents.ts";
 import { ChatEngine } from "./lib/chat/engine.ts";
 import { Conflicts } from "./lib/conflicts.ts";
 import { Containers } from "./lib/containers.ts";
+import { MergeQueue } from "./lib/merge-queue.ts";
 import { Mailer } from "./lib/email.ts";
 import { GithubApp } from "./lib/github/app.ts";
 import { GithubUsers } from "./lib/github/user-auth.ts";
@@ -18,6 +19,7 @@ import { StorageMigrations } from "./lib/storage-migration.ts";
 import { HosterLinks } from "./ws/hoster-link.ts";
 import { Cluster } from "./lib/cluster/cluster.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
+import { unsubscribeKey } from "./lib/email-preferences.ts";
 import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
@@ -39,6 +41,8 @@ export interface AppDeps {
 	env: Env;
 	db: Db;
 	mailer: Mailer;
+	/** Signs the unsubscribe links in optional email (`lib/email-preferences.ts`). */
+	emailKey: Buffer;
 	limiter: RateLimiter;
 	secrets: SecretStore;
 	storage: Storage;
@@ -69,6 +73,8 @@ export interface AppDeps {
 	agents: Agents;
 	chats: ChatEngine;
 	containers: Containers;
+	/** Done projects merged one at a time, conflicts resolved by their agents. */
+	mergeQueue: MergeQueue;
 	/** Changes to one file by two writers that could not be merged. */
 	conflicts: Conflicts;
 	retention: Retention;
@@ -110,6 +116,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		env,
 		db,
 		mailer: new Mailer(env),
+		emailKey: unsubscribeKey(masterKey),
 		limiter: new RateLimiter(db),
 		secrets,
 		storage: new Storage(db, env, secrets),
@@ -131,6 +138,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		agents: null as never,
 		chats: null as never,
 		containers: null as never,
+		mergeQueue: null as never,
 		conflicts: null as never,
 		retention: null as never,
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
@@ -188,6 +196,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.chats = new ChatEngine(deps);
 	deps.containers = new Containers(deps);
 	deps.containers.install();
+	deps.mergeQueue = new MergeQueue(deps);
+	deps.mergeQueue.install();
 	deps.chats.install();
 	deps.apps = new Apps(deps, masterKey);
 	deps.apps.install();
