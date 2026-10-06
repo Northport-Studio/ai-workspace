@@ -5,11 +5,18 @@ export interface EmailMessage {
 	to: string;
 	subject: string;
 	text: string;
-	kind: "verify" | "invite" | "notify";
+	/** The same content laid out (`renderEmail`); sent as the HTML part next to the text. */
+	html?: string;
+	/** Extra headers, e.g. `List-Unsubscribe` on optional mail. */
+	headers?: Record<string, string>;
+	/** Required mail (`verify`, `invite`, `notify`) or optional mail (`security`, `activity`) a person can turn off. */
+	kind: "verify" | "invite" | "notify" | "security" | "activity";
 	at: string;
 	/** Why it was not delivered, when the transport refused it. */
 	error?: string;
 }
+
+const withoutHtml = ({ html: _html, headers: _headers, ...rest }: EmailMessage) => rest;
 
 type Deliver = (message: EmailMessage) => Promise<void>;
 
@@ -23,7 +30,7 @@ function transportFor(env: Env, fetcher: typeof fetch): Deliver | null {
 		if (!env.SMTP_URL) throw new Error("SMTP_URL is required when EMAIL_TRANSPORT is smtp (smtp://user:pass@host:587)");
 		const transport = nodemailer.createTransport(env.SMTP_URL);
 		return async (message) => {
-			await transport.sendMail({ from, to: message.to, subject: message.subject, text: message.text });
+			await transport.sendMail({ from, to: message.to, subject: message.subject, text: message.text, html: message.html, headers: message.headers });
 		};
 	}
 
@@ -35,7 +42,7 @@ function transportFor(env: Env, fetcher: typeof fetch): Deliver | null {
 		const res = await fetcher("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-			body: JSON.stringify({ from, to: [message.to], subject: message.subject, text: message.text }),
+			body: JSON.stringify({ from, to: [message.to], subject: message.subject, text: message.text, html: message.html, headers: message.headers }),
 			signal: AbortSignal.timeout(20_000),
 		});
 		if (!res.ok) throw new Error(`Resend answered ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -58,7 +65,7 @@ function postmark(env: Env, from: string, fetcher: typeof fetch): Deliver {
 			res = await fetcher("https://api.postmarkapp.com/email", {
 				method: "POST",
 				headers: { "X-Postmark-Server-Token": token, accept: "application/json", "content-type": "application/json" },
-				body: JSON.stringify({ From: from, To: message.to, Subject: message.subject, TextBody: message.text, MessageStream: stream, Tag: message.kind, TrackOpens: false, TrackLinks: "None" }),
+				body: JSON.stringify({ From: from, To: message.to, Subject: message.subject, TextBody: message.text, HtmlBody: message.html, Headers: Object.entries(message.headers ?? {}).map(([Name, Value]) => ({ Name, Value })), MessageStream: stream, Tag: message.kind, TrackOpens: false, TrackLinks: "None" }),
 				signal: AbortSignal.timeout(20_000),
 			});
 		} catch (err) {
@@ -116,7 +123,8 @@ export class Mailer {
 		const note = (status: "sent" | "failed" | "logged") =>
 			void this.record?.({ to: full.to, kind: full.kind, subject: full.subject, transport: this.env.EMAIL_TRANSPORT, status, error: full.error ?? null }).catch(() => {});
 		if (!this.deliver) {
-			if (this.env.NODE_ENV !== "test") console.log(JSON.stringify({ tag: "email", transport: "console", ...full }));
+			// The HTML part says the same as the text: only the text is printed.
+			if (this.env.NODE_ENV !== "test") console.log(JSON.stringify({ tag: "email", transport: "console", ...withoutHtml(full) }));
 			note("logged");
 			return;
 		}
@@ -127,7 +135,7 @@ export class Mailer {
 			note("sent");
 		} catch (err) {
 			full.error = err instanceof Error ? err.message : String(err);
-			console.error(JSON.stringify({ tag: "email_failed", transport: this.env.EMAIL_TRANSPORT, ...full }));
+			console.error(JSON.stringify({ tag: "email_failed", transport: this.env.EMAIL_TRANSPORT, ...withoutHtml(full) }));
 			note("failed");
 		}
 	}

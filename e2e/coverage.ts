@@ -177,6 +177,11 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/account/security/**", "apps/web/src/lib/state/security.svelte.ts", "apps/web/src/lib/state/webauthn.ts", "apps/api/src/v1/two-factor.ts", "apps/api/src/auth/totp.ts", "packages/shared/ui/settings/QrCode.svelte", "packages/shared/ui/settings/RecoveryCodes.svelte"],
 		run: ["security"],
 	},
+	{
+		why: "email preferences, the unsubscribe page and the email templates",
+		paths: ["apps/web/src/routes/(app)/account/email/**", "apps/web/src/routes/(auth)/email/**", "apps/web/src/lib/state/email-preferences.svelte.ts", "apps/api/src/lib/email-layout.ts", "apps/api/src/lib/email-preferences.ts", "apps/api/src/lib/emails.ts", "apps/api/scripts/email-preview.ts"],
+		run: ["email"],
+	},
 	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org"] },
 
 	// --- account, organization, runners ----------------------------------------------------------------------------
@@ -257,7 +262,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "account pages", paths: ["apps/web/src/routes/(app)/account/*", "apps/web/src/routes/(app)/OneTimeLink.svelte"], run: ["org", "security", "connections"] },
 	{
 		why: "runners",
-		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
+		paths: ["apps/web/src/routes/(app)/*/runners/**", "apps/web/src/lib/state/runners.svelte.ts", "packages/shared/ui/app/RunnerRow.svelte", "apps/api/src/v1/runners.ts", "apps/api/src/lib/runner-devices.ts", "apps/api/src/v1/runner-releases.ts", "apps/api/src/lib/runner-dist.ts", "apps/api/src/lib/install-scripts.ts"],
 		run: ["org", "settings", "runner-load"],
 	},
 	{

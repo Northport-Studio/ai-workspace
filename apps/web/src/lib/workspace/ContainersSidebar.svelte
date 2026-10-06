@@ -5,7 +5,7 @@
 	 * ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
 	 */
 	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
-	import { activityLine, containerProgress, statusCriteria, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { containerProgress, statusCriteria, workingSteps, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
@@ -205,6 +205,7 @@
 				<div class={BODY}>
 					{#each containers as container (container.id)}
 						{@const progress = containerProgress(container)}
+						{@const working = workingSteps(container)}
 						{@const starts = canEdit ? startLabel(container) : null}
 						{@const busy = !!projects?.isBusy(container.id)}
 						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source}>
@@ -219,7 +220,9 @@
 								deletions={container.deletions}
 								active={session.view === container.slug}
 								{progress}
-								caption={activityLine(container) ?? progress?.current ?? (container.status === "creating" && container.agentState === "running" ? (container.flow === "direct" ? "setting up" : "writing spec.md") : undefined)}
+								caption={working.caption ?? undefined}
+								steps={working.steps}
+								live={working.live}
 								{busy}
 								selected={selection.has(container.id)}
 								queue={queueCaption(container)}

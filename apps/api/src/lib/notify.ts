@@ -1,7 +1,9 @@
-import type { Notification } from "@yard/shared/contract";
+import type { EmailCategory, Notification } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { notification, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { EMAIL_CATEGORIES } from "./email-preferences.ts";
+import { notificationEmail } from "./emails.ts";
 
 export type NotificationRow = typeof notification.$inferSelect;
 
@@ -16,16 +18,22 @@ export const toNotification = (row: NotificationRow): Notification => ({
 });
 
 /**
- * Tells one person something happened: a stored notification and a live event.
- * Email only when `email` is set, for account and security notices; activity
- * (input needed, done, errors, comments, conflicts) stays in the app.
+ * Tells one person something happened: a stored notification and a live event. With `email`, it is also mailed
+ * when that person has the category on (Account → Email); the stored notification never depends on it. A mail
+ * that cannot be sent is logged and never fails the action that caused it.
  */
-export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: boolean }): Promise<void> {
+export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory }): Promise<void> {
 	const { email, ...values } = input;
 	const [row] = await deps.db.insert(notification).values(values).returning();
 	if (!row) return;
 	deps.broker.publish(`user:${input.userId}`, "notification", toNotification(row));
 	if (!email) return;
-	const [to] = await deps.db.select({ email: user.email }).from(user).where(eq(user.id, input.userId));
-	if (to) await deps.mailer.send({ to: to.email, kind: "notify", subject: input.title, text: `${input.body}\n\n${deps.env.PUBLIC_WEB_URL}${input.href}` });
+	try {
+		const column = EMAIL_CATEGORIES[email].column;
+		const [to] = await deps.db.select({ email: user.email, on: user[column], disabledAt: user.disabledAt }).from(user).where(eq(user.id, input.userId));
+		if (!to?.on || to.disabledAt) return;
+		await deps.mailer.send({ to: to.email, kind: email === "security" ? "security" : "activity", ...notificationEmail(deps, { userId: input.userId, category: email, title: input.title, body: input.body, href: input.href }) });
+	} catch (err) {
+		console.error(JSON.stringify({ tag: "notify_email_failed", userId: input.userId, category: email, error: String(err instanceof Error ? err.message : err) }));
+	}
 }

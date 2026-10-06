@@ -85,7 +85,7 @@ export function registerCommentRoutes(v1: App, deps: AppDeps): void {
 		for (const userId of to) {
 			// Only people who can still see the workspace are told.
 			if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
-			await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author?.name ?? "Someone"} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${scope.workspace.name}`, body: body.slice(0, 280), href }).catch(() => {});
+			await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author?.name ?? "Someone"} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${scope.workspace.name}`, body: body.slice(0, 280), href, email: "comments" }).catch(() => {});
 		}
 	};
 

@@ -90,6 +90,7 @@ export class Conflicts {
 				title: `Conflict in ${conflict.title ?? fileName(conflict.path)}`,
 				body: `${conflict.theirs.name} and ${conflict.ours.name} both changed ${conflict.title ? `the note "${conflict.title}"` : conflict.path}${where}. Both versions are kept until you pick what stays.`,
 				href,
+				email: "conflicts",
 			});
 		}
 	}
