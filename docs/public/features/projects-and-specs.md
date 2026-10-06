@@ -211,6 +211,11 @@ criterion with the agent's reason, and offers two ways on:
 Until one of them is chosen, **Merge PRs** waits and says why. **Push
 changes** and **Open PRs →** stay available.
 
+When this card and a merge conflict card show together, both start
+collapsed: each keeps its headline and its buttons, and **Show criteria** or
+**Show files** opens the full list. The area below the spec never takes more
+than half the pane and scrolls on its own, so the spec stays readable.
+
 If you send the agent a message in a finished project, the project reads
 **WORKING** (in the sidebar, the toolbar and on the canvas) with what the
 agent is doing right now, and the bar under the spec offers **Stop** instead
