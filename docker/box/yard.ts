@@ -13,6 +13,7 @@
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] -- <command…>
+ *   yard pg start | stop | reset | url
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -20,7 +21,8 @@
  * workspace `$YARD_BOX_SESSION` names, and nothing else. `--json` prints the
  * answer as one line of JSON.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 
@@ -56,6 +58,11 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard run --memory [<size>] -- <command…>       run a check with more memory, when the workspace allows it and the
                                                  runner has room: up to <size> (8g, 6144m; default: the workspace's
                                                  "check runs may use up to"). The command always runs; its exit code is yard's.
+
+  yard pg start                                  a Postgres server of this box's own (127.0.0.1 only); prints its DATABASE_URL
+  yard pg url                                    the DATABASE_URL of the running server
+  yard pg reset                                  empty the database (drop and create it again)
+  yard pg stop                                   stop the server; it stops with the box too
 
 In a project's box the project is always that one. Options: --json.`;
 
@@ -127,6 +134,106 @@ if (args[0] === "run") {
 		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
 	}
 	process.exit(child.signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[child.signalCode] ?? 0) : code);
+}
+/**
+ * `yard pg`: a Postgres server for this box alone, run as the box's user (`initdb`, `pg_ctl`), with its data under
+ * `~/.cache/yard/pg/<box>`. It listens on 127.0.0.1 only, on a free port, with no Unix socket, and ends with the box.
+ * Needs no runner: everything happens here.
+ */
+if (args[0] === "pg") {
+	const sub = args[1] ?? "url";
+	const box = (process.env.YARD_CONTAINER || "workspace").replace(/[^A-Za-z0-9_-]/g, "-");
+	const dir = join(process.env.YARD_PG_DIR || join(homedir(), ".cache", "yard", "pg"), box);
+	const data = join(dir, "data");
+	const portFile = join(dir, "port");
+	const DB = "yard";
+	const USER = "yard";
+	/** The newest installed server (`/usr/lib/postgresql/<n>/bin`), or `$YARD_PG_BIN`. */
+	const bin = (() => {
+		if (process.env.YARD_PG_BIN) return process.env.YARD_PG_BIN;
+		const root = "/usr/lib/postgresql";
+		const versions = existsSync(root) ? readdirSync(root).filter((v) => /^\d+$/.test(v)).sort((a, b) => Number(b) - Number(a)) : [];
+		if (!versions.length) fail("Postgres is not installed in this box image (no /usr/lib/postgresql/<version>/bin).");
+		return join(root, versions[0], "bin");
+	})();
+	const run = (tool: string, argv: string[]) => {
+		const r = Bun.spawnSync([join(bin, tool), ...argv], { stdout: "pipe", stderr: "pipe" });
+		return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+	};
+	const port = () => (existsSync(portFile) ? Number(readFileSync(portFile, "utf8").trim()) : null);
+	const url = (db = DB) => `postgres://${USER}@127.0.0.1:${port()}/${db}`;
+	/** Running, by the server's pid file; a pid left from before the box restarted (another process now, or none) is removed. */
+	const running = () => {
+		const pidFile = join(data, "postmaster.pid");
+		if (!existsSync(pidFile)) return false;
+		const pid = Number(readFileSync(pidFile, "utf8").split("\n")[0]);
+		let comm = "";
+		try {
+			comm = readFileSync(`/proc/${pid}/comm`, "utf8").trim();
+		} catch {}
+		if (comm === "postgres") return true;
+		rmSync(pidFile, { force: true });
+		return false;
+	};
+	/** A port nothing listens on now: the kernel picks one. */
+	const freePort = () => {
+		const server = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+		const p = server.port;
+		server.stop(true);
+		return p;
+	};
+	const sql = async (db: string, statements: string[]) => {
+		const client = new Bun.SQL(url(db));
+		try {
+			for (const statement of statements) await client.unsafe(statement);
+		} finally {
+			await client.close();
+		}
+	};
+	const say = (text: string, data?: Record<string, unknown>) => {
+		if (json) console.log(JSON.stringify({ ok: true, data: { ...(data ?? {}), url: port() ? url() : null } }));
+		else console.log(text);
+		process.exit(0);
+	};
+	const start = async () => {
+		if (running()) return false;
+		mkdirSync(dir, { recursive: true, mode: 0o700 });
+		if (!existsSync(join(data, "PG_VERSION"))) {
+			const init = run("initdb", ["-D", data, "-U", USER, "--auth=trust", "-E", "UTF8", "--locale=C.UTF-8"]);
+			if (!init.ok) fail(`initdb failed:\n${init.out}`);
+		}
+		writeFileSync(portFile, String(freePort()));
+		const options = `-c listen_addresses=127.0.0.1 -p ${port()} -c unix_socket_directories=''`;
+		const started = run("pg_ctl", ["-D", data, "-l", join(dir, "server.log"), "-o", options, "-w", "-t", "60", "start"]);
+		if (!started.ok) fail(`the server did not start:\n${started.out}\n(log: ${join(dir, "server.log")})`);
+		const client = new Bun.SQL(url("postgres"));
+		const [exists] = await client`select 1 from pg_database where datname = ${DB}`;
+		if (!exists) await client.unsafe(`create database ${DB}`);
+		await client.close();
+		return true;
+	};
+	if (sub === "start") {
+		const fresh = await start();
+		say(`${fresh ? "Postgres is running" : "Postgres was already running"} (data in ${dir}).\nDATABASE_URL=${url()}`);
+	}
+	if (sub === "url") {
+		if (!running()) fail("Postgres is not running in this box: yard pg start");
+		if (json) say("");
+		console.log(url());
+		process.exit(0);
+	}
+	if (sub === "reset") {
+		await start();
+		await sql("postgres", [`drop database if exists ${DB} with (force)`, `create database ${DB}`]);
+		say(`The ${DB} database is empty again.\nDATABASE_URL=${url()}`);
+	}
+	if (sub === "stop") {
+		if (!running()) say("Postgres is not running.");
+		const stopped = run("pg_ctl", ["-D", data, "-m", "fast", "-w", "stop"]);
+		if (!stopped.ok) fail(`could not stop the server:\n${stopped.out}`);
+		say("Postgres stopped. Its data is kept; yard pg start starts it again.");
+	}
+	fail("usage: yard pg start | stop | reset | url");
 }
 if (!session || !runDir) {
 	if (positional.length === 0 || positional[0] === "help") {

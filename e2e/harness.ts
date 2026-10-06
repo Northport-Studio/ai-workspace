@@ -10,7 +10,7 @@
  * pages showed and logged, and what the API and runner logged, go to
  * `test-results/e2e-failures/` (not tracked; CI keeps it as an artifact).
  */
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statfsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "@playwright/test";
@@ -40,12 +40,25 @@ export function browserPath(): string | undefined {
 	}
 }
 
+/**
+ * Whether Chromium should keep its shared memory in /tmp: yes where `/dev/shm` is small (Docker's 64 MB default),
+ * where it would crash tabs; no where it is big enough (a Yard box gets 1 GB), which is faster.
+ */
+export function smallDevShm(min = 512 * 1024 ** 2): boolean {
+	try {
+		const fs = statfsSync("/dev/shm");
+		return fs.blocks * fs.bsize < min;
+	} catch {
+		return true;
+	}
+}
+
 async function launchBrowser(apiUrl: string): Promise<Browser> {
 	const named = process.env.CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
 	if (named && !existsSync(named)) throw new Error(`CHROMIUM_PATH is ${named}, and there is no such file. Unset it to use Playwright's Chromium.`);
 	try {
 		// Without a path Playwright starts its own headless Chromium.
-		const browser = await chromium.launch({ executablePath: named, args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"] });
+		const browser = await chromium.launch({ executablePath: named, args: ["--no-sandbox", "--disable-gpu", ...(smallDevShm() ? ["--disable-dev-shm-usage"] : []), "--hide-scrollbars"] });
 		// Pages show dates and numbers in the browser's language and time zone: the same on every machine, whatever it is set to.
 		// Every page of every context (also those a test makes itself) has its console kept for a failure.
 		const newContext = browser.newContext.bind(browser);

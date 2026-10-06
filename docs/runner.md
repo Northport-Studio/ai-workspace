@@ -678,9 +678,16 @@ Every box can take pictures of what runs in it, with or without a monitor:
 ```sh
 yard-shot url http://localhost:3000 -o uploads/home.png      # a page, in headless Chromium
 yard-shot url http://localhost:3000 --viewport 390x844 --full-page -o uploads/home-phone.png
+yard-shot file .yard/sources/mockup/index.html -o uploads/mockup.png   # a local file, served from its folder
+yard-shot dir build --path /about.html -o uploads/about.png  # a folder (a static build)
 DISPLAY=$(yard-display) ./my-app &                           # anything that opens a window
 yard-shot screen -o uploads/app.png                          # the whole virtual display
 ```
+
+`file` and `dir` serve the folder with a short-lived server on 127.0.0.1
+inside the box (only files under that folder), take the picture and stop it,
+so relative styles, scripts and images load. `url` takes http and https only:
+`file://` is refused.
 
 `yard-shot` prints one line of JSON with the size and any warnings (a blank
 page, content wider than the viewport, console errors). Pictures saved under
@@ -689,6 +696,24 @@ page, content wider than the viewport, console errors). Pictures saved under
 
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
+
+## A database in the box
+
+The box image has PostgreSQL (Debian's `postgresql` and `postgresql-client`).
+Hosted `database` apps are not reachable from a box, so tests and migrations
+use a server of the box's own:
+
+```sh
+yard pg start     # initdb on first use, then pg_ctl start; prints DATABASE_URL=postgres://yard@127.0.0.1:<port>/yard
+yard pg url       # the URL again
+yard pg reset     # drop and create the yard database
+yard pg stop
+```
+
+It runs as the box's user (no root), with its data in
+`~/.cache/yard/pg/<box>` (one per project box), listening on 127.0.0.1 only on
+a free port, with no Unix socket. It ends when the box stops; `yard pg start`
+brings it back with its data.
 
 ## Putting repository files on the canvas
 
