@@ -334,6 +334,17 @@ describe("the merge queue", () => {
 		expect((await chatLines(s)).filter((t) => t.startsWith("Merge queue: GitHub's API limit is reached"))).toHaveLength(1);
 	}, 120_000);
 
+	test("a plain 403 is not a rate limit: missing Checks permissions still fail the item with github_checks_forbidden's message", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: true } });
+		gh.checksForbidden = true;
+		const r = await project("No checks permission", "forbidden.md", "- forbidden");
+		await enqueue([r.id], { closeAfter: false });
+		await until(async () => (await state(r.id)) === "failed", 60_000, "the 403 to fail the item");
+		expect((await itemOf(r.id))!.error).toContain("“Checks: read”");
+		gh.checksForbidden = false;
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { mergeQueueWaitForChecks: false } });
+	}, 120_000);
+
 	test("GitHub's secondary limit 5 times in a row: the item fails with a clear message, each wait as long as retry-after", async () => {
 		const r = await project("Secondary", "secondary.md", "- secondary");
 		await alex.json(`/v1/containers/${r.id}/push`, { method: "POST" });
