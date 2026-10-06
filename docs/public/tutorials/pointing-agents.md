@@ -4,7 +4,7 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, groups, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**

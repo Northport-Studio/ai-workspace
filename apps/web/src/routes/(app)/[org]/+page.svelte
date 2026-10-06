@@ -136,6 +136,8 @@
 						agentWorking={w.agentWorking}
 						updated={updatedText(w)}
 						state={w.status === "provisioning" || w.status === "error" ? w.status : "ready"}
+						logo={w.logo}
+						seed={w.id}
 					/>
 				</div>
 			{/each}

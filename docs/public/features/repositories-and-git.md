@@ -4,12 +4,16 @@ slug: features/repositories-and-git
 description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
 section: Features
 order: 5
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
   - apps/web/src/lib/canvas/repo-branch.svelte.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
+  - apps/web/src/lib/canvas/repo-status.svelte.ts
+  - apps/web/src/lib/code/collapsed.svelte.ts
+  - apps/web/src/lib/code/diff.ts
+  - apps/api/src/lib/repos.ts
   - apps/web/src/lib/canvas/blocks/Code.svelte
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
@@ -21,6 +25,9 @@ covers:
   - apps/web/src/routes/**/git/+page.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
+  - packages/shared/ui/container/WorktreeChecklist.svelte
+  - apps/web/src/lib/settings/logo.svelte.ts
+  - apps/api/src/lib/workspace-logo.ts
   - packages/shared/ui/canvas/RepoPicker.svelte
   - packages/shared/ui/canvas/BranchPicker.svelte
   - packages/shared/ui/container/GitCard.svelte
@@ -64,7 +71,18 @@ your GitHub account to the organization, and **Create repository** makes a
 new private repository on GitHub and adds it.
 
 The repository block shows its name, its branch and its files once the copy
-is ready. If the copy fails, the block says why.
+is ready. It always says what is true now, without reloading the page:
+
+- **cloning…** or **fetching…** while the runner copies or updates it.
+- **The runner is offline.**, with since when, while the workspace's runner
+  is away.
+- If the last copy or update failed, why, when it happened and when it was
+  last tried (for example "4m ago · checked just now").
+
+A failure is not the last word. When the runner comes back, Yard tries the
+repository again, and it keeps trying every few minutes while the runner is
+online. The error goes away as soon as an attempt works. `yard repo list`
+in a terminal reports the same status as the block.
 
 The copy follows its branch. Where the Yard GitHub App is installed, a push
 updates it straight away; otherwise it is fetched every couple of minutes
@@ -78,6 +96,37 @@ workspace reads that one from now on: the block's files, its code excerpts
 and the explorer all follow, and new projects start from it and open their
 pull requests against it. It cannot be changed while the canvas is
 read-only.
+
+## Read-only repositories
+
+A repository that is only there for reference (a design system, another
+team's service, a spec repository) can be marked read-only in a workspace:
+**Mark as read-only** in its block's **…** menu. A lock and "read-only"
+show on the block. From then on:
+
+- New projects only read it. The **Create spec** dialog shows it as
+  read-only and cannot switch it to a worktree, and repositories the
+  context names are checked out read-only.
+- No worktree of it is made: adding one from a project (or `yard worktree
+  add` in a box) is refused, and a checkout an agent makes by hand is not
+  adopted.
+- Nothing is written to or pushed from a worktree of it made before it was
+  marked, and automatic pushes and pull requests skip it.
+- Agents are told it is a reference that must not be changed.
+
+**Allow edits** in the same menu undoes it. Fetching still works.
+
+## Workspace logo
+
+A workspace shows a small logo next to its name in the header, the
+workspace switcher and the list of workspaces; without one it shows its
+initials. When the first repository is added, the picture of its owner on
+GitHub becomes the logo. Change it under **Settings → General → Logo**:
+**From GitHub** takes it from one of the workspace's repositories,
+**Upload…** takes a picture from your computer, and **Remove** goes back to
+the initials. A picture in Files becomes the logo with **Use as workspace
+logo** in its menu. Pictures are cropped to a square and made small in the
+browser before they are saved.
 
 ## Browsing and highlighting
 
@@ -173,6 +222,15 @@ Beside the card, choose **Uncommitted changes**, **All changes** or a single
 commit to read its diff file by file. An uncommitted change to one file can
 be discarded. Viewers, and everyone while the runner is offline, can read
 diffs but not change anything.
+
+The first few files open by themselves. Lockfiles, minified files and very
+large changes start closed, so opening the page stays fast. A file with a
+long diff shows its first 400 lines, with a button for the rest.
+
+The chevron before a repository's name collapses its card. A collapsed card
+keeps its name, branch and number of changed files, and Yard reads nothing
+from git for it until you expand it again. The browser remembers which cards
+you collapsed, per workspace, project and repository.
 
 ## The Git panel
 

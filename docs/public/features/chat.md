@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -78,7 +78,9 @@ The line above the composer shows what the agent will look at:
   with its × to leave it out.
 - With nothing selected on the workspace canvas, only the pinned blocks are
   the context: the line reads "2 pinned", or "nothing selected" when
-  nothing is pinned. The agent is not given the rest of the canvas.
+  nothing is pinned. The agent is not given the rest of the canvas. On a
+  canvas with [sheets](canvas.md#sheets), these are the pins of the sheet
+  that is open, and the agent is told which sheet it is.
 - With nothing selected in a project, it reads "whole project" and the
   agent gets a list of everything linked to the project.
 - **Pinned blocks** are always part of the context, in every chat and every
@@ -131,9 +133,34 @@ shows for people who manage the runner (organization admins, or its owner
 for a personal runner). On a runner shared by every organization, turns
 start in order and only an instance admin sees either link.
 
-The work goes on when you close the page. Messages that were already queued
-when the runner went offline run once it is back. While the runner is
-offline, the chat is read-only.
+When the runner's machine is overloaded (its CPU or memory is over the
+threshold set in the runner's settings), new turns wait too, and the chat
+says so: "The runner is under heavy load (CPU 94%). Your message is queued
+(position 3) and will start automatically." The line keeps your place up to
+date and changes to "Runner load is back to normal. Your message has
+started." when it starts. The queued line and the composer show **Runner
+busy** meanwhile. **Start now** still works, but asks first, because it adds
+to the load. When the runner pauses a workspace that nobody is using to free
+the machine, its chat says so, and again when it restarts by itself.
+
+If your agent account runs out of AI usage, the turn does not fail: the
+message waits (it shows as "Waiting for AI usage" in the queue), and so do
+your other messages on that account, in every chat. They start by themselves
+when the limit resets, or press **Resume** in the chat once usage is back.
+
+A reply that ended with an error has **Retry**: it sends the same message
+again, and the agent carries on from the conversation so far. Settings →
+Resources lists the workspace's turns on its runner (running, waiting,
+failed), with **Retry all failed**.
+
+The work goes on when you close the page. When the runner's connection
+drops for a moment (its machine slept, the network blinked), the agent keeps
+working, and the chat picks it up again once the runner is back, for up to
+five minutes. A turn that is cut off anyway (the runner or Yard restarted,
+or the runner stayed away longer) carries on by itself once the runner is
+back, ahead of anything sent meanwhile; a turn you stopped does not.
+Messages that were already queued when the runner went offline
+run once it is back. While the runner is offline, the chat is read-only.
 
 ## Replies
 
@@ -141,6 +168,16 @@ A reply shows the agent's text and, folded underneath, the steps it took
 (files read and changed, commands run) and its plan. When the agent looked
 at a picture, its step shows that picture. File names in a reply that exist
 in the workspace open in [Files](files.md), at the line when one is given.
+
+Agents name repository files, pull requests, issues and commits by their
+address on GitHub, so what they write still works when it is copied out of
+Yard. A link to one of the workspace's repositories shows as a chip: a file
+with its lines, a pull request or issue with its state, a short commit.
+Resting on a chip shows a card with the details (title, author, branches,
+changed lines). A file chip opens the file in Yard, in the project's
+worktree when it has one; hold ⌘ or Ctrl to open it on GitHub instead. The
+same chips appear in notes and specs, where the link stays an ordinary
+Markdown link.
 
 If your agent account was signed out, the reply says so with **Sign in
 again**.

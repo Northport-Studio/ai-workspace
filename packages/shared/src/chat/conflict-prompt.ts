@@ -31,7 +31,7 @@ export function buildConflictPrompt(input: ConflictPromptInput): string {
 1. ${start}
 2. For every conflicted file (\`git diff --name-only --diff-filter=U\`), read the whole file, not only the markers, and understand what each side wanted. Keep both intentions; when they cannot both hold, keep what the base branch does and re-apply this branch's change on top of it.
 3. Do not merge generated files by hand (lockfiles, generated clients, snapshots, migrations' metadata): take the base branch's version and run the command that generates them.
-4. Leave no conflict markers. Run the repository's checks (type check, tests, linters) and fix what the merge broke.
+4. Leave no conflict markers. Run the repository's fast checks (type check, unit tests, linters) and the tests that cover the conflicted files, and fix what the merge broke. Leave whole slow suites (browser, end-to-end) to the pull request's checks unless the repository's guide asks for them.
 5. \`git add\` the resolved files and finish the merge with \`git commit --no-edit\`. No attribution lines in the message.
 6. Do not push and do not open a pull request. When the tree is clean, say in one or two sentences what conflicted and how you resolved it, and that it is ready to push.
 

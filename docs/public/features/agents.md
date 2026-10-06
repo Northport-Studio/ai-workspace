@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -121,6 +121,13 @@ priority, but the agent can still read the whole repository.
 
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
+
+## When an account runs out of usage
+
+When an agent account hits its AI usage limit, its turns wait instead of
+failing, in every chat that uses it; other people's accounts carry on. They
+start again by themselves when the provider said the limit resets, or with
+**Resume** in the chat. See [chat](chat.md#sending-queue-and-stop).
 
 ## When an agent needs you
 

@@ -25,9 +25,17 @@ export interface DemoStack {
 	/**
 	 * The live runner: tests take it offline and bring it back on the same data. `freeze` makes it stop answering
 	 * without closing its connection, as a laptop that goes to sleep does: the API keeps thinking it is online until
-	 * a call to it times out. `stop` then ends the frozen one, and `start` boots a new one.
+	 * a call to it times out. `stop` then ends the frozen one, and `start` boots a new one. `forceLoad` sets what its
+	 * load monitor reads (it never reads the machine here), to hold turns for load. `fakeLoad` replaces the machine and
+	 * box numbers its pong reports, for the workspace's "Under load".
 	 */
-	runner: { stop(): Promise<void>; start(): Promise<void>; freeze(): void; fakeLoad(fake: FakeLoad | null): void };
+	runner: {
+		stop(): Promise<void>;
+		start(): Promise<void>;
+		freeze(): void;
+		fakeLoad(fake: FakeLoad | null): void;
+		forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void;
+	};
 	stop(): Promise<void>;
 }
 
@@ -78,14 +86,14 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "yard-demo-")));
 	const boot = async () => {
 		const next = new Runner(
-			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1" }),
+			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0" }),
 			{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
 		);
 		const link = next.connect(api.url, seeded.runners.online.token);
 		await link.waitUntilConnected(10_000);
-		return { stop: () => next.stop(), link };
+		return { stop: () => next.stop(), link, load: next.load as { force(sample: unknown): void } };
 	};
-	let runner: { stop(): Promise<void>; link: unknown } | null = await boot();
+	let runner: { stop(): Promise<void>; link: unknown; load: { force(sample: unknown): void } } | null = await boot();
 	await seedWorkspace(seeded, options.webUrl);
 	await seedAgents(seeded, options.webUrl);
 
@@ -113,6 +121,9 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 				link.options.boxStats = fake?.boxes
 					? () => Object.fromEntries(Object.entries(fake.boxes!).map(([id, boxes]) => [id, boxes.map((b) => ({ ...b, cpuPercent: b.cpuPercent === null ? null : b.cpuPercent + (n++ % 2) / 10 }))]))
 					: () => ({});
+			},
+			forceLoad(sample) {
+				runner?.load.force(sample);
 			},
 			freeze() {
 				// The process is still there and so is its socket, but nothing it receives is handled and nothing is sent.

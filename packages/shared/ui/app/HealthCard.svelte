@@ -24,6 +24,11 @@
 		memTotalBytes: number | null;
 		diskUsedBytes: number | null;
 		diskTotalBytes: number | null;
+		/** The runner's load gate: `ok`, or new agent turns wait for the load to come down. Absent on older runners. */
+		load?: "ok" | "pressured" | "critical";
+		/** Agent turns waiting in the runner's queue, and running. */
+		queueLength?: number;
+		runningTurns?: number;
 	}
 
 	/** How close the workspace is to a limit; see `runner-load.ts`. */
@@ -142,6 +147,11 @@
 					{/if}
 					{#if host.diskUsedBytes !== null && host.diskTotalBytes}
 						<Meter label="Disk" showLabel value={host.diskUsedBytes / host.diskTotalBytes} text={usedOfText(host.diskUsedBytes, host.diskTotalBytes)} stale={lag !== null} />
+					{/if}
+					{#if host.load}
+						<div data-health-agents={host.load}>
+							{@render row("Agents", host.load === "ok" ? `${host.runningTurns ?? 0} running · ${host.queueLength ?? 0} waiting` : `busy · ${host.queueLength ?? 0} waiting`, host.load === "ok" ? "green" : host.load === "pressured" ? "amber" : "red")}
+						</div>
 					{/if}
 				</div>
 			{/if}

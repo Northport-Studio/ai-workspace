@@ -40,6 +40,12 @@ SvelteKit and relied on `SameSite=Strict` alone), Postgres with drizzle
 instead of SQLite, an object store for workspace files, and email delivery
 (Eye of Horus has none in its main app).
 
+Later, from its diff view (`WorktreeDiff`): the git page asks for the file list
+(numstat) and the whole diff together instead of after everything else, takes
+each file's part of that diff when its lines add up to the numstat, fetches
+the rest a few at a time, starts lockfiles and large diffs closed, and draws
+at most 400 rows of a file until asked (todo 176).
+
 ## Planned from it
 
 - **Hosters** — Eye of Horus's "apps runtime" is the model for

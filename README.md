@@ -61,4 +61,4 @@ See [docs/development.md](docs/development.md).
 - [Deploying](docs/deploy.md)
 - [Security](docs/security.md)
 - [Design](docs/design/README.md) — tokens, screens, and how the build differs from the prototype
-- [Roadmap](docs/roadmap.md) and the [build tracker](docs/todo.md)
+- [Roadmap](docs/roadmap.md): everything still to build or to prove

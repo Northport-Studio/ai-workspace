@@ -10,7 +10,7 @@ const box = (cpuPercent: number, over: Partial<BoxStats> = {}): BoxStats => ({ c
 function setup() {
 	const links = new LinkRegistry();
 	const socket: RunnerSocket = { send: () => {}, close: () => {} };
-	links.attach("run_1", socket, { capabilities: caps, version: "0.9.3" });
+	links.attach("run_1", socket, { capabilities: caps, version: "0.13.1" });
 	const changes: LoadChange[] = [];
 	links.onLoad((c) => void changes.push(c));
 	return { links, changes, pong: (h?: HostStats, boxes?: Record<string, BoxStats[]>) => links.heard("run_1", socket, 5, h, boxes) };

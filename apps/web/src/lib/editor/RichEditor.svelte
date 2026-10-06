@@ -109,6 +109,7 @@
 	import { blockAtPoint, firstLineHeight, nearestGap, type BlockBox } from "./block-view.ts";
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
+	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 
 	interface Props {
@@ -572,6 +573,7 @@
 						TableKeys,
 						attachmentViews(() => files, compact),
 						linkClicks(() => files),
+						githubLinkViews(() => files),
 						referenceViews(
 							() => references,
 							() => files,
