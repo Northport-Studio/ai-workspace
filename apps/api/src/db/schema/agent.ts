@@ -262,6 +262,11 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/**
+	 * A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent
+	 * reply cut off and carried on by itself: Retry looks past both.
+	 */
+	resume?: boolean;
 	/** A system line about the project's branches: a push, a pull request opened, merged or closed. */
 	git?: ChatGitEvent;
 	/** A system line about the runner's load: the turn waits for it, it started, or the workspace was paused or restarted. */

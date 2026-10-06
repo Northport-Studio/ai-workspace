@@ -32409,6 +32409,7 @@ export interface components {
             usage: components["schemas"]["ChatUsageNotice"];
             steered?: boolean;
             continued?: boolean;
+            resume?: boolean;
             memory: components["schemas"]["ChatMemoryNotice"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;

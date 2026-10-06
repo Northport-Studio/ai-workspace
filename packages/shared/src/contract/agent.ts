@@ -312,6 +312,8 @@ export const ChatMessage = z
 		steered: z.boolean().optional(),
 		/** An agent message that is the reply so far: a message was steered into the turn, which goes on. */
 		continued: z.boolean().optional(),
+		/** A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent reply cut off and carried on by itself. */
+		resume: z.boolean().optional(),
 		/** System lines about a command killed for memory. */
 		memory: ChatMemoryNotice.nullable(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */

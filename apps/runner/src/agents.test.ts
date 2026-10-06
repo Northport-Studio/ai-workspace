@@ -1122,6 +1122,101 @@ describe("work goes on with nobody watching", () => {
 		expect((await settled(alex, chat.id)).status).toBe("idle");
 	}, 60_000);
 
+	/** The next `times` turns of the workspace fail to start as when the runner drops off under them ("The runner disconnected."). */
+	function disconnectTurns(times: number): { used: () => number; restore: () => void } {
+		const links = stack.api.deps.links;
+		const real = links.openStream;
+		let left = times;
+		links.openStream = (async (runnerId: string, method: string, ...rest: unknown[]) => {
+			if (method === "agent.turn" && left > 0) {
+				left--;
+				throw Object.assign(new Error("The runner disconnected."), { code: "runner_offline" });
+			}
+			return (real as (...a: unknown[]) => unknown).call(links, runnerId, method, ...rest);
+		}) as typeof links.openStream;
+		return { used: () => times - left, restore: () => void (links.openStream = real) };
+	}
+
+	test("restart → resume → disconnect → Retry sends the person's message again, not the resume line", async () => {
+		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
+		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const ask = "@@say asked once\n@@sleep 8000";
+		await say(alex, chat.id, ask);
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		expect(await stack.api.deps.chats.loseTurns(wsId)).toBe(1);
+		expect((await settled(alex, chat.id)).status).toBe("error");
+		// Resume carries it on, and that continuation loses its runner as it starts.
+		const cut = disconnectTurns(1);
+		try {
+			expect((await resumeOf(alex, chat.id)).status).toBe(200);
+			await until(() => cut.used() === 1, 10_000, "the continuation to start");
+		} finally {
+			cut.restore();
+		}
+		const failed = await settled(alex, chat.id);
+		expect(failed.status).toBe("error");
+		expect(failed.messages.some((m) => m.role === "system" && m.resume && m.text === "The agent was interrupted and carries on where it left off.")).toBe(true);
+		expect(lastAgent(failed).error).toMatchObject({ message: "The runner disconnected.", interrupted: true });
+
+		const retried = await alex.request(`/v1/chats/${chat.id}/retry`, { method: "POST" });
+		expect([retried.status, retried.status === 200 ? "" : await retried.text()]).toEqual([200, ""]);
+		const after = await settled(alex, chat.id, 30_000);
+		const asked = after.messages.filter((m) => m.role === "user" && m.text === ask);
+		expect(asked).toHaveLength(2);
+		expect(lastAgent(after)).toMatchObject({ text: "asked once", error: null });
+		expect(after.status).toBe("idle");
+	}, 90_000);
+
+	test("a runner disconnect mid-turn retries by itself up to 3 times, says which attempt it is on, and shows the error only after the last", async () => {
+		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
+		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
+		const attempts = (c: Chat) => c.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The runner lost its connection"));
+
+		// Lost once: carried on by itself, on the same line, and nothing shows as failed.
+		let cut = disconnectTurns(1);
+		try {
+			await say(alex, chat.id, "@@say carried on");
+			await until(async () => attempts(await chatOf(alex, chat.id)).some((m) => m.text.includes("attempt 1 of 3")), 10_000, "the first attempt line");
+		} finally {
+			cut.restore();
+		}
+		let after = await settled(alex, chat.id, 30_000);
+		expect(after.status).toBe("idle");
+		expect(attempts(after)).toHaveLength(1);
+		expect(attempts(after)[0]!.text).toBe("The runner lost its connection while the agent was working. Carried on (attempt 1 of 3).");
+		expect(after.messages.filter((m) => m.seq > from && m.role === "agent").every((m) => m.error === null)).toBe(true);
+
+		// Lost every time: three attempts on one line, rewritten in place, then the error and Retry.
+		cut = disconnectTurns(10);
+		const seen = new Set<string>();
+		try {
+			await say(alex, chat.id, "@@say never gets through");
+			await until(async () => {
+				const c = await chatOf(alex, chat.id);
+				for (const m of attempts(c)) seen.add(m.text.match(/attempt \d of 3/)?.[0] ?? m.text);
+				return c.status === "error";
+			}, 20_000, "the attempts to run out");
+			expect(cut.used()).toBe(4);
+		} finally {
+			cut.restore();
+		}
+		after = await settled(alex, chat.id);
+		expect(after.status).toBe("error");
+		const lines = attempts(after);
+		expect(lines).toHaveLength(2);
+		expect(lines[1]!.text).toContain("stopped retrying after 3 attempts");
+		expect(lastAgent(after).error).toMatchObject({ message: "The runner disconnected.", interrupted: true });
+		// Every turn before the last was carried on without an error of its own.
+		const replies = after.messages.filter((m) => m.role === "agent");
+		expect(replies.slice(-4, -1).every((m) => m.error === null)).toBe(true);
+		expect([...seen].some((t) => /^attempt [123] of 3$/.test(t))).toBe(true);
+		expect((await alex.request(`/v1/chats/${chat.id}/retry`, { method: "POST" })).status).toBe(200);
+		expect(lastAgent(await settled(alex, chat.id, 30_000))).toMatchObject({ text: "never gets through", error: null });
+	}, 90_000);
+
 	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
 		await settled(alex, chat.id, 60_000);
