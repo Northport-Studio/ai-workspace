@@ -158,6 +158,12 @@
 		}
 	});
 	const resolvingRepo = $derived(containers.resolving[container.id] ?? null);
+	/** More than one card above the done bar: they start collapsed, so the spec stays in view. A lone card is always open. */
+	const stacked = $derived(conflicting.length + (openCount > 0 ? 1 : 0) > 1);
+	/** Which stacked cards were opened here ("conflict:<repo>", "criteria"), while the pane is open. */
+	let openedCards = $state<Record<string, boolean>>({});
+	const cardExpanded = (key: string) => !stacked || !!openedCards[key];
+	const cardToggle = (key: string) => (stacked ? (expanded: boolean) => (openedCards = { ...openedCards, [key]: expanded }) : undefined);
 	/** The worktree whose half-done operation the dialog is about. */
 	let finishing = $state<string | null>(null);
 	const finishingRepo = $derived(finishing ? (pr.worktrees.find((repo) => repo.slug === finishing && repo.operation) ?? null) : null);
@@ -308,6 +314,8 @@
 					loading={conflictFiles[repo.slug] == null}
 					resolving={resolvingRepo === repo.slug}
 					busy={gitBusy === "resolve"}
+					expanded={cardExpanded(`conflict:${repo.slug}`)}
+					ontoggle={cardToggle(`conflict:${repo.slug}`)}
 					onresolve={() => void resolve(repo)}
 				/>
 			{/each}
@@ -319,6 +327,8 @@
 					{busy}
 					continuing={containers.isBusy(container.id, "start")}
 					accepting={containers.isBusy(container.id, "accept")}
+					expanded={cardExpanded("criteria")}
+					ontoggle={cardToggle("criteria")}
 					oncontinue={() => void continueWork()}
 					onaccept={() => void act(() => containers.acceptCriteria(container.id), "Accepted as it is · merging is open")}
 				/>
