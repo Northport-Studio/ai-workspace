@@ -49,6 +49,7 @@ below (the number in brackets is how those checks refer to it).
 ### Handling blocks on the canvas
 
 - **(118)** Where a dropped file lives. A file block shows its path (under the name, and in the action bar's tooltip). A file dragged from a repository's clone or a project's worktree becomes an extracted-file block linked to that repository, branch and path (as "Extract these lines" makes, with the whole file), not a plain workspace file. Part done: file and image blocks carry their path (the caption's tooltip, and a line under the name when the preview is off); the drag from a clone is still to do
+- **One placement search for people and agents.** Agents' `yard-canvas size` and `group` now keep blocks apart with `nearestFreeSpot` (`packages/shared/src/canvas/ops.ts`); the web app's `#spot` (`apps/web/src/lib/canvas/canvas.svelte.ts`) still has its own search over the view. Make `#spot` call `nearestFreeSpot` with the app's measured heights, keeping its view area. Also open: an agent's note that grows while the canvas is being written out at the same moment (the file is taken in by `mergeFromDisk`, not the poll) is not moved clear of the block below it
 
 ### Other ways to look at a workspace
 
@@ -425,6 +426,15 @@ service; they are listed so they are picked up where those exist.
   presence across processes, and moving one-time values and pending
   uploads into tables. Needs a multi-instance deployment with a real
   Postgres to prove.
+
+- **Merge queue against real GitHub** — built and tested with the stand-in
+  GitHub (`apps/runner/src/merge-queue.test.ts`). Still to prove on a real
+  App: the queue's CI wait with the new `Checks: read` and `Commit statuses:
+  read` permissions (and the `check_suite` / `status` webhooks waking it),
+  and a pull request GitHub calls conflicting while `git merge` of the base
+  is clean (pushed without an agent; the stand-in cannot produce that case).
+  Left for later on purpose: reordering the queue, letting the agent fix a
+  failing build, and choosing which checks count.
 
 ## Still to verify from earlier phases
 

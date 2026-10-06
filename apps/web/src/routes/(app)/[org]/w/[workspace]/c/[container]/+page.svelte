@@ -15,7 +15,7 @@
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView, SPEC_MAX, SPEC_MIN } from "#lib/container/view.svelte.ts";
-	import { agentLine } from "#lib/state/containers.svelte.ts";
+	import { agentLine, statusCriteria } from "#lib/state/containers.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
@@ -314,6 +314,7 @@
 			status={container.status}
 			direct={container.flow === "direct"}
 			agentState={container.agentState}
+			criteria={statusCriteria(container)}
 			statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
 			agentText={agentLine(container) ?? undefined}
 			additions={container.additions}

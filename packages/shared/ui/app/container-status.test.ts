@@ -50,4 +50,19 @@ describe("containerStatusInfo", () => {
 		expect(containerStatusInfo("ready", { agentState: "idle" }).kind).toBe("stopped");
 		expect((["creating", "draft", "ready", "done"] as const).map((status) => containerStatusInfo(status, { agentState: "running" }).stageIndex)).toEqual([0, 1, 2, 3]);
 	});
+
+	test("a done project with criteria still open reads DONE · N OPEN in amber, until they are ticked or accepted", () => {
+		const done = (criteria: { done: number; total: number; accepted?: boolean } | null, agentState: ContainerAgentState = "idle") => containerStatusInfo("done", { agentState, criteria });
+		expect(done({ done: 9, total: 10 })).toEqual({ kind: "done_open", label: "DONE · 1 OPEN", tone: "amber", stageIndex: 3 });
+		expect(done({ done: 7, total: 10 }).label).toBe("DONE · 3 OPEN");
+		expect(done({ done: 10, total: 10 })).toEqual({ kind: "done", label: "DONE", tone: "green", stageIndex: 3 });
+		expect(done({ done: 9, total: 10, accepted: true }).kind).toBe("done");
+		// A project without a spec (direct) has nothing to tick.
+		expect(done({ done: 0, total: 0 }).kind).toBe("done");
+		expect(done(null).kind).toBe("done");
+		// Working on them again reads WORKING, like any done project whose agent is at it.
+		expect(done({ done: 9, total: 10 }, "running").kind).toBe("working");
+		// Open criteria only matter once the project is done.
+		expect(containerStatusInfo("ready", { agentState: "running", criteria: { done: 1, total: 10 } }).kind).toBe("working");
+	});
 });

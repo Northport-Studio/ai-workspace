@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -73,6 +73,25 @@ async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 async function settle(page: Page) {
 	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
 }
+
+const lostPill = (page: Page) => page.locator("[data-canvas-lost]");
+
+/** Pans the view far away from every block with the wheel, over an empty part of the canvas. */
+async function panAway(page: Page) {
+	const spot = await emptySpot(page);
+	await page.mouse.move(spot.x, spot.y);
+	await page.mouse.wheel(0, 40_000);
+}
+
+/** How many blocks are inside the canvas area on screen. */
+const onScreen = (page: Page) =>
+	page.evaluate((top) => {
+		const area = document.querySelector("[data-canvas-area]")!.getBoundingClientRect();
+		return [...document.querySelectorAll(top)].filter((el) => {
+			const r = el.getBoundingClientRect();
+			return r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom;
+		}).length;
+	}, TOP);
 
 describe("canvas tools", () => {
 	test(
@@ -379,6 +398,101 @@ describe("canvas tools", () => {
 			await tool(alex, "redo").click();
 			for (const page of both()) await until("and redo unpinned it", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
+		}),
+		90_000,
+	);
+
+	test(
+		"with every block off screen a pill at the top brings them back: the nearest block, or all of them, by its buttons or Shift+2 / Shift+1; never mid-pan, never on an empty canvas",
+		journey("tools-lost-view", both, async () => {
+			await alex.keyboard.press("Escape");
+			const before = await layout(alex);
+			const undo = await titleOf(alex, "undo");
+			expect(await lostPill(alex).count()).toBe(0);
+
+			// Go to nearest block: back at the same zoom, the pill gone.
+			const zoom = (await viewOf(alex)).zoom;
+			await panAway(alex);
+			await lostPill(alex).waitFor({ timeout: 5000 });
+			const pill = await boxOf(lostPill(alex));
+			const area = await boxOf(alex.locator("[data-canvas-area]"));
+			expect(Math.abs(pill.x + pill.width / 2 - (area.x + area.width / 2))).toBeLessThan(2);
+			await lostPill(alex).getByRole("button", { name: "Go to nearest block" }).click();
+			await until("the pill goes", () => lostPill(alex).count(), (n) => n === 0);
+			expect(await onScreen(alex)).toBeGreaterThan(0);
+			expect((await viewOf(alex)).zoom).toBe(zoom);
+
+			// Not while the view is being dragged: it comes back when the press ends.
+			await panAway(alex);
+			await lostPill(alex).waitFor({ timeout: 5000 });
+			const spot = await emptySpot(alex);
+			await alex.keyboard.press("h");
+			await alex.mouse.move(spot.x, spot.y);
+			await alex.mouse.down();
+			await alex.mouse.move(spot.x - 40, spot.y - 40, { steps: 4 });
+			await until("hidden mid-pan", () => lostPill(alex).count(), (n) => n === 0);
+			await alex.mouse.up();
+			await alex.keyboard.press("v");
+			await lostPill(alex).waitFor({ timeout: 5000 });
+
+			// Fit all is the zoom control's Fit.
+			await lostPill(alex).getByRole("button", { name: "Fit all" }).click();
+			await until("the pill goes", () => lostPill(alex).count(), (n) => n === 0);
+			const fitted = await viewOf(alex);
+			await panAway(alex);
+			await lostPill(alex).waitFor({ timeout: 5000 });
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await until("the same view as Fit", () => viewOf(alex), (v) => JSON.stringify(v) === JSON.stringify(fitted));
+
+			// The keys.
+			await panAway(alex);
+			await lostPill(alex).waitFor({ timeout: 5000 });
+			await alex.locator("[data-canvas]").focus();
+			await alex.keyboard.press("Shift+Digit2");
+			await until("Shift+2 went to a block", () => lostPill(alex).count(), (n) => n === 0);
+			expect(await onScreen(alex)).toBeGreaterThan(0);
+			await panAway(alex);
+			await lostPill(alex).waitFor({ timeout: 5000 });
+			await alex.locator("[data-canvas]").focus();
+			await alex.keyboard.press("Shift+Digit1");
+			await until("Shift+1 fitted all", () => viewOf(alex), (v) => JSON.stringify(v) === JSON.stringify(fitted));
+			await until("the pill goes", () => lostPill(alex).count(), (n) => n === 0);
+
+			// Nothing on the canvas was selected, moved or made an undo step.
+			expect(await selectionOf(alex)).toEqual([]);
+			expect(await layout(alex)).toEqual(before);
+			expect(await titleOf(alex, "undo")).toBe(undo);
+
+			// A phone: under the mode switch, inside the 14px gutters.
+			const phone = await openCanvas(e2e, "alex", { width: 390, height: 844 });
+			try {
+				await panAway(phone);
+				await lostPill(phone).waitFor({ timeout: 5000 });
+				const box = await boxOf(lostPill(phone));
+				const mode = await boxOf(phone.locator("[data-canvas-mode-switch]"));
+				const frame = await boxOf(phone.locator("[data-canvas-area]"));
+				expect(box.x).toBeGreaterThanOrEqual(frame.x + 14 - 0.5);
+				expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width - 14 + 0.5);
+				expect(box.y).toBeGreaterThanOrEqual(mode.y + mode.height);
+			} finally {
+				await phone.context().close();
+			}
+
+			// An empty canvas never shows it.
+			await alex.locator("[data-canvas]").focus();
+			await alex.keyboard.press("Control+a");
+			await alex.keyboard.press("Delete");
+			await alex.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+			await until("the canvas is empty", () => topCount(alex), (n) => n === 0);
+			await panAway(alex);
+			await settle(alex);
+			expect(await lostPill(alex).count()).toBe(0);
+			await alex.locator("[data-canvas]").focus();
+			await alex.keyboard.press("Control+z");
+			// Back, and all of them off screen again.
+			await lostPill(alex).waitFor({ timeout: 5000 });
+			await lostPill(alex).getByRole("button", { name: "Fit all" }).click();
+			for (const page of both()) await until("the blocks are back", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
 		}),
 		90_000,
 	);
