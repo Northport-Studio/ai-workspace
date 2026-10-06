@@ -20,6 +20,15 @@ export const user = pgTable("user", {
 	emailTwoFactor: boolean("email_two_factor").notNull().default(true),
 	/** The second step sign-in offers first; ignored once that method is no longer set up. */
 	twoFactorPreferred: text("two_factor_preferred", { enum: ["totp", "passkey", "email"] }),
+	/**
+	 * Optional email, one switch per category (`EmailCategory`). Security notices are on unless turned off; activity
+	 * mail is opt-in. Codes, invites and other required mail ignore these.
+	 */
+	emailSecurityNotices: boolean("email_security_notices").notNull().default(true),
+	emailComments: boolean("email_comments").notNull().default(false),
+	emailAgentInput: boolean("email_agent_input").notNull().default(false),
+	emailAgentResult: boolean("email_agent_result").notNull().default(false),
+	emailConflicts: boolean("email_conflicts").notNull().default(false),
 	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */
 	disabledAt: ts("disabled_at"),
 	createdAt: createdAt(),

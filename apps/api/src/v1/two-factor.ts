@@ -12,6 +12,7 @@ import { newRecoveryCodes, newTotpSecret, otpauthUrl, verifyTotp } from "../auth
 import { passkey, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { preferredFactor, toUser } from "../lib/dto.ts";
+import { confirmEmailCodesEmail, signInCodeEmail } from "../lib/emails.ts";
 import { OneTimeStates } from "../lib/one-time.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
@@ -75,7 +76,7 @@ export async function sendSignInCode(deps: AppDeps, challengeId: string, row: Us
 	if (!pending) return;
 	const code = newEmailCode();
 	pendingSignIns.update(challengeId, { ...pending, email: { hash: await emailCodeHash(row.id, code), expiresAt: Date.now() + EMAIL_CODE_TTL_MS } });
-	await deps.mailer.send({ to: row.email, kind: "verify", subject: "Your Yard sign-in code", text: `Your Yard sign-in code is ${code}. It expires in 5 minutes. If you did not just enter your password, change it.` });
+	await deps.mailer.send({ to: row.email, kind: "verify", ...signInCodeEmail(deps, code) });
 }
 
 /** The second step after a password or GitHub, or null when none is set up. Mails the code when email is the default. */
@@ -202,7 +203,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`resend:${auth.user.id}`, LIMITS.resend);
 		const code = newEmailCode();
 		await secrets.putJson("user", auth.user.id, EMAIL_PENDING, { hash: await emailCodeHash(auth.user.id, code), expiresAt: Date.now() + EMAIL_CODE_TTL_MS });
-		await deps.mailer.send({ to: auth.user.email, kind: "verify", subject: "Confirm email codes for Yard", text: `Your Yard code is ${code}. Enter it to have Yard email you a code each time you sign in. It expires in 5 minutes.` });
+		await deps.mailer.send({ to: auth.user.email, kind: "verify", ...confirmEmailCodesEmail(deps, code) });
 		return c.json({ ok: true as const }, 200);
 	});
 

@@ -4,7 +4,7 @@ slug: features/comments
 description: Discuss blocks and passages of a spec in comment threads, mention people, and resolve threads when done.
 section: Features
 order: 13
-updated: 2026-10-04
+updated: 2026-10-05
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -43,6 +43,10 @@ took part in the thread.
 To bring someone in, write `@` followed by their name or email address, for
 example `@sam`. They get a notification. Only people who can still see the
 workspace are notified.
+
+Mentions and answers are also emailed to people who turned on **Mentions and
+replies** in **Account → Email** (it is off until they do). Every such email
+has a link to turn it off again, no sign-in needed.
 
 ## Resolving and reopening
 
