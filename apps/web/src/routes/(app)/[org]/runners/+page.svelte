@@ -4,7 +4,7 @@
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, fileSize, releaseLabel, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
@@ -61,10 +61,10 @@
 	let rotated = $state<RotatedRunnerToken | null>(null);
 
 	const PLATFORMS = [
-		{ value: "unix", label: "macOS / Linux" },
-		{ value: "windows", label: "Windows" },
-		{ value: "compose", label: "Compose" },
-		{ value: "installed", label: "Installed" },
+		{ value: "unix", label: "Terminal" },
+		{ value: "windows", label: "PowerShell" },
+		{ value: "installed", label: "CLI" },
+		{ value: "compose", label: "Docker Compose" },
 	];
 	/** Guess the person's own machine; they can switch. */
 	let platform = $state<Platform>(typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent) ? "windows" : "unix");
@@ -306,36 +306,10 @@
 		{/if}
 	{/if}
 
-	{#if org.isAdmin && latest}
-		<div class="mt-[16px]" data-runner-downloads>
-		<SettingsSection title="Runner {latest.version}">
-			<p class="m-0 text-[12.5px] text-fg-4">
-				One executable per platform with everything inside; it needs only Docker on the machine. <strong class="font-medium text-fg-3">Register runner</strong> gives you a one-line installer. These are the same files, for installing by hand.
-			</p>
-			<div class="flex flex-wrap gap-[8px]">
-				{#each latest.files as file (file.name)}
-					<a
-						class="flex items-center gap-[8px] rounded-[9px] border border-line bg-surface-2 px-[12px] py-[8px] text-[12.5px] text-fg transition-colors hover:bg-hover"
-						href={file.url}
-						download={file.name}
-					>
-						<span class="font-medium">{releaseLabel(file)}</span>
-						<span class="font-mono text-[11px] text-fg-4">{fileSize(file.size)}</span>
-					</a>
-				{/each}
-			</div>
-			<p class="font-mono text-[11.5px] text-fg-4">
-				Unpack, then: ./yard runner up --api &lt;api&gt; --token &lt;token&gt; --service
-			</p>
-			<p class="text-[12.5px] text-fg-4">
-				Update an online runner with its <strong class="font-medium text-fg-3">Update</strong> button, or run <span class="font-mono text-[11.5px] text-fg-3">yard update</span> on its machine.
-				{#if runners.releases?.composeFile}
-					To host one as a container (Coolify, docker compose), use
-					<a class="text-accent-text underline-offset-2 hover:underline" href={runners.releases.composeFile} target="_blank" rel="noreferrer">runner-compose.yml</a>.
-				{/if}
-			</p>
-		</SettingsSection>
-		</div>
+	{#if runners.runners.length}
+		<p class="m-0 mt-[4px] text-[12px] text-fg-4" data-runner-update-hint>
+			Update an online runner with its <strong class="font-medium text-fg-3">Update</strong> button, or run <span class="font-mono text-[11.5px] text-fg-3">yard update</span> on its machine.
+		</p>
 	{/if}
 </div>
 
