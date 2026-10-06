@@ -33,6 +33,13 @@ export class BoxCli {
 		});
 	}
 
+	/** A repository of the workspace by its slug. */
+	private async mounted(workspaceId: string, slug: string) {
+		const [found] = await this.deps.db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(repo.slug, slug)));
+		if (!found) throw new RequestError(404, "repo_not_found", `No repository ${slug} is mounted in this workspace (yard repo list shows them).`);
+		return found.repo;
+	}
+
 	private async run(runnerId: string, params: { workspaceId: string; container: string | null; session: string; request: BoxCliOp }): Promise<unknown> {
 		const { db, boxSessions, containers } = this.deps;
 		const notHere = () => new RequestError(404, "not_found", "Yard does not know this box's session. Run the command in a Yard terminal or agent turn.");
@@ -159,6 +166,36 @@ export class BoxCli {
 				// Only this project's apps: a box never gets into another project's.
 				const row = await projectOf(request.project);
 				return this.deps.apps.mintTicket(claims.userId, request.url, row.id);
+			}
+			case "tests.config.show": {
+				const r = await this.mounted(ws.id, request.repo);
+				const config = await this.deps.testBaselines.config(ws.id, r.id);
+				return { repo: r.slug, config: config ? this.deps.testBaselines.configDto(config, r.slug) : null, ...(await this.deps.testBaselines.latest(ws.id, r)) };
+			}
+			case "tests.config.set": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot set up its tests.");
+				const r = await this.mounted(ws.id, request.repo);
+				const row = await this.deps.testBaselines.setConfig(ws.id, r.id, request.config, claims.userId);
+				return this.deps.testBaselines.configDto(row, r.slug);
+			}
+			case "tests.baseline": {
+				const baselines = this.deps.testBaselines;
+				if (request.job) return baselines.job(request.job);
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
+				const r = await this.mounted(ws.id, request.repo);
+				const { head } = await baselines.mount(ws.id, r);
+				if (!head) throw new RequestError(409, "repo_not_ready", `The workspace's copy of ${r.slug} has not been fetched yet.`);
+				baselines.runnerOf(ws);
+				// A whole suite outlasts the link's call: the box is told it goes on and asks for the job until it is done.
+				const work = baselines.ensure(ws, r, head, { retry: true }).then((row) => ({ baseline: baselines.dto(row, r.slug, head) }));
+				return baselines.start(work, ANSWER_WITHIN_MS);
+			}
+			case "tests.compare": {
+				const baselines = this.deps.testBaselines;
+				if (request.job) return baselines.job(request.job);
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot run its tests.");
+				const row = await projectOf(request.project);
+				return baselines.start(baselines.compare(row, request.repo, { cached: request.cached, criterion: request.criterion }), ANSWER_WITHIN_MS);
 			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");
