@@ -161,6 +161,7 @@
 	let commitMsg = $state("");
 	let committing = $state(false);
 	let fileOpen = $state(true);
+	let gitCollapsed = $state(true);
 	let fullLoading = $state(false);
 	let truncated = $state(true);
 
@@ -186,6 +187,7 @@
 		{ id: "r2", name: "northport/design-system", checked: true, mode: "readonly" },
 		{ id: "r3", name: "northport/billing-service", checked: false, mode: "worktree" },
 		{ id: "r4", name: "northport/mobile", checked: false, mode: "worktree", disabled: true, note: "cloning…" },
+		{ id: "r5", name: "northport/brand-reference", checked: true, mode: "readonly", readOnly: true },
 	]);
 	const toggleRepo = (id: string) => (repos = repos.map((r) => (r.id === id ? { ...r, checked: !r.checked } : r)));
 	const setMode = (id: string, mode: WorktreeMode) => (repos = repos.map((r) => (r.id === id ? { ...r, mode } : r)));
@@ -327,13 +329,16 @@
 	</FilePathBar>
 </Demo>
 
-<Demo name="GitCard" note="with commits and PR chip · read-only · empty · without its own commit list" surface="paper" column>
+<Demo name="GitCard" note="with commits and PR chip · read-only · empty · without its own commit list · collapsible (chevron before the name)" surface="paper" column>
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Push branch" secondaryLabel="Pull" commits={gitCommits} onaction={() => (lastAction = "push branch")} onsecondary={() => (lastAction = "pull")} oncommit={(sha) => (lastAction = `commit ${sha}`)}>
 		<DiffLines lines={diff} />
 	</GitCard>
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={212} deletions={38} actionLabel="Open PR" actionDisabled commits={gitCommits} pr={{ number: 823, state: "open", url: "https://github.com/northport/atlas/pull/823" }} onaction={() => {}} />
 	<GitCard repo="northport/design-system" branch="main · read-only" additions={0} deletions={0} readonly actionLabel="Read-only" commits={[]} onaction={() => {}} />
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")}>
+		<DiffLines lines={diff} />
+	</GitCard>
+	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")} collapsed={gitCollapsed} oncollapse={() => (gitCollapsed = !gitCollapsed)} summary="3 changed files · 2 commits">
 		<DiffLines lines={diff} />
 	</GitCard>
 </Demo>
@@ -441,7 +446,7 @@
 	<SelectionChips chips={[]} onremove={() => {}} />
 </Demo>
 
-<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo from the context is locked on; a repo still cloning is disabled with a note; empty" column>
+<Demo name="WorktreeChecklist" note="checked rows get the new worktree / read-only switch; a repo from the context is locked on; a repo still cloning is disabled with a note; a repo marked read-only in the workspace cannot be switched; empty" column>
 	<div class="max-w-[560px]"><WorktreeChecklist {repos} ontoggle={toggleRepo} onmode={setMode} /></div>
 	<div class="max-w-[560px]"><WorktreeChecklist repos={[]} emptyText="Add a repo block to the workspace to give the project a worktree." ontoggle={() => {}} onmode={() => {}} /></div>
 </Demo>

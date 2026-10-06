@@ -13,7 +13,7 @@ import type { CanvasHost, MountOptions, MountedRepoInfo, RepoOption } from "#lib
 type Repo = components["schemas"]["Repo"];
 type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 
-export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "createRepo" | "loadBranches" | "setBranch">>;
+export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "createRepo" | "loadBranches" | "setBranch">> & { setReadOnly: NonNullable<CanvasHost["setRepoReadOnly"]> };
 
 export interface RepoHostOptions {
 	workspaceId: string;
@@ -76,6 +76,9 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 			return addRepo(repo.id, mountOptions);
 		},
 		loadBranches: (id: string) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws: workspaceId, id } } })),
+		async setReadOnly(id: string, readOnly: boolean): Promise<void> {
+			await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/read-only", { params: { path: { ws: workspaceId, id } }, body: { readOnly } }));
+		},
 		/** Resolves once the runner has checked the branch out. */
 		async setBranch(id: string, branch: string): Promise<{ branch: string }> {
 			const mount = await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/branch", { params: { path: { ws: workspaceId, id } }, body: { branch } }));

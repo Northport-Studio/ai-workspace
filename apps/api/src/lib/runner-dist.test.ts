@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
+import { installSh } from "./install-scripts.ts";
 
 const sha = "a".repeat(64);
 let t: TestApp;
@@ -86,5 +87,87 @@ describe("runner downloads", () => {
 		expect(text).not.toMatch(/yrn_/);
 		// The copy in the repository (what docs/runner.md points at) is this file, for the example API.
 		expect(await Bun.file(join(import.meta.dir, "..", "..", "..", "..", "deploy", "runner-compose.yml")).text()).toBe(text);
+	});
+});
+
+describe("install.sh", () => {
+	/**
+	 * Runs the script against a stand-in for the API that serves a `yard` which records how it was called: what the
+	 * script hands over to `yard runner up`, and that its exit code is the script's.
+	 */
+	async function install(args: string[], env: Record<string, string> = {}, home?: string) {
+		const work = home ?? mkdtempSync(join(tmpdir(), "yard-install-"));
+		const pkg = join(work, "pkg");
+		mkdirSync(pkg, { recursive: true });
+		// Like a real build: `version` prints a PATH notice on stderr, and `version --json` names a yard that comes first on PATH.
+		const json = JSON.stringify({ version: "0.0.0-test", warning: env.SHADOW ? `Another yard (0.12.1) at ${env.SHADOW} comes first on PATH. Remove it: rm ${env.SHADOW}` : null });
+		writeFileSync(
+			join(pkg, "yard"),
+			`#!/bin/sh\nif [ "$1" = version ]; then\n  if [ "$2" = --json ]; then echo '${json}'; else echo 0.0.0-test; echo "${work}/bin is not on your PATH" >&2; fi\n  exit 0\nfi\necho "$YARD_INSTALLER" > "${work}/installer"\nfor a in "$@"; do printf '%s\\n' "$a"; done > "${work}/args"\nexit 3\n`,
+			{ mode: 0o755 },
+		);
+		const tarball = Bun.spawnSync(["tar", "-czf", "-", "-C", pkg, "yard"]).stdout;
+		const server = Bun.serve({ port: 0, fetch: (req) => (new URL(req.url).pathname.endsWith(".tar.gz") ? new Response(tarball) : new Response("", { status: 404 })) });
+		try {
+			const proc = Bun.spawn(["sh", "-s", "--", "--dir", join(work, "bin"), ...args], { stdin: new Blob([installSh(`http://127.0.0.1:${server.port}`)]), stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH!, HOME: work, SHELL: "/bin/bash", ...env } });
+			const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+			const file = Bun.file(join(work, "args"));
+			const installer = Bun.file(join(work, "installer"));
+			const bashrc = Bun.file(join(work, ".bashrc"));
+			return {
+				code,
+				stdout,
+				stderr,
+				work,
+				args: (await file.exists()) ? (await file.text()).trim().split("\n") : null,
+				installer: (await installer.exists()) ? (await installer.text()).trim() : null,
+				bashrc: (await bashrc.exists()) ? await bashrc.text() : null,
+			};
+		} finally {
+			server.stop(true);
+		}
+	}
+
+	test("hands over to the guided setup with the data directory and the Docker choice, and exits with its code", async () => {
+		const run = await install(["--token", "yrn_test", "--data-dir", "/srv/yard a", "--install-docker", "--wait", "30"]);
+		expect(run.code).toBe(3);
+		expect(run.args).toEqual(["runner", "up", "--api", expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), "--token", "yrn_test", "--data-dir", "/srv/yard a", "--service", "--install-docker", "--wait", "30"]);
+		// Handed over: no "Next:" hint after it.
+		expect(run.stdout).not.toContain("Next:");
+	});
+
+	test("YARD_DATA_DIR, --no-service and --no-install-docker are passed on too; without a token it only installs", async () => {
+		const run = await install(["--token", "yrn_test", "--no-service", "--no-install-docker", "--replace"], { YARD_DATA_DIR: "/srv/yard-b" });
+		expect(run.args).toEqual(["runner", "up", "--api", expect.any(String), "--token", "yrn_test", "--data-dir", "/srv/yard-b", "--no-service", "--no-install-docker", "--replace"]);
+		const bare = await install([]);
+		expect(bare.code).toBe(0);
+		expect(bare.args).toBeNull();
+		expect(bare.stdout).toContain("Next:");
+		expect((await install(["--wait", "soon"])).code).toBe(1);
+	});
+
+	test("two lines before the hand-over, the PATH notice at most once, and the setup told not to repeat it", async () => {
+		const run = await install(["--token", "yrn_test"]);
+		const out = run.stdout + run.stderr;
+		expect(out.split("is not on your PATH")).toHaveLength(2);
+		expect(run.stdout).toMatch(/^Downloading yard( \S+)? for (linux|darwin)-(x64|arm64)…\nInstalled ~\/bin\/yard\n/);
+		expect(run.installer).toBe("1");
+		// Without a terminal and without --yes, no profile is edited.
+		expect(run.bashrc).toBeNull();
+	});
+
+	test("--yes adds the folder to the shell's profile, once", async () => {
+		const run = await install(["--token", "yrn_test", "--yes"]);
+		expect(run.bashrc).toContain(`export PATH="${run.work}/bin:$PATH"`);
+		expect(run.stdout).not.toContain("is not on your PATH");
+		expect(run.stdout).toContain("Added to ~/.bashrc");
+		// Run again in the same home: the line is not added twice.
+		const again = await install(["--token", "yrn_test", "--yes"], {}, run.work);
+		expect(again.bashrc).toBe(run.bashrc);
+	});
+
+	test("another yard earlier on PATH is named once, with its version and the rm", async () => {
+		const run = await install(["--token", "yrn_test"], { SHADOW: "/usr/local/bin/yard" });
+		expect(run.stdout.split("Another yard (0.12.1) at /usr/local/bin/yard comes first on PATH. Remove it: rm /usr/local/bin/yard")).toHaveLength(2);
 	});
 });

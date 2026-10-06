@@ -20,7 +20,7 @@ const hash = (text: string) => createHash("sha1").update(text).digest("hex");
 const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
 
 export interface DocStoreDeps {
-	/** Directory of the canvas: the workspace home, or a container directory. */
+	/** Directory of the canvas: the workspace home, a sheet's directory (`~/sheets/<id>`), or a container directory. */
 	dirFor(ref: DocRef): { account: WorkspaceAccount; dir: string };
 	/** Gives files the runner wrote to the workspace user. */
 	chown(path: string, account: WorkspaceAccount): void;
@@ -80,7 +80,12 @@ export class CanvasDoc {
 	) {}
 
 	get id(): string {
-		return this.ref.container ? docIds.container(this.ref.workspaceId, this.ref.container) : docIds.workspace(this.ref.workspaceId);
+		return this.ref.container ? docIds.container(this.ref.workspaceId, this.ref.container) : docIds.sheet(this.ref.workspaceId, this.ref.sheet ?? null);
+	}
+
+	/** Where repositories are, for an excerpt: the workspace home (`repos/<slug>`), also for a sheet (`~/sheets/<id>` is two levels down). */
+	get workspaceDir(): string {
+		return this.ref.sheet ? dirname(dirname(this.dir)) : this.dir;
 	}
 
 	get metaDir(): string {
@@ -107,11 +112,11 @@ export class DocStore {
 
 	/** Only the identifying fields: callers pass whole RPC params. */
 	private ref(ref: DocRef): DocRef {
-		return { workspaceId: ref.workspaceId, container: ref.container ?? null };
+		return { workspaceId: ref.workspaceId, container: ref.container ?? null, sheet: ref.container ? null : (ref.sheet ?? null) };
 	}
 
 	private key(ref: DocRef): string {
-		return `${ref.workspaceId}:${ref.container ?? ""}`;
+		return `${ref.workspaceId}:${ref.container ?? ""}:${ref.container ? "" : (ref.sheet ?? "")}`;
 	}
 
 	private write(entry: CanvasDoc, relPath: string, content: string): boolean {
@@ -556,8 +561,17 @@ export class DocStore {
 			return { ok: true, blockId: block.id, existing: false };
 		}
 		const repo = blocks.find((b) => b.type === "repo" && b.slug === slug);
+		if (entry.ref.sheet && repo?.type !== "repo") {
+			// A sheet other than the first usually has no repo blocks: the excerpt names its repository under `repos/` itself.
+			if (!isRepoSlug(slug) || safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
+			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
+			if (same) return { ok: true, blockId: same.id, existing: true };
+			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, 220, this.measure(entry));
+			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
+			return { ok: true, blockId: block.id, existing: false };
+		}
 		if (repo?.type !== "repo") return { ok: false, error: `no repository block for ${slug} on the canvas` };
-		if (safeRead(dir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
+		if (safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 		const existing = blocks.find((b) => b.type === "code" && b.repoBlockId === repo.id && b.path === path && b.from === from && b.to === to);
 		if (existing) return { ok: true, blockId: existing.id, existing: true };
 		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, 220, this.measure(entry));
@@ -678,6 +692,15 @@ export class DocStore {
 		this.docs.delete(this.key(ref));
 	}
 
+	/** Writes out and forgets one sheet's document; it is being archived. Unlike `closeDoc` it waits for a write in progress. */
+	async closeSheet(workspaceId: string, sheet: string): Promise<void> {
+		const ref = this.ref({ workspaceId, container: null, sheet });
+		const entry = this.docs.get(this.key(ref)) ?? (await this.loading.get(this.key(ref)));
+		if (!entry) return;
+		await entry.busy.catch(() => {});
+		await this.closeDoc(ref);
+	}
+
 	/** Writes out and forgets every document of a workspace (it is being archived or removed). */
 	async closeWorkspace(workspaceId: string): Promise<void> {
 		for (const [key, entry] of [...this.docs]) {
@@ -721,6 +744,8 @@ function describe(block: Block): string {
 			return "setup";
 		case "chatlog":
 			return "chat log";
+		case "mirror":
+			return "block shown from another sheet";
 		default:
 			return block.title || block.type;
 	}

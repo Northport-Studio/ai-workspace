@@ -6,6 +6,7 @@ import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
+import { sheetPlace } from "../lib/sheets.ts";
 import { type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["containers"];
@@ -167,8 +168,11 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(link, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json({ copied: await containers.link(row, c.req.valid("json").blockIds) }, 200);
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
+		const body = c.req.valid("json");
+		// Blocks of a sheet are only copied for someone who may open it.
+		if (body.sheetId && !(await sheetPlace(deps.db, scope.auth.user.id, row.workspaceId, body.sheetId))) throw new RequestError(404, "sheet_not_found");
+		return c.json({ copied: await containers.link(row, body.blockIds, body.sheetId ?? null) }, 200);
 	});
 
 	v1.openapi(unlink, async (c) => {

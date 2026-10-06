@@ -206,7 +206,8 @@ describe("organization", () => {
 			// One runner is online, so Recover goes straight to it; the page follows the workspace to ready.
 			await page.click("[data-archived-banner] button:has-text('Recover')");
 			await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", { timeout: 60_000 });
-			expect((await e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`)).status).toBe("ready");
+			// The canvas can sync a moment before the row says ready.
+			await until("the recovered workspace to be ready", () => e2e.api<Ws>("alex", `/v1/workspaces/${ws.id}`), (w) => w.status === "ready", 30_000);
 		} catch (err) {
 			await snapshotFailure("org-archived-view", [page]);
 			throw err;
@@ -283,6 +284,9 @@ describe("organization", () => {
 			await page.click("text=Create runner");
 			await page.waitForSelector("[data-runner-command]", T);
 			await page.waitForSelector("[role='dialog'] >> text=Start build-box-02", T);
+			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
+			expect(await page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")))).toEqual(["docker", "install", "wait"]);
+			await page.waitForSelector("[data-runner-wait='waiting'] >> text=Waiting for the installer to check the token", T);
 			await page.click("[role='dialog'] button:has-text('Done')");
 			await page.waitForSelector("[data-runner='build-box-02']", T);
 

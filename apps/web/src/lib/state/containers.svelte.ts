@@ -501,9 +501,9 @@ export class ContainersState {
 		return blockId;
 	}
 
-	/** Copies workspace blocks into the container's canvas and records the link. */
-	link(id: string, blockIds: string[]): Promise<boolean> {
-		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds } })));
+	/** Copies workspace blocks (of a sheet other than the first, with `sheetId`) into the container's canvas and records the link. */
+	link(id: string, blockIds: string[], sheetId: string | null = null): Promise<boolean> {
+		return this.#run(`link:${id}`, () => unwrap(api.POST("/v1/containers/{id}/links", { params: { path: { id } }, body: { blockIds, ...(sheetId ? { sheetId } : {}) } })));
 	}
 
 	unlink(id: string, blockId: string): Promise<boolean> {

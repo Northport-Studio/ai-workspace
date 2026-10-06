@@ -1,5 +1,5 @@
 import type { AgentEvent } from "@yard/shared/contract";
-import type { AgentTurnParams } from "@yard/shared/protocol";
+import type { AgentTurnParams, LoadState } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { log, redact } from "../log.ts";
 import { newParseState } from "./adapter.ts";
@@ -19,6 +19,11 @@ export interface TurnDeps {
 	credentialsCheckMs?: number;
 	/** Answers the `yard` command in the box while a turn with a box session runs there. */
 	boxCli?: { hold(spec: BoxSpec): () => void };
+	/** The load monitor: while it is not `ok`, no new turn starts. Without it only the slot limit counts. */
+	load?: LoadGate;
+	/** The pause between two turns starting (`SETTLE_MS`), and after load came back down (`LOAD_SETTLE_MS`). */
+	settleMs?: number;
+	loadSettleMs?: number;
 }
 
 /** CLIs refresh their tokens as they start; a look every couple of seconds catches that long before the turn ends. */
@@ -27,21 +32,63 @@ const CREDENTIALS_CHECK_MS = 2_000;
 /** Exit 137 is SIGKILL: nearly always the box hitting its memory limit, or the box being stopped under the agent. */
 const KILLED_MESSAGE = "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit.";
 
-interface Waiting {
-	start(): void;
-	position(): void;
+/** Why a turn waits: every slot is taken, or the machine is too busy to start another. */
+export type QueueReason = "concurrency" | "load";
+
+/** What the gate needs from the load monitor (`load.ts`). */
+export interface LoadGate {
+	readonly state: LoadState;
+	readonly reading: { cpuPercent: number | null; memPercent: number | null };
 }
 
+/** A turn's box, made ready only once the turn leaves the queue: a waiting turn starts no box. */
+export interface TurnBox {
+	spec: BoxSpec;
+	cwd: string;
+	release(): void;
+}
+
+interface Waiting {
+	turnId: string;
+	workspaceId: string;
+	/** 0: someone is chatting; 1: project work (a spec draft, an implementation), which can wait a little longer. */
+	priority: number;
+	seq: number;
+	start(): void;
+	/** Tells the turn its place, when it or the reason changed since it was last told. */
+	notify(position: number, reason: QueueReason): void;
+	expire: ReturnType<typeof setTimeout> | null;
+}
+
+/** Between two turns that start one after the other: the box and the CLI starting take a moment to show in the load. */
+const SETTLE_MS = 1_000;
+/** After load came back down, turns start further apart, so the monitor sees each one before the next. */
+const LOAD_SETTLE_MS = 5_000;
+
 /**
- * Runs agent turns inside boxes, a bounded number at a time. A turn that has
- * to wait is told its place in the queue. One turn = one CLI process: the
- * prompt goes to stdin, its output lines become `AgentEvent`s.
+ * Runs agent turns inside boxes, a bounded number at a time, and none while
+ * the machine is overloaded. A turn that has to wait is told its place in
+ * the queue and why. One turn = one CLI process: the prompt goes to stdin,
+ * its output lines become `AgentEvent`s.
+ *
+ * Queue order: chat turns before project work, then the workspace with the
+ * fewest turns running (the one that started least recently on a tie), then
+ * arrival. Turns start one at a time with a short settle delay between them,
+ * so a burst of hundreds never starts dozens of boxes in the same second.
  */
 export class TurnRunner {
 	private running = 0;
 	private readonly queue: Waiting[] = [];
+	private readonly runningIn = new Map<string, number>();
+	private readonly lastStartIn = new Map<string, number>();
+	private seq = 0;
+	private lastStart = 0;
+	private drainTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Load came back down while turns waited: they start `LOAD_SETTLE_MS` apart until the queue is empty. */
+	private recovering = false;
 	/** How many turns run at once: the runner's own setting until the API sends the one saved for this runner. */
 	private limit: number;
+	private maxQueueWaitMs: number | null = null;
 
 	constructor(private readonly deps: TurnDeps) {
 		this.limit = deps.concurrency;
@@ -51,34 +98,113 @@ export class TurnRunner {
 		return Math.max(1, this.limit);
 	}
 
+	/** Turns waiting for a slot or for load. */
+	get queueLength(): number {
+		return this.queue.length;
+	}
+
+	get runningCount(): number {
+		return this.running;
+	}
+
 	/** Changes how many turns run at once (null: back to the runner's own setting). Turns that now fit start; running ones are never stopped. */
 	setConcurrency(limit: number | null): void {
 		this.limit = limit ?? this.deps.concurrency;
 		this.drain();
 	}
 
-	/** Starts waiting turns while there is room, and tells the rest their new place. */
-	private drain(): void {
-		let started = false;
-		while (this.queue.length && this.running < this.concurrency) {
-			this.running++;
-			this.queue.shift()!.start();
-			started = true;
-		}
-		if (started) for (const waiting of this.queue) waiting.position();
+	/** How long a turn may wait in the queue before it ends with an error (null: as long as it takes). Counts for turns queued from now on. */
+	setMaxQueueWait(minutes: number | null): void {
+		this.maxQueueWaitMs = minutes === null ? null : minutes * 60_000;
 	}
 
-	private release(): void {
+	/** The load monitor changed state: back to `ok` starts waiting turns (one at a time), anything else tells them why they wait. */
+	loadChanged(): void {
+		if (this.deps.load?.state === "ok" && this.queue.length) {
+			this.recovering = true;
+			// The first one waits a settle delay too: the drop may be the turns that just ended, not the machine calming down.
+			this.lastStart = Math.max(this.lastStart, Date.now());
+		}
+		this.drain();
+	}
+
+	private get blockedBy(): QueueReason | null {
+		if (this.running >= this.concurrency) return "concurrency";
+		if (this.deps.load && this.deps.load.state !== "ok") return "load";
+		return null;
+	}
+
+	private get settleMs(): number {
+		return this.recovering ? (this.deps.loadSettleMs ?? LOAD_SETTLE_MS) : (this.deps.settleMs ?? SETTLE_MS);
+	}
+
+	/** The waiting turns in the order they will start. */
+	private ordered(): Waiting[] {
+		const runningIn = (w: Waiting) => this.runningIn.get(w.workspaceId) ?? 0;
+		const lastStart = (w: Waiting) => this.lastStartIn.get(w.workspaceId) ?? 0;
+		return [...this.queue].sort((a, b) => a.priority - b.priority || runningIn(a) - runningIn(b) || lastStart(a) - lastStart(b) || a.seq - b.seq);
+	}
+
+	private take(workspaceId: string): void {
+		this.running++;
+		this.runningIn.set(workspaceId, (this.runningIn.get(workspaceId) ?? 0) + 1);
+		this.lastStartIn.set(workspaceId, Date.now());
+		this.lastStart = Date.now();
+	}
+
+	private remove(entry: Waiting): void {
+		const i = this.queue.indexOf(entry);
+		if (i !== -1) this.queue.splice(i, 1);
+		if (entry.expire) clearTimeout(entry.expire);
+		if (!this.queue.length) this.recovering = false;
+	}
+
+	/** Starts waiting turns while there is room and the load allows, one per settle delay, and tells the rest their place. */
+	private drain(): void {
+		while (this.queue.length && this.blockedBy === null) {
+			const wait = this.lastStart + this.settleMs - Date.now();
+			if (wait > 0) {
+				if (!this.drainTimer) {
+					this.drainTimer = setTimeout(() => {
+						this.drainTimer = null;
+						this.drain();
+					}, wait);
+					this.drainTimer.unref?.();
+				}
+				break;
+			}
+			const next = this.ordered()[0]!;
+			this.remove(next);
+			this.take(next.workspaceId);
+			next.start();
+		}
+		this.announce();
+	}
+
+	/** Each waiting turn's place and reason. A turn that only waits out the settle delay is not told it is queued. */
+	private announce(): void {
+		const blocked = this.blockedBy;
+		const free = this.concurrency - this.running;
+		this.ordered().forEach((entry, i) => {
+			if (blocked === null && i < free) return;
+			entry.notify(i + 1, blocked ?? "concurrency");
+		});
+	}
+
+	private release(workspaceId: string): void {
 		this.running--;
+		this.runningIn.set(workspaceId, Math.max(0, (this.runningIn.get(workspaceId) ?? 1) - 1));
+		if (!this.runningIn.get(workspaceId)) this.runningIn.delete(workspaceId);
 		this.drain();
 	}
 
 	/**
-	 * Starts a turn. `emit` receives every event, ending with exactly one
-	 * `done`. Returns the cancel function, and `startNow`, which takes a
-	 * waiting turn out of the queue and runs it over the limit.
+	 * Starts a turn. `prepare` makes its box ready, once the turn leaves the
+	 * queue. `emit` receives every event, ending with exactly one `done`.
+	 * Returns the cancel function, and `startNow`, which takes a waiting turn
+	 * out of the queue and runs it over the limit (and whatever the load).
 	 */
-	run(spec: BoxSpec, cwd: string, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void } {
+	run(prepare: () => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void } {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
 		const secret = params.github?.token;
@@ -98,11 +224,24 @@ export class TurnRunner {
 			return { cancel: () => {}, startNow: () => {} };
 		}
 
+		const workspaceId = params.workspaceId;
 		const start = async () => {
 			if (cancelled) {
-				this.release();
+				this.release(workspaceId);
 				return done(130);
 			}
+			emit({ type: "started" });
+			let box: TurnBox;
+			try {
+				box = await prepare();
+			} catch (err) {
+				log.error("turn_box_failed", { turn: params.turnId, error: String(err) });
+				emit({ type: "error", message: `The workspace could not be started: ${err instanceof Error ? err.message : String(err)}` });
+				done(1);
+				this.release(workspaceId);
+				return;
+			}
+			const { spec, cwd } = box;
 			const creds = new TurnCredentials(this.deps.driver, spec, params.turnId, this.deps.chown);
 			const releaseCli = params.boxSession ? this.deps.boxCli?.hold(spec) : undefined;
 			let watch: ReturnType<typeof setInterval> | null = null;
@@ -128,7 +267,7 @@ export class TurnRunner {
 				return returning;
 			};
 			try {
-				emit({ type: "started" });
+				if (cancelled) return done(130);
 				await creds.materialize(params.credentials);
 				if (params.credentials) {
 					let stamp = creds.stamp();
@@ -182,12 +321,17 @@ export class TurnRunner {
 					if (buffer) onLine(buffer);
 				};
 				let reportedError = false;
+				// Out of AI usage is not a failure of the work: the API holds the account's turns until it resets.
+				const limitOf = (text: string) => {
+					const limit = adapter.usageLimit(text);
+					return limit ? { usageLimit: true, ...(limit.resetsAt ? { resetsAt: limit.resetsAt } : {}) } : {};
+				};
 				const [, , code] = await Promise.all([
 					readLines(handle.stdout, (line) => {
 						for (const event of adapter.parse(line, state)) {
 							if (event.type === "error") {
 								reportedError = true;
-								emit({ ...event, auth: event.auth || adapter.isAuthError(event.message) });
+								emit({ ...event, auth: event.auth || adapter.isAuthError(event.message), ...limitOf(event.message) });
 							} else emit(event);
 						}
 					}),
@@ -206,7 +350,7 @@ export class TurnRunner {
 				if (code !== 0 && !cancelled && !reportedError) {
 					const fallback = code === 137 ? KILLED_MESSAGE : `The agent exited with code ${code}.`;
 					const message = stderrTail.trim().split("\n").slice(-3).join(" ").slice(0, 400) || fallback;
-					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail) });
+					emit({ type: "error", message, auth: adapter.isAuthError(stderrTail), ...limitOf(stderrTail) });
 				}
 				done(cancelled ? 130 : code);
 			} catch (err) {
@@ -218,7 +362,8 @@ export class TurnRunner {
 				await returning;
 				creds.dispose();
 				releaseCli?.();
-				this.release();
+				box.release();
+				this.release(workspaceId);
 			}
 		};
 
@@ -226,20 +371,43 @@ export class TurnRunner {
 		if (params.concurrency !== undefined) this.setConcurrency(params.concurrency);
 
 		let waiting: Waiting | null = null;
-		if (this.running < this.concurrency) {
-			this.running++;
+		if (this.queue.length === 0 && this.blockedBy === null && Date.now() >= this.lastStart + this.settleMs) {
+			this.take(workspaceId);
 			void start();
 		} else {
+			let told = "";
 			const entry: Waiting = {
+				turnId: params.turnId,
+				workspaceId,
+				priority: !params.mode || params.mode === "chat" ? 0 : 1,
+				seq: this.seq++,
 				start: () => {
 					waiting = null;
 					void start();
 				},
-				position: () => emit({ type: "queued", position: this.queue.indexOf(entry) + 1 }),
+				notify: (position, reason) => {
+					if (told === `${position}:${reason}`) return;
+					told = `${position}:${reason}`;
+					const reading = this.deps.load?.reading;
+					emit({ type: "queued", position, reason, ...(reason === "load" && reading ? { cpuPercent: reading.cpuPercent, memPercent: reading.memPercent } : {}) });
+				},
+				expire: null,
 			};
+			if (this.maxQueueWaitMs !== null) {
+				const minutes = Math.max(1, Math.round(this.maxQueueWaitMs / 60_000));
+				entry.expire = setTimeout(() => {
+					if (waiting !== entry) return;
+					this.remove(entry);
+					waiting = null;
+					emit({ type: "error", message: `This turn waited ${minutes} minute${minutes === 1 ? "" : "s"} in the runner's queue without starting, the longest this runner lets a turn wait. The runner is busy; send the message again later.` });
+					done(1);
+					this.announce();
+				}, this.maxQueueWaitMs);
+				entry.expire.unref?.();
+			}
 			waiting = entry;
 			this.queue.push(entry);
-			entry.position();
+			this.drain();
 		}
 
 		const cancel = () => {
@@ -247,21 +415,21 @@ export class TurnRunner {
 			cancelled = true;
 			if (waiting) {
 				// Still queued: it never held a slot, so just drop it.
-				this.queue.splice(this.queue.indexOf(waiting), 1);
+				this.remove(waiting);
 				waiting = null;
-				for (const other of this.queue) other.position();
+				this.announce();
 				return done(130);
 			}
 			kill?.();
 		};
-		// Someone chose not to wait: the turn takes a slot beyond the limit, and gives it back like any other when it ends.
+		// Someone chose not to wait: the turn takes a slot beyond the limit (and whatever the load), and gives it back like any other when it ends.
 		const startNow = () => {
 			if (!waiting || finished || cancelled) return;
 			const entry = waiting;
-			this.queue.splice(this.queue.indexOf(entry), 1);
-			this.running++;
+			this.remove(entry);
+			this.take(workspaceId);
 			entry.start();
-			for (const other of this.queue) other.position();
+			this.announce();
 		};
 		return { cancel, startNow };
 	}

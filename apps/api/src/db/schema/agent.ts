@@ -1,5 +1,5 @@
 import type { ChatAction } from "@yard/shared/contract";
-import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ProjectProgress } from "@yard/shared/contract";
+import type { AgentTodo, ChatActivity, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatUsageNotice, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
@@ -162,6 +162,8 @@ export const chat = pgTable(
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
 		forkedSeq: integer("forked_seq"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error"] }).notNull().default("idle"),
+		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
+		turnId: text("turn_id"),
 		nextSeq: integer("next_seq").notNull().default(1),
 		/** Its owner closed it (or cleared it, which starts a fresh one): no tab, nothing more is written in it. The messages stay. */
 		closedAt: ts("closed_at"),
@@ -185,6 +187,10 @@ export interface ChatMessageMeta {
 	mode?: TurnMode;
 	/** A system line about the project's branches: a push, a pull request opened, merged or closed. */
 	git?: ChatGitEvent;
+	/** A system line about the runner's load: the turn waits for it, it started, or the workspace was paused or restarted. */
+	load?: ChatLoadNotice;
+	/** A system line saying the agent account ran out of AI usage: its turns wait until `resetsAt`, or until resumed. */
+	usage?: ChatUsageNotice;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -220,14 +226,36 @@ export const chatQueue = pgTable(
 		text: text("text").notNull(),
 		mode: text("mode", { enum: ["chat", "spec-draft", "implement"] }).notNull().default("chat"),
 		contextBlockIds: jsonb("context_block_ids").$type<string[]>().notNull().default([]),
+		/** The sheet the message was sent from (its context comes from there); null: the workspace canvas, or a project. */
+		sheetId: text("sheet_id"),
 		attachments: jsonb("attachments").$type<string[]>().notNull().default([]),
 		provider: text("provider", { enum: PROVIDERS }),
 		model: text("model"),
 		effort: text("effort"),
+		/** Set on an item Yard queued itself to carry on a turn that was cut off: the turn it continues. */
+		resumesTurnId: text("resumes_turn_id"),
+		/** Held while its agent account is out of AI usage: the `agent_usage_limit` key. Nothing after it in its chat runs meanwhile. */
+		heldBy: text("held_by"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt)],
+	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],
 );
+
+/**
+ * An agent account that ran out of AI usage: its turns wait (`chat_queue.held_by`) instead of failing one after
+ * another. `key` is the account id, or `<userId>:<provider>` for an agent without one. Removed when usage is back:
+ * at `resetsAt`, or when its person presses Resume.
+ */
+export const agentUsageLimit = pgTable("agent_usage_limit", {
+	key: text("key").primaryKey(),
+	userId: text("user_id")
+		.notNull()
+		.references(() => user.id, { onDelete: "cascade" }),
+	provider: text("provider", { enum: PROVIDERS }).notNull(),
+	/** When the provider said usage comes back; null: it did not say, so a person resumes it. */
+	resetsAt: ts("resets_at"),
+	createdAt: createdAt(),
+});
 
 export const notification = pgTable(
 	"notification",

@@ -13,7 +13,17 @@ export const WorkspaceStatus = z.enum(["provisioning", "ready", "error", "archiv
 export type WorkspaceStatus = z.infer<typeof WorkspaceStatus>;
 
 export const WorkspaceRunner = z
-	.object({ id: z.string(), name: z.string(), kind: RunnerKind, online: z.boolean(), gpu: z.boolean(), personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable() }).meta({ id: "WorkspaceRunner" });
+	.object({
+		id: z.string(),
+		name: z.string(),
+		kind: RunnerKind,
+		online: z.boolean(),
+		/** When it last connected or went away: while it is offline, since when (ISO time). */
+		lastSeenAt: z.string().nullable(),
+		gpu: z.boolean(),
+		personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable(),
+	})
+	.meta({ id: "WorkspaceRunner" });
 
 export const Workspace = z
 	.object({
@@ -41,6 +51,12 @@ export const Workspace = z
 		autoOpenPr: z.boolean(),
 		limits: WorkspaceLimits,
 		historyRemote: z.string().nullable(),
+		/** A small picture (`data:image/…`), or null for the initials. */
+		logo: z.string().nullable(),
+		/** Where the logo came from: a repository's owner on GitHub, an upload, a file of the workspace. */
+		logoSource: z.enum(["github", "upload", "file"]).nullable(),
+		/** The repository (`owner/name`) or workspace path it came from. */
+		logoRef: z.string().nullable(),
 		blockCount: z.number().int(),
 		repoCount: z.number().int(),
 		containerCount: z.number().int(),
@@ -59,6 +75,14 @@ export const Workspace = z
 	})
 	.meta({ id: "Workspace" });
 export type Workspace = z.infer<typeof Workspace>;
+
+/** Sets a workspace's logo: from a mounted repository's owner on GitHub, or a picture the browser made small. */
+export const SetWorkspaceLogoBody = z
+	.discriminatedUnion("source", [
+		z.object({ source: z.literal("github"), repoId: z.string() }),
+		z.object({ source: z.enum(["upload", "file"]), dataUrl: z.string().max(200_000), ref: z.string().max(1000).optional() }),
+	])
+	.meta({ id: "SetWorkspaceLogoBody" });
 
 export const CreateWorkspaceBody = z
 	.object({

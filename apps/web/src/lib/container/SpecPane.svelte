@@ -160,12 +160,22 @@
 		if (gitBusy) return;
 		gitBusy = "resolve";
 		failure = null;
+		const inProgress = !!repo.operation;
 		try {
-			const inProgress = !!repo.operation;
-			if (!inProgress) await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: gitParams(repo) }));
+			if (!inProgress) {
+				try {
+					await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: gitParams(repo) }));
+				} catch (err) {
+					const code = (err as { code?: string }).code ?? null;
+					// A dropped connection says "Failed to fetch", which reads like git's own words: say what happened.
+					const why = code === "network" ? "the connection to Yard dropped (the fetch may have taken too long). Try again." : ((err as Error).message ?? "the request failed");
+					failure = { text: `Could not fetch ${baseName(repo.base)}: ${why}`, code };
+					return;
+				}
+			}
 			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[repo.slug] ?? []), inProgress)) finishing = null;
 		} catch (err) {
-			failure = { text: `Could not fetch ${baseName(repo.base)}: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
+			failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {
 			gitBusy = null;
 		}

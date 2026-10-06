@@ -1,5 +1,5 @@
 {
-  "id": "86dc2f18-5967-49f7-a7ae-1bb408bedfcf",
+  "id": "8b2263ab-004f-4ee6-81fb-ac4218924536",
   "prevId": "2c2bea10-721f-4ef0-99fd-f792335a0128",
   "version": "7",
   "dialect": "postgresql",
@@ -1768,6 +1768,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "logo": {
+          "name": "logo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_source": {
+          "name": "logo_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_ref": {
+          "name": "logo_ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "block_count": {
           "name": "block_count",
           "type": "integer",
@@ -2293,6 +2311,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "read_only": {
+          "name": "read_only",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_at": {
           "name": "created_at",
@@ -3010,12 +3035,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "progress": {
-          "name": "progress",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "criteria_done": {
           "name": "criteria_done",
