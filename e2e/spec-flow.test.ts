@@ -1421,6 +1421,86 @@ test(
 	150_000,
 );
 
+test(
+	"with a block selected and no text, Create project waits for “No instructions”; the agent then works from the context and says which it used",
+	async () => {
+		const page = await openCanvas(e2e, "alex");
+		try {
+			await note(page, "Bulk select in the asset library").first().click({ position: { x: 40, y: 12 } });
+			await page.locator("[data-canvas-selection-bar]", { hasText: "SELECTION · 1 BLOCK" }).waitFor(T);
+			await page.getByRole("button", { name: "Create spec →" }).click();
+			const dialog = page.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.waitFor(T);
+			expect(await dialog.locator("textarea").inputValue()).toBe("");
+			const create = dialog.getByRole("button", { name: "Create project" });
+			const box = dialog.locator("[data-spec-no-instructions]");
+			// Empty text with context: disabled until the checkbox says it is meant.
+			expect(await create.isDisabled()).toBe(true);
+			expect(await box.innerText()).toContain("No instructions — the agent will work from the context only");
+			expect(await dialog.getByRole("button", { name: "Create without starting" }).isDisabled()).toBe(false);
+			await box.getByRole("checkbox").click();
+			await until("Create project is enabled", () => create.isDisabled(), (disabled) => !disabled);
+			// Unticked again, or with text typed and taken away: disabled again.
+			await box.getByRole("checkbox").click();
+			await until("disabled again", () => create.isDisabled(), Boolean);
+			await box.getByRole("checkbox").click();
+			await create.click();
+			await page.waitForURL(/\/c\/[^/?]+\?tab=spec$/, T);
+			const slug = new URL(page.url()).pathname.split("/").pop()!;
+			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`);
+			const done = await until("the spec is drafted", () => containerOf(made.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			expect(done.links.length).toBe(1);
+			// The first turn names the context it worked from.
+			const chat = await e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/chats/${done.chatId}`);
+			expect(chat.messages.some((m) => m.role === "agent")).toBe(true);
+			await until("spec.md lists the context used", specFiles, (files) => files.some((f) => /Context used[\s\S]*Bulk select in the asset library/.test(f)), 15_000);
+			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		} finally {
+			await page.context().close();
+		}
+	},
+	120_000,
+);
+
+test(
+	"a project created without starting starts when spec.md is written in; a name the model cannot give keeps the plain one, and a name it gives comes within seconds",
+	async () => {
+		type Idle = Ctr & { unstarted: boolean; repos: (Ctr["repos"][number] & { branch: string })[] };
+		const atlas = e2e.seeded.repos!.atlas!.id;
+		const make = (instructions: string) => e2e.api<Idle>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions, start: false, blockIds: [], repos: [{ repoId: atlas, mode: "worktree" }] } });
+
+		// The model's call fails: the title from the text and ctr/<slug> stay.
+		const plain = await make("Tidy the upload queue.\n@@namefail");
+		const kept = await until("set up, not renamed", () => containerOf(plain.id) as Promise<Idle>, (c) => c.status === "draft", 60_000);
+		await new Promise((r) => setTimeout(r, 1500));
+		const still = (await containerOf(plain.id)) as Idle;
+		expect([still.title, still.repos[0]!.branch]).toEqual(["Tidy the upload queue", `ctr/${plain.slug}`]);
+		expect(kept.title).toBe("Tidy the upload queue");
+
+		// A name the model gives arrives within seconds of the project being set up.
+		const named = await make("Speed up thumbnails.\n@@name Faster thumbnails | perf/faster-thumbnails");
+		const setUp = await until("set up", () => containerOf(named.id) as Promise<Idle>, (c) => c.status === "draft", 60_000);
+		const at = Date.now();
+		if (setUp.title !== "Faster thumbnails") await until("named", () => containerOf(named.id) as Promise<Idle>, (c) => c.title === "Faster thumbnails" && c.repos[0]?.branch === "ctr/perf-faster-thumbnails", 10_000);
+		expect(Date.now() - at).toBeLessThan(10_000);
+
+		// Writing in spec.md starts the agent, as its creator, on what was written.
+		const page = await e2e.open("alex", `/:org/w/:workspace/c/${plain.slug}?tab=spec`);
+		try {
+			const editor = specEditor(page).locator(".ProseMirror");
+			await editor.waitFor(T);
+			await editor.click();
+			await page.keyboard.type("Only the upload queue: keep its order when files fail.");
+			await until("the agent started", () => containerOf(plain.id) as Promise<Idle>, (c) => !c.unstarted, 30_000);
+			await until("the agent answered", () => e2e.api<{ messages: { role: string }[] }>("alex", `/v1/chats/${still.chatId}`), (chat) => chat.messages.some((m) => m.role === "agent"), 60_000);
+		} finally {
+			await page.context().close();
+		}
+		for (const id of [plain.id, named.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+	},
+	180_000,
+);
+
 test("the project journey logged no errors", () => {
 	// Refused requests (the delete that would lose work, a project that is gone or closed) are logged by the browser as failed resources.
 	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);

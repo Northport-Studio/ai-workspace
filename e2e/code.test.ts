@@ -279,6 +279,62 @@ describe("the file workbench", () => {
 		}),
 		60_000,
 	);
+
+	test(
+		"the workspace's files and a project's worktree have the same keys: Ctrl+F finds in the file, Ctrl+P opens by name, Ctrl+click opens a relative import, Ctrl+Shift+F finds across the files",
+		journey("code-files-navigate-everywhere", pages, async () => {
+			// Code in the workspace's own files, one file importing the other.
+			const put = (path: string, content: string) =>
+				fetch(`${e2e.apiUrl}/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" }, body: JSON.stringify({ content }) }).then((res) => expect(res.status).toBe(200));
+			await put("tools/shelf.ts", 'import { stackOf } from "./stack-of";\n\nexport const shelf = stackOf(3);\n');
+			await put("tools/stack-of.ts", "export function stackOf(n: number) {\n\treturn Array.from({ length: n }, (_, i) => `crate ${i}`);\n}\n");
+			const project = e2e.seeded.container!.slug;
+			const places = [
+				{ scope: "workspace", url: `${wsUrl}/files?path=${encodeURIComponent("tools/shelf.ts")}`, start: "export const shelf", open: "stack", opened: "stack-of.ts", openedText: "export function stackOf", importText: "./stack-of", find: "crate", hit: "tools/stack-of.ts:" },
+				{ scope: "worktree", url: `${wsUrl}/c/${project}?tab=files&root=atlas&path=${encodeURIComponent("apps/web/src/users/UserTable.tsx")}`, start: "export function UserTable()", open: "bulkaction", opened: "BulkActionBar.tsx", openedText: "export function BulkActionBar", importText: "./BulkActionBar", find: "onClear", hit: "apps/web/src/users/UserTable.tsx:" },
+			];
+			for (const place of places) {
+				await page.goto(place.url, { waitUntil: "domcontentloaded" });
+				await editorReady(place.scope);
+				await editorShows(place.start);
+				const tab = (name: string) => page.locator(`[data-file-workbench='${place.scope}'] [data-editor-tabs] [role='tab'][aria-selected='true']:text-is('${name}')`);
+
+				// Ctrl+F: Monaco's find in the open file.
+				await page.click(".monaco-editor .view-lines");
+				await page.keyboard.press("Control+f");
+				await page.locator(".monaco-editor .find-widget.visible").waitFor(T);
+				await page.keyboard.press("Escape");
+				await page.locator(".monaco-editor .find-widget.visible").waitFor({ state: "detached", ...T });
+
+				// Ctrl+click on the relative import opens the file it names.
+				await page.locator(".monaco-editor .view-line span[class*='mtk']", { hasText: place.importText }).first().click({ modifiers: ["Control"] });
+				await editorShows(place.openedText);
+				await tab(place.opened).waitFor(T);
+
+				// Ctrl+P: back to the first by name.
+				await page.click(".monaco-editor .view-lines");
+				await page.keyboard.press("Control+p");
+				await page.waitForSelector("[data-quick-open]", T);
+				await page.keyboard.type(place.start === "export const shelf" ? "shelf" : "usertable");
+				await page.keyboard.press("Enter");
+				await page.waitForSelector("[data-quick-open]", { state: "detached", ...T });
+				await editorShows(place.start);
+
+				// Ctrl+Shift+F: a hit in another file opens it.
+				await page.click(".monaco-editor .view-lines");
+				await page.keyboard.press("Control+Shift+f");
+				const search = page.locator("[data-workbench-search] input[aria-label='Search in files']");
+				await search.waitFor(T);
+				await search.fill(place.find);
+				await page.keyboard.press("Enter");
+				const hit = page.locator(`[data-search-hit^='${place.hit}']`).first();
+				await hit.waitFor(T);
+				await hit.click();
+				await page.locator(".monaco-editor .yard-code-found").first().waitFor(T);
+			}
+		}),
+		90_000,
+	);
 });
 
 describe("git", () => {

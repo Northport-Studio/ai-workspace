@@ -995,7 +995,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
-			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
 
 			// She can select and look, not move, delete, edit or resize.

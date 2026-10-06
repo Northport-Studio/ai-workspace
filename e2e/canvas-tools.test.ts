@@ -151,6 +151,77 @@ describe("canvas tools", () => {
 	);
 
 	test(
+		"an expanded note and the repository explorer are windows: dragged by the header, resized from edges and corners, kept half on screen, left alone by panning, and centred again when reopened",
+		journey("tools-windows", both, async () => {
+			await alex.keyboard.press("Escape");
+			const viewport = alex.viewportSize()!;
+			const drag = async (from: { x: number; y: number }, by: { x: number; y: number }) => {
+				await alex.mouse.move(from.x, from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(from.x + by.x / 2, from.y + by.y / 2, { steps: 4 });
+				await alex.mouse.move(from.x + by.x, from.y + by.y, { steps: 4 });
+				await alex.mouse.up();
+			};
+			const windows = [
+				{ name: "the expanded note", open: () => canvasDoc(alex, brief).locator("h2").dblclick() },
+				{ name: "the repository explorer", open: () => alex.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click() },
+			];
+			for (const { name, open } of windows) {
+				await open();
+				const win = pane(alex);
+				await win.waitFor({ timeout: 10_000 });
+				await settle(alex);
+				const first = await boxOf(win);
+				expect({ name, centred: Math.abs(first.x + first.width / 2 - viewport.width / 2) <= 2 }).toEqual({ name, centred: true });
+
+				// Dragged by the header: it moves with the pointer and keeps its size.
+				const handle = await boxOf(win.locator("[data-window-handle]").first());
+				await drag({ x: handle.x + handle.width * 0.35, y: handle.y + handle.height / 2 }, { x: -140, y: 50 });
+				const moved = await boxOf(win);
+				expect({ name, moved }).toEqual({ name, moved: { ...first, x: first.x - 140, y: first.y + 50 } });
+
+				// Resized from the bottom-right corner and from the left edge.
+				const corner = await boxOf(win.locator("[data-window-edge='se']"));
+				await drag({ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: -200, y: -120 });
+				const smaller = await boxOf(win);
+				expect({ name, smaller }).toEqual({ name, smaller: { ...moved, width: moved.width - 200, height: moved.height - 120 } });
+				const left = await boxOf(win.locator("[data-window-edge='w']"));
+				await drag({ x: left.x + left.width / 2, y: left.y + left.height / 2 }, { x: 60, y: 0 });
+				const narrower = await boxOf(win);
+				expect({ name, narrower }).toEqual({ name, narrower: { ...smaller, x: smaller.x + 60, width: smaller.width - 60 } });
+
+				// Panning the canvas leaves it where it is.
+				const area = await boxOf(alex.locator("[data-canvas-area]"));
+				await alex.mouse.move(area.x + 30, area.y + area.height - 30);
+				await alex.mouse.wheel(0, 300);
+				await alex.mouse.wheel(250, 0);
+				await settle(alex);
+				expect({ name, panned: await boxOf(win) }).toEqual({ name, panned: narrower });
+
+				// Thrown far off to the right and down: at least half of it stays on screen.
+				const again = await boxOf(win.locator("[data-window-handle]").first());
+				await drag({ x: again.x + again.width * 0.35, y: again.y + again.height / 2 }, { x: 3000, y: 2000 });
+				const off = await boxOf(win);
+				expect(off.x + off.width / 2).toBeLessThanOrEqual(viewport.width + 1);
+				expect(off.y).toBeLessThanOrEqual(viewport.height);
+				expect(Math.min(viewport.width, off.x + off.width) - off.x).toBeGreaterThanOrEqual(off.width / 2 - 1);
+
+				// Closed and opened again: centred, at its first size.
+				await alex.keyboard.press("Escape");
+				await until(`${name} closed`, () => win.count(), (n) => n === 0);
+				await open();
+				await win.waitFor({ timeout: 10_000 });
+				await settle(alex);
+				expect({ name, reopened: await boxOf(win) }).toEqual({ name, reopened: first });
+				await alex.keyboard.press("Escape");
+				await until(`${name} closed`, () => win.count(), (n) => n === 0);
+			}
+			await alex.keyboard.press("Escape");
+		}),
+		90_000,
+	);
+
+	test(
 		"the selection bar is centred at the bottom, between or above the tools, never moves them, and has no Pin, Link to project or Group",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");

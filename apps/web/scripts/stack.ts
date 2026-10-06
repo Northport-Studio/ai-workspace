@@ -8,7 +8,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFakeGithub } from "@yard/shared/testing";
+import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
 import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
 
 export interface DemoStack {
@@ -16,6 +16,8 @@ export interface DemoStack {
 	seeded: Seeded;
 	/** Where the live runner keeps its files (workspace homes, documents, state). */
 	dataDir: string;
+	/** The stand-in GitHub the API and the runner talk to: tests open pull requests on it. */
+	github: FakeGithub;
 	/**
 	 * The live runner: tests take it offline and bring it back on the same data. `freeze` makes it stop answering
 	 * without closing its connection, as a laptop that goes to sleep does: the API keeps thinking it is online until
@@ -88,6 +90,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 		apiUrl: api.url,
 		seeded,
 		dataDir,
+		github,
 		runner: {
 			async stop() {
 				await runner?.stop();

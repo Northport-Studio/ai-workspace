@@ -874,6 +874,100 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
+		"the repo block lists its open pull requests and branches; a project from a pull request works on its branch, pushes to it, and a second one from it is refused",
+		journey("groups-repo-pulls", both, async () => {
+			// An open pull request on the stand-in GitHub, from a branch with a commit of its own, and one from a fork.
+			const work = mkdtempSync(join(tmpdir(), "yard-e2e-pull-"));
+			await $`git clone -q ${e2e.seeded.remotes!.atlas!} ${work}`.quiet();
+			await $`git -C ${work} checkout -q -b fix/login-loop`.quiet();
+			writeFileSync(join(work, "LOGIN.md"), "# Login loop\n");
+			await $`git -C ${work} add -A`.quiet();
+			await $`git -C ${work} -c user.name=Hannah -c user.email=hannah@northport.dev commit -q -m ${"Start on the login loop"}`.quiet();
+			await $`git -C ${work} push -q origin fix/login-loop`.quiet();
+			const { github } = e2e.stack;
+			const pullBase = { repo: "northport/atlas", body: "", base: "main", state: "open" as const, mergedAt: null };
+			github.pulls.push({ ...pullBase, number: 901, title: "Fix the login loop", head: "fix/login-loop", author: "hannahlee" });
+			github.pulls.push({ ...pullBase, number: 902, title: "Typo in the readme", head: "patch-1", author: "outsider", headRepo: "outsider/atlas" });
+			const pullsBefore = github.pulls.length;
+			const atlas = e2e.seeded.repos!.atlas!;
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/repos/${atlas.id}/fetch`, { method: "POST" });
+			// A page of its own: this journey goes into the project it makes and back.
+			const page = await openCanvas(e2e, "alex", WIDE);
+			await makeRoom(page);
+			const canvasUrl = page.url();
+
+			// The block menu has both; each opens a window listing them.
+			await page.keyboard.press("Escape");
+			await pick(page, ids.repo);
+			const bar = byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" });
+			expect(await blockActionNames(bar)).toEqual(expect.arrayContaining(["Pull requests", "Branches"]));
+			await blockAction(bar, "Branches");
+			const branches = page.locator("[data-repo-window='branches']");
+			await branches.waitFor({ timeout: 5000 });
+			await until("the branches are listed", () => branches.locator("[data-repo-ref]").evaluateAll((els) => els.map((el) => el.getAttribute("data-repo-ref"))), (rows) => rows.includes("branch:fix/login-loop") && rows.includes("branch:main"), 20_000);
+			await branches.getByRole("button", { name: "Close" }).click();
+			await until("the branches window closed", () => branches.count(), (n) => n === 0);
+
+			const openPulls = async () => {
+				await pick(page, ids.repo);
+				await blockAction(byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" }), "Pull requests");
+				const win = page.locator("[data-repo-window='pulls']");
+				await win.waitFor({ timeout: 5000 });
+				await until("the pull requests are listed", () => win.locator("[data-repo-ref]").count(), (n) => n === 2, 20_000);
+				return win;
+			};
+			const pulls = await openPulls();
+			const row = pulls.locator("[data-repo-ref='pr:901']");
+			expect(await row.innerText()).toContain("Fix the login loop");
+			expect(await row.innerText()).toContain("hannahlee");
+			// A fork's branch is not in the repository: listed, but no project can start from it.
+			const fork = pulls.locator("[data-repo-ref='pr:902']");
+			expect(await fork.locator("[data-repo-ref-blocked]").innerText()).toContain("From a fork");
+			expect(await fork.getByRole("button", { name: "New project from this" }).isDisabled()).toBe(true);
+
+			// New project from this, to fix its conflicts: the dialog says which branch, and the project works on it.
+			await row.getByRole("button", { name: "New project from this" }).click();
+			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review"]);
+			await row.locator("[data-repo-ref-intent='conflicts']").click();
+			const create = page.locator("[data-dialog='create-spec']");
+			await create.waitFor({ timeout: 5000 });
+			expect(await create.locator("[data-spec-source='pull']").innerText()).toContain("fix/login-loop");
+			expect(await create.locator("textarea").first().inputValue()).toContain("merge conflicts of pull request #901");
+			await create.locator("[data-spec-idle]").click();
+			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 20_000);
+			const slug = new URL(page.url()).pathname.split("/").pop()!;
+			type Made = Ctr & { chatId: string; repos: { slug: string; branch: string; pr: { number: number } | null; mode: string; commits: number }[] };
+			const made = await until("its worktree is on the pull request's branch", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);
+			expect(made.repos[0]!.pr?.number).toBe(901);
+			const commits = made.repos[0]!.commits;
+
+			// A commit there, pushed: the pull request's branch has it, and no second pull request was opened.
+			await e2e.api("alex", `/v1/chats/${made.chatId}/messages`, { json: { text: "@@write atlas/LOGIN.md\n# Login loop\n\nFixed.\n@@end\n@@run cd atlas && git add -A && git commit -q -m fixed" } });
+			await until("the commit is made", () => containerOf(made.id) as Promise<Made>, (c) => c.agentState !== "running" && c.repos[0]!.commits === commits + 1, 60_000);
+			await e2e.api("alex", `/v1/containers/${made.id}/push`, { method: "POST" });
+			const log = await github.git("northport/atlas", "log", "--format=%s", "fix/login-loop");
+			expect(log.split("\n").slice(0, 2)).toEqual(["fixed", "Start on the login loop"]);
+			expect(github.pulls.length).toBe(pullsBefore);
+			expect(((await containerOf(made.id)) as Made).repos[0]!.pr?.number).toBe(901);
+
+			// A second project from the same pull request is refused, naming the first.
+			await page.goto(canvasUrl);
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await makeRoom(page);
+			const again = await openPulls();
+			await again.locator("[data-repo-ref='pr:901']").getByRole("button", { name: "New project from this" }).click();
+			await again.locator("[data-repo-ref='pr:901'] [data-repo-ref-intent='work']").click();
+			await create.waitFor({ timeout: 5000 });
+			await create.locator("[data-spec-idle]").click();
+			await until("refused with the first project's name", () => create.innerText(), (t) => t.includes(`“${made.title}” already works on fix/login-loop`), 20_000);
+			await create.getByRole("button", { name: "Cancel" }).click();
+			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+			await page.context().close();
+		}),
+		180_000,
+	);
+
+	test(
 		"a repository placeholder from an older canvas becomes the repo block when a repository is picked, and says why when it cannot",
 		journey("groups-legacy-repo", both, async () => {
 			// Old canvases hold these; the toolbar no longer makes them.
@@ -999,7 +1093,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: OFFLINE }).count()).toBe(1);
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			expect(await byId(alex, ids.thread).count()).toBe(1);
-			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge is not a button, the branch cannot be chosen.
 			await pick(alex, ids.thread);
