@@ -1,4 +1,4 @@
-import { type AgentEvent, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
+import { type AgentEvent, type SubagentFields, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
 
 export interface TurnRequest {
 	model?: string;
@@ -16,10 +16,21 @@ export interface TurnRequest {
 /**
  * One agent CLI. The prompt is always written to the process's stdin; the
  * adapter says how to start it and how to read what it prints.
+ *
+ * An adapter with `stdin` keeps stdin open through the turn: it writes what
+ * `stdin` returns first, can send `stopTask` lines while the turn runs, and
+ * closes stdin once `closesInputWhen` holds after a line. Without it, the
+ * prompt is written as it is and stdin is closed at once.
  */
 export interface AgentAdapter {
 	argv(request: TurnRequest): string[];
 	env(request: TurnRequest): Record<string, string>;
+	/** The first thing to write to stdin, which then stays open. */
+	stdin?(prompt: string): string;
+	/** The line that stops one subagent (by the CLI's task id). Absent: subagents cannot be stopped one by one. */
+	stopTask?(taskId: string, requestId: string): string;
+	/** True once the CLI has nothing more to read from stdin, so it can finish. */
+	closesInputWhen?(state: ParseState): boolean;
 	/** Turns one line of the CLI's stdout into events. Must never throw on unexpected input. */
 	parse(line: string, state: ParseState): AgentEvent[];
 	/** True when stderr or an error message means "the account needs signing in again". */
@@ -59,13 +70,23 @@ export function usageLimitOf(text: string, now = Date.now()): UsageLimit | null 
 /** Scratch space an adapter keeps between lines of one turn. */
 export interface ParseState {
 	/** Tool call id → what was announced at its start, to label its end. */
-	tools: Map<string, { kind: ToolKind; label: string }>;
+	tools: Map<string, { kind: ToolKind; label: string; parent?: string }>;
 	/** Whether text deltas were streamed for the current message (so the full message is not emitted twice). */
 	streamed: boolean;
 	sawResult: boolean;
+	/** The last line was the end of one of the main agent's turns. */
+	atResult: boolean;
+	/** Subagents by the id of the tool call that launched them. */
+	subagents: Map<string, SubagentFields>;
+	/** The CLI's task id → the launching tool call's id. */
+	taskToTool: Map<string, string>;
+	/** Tool call id → the tool call (a subagent's) it was made in, to file a subagent's subagents under the top-level one. */
+	parentOf: Map<string, string>;
+	/** Subagents the CLI says still run in the background. */
+	backgroundRunning: number;
 }
 
-export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false });
+export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0 });
 
 export function safeJson(line: string): Record<string, unknown> | null {
 	const trimmed = line.trim();

@@ -17,6 +17,8 @@
 		output?: string;
 		/** False when the call failed: its output is an error. */
 		ok?: boolean;
+		/** Pressing the step opens something of its own (a subagent's thread, through `onopen`) instead of its input and output. */
+		opens?: boolean;
 	}
 </script>
 
@@ -33,9 +35,11 @@
 		/** Header text; defaults to the latest step while running. */
 		summary?: string;
 		ontoggle: () => void;
+		/** A step marked `opens` was pressed. */
+		onopen?: (id: string) => void;
 	}
 
-	let { steps, running, open, summary, ontoggle }: Props = $props();
+	let { steps, running, open, summary, ontoggle, onopen }: Props = $props();
 
 	const ICONS: Record<ActivityKind, IconName> = { read: "file", edit: "note", run: "terminal", search: "search", other: "dots" };
 	const PRE = "m-0 max-h-[240px] min-w-0 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded-[6px] border border-line bg-surface-2 px-[8px] py-[6px] text-[11px] text-fg-3";
@@ -65,7 +69,13 @@
 			{#each steps as step, i (step.id)}
 				{@const iconClass = cx("flex-none", running && i === steps.length - 1 ? "text-accent-text" : "text-fg-5")}
 				<li class="min-w-0 font-mono text-[11px] text-fg-4">
-					{#if step.input || step.output || step.image}
+					{#if step.opens && onopen}
+						<button type="button" class="group/row flex w-full min-w-0 cursor-pointer items-center gap-[7px] rounded-[5px] border-none bg-transparent p-0 text-left font-mono text-[11px] leading-[16px] transition-colors duration-100 hover:bg-white/4" title="Open its thread" data-step-opens={step.id} onclick={() => onopen(step.id)}>
+							<Icon name={ICONS[step.kind]} size={12} class={iconClass} />
+							<span class="min-w-0 flex-1 truncate text-fg-3 underline decoration-line-3 underline-offset-2 group-hover/row:text-fg-2">{step.label}</span>
+							<Icon name="chevron-right" size={11} class="flex-none text-fg-5" />
+						</button>
+					{:else if step.input || step.output || step.image}
 						<!-- A native disclosure: the row opens to what the agent sent and got back, with no state of its own here.
 						     Closed it is one truncated line; hovering swaps the kind icon for a chevron, and open the line wraps in full. -->
 						<details class="group/step min-w-0">
