@@ -5,6 +5,8 @@ import { RpcError } from "../rpc.ts";
 import type { RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
+import { USER_HOME_DIR } from "../fs/layout.ts";
+import { boxHome } from "./docker.ts";
 import type { BoxDriver, BoxSpec } from "./driver.ts";
 
 const SEEN_RUNNING_MS = 10_000;
@@ -28,6 +30,15 @@ export interface BoxStatusInfo {
 /** A workspace's ceilings as `docker run` takes them. Memory and swap are capped together, so a box over its limit slows down or loses a process; the machine does not start swapping for it. */
 function limitsFor(limits: { cpus: number | null; memoryMb: number | null } | undefined): BoxSpec["limits"] {
 	return { ...(limits?.cpus ? { cpus: String(limits.cpus) } : {}), ...(limits?.memoryMb ? { memory: `${Math.floor(limits.memoryMb)}m` } : {}) };
+}
+
+/**
+ * Package managers keep their caches in the persistent `$HOME` (`.yard/userhome`, shared by every box of the
+ * workspace and taken along when it moves), under `.cache`, where the box sees them. pnpm 10+ reads
+ * `pnpm_config_store_dir`; older ones the npm-style name.
+ */
+export function cacheEnv(home: string): Record<string, string> {
+	return { BUN_INSTALL_CACHE_DIR: `${home}/.cache/bun`, npm_config_cache: `${home}/.cache/npm`, pnpm_config_store_dir: `${home}/.cache/pnpm`, npm_config_store_dir: `${home}/.cache/pnpm`, PNPM_STORE_DIR: `${home}/.cache/pnpm` };
 }
 
 export const workspaceBoxId = (workspaceId: string) => `ws-${workspaceId}`;
@@ -147,7 +158,7 @@ export class BoxManager {
 			runDir: join(this.config.dataDir, "run", id),
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
-			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}) },
+			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)) },
 			hostname: this.prefs.get().hostnames?.[account.workspaceId],
 			limits: limitsFor(this.prefs.get().limits?.[account.workspaceId]),
 		};

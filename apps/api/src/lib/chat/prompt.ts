@@ -150,6 +150,7 @@ const WORKTREES = `# Repositories in this project
 - Never run \`git worktree add\`, \`git clone\` or \`git checkout -b\` yourself to get a checkout. Yard does not see those, and people cannot review or push them.
 - \`yard repo list\` shows the repositories mounted in the workspace. One that is not there must be added by a person in Yard: say so.
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
+- Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.
 
 # Running apps
 

@@ -10,7 +10,7 @@ import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
 export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
-export const BOX_LAYOUT = "4";
+export const BOX_LAYOUT = "5";
 
 /** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;

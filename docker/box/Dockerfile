@@ -72,7 +72,9 @@ RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.
     && chmod 755 /opt/yard/bin/yard-shot /opt/yard/bin/yard-canvas /opt/yard/bin/yard \
     && for tool in yard yard-canvas yard-shot yard-display; do ln -s "/opt/yard/bin/$tool" "/usr/local/bin/$tool"; done
 
-# Boxes run as an arbitrary uid with HOME set to the workspace home.
+# Boxes run as an arbitrary uid with HOME set to the workspace home. Package caches are pinned under $HOME/.cache
+# (bun, npm, pnpm) by the runner when it starts a box (`cacheEnv` in apps/runner/src/box/manager.ts): $HOME is
+# known only then, and it persists and moves with the workspace.
 # Every bash a command runs in (`bash -c` from an agent CLI) sources yard-oom.sh, which names a memory kill in the
 # command's own output; login shells (`bash -lc`) get it from /etc/profile.d. Cursor runs commands with `$SHELL -c`,
 # which is sh without SHELL: bash, so it gets the hook too.

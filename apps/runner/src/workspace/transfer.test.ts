@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import type { StreamContext } from "../rpc.ts";
-import { exportArgs, type ExportChunk, importWorkspace, type ImportChunk, MOUNT_POINT_EXCLUDE, tarError } from "./transfer.ts";
+import { exportArgs, type ExportChunk, importArgs, importWorkspace, type ImportChunk, MOUNT_POINT_EXCLUDE, tarError } from "./transfer.ts";
 
 /** Runs the box commands on this machine: `tar` behaves as it does in a box, with this account as the workspace user. */
 const hostDriver = {
@@ -51,6 +51,28 @@ describe("moving a workspace between Docker runners", () => {
 	test("packing leaves out the box's ~/workspace mount point", () => {
 		expect(exportArgs("/srv/home")).toContain(MOUNT_POINT_EXCLUDE);
 		expect(MOUNT_POINT_EXCLUDE).toBe("--exclude=./.yard/userhome/workspace");
+	});
+
+	test("package caches in $HOME go along; node_modules of worktrees and other caches stay behind", () => {
+		const source = temp();
+		const put = (path: string) => {
+			mkdirSync(join(source, path, ".."), { recursive: true });
+			writeFileSync(join(source, path), "x");
+		};
+		put(".yard/userhome/.cache/bun/pkg.tgz");
+		put(".yard/userhome/.cache/pnpm/v11/index");
+		put(".yard/userhome/.cache/yard/node_modules/atlas/abc/node_modules/left-pad/index.js");
+		put(".yard/userhome/.cache/ms-playwright/chromium");
+		put(".yard/userhome/.bashrc");
+		put("bulk-select/atlas/node_modules/left-pad/index.js");
+		put("bulk-select/atlas/src/app.ts");
+		const archive = Bun.spawnSync(exportArgs(source), { cwd: tmpdir() });
+		expect(archive.exitCode).toBe(0);
+		const home = temp();
+		const unpacked = Bun.spawnSync(importArgs(home), { stdin: archive.stdout });
+		expect(unpacked.exitCode).toBe(0);
+		for (const kept of [".yard/userhome/.cache/bun/pkg.tgz", ".yard/userhome/.cache/pnpm/v11/index", ".yard/userhome/.cache/yard/node_modules/atlas/abc/node_modules/left-pad/index.js", ".yard/userhome/.bashrc", "bulk-select/atlas/src/app.ts"]) expect([kept, existsSync(join(home, kept))]).toEqual([kept, true]);
+		for (const left of [".yard/userhome/.cache/ms-playwright", "bulk-select/atlas/node_modules"]) expect([left, existsSync(join(home, left))]).toEqual([left, false]);
 	});
 
 	test("an archive from an older runner that packed the mount point unpacks where Docker made it as root", async () => {
