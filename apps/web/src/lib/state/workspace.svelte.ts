@@ -11,7 +11,10 @@ import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
+import { holdDirectSession, type DirectClient } from "#lib/realtime/direct-session.svelte.ts";
 import { ConnectionHealth } from "#lib/realtime/health.svelte.ts";
+import { PrivateFiles, privateFileCaches } from "#lib/realtime/private-files.svelte.ts";
+import "#lib/realtime/private-routes.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { uploadFile } from "#lib/uploads.ts";
@@ -138,6 +141,14 @@ export class WorkspaceSession {
 	/** "Show hidden" in the canvas toolbar: mirrors turned off on a sheet are drawn faded instead of not at all. */
 	showHidden = $state(false);
 	retrying = $state(false);
+
+	/**
+	 * Private content mode: the direct session with the workspace's runner, which carries its files, documents, chats
+	 * and terminals instead of the API. Null for a workspace that is not private.
+	 */
+	direct = $state.raw<DirectClient | null>(null);
+	/** The private workspace's pictures and files, as `blob:` URLs read over `direct`. */
+	privateFiles: PrivateFiles | null = null;
 
 	history = $state.raw<HistoryState | null>(null);
 	/** Files two writers changed in ways that could not be merged: what waits for a decision. */
@@ -336,7 +347,8 @@ export class WorkspaceSession {
 	/** View-only: the person is a viewer, the runner is offline, or the workspace is not set up. */
 	get readOnly(): boolean {
 		const ws = this.workspace;
-		return !ws || ws.role === "viewer" || !this.runnerOnline || ws.status !== "ready";
+		// A private workspace's content is changed only over its direct session.
+		return !ws || ws.role === "viewer" || !this.runnerOnline || ws.status !== "ready" || (!!this.direct && this.direct.status !== "open");
 	}
 
 	get canEdit(): boolean {
@@ -415,6 +427,18 @@ export class WorkspaceSession {
 
 	#start(ws: WorkspaceDto): void {
 		this.#id = ws.id;
+		if (ws.privateContent) {
+			const held = holdDirectSession(ws.id, ws.privateContent.directUrl);
+			const files = new PrivateFiles(held.client);
+			privateFileCaches.add(files);
+			this.direct = held.client;
+			this.privateFiles = files;
+			this.#disposers.push(() => {
+				privateFileCaches.delete(files);
+				files.dispose();
+				held.release();
+			});
+		}
 		this.history = new HistoryState(ws.id);
 		this.containerState = new ContainersState(ws.id);
 		this.sheets = new SheetsState(ws.id);
@@ -651,6 +675,8 @@ export class WorkspaceSession {
 	}
 
 	fileUrl(path: string, container?: string | null): string {
+		// A private workspace's files come from its runner over the direct session, never from the API.
+		if (this.privateFiles) return this.privateFiles.url(path, container ?? null);
 		const query = `path=${encodeURIComponent(path)}${container ? `&container=${encodeURIComponent(container)}` : ""}`;
 		return `${API_URL}/v1/workspaces/${this.workspace?.id ?? ""}/file?${query}`;
 	}

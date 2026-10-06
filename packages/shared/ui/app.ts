@@ -35,6 +35,7 @@ export { default as ModelPicker, type PickerAgent, type PickerModel } from "./ap
 export { default as NavSwitcher, type NavSwitcherAction, type NavSwitcherItem } from "./app/NavSwitcher.svelte";
 export { default as NotificationItem, type NotificationKind } from "./app/NotificationItem.svelte";
 export { default as OfflineBanner } from "./app/OfflineBanner.svelte";
+export { default as UnreachableBanner } from "./app/UnreachableBanner.svelte";
 export { default as OrgSwitcher, type OrgOption } from "./app/OrgSwitcher.svelte";
 export { default as PageHeader } from "./app/PageHeader.svelte";
 export { default as QuestionsCard, type Question, type QuestionAnswer } from "./app/QuestionsCard.svelte";

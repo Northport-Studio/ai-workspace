@@ -200,6 +200,8 @@ export function startDirectServer(ctx: DirectContext, options: DirectOptions): S
 		},
 
 		websocket: {
+			// A session carries whole files (25 MB uploads and reads, base64 in JSON).
+			maxPayloadLength: 48 * 1024 * 1024,
 			async open(ws: ServerWebSocket<SocketData>) {
 				if (ws.data.kind === "session") return ctx.sessions.open(ws as ServerWebSocket<SessionSocketData>);
 				const { ticket } = ws.data;

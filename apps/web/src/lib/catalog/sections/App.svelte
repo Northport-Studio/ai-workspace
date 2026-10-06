@@ -42,6 +42,7 @@
 		NavSwitcher,
 		NotificationItem,
 		OfflineBanner,
+		UnreachableBanner,
 		OrgSwitcher,
 		PageHeader,
 		Pill,
@@ -446,6 +447,11 @@
 	<OfflineBanner runnerName="northport-gpu-01" />
 	<OfflineBanner runnerName="yard-server-01" lastSynced="4 min ago" storage />
 	<OfflineBanner runnerName="alex-macbook" storage={false} />
+</Demo>
+
+<Demo name="UnreachableBanner" note="private workspace: the runner's own address does not answer from this browser" column>
+	<UnreachableBanner state="unreachable" url="https://vault.northport.dev" onretry={() => {}} />
+	<UnreachableBanner state="unavailable" url={null} detail="The runner is offline." />
 </Demo>
 
 <Demo name="SidebarWorkspaceRow" surface="deep">

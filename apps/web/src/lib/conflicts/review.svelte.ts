@@ -9,6 +9,7 @@
 import type { components } from "@yard/shared/client";
 import { lineDiff, merge3, resolveHunks, type DiffLine, type HunkChoice, type MergeHunk } from "@yard/shared/merge";
 import { api, unwrap } from "#lib/api.ts";
+import { privateFilesOf } from "#lib/realtime/private-files.svelte.ts";
 import { API_URL } from "#lib/env.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { errorText } from "#lib/state/nav.ts";
@@ -80,6 +81,9 @@ export class ConflictReview {
 	readonly result = $derived(this.editingWhole ? this.wholeText : resolveHunks(this.hunks, (i) => this.choices[i] ?? "ours"));
 
 	fileUrl(side: "base" | "ours" | "theirs"): string {
+		// A private workspace's versions come from its runner over the direct session.
+		const files = privateFilesOf(this.workspaceId);
+		if (files) return files.conflictUrl(this.id, side, this.detail?.path ?? "");
 		return `${API_URL}/v1/workspaces/${this.workspaceId}/conflicts/${this.id}/file?side=${side}`;
 	}
 

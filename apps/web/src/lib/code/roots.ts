@@ -1,5 +1,6 @@
 /** Which files a view is about, and helpers shared by the explorer, the workbench and the git view. */
 import { API_URL } from "#lib/env.ts";
+import { privateFilesOf } from "#lib/realtime/private-files.svelte.ts";
 
 /**
  * A directory the files and git routes can address: the workspace home, a
@@ -50,14 +51,37 @@ export function rootLabel(root: CodeRoot): string {
 	return `~/${root.container}/${root.repo}`;
 }
 
-/** URL of a file's raw bytes (images), served by the API from the runner. */
+/** Where a root's file is in the workspace home: its path, and the project it is in. */
+function homeFile(root: CodeRoot, path: string): { path: string; container: string | null } {
+	if (root.scope === "repo") return { path: `repos/${root.repo}/${path}`, container: null };
+	if (root.scope === "worktree") return { path: `${root.repo}/${path}`, container: root.container ?? null };
+	return { path, container: root.scope === "container" ? (root.container ?? null) : null };
+}
+
+/**
+ * URL of a file's raw bytes (images), served by the API from the runner. A private workspace's file is read over its
+ * direct session: a `blob:` URL once it is here (reading this in a template shows it then).
+ */
 export function rawFileUrl(workspaceId: string, root: CodeRoot, path: string): string {
+	const files = privateFilesOf(workspaceId);
+	if (files) {
+		const file = homeFile(root, path);
+		return files.url(file.path, file.container);
+	}
 	const query = new URLSearchParams();
 	if (root.scope === "repo") query.set("path", `repos/${root.repo}/${path}`);
 	else if (root.scope === "worktree") query.set("path", `${root.repo}/${path}`);
 	else query.set("path", path);
 	if (root.scope === "container" || root.scope === "worktree") query.set("container", root.container ?? "");
 	return `${API_URL}/v1/workspaces/${workspaceId}/file?${query}`;
+}
+
+/** Like `rawFileUrl`, once the bytes are here: for code that reads the file once rather than showing it. */
+export async function loadedFileUrl(workspaceId: string, root: CodeRoot, path: string): Promise<string> {
+	const files = privateFilesOf(workspaceId);
+	if (!files) return rawFileUrl(workspaceId, root, path);
+	const file = homeFile(root, path);
+	return files.load(file.path, file.container);
 }
 
 /** Whether a realtime `fs.changed` / `git.changed` event is about this root. */

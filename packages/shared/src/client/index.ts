@@ -64,3 +64,4 @@ export async function settle<T>(
 }
 
 export type { paths, components } from "../generated/openapi.ts";
+export type { Middleware } from "openapi-fetch";

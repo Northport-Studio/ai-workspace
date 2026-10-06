@@ -1,3 +1,12 @@
+/** What a terminal connects to: a socket URL, or (private workspaces) a socket of its own over the direct session. */
+export interface TerminalTarget {
+	url: string;
+	protocols?: string[];
+	direct?: boolean;
+	/** A socket over the direct session: when it does not open there is no relay to fall back on. */
+	socket?: () => WebSocket;
+}
+
 export type TerminalLinkState = "connecting" | "open" | "waiting" | "ended";
 
 export interface TerminalClientOptions {
@@ -5,7 +14,7 @@ export interface TerminalClientOptions {
 	 * Resolves the socket URL for one connection attempt, e.g. by asking the
 	 * API for the terminal. Throwing `{ fatal: true }` stops the retries.
 	 */
-	resolveUrl: (size: { cols: number; rows: number }) => Promise<string | { url: string; protocols?: string[]; direct?: boolean }>;
+	resolveUrl: (size: { cols: number; rows: number }) => Promise<string | TerminalTarget>;
 	/** A direct connection (the runner's own address) did not open: the next attempt, made at once, uses the relay. */
 	onDirectFailed?: () => void;
 	/** Bytes the shell printed. */
@@ -71,7 +80,7 @@ export class TerminalClient {
 		if (this.#disposed || this.#ended) return;
 		const attempt = ++this.#attempt;
 		this.options.onState?.("connecting");
-		let target: { url: string; protocols?: string[]; direct?: boolean };
+		let target: TerminalTarget;
 		try {
 			const resolved = await this.options.resolveUrl(this.#size);
 			target = typeof resolved === "string" ? { url: resolved } : resolved;
@@ -86,7 +95,7 @@ export class TerminalClient {
 		}
 		if (this.#disposed || attempt !== this.#attempt) return;
 
-		const ws = target.protocols ? new WebSocket(target.url, target.protocols) : new WebSocket(target.url);
+		const ws = target.socket ? target.socket() : target.protocols ? new WebSocket(target.url, target.protocols) : new WebSocket(target.url);
 		this.#ws = ws;
 		let opened = false;
 		// An address that drops packets never closes the socket by itself: give up on it after a few seconds.
@@ -116,7 +125,7 @@ export class TerminalClient {
 			if (this.#ws !== ws) return;
 			this.#ws = null;
 			if (this.#disposed) return;
-			if (target.direct && !opened) {
+			if (target.direct && !opened && !target.socket) {
 				// The runner's own address did not answer from this browser: go through the API, now.
 				this.options.onDirectFailed?.();
 				void this.#open();

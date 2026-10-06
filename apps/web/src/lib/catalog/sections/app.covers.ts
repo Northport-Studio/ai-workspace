@@ -29,6 +29,7 @@ export const covers = [
 	"NavSwitcher",
 	"NotificationItem",
 	"OfflineBanner",
+	"UnreachableBanner",
 	"OrgSwitcher",
 	"PageHeader",
 	"QuestionsCard",

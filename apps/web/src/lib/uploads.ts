@@ -1,4 +1,15 @@
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
+import { directSession } from "#lib/realtime/direct-session.svelte.ts";
+
+/** Without a bucket, a private workspace's file goes to its runner over the direct session, never through the API. */
+const PRIVATE_RELAY_MAX_BYTES = 25 * 1024 * 1024;
+
+async function toBase64(file: Blob): Promise<string> {
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	return btoa(binary);
+}
 
 export interface UploadOptions {
 	/** Container slug, when the file belongs to a container rather than the workspace. */
@@ -40,6 +51,14 @@ export async function uploadFile(workspaceId: string, file: File, options: Uploa
 			body: { name: file.name || "file", size: file.size, contentType: file.type || "application/octet-stream", container: options.container, purpose: options.purpose ?? "uploads" },
 		}),
 	);
+	const direct = directSession(workspaceId);
+	if (direct && ticket.mode === "relay") {
+		if (file.size > PRIVATE_RELAY_MAX_BYTES) throw new ApiRequestError(413, "too_large", "Without a storage bucket, files can be at most 25 MB.");
+		const root = options.container ? { workspaceId, scope: "container", container: options.container } : { workspaceId, scope: "workspace" };
+		const written = await direct.call<{ size: number }>("fs.write", { root, path: ticket.path, content: await toBase64(file), encoding: "base64" }, 120_000);
+		options.onProgress?.(1);
+		return { path: ticket.path, size: written.size };
+	}
 	await put(ticket.url, file, ticket.mode === "relay", options.onProgress);
 	options.onProgress?.(1);
 	if (ticket.mode === "relay") return { path: ticket.path, size: file.size };

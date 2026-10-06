@@ -4,7 +4,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner } from "@yard/shared/ui";
+	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner, UnreachableBanner } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
@@ -260,6 +260,9 @@
 				{/snippet}
 			</AppHeader>
 
+			{#if session.direct && workspace.status === "ready" && session.runnerOnline && (session.direct.status === "unreachable" || session.direct.status === "unavailable")}
+				<UnreachableBanner state={session.direct.status} url={session.direct.url} detail={session.direct.detail} onretry={() => session?.direct?.retry()} />
+			{/if}
 			{#if workspace.status === "ready" && !session.runnerOnline}
 				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} storage={workspace.storageConnected && !!workspace.lastSyncedAt} />
 			{/if}
