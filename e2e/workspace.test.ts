@@ -783,7 +783,7 @@ describe("the workspace frame", () => {
 
 			await alex.locator(`[data-workspace='${slug}']`).waitFor(T);
 			expect(await alex.locator("[data-workspace='billing-portal']").count()).toBe(0);
-			await alex.getByRole("button", { name: /^ARCHIVED/ }).click();
+			await alex.getByRole("button", { name: /^archived/i }).click();
 			const archived = alex.locator("[data-archived-list] li");
 			await archived.first().waitFor(T);
 			expect(await archived.count()).toBe(1);
