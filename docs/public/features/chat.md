@@ -32,6 +32,9 @@ What the chat talks to depends on the page you are on:
 - On the **workspace canvas**, it is the **workspace agent**. Use it to
   research the repositories, write notes onto the canvas, or arrange
   material before you start a project.
+  While a workspace agent works, the workspace row at the top of the left
+  sidebar shows a dot and **Agent working** with the step it is on, so you
+  see it from a project's page too.
 - On a **project's page**, it is that **project's agent**. Use it to
   refine the spec, ask about the work, or answer its questions.
 

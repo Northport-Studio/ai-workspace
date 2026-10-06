@@ -490,6 +490,8 @@
 	<div class="flex w-[230px] flex-col gap-[6px]">
 		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={sidebarView === "ws"} onselect={() => (sidebarView = "ws")} />
 		<SidebarWorkspaceRow name="Marketing site redesign and launch plan" blockCount={1} active={false} onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={1} activity="Reading canvas/brand-notes.md" onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={2} onselect={() => (sidebarView = "ws")} />
 	</div>
 </Demo>
 
@@ -514,7 +516,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, then the last 3 steps it finished in that step (✓) and the one it is on (spinner), each one line with the full text on hover), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, then one line under it: the step it is on (spinner), else the one it finished last (✓) with the full text on hover), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">

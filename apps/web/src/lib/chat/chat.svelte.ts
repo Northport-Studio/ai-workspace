@@ -1,4 +1,4 @@
-import { type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
+import { activityText, type ChatQuestion, chatTitle, formatAnswers } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
 import type { ChatDelta } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
@@ -760,6 +760,19 @@ export class ChatTabs {
 		return [...mine, ...others];
 	}
 
+	/**
+	 * The agents at work here: how many chats run a turn, and the step the newest of them is on (or finished last),
+	 * when this tab has followed its turn. For the workspace row in the left sidebar.
+	 */
+	get agents(): { running: number; activity: string | null } {
+		const running = this.chats.filter((chat) => chat.status === "running").sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
+		for (const chat of running) {
+			const step = this.registry.peek(chat.id)?.live?.activity.findLast((entry) => !entry.parent);
+			if (step) return { running: running.length, activity: activityText(step) };
+		}
+		return { running: running.length, activity: null };
+	}
+
 	load(): Promise<boolean> {
 		this.#load ??= this.#fetch().finally(() => (this.#load = null));
 		return this.#load;
@@ -1009,6 +1022,11 @@ export class ChatRegistry {
 		}
 		this.#listen();
 		return chat;
+	}
+
+	/** The controller of one chat if something made it already; never makes one. */
+	peek(chatId: string): ChatController | undefined {
+		return this.#chats.get(chatId);
 	}
 
 	/** A chat was closed: nothing shows it any more. */
