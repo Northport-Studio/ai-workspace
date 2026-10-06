@@ -25,6 +25,68 @@ export async function findPull(env: Env, token: string, fullName: string, branch
 	return found ? toPr(found) : null;
 }
 
+interface GithubPullDetail extends GithubPull {
+	head: { ref: string; sha: string; repo: { full_name: string } | null };
+	base: { ref: string };
+	user?: { login?: string } | null;
+	mergeable?: boolean | null;
+	mergeable_state?: string;
+	updated_at?: string;
+}
+
+/** One pull request as a project starts from it: its head branch, the branch it merges into, and whether it comes from a fork. */
+export async function getPull(env: Env, token: string, fullName: string, number: number): Promise<{ number: number; url: string; title: string; state: "open" | "closed" | "merged"; branch: string; base: string; fork: boolean }> {
+	const p = await githubRest<GithubPullDetail>(env, `/repos/${fullName}/pulls/${number}`, { token }).catch((err) => {
+		if (err instanceof GithubError && err.githubStatus === 404) throw new RequestError(404, "pr_not_found", `${fullName} has no pull request #${number}.`);
+		throw err;
+	});
+	return { ...toPr(p), branch: p.head.ref, base: p.base.ref, fork: p.head.repo?.full_name?.toLowerCase() !== fullName.toLowerCase() };
+}
+
+type CombinedChecks = "success" | "failure" | "pending" | null;
+
+/** The checks (GitHub Actions and other apps) and commit statuses of a commit, as one state; null when it has none. */
+async function checksOf(env: Env, token: string, fullName: string, sha: string): Promise<CombinedChecks> {
+	const [runs, status] = await Promise.all([
+		githubRest<{ check_runs: { status: string; conclusion: string | null }[] }>(env, `/repos/${fullName}/commits/${sha}/check-runs`, { token, query: { per_page: 100 } }).catch(() => ({ check_runs: [] })),
+		githubRest<{ state: string; total_count: number }>(env, `/repos/${fullName}/commits/${sha}/status`, { token }).catch(() => ({ state: "pending", total_count: 0 })),
+	]);
+	const states: CombinedChecks[] = runs.check_runs.map((r) => (r.status !== "completed" ? "pending" : r.conclusion === "success" || r.conclusion === "neutral" || r.conclusion === "skipped" ? "success" : "failure"));
+	if (status.total_count > 0) states.push(status.state === "success" ? "success" : status.state === "pending" ? "pending" : "failure");
+	if (!states.length) return null;
+	return states.includes("failure") ? "failure" : states.includes("pending") ? "pending" : "success";
+}
+
+/** How many open pull requests are looked at in detail (mergeable, checks): each costs three calls to GitHub. */
+const DETAILED_PULLS = 30;
+
+/**
+ * The open pull requests of a repository, newest first, with what a project started from one needs: head and base
+ * branch, author, whether it comes from a fork, whether it merges cleanly and how its checks went.
+ */
+export async function listOpenPulls(env: Env, token: string, fullName: string): Promise<{ number: number; title: string; url: string; branch: string; base: string; author: string | null; draft: boolean; fork: boolean; mergeable: Mergeable; checks: CombinedChecks; updatedAt: string }[]> {
+	const pulls = await githubRest<GithubPullDetail[]>(env, `/repos/${fullName}/pulls`, { token, query: { state: "open", sort: "updated", direction: "desc", per_page: DETAILED_PULLS } });
+	return Promise.all(
+		pulls.map(async (p) => {
+			// The list leaves out whether it can be merged: that is only on the pull request itself.
+			const [detail, checks] = await Promise.all([githubRest<GithubPullDetail>(env, `/repos/${fullName}/pulls/${p.number}`, { token }).catch(() => p), checksOf(env, token, fullName, p.head.sha)]);
+			return {
+				number: p.number,
+				title: p.title,
+				url: p.html_url,
+				branch: p.head.ref,
+				base: p.base.ref,
+				author: p.user?.login ?? null,
+				draft: !!p.draft,
+				fork: p.head.repo?.full_name?.toLowerCase() !== fullName.toLowerCase(),
+				mergeable: toMergeable(detail),
+				checks,
+				updatedAt: p.updated_at ?? "",
+			};
+		}),
+	);
+}
+
 /** Opens a pull request as the token's owner. If one already exists for the branch, that one is returned. */
 export async function openPull(env: Env, token: string, input: { fullName: string; branch: string; base: string; title: string; body: string }): Promise<PullDto> {
 	try {

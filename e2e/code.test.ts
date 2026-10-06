@@ -34,8 +34,15 @@ const codeBlocks = () => page.locator(TOP, { hasText: "FILE · RO" });
 const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
 async function openExplorer() {
 	await page.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click();
-	await page.waitForSelector("[data-explorer-code] [aria-label='Line 1']", T);
+	await explorerReady();
 }
+/** The explorer's editor has drawn the open file. */
+const explorerReady = () => page.waitForSelector("[data-explorer-code] [data-code-editor][data-ready='true'] .view-line", T);
+const explorerText = () => page.locator("[data-explorer-code] .view-lines").innerText().then(plain);
+/** A line number in the explorer's gutter: a click picks the line, with Shift it extends the pick. */
+const gutterLine = (n: number) => page.locator(`[data-explorer-code] .line-numbers:text-is('${n}')`);
+/** The lines picked in the explorer, as "from-to". */
+const picked = (range: string) => page.waitForSelector(`[data-explorer-code][data-selection='${range}']`, T);
 
 describe("the repository explorer", () => {
 	test(
@@ -44,14 +51,16 @@ describe("the repository explorer", () => {
 			await openExplorer();
 			// It opens on the first highlighted file; another file can be opened and left again.
 			await page.click("[data-explorer-tree] >> text=UserTable.tsx");
-			await until("the other file's text", () => page.locator("[data-explorer-code]").innerText(), (t) => t.includes("UserTable()"));
+			await until("the other file's text", explorerText, (t) => t.includes("UserTable()"));
 			await page.click("[data-explorer-tree] button:text-is('BulkActionBar.tsx')");
-			await page.waitForSelector("[data-explorer-code] [aria-label='Line 21']", T);
-			expect(await page.locator("[data-explorer-code] .hljs-keyword").count()).toBeGreaterThan(3);
+			await until("the file's text", explorerText, (t) => t.includes("export function BulkActionBar"));
+			// Monaco colours the code: its tokens come in several classes.
+			await until("highlighted code", () => page.locator("[data-explorer-code] .view-line span[class*='mtk']").evaluateAll((els) => new Set(els.map((el) => el.className)).size), (n) => n >= 3);
 
-			await page.click("[data-explorer-code] [aria-label='Line 3']");
-			await page.click("[data-explorer-code] [aria-label='Line 9']", { modifiers: ["Shift"] });
-			expect(await page.locator("[data-explorer-code] [aria-pressed='true']").count()).toBe(7);
+			await gutterLine(3).click();
+			await gutterLine(9).click({ modifiers: ["Shift"] });
+			await picked("3-9");
+			expect(await page.locator("[data-explorer-code]").getByRole("button", { name: "Extract these lines" }).count()).toBe(1);
 			await page.locator("[data-explorer-code] input[aria-label='Note']").fill("Keep these props");
 			await page.click("[data-explorer-code] >> text=Highlight lines");
 			await until("three highlights in the list", () => page.locator("[data-explorer-highlights] input").count(), (n) => n === 3);
@@ -71,8 +80,8 @@ describe("the repository explorer", () => {
 			// A highlight in the list jumps to its file and lines.
 			await page.click("[data-explorer-tree] >> text=UserTable.tsx");
 			await page.click("[data-explorer-highlights] button:has-text('BulkActionBar.tsx:3–9')");
-			await page.waitForSelector("[data-explorer-code] [aria-label='Line 9'][aria-pressed='true']", T);
-			expect(await page.locator("[data-explorer-code] [aria-pressed='true']").count()).toBe(7);
+			await picked("3-9");
+			await until("the file's text", explorerText, (t) => t.includes("export function BulkActionBar"));
 		}),
 		60_000,
 	);
@@ -108,8 +117,7 @@ describe("the repository explorer", () => {
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlight(s)`, { timeout: 20_000 });
 			await page.locator(TOP, { hasText: ":3–9" }).dblclick({ position: { x: 150, y: 14 } });
-			await page.waitForSelector("[data-explorer-code] [aria-label='Line 3'][aria-pressed='true']", T);
-			expect(await page.locator("[data-explorer-code] [aria-pressed='true']").count()).toBe(7);
+			await picked("3-9");
 			const notes = await highlightNotes();
 			expect(notes).toContain("Grid lives here");
 			expect(notes).toContain("Keep these props");
@@ -156,6 +164,7 @@ describe("the repository explorer", () => {
 			await until("the runner has the views", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.filter((f) => f.includes('"view":"raw"') || f.includes('"view": "raw"')).length >= 2, 15_000);
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await new Promise((r) => setTimeout(r, 3000)); // DEBUG
 			await page.locator(TOP, { hasText: "package.json" }).locator("[data-file-view='raw']").waitFor(T);
 		}),
 		60_000,
@@ -232,6 +241,100 @@ describe("the file workbench", () => {
 			expect(res.status).toBe(403);
 		}),
 		60_000,
+	);
+
+	test(
+		"in a read-only repository, ⌘/Ctrl+P opens a file by name, ⌘/Ctrl+click on a relative import opens its file, and ⌘/Ctrl+Shift+F finds text across the files",
+		journey("code-files-navigate", pages, async () => {
+			// Still on the repository from the test before.
+			await editorReady("repo");
+			const tab = (name: string) => page.locator(`[data-editor-tabs] [role='tab'][aria-selected='true']:text-is('${name}')`);
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.press("Control+p");
+			await page.waitForSelector("[data-quick-open]", T);
+			await page.keyboard.type("usertab");
+			await page.keyboard.press("Enter");
+			await page.waitForSelector("[data-quick-open]", { state: "detached", ...T });
+			await editorShows("export function UserTable()");
+			await tab("UserTable.tsx").waitFor(T);
+
+			await page.locator(".monaco-editor .view-line span[class*='mtk']", { hasText: "./BulkActionBar" }).first().click({ modifiers: ["Control"] });
+			await editorShows("export function BulkActionBar");
+			await tab("BulkActionBar.tsx").waitFor(T);
+			// The file opened before is still a tab.
+			expect(await page.locator("[data-editor-tabs] [role='tab']:text-is('UserTable.tsx')").count()).toBe(1);
+
+			await page.click(".monaco-editor .view-lines");
+			await page.keyboard.press("Control+Shift+f");
+			const search = page.locator("[data-workbench-search] input[aria-label='Search in files']");
+			await search.waitFor(T);
+			await search.fill("onClear");
+			await page.keyboard.press("Enter");
+			const hit = page.locator("[data-search-hit^='apps/web/src/users/UserTable.tsx:']");
+			await hit.waitFor(T);
+			expect(await page.locator("[data-search-file='apps/web/src/users/BulkActionBar.tsx']").count()).toBe(1);
+			await hit.click();
+			await editorShows("export function UserTable()");
+			await tab("UserTable.tsx").waitFor(T);
+			await page.locator(".monaco-editor .yard-code-found").first().waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
+		"the workspace's files and a project's worktree have the same keys: Ctrl+F finds in the file, Ctrl+P opens by name, Ctrl+click opens a relative import, Ctrl+Shift+F finds across the files",
+		journey("code-files-navigate-everywhere", pages, async () => {
+			// Code in the workspace's own files, one file importing the other.
+			const put = (path: string, content: string) =>
+				fetch(`${e2e.apiUrl}/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" }, body: JSON.stringify({ content }) }).then((res) => expect(res.status).toBe(200));
+			await put("tools/shelf.ts", 'import { stackOf } from "./stack-of";\n\nexport const shelf = stackOf(3);\n');
+			await put("tools/stack-of.ts", "export function stackOf(n: number) {\n\treturn Array.from({ length: n }, (_, i) => `crate ${i}`);\n}\n");
+			const project = e2e.seeded.container!.slug;
+			const places = [
+				{ scope: "workspace", url: `${wsUrl}/files?path=${encodeURIComponent("tools/shelf.ts")}`, start: "export const shelf", open: "stack", opened: "stack-of.ts", openedText: "export function stackOf", importText: "./stack-of", find: "crate", hit: "tools/stack-of.ts:" },
+				{ scope: "worktree", url: `${wsUrl}/c/${project}?tab=files&root=atlas&path=${encodeURIComponent("apps/web/src/users/UserTable.tsx")}`, start: "export function UserTable()", open: "bulkaction", opened: "BulkActionBar.tsx", openedText: "export function BulkActionBar", importText: "./BulkActionBar", find: "onClear", hit: "apps/web/src/users/UserTable.tsx:" },
+			];
+			for (const place of places) {
+				await page.goto(place.url, { waitUntil: "domcontentloaded" });
+				await editorReady(place.scope);
+				await editorShows(place.start);
+				const tab = (name: string) => page.locator(`[data-file-workbench='${place.scope}'] [data-editor-tabs] [role='tab'][aria-selected='true']:text-is('${name}')`);
+
+				// Ctrl+F: Monaco's find in the open file.
+				await page.click(".monaco-editor .view-lines");
+				await page.keyboard.press("Control+f");
+				await page.locator(".monaco-editor .find-widget.visible").waitFor(T);
+				await page.keyboard.press("Escape");
+				await page.locator(".monaco-editor .find-widget.visible").waitFor({ state: "detached", ...T });
+
+				// Ctrl+click on the relative import opens the file it names.
+				await page.locator(".monaco-editor .view-line span[class*='mtk']", { hasText: place.importText }).first().click({ modifiers: ["Control"] });
+				await editorShows(place.openedText);
+				await tab(place.opened).waitFor(T);
+
+				// Ctrl+P: back to the first by name.
+				await page.click(".monaco-editor .view-lines");
+				await page.keyboard.press("Control+p");
+				await page.waitForSelector("[data-quick-open]", T);
+				await page.keyboard.type(place.start === "export const shelf" ? "shelf" : "usertable");
+				await page.keyboard.press("Enter");
+				await page.waitForSelector("[data-quick-open]", { state: "detached", ...T });
+				await editorShows(place.start);
+
+				// Ctrl+Shift+F: a hit in another file opens it.
+				await page.click(".monaco-editor .view-lines");
+				await page.keyboard.press("Control+Shift+f");
+				const search = page.locator("[data-workbench-search] input[aria-label='Search in files']");
+				await search.waitFor(T);
+				await search.fill(place.find);
+				await page.keyboard.press("Enter");
+				const hit = page.locator(`[data-search-hit^='${place.hit}']`).first();
+				await hit.waitFor(T);
+				await hit.click();
+				await page.locator(".monaco-editor .yard-code-found").first().waitFor(T);
+			}
+		}),
+		90_000,
 	);
 });
 

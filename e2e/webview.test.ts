@@ -23,7 +23,7 @@ const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" }
 const action = (page: Page, id: string, name: string) => ({ click: () => blockAction(byId(page, id).getByRole("toolbar", { name: "Block actions" }), name) });
 const frameIn = (page: Page, id: string) => byId(page, id).locator("[data-link-view='web'] iframe");
 const covered = (page: Page, id: string) => byId(page, id).locator("[data-web-cover]").count();
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 /** What the runner stored for a block. */
 async function stored(id: string): Promise<Record<string, unknown> | null> {
 	for (const file of new Glob(`**/.yard/canvas/${id}.json`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })) {

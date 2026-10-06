@@ -36,6 +36,8 @@ interface FakePull {
 	state: "open" | "closed";
 	mergedAt: string | null;
 	author: string;
+	/** The repository the head branch is in when it is not this one (a pull request from a fork). */
+	headRepo?: string;
 }
 
 export interface FakeGithub {
@@ -112,7 +114,19 @@ export function startFakeGithub(): FakeGithub {
 		const proc = Bun.spawn(["git", "merge-tree", "--write-tree", `refs/heads/${p.base}`, `refs/heads/${p.head}`], { cwd: dir, stdout: "ignore", stderr: "ignore" });
 		return (await proc.exited) === 0;
 	};
-	const pullJson = (p: FakePull) => ({ number: p.number, html_url: `${fake.url}/${p.repo}/pull/${p.number}`, title: p.title, state: p.state, body: p.body, draft: false, merged_at: p.mergedAt, user: { login: p.author } });
+	const pullJson = (p: FakePull) => ({
+		number: p.number,
+		html_url: `${fake.url}/${p.repo}/pull/${p.number}`,
+		title: p.title,
+		state: p.state,
+		body: p.body,
+		draft: false,
+		merged_at: p.mergedAt,
+		user: { login: p.author },
+		head: { ref: p.head, sha: "", repo: { full_name: p.headRepo ?? p.repo } },
+		base: { ref: p.base },
+		updated_at: new Date().toISOString(),
+	});
 
 	function userFor(req: Request): FakeUser | null {
 		const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
@@ -254,7 +268,7 @@ export function startFakeGithub(): FakeGithub {
 			else if (fake.conflictUntilPush.has(pull.number)) fake.conflictUntilPush.set(pull.number, sha);
 			const forced = pull.state === "open" && fake.conflictUntilPush.has(pull.number);
 			const mergeable = pull.state === "open" ? !forced && (await canMerge(repo.dir, pull)) : null;
-			return json({ ...pullJson(pull), head: { ref: pull.head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
+			return json({ ...pullJson(pull), head: { ...pullJson(pull).head, sha }, mergeable, mergeable_state: mergeable === null ? "unknown" : mergeable ? "clean" : "dirty" });
 		}
 
 		m = path.match(/^\/repos\/([^/]+\/[^/]+)\/commits\/([0-9a-f]+)\/(check-runs|status)$/);
@@ -300,7 +314,8 @@ export function startFakeGithub(): FakeGithub {
 			}
 			if (req.method === "GET") {
 				const head = url.searchParams.get("head")?.split(":")[1];
-				return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head)).sort((a, b) => b.number - a.number).map(pullJson));
+				const state = url.searchParams.get("state") ?? "open";
+				return json(pulls.filter((p) => p.repo === repo.fullName && (!head || p.head === head) && (state === "all" || p.state === state)).sort((a, b) => b.number - a.number).map(pullJson));
 			}
 			if (!user) return json({ message: "Bad credentials" }, 401);
 			const head = String(body?.head);

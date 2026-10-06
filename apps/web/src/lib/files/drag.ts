@@ -3,7 +3,7 @@ import type { CodeRoot } from "#lib/code/roots.ts";
 
 /**
  * The payload a file row hands the canvas's file-drop hook (`host.dropFile`), and the HTML5 drag type the canvas
- * also accepts it under. The sidebar drags rows with pointer events (`row-drag.svelte.ts`). Lower case: browsers fold types.
+ * also accepts it under. Lower case: browsers fold types.
  */
 export const FILE_DRAG_TYPE = "application/x-yard-file";
 

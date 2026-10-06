@@ -6,20 +6,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
-const WIDTH_KEY = "yard:spec-pane-width";
-export const SPEC_MIN = 280;
-export const SPEC_MAX = 900;
-const SPEC_DEFAULT = 460;
 const NOTE_PREFIX = "note:";
-
-function storedWidth(): number {
-	try {
-		const value = Number(localStorage.getItem(WIDTH_KEY));
-		return value >= SPEC_MIN && value <= SPEC_MAX ? value : SPEC_DEFAULT;
-	} catch {
-		return SPEC_DEFAULT;
-	}
-}
 
 /**
  * One open container: its canvas document (which also holds spec.md), the
@@ -32,8 +19,6 @@ export class ContainerView {
 	snapshot = $state.raw<CanvasSnapshot | null>(null);
 	/** Ticked and total task items in spec.md as it is right now, or null until the document has been read. */
 	criteria = $state.raw<{ done: number; total: number } | null>(null);
-	/** Width of the spec pane in px; the same in every container on this browser. */
-	specWidth = $state(storedWidth());
 
 	#snapshotLoaded = false;
 	readonly #stop: () => void;
@@ -132,15 +117,6 @@ export class ContainerView {
 	/** Cards changed only in this container. */
 	get localEdits(): Block[] {
 		return this.canvas.blocks.filter((block) => block.localEdit);
-	}
-
-	setSpecWidth(width: number): void {
-		this.specWidth = Math.min(SPEC_MAX, Math.max(SPEC_MIN, Math.round(width)));
-		try {
-			localStorage.setItem(WIDTH_KEY, String(this.specWidth));
-		} catch {
-			// Not remembered, then.
-		}
 	}
 
 	destroy(): void {

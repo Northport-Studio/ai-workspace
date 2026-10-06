@@ -77,6 +77,55 @@ export type Me = z.infer<typeof Me>;
 
 export const UserResponse = z.object({ user: User }).meta({ id: "UserResponse" });
 
+const Width = z.number().int().min(0).max(4000);
+
+/**
+ * Appearance settings that follow the account to every browser: how the
+ * workspace frame is laid out, how files are shown and how the canvas
+ * behaves. Every field is optional; what is not set keeps its default.
+ */
+export const Preferences = z
+	.object({
+		layout: z
+			.object({
+				leftOpen: z.boolean(),
+				rightOpen: z.boolean(),
+				/** Docked next to the canvas (true) or floating over it and hiding when not in use (false). */
+				leftPinned: z.boolean(),
+				rightPinned: z.boolean(),
+				leftWidth: Width,
+				rightWidth: Width,
+				panel: z.enum(["terminal", "git"]).nullable(),
+				panelHeight: Width,
+			})
+			.partial(),
+		files: z
+			.object({
+				/** Show dotfiles and ignored folders in the explorer. */
+				hidden: z.boolean(),
+				wordWrap: z.boolean(),
+				minimap: z.boolean(),
+			})
+			.partial(),
+		canvas: z
+			.object({
+				grid: z.boolean(),
+				snap: z.boolean(),
+				/** Snap to the grid as well as to other blocks. */
+				gridSnap: z.boolean(),
+				/** How close (screen px) a dragged note must come to another before they offer to merge. */
+				mergeReach: z.number().int().min(1).max(24),
+			})
+			.partial(),
+	})
+	.partial()
+	.meta({ id: "Preferences" });
+export type Preferences = z.infer<typeof Preferences>;
+
+/** A change to the preferences: each section given is merged into the stored one, field by field. */
+export const UpdatePreferencesBody = Preferences.meta({ id: "UpdatePreferencesBody" });
+export const PreferencesResponse = z.object({ preferences: Preferences }).meta({ id: "PreferencesResponse" });
+
 /** Optional email a person can turn off. Codes, invites and other required mail are always sent. */
 export const EmailCategory = z.enum(["security", "comments", "agent_input", "agent_result", "conflicts"]).meta({ id: "EmailCategory" });
 export type EmailCategory = z.infer<typeof EmailCategory>;

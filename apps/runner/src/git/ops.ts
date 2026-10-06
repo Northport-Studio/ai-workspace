@@ -448,6 +448,26 @@ export class GitOps {
 		});
 	}
 
+	/**
+	 * Renames the branch a worktree is on (`git branch -m`), only while nothing of it is on the remote: a pushed
+	 * branch (an upstream, or `origin/<from>`) keeps its name, and so does one when `to` is taken.
+	 */
+	renameBranch(spec: BoxSpec, primary: string, target: string, from: string, to: string): Promise<{ renamed: boolean; reason?: string }> {
+		return withLock(primary, async () => {
+			assertBranch(from);
+			assertBranch(to);
+			if (from === to) return { renamed: false, reason: "unchanged" };
+			if ((await this.status(spec, target)).branch !== from) return { renamed: false, reason: "not_on_branch" };
+			const has = async (ref: string) => (await this.git.run(spec, primary, ["rev-parse", "--verify", "-q", ref], { allowFail: true })).code === 0;
+			const upstream = await this.git.run(spec, primary, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", `${from}@{upstream}`], { allowFail: true });
+			if (upstream.code === 0 && upstream.stdout.trim()) return { renamed: false, reason: "pushed" };
+			if (await has(`refs/remotes/origin/${from}`)) return { renamed: false, reason: "pushed" };
+			if ((await has(`refs/heads/${to}`)) || (await has(`refs/remotes/origin/${to}`))) return { renamed: false, reason: "exists" };
+			await this.git.run(spec, primary, ["branch", "-m", from, to]);
+			return { renamed: true };
+		});
+	}
+
 	/** A read-only checkout: detached at the default branch, so nothing can be committed to a branch from it. */
 	addDetachedWorktree(spec: BoxSpec, primary: string, target: string, base: string): Promise<void> {
 		return withLock(primary, async () => {

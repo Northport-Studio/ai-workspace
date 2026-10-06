@@ -1,6 +1,6 @@
 import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
@@ -13,7 +13,9 @@ import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
-import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { titleOf } from "./chat/context.ts";
+import { findPull, getPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
+import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -24,6 +26,8 @@ export type ContainerRow = typeof container.$inferSelect;
 const INTERRUPTED = "Yard restarted while this project was being set up. It continues when the runner is back; Retry if it does not.";
 /** The live line reaches the pages at most this often. */
 const ACTIVITY_MS = 1_000;
+/** A project created without starting starts once its spec.md has been left alone this long after an edit. */
+const SPEC_EDIT_START_MS = 5_000;
 type UserRef = { id: string; name: string; email: string };
 
 /** The only stage changes that exist. Anything else is refused. */
@@ -130,6 +134,8 @@ export class Containers {
 	/** `<runnerId>:<workspaceId>` pairs already reported as missing on their runner. */
 	private readonly missingOnRunner = new Set<string>();
 	private prSweep: ReturnType<typeof setInterval> | null = null;
+	/** Container documents edited a moment ago, waiting for the edits to pause (`startOnSpecEdit`). */
+	private readonly specEdits = new Map<string, ReturnType<typeof setTimeout>>();
 	/** What each running agent is doing right now. Live only: gone when the turn ends, never stored. */
 	private readonly activity = new Map<string, { now: AgentActivity; sentAt: number; timer: ReturnType<typeof setTimeout> | null }>();
 	/** Background work still running per project, as last told by its chats: what `container.status` carries. */
@@ -193,6 +199,7 @@ export class Containers {
 			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
 			closedAt: row.closedAt?.toISOString() ?? null,
+			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
 			mergeQueue: await this.deps.mergeQueue.placeOf(row),
 			repos: repos.map(({ link, repo: r }) => ({
@@ -323,18 +330,25 @@ export class Containers {
 	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
-		// Fail now, not after the container exists, when nobody could write the spec.
-		await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
+		const start = body.start !== false;
+		// Fail now, not after the container exists, when nobody could write the spec. A project that is not started
+		// needs no agent yet: whoever starts it is asked then.
+		if (start) await agents.resolve(creator.id, body, await agents.defaultsFor(ws));
 
 		const mounted = await db.select({ repo, status: workspaceRepo.status, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
-		const chosen = body.repos.map((r) => {
+		type Chosen = { repoId: string; mode: "worktree" | "readonly"; row: (typeof mounted)[number]["repo"]; from: string; pull?: Awaited<ReturnType<typeof getPull>> };
+		const chosen: Chosen[] = [];
+		for (const r of body.repos) {
 			const found = mounted.find((m) => m.repo.id === r.repoId);
 			if (!found) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
 			if (found.status !== "ready") throw new RequestError(409, "repo_not_ready", `${found.repo.fullName} is still being cloned.`);
-			// A project starts from the branch the workspace reads the repository at, and its pull request goes back to it.
+			// A project starts from the branch the workspace reads the repository at (or the one asked for), and its pull
+			// request goes back to it. One made from a pull request works on that pull request's own branch.
 			// A read-only repository is only ever checked out for reading.
-			return { ...r, mode: found.readOnly ? ("readonly" as const) : r.mode, row: found.repo, from: found.branch ?? found.repo.defaultBranch };
-		});
+			const mode = found.readOnly ? ("readonly" as const) : r.mode;
+			const pull = r.pull ? await this.pullToWorkOn(ws, creator, found.repo, found.branch ?? found.repo.defaultBranch, r.pull, mode) : undefined;
+			chosen.push({ repoId: r.repoId, mode, row: found.repo, from: pull?.base ?? r.base ?? found.branch ?? found.repo.defaultBranch, ...(pull ? { pull } : {}) });
+		}
 
 		// Which of the selected blocks can be linked. The project itself is not a block on the canvas: it is listed
 		// in the sidebar, and what it links is kept on its row. The repositories those blocks name (repo and code
@@ -343,13 +357,15 @@ export class Containers {
 		// The project starts from the sheet it was made on: its selected blocks and its pins.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		const { linkable, repoIds, mirrors } = await rooms.read(place.docId, runnerId, (doc) => {
+		const { linkable, repoIds, mirrors, named } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
 			const linkable = projectLinks(blocks, body.blockIds);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
-			return { linkable, repoIds, mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
+			// What the AI name is made from besides the instructions: each linked block's title and the start of a note's text.
+			const named: NameInput["context"] = inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
+			return { linkable, repoIds, named, mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
 		});
 		// A mirror brings its source's content, from the source's own sheet, when the creator may open that one.
 		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
@@ -364,11 +380,14 @@ export class Containers {
 			chosen.push({ repoId, mode: found.readOnly ? "readonly" : "worktree", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
 		}
 
-		const title = body.title ?? titleFromInstructions(body.instructions);
+		const instructions = body.instructions ?? "";
+		// With no text the agent works from the context alone, so there has to be some.
+		if (start && !instructions.trim() && linkable.length === 0 && chosen.length === 0) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
+		const title = body.title ?? titleFromInstructions(instructions);
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions: body.instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id })
+			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -376,8 +395,10 @@ export class Containers {
 					containerId: row!.id,
 					repoId: r.row.id,
 					mode: r.mode,
-					branch: r.mode === "worktree" ? containerBranch(slug) : r.from,
+					// A pull request's own branch, so pushing updates it; else the project's `ctr/<slug>` (renamed once it has an AI name).
+					branch: r.mode === "worktree" ? (r.pull?.branch ?? containerBranch(slug)) : r.from,
 					base: `origin/${r.from}`,
+					...(r.pull ? { prNumber: r.pull.number, prUrl: r.pull.url, prState: "open" as const } : {}),
 				})),
 			);
 		}
@@ -387,12 +408,35 @@ export class Containers {
 		const saved = await this.set(row!.id, { links: linkable });
 		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, start, naming: { context: named, keepTitle: !!body.title } });
 		return saved;
 	}
 
-	/** Builds the container on the runner, then asks the agent for the spec. Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[] }): Promise<void> {
+	/**
+	 * The open pull request a project is to work on, checked: from this repository (a fork's branch is not in
+	 * `origin`), and its branch not checked out anywhere else in the workspace, since git checks a branch out in one
+	 * place only. The refusal names the project that has it.
+	 */
+	private async pullToWorkOn(ws: WorkspaceRow, actor: UserRef, r: typeof repo.$inferSelect, workspaceBranch: string, number: number, mode: "worktree" | "readonly"): Promise<Awaited<ReturnType<typeof getPull>>> {
+		const { db, env, repos } = this.deps;
+		if (mode !== "worktree") throw new RequestError(400, "pr_needs_worktree", "A project works on a pull request in a worktree, not a read-only checkout.");
+		const token = await repos.readToken(ws.orgId, actor.id, r.fullName);
+		if (!token) throw new RequestError(412, "github_not_connected", `Yard cannot read ${r.fullName} on GitHub for you. Connect GitHub under Account first.`);
+		const pull = await getPull(env, token, r.fullName, number);
+		if (pull.state !== "open") throw new RequestError(409, "pr_not_open", `${r.fullName}#${number} is ${pull.state}. Only an open pull request can start a project.`);
+		if (pull.fork) throw new RequestError(409, "pr_from_fork", `${r.fullName}#${number} comes from a fork: its branch is not in this repository, so a project cannot push to it.`);
+		if (pull.branch === workspaceBranch) throw new RequestError(409, "branch_checked_out", `${pull.branch} is the branch the workspace reads ${r.fullName} at. Switch the repository block to another branch first.`);
+		const [other] = await db
+			.select({ title: container.title })
+			.from(containerRepo)
+			.innerJoin(container, eq(container.id, containerRepo.containerId))
+			.where(and(eq(containerRepo.repoId, r.id), eq(containerRepo.branch, pull.branch), eq(containerRepo.mode, "worktree"), eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
+		if (other) throw new RequestError(409, "branch_in_use", `“${other.title}” already works on ${pull.branch} (${r.fullName}#${number}). A branch can be checked out in one project only: open that project, or close it first.`);
+		return pull;
+	}
+
+	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; start?: boolean; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -406,7 +450,16 @@ export class Containers {
 				{ timeoutMs: 15 * 60_000 },
 			);
 			await this.set(row.id, { error: null });
+			// Named before the agent's first turn, so its first commit is on the branch's final name already.
+			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
 			const chatRow = await chats.ensure(ws.id, row.id, creator.id);
+			if (input.start === false) {
+				// Set up and left alone: the first chat message or spec edit starts the agent (`begin`). Someone may have
+				// written to it while it was set up: then that has started it already.
+				const now = await this.byId(row.id);
+				if (now?.unstarted && now.status === "creating") await this.set(row.id, { status: "draft", agentState: "idle", error: null });
+				return;
+			}
 			if (row.flow === "direct") {
 				// No spec first: the creator's own chat starts the work right away, as Work would.
 				// The instructions are the creator's first message, so the chat shows what was asked for.
@@ -460,8 +513,89 @@ export class Containers {
 		const ws = await this.workspaceOf(row);
 		this.runnerOf(ws);
 		const next = await this.set(row.id, { agentState: "idle", error: null });
-		void this.provision(next, ws, actor, { blockIds: (await this.withoutFrame(next)).links, attachments: [], choice: {} });
+		void this.provision(next, ws, actor, { blockIds: (await this.withoutFrame(next)).links, attachments: [], choice: {}, start: !next.unstarted });
 		return next;
+	}
+
+	/**
+	 * Gives a new project an AI title and branch, once (`namedAt`), before its agent's first turn. Only the project's
+	 * own `ctr/<slug>` branches are renamed, and only while not pushed (the runner checks); a pull request's branch
+	 * keeps its name. When anything fails the plain name from `slug.ts` stays. The directory slug never changes.
+	 */
+	private async autoName(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { context: NameInput["context"]; keepTitle: boolean; choice: AgentChoice }): Promise<void> {
+		const { db, links, agents, broker } = this.deps;
+		try {
+			const [claimed] = await db.update(container).set({ namedAt: new Date() }).where(and(eq(container.id, row.id), isNull(container.namedAt))).returning({ id: container.id });
+			if (!claimed) return;
+			const agent = await agents.resolve(creator.id, input.choice, await agents.defaultsFor(ws, row)).catch(() => null);
+			if (!agent || !canName(agent)) return;
+			const rows = await this.repoRows(row.id);
+			const runnerId = this.runnerOf(ws);
+			const name = await suggestName(this.deps, { runnerId, workspaceId: ws.id, container: row.slug, userId: creator.id, agent, prompt: buildNamePrompt({ instructions: row.instructions, context: input.context, repos: rows.map((r) => r.repo.fullName) }) });
+			if (!name) return;
+			const wanted = namedBranch(name);
+			const renamed: string[] = [];
+			for (const { link, repo: r } of rows) {
+				if (link.mode !== "worktree" || link.branch !== containerBranch(row.slug) || link.prNumber) continue;
+				// Unique among the branches Yard knows of in this repository; the runner also refuses a name git already has.
+				const taken = new Set((await db.select({ branch: containerRepo.branch }).from(containerRepo).where(eq(containerRepo.repoId, r.id))).map((x) => x.branch));
+				for (let attempt = 0; attempt < 5; attempt++) {
+					const candidate = uniqueBranch(wanted, (b) => taken.has(b));
+					if (!candidate) break;
+					const result = await links.call(runnerId, "container.renameBranch", { workspaceId: ws.id, slug: row.slug, repo: r.slug, from: link.branch, to: candidate }, { timeoutMs: 60_000 });
+					if (result.renamed) {
+						await db.update(containerRepo).set({ branch: candidate }).where(and(eq(containerRepo.containerId, row.id), eq(containerRepo.repoId, r.id)));
+						renamed.push(r.slug);
+						break;
+					}
+					if (result.reason !== "exists") break;
+					taken.add(candidate);
+				}
+			}
+			const next = !input.keepTitle && name.title && name.title !== row.title ? await this.set(row.id, { title: name.title }) : await this.byId(row.id);
+			if (next) {
+				await this.syncBlock(next);
+				this.announce(next);
+			}
+			for (const slug of renamed) broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: slug });
+			console.log(JSON.stringify({ tag: "project_named", containerId: row.id, title: name.title, branch: wanted, renamed }));
+		} catch (err) {
+			// An older runner has no `container.renameBranch`: the plain name stays, as for any other failure.
+			console.warn(JSON.stringify({ tag: "project_naming_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
+		}
+	}
+
+	/**
+	 * The first chat message (or spec edit) in a project that was created without starting: from now on it is a
+	 * project like any other. A `direct` one is being worked on from here, as it would have been from creation.
+	 */
+	async begin(row: ContainerRow, actor: UserRef): Promise<void> {
+		const [claimed] = await this.deps.db.update(container).set({ unstarted: false }).where(and(eq(container.id, row.id), eq(container.unstarted, true))).returning();
+		if (!claimed) return;
+		if (claimed.flow === "direct" && claimed.status !== "ready") {
+			const next = await this.set(claimed.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id });
+			await this.syncBlock(next);
+		} else this.announce(claimed);
+	}
+
+	/** spec.md of a project created without starting was written in: the agent starts on it, as the project's creator. */
+	private async startOnSpecEdit(workspaceId: string, slug: string, runnerId: string): Promise<void> {
+		const { db, rooms, chats } = this.deps;
+		const row = await this.bySlug(workspaceId, slug);
+		if (!row?.unstarted || row.status === "creating" || row.closedAt || !row.createdBy) return;
+		const spec = await rooms.read(docIds.container(workspaceId, slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+		if (!spec.trim()) return;
+		const [creator] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, row.createdBy));
+		if (!creator) return;
+		if (row.flow === "direct") {
+			// Work on the spec that was written, as Work would.
+			await this.start(row, creator, {});
+			return;
+		}
+		const chatRow = await chats.ensure(workspaceId, row.id, creator.id);
+		if (chats.isRunning(chatRow.id) || chats.busy(row.id)) return;
+		await this.begin(row, creator);
+		await chats.send(chatRow, creator, { text: "" }, "spec-draft");
 	}
 
 	// ---- stages ------------------------------------------------------------------------
@@ -473,6 +607,8 @@ export class Containers {
 	 * whichever person's chat it is written.
 	 */
 	modeFor(row: ContainerRow, last: TurnMode | null = null): "chat" | "spec-draft" | "implement" {
+		// Created without starting: the first message starts what creating it would have.
+		if (row.unstarted) return row.flow === "direct" ? "implement" : "spec-draft";
 		// While the project is set up a message continues its first job: the spec, or (direct) the work itself.
 		if (row.status === "creating") return row.flow === "direct" ? "implement" : "spec-draft";
 		if (row.status === "ready" && row.agentState === "awaiting_input" && last === "implement") return "implement";
@@ -505,7 +641,7 @@ export class Containers {
 		if (row.status !== "ready") assertTransition(row.status, "ready");
 		await this.restoreWorktrees(row);
 		if (row.status === "done") await this.deps.mergeQueue.drop(row, `Merge queue: ${actor.name} started work on the project again, so it left the queue.`);
-		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
+		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, unstarted: false, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
 		const open = focus === "open-criteria" ? (await this.criteriaNow(row)).open : [];
 		await chats.send(chatRow, actor, { text: open.length ? openCriteriaMessage(open) : "", ...choice }, "implement");
@@ -966,6 +1102,8 @@ export class Containers {
 	shutdown(): void {
 		for (const timer of this.refreshing.values()) clearTimeout(timer);
 		this.refreshing.clear();
+		for (const timer of this.specEdits.values()) clearTimeout(timer);
+		this.specEdits.clear();
 		if (this.prSweep) clearInterval(this.prSweep);
 		this.prSweep = null;
 	}
@@ -1420,6 +1558,19 @@ export class Containers {
 		// A block linked from the workspace and then deleted on the project's canvas is no longer linked: the
 		// workspace must stop saying it is "in 1 project".
 		const pruning = new Map<string, ReturnType<typeof setTimeout>>();
+		// A project created without starting starts when its spec.md is written in, once the writing pauses.
+		const specEdits = this.specEdits;
+		this.deps.rooms.changed.push((docId, runnerId) => {
+			const ref = parseDocId(docId);
+			if (!ref?.container) return;
+			clearTimeout(specEdits.get(docId));
+			const timer = setTimeout(() => {
+				specEdits.delete(docId);
+				void this.startOnSpecEdit(ref.workspaceId, ref.container!, runnerId).catch((err) => console.error(JSON.stringify({ tag: "spec_edit_start_failed", docId, error: String(err instanceof Error ? err.message : err) })));
+			}, SPEC_EDIT_START_MS);
+			timer.unref?.();
+			specEdits.set(docId, timer);
+		});
 		this.deps.rooms.changed.push((docId, runnerId) => {
 			const ref = parseDocId(docId);
 			if (!ref?.container || pruning.has(docId)) return;

@@ -36,10 +36,11 @@ const both = () => [alex, hannah];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
 const tool = (page: Page, id: string) => page.locator(`[aria-label='Canvas tools'] [data-tool='${id}']`);
-const pane = (page: Page) => page.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 const canvasDoc = (page: Page, id: string) => byId(page, id).locator(".ProseMirror");
 const paneDoc = (page: Page) => pane(page).locator(".ProseMirror");
-const titleOf = (page: Page, id: string) => tool(page, id).getAttribute("title");
+/** A tool's tooltip (what it would do, then its keys). */
+const titleOf = (page: Page, id: string) => page.locator(`[aria-label='Canvas tools'] [data-tool-tip='${id}']`).textContent();
 
 /** The blocks on the canvas itself as "Organize…" sees them: where they are, how big they are drawn. */
 async function itemsOf(page: Page): Promise<OrganizeItem[]> {
@@ -112,7 +113,7 @@ const onScreen = (page: Page) =>
 
 describe("canvas tools", () => {
 	test(
-		"a note is not edited on the canvas: a second click only selects, a double-click opens it in a panel over the canvas, which a press outside, Esc and Close put away",
+		"a note is not edited on the canvas: a second click only selects, a double-click opens it in a window over the canvas, which stays open while the canvas is used and Esc and Close put away",
 		journey("tools-note-pane", both, async () => {
 			const heading = canvasDoc(alex, brief).locator("h2");
 			await heading.click();
@@ -135,13 +136,14 @@ describe("canvas tools", () => {
 			expect(await pane(alex).getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
 			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
 			const paneBox = await boxOf(pane(alex));
-			// Inset from the canvas's edges, centred in it, and no wider than 1100px.
+			// Inset from the canvas's edges, centred in the window (it is a window, fixed to the page), and no wider than 1100px.
 			expect(paneBox.x).toBeGreaterThan(canvasBox.x);
 			expect(paneBox.y).toBeGreaterThan(canvasBox.y);
 			expect(paneBox.x + paneBox.width).toBeLessThan(canvasBox.x + canvasBox.width);
 			expect(paneBox.y + paneBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
 			expect(paneBox.width).toBeLessThanOrEqual(1100);
-			expect(Math.abs(paneBox.x + paneBox.width / 2 - (canvasBox.x + canvasBox.width / 2))).toBeLessThanOrEqual(2);
+			const viewport = alex.viewportSize()!;
+			expect(Math.abs(paneBox.x + paneBox.width / 2 - viewport.width / 2)).toBeLessThanOrEqual(2);
 			// There is nothing to resize: it is not a pane beside the canvas.
 			expect(await alex.getByRole("separator", { name: "Resize the expanded block" }).count()).toBe(0);
 			expect(await byId(alex, brief).locator("[contenteditable='true']").count()).toBe(0);
@@ -157,12 +159,13 @@ describe("canvas tools", () => {
 			// Nothing of it reached the canvas's own history: its Undo still names no text.
 			expect(await titleOf(alex, "undo")).not.toContain("note");
 
-			// A press outside the panel (on the scrim over the canvas) closes it; nothing on the canvas under it was pressed.
-			const before = await selectionOf(alex);
+			// It is a window, not modal: a press on the canvas beside it reaches the canvas and leaves the window open.
 			await alex.mouse.click(canvasBox.x + 4, canvasBox.y + canvasBox.height / 2);
-			await until("a press outside closed it", () => pane(alex).count(), (n) => n === 0);
-			expect(await selectionOf(alex)).toEqual(before);
+			await until("the press reached the canvas", () => selectionOf(alex), (ids) => ids.length === 0);
+			expect(await pane(alex).count()).toBe(1);
 			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
+			await pane(alex).locator("[data-expand-close]").click();
+			await until("Close closed it", () => pane(alex).count(), (n) => n === 0);
 
 			// Esc closes it too.
 			await heading.dblclick();
@@ -179,6 +182,77 @@ describe("canvas tools", () => {
 			expect(await alex.locator("[data-canvas]").getAttribute("data-expanded")).toBe("overlay");
 			await pane(alex).getByRole("button", { name: "Close" }).click();
 			await until("Close closed it", () => pane(alex).count(), (n) => n === 0);
+		}),
+		90_000,
+	);
+
+	test(
+		"an expanded note and the repository explorer are windows: dragged by the header, resized from edges and corners, kept half on screen, left alone by panning, and centred again when reopened",
+		journey("tools-windows", both, async () => {
+			await alex.keyboard.press("Escape");
+			const viewport = alex.viewportSize()!;
+			const drag = async (from: { x: number; y: number }, by: { x: number; y: number }) => {
+				await alex.mouse.move(from.x, from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(from.x + by.x / 2, from.y + by.y / 2, { steps: 4 });
+				await alex.mouse.move(from.x + by.x, from.y + by.y, { steps: 4 });
+				await alex.mouse.up();
+			};
+			const windows = [
+				{ name: "the expanded note", open: () => canvasDoc(alex, brief).locator("h2").dblclick() },
+				{ name: "the repository explorer", open: () => alex.locator(TOP, { hasText: "Explore & extract files" }).getByRole("button", { name: /Explore & extract files/ }).click() },
+			];
+			for (const { name, open } of windows) {
+				await open();
+				const win = pane(alex);
+				await win.waitFor({ timeout: 10_000 });
+				await settle(alex);
+				const first = await boxOf(win);
+				expect({ name, centred: Math.abs(first.x + first.width / 2 - viewport.width / 2) <= 2 }).toEqual({ name, centred: true });
+
+				// Dragged by the header: it moves with the pointer and keeps its size.
+				const handle = await boxOf(win.locator("[data-window-handle]").first());
+				await drag({ x: handle.x + handle.width * 0.35, y: handle.y + handle.height / 2 }, { x: -140, y: 50 });
+				const moved = await boxOf(win);
+				expect({ name, moved }).toEqual({ name, moved: { ...first, x: first.x - 140, y: first.y + 50 } });
+
+				// Resized from the bottom-right corner and from the left edge.
+				const corner = await boxOf(win.locator("[data-window-edge='se']"));
+				await drag({ x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: -200, y: -120 });
+				const smaller = await boxOf(win);
+				expect({ name, smaller }).toEqual({ name, smaller: { ...moved, width: moved.width - 200, height: moved.height - 120 } });
+				const left = await boxOf(win.locator("[data-window-edge='w']"));
+				await drag({ x: left.x + left.width / 2, y: left.y + left.height / 2 }, { x: 60, y: 0 });
+				const narrower = await boxOf(win);
+				expect({ name, narrower }).toEqual({ name, narrower: { ...smaller, x: smaller.x + 60, width: smaller.width - 60 } });
+
+				// Panning the canvas leaves it where it is.
+				const area = await boxOf(alex.locator("[data-canvas-area]"));
+				await alex.mouse.move(area.x + 30, area.y + area.height - 30);
+				await alex.mouse.wheel(0, 300);
+				await alex.mouse.wheel(250, 0);
+				await settle(alex);
+				expect({ name, panned: await boxOf(win) }).toEqual({ name, panned: narrower });
+
+				// Thrown far off to the right and down: at least half of it stays on screen.
+				const again = await boxOf(win.locator("[data-window-handle]").first());
+				await drag({ x: again.x + again.width * 0.35, y: again.y + again.height / 2 }, { x: 3000, y: 2000 });
+				const off = await boxOf(win);
+				expect(off.x + off.width / 2).toBeLessThanOrEqual(viewport.width + 1);
+				expect(off.y).toBeLessThanOrEqual(viewport.height);
+				expect(Math.min(viewport.width, off.x + off.width) - off.x).toBeGreaterThanOrEqual(off.width / 2 - 1);
+
+				// Closed and opened again: centred, at its first size.
+				await alex.keyboard.press("Escape");
+				await until(`${name} closed`, () => win.count(), (n) => n === 0);
+				await open();
+				await win.waitFor({ timeout: 10_000 });
+				await settle(alex);
+				expect({ name, reopened: await boxOf(win) }).toEqual({ name, reopened: first });
+				await alex.keyboard.press("Escape");
+				await until(`${name} closed`, () => win.count(), (n) => n === 0);
+			}
+			await alex.keyboard.press("Escape");
 		}),
 		90_000,
 	);
@@ -218,7 +292,8 @@ describe("canvas tools", () => {
 				await until("the bar is above the tools", () => bar.getAttribute("data-canvas-selection-bar"), (v) => v === "above");
 				expect(await boxOf(tools(narrow))).toEqual(corner);
 				const box = await boxOf(bar.locator("> div"));
-				expect(box.y + box.height).toBeLessThanOrEqual(corner.y + 1);
+				// Clear of the tools: above them, or beside the narrow column of them.
+				expect(box.y + box.height <= corner.y + 1 || box.x >= corner.x + corner.width).toBe(true);
 				const narrowArea = await boxOf(narrow.locator("[data-canvas-area]"));
 				expect(Math.abs(box.x + box.width / 2 - (narrowArea.x + narrowArea.width / 2))).toBeLessThanOrEqual(2);
 				await narrow.keyboard.press("Escape");
@@ -616,6 +691,170 @@ describe("canvas tools", () => {
 	);
 
 	test(
+		"the tools are a column in the bottom-left corner, each tooltip names its keys, and the keys work on the canvas but not while typing",
+		journey("tools-hotkeys", both, async () => {
+			await alex.keyboard.press("Escape");
+			// A column, in this order, every tooltip with its keys.
+			const ids = await tools(alex).locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")));
+			expect(ids).toEqual(["add", "note", "upload", "organize", "undo", "redo", "settings"]);
+			expect(await tools(alex).getAttribute("aria-orientation")).toBe("vertical");
+			const first = await boxOf(tool(alex, "add"));
+			const last = await boxOf(tool(alex, "settings"));
+			expect(Math.abs(first.x - last.x)).toBeLessThanOrEqual(1);
+			expect(last.y).toBeGreaterThan(first.y);
+			const area = await boxOf(alex.locator("[data-canvas-area]"));
+			expect(first.x - area.x).toBeLessThan(40);
+			expect(area.y + area.height - (last.y + last.height)).toBeLessThan(40);
+			for (const id of ids) expect((await alex.locator(`[data-tool-tip='${id}'] kbd`).innerText()).length).toBeGreaterThan(0);
+			expect(await alex.locator("[data-tool-tip='add'] kbd").innerText()).toBe("Shift A");
+			expect(await alex.locator("[data-tool-tip='note'] kbd").innerText()).toBe("N");
+			await tool(alex, "upload").hover();
+			await alex.locator("[data-tool-tip='upload']").waitFor({ state: "visible", timeout: 5000 });
+			await alex.mouse.move(area.x + area.width / 2, area.y + 20);
+
+			const free = await emptySpot(alex);
+			await alex.mouse.click(free.x, free.y);
+			// Shift+A: the Add menu.
+			await alex.keyboard.press("Shift+A");
+			const add = alex.getByRole("menu", { name: "Add" });
+			await add.waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await add.waitFor({ state: "detached", timeout: 5000 });
+			// Shift+R: the repository picker.
+			await alex.mouse.click(free.x, free.y);
+			await alex.keyboard.press("Shift+R");
+			const repos = alex.getByRole("dialog", { name: "Add a repository" });
+			await repos.waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await repos.waitFor({ state: "detached", timeout: 5000 });
+			// ?: the shortcut sheet, listing what the canvas has.
+			await alex.mouse.click(free.x, free.y);
+			await alex.keyboard.press("?");
+			const sheet = alex.locator("[data-dialog='shortcuts']");
+			await sheet.waitFor({ timeout: 5000 });
+			expect(await sheet.innerText()).toContain("Add a note");
+			await alex.keyboard.press("Escape");
+			await sheet.waitFor({ state: "detached", timeout: 5000 });
+			// N: a new note, for both people; one Undo takes it away.
+			await alex.mouse.click(free.x, free.y);
+			const count = await topCount(alex);
+			await alex.keyboard.press("n");
+			for (const page of both()) await until("a new note", () => topCount(page), (n) => n === count + 1);
+			await tool(alex, "undo").click();
+			for (const page of both()) await until("undone", () => topCount(page), (n) => n === count);
+
+			// While typing in a note none of them does anything. (N panned to the note it made: Fit brings the brief back.)
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+			await canvasDoc(alex, brief).locator("h2").dblclick();
+			await pane(alex).waitFor({ timeout: 5000 });
+			await caretToEnd(alex, paneDoc(alex).locator("h2"));
+			await alex.keyboard.type("N?");
+			await alex.keyboard.press("Shift+A");
+			await alex.keyboard.press("Shift+R");
+			await until("typed into the note", () => paneDoc(alex).locator("h2").innerText(), (t) => t.endsWith("N?AR"));
+			expect(await topCount(alex)).toBe(count);
+			expect(await sheet.count()).toBe(0);
+			expect(await add.count()).toBe(0);
+			expect(await repos.count()).toBe(0);
+			for (let i = 0; i < 4; i++) await alex.keyboard.press("Backspace");
+			await until("the typing is gone again", () => canvasDoc(hannah, brief).locator("h2").innerText(), (t) => !t.includes("N?AR"));
+			await alex.keyboard.press("Escape");
+			await until("the pane closed", () => pane(alex).count(), (n) => n === 0);
+		}),
+		90_000,
+	);
+
+	test(
+		"canvas settings: the grid can be hidden, and the choice follows the account to a reload",
+		journey("tools-settings", both, async () => {
+			await alex.keyboard.press("Escape");
+			const surface = alex.locator("[data-canvas-surface]");
+			const dotted = () => surface.evaluate((el) => el.classList.contains("canvas-dots"));
+			expect(await dotted()).toBe(true);
+			await tool(alex, "settings").click();
+			const settings = alex.locator("[data-canvas-settings]");
+			await settings.waitFor({ timeout: 5000 });
+			expect(await settings.getByRole("switch", { name: "Snap to blocks" }).getAttribute("aria-checked")).toBe("true");
+			await settings.getByRole("switch", { name: "Grid", exact: true }).click();
+			await until("the grid is gone", dotted, (on) => !on);
+			await alex.keyboard.press("Escape");
+			// Saved with the account: a reload keeps it.
+			await until("saved", async () => {
+				await alex.reload({ waitUntil: "domcontentloaded" });
+				await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+				return dotted();
+			}, (on) => !on, 20_000);
+			await tool(alex, "settings").click();
+			await settings.getByRole("switch", { name: "Grid", exact: true }).click();
+			await until("the grid is back", dotted, Boolean);
+			await alex.keyboard.press("Escape");
+		}),
+		90_000,
+	);
+
+	test(
+		"a dragged block snaps to another block's edge and shows a guide; with Alt held it goes where the pointer puts it",
+		journey("tools-snap", both, async () => {
+			await alex.keyboard.press("Escape");
+			const { zoom } = await viewOf(alex);
+			// The questions note has open canvas below it (the brief's column ends at the tools).
+			const questions = (await alex.locator("[data-canvas-layer] > [data-bid]", { hasText: "Open questions" }).getAttribute("data-bid"))!;
+			const other = await posOf(alex, questions);
+			// A place for the thread with its left edge 3px (on screen) left of the questions note's, clear of every other block.
+			// Left, not right: the thread is narrower, so 3px right would bring the two centres closer than the edges.
+			const plan = await alex.evaluate(
+				({ moving, target }) => {
+					const area = document.querySelector("[data-canvas-surface]")!.getBoundingClientRect();
+					const box = (el: Element) => el.getBoundingClientRect();
+					const self = box(document.querySelector(`[data-canvas-layer] > [data-bid="${moving}"]`)!);
+					const line = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left;
+					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom]`)].map(box);
+					const left = line - 3;
+					for (let top = area.top + 60; top + self.height < area.bottom - 20; top += 10) {
+						const clear = others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom);
+						if (clear) return { from: { x: self.right - 30, y: self.top + 14 }, to: { x: left + self.width - 30, y: top + 14 } };
+					}
+					return null;
+				},
+				{ moving: thread, target: questions },
+			);
+			if (!plan) throw new Error("no room below the questions note for the thread");
+			const start = await posOf(alex, thread);
+			const guide = alex.locator("[data-snap-guide='x']");
+
+			await alex.mouse.move(plan.from.x, plan.from.y);
+			await alex.mouse.down();
+			await alex.mouse.move(plan.from.x + 8, plan.from.y + 8, { steps: 2 });
+			await alex.mouse.move(plan.to.x, plan.to.y, { steps: 12 });
+			await until("a guide at the questions note's left edge", () => guide.count(), (n) => n >= 1);
+			await alex.mouse.up();
+			await until("the guide is gone", () => guide.count(), (n) => n === 0);
+			for (const page of both()) await until("lined up with the questions note", () => posOf(page, thread), (p) => p.x === other.x);
+			await tool(alex, "undo").click();
+			for (const page of both()) await until("undone", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
+
+			// Alt: no guide, no snap.
+			await alex.keyboard.down("Alt");
+			try {
+				await alex.mouse.move(plan.from.x, plan.from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(plan.from.x + 8, plan.from.y + 8, { steps: 2 });
+				await alex.mouse.move(plan.to.x, plan.to.y, { steps: 12 });
+				await settle(alex);
+				expect(await guide.count()).toBe(0);
+				await alex.mouse.up();
+			} finally {
+				await alex.keyboard.up("Alt");
+			}
+			const free = await until("moved", () => posOf(alex, thread), (p) => p.x !== start.x || p.y !== start.y);
+			expect(Math.abs(free.x - (other.x - 3 / zoom))).toBeLessThanOrEqual(1);
+			await tool(alex, "undo").click();
+			for (const page of both()) await until("undone again", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
+		}),
+		90_000,
+	);
+
+	test(
 		"with every block off screen a pill at the top brings them back: the nearest block, or all of them, by its buttons or Shift+2 / Shift+1; never mid-pan, never on an empty canvas",
 		journey("tools-lost-view", both, async () => {
 			await alex.keyboard.press("Escape");
@@ -679,6 +918,8 @@ describe("canvas tools", () => {
 			// A phone: under the mode switch, inside the 14px gutters.
 			const phone = await openCanvas(e2e, "alex", { width: 390, height: 844 });
 			try {
+				// At 100% the blocks fill a phone: zoomed out there is open canvas to wheel from.
+				await phone.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" }).click();
 				await panAway(phone);
 				await lostPill(phone).waitFor({ timeout: 5000 });
 				const box = await boxOf(lostPill(phone));

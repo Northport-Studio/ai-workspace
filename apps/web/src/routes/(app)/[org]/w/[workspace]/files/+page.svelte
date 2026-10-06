@@ -74,7 +74,7 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
-	<CodeToolbar canvasHref={base} view="files" onview={(view) => view === "git" && goto(`${base}/git`)}>
+	<CodeToolbar canvasHref={base} view="files">
 		<Select size="sm" value={choice?.value ?? ""} options={choices} placeholder="Which files" class="w-[260px] max-w-full" onchange={(value) => goto(hrefFor(value), { reset: false })} />
 	</CodeToolbar>
 

@@ -54,6 +54,12 @@ export const ICONS = {
 	// A window with one side pane drawn solid: the sidebar a button hides or brings back.
 	"panel-left": "M4.5 3h7a2 2 0 012 2v6a2 2 0 01-2 2h-7a2 2 0 01-2-2V5a2 2 0 012-2zM5.5 3v10M4 4.5v7",
 	"panel-right": "M4.5 3h7a2 2 0 012 2v6a2 2 0 01-2 2h-7a2 2 0 01-2-2V5a2 2 0 012-2zM10.5 3v10M12 4.5v7",
+	/** A page with an arrow out of it: Upload on the canvas. */
+	"file-up": "M4 2h5l3 3v9H4zM9 2v3h3M8 12V7.5M6 9.5l2-2 2 2",
+	/** A broom: "Organize…" tidies the canvas. */
+	broom: "M13 3L8.5 7.5M8.5 7.5l-2-1-4 4.5 4.5 2.5 2.5-4zM5 12.2l1.2-2.2M3.5 11.2l1.6-1.6",
+	/** Two sliders: the canvas settings. */
+	sliders: "M3 5h4M10 5h3M7 3.5v3M3 11h2M8 11h5M5 9.5v3",
 	/** GitHub kinds, for link cards: a pull request, an issue, a commit. */
 	"pull-request": "M4.5 2a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM4.5 5v6M4.5 11a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM11.5 11a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM11.5 11V6.5a2 2 0 00-2-2H7.5M9 3L7.5 4.5 9 6",
 	issue: "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM8 7.2a.8.8 0 100 1.6.8.8 0 000-1.6z",

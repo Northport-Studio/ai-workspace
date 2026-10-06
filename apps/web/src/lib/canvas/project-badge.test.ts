@@ -24,4 +24,10 @@ describe("projectBadge", () => {
 		expect(projectBadge("b1", [done("Bulk select in the asset library grid", ["b1"], "Closed")])?.text).toBe('DONE IN "BULK SELECT IN THE ASSET LI…"');
 		expect(projectBadge("b1", [done("Billing", ["b1"]), done("Bulk select", ["b1"], "Closed")])).toEqual({ text: "DONE IN 2 PROJECTS", tone: "green", title: 'Done in "Billing" · PR #12 merged, "Bulk select" · Closed' });
 	});
+
+	test("a block inside a linked group wears its project's badge, each project once", () => {
+		expect(projectBadge("note", [active("Billing", ["outer"])], ["inner", "outer"])?.text).toBe("IN 1 PROJECT");
+		expect(projectBadge("note", [active("Billing", ["note", "outer"])], ["outer"])?.text).toBe("IN 1 PROJECT");
+		expect(projectBadge("note", [done("Billing", ["outer"])], ["outer"])?.tone).toBe("green");
+	});
 });

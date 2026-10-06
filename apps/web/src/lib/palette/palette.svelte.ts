@@ -133,10 +133,10 @@ export class CommandPalette {
 	/** "Create spec": from the selected blocks, or from the pinned ones when nothing is selected. */
 	#createSpec(session: WorkspaceSession): void {
 		const selected = session.contextBlocks;
-		if (selected.length > 0) return session.createSpec(selected, false, session.openContainerDto?.slug ?? null);
+		if (selected.length > 0) return session.createSpec(selected, session.openContainerDto?.slug ?? null);
 		const byId = new Map((session.canvasBlocks ?? []).map(({ block }) => [block.id, block]));
 		const pinned = session.pinned.map((entry) => byId.get(entry.id)).filter((block): block is Block => !!block);
-		session.createSpec(pinned, false);
+		session.createSpec(pinned);
 	}
 }
 

@@ -1,0 +1,164 @@
+/**
+ * The canvas toolbar in the bottom-left corner: a column of Add, Note,
+ * Upload, Organize, Undo, Redo, Archived and Settings, the menus they open, and the
+ * keys that do the same (registered with the hotkey registry while the
+ * canvas is on the page). Every tooltip names its keys.
+ */
+import type { CanvasSettingsValue, CanvasTool } from "@yard/shared/ui";
+import { formatKeys, hotkeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
+import { canvasSettings, setCanvasSettings } from "./aids.svelte.ts";
+import type { CanvasState } from "./canvas.svelte.ts";
+import { canvasHasFocus } from "./gestures.ts";
+import type { RepoMenuState } from "./repo-menu.svelte.ts";
+
+/** What the Add menu adds. */
+export type AddKind = "note" | "link" | "repo" | "group";
+
+export interface ToolbarPage {
+	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
+	root(): HTMLElement | undefined;
+	/** The hidden file input Upload clicks. */
+	fileInput(): HTMLInputElement | undefined;
+}
+
+export class CanvasToolbarState {
+	/** The Add menu is open, hanging from the Add button. */
+	addOpen = $state(false);
+	/** The settings popover is open. */
+	settingsOpen = $state(false);
+	/** The "Archived" list is open. */
+	archivedOpen = $state(false);
+	/** The button the open menu or popover hangs from. */
+	anchor = $state<HTMLElement | null>(null);
+
+	constructor(
+		private readonly canvas: CanvasState,
+		private readonly repoMenu: RepoMenuState,
+		private readonly page: ToolbarPage,
+	) {}
+
+	/** The settings as they are now (the account's, or the defaults). */
+	get settings(): CanvasSettingsValue {
+		return canvasSettings();
+	}
+
+	setSettings(change: Partial<CanvasSettingsValue>): void {
+		setCanvasSettings(change);
+	}
+
+	get tools(): CanvasTool[] {
+		const canvas = this.canvas;
+		const editable = !canvas.readOnly;
+		const keys = (combo: string) => formatKeys(combo);
+		return [
+			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a block", keys: keys(KEYS.addMenu) },
+			{ id: "note", label: "Add note", icon: "note", primary: false, disabled: !editable, title: "Add a note", keys: keys(KEYS.addNote) },
+			{ id: "upload", label: "Upload", icon: "file-up", primary: false, disabled: !editable, title: "Upload files", keys: keys(KEYS.upload) },
+			{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
+			{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
+			{ id: "redo", label: "Redo", icon: "redo", primary: false, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
+			// Blocks archived once their projects were done: listed here to restore. Gone when there are none.
+			...(this.archivedCount > 0 ? [{ id: "archived", label: `Archived (${this.archivedCount})`, icon: "archive", primary: false, divider: true, expanded: this.archivedOpen, title: `Archived (${this.archivedCount}): the blocks archived once their projects were done` } satisfies CanvasTool] : []),
+			// Mirrors turned off on this sheet are not drawn; this shows them, faded, to turn one on again.
+			...(canvas.host.setShowHidden && (canvas.hasHidden || canvas.host.showHidden) ? [{ id: "hidden", label: canvas.host.showHidden ? "Hide again" : "Show hidden", icon: "eye", primary: false, divider: true, title: canvas.host.showHidden ? "Stop drawing the blocks turned off on this sheet" : "Draw the blocks turned off on this sheet, faded" } satisfies CanvasTool] : []),
+			{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, expanded: this.settingsOpen, title: "Canvas settings", keys: keys(KEYS.settings) },
+		];
+	}
+
+	/** How many blocks the "Archived" list holds: only the workspace canvas archives. */
+	get archivedCount(): number {
+		return this.canvas.host.container ? 0 : this.canvas.archived.length;
+	}
+
+	#button(id: string): HTMLElement | null {
+		return this.page.root()?.querySelector<HTMLElement>(`[data-tool='${id}']`) ?? null;
+	}
+
+	/** A toolbar button was pressed. */
+	tool(id: string): void {
+		const canvas = this.canvas;
+		// The toolbar's blocks go to a free place in view, not where a canvas menu was last opened.
+		canvas.addAt = null;
+		if (id === "add") return this.toggleAdd();
+		if (id === "settings") return this.toggleSettings();
+		if (id === "archived") return this.toggleArchived();
+		if (id === "note") canvas.addNote();
+		else if (id === "upload") this.page.fileInput()?.click();
+		else if (id === "organize") canvas.openOrganize();
+		else if (id === "undo") canvas.undo();
+		else if (id === "redo") canvas.redo();
+		else if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
+	}
+
+	toggleAdd(): void {
+		this.settingsOpen = false;
+		this.archivedOpen = false;
+		if (this.repoMenu.open) this.repoMenu.close();
+		this.anchor = this.#button("add");
+		this.addOpen = !this.addOpen;
+	}
+
+	toggleSettings(): void {
+		this.addOpen = false;
+		this.archivedOpen = false;
+		this.anchor = this.#button("settings");
+		this.settingsOpen = !this.settingsOpen;
+	}
+
+	toggleArchived(): void {
+		this.addOpen = false;
+		this.settingsOpen = false;
+		this.anchor = this.#button("archived");
+		this.archivedOpen = !this.archivedOpen;
+	}
+
+	/** An entry of the Add menu. */
+	add(kind: AddKind): void {
+		const canvas = this.canvas;
+		this.addOpen = false;
+		canvas.addAt = null;
+		if (kind === "note") canvas.addNote();
+		else if (kind === "link") canvas.linkDialogOpen = true;
+		else if (kind === "group") canvas.addGroup();
+		else this.connectRepo();
+	}
+
+	/** The repository picker, hanging from the Add button: pick one of the workspace's, create one or connect more. */
+	connectRepo(): void {
+		if (this.canvas.readOnly) return;
+		this.addOpen = false;
+		this.settingsOpen = false;
+		this.archivedOpen = false;
+		this.anchor = this.#button("add");
+		this.repoMenu.show();
+	}
+
+	/** Registers the toolbar's keys (and `?` and the view keys) while the canvas is on the page. Answers the unregister. */
+	listen(): () => void {
+		const canvas = this.canvas;
+		const ours = () => {
+			const root = this.page.root();
+			return !!root && canvasHasFocus(root);
+		};
+		const editable = () => ours() && !canvas.readOnly;
+		const rows: Hotkey[] = [
+			{ keys: KEYS.addMenu, label: "Add a block…", group: "Add", when: editable, run: () => this.toggleAdd() },
+			{ keys: KEYS.addNote, label: "Add a note", group: "Add", when: editable, run: () => void canvas.addNote() },
+			{ keys: KEYS.connectRepo, label: "Add a repository…", group: "Add", when: editable, run: () => this.connectRepo() },
+			{ keys: KEYS.upload, label: "Upload files", group: "Add", when: editable, run: () => this.page.fileInput()?.click() },
+			{ keys: KEYS.organize, label: "Organize the canvas…", group: "Canvas", when: () => editable() && canvas.topLevel.length > 0, run: () => canvas.openOrganize() },
+			{ keys: KEYS.settings, label: "Canvas settings", group: "Canvas", when: ours, run: () => this.toggleSettings() },
+			{ keys: KEYS.shortcuts, label: "Keyboard shortcuts", group: "General", run: () => void (hotkeys.sheetOpen = true) },
+			...KEYS.views.map(
+				(key, index): Hotkey => ({
+					keys: key,
+					label: index === 0 ? "Switch view (Canvas, Spec, Files, Git)" : `View ${key}`,
+					group: "General",
+					hidden: index > 0,
+					run: () => hotkeys.switchView(index),
+				}),
+			),
+		];
+		return hotkeys.register(rows);
+	}
+}

@@ -11,6 +11,28 @@ const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
  */
 export const KEYS = {
 	palette: "Mod+K",
+	addMenu: "Shift+A",
+	addNote: "N",
+	connectRepo: "Shift+R",
+	upload: "U",
+	organize: "Shift+O",
+	undo: "Mod+Z",
+	redo: "Mod+Shift+Z",
+	settings: "Shift+S",
+	shortcuts: "?",
+	// By the physical key: Shift+1 is "!" on one layout and something else on the next.
+	fit: "Shift+Digit1",
+	nearest: "Shift+Digit2",
+	selectAll: "Mod+A",
+	group: "Mod+G",
+	ungroup: "Mod+Shift+G",
+	select: "V",
+	hand: "H",
+	pan: "Space",
+	open: "Enter",
+	delete: "Delete",
+	deselect: "Escape",
+	views: ["1", "2", "3", "4"],
 } as const;
 
 interface Combo {
@@ -22,6 +44,7 @@ interface Combo {
 
 function parse(keys: string): Combo {
 	const parts = keys.split("+");
+	// "Mod++" would be a plus; none of ours is.
 	const key = parts.pop() ?? "";
 	const has = (name: string) => parts.some((part) => part.toLowerCase() === name);
 	return { mod: has("mod"), shift: has("shift"), alt: has("alt"), key: key.toLowerCase() };
@@ -39,7 +62,9 @@ function keyOf(event: KeyboardEvent): string {
  */
 export function matches(keys: string, event: KeyboardEvent, mac = MAC): boolean {
 	const combo = parse(keys);
-	if (keyOf(event) !== combo.key) return false;
+	// `Digit1` names the physical key, whatever it types with Shift held.
+	const key = /^digit\d$/.test(combo.key) ? event.code.toLowerCase() : keyOf(event);
+	if (key !== combo.key) return false;
 	const mod = mac ? event.metaKey : event.ctrlKey;
 	const other = mac ? event.ctrlKey : event.metaKey;
 	if (mod !== combo.mod || other || event.altKey !== combo.alt) return false;
@@ -62,10 +87,11 @@ const NAMES: Record<string, [mac: string, other: string]> = {
 	arrowdown: ["↓", "↓"],
 };
 
-/** A combination as this machine writes it: `⌘K` on a Mac, `Ctrl K` elsewhere. */
+/** A combination as this machine writes it: `⇧⌘Z` on a Mac, `Ctrl Shift Z` elsewhere. */
 export function formatKeys(keys: string, mac = MAC): string {
 	const parts = keys.split("+").map((part) => {
 		const name = NAMES[part.toLowerCase()];
+		if (/^Digit\d$/.test(part)) return part.slice(5);
 		return name ? name[mac ? 0 : 1] : part.length === 1 ? part.toUpperCase() : part;
 	});
 	if (!mac) return parts.join(" ");
@@ -75,10 +101,13 @@ export function formatKeys(keys: string, mac = MAC): string {
 	return [...mods, ...parts.filter((part) => !order.includes(part))].join("");
 }
 
+/** A tooltip naming its keys: `Organize… (Shift O)`. */
+export const withKeys = (text: string, keys: string): string => `${text} (${formatKeys(keys)})`;
+
 /** True when keystrokes on `target` are text input and must not act as shortcuts. */
 export function isTyping(target: EventTarget | null): boolean {
 	if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
-	if (target.isContentEditable) return true;
+	if (target.isContentEditable || target.closest(".monaco-editor, [data-hotkeys-off]")) return true;
 	if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
 	return target instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "file"].includes(target.type);
 }

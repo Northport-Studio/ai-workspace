@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import { ConfirmDialog } from "@yard/shared/ui";
+	import { ConfirmDialog, ViewTabs } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import SheetAccessDialog from "#lib/canvas/SheetAccessDialog.svelte";
 	import SheetTabs, { type SheetTab } from "#lib/canvas/SheetTabs.svelte";
@@ -9,6 +9,7 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { workspaceTabs } from "#lib/workspace/views.svelte.ts";
 
 	const session = useSession();
 	let canvas = $state.raw<CanvasState | null>(null);
@@ -55,7 +56,7 @@
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
-			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id) });
+			return session.bindCanvas({ select: (ids) => state.select(ids), titleOf: (block) => state.titleOf(block), block: (id) => state.byId.get(id), blocks: () => state.blocks, addNote: () => void state.addNote() });
 		});
 		return () => {
 			release();
@@ -84,6 +85,16 @@
 			session.focusRequest = null;
 			if (session.focusKeepsSelection) state.revealBlock(wanted);
 			else state.focusBlock(wanted);
+		});
+	});
+
+	// "New note" was asked for from another view (the command palette): add it once the document can take it.
+	$effect(() => {
+		const state = canvas;
+		if (!session.noteRequest || !state || state.sync !== "synced") return;
+		untrack(() => {
+			session.noteRequest = false;
+			state.addNote();
 		});
 	});
 
@@ -143,11 +154,13 @@
 	}
 </script>
 
+{#snippet viewTabs()}<ViewTabs tabs={workspaceTabs(`/${page.params.org}/w/${page.params.workspace}`)} value="canvas" label="Workspace views" />{/snippet}
+
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="canvas" data-sheet={session.sheetId ?? "first"}>
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 		{#key canvas}
-			{#if canvas}<WorkspaceCanvas {canvas} />{/if}
+			{#if canvas}<WorkspaceCanvas {canvas} tabs={viewTabs} />{/if}
 		{/key}
 	</div>
 	{#if tabs.length}

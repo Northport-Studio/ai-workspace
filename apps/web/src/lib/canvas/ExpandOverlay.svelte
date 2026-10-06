@@ -1,10 +1,12 @@
 <script lang="ts">
 	import type { Block } from "@yard/shared/canvas";
-	import { Badge, Button, cx, ExpandShell, ImageViewer, WebFrame, ZoomButtons } from "@yard/shared/ui";
+	import { Badge, Button, ExpandShell, ImageViewer, WebFrame, ZoomButtons } from "@yard/shared/ui";
 	import RepoExplorer from "#lib/code/RepoExplorer.svelte";
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
-	import { displayUrl, type CanvasState } from "./canvas.svelte.ts";
+	import type { CanvasState } from "./canvas.svelte.ts";
 	import FileExpanded from "./blocks/FileExpanded.svelte";
+	import GroupCanvas from "./GroupCanvas.svelte";
+	import { GroupView } from "./group-view.svelte.ts";
 	import { noteDnd, noteFiles } from "./note-dnd.ts";
 
 	interface Props {
@@ -16,12 +18,13 @@
 	let { canvas, variant = "overlay" }: Props = $props();
 
 	const block = $derived(canvas.expanded);
-	const children = $derived(block?.type === "context" ? canvas.childrenOf(block.id) : []);
-	const pickedId = $derived(canvas.expandedChildId);
 	// Block objects are replaced on every document change; the text they point at is not. Deriving it keeps the editors mounted.
 	const fragment = $derived(block?.type === "note" ? canvas.noteFragment(block.id) : null);
-	const pickedNote = $derived(children.find((child) => child.id === pickedId && child.type === "note")?.id ?? null);
-	const pickedFragment = $derived(pickedNote ? canvas.noteFragment(pickedNote) : null);
+	/** A group opens as a canvas of its own. One per canvas: a page shows one canvas for as long as it lives. */
+	const groupView = $derived(new GroupView(canvas));
+	/** Inside the canvas's root (the window itself is moved to the page): finds the canvas the window belongs to. */
+	let anchor = $state<HTMLElement>();
+	const surface = () => anchor?.closest("[data-canvas]")?.querySelector<HTMLElement>("[data-canvas-surface]") ?? null;
 
 	let editor = $state<RichEditor>();
 
@@ -33,22 +36,21 @@
 	];
 
 	const KIND: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", link: "LINK", file: "FILE", context: "GROUP", repo: "REPO", code: "FILE" };
-	const preview = (child: Block) => {
-		if (child.type === "context") {
-			const inside = canvas.childrenOf(child.id).length;
-			return `${inside} ${inside === 1 ? "block" : "blocks"} inside`;
-		}
-		return child.type === "note" ? canvas.notePreview(child.id).text : child.type === "link" ? displayUrl(child.url) : child.type === "code" ? child.path : "";
-	};
 </script>
 
+<span bind:this={anchor} hidden></span>
 {#if block}
-	<ExpandShell kind={KIND[block.type] ?? block.type.toUpperCase()} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()}>
+	<ExpandShell kind={KIND[block.type] ?? block.type.toUpperCase()} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
 		{#snippet tools()}
+			{@const usage = canvas.badgeFor(block)}
+			{#if usage}<span class="flex flex-none" title={canvas.badgeTitle(block)} data-expand-badge><Badge tone="accent-solid" size="xs">{usage}</Badge></span>{/if}
 			{#if block.type === "image"}
 				<ZoomButtons zoom={canvas.expandZoom} onzoomin={() => canvas.zoomExpanded(0.25)} onzoomout={() => canvas.zoomExpanded(-0.25)} />
 			{:else if block.type === "repo"}
 				<span class={["hidden text-[12px] text-fg-4", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes · Extract any file as its own read-only block</span>
+			{:else if block.type === "context"}
+				<ZoomButtons zoom={groupView.viewport.zoom} onzoomin={() => groupView.zoomIn()} onzoomout={() => groupView.zoomOut()} />
+				<Button variant="outline" size="xs" onclick={() => groupView.fit(canvas.groupLayout(block.id))}>Fit</Button>
 			{/if}
 		{/snippet}
 
@@ -127,55 +129,7 @@
 				{/key}
 			{/key}
 		{:else if block.type === "context"}
-			<div class="flex min-h-0 flex-1 flex-col gap-[8px] overflow-auto bg-input p-[16px]">
-				{#each children as child (child.id)}
-					{@const picked = pickedId === child.id}
-					<div class={cx("flex flex-col rounded-[10px] border bg-surface-3", picked ? "border-accent/60" : "border-line")}>
-						<div class="flex items-center gap-[10px] px-[12px] py-[10px]">
-							<button type="button" class="flex min-w-0 flex-1 items-center gap-[10px] border-none bg-transparent p-0 text-left text-fg" aria-expanded={picked} onclick={() => (canvas.expandedChildId = picked ? null : child.id)}>
-								<Badge tone="muted" size="xs">{KIND[child.type] ?? child.type.toUpperCase()}</Badge>
-								<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-									<span class="truncate text-[13px] font-medium">{canvas.titleOf(child)}</span>
-									{#if preview(child)}<span class="truncate text-[11.5px] text-fg-4">{preview(child)}</span>{/if}
-								</span>
-							</button>
-							{#if !canvas.readOnly}
-								<Button variant="outline" size="xs" onclick={() => canvas.moveOut(child.id)}>Move out to canvas</Button>
-							{/if}
-						</div>
-						{#if picked && child.type === "note" && pickedFragment}
-							<div class="paper rounded-b-[10px] bg-paper py-[14px] pl-[26px] pr-[16px] text-ink">
-								<RichEditor
-									fragment={pickedFragment}
-									provider={canvas.provider}
-									user={canvas.user}
-									editable={!canvas.readOnly}
-									files={noteFiles(canvas)}
-									dnd={noteDnd(canvas)}
-									placeholder={canvas.readOnly ? undefined : "Write something…"}
-								/>
-							</div>
-						{:else if picked && child.type === "image" && child.file}
-							<img src={canvas.host.fileUrl(child.file)} alt={child.title} class="max-h-[360px] w-full rounded-b-[10px] object-contain" />
-						{:else if picked && child.type === "context"}
-							<!-- A group inside the group: what it holds, one line each. Opening it goes one level in. -->
-							<div class="flex flex-col gap-[4px] rounded-b-[10px] border-t border-line-dim bg-input px-[12px] py-[10px]" data-nested-group={child.id}>
-								{#each canvas.childrenOf(child.id) as inner (inner.id)}
-									<span class="flex min-w-0 items-center gap-[8px] text-[12px] text-fg-2">
-										<Badge tone="muted" size="xs">{KIND[inner.type] ?? inner.type.toUpperCase()}</Badge>
-										<span class="min-w-0 flex-1 truncate">{canvas.titleOf(inner)}</span>
-									</span>
-								{:else}
-									<span class="text-[12px] text-fg-4">Nothing in this group yet.</span>
-								{/each}
-								<div class="mt-[4px]"><Button variant="outline" size="xs" onclick={() => canvas.expand(child.id)}>Open this group</Button></div>
-							</div>
-						{/if}
-					</div>
-				{:else}
-					<span class="p-[8px] text-[12.5px] text-fg-4">Nothing in this group yet. Drop blocks on it to group them.</span>
-				{/each}
-			</div>
+			<GroupCanvas {canvas} group={block} view={groupView} {surface} />
 		{/if}
 	</ExpandShell>
 {/if}

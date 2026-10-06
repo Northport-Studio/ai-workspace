@@ -99,6 +99,10 @@ export const container = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
+		unstarted: boolean("unstarted").notNull().default(false),
+		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
+		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
 		closedAt: ts("closed_at"),
 		deletedAt: ts("deleted_at"),

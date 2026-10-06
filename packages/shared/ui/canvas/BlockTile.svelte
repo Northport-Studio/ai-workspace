@@ -32,17 +32,20 @@
 		grab?: boolean;
 		/** Makes the tile a button. */
 		onclick?: () => void;
+		/** Fills the box around it (a group's mini canvas sizes each tile) instead of sizing itself. */
+		fill?: boolean;
 		/** Data attributes the canvas finds the tile by. */
 		[key: `data-${string}`]: string | undefined;
 	}
 
-	let { item, grab = false, onclick, ...rest }: Props = $props();
+	let { item, grab = false, onclick, fill = false, ...rest }: Props = $props();
 
 	const tile = $derived(
 		cx(
 			"relative flex min-h-[54px] min-w-0 flex-col justify-start overflow-hidden rounded-[8px] border p-[8px] text-left text-[11px] leading-[1.4] transition-opacity duration-100",
 			item.kind === "note" ? "border-transparent bg-paper text-ink" : item.kind === "group" ? "border-dashed border-accent-text/50 bg-surface-3 text-fg-2" : "border-line bg-hover text-fg-2",
 			item.kind === "image" && "p-[5px]!",
+			fill && "h-full w-full min-h-0!",
 			item.lifted && "opacity-35",
 			grab && "cursor-grab",
 		),

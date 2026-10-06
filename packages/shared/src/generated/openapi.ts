@@ -429,6 +429,174 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/auth/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Appearance settings of the signed-in account */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PreferencesResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change appearance settings (each section given is merged field by field) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePreferencesBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PreferencesResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/v1/auth/email-preferences": {
         parameters: {
             query?: never;
@@ -15021,6 +15189,99 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["RepoBranches"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{ws}/repos/{id}/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open pull requests of a mounted repository */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ws: string;
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RepoPulls"];
                     };
                 };
                 /** @description Invalid request */
@@ -30762,6 +31023,57 @@ export interface components {
         UpdateProfileBody: {
             name: string;
         };
+        PreferencesResponse: {
+            preferences: components["schemas"]["Preferences"];
+        };
+        Preferences: {
+            layout?: {
+                leftOpen?: boolean;
+                rightOpen?: boolean;
+                leftPinned?: boolean;
+                rightPinned?: boolean;
+                leftWidth?: number;
+                rightWidth?: number;
+                /** @enum {string|null} */
+                panel?: "terminal" | "git" | null;
+                panelHeight?: number;
+            };
+            files?: {
+                hidden?: boolean;
+                wordWrap?: boolean;
+                minimap?: boolean;
+            };
+            canvas?: {
+                grid?: boolean;
+                snap?: boolean;
+                gridSnap?: boolean;
+                mergeReach?: number;
+            };
+        };
+        UpdatePreferencesBody: {
+            layout?: {
+                leftOpen?: boolean;
+                rightOpen?: boolean;
+                leftPinned?: boolean;
+                rightPinned?: boolean;
+                leftWidth?: number;
+                rightWidth?: number;
+                /** @enum {string|null} */
+                panel?: "terminal" | "git" | null;
+                panelHeight?: number;
+            };
+            files?: {
+                hidden?: boolean;
+                wordWrap?: boolean;
+                minimap?: boolean;
+            };
+            canvas?: {
+                grid?: boolean;
+                snap?: boolean;
+                gridSnap?: boolean;
+                mergeReach?: number;
+            };
+        };
         EmailPreferences: {
             security: boolean;
             comments: boolean;
@@ -31688,6 +32000,24 @@ export interface components {
             branches: string[];
             current: string;
         };
+        RepoPulls: {
+            pulls: components["schemas"]["RepoPull"][];
+        };
+        RepoPull: {
+            number: number;
+            title: string;
+            url: string;
+            branch: string;
+            base: string;
+            author: string | null;
+            draft: boolean;
+            fork: boolean;
+            /** @enum {string} */
+            mergeable: "mergeable" | "conflicting" | "unknown";
+            /** @enum {string|null} */
+            checks: "success" | "failure" | "pending" | null;
+            updatedAt: string;
+        };
         SetRepoBranchBody: {
             branch: string;
         };
@@ -32278,6 +32608,7 @@ export interface components {
             links: string[];
             chatLogBlockId: string | null;
             closedAt: string | null;
+            unstarted: boolean;
             agent: {
                 /** @enum {string|null} */
                 provider: "claude" | "codex" | "cursor" | "fake" | null;
@@ -32378,7 +32709,10 @@ export interface components {
         /** @enum {string} */
         MergeQueueState: "queued" | "preparing" | "resolving" | "waiting" | "checks" | "merging" | "merged" | "failed" | "removed";
         CreateContainerBody: {
+            /** @default  */
             instructions: string;
+            /** @default true */
+            start: boolean;
             /**
              * @default spec
              * @enum {string}
@@ -32396,6 +32730,8 @@ export interface components {
                  * @enum {string}
                  */
                 mode: "worktree" | "readonly";
+                base?: string;
+                pull?: number;
             }[];
             /** @default [] */
             attachments: string[];
