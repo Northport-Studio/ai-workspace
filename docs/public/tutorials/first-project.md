@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-04
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -46,7 +46,8 @@ it like any note, together with your team, until it says what you mean.
 Press **Work →**. The agent plans first, then works through its
 plan in its own container, in a worktree of each repository on a
 `ctr/<project>` branch. You see each step as it runs, and the criteria tick
-off as they are met. **Stop** halts it at any time.
+off as soon as each one is verified (Yard keeps each tick with the commit it
+was verified on). **Stop** halts it at any time.
 
 If the agent is missing something it asks: the project shows **Needs your
 input** and the questions appear in its chat as a short form.
@@ -66,7 +67,11 @@ and a button that cannot be pressed yet says why:
    agents never push. (If the agent left changes uncommitted, the bar
    offers **Review and commit →** first, in the project's Git tab.)
 2. **Open PRs →** opens a pull request for each repository, also as you.
-   Review them on GitHub or in the project's Git tab.
+   Review them on GitHub or in the project's Git tab. If the agent left
+   criteria open, the project reads **N/M · K OPEN** instead of **DONE**,
+   Yard asks before opening, and the pull requests open as drafts that list
+   the open criteria first; they are marked ready once the criteria are
+   ticked or you accept the project as it is.
 3. **Merge PRs & close project** once they are approved: it merges, then
    closes the project. **Merge PRs only**, in the arrow beside it, merges
    and leaves the project open. If a pull request conflicts with its base,

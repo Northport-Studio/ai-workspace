@@ -8,7 +8,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFakeGithub } from "@yard/shared/testing";
+import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
 import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
 
 export interface DemoStack {
@@ -23,6 +23,10 @@ export interface DemoStack {
 	 * load monitor reads (it never reads the machine here), to hold turns for load.
 	 */
 	runner: { stop(): Promise<void>; start(): Promise<void>; freeze(): void; forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void };
+	/** The stand-in GitHub: tests look at the pull requests it holds. */
+	github: FakeGithub;
+	/** The API forgets its live copy of a document, as it does a minute after nobody has it open. */
+	forgetDoc(docId: string): void;
 	stop(): Promise<void>;
 }
 
@@ -88,6 +92,8 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 		apiUrl: api.url,
 		seeded,
 		dataDir,
+		github,
+		forgetDoc: (docId) => (api.deps as { rooms: { drop(docId: string): void } }).rooms.drop(docId),
 		runner: {
 			async stop() {
 				await runner?.stop();

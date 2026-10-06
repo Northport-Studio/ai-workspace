@@ -47,7 +47,7 @@ interface Ctr {
 	links: string[];
 	closedAt: string | null;
 	criteria: { done: number; total: number; open: { text: string; reason: string | null }[]; acceptedAt: string | null };
-	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; unpushed: number; worktreeRemoved: boolean; pr: { number: number; state: string; draft: boolean } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
@@ -776,6 +776,81 @@ describe("the other ways a project can go", () => {
 			await until("its row goes", () => row(alex, created.slug).count(), (n) => n === 0);
 		}),
 		150_000,
+	);
+
+	test(
+		"with auto-push and auto-PRs on, a criterion left open: the chat says so, the PR is a draft that lists it first, and Accept as is makes it ready",
+		journey("spec-draft-prs", pages, async () => {
+			const github = e2e.stack.github;
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+			try {
+				const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Copy check", instructions: "A manual check of the copy. Tidy the copy.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+				// Nobody presses anything: the spec is worked on, pushed, and a pull request opened, as a draft.
+				const opened = await until("the pull request", () => containerOf(created.id), (c) => c.repos[0]?.pr?.state === "open", 90_000);
+				expect(opened.criteria).toMatchObject({ done: 2, total: 3, acceptedAt: null });
+				expect(opened.repos[0]!.pr!.draft).toBe(true);
+				await until("the row says 2/3 · 1 OPEN", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "2/3 · 1 OPEN");
+				const pull = github.pulls.find((p) => p.number === opened.repos[0]!.pr!.number)!;
+				expect(pull.draft).toBe(true);
+				expect(pull.body).toStartWith("<!-- yard:criteria -->\n## Open criteria\n");
+				expect(pull.body).toContain("- [ ] A manual check of the copy works as described\n  - Open: a person has to check this by hand");
+
+				// The chat warns when the agent finishes, and what was pushed and opened ends naming the open criterion.
+				await openContainer(alex, created.slug);
+				const sentence = "1 of 3 criteria still open: “A manual check of the copy works as described” (a person has to check this by hand)";
+				const system = alex.locator("[data-sidebar='right'] [data-chat-message='system']");
+				await system.filter({ hasText: `The agent finished with ${sentence}. Continue working, or accept as is.` }).waitFor(T);
+				await system.filter({ hasText: "Opened a draft pull request" }).filter({ hasText: `${sentence}.` }).waitFor(T);
+				// The card above the bar says the pull request stays a draft.
+				const card = alex.locator("[data-open-criteria='1']");
+				await card.waitFor(T);
+				expect(await card.locator("[data-open-criteria-note]").innerText()).toContain("Its pull request is a draft until then; Yard marks it ready for review.");
+
+				// Accept as is: the section goes and GitHub is told the draft is ready for review.
+				await card.getByRole("button", { name: "Accept as is" }).click();
+				await until("GitHub marks it ready", () => github.readied.includes(pull.number), (ready) => ready, 20_000);
+				await until("the section goes", () => pull.body, (body) => !body.includes("yard:criteria"), 20_000);
+				expect(pull.draft).toBe(false);
+				await system.filter({ hasText: "Pull requests marked ready for review: the open criteria were accepted as is" }).waitFor(T);
+				await until("the row says DONE", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "DONE");
+				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			} finally {
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });
+			}
+		}),
+		180_000,
+	);
+
+	test(
+		"Open PRs with a criterion open asks first, then opens a draft that lists it",
+		journey("spec-open-prs-confirm", pages, async () => {
+			const github = e2e.stack.github;
+			// Pushed by itself, but nobody opens a pull request.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: false } });
+			try {
+				const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Headline check", instructions: "A manual check of the headline. Tidy the headline.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+				await until("done and pushed", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && !!c.repos[0]?.pushed && c.repos[0]!.unpushed === 0, 90_000);
+				await openContainer(alex, created.slug);
+				// The bar is headed with the count, not "Done".
+				await until("the bar says 2/3 · 1 open", () => alex.locator("[data-spec-actions]").innerText(), (t) => t.includes("2/3 · 1 open"));
+				await until("Open PRs is there", () => specAction(alex, "Open PRs →").isDisabled(), (disabled) => !disabled);
+				await specAction(alex, "Open PRs →").click();
+				const dialog = alex.locator("[role='dialog']");
+				await dialog.getByText("Open draft pull requests?").waitFor(T);
+				expect(await dialog.innerText()).toContain("1 of 3 criteria still open: “A manual check of the headline works as described” (a person has to check this by hand). Pull requests open as drafts");
+				await dialog.getByRole("button", { name: "Open draft PRs" }).click();
+				const opened = await until("the draft pull request", () => containerOf(created.id), (c) => c.repos[0]?.pr?.state === "open", 30_000);
+				expect(opened.repos[0]!.pr!.draft).toBe(true);
+				const pull = github.pulls.find((p) => p.number === opened.repos[0]!.pr!.number)!;
+				expect(pull.draft).toBe(true);
+				expect(pull.body).toStartWith("<!-- yard:criteria -->\n## Open criteria\n");
+				expect(pull.body).toContain("- [ ] A manual check of the headline works as described");
+				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			} finally {
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });
+			}
+		}),
+		180_000,
 	);
 
 	test(

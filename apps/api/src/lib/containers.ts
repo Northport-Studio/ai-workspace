@@ -38,8 +38,11 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 	if (!TRANSITIONS[from].includes(to)) throw new RequestError(409, "invalid_transition", `A project that is ${from} cannot become ${to}.`);
 }
 
-/** Whether two parsed progress files say the same (a stored one may be null or missing). */
-const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/** JSON with object keys sorted: Postgres `jsonb` does not keep the order they were written in. */
+const stableJson = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
+
+/** Whether two parsed progress files say the same (a stored one may be null or missing, and its keys in another order). */
+export const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => stableJson(a ?? null) === stableJson(b ?? null);
 
 /** What is kept of a check's output, and how many checks per project. */
 const CHECK_TAIL = 4096;

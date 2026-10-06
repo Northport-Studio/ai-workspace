@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText } from "./containers.ts";
+import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText, sameProgress } from "./containers.ts";
 import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 
 describe("countCriteria", () => {
@@ -113,5 +113,16 @@ describe("ticking and unticking in the spec", () => {
 		expect(criteriaLines(spec)[1]!.reason).toBe("no browser here");
 		const { markdown } = tickByText(spec, ticksToReapply(stored, spec));
 		expect(criteriaLines(markdown).map((c) => c.checked)).toEqual([true, true, false]);
+	});
+});
+
+describe("the stored progress file", () => {
+	test("is the same whatever order its keys come back in from the database", () => {
+		const parsed = { state: "done" as const, currentPhase: 2, updated: null, lastAction: "x", phases: [{ title: "A", steps: [{ n: 1, text: "Read", status: "done" as const, note: null, commit: null }] }] };
+		// As jsonb gives it back: shorter keys first.
+		const stored = JSON.parse('{"state":"done","phases":[{"steps":[{"n":1,"note":null,"text":"Read","commit":null,"status":"done"}],"title":"A"}],"updated":null,"lastAction":"x","currentPhase":2}');
+		expect(sameProgress(parsed, stored)).toBe(true);
+		expect(sameProgress(parsed, { ...stored, lastAction: "y" })).toBe(false);
+		expect(sameProgress(null, undefined)).toBe(true);
 	});
 });
