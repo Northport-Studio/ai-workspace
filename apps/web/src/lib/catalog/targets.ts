@@ -4,6 +4,7 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
+import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
@@ -20,15 +21,17 @@ export interface CaptureTarget {
 	/** In a `fill` value, `{fixture}` becomes the address of a local web page with a title, a description and a picture (`scripts/preview-fixture.ts`). */
 	/** `gone` waits until nothing matches the selector any more (toasts that would lie over what the shot is of). */
 	/** `shiftClick` clicks with Shift held (adds a block to the canvas selection); `press` presses a key or a chord (`Control+g`). */
+	/** `ctrlClick` clicks with Control held (adds a project to the sidebar selection). */
 	/** `rightClick` presses the secondary button (a context menu). */
-	steps?: { click?: string; shiftClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	steps?: { click?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
 	 * API answers the capture stands in for, for what the stack cannot produce (apps need a hoster). `path` is a
 	 * regular expression tested against the request's path; the first mock that matches path and method answers.
 	 */
-	mocks?: { path: string; method?: "GET" | "POST" | "PUT" | "DELETE"; status?: number; body: unknown }[];
+	/** `query`: the request's query must contain it (`""`: the request has no query at all). */
+	mocks?: { path: string; query?: string; method?: "GET" | "POST" | "PUT" | "DELETE"; status?: number; body: unknown }[];
 }
 
 export const VIEWPORTS = [
@@ -38,6 +41,20 @@ export const VIEWPORTS = [
 
 type Steps = NonNullable<CaptureTarget["steps"]>;
 type Mocks = NonNullable<CaptureTarget["mocks"]>;
+
+/** The workspace's container list for the merge-queue shots: open projects, none closed. */
+const QUEUE_MOCKS: Mocks = [
+	{ path: "^/v1/workspaces/[^/]+/containers$", query: "closed=true", body: { containers: [] } },
+	{ path: "^/v1/workspaces/[^/]+/containers$", query: "", body: { containers: DEMO_QUEUE_CONTAINERS } },
+];
+const QUEUE_PAUSED_MOCKS: Mocks = [QUEUE_MOCKS[0]!, { ...QUEUE_MOCKS[1]!, body: { containers: DEMO_QUEUE_PAUSED } }];
+/** Two Done projects and one still being worked on, picked with Ctrl-click. */
+const QUEUE_PICK: Steps = [
+	{ waitFor: "[data-container-row='export-to-csv']" },
+	{ ctrlClick: "[data-container-row='export-to-csv'] > div > button" },
+	{ ctrlClick: "[data-container-row='bulk-select'] > div > button" },
+	{ ctrlClick: "[data-container-row='keyboard-shortcuts'] > div > button" },
+];
 
 /** What the scripted agent is told to do while drafting: write the spec itself, and leave a file and a folder beside it. */
 const NO_REPO_SCRIPT = (title: string) =>
@@ -1207,6 +1224,18 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
+	// The merge queue: Done projects queued in the sidebar, at each state (stand-in container list: the stack seeds one draft).
+	{ id: "workspace-merge-queue", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS },
+	{ id: "workspace-merge-queue", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }] },
+	// Paused: the strip over the projects offers Resume, and every queued row says the queue is paused.
+	{ id: "workspace-merge-queue-paused", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS },
+	{ id: "workspace-merge-queue-paused", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }] },
+	// ⌘/Ctrl-click picks rows: the bar under the projects queues the Done ones and says how many are left out.
+	{ id: "workspace-merge-queue-selection", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: QUEUE_PICK },
+	{ id: "workspace-merge-queue-selection", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }, ...QUEUE_PICK] },
+	// "Queue for merge": the order, the merge method, "Close projects after merging", and whether the queue waits for CI.
+	{ id: "workspace-merge-queue-confirm", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [...QUEUE_PICK, { click: "[data-queue-selected]" }] },
+	{ id: "workspace-merge-queue-confirm", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }, ...QUEUE_PICK, { click: "[data-queue-selected]" }] },
 ];
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */
