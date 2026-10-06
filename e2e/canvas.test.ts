@@ -1002,7 +1002,11 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.mouse.click(free.x + free.width - 40, free.y + free.height - 140, { button: "right" });
 			const menu = hannah.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
-			for (const command of ["add-note", "add-link", "add-repo", "add-group", "upload"]) expect(await menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) }).isDisabled()).toBe(true);
+			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) });
+			for (const command of ["add-note", "add-link", "add-repo", "add-group", "upload"]) expect(await entry(command).isDisabled()).toBe(true);
+			// The other commands are as before: Organize… is off, Select all and Fit to screen still work.
+			expect(await entry("organize").isDisabled()).toBe(true);
+			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
 			await hannah.keyboard.press("Escape");
 
 			// She can select and look, not move, delete, edit or resize.

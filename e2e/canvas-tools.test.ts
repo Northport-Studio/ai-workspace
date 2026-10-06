@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
+import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
 import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
@@ -15,15 +16,21 @@ let alex: Page;
 let hannah: Page;
 let brief = "";
 let thread = "";
+// Links read their preview from this page, not the network.
+let site: ReturnType<typeof servePreviewFixture>;
 
 beforeAll(async () => {
+	site = servePreviewFixture();
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex", WIDE);
 	hannah = await openCanvas(e2e, "hannah", WIDE);
 	brief = e2e.seeded.blocks!.brief;
 	thread = e2e.seeded.blocks!.thread;
 }, 120_000);
-afterAll(() => e2e?.stop());
+afterAll(async () => {
+	await e2e?.stop();
+	await site?.stop();
+});
 
 const both = () => [alex, hannah];
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAFUlEQVR4nGP8z8Dwn4EIwESMolGFAGzbAhHVVrBXAAAAAElFTkSuQmCC";
@@ -386,7 +393,7 @@ describe("canvas tools", () => {
 			expect(await topCount(alex)).toBe(count + 2);
 			await addOnCanvas(tools(alex), "Link");
 			await dialog.waitFor({ timeout: 5000 });
-			await alex.locator("input[name='link-url']").fill("example.com/toolbar");
+			await alex.locator("input[name='link-url']").fill(`${site.url}/article?toolbar`);
 			await dialog.getByRole("button", { name: "Add link" }).click();
 			await until("the toolbar's link", () => topCount(alex), (n) => n === count + 3);
 			expect(near(await posOf(alex, (await selectionOf(alex))[0]!), wantLink)).toBe(false);
@@ -396,7 +403,7 @@ describe("canvas tools", () => {
 			await openMenu(l);
 			await menu.locator("[data-canvas-command='add-link']").click();
 			await dialog.waitFor({ timeout: 5000 });
-			await alex.locator("input[name='link-url']").fill("example.com/here");
+			await alex.locator("input[name='link-url']").fill(`${site.url}/article?here`);
 			await dialog.getByRole("button", { name: "Add link" }).click();
 			await until("the menu's link", () => topCount(alex), (n) => n === count + 4);
 			expect(near(await posOf(alex, (await selectionOf(alex))[0]!), wantLink)).toBe(true);
