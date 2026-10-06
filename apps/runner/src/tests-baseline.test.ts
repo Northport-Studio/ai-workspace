@@ -35,6 +35,14 @@ const CONFIG = {
 		{ name: "types", run: `${TSC} --noEmit -p .`, format: "tsc", timeoutMin: 5 },
 	],
 };
+/**
+ * The command killed at the memory limit. By default it SIGKILLs itself (exit 137, as the kernel's OOM killer leaves
+ * it); with YARD_TEST_REAL_OOM=1 it allocates until the box's cgroup `memory.max` really kills it, which needs a
+ * memory-limited box and briefly uses all of it. `oom_score_adj` makes the kernel pick it over the API and runner.
+ */
+const OOM_RUN = process.env.YARD_TEST_REAL_OOM
+	? `echo 'partial output'; echo 1000 > /proc/self/oom_score_adj; exec ${BUN} -e 'const a = []; for (;;) a.push(Buffer.alloc(256 * 1024 * 1024, 1));'`
+	: "echo 'partial output'; kill -9 $$";
 const CRITERION = "`bun run check` passes";
 
 let gh: FakeGithub;
@@ -227,7 +235,7 @@ describe("test baselines", () => {
 	}, 90_000);
 
 	test("a run killed at the memory limit says out of memory and is no baseline, never nothing fails", async () => {
-		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { setup: null, commands: [{ name: "big", run: "echo 'partial output'; kill -9 $$", format: "bun-test", timeoutMin: 5 }] } });
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { setup: null, commands: [{ name: "big", run: OOM_RUN, format: "bun-test", timeoutMin: 5 }] } });
 		await pushMain({ "README.md": "# atlas, again\n" });
 		await until(async () => (await baselineView()).baseline?.status === "failed", 30_000, "the failed baseline");
 		const { baseline } = await baselineView();
