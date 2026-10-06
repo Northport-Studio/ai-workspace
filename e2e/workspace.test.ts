@@ -405,6 +405,16 @@ describe("the workspace frame", () => {
 			// The canvas says so itself, top centre (the banner above stays as it is).
 			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline · read-only"));
 			expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(true);
+			// The canvas menu's Add entries are off too; Select all and Fit to screen still work.
+			const free = await boxOf(alex.locator("[data-canvas-surface]"));
+			await alex.mouse.click(free.x + free.width - 40, free.y + free.height - 140, { button: "right" });
+			const menu = alex.getByRole("menu", { name: "Canvas" });
+			await menu.waitFor(T);
+			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: alex.locator(`[data-canvas-command='${command}']`) });
+			for (const command of ["add-note", "add-link", "add-repo", "add-group", "upload", "organize", "undo", "redo"]) expect(await entry(command).isDisabled()).toBe(true);
+			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", timeout: 5000 });
 			expect(await alex.locator("[data-footer-status]").innerText()).toContain("Runner offline");
 			expect(await alex.locator("header").getByLabel("offline").count()).toBe(1);
 			// What was on the canvas stays on screen, and cannot be moved.

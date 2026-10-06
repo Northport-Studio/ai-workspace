@@ -78,8 +78,10 @@ export class RepoMenuState {
 		void this.load();
 	}
 
+	/** Closing ends a canvas-menu add: the point it was for goes with it. */
 	close(): void {
 		this.open = false;
+		this.canvas.addAt = null;
 	}
 
 	async load(): Promise<void> {
@@ -108,7 +110,7 @@ export class RepoMenuState {
 		this.error = null;
 		try {
 			const mounted = await this.canvas.host.addRepo(id, { wait: false });
-			if (this.canvas.addRepo(mounted)) this.close();
+			if (this.canvas.addRepo(mounted, this.canvas.addAt ?? undefined)) this.close();
 			else this.error = "The canvas is read-only right now.";
 		} catch (err) {
 			this.error = `${repo.label} could not be added. ${message(err)}`.trim();
@@ -121,8 +123,11 @@ export class RepoMenuState {
 	async connect(): Promise<void> {
 		const open = this.canvas.host.connectRepos?.bind(this.canvas.host);
 		if (!open || this.busyId || this.createBusy) return;
+		// The canvas menu's point outlives the detour.
+		const at = this.canvas.addAt;
 		this.close();
 		await open();
+		this.canvas.addAt = at;
 		this.show();
 	}
 
@@ -148,7 +153,7 @@ export class RepoMenuState {
 		this.error = null;
 		try {
 			const mounted = await create(name, { wait: false });
-			if (this.canvas.addRepo(mounted)) {
+			if (this.canvas.addRepo(mounted, this.canvas.addAt ?? undefined)) {
 				this.canvas.host.toast(`Created ${mounted.title}`);
 				this.close();
 			} else this.error = "The canvas is read-only right now.";

@@ -249,7 +249,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[role='menu'][aria-label='Canvas']",
 		needsStack: true,
 		as: "alex",
-		only: "desktop",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { rightClick: "[data-canvas-surface]" }],
 	},
 	{
