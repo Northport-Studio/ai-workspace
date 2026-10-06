@@ -146,9 +146,9 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   **ERROR** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
   not be set up reads **SETUP FAILED**. Under the task the agent is on,
-  the row lists the last few steps it finished in that task (files read,
-  edits, commands) and the one it is on now. When the agent moves to its
-  next task the list starts again; when it stops, the list goes.
+  the row shows one line: the step it is on now (a file read, an edit, a
+  command), or the one it finished last. When the agent moves to its next
+  task the line starts again; when it stops, the line goes.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose

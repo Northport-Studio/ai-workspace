@@ -37,9 +37,9 @@
 		phase?: { current: number; total: number; title?: string } | null;
 		/** The agent is blocked on a question: the bar and the caption turn amber. */
 		blocked?: boolean;
-		/** While the agent runs: the steps it finished in the working step, oldest first. The newest `ROW_STEPS` show under the caption. */
+		/** While the agent runs: the steps it finished in the working step, oldest first. Only the newest shows under the caption, and none while a step is live. */
 		steps?: string[];
-		/** While the agent runs: the step it is on now ("Reading schema.ts"), with a spinner under the finished ones. */
+		/** While the agent runs: the step it is on now ("Reading schema.ts"), with a spinner, in place of the finished one. */
 		live?: string | null;
 		/** A request for this project is in flight: its quick actions wait. */
 		busy?: boolean;
@@ -105,10 +105,9 @@
 
 	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
 	const needsInput = $derived(info.kind === "needs_input");
-	/** How many finished steps the row lists. */
-	const ROW_STEPS = 3;
-	const shownSteps = $derived(agentState === "running" ? steps.slice(-ROW_STEPS) : []);
+	/** One line under the caption, not the history: the step the agent is on, else the one it finished last. */
 	const liveStep = $derived(agentState === "running" ? live : null);
+	const shownSteps = $derived(agentState === "running" && !liveStep ? steps.slice(-1) : []);
 	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green", red: "text-red", muted: "text-fg-3" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
