@@ -60,6 +60,8 @@ export const RunnerCapabilities = z.object({
 	display: z.boolean(),
 	driver: z.enum(["docker", "process"]),
 	posixMode: z.enum(["host", "numeric", "off"]),
+	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
+	dataDirProblem: z.string().max(1000).nullable().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 
