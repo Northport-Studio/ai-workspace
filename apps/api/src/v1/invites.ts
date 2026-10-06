@@ -6,6 +6,7 @@ import type { App } from "../app.ts";
 import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { toInvite } from "../lib/dto.ts";
+import { inviteEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { requireOrgAdmin } from "../lib/scope.ts";
@@ -53,12 +54,9 @@ export async function createInvite(deps: AppDeps, input: NewInvite) {
 		.returning();
 	const url = `${deps.env.PUBLIC_WEB_URL}/invite/${token}`;
 	if (input.email) {
-		await deps.mailer.send({
-			to: input.email,
-			kind: "invite",
-			subject: `${input.createdBy.name} invited you to ${input.orgName} on Yard`,
-			text: `${input.createdBy.name} invited you to join ${input.orgName} on Yard.\n\nAccept: ${url}\n\nThis link expires in 7 days.`,
-		});
+		// Someone who already has an account can manage their email; a stranger only gets this one message.
+		const [account] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, input.email.toLowerCase()));
+		await deps.mailer.send({ to: input.email, kind: "invite", ...inviteEmail(deps, { inviter: input.createdBy.name, orgName: input.orgName, url, hasAccount: !!account }) });
 	}
 	return { row: row!, url };
 }

@@ -228,6 +228,23 @@ describe("the workspace chat", () => {
 		expect(after.messages.some((m) => m.text.includes("from hannah") || m.text === "@@say first")).toBe(false);
 	}, 90_000);
 
+	test("Clear all takes back the waiting messages; a member cannot clear someone else's", async () => {
+		await say(alex, chatId, "@@say busy\n@@sleep 20000\n@@say never");
+		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("busy"), 10_000, "streaming");
+		await say(alex, chatId, "@@say cleared one");
+		await say(alex, chatId, "@@say cleared two");
+		expect(await hannah.json<unknown>(`/v1/chats/${chatId}/queue`, { method: "DELETE" })).toEqual({ removed: 0 });
+		expect((await chatOf(alex, chatId)).queue).toHaveLength(2);
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/queue`, { method: "DELETE" })).toEqual({ removed: 2 });
+		expect((await chatOf(hannah, chatId)).queue).toEqual([]);
+
+		// The running turn is untouched, and nothing runs after it.
+		expect((await chatOf(alex, chatId)).status).toBe("running");
+		await alex.json(`/v1/chats/${chatId}/cancel`, { method: "POST" });
+		const after = await settled(alex, chatId);
+		expect(after.messages.some((m) => m.text.startsWith("cleared") || m.text.startsWith("@@say cleared"))).toBe(false);
+	}, 90_000);
+
 	test("subagents: listed while they run, their work kept out of the reply, one stopped while the turn goes on", async () => {
 		await say(alex, chatId, "@@say Handing off.\n@@subagent Count files | 200\n@@subagent Slow count | 20000\n@@say Carried on.");
 		// The live snapshot (what a reload draws) lists them.
