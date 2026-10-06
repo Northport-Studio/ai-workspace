@@ -72,7 +72,8 @@ trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
 Below 50% the blocks show only their titles, in large type, so a big canvas
-still reads as a map: zoom back in to see what each one holds.
+still reads as a map (pictures keep showing: they read at any size). Zoom
+back in to see what each one holds.
 
 When you have panned or zoomed away and no block is on screen, a **Nothing in
 view** pill appears at the top. **Go to nearest block** (`Shift`+`2`) centres
