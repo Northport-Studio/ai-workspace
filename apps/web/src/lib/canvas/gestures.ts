@@ -320,7 +320,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			const alt = event.altKey;
 			perFrame(() => {
 				const zoom = canvas.viewport.zoom;
-				// Lined up with the blocks around it (or the grid) when it comes close; Alt, or the pointer off the canvas, lets it go free.
+				// Lined up with the blocks around it (or the grid) when it comes close; Alt (which aims at a note instead), or the pointer
+				// off the canvas, lets it go free.
 				let mx = dx / zoom;
 				let my = dy / zoom;
 				const snap = dragSnap && !row ? snapping(canvas, alt) : null;
@@ -331,7 +332,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 					my += found.dy;
 					guides.set(found.guides);
 				} else guides.clear();
-				canvas.dragTo(mx, my, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null);
+				canvas.dragTo(mx, my, canvas.toCanvas(at), row?.getAttribute(PROJECT_DROP) || null, alt);
 				// Only a row the canvas would link into lights up (not one of a project that is gone, nor while read-only).
 				hover(canvas.projectDropId ? row : null);
 			});
@@ -357,6 +358,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			dragSnap = null;
 			guides.clear();
 			if (g.moved) {
+				// What Alt is at the moment of letting go decides whether a note takes the blocks.
+				canvas.dragInto(event.altKey);
 				canvas.endDrag(true);
 				swallowClick();
 			} else if (!g.shift && !g.fromControl && canvas.selection.size > 1) {
@@ -419,6 +422,17 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const onPointerLeave = () => canvas.pointerAt(null);
 
 	const hasFocus = () => canvasHasFocus(root);
+
+	/** Alt pressed or let go while blocks are dragged: a note under them takes them, or no longer does. */
+	function altDuringDrag(event: KeyboardEvent): boolean {
+		if (event.key !== "Alt" || gesture?.kind !== "drag" || !gesture.moved) return false;
+		// Not the browser's: Alt on its own would open the window's menu bar.
+		event.preventDefault();
+		flushFrame();
+		canvas.dragInto(event.type === "keydown");
+		return true;
+	}
+	const onKeyDown = (event: KeyboardEvent) => void altDuringDrag(event);
 
 	/** The canvas's keys. The toolbar's (Add, Note, Upload, …) are registered beside the toolbar (`toolbar.svelte.ts`). */
 	const ours = () => hasFocus();
@@ -486,10 +500,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	const unregister = hotkeys.register(keys);
 
 	function onKeyUp(event: KeyboardEvent) {
+		if (altDuringDrag(event)) return;
 		if (event.key === " ") canvas.spaceHeld = false;
 	}
 	const onBlur = () => {
 		canvas.spaceHeld = false;
+		// The key may be let go in another window: it no longer counts as held.
+		canvas.dragInto(false);
 	};
 
 	/** Ctrl/Cmd+C and X on the canvas: the selected blocks go on the clipboard as blocks and as text. */
@@ -617,6 +634,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	root.addEventListener("drop", onDrop);
 	window.addEventListener("dragstart", onOwnDragStart, true);
 	window.addEventListener("dragend", onOwnDragEnd, true);
+	window.addEventListener("keydown", onKeyDown);
 	window.addEventListener("keyup", onKeyUp);
 	window.addEventListener("blur", onBlur);
 	window.addEventListener("paste", onPaste);
@@ -641,6 +659,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			window.removeEventListener("dragstart", onOwnDragStart, true);
 			window.removeEventListener("dragend", onOwnDragEnd, true);
 			unregister();
+			window.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("keyup", onKeyUp);
 			window.removeEventListener("blur", onBlur);
 			window.removeEventListener("paste", onPaste);

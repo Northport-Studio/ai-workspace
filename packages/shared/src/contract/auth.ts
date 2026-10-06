@@ -125,3 +125,16 @@ export type Preferences = z.infer<typeof Preferences>;
 /** A change to the preferences: each section given is merged into the stored one, field by field. */
 export const UpdatePreferencesBody = Preferences.meta({ id: "UpdatePreferencesBody" });
 export const PreferencesResponse = z.object({ preferences: Preferences }).meta({ id: "PreferencesResponse" });
+
+/** Optional email a person can turn off. Codes, invites and other required mail are always sent. */
+export const EmailCategory = z.enum(["security", "comments", "agent_input", "agent_result", "conflicts"]).meta({ id: "EmailCategory" });
+export type EmailCategory = z.infer<typeof EmailCategory>;
+/** One switch per category: true means the person gets that email. */
+export const EmailPreferences = z
+	.object({ security: z.boolean(), comments: z.boolean(), agent_input: z.boolean(), agent_result: z.boolean(), conflicts: z.boolean() })
+	.meta({ id: "EmailPreferences" });
+export type EmailPreferences = z.infer<typeof EmailPreferences>;
+export const UpdateEmailPreferencesBody = EmailPreferences.partial().meta({ id: "UpdateEmailPreferencesBody" });
+/** The link in an optional email: who, which category, and the HMAC that proves the instance made it. */
+export const EmailUnsubscribeQuery = z.object({ u: z.string().min(1).max(64), c: EmailCategory, t: z.string().min(1).max(128) });
+export const EmailUnsubscribed = z.object({ category: EmailCategory }).meta({ id: "EmailUnsubscribed" });

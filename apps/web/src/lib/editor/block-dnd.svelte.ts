@@ -86,11 +86,11 @@ export class BlockDnd {
 	/** A block is being dragged: zones may show where it would go. */
 	active = $state(false);
 	/**
-	 * Something from outside the editors (a canvas block) is held over a zone
-	 * that would reference it: its name follows the pointer there, because the
-	 * block itself cannot leave the canvas.
+	 * Something from outside the editors (a canvas block) is held over a zone:
+	 * a label by the pointer says what letting go would do there (reference it
+	 * in a spec, put it into a note, or how to). The editor of `zone` shows it.
 	 */
-	carried = $state.raw<(ScreenPoint & { label: string }) | null>(null);
+	carried = $state.raw<(ScreenPoint & { zone: BlockZone; text: string; icon: "link" | "note" }) | null>(null);
 
 	constructor(hooks: BlockDndHooks = {}, options: BlockDndOptions = {}) {
 		this.hooks = hooks;

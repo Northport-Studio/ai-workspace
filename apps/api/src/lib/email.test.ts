@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { loadEnv } from "../env.ts";
 import { Mailer } from "./email.ts";
+import { renderEmail } from "./email-layout.ts";
 
 const env = (extra: Record<string, string>) => loadEnv({ NODE_ENV: "test", ...extra });
 
@@ -57,6 +58,84 @@ describe("email transports", () => {
 		await mailer.send({ to: "hannah@northport.dev", subject: "Retry", text: "x", kind: "notify" });
 		expect(calls).toHaveLength(4);
 		expect(mailer.list()[2]!.error).toBeUndefined();
+	});
+
+	const laidOut = {
+		...renderEmail({ baseUrl: "https://yard.test", preheader: "Code", heading: "Your sign-in code", paragraphs: ["Enter it."], code: "123456", footer: { reason: "Because.", links: [{ label: "Manage email preferences", url: "https://yard.test/account/email" }] } }),
+		headers: { "List-Unsubscribe": "<https://api.yard.test/v1/email/unsubscribe?u=usr_1&c=comments&t=x>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+	};
+
+	test("resend and postmark send the HTML part, the text part and the headers; postmark keeps tracking off", async () => {
+		const bodies: Record<string, unknown>[] = [];
+		const fetcher = (async (_url: string, init: RequestInit) => {
+			bodies.push(JSON.parse(String(init.body)));
+			return new Response(JSON.stringify({ ErrorCode: 0 }), { status: 200 });
+		}) as unknown as typeof fetch;
+		const resend = new Mailer(env({ EMAIL_TRANSPORT: "resend", EMAIL_FROM: "yard@useyard.app", RESEND_API_KEY: "k" }), fetcher);
+		await resend.send({ to: "alex@northport.dev", subject: "Code", kind: "verify", ...laidOut });
+		expect(bodies[0]).toMatchObject({ text: laidOut.text, html: laidOut.html, headers: laidOut.headers });
+		const postmark = new Mailer(env({ EMAIL_TRANSPORT: "postmark", EMAIL_FROM: "yard@useyard.app", POSTMARK_SERVER_TOKEN: "t" }), fetcher);
+		await postmark.send({ to: "alex@northport.dev", subject: "Code", kind: "activity", ...laidOut });
+		expect(bodies[1]).toMatchObject({
+			TextBody: laidOut.text,
+			HtmlBody: laidOut.html,
+			Headers: [
+				{ Name: "List-Unsubscribe", Value: laidOut.headers["List-Unsubscribe"] },
+				{ Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" },
+			],
+			Tag: "activity",
+			TrackOpens: false,
+			TrackLinks: "None",
+		});
+		expect(laidOut.text).toContain("123456");
+		expect(laidOut.html).toContain('alt="Yard"');
+	});
+
+	test("smtp sends a multipart message with the text, the HTML and the headers", async () => {
+		let data = "";
+		const server = Bun.listen<{ inData: boolean }>({
+			hostname: "127.0.0.1",
+			port: 0,
+			socket: {
+				open(socket) {
+					socket.data = { inData: false };
+					socket.write("220 fake ESMTP\r\n");
+				},
+				data(socket, chunk) {
+					const text = chunk.toString();
+					if (socket.data.inData) {
+						data += text;
+						if (data.endsWith("\r\n.\r\n")) {
+							socket.data.inData = false;
+							socket.write("250 queued\r\n");
+						}
+						return;
+					}
+					for (const line of text.split("\r\n").filter(Boolean)) {
+						const verb = line.slice(0, 4).toUpperCase();
+						if (verb === "EHLO" || verb === "HELO") socket.write("250 fake\r\n");
+						else if (verb === "DATA") {
+							socket.data.inData = true;
+							socket.write("354 go ahead\r\n");
+						} else if (verb === "QUIT") socket.end("221 bye\r\n");
+						else socket.write("250 ok\r\n");
+					}
+				},
+			},
+		});
+		try {
+			const mailer = new Mailer(env({ EMAIL_TRANSPORT: "smtp", EMAIL_FROM: "yard@useyard.app", SMTP_URL: `smtp://127.0.0.1:${server.port}` }));
+			await mailer.send({ to: "alex@northport.dev", subject: "Code", kind: "verify", ...laidOut });
+			expect(mailer.list()[0]!.error).toBeUndefined();
+			const raw = data.replace(/=\r\n/g, "");
+			expect(raw).toContain("multipart/alternative");
+			expect(raw).toContain("Content-Type: text/plain");
+			expect(raw).toContain("Content-Type: text/html");
+			expect(raw).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+			expect(raw).toContain("123456");
+		} finally {
+			server.stop(true);
+		}
 	});
 
 	test("a transport without its settings stops the API at boot", () => {
