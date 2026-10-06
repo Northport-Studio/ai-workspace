@@ -1,0 +1,252 @@
+/**
+ * Test baselines (docs/public/test-baselines.md), through the real API, a real runner and the `yard tests` command in
+ * a project's box: a repository whose `main` has a failing test and a type error, a baseline listing exactly those, a
+ * project that adds a failure, a run killed at the memory limit, `main` moving (stale, taken once), and a criterion
+ * blocked by the base branch that is re-checked and ticked once `main` is fixed.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import type { Container, TestBaselineView } from "@yard/shared/contract";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
+import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
+import type { BoxSpec } from "./box/driver.ts";
+import type { TestRunner } from "./testing/harness.ts";
+import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
+
+const ROOT = join(import.meta.dir, "..", "..", "..");
+const YARD = join(ROOT, "docker", "box", "yard.ts");
+const TSC = join(ROOT, "node_modules", ".bin", "tsc");
+const BUN = process.execPath;
+
+const FILES: Record<string, string> = {
+	"package.json": JSON.stringify({ name: "atlas", private: true, type: "module" }),
+	"tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: "esnext", target: "es2022", moduleResolution: "bundler", types: [] }, include: ["src"] }),
+	"src/ok.ts": "export const ok: number = 1;\n",
+	"src/bad.ts": 'export const n: number = "text";\n',
+	"tests/math.test.ts": 'import { expect, test } from "bun:test";\ntest("adds", () => { expect(1 + 1).toBe(2); });\ntest("broken on main", () => { expect(1).toBe(2); });\n',
+};
+const CONFIG = {
+	setup: null,
+	commands: [
+		{ name: "unit", run: `${BUN} test ./tests`, format: "bun-test", timeoutMin: 5 },
+		{ name: "types", run: `${TSC} --noEmit -p .`, format: "tsc", timeoutMin: 5 },
+	],
+};
+/**
+ * The command killed at the memory limit. By default it SIGKILLs itself (exit 137, as the kernel's OOM killer leaves
+ * it); with YARD_TEST_REAL_OOM=1 it allocates until the box's cgroup `memory.max` really kills it, which needs a
+ * memory-limited box and briefly uses all of it. `oom_score_adj` makes the kernel pick it over the API and runner.
+ */
+const OOM_RUN = process.env.YARD_TEST_REAL_OOM
+	? `echo 'partial output'; echo 1000 > /proc/self/oom_score_adj; exec ${BUN} -e 'const a = []; for (;;) a.push(Buffer.alloc(256 * 1024 * 1024, 1));'`
+	: "echo 'partial output'; kill -9 $$";
+const CRITERION = "`bun run check` passes";
+
+let gh: FakeGithub;
+let stack: TestStack;
+let alex: Person;
+let wsId: string;
+let atlasId: string;
+let bareDir: string;
+let runner: { runnerId: string; test: TestRunner };
+let project: Container;
+let box: BoxSpec;
+let session: string;
+const releases: (() => void)[] = [];
+/** Every `tests.run` the API asked the runner for. */
+const runs: { checkout?: { sha: string; mergeBranch?: string } }[] = [];
+
+/** `yard …` in the project's box, as an agent runs it. */
+async function yard(...args: string[]): Promise<{ code: number; out: string; err: string }> {
+	const proc = Bun.spawn([BUN, YARD, ...args], { env: { ...process.env, YARD_BOX_SESSION: session, YARD_RUN_DIR: box.runDir }, stdout: "pipe", stderr: "pipe" });
+	const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+	return { code, out, err };
+}
+
+/** A commit on GitHub's `main`, then the workspace fetches it as a push webhook would make it. */
+async function pushMain(files: Record<string, string | null>, options: { sync?: boolean } = {}): Promise<string> {
+	const dir = mkdtempSync(join(tmpdir(), "yard-push-"));
+	const git = async (...args: string[]) => {
+		const p = Bun.spawn(["git", "-c", "user.name=Seed", "-c", "user.email=seed@example.com", ...args], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+		const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+		if (code !== 0) throw new Error(`git ${args.join(" ")}: ${err}`);
+		return out.trim();
+	};
+	await git("clone", "-q", bareDir, ".");
+	for (const [path, content] of Object.entries(files)) {
+		if (content === null) rmSync(join(dir, path));
+		else writeFileSync(join(dir, path), content);
+	}
+	await git("add", "-A");
+	await git("commit", "-qm", "change main");
+	await git("push", "-q", "origin", "main");
+	const sha = await git("rev-parse", "HEAD");
+	if (options.sync !== false) await stack.api.deps.repos.syncPushed("northport/atlas", "main");
+	return sha;
+}
+
+const baselineView = () => alex.json<TestBaselineView>(`/v1/workspaces/${wsId}/repos/atlas/tests/baseline`);
+const worktree = () => join(runner.test.runner.account(wsId).home, project.slug, "atlas");
+const container = () => alex.json<Container>(`/v1/containers/${project.id}`);
+const specText = () => stack.api.deps.rooms.read(docIds.container(wsId, project.slug), runner.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)));
+
+beforeAll(async () => {
+	gh = startFakeGithub();
+	stack = await bootStack({ GITHUB_API_URL: gh.url, GITHUB_WEB_URL: gh.url, YARD_ENABLE_FAKE_AGENT: "1" });
+	gh.addUser("alexkim-personal-token", { name: "Alex Kim", email: "alex@users.example", repos: ["northport/atlas"] });
+	bareDir = (await gh.addRepo("northport/atlas", { files: FILES })).dir;
+	alex = await stack.signUp("alex@northport.dev", "Alex K");
+	const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
+	runner = await stack.startRunner(alex, orgId);
+	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Asset library", runnerId: runner.runnerId } })).id;
+	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
+	await alex.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_alexkim-personal-token" } });
+	atlasId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } })).id;
+	await alex.json(`/v1/workspaces/${wsId}/repos`, { json: { repoId: atlasId } });
+	await until(async () => (await alex.json<{ repos: { status: string }[] }>(`/v1/workspaces/${wsId}/repos`)).repos[0]?.status === "ready", 15_000, "clone");
+	project = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Bulk select", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+	await until(async () => (await container()).status === "draft", 30_000, "the draft");
+	project = await container();
+
+	box = runner.test.runner.boxes.spec(runner.test.runner.account(wsId), project.slug);
+	releases.push(runner.test.runner.boxCli.hold(box));
+	mkdirSync(join(box.runDir, "cli"), { recursive: true });
+	session = stack.api.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: project.slug, kind: "terminal", ref: "trm_test", ttlMs: 30 * 60_000 });
+
+	const links = stack.api.deps.links;
+	const call = links.call.bind(links);
+	links.call = ((runnerId: string, method: string, params: any, options?: { timeoutMs?: number }) => {
+		if (method === "tests.run") runs.push({ checkout: params.checkout });
+		return call(runnerId, method as never, params as never, options);
+	}) as typeof links.call;
+}, 120_000);
+
+afterAll(async () => {
+	for (const release of releases) release();
+	await stack?.stop();
+	gh?.stop();
+});
+
+describe("test baselines", () => {
+	test("without a test config there is no baseline, and Yard asks for one", async () => {
+		expect(await baselineView()).toEqual({ baseline: null, configured: false });
+		const res = await yard("tests", "compare", "atlas");
+		expect(res.code).not.toBe(0);
+		expect(res.err).toContain("Yard has no test config for atlas");
+		const file = join(mkdtempSync(join(tmpdir(), "yard-tests-")), "tests.json");
+		writeFileSync(file, JSON.stringify(CONFIG));
+		const set = await yard("tests", "config", "set", "atlas", file);
+		expect(set.out).toContain("Saved the test config of atlas: unit (bun-test), types (tsc).");
+	});
+
+	test("the baseline lists exactly what fails on main, with its sha and time, in the API", async () => {
+		const res = await yard("tests", "baseline", "atlas");
+		expect(res.code).toBe(0);
+		const { baseline } = await baselineView();
+		const [mount] = (await alex.json<{ repos: { head: string | null }[] }>(`/v1/workspaces/${wsId}/repos`)).repos;
+		expect(baseline).toMatchObject({ status: "ready", branch: "main", sha: mount!.head!, stale: false, error: null });
+		expect(baseline!.failures).toEqual([
+			{ kind: "test", file: "tests/math.test.ts", name: "broken on main", command: "unit" },
+			{ kind: "type", file: "src/bad.ts", name: "TS2322:Type 'string' is not assignable to type 'number'.", command: "types" },
+		]);
+		expect(Date.parse(baseline!.finishedAt!)).toBeGreaterThanOrEqual(Date.parse(baseline!.startedAt));
+		expect(res.out).toContain(`atlas · main@${mount!.head!.slice(0, 7)}: 2 failing (unit 1, types 1)`);
+		// Taken in a scratch checkout that is gone again: nothing was written into the worktree.
+		expect(existsSync(join(runner.test.runner.account(wsId).home, ".yard", "run", "tests", "atlas", "wt"))).toBe(false);
+	}, 60_000);
+
+	test("a worktree that adds a failing test has 1 new failure and 2 that also fail on main; fixed, 0 new", async () => {
+		writeFileSync(join(worktree(), "tests", "notes.test.ts"), 'import { expect, test } from "bun:test";\ntest("keeps a title", () => { expect("a").toBe("b"); });\n');
+		const broken = await yard("tests", "compare", "atlas");
+		expect(broken.code).toBe(1);
+		expect(broken.out).toMatch(/atlas · base main@[0-9a-f]{7} \(baseline .+, 2 failing\)/);
+		expect(broken.out).toContain("New failures (1):        tests/notes.test.ts › keeps a title");
+		expect(broken.out).toContain("Also fail on main (2):   tests/math.test.ts › broken on main");
+		expect(broken.out).toContain("src/bad.ts › TS2322: Type 'string' is not assignable to type 'number'.");
+		expect(broken.out).toContain("Fixed vs. main (0)");
+		// --cached reads that run again without running anything.
+		const before = runs.length;
+		const cached = JSON.parse((await yard("tests", "compare", "atlas", "--cached", "--json")).out);
+		expect(runs.length).toBe(before);
+		expect(cached.data.new).toHaveLength(1);
+
+		rmSync(join(worktree(), "tests", "notes.test.ts"));
+		const fixed = await yard("tests", "compare", "atlas");
+		expect(fixed.code).toBe(0);
+		expect(fixed.out).toContain("New failures (0)");
+		expect(fixed.out).toContain("Also fail on main (2)");
+	}, 60_000);
+
+	test("compare --for with only the base's failures blocks the criterion, shown with its failures", async () => {
+		await stack.api.deps.rooms.edit(docIds.container(wsId, project.slug), runner.runnerId, (doc) => applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), `# Bulk select\n\n## Acceptance criteria\n\n- [x] Parsers\n- [ ] ${CRITERION}\n  - Open: blocked by base branch\n- [ ] Docs\n  - Open: later\n`, "test"));
+		const res = await yard("tests", "compare", "atlas", "--for", CRITERION);
+		expect(res.code).toBe(0);
+		expect(res.out).toContain("Criterion: blocked by base branch.");
+		await until(async () => !!(await container()).criteria.open.find((c) => c.blocked), 10_000, "the blocked criterion");
+		const open = (await container()).criteria.open;
+		expect(open[0]).toMatchObject({ text: CRITERION, reason: "blocked by base branch", blocked: { repo: "atlas", branch: "main", count: 2, conflict: false } });
+		expect(open[0]!.blocked!.failures.map((f) => f.name)).toEqual(["broken on main", "TS2322:Type 'string' is not assignable to type 'number'."]);
+		expect(open[1]).toMatchObject({ text: "Docs", reason: "later", blocked: null });
+	}, 60_000);
+
+	test("after main moves the baseline is stale, and the new one is taken once for two concurrent triggers", async () => {
+		const hooks = stack.api.deps.repos.headChanged.splice(0);
+		const sha = await pushMain({ "src/bad.ts": "export const n: number = 1;\n" });
+		stack.api.deps.repos.headChanged.push(...hooks);
+		const stale = (await baselineView()).baseline!;
+		expect(stale.stale).toBe(true);
+		expect(stale.sha).not.toBe(sha);
+
+		const before = runs.filter((r) => r.checkout?.sha === sha && !r.checkout.mergeBranch).length;
+		expect(before).toBe(0);
+		// The block menu's refresh, the CLI and two fetch hooks, all at once.
+		const { repo } = await import("../../api/src/db/schema/index.ts");
+		const atlas = (await stack.api.deps.db.select().from(repo)).find((r) => r.id === atlasId);
+		const ws = { id: wsId, orgId: atlas!.orgId, runnerId: runner.runnerId };
+		const [viaApi, viaCli] = await Promise.all([alex.json<TestBaselineView>(`/v1/workspaces/${wsId}/repos/atlas/tests/baseline`, { method: "POST" }), yard("tests", "baseline", "atlas"), stack.api.deps.testBaselines.ensure(ws, atlas!, sha), stack.api.deps.testBaselines.ensure(ws, atlas!, sha)]);
+		expect(viaApi.baseline!.sha).toBe(sha);
+		expect(viaCli.code).toBe(0);
+		await until(async () => (await baselineView()).baseline?.status === "ready", 30_000, "the new baseline");
+		expect(runs.filter((r) => r.checkout?.sha === sha && !r.checkout.mergeBranch)).toHaveLength(1);
+		expect((await baselineView()).baseline).toMatchObject({ sha, stale: false, failures: [{ kind: "test", name: "broken on main" }] });
+	}, 90_000);
+
+	test("a criterion whose failures remain on the new base stays blocked with the updated list", async () => {
+		await until(async () => (await container()).criteria.open[0]?.blocked?.count === 1, 30_000, "the re-check");
+		const blocked = (await container()).criteria.open[0]!.blocked!;
+		expect(blocked.failures.map((f) => f.name)).toEqual(["broken on main"]);
+		expect(blocked.baseSha).toBe((await baselineView()).baseline!.sha);
+		expect((await specText())).toContain(`- [ ] ${CRITERION}`);
+	}, 60_000);
+
+	test("once main is fixed the criterion is re-checked on the new base and ticked, once", async () => {
+		const sha = await pushMain({ "tests/math.test.ts": 'import { expect, test } from "bun:test";\ntest("adds", () => { expect(1 + 1).toBe(2); });\n' });
+		await until(async () => (await specText()).includes(`- [x] ${CRITERION}`), 60_000, "the tick");
+		const spec = await specText();
+		expect(spec).not.toContain("blocked by base branch");
+		expect(spec).toContain("- [ ] Docs\n  - Open: later");
+		expect(runs.filter((r) => r.checkout?.sha === sha && r.checkout.mergeBranch === project.repos[0]!.branch)).toHaveLength(1);
+		const notes = await alex.json<{ notifications: { title: string; body: string }[] }>("/v1/notifications");
+		expect(notes.notifications.some((n) => n.body.startsWith("Unblocked: base branch fixed tests/math.test.ts › broken on main"))).toBe(true);
+		await until(async () => (await container()).criteria.open.every((c) => !c.blocked), 10_000, "the block gone");
+	}, 90_000);
+
+	test("a run killed at the memory limit says out of memory and is no baseline, never nothing fails", async () => {
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { setup: null, commands: [{ name: "big", run: OOM_RUN, format: "bun-test", timeoutMin: 5 }] } });
+		await pushMain({ "README.md": "# atlas, again\n" });
+		await until(async () => (await baselineView()).baseline?.status === "failed", 30_000, "the failed baseline");
+		const { baseline } = await baselineView();
+		expect(baseline!.failures).toEqual([]);
+		expect(baseline!.error).toMatch(/^big: killed: out of memory \(limit /);
+		expect(baseline!.perCommand).toEqual([{ name: "big", exit: 137, ok: false, count: 0, oomKilled: true, why: expect.stringContaining("out of memory") }]);
+		const res = await yard("tests", "baseline", "atlas");
+		expect(res.code).toBe(1);
+		expect(res.out).toContain("no baseline — big: killed: out of memory");
+		const compared = await yard("tests", "compare", "atlas");
+		expect(compared.code).not.toBe(0);
+		expect(compared.err).toContain("No baseline for atlas");
+	}, 90_000);
+});

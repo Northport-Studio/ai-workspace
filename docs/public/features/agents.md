@@ -172,6 +172,10 @@ With every message, the agent gets:
 A project agent also gets the instructions and `spec.md`. Highlights set
 priority, but the agent can still read the whole repository.
 
+It is also told to judge test and typecheck failures with `yard tests
+compare`, and to fix only the new ones: what already fails on the base branch
+is not its to chase ([test baselines](test-baselines.md)).
+
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
 

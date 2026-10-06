@@ -73,6 +73,8 @@ export interface OrphanedRepo {
 export class Repos {
 	readonly #syncing = new Map<string, Promise<void>>();
 	readonly #syncedAt = new Map<string, number>();
+	/** Called when a clone or fetch moved the workspace's copy of a repository to a new head (test baselines hook in). */
+	readonly headChanged: ((ws: { id: string; orgId: string; runnerId: string | null }, row: RepoRow, head: string) => void)[] = [];
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -251,7 +253,7 @@ export class Repos {
 		const { db, links, broker } = this.deps;
 		const where = and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id));
 		const announce = () => broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
-		const [before] = await db.select({ branch: workspaceRepo.branch }).from(workspaceRepo).where(where);
+		const [before] = await db.select({ branch: workspaceRepo.branch, head: workspaceRepo.head }).from(workspaceRepo).where(where);
 		await db.update(workspaceRepo).set({ syncingAt: new Date(), ...(userId ? { syncedBy: userId } : {}) }).where(where);
 		announce();
 		try {
@@ -260,6 +262,7 @@ export class Repos {
 			const result = await links.call(ws.runnerId, "repo.ensure", { workspaceId: ws.id, slug: row.slug, url: row.cloneUrl, auth: token ? { token } : undefined, branch: before?.branch ?? undefined }, { timeoutMs: 20 * 60_000 });
 			await db.update(workspaceRepo).set({ status: "ready", error: null, errorAt: null, head: result.head, syncingAt: null, checkedAt: new Date() }).where(where);
 			if (result.defaultBranch !== row.defaultBranch) await db.update(repo).set({ defaultBranch: result.defaultBranch }).where(eq(repo.id, row.id));
+			if (result.head && result.head !== before?.head) for (const hook of this.headChanged) hook(ws, { ...row, defaultBranch: result.defaultBranch }, result.head);
 		} catch (err) {
 			const error = cloneError(err instanceof Error ? err.message : String(err), row.fullName).slice(0, 300);
 			// The same failure again keeps the time it first happened; anything else starts now.

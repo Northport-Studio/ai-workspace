@@ -281,6 +281,13 @@
       "when": 1791299485711,
       "tag": "0039_strange_star_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1791304453807,
+      "tag": "0040_faithful_thunderbolts",
+      "breakpoints": true
     }
   ]
 }

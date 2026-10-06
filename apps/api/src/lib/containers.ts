@@ -1,4 +1,4 @@
-import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
+import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
 import { resolveMirrors, sheetPlace } from "./sheets.ts";
 import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
@@ -15,6 +15,7 @@ import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
 import { findPull, mergePull, openPull, pullBody, pullMergeable, setPullBody, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { notify } from "./notify.ts";
+import { BLOCK_FAILURES } from "./test-baselines.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -50,10 +51,12 @@ const clip = (text: string) => (text.length > OPEN_CHARS ? `${text.slice(0, OPEN
  * of a file the spec describes). `open` is the text of each unticked one, with
  * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one.
  */
-export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[] } {
+export function countCriteria(spec: string): { done: number; total: number; open: OpenCriterion[]; openKeys: Set<string> } {
 	let done = 0;
 	let total = 0;
 	const open: OpenCriterion[] = [];
+	/** Every unticked criterion, past the ones kept in `open` too (`criterionKey`). */
+	const openKeys = new Set<string>();
 	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
 	let last: { item: OpenCriterion; indent: number } | null = null;
 	/** The fence of the code block being skipped (```` ``` ```` or `~~~`, maybe longer), null outside one. */
@@ -74,8 +77,9 @@ export function countCriteria(spec: string): { done: number; total: number; open
 			total++;
 			last = null;
 			if (item[2] !== " ") done++;
-			else if (open.length < OPEN_ITEMS) {
-				const entry = { text: clip(item[3]!.trim()), reason: null };
+			else openKeys.add(criterionKey(item[3]!));
+			if (item[2] === " " && open.length < OPEN_ITEMS) {
+				const entry: OpenCriterion = { text: clip(item[3]!.trim()), reason: null, blocked: null };
 				open.push(entry);
 				last = { item: entry, indent: item[1]!.length };
 			}
@@ -87,19 +91,27 @@ export function countCriteria(spec: string): { done: number; total: number; open
 			if (!last.item.reason) last.item.reason = clip(sub[2]!.replace(/^(\*\*|__)\s*/, "").trim()) || null;
 		} else if ((/^\s*/.exec(line)?.[0].length ?? 0) <= last.indent) last = null;
 	}
-	return { done, total, open };
+	return { done, total, open, openKeys };
 }
+
+/** How a criterion blocked by its base branch is named: `blocked by base branch (3 failures on main)`. */
+export const blockedText = (b: { count: number; branch: string }) => `blocked by base branch (${b.count} ${b.count === 1 ? "failure" : "failures"} on ${b.branch})`;
 
 /** What the "is done" notification says when criteria are still open: which ones, and what to do. */
 export function openCriteriaText(open: OpenCriterion[], count: number): string {
-	const listed = open.slice(0, 3).map((item) => `“${item.text}”${item.reason ? ` (${item.reason})` : ""}`);
+	const listed = open.slice(0, 3).map((item) => {
+		const why = item.blocked ? blockedText(item.blocked) : item.reason;
+		return `“${item.text}”${why ? ` (${why})` : ""}`;
+	});
 	const more = count > listed.length ? `, and ${count - listed.length} more` : "";
 	return `The agent finished, but ${count === 1 ? "a criterion is" : "criteria are"} not ticked: ${listed.join("; ")}${more}. Continue working on ${count === 1 ? "it" : "them"}, or accept the project as it is before merging.`;
 }
 
 /** What "Continue working" on the open criteria asks of the agent. */
 export function openCriteriaMessage(open: OpenCriterion[]): string {
-	const listed = open.map((item) => `- ${item.text}${item.reason ? `\n  (it was left open: ${item.reason})` : ""}`).join("\n");
+	const listed = open
+		.map((item) => `- ${item.text}${item.blocked ? `\n  (${blockedText(item.blocked)}: Yard re-checks it when ${item.blocked.branch} moves; do not chase those failures)` : item.reason ? `\n  (it was left open: ${item.reason})` : ""}`)
+		.join("\n");
 	return `Work on the acceptance criteria that are still open in spec.md:\n\n${listed}\n\nTick each one once it is met and verified. If one still cannot be met or verified, leave it unticked, update its \`Open:\` reason, and say so in your summary.`;
 }
 
@@ -536,12 +548,14 @@ export class Containers {
 	}
 
 	/** The spec's criteria as they are now, read from the live document; the stored counts when it cannot be read. */
-	private async criteriaNow(row: ContainerRow): Promise<ReturnType<typeof countCriteria>> {
+	private async criteriaNow(row: ContainerRow): Promise<{ done: number; total: number; open: OpenCriterion[] }> {
 		const stored = { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen };
 		try {
 			const ws = await this.workspaceOf(row);
 			if (!ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) return stored;
-			return countCriteria(await this.deps.rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+			const criteria = countCriteria(await this.deps.rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+			await this.attachBlocks(row.id, criteria);
+			return criteria;
 		} catch {
 			return stored;
 		}
@@ -840,6 +854,7 @@ export class Containers {
 		}
 		for (const event of pushes) await this.gitEvent(row, event);
 		const criteria = countCriteria(await rooms.read(docIds.container(ws.id, row.slug), ws.runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))));
+		await this.attachBlocks(row.id, criteria);
 		// What the git actions show (behind the base, a merge half done) has no column of its own to compare: the stored measure is.
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
@@ -851,6 +866,21 @@ export class Containers {
 		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
 		return next;
+	}
+
+	/**
+	 * Criteria blocked by the base branch (`yard tests compare --for`) onto the open ones, matched by `criterionKey`.
+	 * A block whose criterion was ticked or edited away goes.
+	 */
+	private async attachBlocks(containerId: string, criteria: { open: OpenCriterion[]; openKeys: Set<string> }): Promise<void> {
+		const baselines = this.deps.testBaselines;
+		await baselines.prune(containerId, criteria.openKeys);
+		const blocks = await baselines.blocks(containerId);
+		if (!blocks.length) return;
+		for (const item of criteria.open) {
+			const b = blocks.find((x) => x.criterion === criterionKey(item.text));
+			if (b) item.blocked = { repo: b.repo, branch: b.branch, baseSha: b.baseSha, failures: b.failures.slice(0, BLOCK_FAILURES), count: b.failures.length, conflict: b.conflict, checkedAt: b.checkedAt.toISOString() };
+		}
 	}
 
 	/**

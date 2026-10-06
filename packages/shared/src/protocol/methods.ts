@@ -7,6 +7,7 @@ import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
+import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 
 /** Where a path is rooted inside a workspace home. */
@@ -175,6 +176,31 @@ export const DEFAULT_LOAD_POLICY: LoadPolicy = { cpuThreshold: 90, memoryThresho
 export const LoadState = z.enum(["ok", "pressured", "critical"]);
 export type LoadState = z.infer<typeof LoadState>;
 
+/** One test command as the runner ran it. `ok: false` means its output could not be read: no result. */
+export const TestsRunCommand = z.object({
+	name: z.string(),
+	exit: z.number().int().nullable(),
+	ok: z.boolean(),
+	failures: z.array(z.object({ kind: z.enum(["test", "type"]), file: z.string(), name: z.string() })),
+	oomKilled: z.boolean(),
+	why: z.string().nullable(),
+	/** The last 4 KB of its output. */
+	tail: z.string(),
+});
+export type TestsRunCommand = z.infer<typeof TestsRunCommand>;
+
+export const TestsRunResult = z.object({
+	/** The commit that was run, and whether the checkout had uncommitted changes. */
+	head: z.string().nullable(),
+	dirty: z.boolean(),
+	/** `mergeBranch` did not merge cleanly onto `checkout.sha`; nothing was run. */
+	conflict: z.boolean(),
+	/** The setup command failed; nothing else was run. */
+	setupFailed: z.object({ exit: z.number().int().nullable(), oomKilled: z.boolean(), why: z.string(), tail: z.string() }).nullable(),
+	commands: z.array(TestsRunCommand),
+});
+export type TestsRunResult = z.infer<typeof TestsRunResult>;
+
 export const runnerMethods = {
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
@@ -335,6 +361,21 @@ export const runnerMethods = {
 	),
 
 	/** Clones a repository under `~/repos/<slug>`, or fetches it when it is already there. */
+	/**
+	 * Runs a repository's test commands and reads their output (`packages/shared/src/tests`). With `checkout`, in a
+	 * scratch detached worktree of the workspace's clone (`root` is the `repo` root) at that sha, in the workspace's
+	 * test box, optionally with a project branch merged in (`git merge --no-commit`); without, in the project's
+	 * worktree (`root` is the `worktree` root) in the project's box. Since 0.18.0.
+	 */
+	"tests.run": defineMethod(
+		z.object({
+			root: RootRef,
+			setup: z.string().max(2000).nullable().optional(),
+			commands: z.array(z.object({ name: z.string(), run: z.string().max(2000), format: z.enum(TEST_FORMATS), timeoutMin: z.number().int().min(1).max(120) })).min(1).max(10),
+			checkout: z.object({ sha: z.string().regex(/^[0-9a-f]{7,64}$/), mergeBranch: z.string().optional() }).optional(),
+		}),
+		TestsRunResult,
+	),
 	"repo.ensure": defineMethod(
 		z.object({ workspaceId: z.string(), slug: z.string(), url: z.string(), auth: GitAuth.optional(), /** Stay on this branch instead of the remote's default. */ branch: z.string().optional() }),
 		z.object({ defaultBranch: z.string(), head: z.string().nullable() }),

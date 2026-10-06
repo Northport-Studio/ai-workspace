@@ -20,6 +20,7 @@
 		ShareAccessRow,
 		ConflictCard,
 		OpenCriteriaCard,
+		CriterionNote,
 		GitActionBar,
 		GitOperationDialog,
 		SpecActionBar,
@@ -116,10 +117,23 @@
 	};
 	const ROAD = ["push", "open-prs", "review", "merged"];
 	// A done project whose agent left criteria unticked, with the reasons it gave.
+	const BLOCKED = {
+		repo: "ai-workspace",
+		branch: "main",
+		baseSha: "a1b2c3d4e5f6",
+		count: 14,
+		conflict: false,
+		failures: [
+			{ kind: "test" as const, file: "e2e/notes.test.ts", name: "notes > keeps a title" },
+			{ kind: "type" as const, file: "apps/api/src/lib/repos.ts", name: "TS2322:Type 'string' is not assignable to type 'number'." },
+		],
+	};
 	const OPEN_ITEMS = [
 		{ text: "The spec-flow e2e covers a run with one open criterion", reason: "the browser tests cannot run in this container" },
 		{ text: "Works on a 390px phone screen", reason: null },
+		{ text: "bun run check passes", reason: "blocked by base branch", blocked: BLOCKED },
 	];
+	let noteOpen = $state(true);
 	let road = $state("push");
 	/** Collapsed cards in the demos, opened with their toggle. */
 	let cardsOpen = $state<Record<string, boolean>>({});
@@ -404,8 +418,14 @@
 	<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} readonly expanded={!!cardsOpen["conflict-ro"]} ontoggle={cardToggle("conflict-ro")} onresolve={() => {}} />
 </Demo>
 
+<Demo name="CriterionNote" note="beside an unticked criterion in the spec pane: the agent's Open: reason · blocked by base branch, open and closed · after the base moved with a conflict" surface="paper" column>
+	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> The e2e covers a run with one open criterion<CriterionNote reason="the browser tests cannot run in this container" /></p>
+	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> bun run check passes<CriterionNote reason="blocked by base branch" blocked={BLOCKED} expanded={noteOpen} ontoggle={() => (noteOpen = !noteOpen)} /></p>
+	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
+</Demo>
+
 <Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
-	<OpenCriteriaCard open={2} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+	<OpenCriteriaCard open={3} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={6} total={13} items={OPEN_MANY} expanded={!!cardsOpen.criteria} ontoggle={cardToggle("criteria")} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />

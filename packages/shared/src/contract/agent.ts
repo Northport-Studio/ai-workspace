@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
+import { TestFailure } from "./tests.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -498,8 +499,27 @@ export type ProjectProgress = z.infer<typeof ProjectProgress>;
 // The schema and the parser's result are the same shape.
 true satisfies (ParsedProgress extends ProjectProgress ? (ProjectProgress extends ParsedProgress ? true : false) : false);
 
+/**
+ * A criterion that fails only because of failures its base branch has too (`yard tests compare --for`): the first
+ * ten, how many there are, and the base commit they were seen at. `conflict`: a re-check after the base moved could
+ * not merge the project's branch onto it.
+ */
+export const CriterionBlock = z
+	.object({
+		repo: z.string(),
+		/** The base branch the failures are on, e.g. `main`. */
+		branch: z.string(),
+		baseSha: z.string(),
+		failures: z.array(TestFailure),
+		count: z.number().int(),
+		conflict: z.boolean(),
+		checkedAt: z.string(),
+	})
+	.meta({ id: "CriterionBlock" });
+export type CriterionBlock = z.infer<typeof CriterionBlock>;
+
 /** An acceptance criterion of the spec that is not ticked, with the reason the agent gave (`Open: …` under it). */
-export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable() }).meta({ id: "OpenCriterion" });
+export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable(), blocked: CriterionBlock.nullable().default(null) }).meta({ id: "OpenCriterion" });
 export type OpenCriterion = z.infer<typeof OpenCriterion>;
 
 /**

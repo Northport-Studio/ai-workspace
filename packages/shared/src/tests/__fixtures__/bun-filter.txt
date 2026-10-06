@@ -1,0 +1,27 @@
+@m/b test: bun test v1.4.2 (744846f84)
+@m/a test: bun test v1.4.2 (744846f84)
+@m/b test: 
+@m/b test:  1 pass
+@m/b test:  0 fail
+@m/b test:  1 expect() calls
+@m/b test: Ran 1 test across 1 file. [6.00ms]
+@m/a test: 
+@m/a test: src/x.test.ts:
+@m/a test: 1 | import { expect, test } from "bun:test";
+@m/a test: 2 | test("a works", () => { expect(1).toBe(1); });
+@m/a test: 3 | test("a breaks", () => { expect(1).toBe(2); });
+@m/a test:                                        ^
+@m/a test: error: expect(received).toBe(expected)
+@m/a test: 
+@m/a test: Expected: 2
+@m/a test: Received: 1
+@m/a test: 
+@m/a test:       at <anonymous> (/work/repo/packages/a/src/x.test.ts:3:36)
+@m/a test: (fail) a breaks [0.41ms]
+@m/a test: 
+@m/a test:  1 pass
+@m/a test:  1 fail
+@m/a test:  2 expect() calls
+@m/a test: Ran 2 tests across 1 file. [6.00ms]
+@m/b test: Exited with code 0
+@m/a test: Exited with code 1
