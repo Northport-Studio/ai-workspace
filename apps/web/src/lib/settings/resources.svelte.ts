@@ -29,6 +29,10 @@ export interface BoxReading {
 	memoryText: string;
 	network: string;
 	processes: number | null;
+	/** The most memory it used since it started, when measured. */
+	peak: string | null;
+	/** Memory kills in it in the last 24 hours. */
+	kills: number;
 }
 
 /** A figure for a tile. `share` is how full it is, when there is something to compare with. */
@@ -52,6 +56,8 @@ export function readBox(box: UsageBox, name: string, capacity: { cpus: number | 
 		memoryText: box.memLimitBytes ? `${bytes(box.memBytes)} of ${bytes(box.memLimitBytes)}` : bytes(box.memBytes),
 		network: network(box.netRxBytes, box.netTxBytes),
 		processes: box.pids,
+		peak: box.memPeakBytes ? bytes(box.memPeakBytes) : null,
+		kills: box.oomKills24h ?? 0,
 	};
 }
 
@@ -197,7 +203,19 @@ export class ResourcesState {
 		const used = sum(this.running.map((box) => box.memBytes));
 		const machine = this.capacity.memBytes;
 		if (used === null) return { value: "—", detail: "not measured", share: null };
-		return { value: bytes(used), detail: machine ? `of ${bytes(machine)}` : "all containers", share: machine ? used / machine : null };
+		// The peak of the container that went highest: what a limit has to fit.
+		const peaks = this.running.map((box) => box.memPeakBytes ?? null).filter((peak): peak is number => peak !== null);
+		const peak = peaks.length ? `peak ${bytes(Math.max(...peaks))}` : null;
+		const of = machine ? `of ${bytes(machine)}` : "all containers";
+		return { value: bytes(used), detail: peak ? `${peak} · ${of}` : of, share: machine ? used / machine : null };
+	}
+
+	/** Processes the kernel ended for memory in the last 24 hours, in all containers, and the newest one. */
+	get kills(): { count: number; last: { command: string | null; at: string; box: string } | null } {
+		const boxes = this.usage?.boxes ?? [];
+		let last: { command: string | null; at: string; box: string } | null = null;
+		for (const box of boxes) if (box.lastOomKill && (!last || box.lastOomKill.at > last.at)) last = { ...box.lastOomKill, box: this.#title(box.container) };
+		return { count: boxes.reduce((total, box) => total + (box.oomKills24h ?? 0), 0), last };
 	}
 
 	get network(): Figure {

@@ -194,6 +194,11 @@ const BoxUsage = z.object({
 	netRxBytes: z.number().nullable(),
 	netTxBytes: z.number().nullable(),
 	pids: z.number().nullable(),
+	/** The most memory it used since it started (cgroup `memory.peak`); null when not measured. */
+	memPeakBytes: z.number().nullable(),
+	/** Processes the kernel ended in it for memory in the last 24 hours, and the newest one. */
+	oomKills24h: z.number().int(),
+	lastOomKill: z.object({ command: z.string().nullable(), at: z.string() }).nullable(),
 });
 /** What a workspace is using right now. `supported` is false on a runner without containers, where only the disk numbers are real. */
 export const WorkspaceUsage = z

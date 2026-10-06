@@ -203,7 +203,7 @@ export const runnerMethods = {
 		z.object({ workspaceId: z.string(), containers: z.array(z.string()).max(200) }),
 		z.object({
 			supported: z.boolean(),
-			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable() })),
+			boxes: z.array(z.object({ container: z.string().nullable(), running: z.boolean(), cpuPercent: z.number().nullable(), memBytes: z.number().nullable(), memLimitBytes: z.number().nullable(), netRxBytes: z.number().nullable(), netTxBytes: z.number().nullable(), pids: z.number().nullable(), memPeakBytes: z.number().nullable().default(null) })),
 			gpu: z.array(z.object({ name: z.string(), utilPercent: z.number(), memUsedBytes: z.number(), memTotalBytes: z.number() })),
 			disk: z.object({ totalBytes: z.number(), workspaceBytes: z.number(), reposBytes: z.number(), archivedBytes: z.number(), projects: z.array(z.object({ slug: z.string(), bytes: z.number() })), archived: z.array(z.object({ slug: z.string(), bytes: z.number() })) }),
 		}),

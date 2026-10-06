@@ -33,6 +33,13 @@
 	$effect(() => untrack(() => resources.watch()));
 
 	const usage = $derived(resources.usage);
+	const kills = $derived(resources.kills);
+	let limits = $state<HTMLElement | null>(null);
+	/** From the kills tile to the memory limit, further down the tab. */
+	function showLimits() {
+		limits?.scrollIntoView({ behavior: "smooth", block: "center" });
+		limits?.querySelector<HTMLElement>("[data-limit-memory] button, [data-limit-memory] input")?.focus({ preventScroll: true });
+	}
 	const stale = $derived(resources.stale);
 	const machine = $derived(runner.current?.capabilities ?? null);
 	const maxCpus = $derived(machine?.cpus ?? 64);
@@ -67,6 +74,13 @@
 					<StatTile label="Network" value={resources.network.value} detail={resources.network.detail} {stale} />
 					<StatTile label="Storage" value={bytes(usage.disk.totalBytes)} detail="reported, not limited" {stale} />
 				</div>
+				<div data-usage-kills={kills.count}>
+					<StatTile label="Memory kills (24 h)" value={String(kills.count)} detail={kills.last ? `last: ${kills.last.command ?? "a process outside a command"} · ${kills.last.box} · ${relativeTime(kills.last.at)}` : "no command was stopped for memory"} {stale}>
+						{#if kills.count > 0 && session.isOwner}
+							<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
+						{/if}
+					</StatTile>
+				</div>
 				{#each usage.gpu as gpu (gpu.name)}
 					<div data-usage-gpu>
 						<StatTile label={`GPU · ${gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}`} value={percent(gpu.utilPercent)} detail={`${bytes(gpu.memUsedBytes)} of ${bytes(gpu.memTotalBytes)} video memory`} {stale}>
@@ -77,7 +91,7 @@
 				<div class="flex min-w-0 flex-col gap-[6px]" data-usage-boxes>
 					{#each resources.boxes as box (box.key)}
 						<div data-usage-box={box.key || "workspace"}>
-							<UsageRow name={box.name} kind={box.kind} running={box.running} cpu={box.cpu} cpuText={box.cpuText} memory={box.memory} memoryText={box.memoryText} network={box.network} processes={box.processes} {stale} />
+							<UsageRow name={box.name} kind={box.kind} running={box.running} cpu={box.cpu} cpuText={box.cpuText} memory={box.memory} memoryText={box.memoryText} network={box.network} processes={box.processes} peak={box.peak} kills={box.kills} {stale} />
 						</div>
 					{/each}
 				</div>
@@ -107,9 +121,11 @@
 	title="Limits"
 	description="Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it."
 >
-	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits>
+	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
+		<div data-limit-memory>
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={machine ? `A process that needs more is stopped by the kernel. This runner has ${bytes(machine.memBytes)}.` : "A process that needs more is stopped by the kernel."} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
+		</div>
 		<div data-limit-check>
 			<LimitField
 				label="Check runs may use up to"

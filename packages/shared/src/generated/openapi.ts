@@ -30720,6 +30720,12 @@ export interface components {
                 netRxBytes: number | null;
                 netTxBytes: number | null;
                 pids: number | null;
+                memPeakBytes: number | null;
+                oomKills24h: number;
+                lastOomKill: {
+                    command: string | null;
+                    at: string;
+                } | null;
             }[];
             gpu: {
                 name: string;

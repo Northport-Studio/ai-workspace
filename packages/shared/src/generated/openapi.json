@@ -3315,6 +3315,36 @@
 										"number",
 										"null"
 									]
+								},
+								"memPeakBytes": {
+									"type": [
+										"number",
+										"null"
+									]
+								},
+								"oomKills24h": {
+									"type": "integer"
+								},
+								"lastOomKill": {
+									"type": [
+										"object",
+										"null"
+									],
+									"properties": {
+										"command": {
+											"type": [
+												"string",
+												"null"
+											]
+										},
+										"at": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"command",
+										"at"
+									]
 								}
 							},
 							"required": [
@@ -3325,7 +3355,10 @@
 								"memLimitBytes",
 								"netRxBytes",
 								"netTxBytes",
-								"pids"
+								"pids",
+								"memPeakBytes",
+								"oomKills24h",
+								"lastOomKill"
 							]
 						}
 					},
