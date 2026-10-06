@@ -37,9 +37,26 @@ export interface PromptInput {
 	history: { who: string; text: string }[];
 	sender: string;
 	message: string;
+	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
+	environment?: PromptEnvironment;
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
 	background?: { command: string; startedAt: string }[];
 }
+
+/** The box a turn runs in, as far as it matters for what the agent may do when something is missing. */
+export interface PromptEnvironment {
+	runnerKind: "official" | "official-pro" | "org" | "personal";
+	/** `process`: the runner's direct mode, without a box (tests, and machines installed that way). */
+	driver: "docker" | "process";
+	/** The box has the GPU attached. */
+	gpu: boolean;
+	/** The runner's machine has a GPU (attached to boxes only when the workspace turns it on). */
+	gpuOnRunner: boolean;
+	/** The sender may change the workspace's runner and GPU settings. */
+	canManageWorkspace: boolean;
+}
+
+const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
 const PROGRESS = `# Progress file
@@ -91,6 +108,34 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 - "feedback" lets the person send the request to the people who build Yard: a short "title" naming the capability and a "summary" of what they wanted and why.
 - "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
 Offer at most two actions, and only when they help.`;
+
+/**
+ * What the box is, and what the agent does when it cannot do something there: fix it in user space, point to a
+ * Yard setting, or offer feedback marked as an environment gap. Never advice that needs the runner's machine.
+ */
+function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
+	const who = env.canManageWorkspace ? "" : " The person you are talking to cannot change it: say that a workspace owner or admin can.";
+	const gpu = env.gpu
+		? "A GPU is attached to this box."
+		: env.gpuOnRunner
+			? `No GPU is attached to this box, but the runner has one: it can be turned on in the workspace's Runner settings ("Use the runner's GPU"), which restarts the boxes.${who}`
+			: `No GPU is attached to this box, and the runner it runs on has none. The workspace can be moved to another runner (one with a GPU) in the workspace's Runner settings.${who}`;
+	const box =
+		env.driver === "docker"
+			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep and the agent CLIs. The display is a virtual one (Xvfb), not a screen."
+			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
+	return `# When the environment cannot do something
+
+${box} ${gpu}
+
+When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
+
+1. Fix it in user space when that is clean: a Python venv (\`python3 -m venv .venv\`; Debian refuses \`pip install --user\` outside one), \`npx\`/\`bunx\`, a static binary in \`~/.local/bin\` (call it by its path; it is not on PATH). Keep what you install in the task directory or under \`~/.local\`, and say what you installed.
+2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources", "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU and memory limits of the boxes, e.g. when a build is killed for lack of memory).
+3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.
+
+Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use \`sudo\`, or to switch the runner to direct mode.`;
+}
 
 /** Workspace turns only: work for a project is offered as a filled-in "Create spec" (a `spec` chat action). */
 const SPEC_ACTION = `# Handing work to a project
@@ -278,7 +323,7 @@ ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
-const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`.";
+const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team).";
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
@@ -292,7 +337,8 @@ export function buildPrompt(input: PromptInput): string {
 	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = [historySection(input.history), backgroundSection(input.background)].filter(Boolean).join("\n\n");
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS] : [head, layout, TOOLS, CANVAS, ACTIONS, SPEC_ACTION];
+	const environment = environmentSection(input.environment);
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

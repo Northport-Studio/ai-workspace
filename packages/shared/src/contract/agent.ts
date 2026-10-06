@@ -98,12 +98,26 @@ export const ChatQuestionDto = z.object({ id: z.string(), question: z.string(), 
 
 /**
  * Something an agent offers the person instead of doing it: send the
- * request to the people who build Yard, connect what is missing, or a
- * project to create (the "Create spec" dialog, filled in). Written by the
+ * request to the people who build Yard, connect what is missing, change a
+ * workspace setting, or a project to create (the "Create spec" dialog, filled in). Written by the
  * agent as a fenced ```json chat-actions block at the end of a reply.
  */
 export const ChatAction = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("feedback"), title: z.string().max(140), summary: z.string().max(2000) }),
+	z.object({
+		kind: z.literal("feedback"),
+		title: z.string().max(140),
+		summary: z.string().max(2000),
+		/** `environment`: something the box or runner lacks (a package, a GPU, a device), sent as a problem for Yard to fix. */
+		area: z.enum(["environment"]).optional(),
+	}),
+	z.object({
+		kind: z.literal("configure"),
+		/** The workspace settings tab that changes it: Runner (move the workspace, the GPU) or Resources (CPU and memory). */
+		target: z.enum(["workspace-runner", "workspace-resources"]),
+		label: z.string().max(140),
+		/** One sentence on what to change. */
+		text: z.string().max(500),
+	}),
 	z.object({
 		kind: z.literal("connect"),
 		target: z.enum(["agent", "github", "storage", "runner", "integration"]),
@@ -127,9 +141,29 @@ export const ChatAction = z.discriminatedUnion("kind", [
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
-/** Where feedback was sent from. Ids are kept only when the sender can see what they name. */
+/** The runner of the workspace feedback was sent from, as the API knows it: what the Yard team needs to fix the environment without going onto the machine. */
+export const FeedbackRunner = z
+	.object({
+		kind: z.enum(["official", "official-pro", "org", "personal"]),
+		version: z.string().max(40).nullable(),
+		/** `process`: the runner's direct mode, without boxes. Null while the runner has not reported it. */
+		driver: z.enum(["docker", "process"]).nullable(),
+		os: z.string().max(40).nullable(),
+		arch: z.string().max(40).nullable(),
+		/** The runner's machine has a GPU. */
+		gpu: z.boolean(),
+		/** The workspace's boxes get it. */
+		useGpu: z.boolean(),
+	})
+	.meta({ id: "FeedbackRunner" });
+export type FeedbackRunner = z.infer<typeof FeedbackRunner>;
+
+/** Where feedback was sent from. Ids are kept only when the sender can see what they name; `area` and `runner` are set by the API, never taken from the request. */
 export const FeedbackContext = z
 	.object({
+		/** `environment`: something the workspace's box or runner lacks. */
+		area: z.enum(["environment"]).optional(),
+		runner: FeedbackRunner.optional(),
 		/** The page, without its query string. */
 		path: z.string().max(300).optional(),
 		orgId: z.string().max(64).optional(),
@@ -139,6 +173,7 @@ export const FeedbackContext = z
 		viewport: z.object({ w: z.number().int().min(0).max(20000), h: z.number().int().min(0).max(20000) }).optional(),
 	})
 	.meta({ id: "FeedbackContext" });
+export type FeedbackContext = z.infer<typeof FeedbackContext>;
 
 export const FeedbackBody = z
 	.object({
@@ -149,6 +184,8 @@ export const FeedbackBody = z
 		chatId: z.string().optional(),
 		/** The agent message whose action this answers. */
 		messageId: z.string().optional(),
+		/** `environment`: an agent's suggestion about something its box lacks. The API adds the workspace runner's details. */
+		area: z.enum(["environment"]).optional(),
 		/** Where it was sent from (the Feedback button). */
 		context: FeedbackContext.optional(),
 	})

@@ -1,4 +1,4 @@
-import type { ChatAction } from "@yard/shared/contract";
+import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
 import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
@@ -380,8 +380,8 @@ export const feedback = pgTable(
 		status: text("status", { enum: ["new", "seen", "done"] }).notNull().default("new"),
 		/** Put away by an instance admin: out of the inbox, listed under Archived. */
 		archivedAt: ts("archived_at"),
-		/** Where it was sent from: the page, org, workspace and project, app version, viewport. */
-		context: jsonb("context").$type<{ path?: string; orgId?: string; workspaceId?: string; containerId?: string; appVersion?: string; viewport?: { w: number; h: number } }>(),
+		/** Where it was sent from: the page, org, workspace and project, app version, viewport; `area` and the workspace's `runner` are filled by the API. */
+		context: jsonb("context").$type<FeedbackContext>(),
 		createdAt: createdAt(),
 	},
 	(t) => [index("feedback_created_idx").on(t.createdAt)],

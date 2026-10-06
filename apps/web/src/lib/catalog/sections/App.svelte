@@ -883,7 +883,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in, with the blocks it names), and created (open it, or create again); the refused-send card. Last action: {actionEvent}">
+<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a setting to change (with the button, and without it for someone who cannot); something missing in the environment; a project to create (Create spec, filled in, with the blocks it names), and created (open it, or create again); the refused-send card. Last action: {actionEvent}">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state={suggestState}
@@ -909,6 +909,9 @@
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard state="offer" eyebrow="CONNECT" title="Set up storage" text="The organization's bucket keeps workspaces backed up, and readable while a runner is offline." actions={[{ id: "go", label: "Set up storage →", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard state="connected" eyebrow="CONNECT" title="Connect GitHub" />
+		<ChatActionCard state="offer" eyebrow="CHANGE A SETTING" title="Turn on the GPU" text="This workspace's runner has a GPU: switch on “Use the runner's GPU” in the Runner settings." actions={[{ id: "open", label: "Open settings →", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard state="offer" eyebrow="CHANGE A SETTING" title="Move to a runner with a GPU" text={"This runner has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this."} />
+		<ChatActionCard state="form" eyebrow="MISSING IN THE ENVIRONMENT" title="Tell the Yard team what is missing" text="It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." formTitle="ffmpeg is missing in the box" formBody={"ffmpeg -i in.mov out.mp4 → ffmpeg: command not found"} onsend={() => (actionEvent = "send")} />
 		<ChatActionCard state="offer" eyebrow="NOT AVAILABLE YET" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard
 			state="offer"

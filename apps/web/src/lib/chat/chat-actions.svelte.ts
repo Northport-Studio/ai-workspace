@@ -1,6 +1,7 @@
 /*
- * What the cards under an agent's reply do: send a suggestion to the people who build Yard, lead to where the
- * missing piece is connected (and say so once it is), or open "Create spec" filled in with what the agent proposed. Also the card a person without an agent account sees when
+ * What the cards under an agent's reply do: send a suggestion to the people who build Yard (a problem when it is
+ * something the environment lacks), lead to where the missing piece is connected (and say so once it is), open the
+ * workspace setting that helps, or open "Create spec" filled in with what the agent proposed. Also the card a person without an agent account sees when
  * a message is refused, and the send it asks about once an agent is connected.
  */
 import type { components } from "@yard/shared/client";
@@ -8,6 +9,7 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
@@ -15,6 +17,8 @@ export type ChatAction = ChatMessageDto["actions"][number];
 export type ConnectAction = Extract<ChatAction, { kind: "connect" }>;
 export type ConnectTarget = ConnectAction["target"];
 export type SpecAction = Extract<ChatAction, { kind: "spec" }>;
+export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
+export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
@@ -23,6 +27,8 @@ export interface ChatActionsHost {
 	orgId(): string | null;
 	orgSlug(): string;
 	runnerOnline(): boolean;
+	/** The person may change the workspace's settings (its runner, GPU and limits). */
+	canManage(): boolean;
 	/** The person's agent accounts (the chat's model picker reads the same ones). */
 	accounts: AgentAccountsState;
 	/** A project's chat is shown: spec cards only make sense next to the workspace canvas. */
@@ -62,6 +68,9 @@ export function connectHref(target: ConnectTarget, orgSlug: string): string | nu
 	// Agents are added right in the chat; integrations (Luma, …) have no settings page yet.
 	return null;
 }
+
+/** The settings tab a configure card opens. */
+export const configureTab = (target: ConfigureAction["target"]): SettingsTab => (target === "workspace-resources" ? "resources" : "runner");
 
 /** The button of a connect card, in the words of its target. */
 export function connectLabel(action: ConnectAction): string {
@@ -185,6 +194,17 @@ export class ChatActionsState {
 		return connectHref(target, this.host.orgSlug());
 	}
 
+	// ── Workspace settings ──────────────────────────────────────────────
+
+	get canManage(): boolean {
+		return this.host.canManage();
+	}
+
+	/** "Open settings" on a configure card: the workspace's settings dialog, on the tab that changes it. */
+	configure(action: ConfigureAction): void {
+		void openSettings(configureTab(action.target));
+	}
+
 	// ── Agents, right from the chat ─────────────────────────────────────
 
 	/**
@@ -304,7 +324,7 @@ export class ChatActionsState {
 	}
 
 	/** Sends the suggestion of the action at `index` of `message`. Resolves to whether it went out. */
-	async send(message: ChatMessageDto, index: number, action: { title: string; summary: string }): Promise<boolean> {
+	async send(message: ChatMessageDto, index: number, action: { title: string; summary: string; area?: FeedbackAction["area"] }): Promise<boolean> {
 		const key = actionKey(message.id, index);
 		const draft = this.draft(key, action);
 		const title = draft.title.trim();
@@ -312,7 +332,7 @@ export class ChatActionsState {
 		this.sending = key;
 		try {
 			const { id } = await unwrap(
-				api.POST("/v1/feedback", { body: { kind: "feature", title: title.slice(0, 140), body: draft.body.trim().slice(0, 5000), workspaceId: this.host.workspaceId() || undefined, chatId: message.chatId, messageId: message.id } }),
+				api.POST("/v1/feedback", { body: { kind: action.area === "environment" ? "bug" : "feature", area: action.area, title: title.slice(0, 140), body: draft.body.trim().slice(0, 5000), workspaceId: this.host.workspaceId() || undefined, chatId: message.chatId, messageId: message.id } }),
 			);
 			this.sent = { ...this.sent, [key]: id };
 			try {

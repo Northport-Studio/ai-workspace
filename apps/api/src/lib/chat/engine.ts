@@ -12,8 +12,9 @@ import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { sheetPlace, resolveMirrors } from "../sheets.ts";
+import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
-import { buildPrompt, type PromptRepo } from "./prompt.ts";
+import { buildPrompt, type PromptEnvironment, type PromptRepo } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -811,6 +812,19 @@ export class ChatEngine {
 			const names = await this.names(earlier.map((m) => m.userId));
 			const history = earlier.filter((m) => m.text.trim()).map((m) => ({ who: m.role === "agent" ? "Agent" : m.role === "system" ? "Yard" : (names.get(m.userId ?? "") ?? "Someone"), text: m.text.length > HISTORY_CHARS ? `${m.text.slice(0, HISTORY_CHARS)}…` : m.text }));
 
+			// What the box can do, and what the sender may change about it: the agent points to a setting or suggests an environment fix.
+			const [limit] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
+			const caps = limit ? (links.capabilities(limit.id) ?? limit.capabilities) : null;
+			const gpuOnRunner = (caps?.gpu.length ?? 0) > 0;
+			const access = await workspaceAccess(db, sender.id, ws.id);
+			const environment: PromptEnvironment = {
+				runnerKind: runnerKind(limit),
+				driver: caps?.driver ?? "docker",
+				gpu: ws.useGpu && gpuOnRunner,
+				gpuOnRunner,
+				canManageWorkspace: access?.role === "owner",
+			};
+
 			const prompt = buildPrompt({
 				mode: item.mode,
 				workspaceName: ws.name,
@@ -822,6 +836,7 @@ export class ChatEngine {
 				history,
 				sender: item.resumesTurnId ? "Yard" : sender.name,
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : item.text,
+				environment,
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
 			});
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
@@ -835,7 +850,6 @@ export class ChatEngine {
 			// Another turn of the same account that just started may be refreshing its tokens: this one starts from those.
 			turn.agent = await agents.beginTurn(turn.turnId, sender.id, turn.agent);
 			// The limit saved for the runner goes with every turn: a runner that restarted, or was offline when it changed, has it again.
-			const [limit] = await db.select().from(runner).where(eq(runner.id, ws.runnerId));
 			// `git fetch` and `gh` in the turn: the sender's GitHub, in the process's environment only.
 			const github = await this.deps.repos.boxGithub(ws.orgId, sender.id, ws.id).catch(() => undefined);
 			const params: AgentTurnParams = { github, workspaceId: ws.id, container: ctr?.slug, turnId: turn.turnId, provider: turn.agent.provider, model: turn.agent.model ?? undefined, effort: turn.agent.effort ?? undefined, prompt, credentials: turn.agent.credentials, apiKey: turn.agent.apiKey, accountId: turn.agent.credentials ? (turn.agent.accountId ?? undefined) : undefined, author, boxSession: this.deps.boxSessions.issue({ userId: turn.userId, workspaceId: ws.id, container: ctr?.slug ?? null, kind: "turn", ref: turn.turnId, ttlMs: BOX_SESSION_TTL.turn }), concurrency: limit?.agentConcurrency ?? undefined, loadPolicy: limit ? loadPolicyOf(limit) : undefined, mode: item.mode, supersedes: item.resumesTurnId ?? undefined, keepBackground: await this.keepBackground(row) };

@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { agentUsage, auditEvent, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, auditEvent, feedback, runner, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -167,5 +167,36 @@ describe("the admin panel", () => {
 		expect((await mallory.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false })).status).toBe(403);
 		await alex.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false });
 		expect(await titles("")).toEqual(["Dark mode", "It broke"]);
+	});
+
+	test("environment feedback carries the workspace's runner, filled by the API; a runner sent by the client is ignored", async () => {
+		t = await createTestApp();
+		const alex = await t.signUp("alex@northport.dev");
+		const mallory = await t.signUp("mallory@elsewhere.dev");
+		await alex.post("/v1/admin/claim", { code: await codeFor(alex) });
+		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
+		const [box] = await t.deps.db
+			.insert(runner)
+			.values({ scope: "org", orgId, name: "gpu-01", tokenHash: "h-gpu-01", version: "0.14.2", capabilities: { os: "linux", arch: "x64", hostname: "gpu-01", cpus: 8, memBytes: 1, docker: "27.1", gpu: ["NVIDIA L4"], display: true, driver: "docker", posixMode: "numeric" } })
+			.returning();
+		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", runnerId: box!.id, createdBy: alex.id }).returning();
+		const forged = { kind: "personal", version: "9.9.9", driver: "process", os: "evil", arch: "x", gpu: false, useGpu: false };
+
+		expect((await alex.post("/v1/feedback", { kind: "bug", area: "environment", title: "ffmpeg is missing", body: "ffmpeg: command not found", workspaceId: ws!.id, context: { runner: forged, area: "environment" } })).status).toBe(200);
+		// Someone who cannot see the workspace gets nothing about its runner, whatever they send.
+		expect((await mallory.post("/v1/feedback", { kind: "bug", area: "environment", title: "Peek", workspaceId: ws!.id, context: { workspaceId: ws!.id, runner: forged } })).status).toBe(200);
+
+		const rows = await t.deps.db.select().from(feedback);
+		const mine = rows.find((r) => r.title === "ffmpeg is missing")!;
+		expect(mine.kind).toBe("bug");
+		expect(mine.workspaceId).toBe(ws!.id);
+		expect(mine.context).toEqual({ area: "environment", runner: { kind: "org", version: "0.14.2", driver: "docker", os: "linux", arch: "x64", gpu: true, useGpu: false } });
+		const peek = rows.find((r) => r.title === "Peek")!;
+		expect(peek.workspaceId).toBeNull();
+		expect(peek.context).toEqual({ area: "environment" });
+
+		// The inbox gets it as the API stored it.
+		const list = (await (await alex.get("/v1/admin/feedback")).json()) as { feedback: { title: string; context: Record<string, unknown> | null }[] };
+		expect(list.feedback.find((f) => f.title === "ffmpeg is missing")!.context).toMatchObject({ area: "environment", runner: { kind: "org", gpu: true } });
 	});
 });

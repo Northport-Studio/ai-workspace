@@ -103,6 +103,7 @@
 				orgId: () => session.workspace?.orgId ?? null,
 				orgSlug: () => session.orgSlug,
 				runnerOnline: () => session.runnerOnline,
+				canManage: () => session.isOwner,
 				accounts: agent.accounts,
 				inProject: () => !!session.chatScope,
 				proposeSpec: (action, source) => session.proposeSpec(action, source),

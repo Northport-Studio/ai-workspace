@@ -5934,12 +5934,50 @@
 										"summary": {
 											"type": "string",
 											"maxLength": 2000
+										},
+										"area": {
+											"type": "string",
+											"enum": [
+												"environment"
+											]
 										}
 									},
 									"required": [
 										"kind",
 										"title",
 										"summary"
+									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"configure"
+											]
+										},
+										"target": {
+											"type": "string",
+											"enum": [
+												"workspace-runner",
+												"workspace-resources"
+											]
+										},
+										"label": {
+											"type": "string",
+											"maxLength": 140
+										},
+										"text": {
+											"type": "string",
+											"maxLength": 500
+										}
+									},
+									"required": [
+										"kind",
+										"target",
+										"label",
+										"text"
 									]
 								},
 								{
@@ -9822,6 +9860,12 @@
 					"messageId": {
 						"type": "string"
 					},
+					"area": {
+						"type": "string",
+						"enum": [
+							"environment"
+						]
+					},
 					"context": {
 						"$ref": "#/components/schemas/FeedbackContext"
 					}
@@ -9834,6 +9878,15 @@
 			"FeedbackContext": {
 				"type": "object",
 				"properties": {
+					"area": {
+						"type": "string",
+						"enum": [
+							"environment"
+						]
+					},
+					"runner": {
+						"$ref": "#/components/schemas/FeedbackRunner"
+					},
 					"path": {
 						"type": "string",
 						"maxLength": 300
@@ -9874,6 +9927,67 @@
 						]
 					}
 				}
+			},
+			"FeedbackRunner": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"official",
+							"official-pro",
+							"org",
+							"personal"
+						]
+					},
+					"version": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"driver": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"docker",
+							"process",
+							null
+						]
+					},
+					"os": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"arch": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"gpu": {
+						"type": "boolean"
+					},
+					"useGpu": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kind",
+					"version",
+					"driver",
+					"os",
+					"arch",
+					"gpu",
+					"useGpu"
+				]
 			},
 			"Feedback": {
 				"type": "object",
