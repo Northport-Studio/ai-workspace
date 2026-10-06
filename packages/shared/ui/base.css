@@ -69,6 +69,70 @@
 }
 
 @layer components {
+	/*
+	 * A link to GitHub (a file, a pull request, an issue, a commit) of a repository the workspace has, drawn as a chip
+	 * inside text: chat replies, notes and specs (markup from `github-pill.ts`, or a class on an editor link).
+	 */
+	.gh-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		max-width: 100%;
+		padding: 0 6px;
+		border: 1px solid var(--color-line-2);
+		border-radius: 5px;
+		background: var(--color-hover);
+		color: var(--color-fg-2) !important;
+		font-family: var(--font-mono);
+		font-size: 0.86em;
+		line-height: 1.55;
+		text-decoration: none !important;
+		vertical-align: baseline;
+		white-space: nowrap;
+		transition:
+			border-color 100ms,
+			background 100ms;
+	}
+	.gh-pill:hover {
+		border-color: var(--color-line-3);
+		background: var(--color-hover-2);
+		color: var(--color-fg) !important;
+	}
+	.gh-pill > svg {
+		flex: none;
+		color: var(--color-fg-4);
+	}
+	.gh-pill > .gh-pill-text {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.gh-pill[data-gh-state="open"] > svg {
+		color: var(--color-green);
+	}
+	.gh-pill[data-gh-state="merged"] > svg {
+		color: var(--color-accent-text);
+	}
+	.gh-pill[data-gh-state="closed"] > svg {
+		color: var(--color-red);
+	}
+	.gh-pill[data-gh-state="draft"] > svg {
+		color: var(--color-fg-5);
+	}
+	/* In an editor the chip is a decoration around the link's text: the glyph comes from `--gh-icon`, the link inside keeps the chip's look. */
+	.gh-pill-editor::before {
+		content: "";
+		display: inline-block;
+		flex: none;
+		width: 11px;
+		height: 11px;
+		background: var(--color-fg-4);
+		mask: var(--gh-icon) center / contain no-repeat;
+	}
+	.gh-pill-editor a {
+		color: inherit !important;
+		text-decoration: none !important;
+	}
+
 	/* Dotted canvas background; offset follows the pan position */
 	.canvas-dots {
 		background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);

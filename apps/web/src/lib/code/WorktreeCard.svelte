@@ -1,8 +1,9 @@
 <script lang="ts">
 	/* One worktree in the git view: the card, its commits and the diff of what is selected. */
 	import { tick, untrack } from "svelte";
-	import { CommitBox, CommitList, ConfirmDialog, ConflictCard, cx, DiffFileCard, DiffLines, GitActionBar, GitCard, GitOperationDialog, Spinner, type DiffFileStatus } from "@yard/shared/ui";
+	import { Button, CommitBox, CommitList, ConfirmDialog, ConflictCard, cx, DiffFileCard, DiffLines, GitActionBar, GitCard, GitOperationDialog, Spinner, type DiffFileStatus } from "@yard/shared/ui";
 	import { operationName } from "#lib/container/git-ladder.ts";
+	import { collapsedWorktrees } from "./collapsed.svelte.ts";
 	import { WorktreeGit, type GitFileChange } from "./git.svelte.ts";
 	import "./highlight.css";
 	import type { ContainerRepo } from "./sources.svelte.ts";
@@ -22,7 +23,15 @@
 	let { workspaceId, container, repo, readOnly, toast, resolving = false, onresolve }: Props = $props();
 
 	const git = untrack(() => new WorktreeGit({ workspaceId, container, repo, toast }));
-	$effect(() => untrack(() => git.start()));
+	const collapseKey = $derived(collapsedWorktrees.key(workspaceId, container.slug, repo.slug));
+	const collapsed = $derived(collapsedWorktrees.has(collapseKey));
+	// Git is read only while the worktree is expanded; expanding it again reads it afresh.
+	$effect(() => {
+		if (!collapsed) return untrack(() => git.start());
+	});
+	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+	// Collapsed, git is not read: the header follows what the project knows, which stays live.
+	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(" · "));
 
 	/** Below this width the commit list sits above the diff instead of beside it. */
 	const NARROW = 640;
@@ -95,17 +104,20 @@
 	}
 </script>
 
-<div bind:clientWidth={width} data-worktree={repo.slug} data-git-selected={git.selected}>
+<div bind:clientWidth={width} data-worktree={repo.slug} data-git-selected={git.selected} data-collapsed={collapsed}>
 	<GitCard
 		repo={repo.fullName}
 		branch={git.status?.branch ?? repo.branch}
-		additions={git.totals?.additions ?? repo.additions}
-		deletions={git.totals?.deletions ?? repo.deletions}
+		additions={collapsed ? repo.additions : (git.totals?.additions ?? repo.additions)}
+		deletions={collapsed ? repo.deletions : (git.totals?.deletions ?? repo.deletions)}
 		readonly={readOnly}
 		actionLabel={git.actionLabel}
 		actionDisabled={git.action === "none" || resolving || sending || (git.busy !== null && git.busy !== "commit")}
 		pr={git.pr ? { number: git.pr.number, state: git.pr.state, url: git.pr.url } : (repo.pr ?? undefined)}
 		onaction={act}
+		{collapsed}
+		oncollapse={() => collapsedWorktrees.toggle(collapseKey)}
+		{summary}
 	>
 		<div data-git-step={git.step}>
 			<GitActionBar
@@ -171,7 +183,14 @@
 							<p class="m-0 px-[12px] py-[10px] text-[12px] text-fg-4">Binary file</p>
 						{:else if diff && !diff.loading}
 							{#if diff.lines.length}
-								<DiffLines lines={diff.lines} numbers maxHeight={420} />
+								{@const rows = git.rowsOf(file.path, diff.lines)}
+								<DiffLines lines={rows} numbers maxHeight={420} />
+								{#if rows.length < diff.lines.length}
+									<div class="flex items-center gap-[10px] border-t border-line px-[12px] py-[8px] text-[12px] text-fg-4" data-diff-budget>
+										<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>
+										<Button size="xs" variant="outline" onclick={() => git.showAll(file.path)}>Show the remaining {diff.lines.length - rows.length}</Button>
+									</div>
+								{/if}
 							{:else}
 								<p class="m-0 px-[12px] py-[10px] text-[12px] text-fg-4">No text changes.</p>
 							{/if}

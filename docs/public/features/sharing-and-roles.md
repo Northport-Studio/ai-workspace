@@ -4,9 +4,11 @@ slug: features/sharing-and-roles
 description: Organization and workspace roles, the Share dialog, organization-wide access, invites and allowed email domains.
 section: Features
 order: 12
-updated: 2026-10-03
+updated: 2026-10-04
 covers:
   - packages/shared/src/roles.ts
+  - apps/web/src/lib/canvas/SheetAccessDialog.svelte
+  - apps/api/src/v1/sheets.ts
   - apps/web/src/lib/workspace/ShareDialog.svelte
   - apps/web/src/lib/state/share.svelte.ts
   - apps/web/src/lib/settings/AccessTab.svelte
@@ -68,6 +70,25 @@ people get their role in this order:
 
 1. a role given to them on the workspace;
 2. otherwise, what **Anyone in** the organization gets on it.
+
+## Sheets
+
+A [sheet](canvas.md#sheets) of the workspace canvas is open to everyone in
+the workspace, or, from its tab's **Access…**, to **Only these people**:
+
+- Workspace owners (and so organization owners and admins) can always open
+  every sheet.
+- Everyone else needs to be on the sheet's list, as an **Editor** or a
+  **Viewer**. Their role on the sheet is never more than their role in the
+  workspace: a workspace viewer listed as an editor still only views it.
+- People not on the list do not see the sheet's tab, and blocks of it shown
+  on other sheets read **No access** to them. Their chats are not given its
+  content either.
+- Workspace owners and whoever made the sheet change its access and list.
+
+A restricted sheet is hidden in Yard, not on disk: the workspace's agent and
+anyone with a [terminal](terminals.md) in the workspace can still read its
+files.
 
 ## The Share dialog
 

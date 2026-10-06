@@ -14,19 +14,23 @@
 	import Button from "../Button.svelte";
 	import Checkbox from "../Checkbox.svelte";
 	import { cx } from "../cx.ts";
+	import TextArea from "../TextArea.svelte";
 	import TextField from "../TextField.svelte";
 
 	interface Props {
 		questions: Question[];
 		answers: Record<string, QuestionAnswer>;
+		/** Free text sent after the answers: whatever the questions did not cover. */
+		note?: string;
 		/** Already submitted: render a compact read-only summary. */
 		answered: boolean;
 		busy?: boolean;
 		onanswer: (id: string, value: QuestionAnswer) => void;
+		onnote?: (value: string) => void;
 		onsubmit: () => void;
 	}
 
-	let { questions, answers, answered, busy = false, onanswer, onsubmit }: Props = $props();
+	let { questions, answers, note = "", answered, busy = false, onanswer, onnote, onsubmit }: Props = $props();
 	const uid = $props.id();
 
 	function picked(id: string): string[] {
@@ -55,7 +59,14 @@
 		event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]")[next]?.focus();
 	}
 
-	const anyAnswered = $derived(questions.some((q) => text(q.id).trim().length > 0));
+	const anyAnswered = $derived(questions.some((q) => text(q.id).trim().length > 0) || note.trim().length > 0);
+
+	/** ⌘/Ctrl+Enter sends; a plain Enter is a new line. */
+	function noteKeydown(event: KeyboardEvent) {
+		if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+		event.preventDefault();
+		if (anyAnswered && !busy) onsubmit();
+	}
 </script>
 
 {#if answered}
@@ -67,6 +78,12 @@
 				<span class="break-words text-[12.5px] leading-[1.45] text-fg-2">{text(q.id) || "—"}</span>
 			</div>
 		{/each}
+		{#if note.trim()}
+			<div class="flex flex-col gap-[1px]" data-questions-note>
+				<span class="text-[11.5px] leading-[1.45] text-fg-4">Anything else</span>
+				<span class="whitespace-pre-wrap break-words text-[12.5px] leading-[1.45] text-fg-2">{note.trim()}</span>
+			</div>
+		{/if}
 	</div>
 {:else}
 	<div class="flex flex-col gap-[12px] rounded-[12px] border border-accent/35 bg-surface-3 p-[12px]">
@@ -110,6 +127,9 @@
 				{/if}
 			</div>
 		{/each}
+		<div data-questions-note>
+			<TextArea value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} class="!p-[8px] !text-[12.5px] !leading-[1.5]" oninput={(v) => onnote?.(v)} onkeydown={noteKeydown} />
+		</div>
 		<div class="flex justify-end">
 			<Button size="sm" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
 		</div>

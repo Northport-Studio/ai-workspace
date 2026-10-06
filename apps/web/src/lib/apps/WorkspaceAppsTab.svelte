@@ -1,0 +1,100 @@
+<script lang="ts">
+	/* Workspace settings → Apps: the hoster, the workspace's apps per repository, workspace env, and "Save as org default". */
+	import { untrack } from "svelte";
+	import { Banner, Button, EmptyState, EnvEditor, Select, SettingsListRow, SettingsSection, Spinner } from "@yard/shared/ui";
+	import ConfigDialog from "./ConfigDialog.svelte";
+	import type { WorkspaceAppsState } from "./workspace-apps.svelte.ts";
+
+	interface Props {
+		apps: WorkspaceAppsState;
+	}
+
+	let { apps }: Props = $props();
+
+	$effect(() => untrack(() => void apps.load()));
+
+	const ORG_DEFAULT = "__org__";
+	const hosterOptions = $derived([
+		{ value: ORG_DEFAULT, label: "Organization default" },
+		...(apps.settings?.hosters ?? []).map((hoster) => ({ value: hoster.id, label: hoster.name, hint: `${hoster.domain ? `*.${hoster.domain} · ` : ""}${hoster.online ? "online" : "offline"}` })),
+	]);
+	const appRefs = $derived(apps.configs.map((config) => ({ repo: config.repo, name: config.name })));
+	const kindOf = (spec: { kind: string; engine?: string | null }) => (spec.kind === "database" && spec.engine ? `database · ${spec.engine}` : spec.kind);
+</script>
+
+<div class="contents" data-settings-apps>
+	<SettingsSection title="Hoster" description="Where this workspace's apps run. Each app gets its own address under the hoster's domain.">
+		{#if !apps.settings}
+			{#if apps.error}<Banner tone="red">{apps.error}</Banner>{:else}<div class="flex justify-center py-[12px]"><Spinner size={12} /></div>{/if}
+		{:else}
+			<div data-apps-hoster-select>
+				<Select label="Hoster" full disabled={!apps.canEdit || apps.busy === "hoster"} value={apps.settings.hosterId ?? ORG_DEFAULT} options={hosterOptions} onchange={(value) => void apps.setHoster(value === ORG_DEFAULT ? null : value)} />
+			</div>
+		{/if}
+	</SettingsSection>
+
+	<SettingsSection title="Apps" description="Every project in this workspace sees these. A project can try a new app first and promote it here; an org default can be hidden or replaced.">
+		{#if !apps.loaded}
+			<div class="flex justify-center py-[12px]"><Spinner size={12} /></div>
+		{:else if apps.repos.length === 0}
+			<EmptyState>This workspace has no repositories yet.</EmptyState>
+		{:else}
+			{#each apps.byRepo as group (group.repo)}
+				{@const notice = apps.notices[group.repo]}
+				<div class="flex flex-col gap-[6px] rounded-[10px] border border-line px-[12px] py-[10px]" data-apps-settings-repo={group.repo}>
+					<div class="flex flex-wrap items-center gap-[8px]">
+						<span class="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold">{group.repo}</span>
+						{#if apps.canEdit}
+							<Button variant="ghost" size="xs" onclick={() => apps.add(group.repo)}>+ App</Button>
+							<Button variant="outline" size="xs" loading={apps.busy === group.repo} disabled={!group.configs.some((config) => !config.disabled)} onclick={() => void apps.saveAsDefault(group.repo)}>Save as org default</Button>
+						{/if}
+					</div>
+					{#each group.configs as config (config.id)}
+						<SettingsListRow title={config.name} meta={config.disabled ? "hidden in this workspace" : kindOf(config.spec)} busy={apps.busy === config.id}>
+							{#snippet actions()}
+								{#if apps.canEdit}
+									{#if config.disabled}
+										<Button variant="ghost" size="xs" onclick={() => void apps.setHidden(config, false)}>Show again</Button>
+									{:else}
+										<Button variant="ghost" size="xs" onclick={() => apps.edit(config)}>Edit</Button>
+										<Button variant="ghost" size="xs" onclick={() => void apps.remove(config)}>Delete</Button>
+									{/if}
+								{/if}
+							{/snippet}
+						</SettingsListRow>
+					{/each}
+					{#each group.inherited as config (config.id)}
+						<SettingsListRow title={config.name} meta={`${kindOf(config.spec)} · org default`} busy={apps.busy === config.id}>
+							{#snippet actions()}
+								{#if apps.canEdit}
+									<Button variant="ghost" size="xs" onclick={() => apps.edit(config)}>Edit here</Button>
+									<Button variant="ghost" size="xs" onclick={() => void apps.setHidden(config, true)}>Hide</Button>
+								{/if}
+							{/snippet}
+						</SettingsListRow>
+					{/each}
+					{#if !group.configs.length && !group.inherited.length}
+						<span class="text-[12px] text-fg-5">No apps.</span>
+					{/if}
+					{#if notice}
+						<div data-apps-default-notice={notice.tone}><Banner tone={notice.tone}>{notice.text}</Banner></div>
+					{/if}
+				</div>
+			{/each}
+		{/if}
+	</SettingsSection>
+
+	<SettingsSection title="Env" description="Values for every project's apps. A project's own value wins; secrets are stored sealed and never shown again.">
+		{#if !apps.env.loaded && apps.env.error}
+			<Banner tone="red">{apps.env.error}</Banner>
+		{:else if !apps.env.loaded}
+			<div class="flex justify-center py-[12px]"><Spinner size={12} /></div>
+		{:else}
+			<EnvEditor entries={apps.env.entries} repos={apps.repos} apps={appRefs} readOnly={!apps.canEdit} dirty={apps.env.dirty} saving={apps.env.saving} error={apps.env.error} onchange={(entries) => apps.env.change(entries)} onsave={() => void apps.env.save()} />
+		{/if}
+	</SettingsSection>
+</div>
+
+{#if apps.editor}
+	<ConfigDialog editor={apps.editor} onclose={() => (apps.editor = null)} />
+{/if}

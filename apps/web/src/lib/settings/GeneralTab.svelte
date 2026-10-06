@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
-	import { Button, ConfirmDialog, DangerRow, Icon, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
+	import { Avatar, Button, ConfirmDialog, DangerRow, Icon, Menu, MenuItem, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
+	import { WorkspaceLogo } from "./logo.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
@@ -20,6 +21,21 @@
 	const reposHref = $derived(`/${session.orgSlug}/settings/repositories`);
 	/** The "Choose repository" button, which the list hangs from. */
 	let remoteAnchor = $state<HTMLElement | null>(null);
+
+	// The logo: anyone who may edit the workspace may change it.
+	const canLogo = $derived(session.canEdit);
+	const logo = $derived(new WorkspaceLogo(workspace.id, () => void session.refresh()));
+	let githubAnchor = $state<HTMLElement | null>(null);
+	let githubOpen = $state(false);
+	let picker = $state<HTMLInputElement>();
+	const logoNote = $derived(
+		workspace.logoSource === "github" ? `From ${workspace.logoRef ?? "GitHub"} on GitHub` : workspace.logoSource === "file" ? `From ${workspace.logoRef ?? "a file"}` : workspace.logoSource === "upload" ? "Uploaded" : "Its initials, until a logo is set",
+	);
+
+	async function openGithub() {
+		githubOpen = !githubOpen;
+		if (githubOpen) await logo.loadRepos();
+	}
 </script>
 
 <SettingsSection title="Workspace" description={canManage ? undefined : "Organization owners and admins can change these."}>
@@ -32,6 +48,42 @@
 		oninput={(value) => (form.name = value)}
 		onenter={onsave}
 	/>
+</SettingsSection>
+
+<SettingsSection title="Logo" description="Shown next to the workspace's name in the header, the switcher and the list of workspaces. A picture in Files can be used too: “Use as workspace logo” in its menu.">
+	<div class="flex flex-wrap items-center gap-[12px]" data-workspace-logo>
+		<Avatar name={workspace.name} seed={workspace.id} src={workspace.logo} square size={44} />
+		<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
+			<span class="truncate text-[13px] text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
+			<span class="truncate text-[11.5px] text-fg-4">{logoNote}</span>
+		</div>
+		{#if canLogo}
+			<span bind:this={githubAnchor} class="contents"><Button variant="outline" size="xs" loading={logo.busy === "github"} onclick={() => void openGithub()}>From GitHub</Button></span>
+			<Button variant="outline" size="xs" loading={logo.busy === "upload"} onclick={() => picker?.click()}>Upload…</Button>
+			{#if workspace.logo}<Button variant="ghost" size="xs" loading={logo.busy === "clear"} onclick={() => void logo.clear()}>Remove</Button>{/if}
+			<input
+				bind:this={picker}
+				type="file"
+				accept="image/png,image/jpeg,image/webp,image/gif"
+				class="hidden"
+				onchange={(event) => {
+					const file = event.currentTarget.files?.[0];
+					event.currentTarget.value = "";
+					if (file) void logo.upload(file);
+				}}
+			/>
+		{/if}
+	</div>
+	{#if logo.error}<span class="text-[12px] text-red-text" role="alert">{logo.error}</span>{/if}
+	{#if githubOpen && githubAnchor}
+		<Menu anchor={githubAnchor} placement="bottom-end" label="Take the logo from a repository's owner" onclose={() => (githubOpen = false)}>
+			{#each logo.repos as repo (repo.id)}
+				<MenuItem onselect={() => void logo.fromGithub(repo.id)}><span class="font-mono text-[12px]">{repo.fullName}</span></MenuItem>
+			{:else}
+				<MenuItem disabled onselect={() => {}}>No repository in this workspace yet</MenuItem>
+			{/each}
+		</Menu>
+	{/if}
 </SettingsSection>
 
 <SettingsSection title="Agents" description="What project agents and chats start with when a person has not picked a model.">

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { GitAuthor } from "@yard/shared/protocol";
-import type { BoxDriver, BoxSpec, RunResult } from "../box/driver.ts";
+import type { BoxDriver, BoxSpec, ExecHandle, RunResult } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { redact } from "../log.ts";
 import { RpcError } from "../rpc.ts";
@@ -14,6 +14,8 @@ export interface GitOptions {
 	maxBytes?: number;
 	/** Do not throw on a non-zero exit. */
 	allowFail?: boolean;
+	/** More environment for this one command (`GIT_INDEX_FILE`). */
+	env?: Record<string, string>;
 }
 
 export class GitError extends RpcError {
@@ -38,7 +40,7 @@ export class Git {
 		return runInBox(this.driver, spec, argv, { cwd, timeoutMs: 5 * 60_000 });
 	}
 
-	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
+	private command(args: string[], options: GitOptions): { argv: string[]; env: Record<string, string> } {
 		const env: Record<string, string> = {
 			GIT_TERMINAL_PROMPT: "0",
 			// The runner reads status and diffs while an agent may be committing in the same checkout.
@@ -46,6 +48,7 @@ export class Git {
 			GIT_OPTIONAL_LOCKS: "0",
 			GIT_CONFIG_NOSYSTEM: "1",
 			LC_ALL: "C",
+			...options.env,
 		};
 		if (options.auth) {
 			redact(options.auth.token);
@@ -72,8 +75,19 @@ export class Git {
 			"core.quotepath=false",
 			...args,
 		];
+		return { argv, env };
+	}
+
+	async run(spec: BoxSpec, cwd: string, args: string[], options: GitOptions = {}): Promise<RunResult> {
+		const { argv, env } = this.command(args, options);
 		const result = await runInBox(this.driver, spec, argv, { cwd, env, stdin: options.stdin, timeoutMs: options.timeoutMs ?? 120_000, maxBytes: options.maxBytes });
 		if (result.code !== 0 && !options.allowFail) throw new GitError(args, result);
 		return result;
+	}
+
+	/** Like `run`, with the output as a stream (a binary archive), for the caller to read and wait on. */
+	stream(spec: BoxSpec, cwd: string, args: string[], options: Omit<GitOptions, "stdin" | "maxBytes" | "allowFail"> = {}): ExecHandle {
+		const { argv, env } = this.command(args, options);
+		return this.driver.exec(spec, argv, { cwd, env });
 	}
 }

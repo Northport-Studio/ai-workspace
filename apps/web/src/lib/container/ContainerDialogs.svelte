@@ -80,7 +80,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} whole={session.specRequest.whole} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

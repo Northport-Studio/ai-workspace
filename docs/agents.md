@@ -111,6 +111,35 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
   **Change limit** opens the setting for whoever may change it. On an
   official runner, shared by every organization, both are for instance
   admins only.
+- The runner also holds new turns while its **machine is overloaded** (the
+  load gate, see [runner.md](runner.md#load-gate)). A turn queued for load
+  says so in the chat: a system line ("The runner is under heavy load (CPU
+  94%). Your message is queued (position 3) and will start automatically.")
+  that the API rewrites in place as the turn moves up (`ChatEngine.update`
+  publishes `chat.message` again with the same id) and once more when it
+  starts. The queued line and the composer show a **Runner busy** badge.
+  Start now still works, but only after a warning that it adds to the load
+  (`?confirmLoad=true`; without it the API answers 409 `runner_overloaded`).
+- Queue order on the runner: chat turns first, then project spec and
+  implement turns; within each, the workspace with the fewest turns running
+  (the one that started least recently on a tie), then arrival. Turns start
+  one at a time with a short settle delay, and a waiting turn has no box:
+  its box starts when it leaves the queue. Hundreds of projects can be
+  started at once; they run a few at a time.
+- **Out of AI usage.** Adapters tell a usage limit apart from other errors
+  (`isUsageLimit`: "usage limit reached", "You've hit your limit", an API
+  key out of credit), with the reset time when the CLI gives one. The turn
+  then does not end in an error: its message goes back into the chat's queue
+  **held** for that agent account (`chat_queue.held_by`, `agent_usage_limit`),
+  the chat says so, and the account's other turns wait too, including ones
+  already waiting on a runner. Other accounts keep running. At the reset
+  time they go back into the queue by themselves; without one, **Resume** in
+  the chat (`POST /v1/chats/{id}/resume-usage`) does it.
+- **Retry.** A chat whose last turn failed has **Retry**
+  (`POST /v1/chats/{id}/retry`): the same message goes again, through the
+  queue, and the agent carries on from the conversation so far. **Retry all
+  failed** in a runner's queue view (or a workspace's, for its own) queues
+  every failed chat and every project that failed while being created.
 - The runner turns each CLI's own output format into the same `AgentEvent`s
   (`packages/shared/src/contract/agent-events.ts`): text, tool steps, the
   to-do list, errors. Adapters live in `apps/runner/src/agent/adapters/`,
@@ -137,8 +166,12 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
   into a note, and how to lay out what it adds: `yard-canvas size`,
   `yard-canvas group` (one titled group per topic) and `yard-canvas list`;
 - the selected blocks (with note text inlined) or, with nothing selected,
-  a listing of the whole canvas; repository highlights as "pay particular
-  attention to";
+  the pinned ones; repository highlights as "pay particular attention to".
+  A workspace message takes its context from the sheet that was open
+  (`sheetId` on `POST /v1/chats/{id}/messages`): its own pins, its notes'
+  paths under `sheets/<id>/`, and the sheet named in the prompt. A mirror on
+  it is listed as its source block, read from the source's sheet, and only
+  when the sender may open that sheet; otherwise it is left out;
 - the question contract below;
 - the recent conversation, quoted, and the new message.
 
@@ -175,7 +208,8 @@ agent is doing within a status. The only status changes that exist are
 and `done → ready | draft`; anything else is refused
 (`apps/api/src/lib/containers.ts`).
 
-- **Create spec** copies the selected blocks into the project's own canvas
+- **Create spec** copies the selected blocks (and the pinned ones of the
+  sheet it was pressed on; mirrors as their source blocks) into the project's own canvas
   (each remembers the workspace block it came from), adds worktrees
   (`new worktree` or `read-only` per repository), places a project block
   on the workspace canvas, and starts a `spec-draft` turn. The bar is on a
@@ -244,5 +278,5 @@ the screenshot stack use it.
 
 ## Not verified against the real services yet
 
-Listed with commands in [todo.md](todo.md): signing in to real Claude,
+Listed with commands under "Needs a manual check" in the [roadmap](roadmap.md): signing in to real Claude,
 Codex and Cursor accounts, and one real turn with each.

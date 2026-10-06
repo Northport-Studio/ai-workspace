@@ -23,7 +23,7 @@ export function runnerName(text: string): string {
 }
 
 /** Directory names a container may not take inside a workspace home. */
-export const RESERVED_CONTAINER_SLUGS = new Set(["canvas", "uploads", "contexts", "repos", "workspace"]);
+export const RESERVED_CONTAINER_SLUGS = new Set(["canvas", "uploads", "contexts", "repos", "workspace", "sheets"]);
 
 export function isValidContainerSlug(slug: string): boolean {
 	return /^[a-z0-9][a-z0-9-]{0,27}$/.test(slug) && !RESERVED_CONTAINER_SLUGS.has(slug);

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ChatMessage } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
-	import { hideOpenQuestions, highlightFences, renderMarkdown } from "./markdown.ts";
+	import { hideOpenQuestions, highlightFences, renderMarkdown, type RenderOptions } from "./markdown.ts";
 
 	interface Props {
 		/** The reply as the agent wrote it (markdown). */
@@ -12,16 +12,19 @@
 		fileHref?: (text: string) => string | null;
 		/** Where a workspace path in the reply loads from (images, video, audio, relative links), or null to leave it as written. Without it nothing is drawn. */
 		fileSrc?: (path: string) => string | null;
+		/** Links to the workspace's repositories on GitHub, as chips (`lib/github/links.svelte.ts`). */
+		githubPill?: RenderOptions["githubPill"];
+		referencePill?: RenderOptions["referencePill"];
 	}
 
-	let { text, streaming = false, fileHref, fileSrc }: Props = $props();
+	let { text, streaming = false, fileHref, fileSrc, githubPill, referencePill }: Props = $props();
 
 	/** Bumped when highlighted code for this reply becomes available. */
 	let highlighted = $state(0);
 
 	const html = $derived.by(() => {
 		void highlighted;
-		return renderMarkdown(streaming ? hideOpenQuestions(text) : text, { fileHref, workspaceUrl: fileSrc });
+		return renderMarkdown(streaming ? hideOpenQuestions(text) : text, { fileHref, workspaceUrl: fileSrc, githubPill, referencePill });
 	});
 
 	$effect(() => {

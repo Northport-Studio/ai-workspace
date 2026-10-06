@@ -10,11 +10,12 @@ import { RpcError } from "../rpc.ts";
  *   uploads/     uploaded files and images
  *   contexts/    reusable context groups
  *   .yard/      block metadata, document state, attachments
+ *   sheets/<id>/ the other sheets of the workspace canvas, each laid out like `~` itself (canvas/, .yard/)
  *   repos/<r>/   primary clones (reference only)
  *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
  *   <slug>/<r>/  git worktree on branch ctr/<slug>
  */
-export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", ".yard"] as const;
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", ".yard"] as const;
 export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 
 /**
@@ -25,7 +26,28 @@ export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 export const USER_HOME_DIR = ".yard/userhome";
 
 /** What the workspace history repo tracks: an allowlist, so dotfiles and caches in `~` never get committed. */
-export const WORKSPACE_EXCLUDE = ["/*", "!/canvas", "!/uploads", "!/contexts", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/conflicts/", `/${USER_HOME_DIR}/`].join("\n");
+export const WORKSPACE_EXCLUDE = [
+	"/*",
+	"!/canvas",
+	"!/uploads",
+	"!/contexts",
+	"!/sheets",
+	"!/.yard",
+	"/.yard/docs/",
+	"/.yard/run/",
+	"/.yard/snapshot.json",
+	"/.yard/conflicts/",
+	`/${USER_HOME_DIR}/`,
+	"/sheets/*/.yard/docs/",
+	"/sheets/*/.yard/run/",
+	"/sheets/*/.yard/snapshot.json",
+	"/sheets/*/.yard/conflicts/",
+].join("\n");
+
+/** A sheet's directory, relative to the workspace home. The id is checked by the caller (`DocRef`). */
+export const sheetPath = (sheet: string) => `sheets/${sheet}`;
+/** Where a deleted sheet's directory goes: still in the workspace's history, off every canvas. */
+export const archivedSheetPath = (sheet: string) => `.yard/archive/sheets/${sheet}`;
 
 const REPO_SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 

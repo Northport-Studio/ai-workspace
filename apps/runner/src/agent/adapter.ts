@@ -24,6 +24,36 @@ export interface AgentAdapter {
 	parse(line: string, state: ParseState): AgentEvent[];
 	/** True when stderr or an error message means "the account needs signing in again". */
 	isAuthError(text: string): boolean;
+	/** The account ran out of AI usage (`usageLimit`): null when the text says something else. */
+	usageLimit(text: string): UsageLimit | null;
+}
+
+/** An account out of AI usage, until `resetsAt` (ISO) when the provider said. */
+export interface UsageLimit {
+	resetsAt?: string;
+}
+
+/**
+ * How the CLIs say an account is out of usage, as far as they say it in words: Claude Code ("Claude AI usage limit
+ * reached|1760000000", "5-hour limit reached ∙ resets 3pm", "You've hit your limit · resets 7pm"), Codex ("You've hit
+ * your usage limit… try again in 2 hours 5 minutes", `usage_limit_reached`), Cursor ("You've hit your usage limit"),
+ * and an API key whose credit ran out. A rate limit (`rate_limit_error`, 429) passes in seconds and is not one.
+ */
+const USAGE_LIMIT = /usage limit|usage_limit_reached|(hour|weekly|daily|opus|session) limit reached|you'?ve (hit|reached) your (usage )?limit|credit balance is too low|insufficient_quota|quota exceeded/i;
+
+export function usageLimitOf(text: string, now = Date.now()): UsageLimit | null {
+	if (!USAGE_LIMIT.test(text)) return null;
+	// Claude Code's older form ends with the reset time as Unix seconds.
+	const epoch = text.match(/limit reached\|(\d{10})\b/i);
+	if (epoch) return { resetsAt: new Date(Number(epoch[1]) * 1000).toISOString() };
+	const after = text.match(/try again in ((?:\d+\s*(?:days?|hours?|hrs?|minutes?|mins?|seconds?|secs?)[\s,and]*)+)/i);
+	if (after) {
+		const unit: Record<string, number> = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1_000 };
+		let ms = 0;
+		for (const [, n, u] of after[1]!.matchAll(/(\d+)\s*([dhms])/gi)) ms += Number(n) * unit[u!.toLowerCase()]!;
+		if (ms > 0) return { resetsAt: new Date(now + ms).toISOString() };
+	}
+	return {};
 }
 
 /** Scratch space an adapter keeps between lines of one turn. */
