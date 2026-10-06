@@ -3,7 +3,7 @@ import { LINK_PROTOCOL_MIN, LINK_PROTOCOL_VERSION, LinkCloseCode, type LinkHello
 import type { z } from "zod";
 import type { ServerWebSocket } from "bun";
 import { eq } from "drizzle-orm";
-import { runner } from "../db/schema/index.ts";
+import { org, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { RunnerSocket } from "../lib/link-registry.ts";
 import { verifyDeviceProof } from "../lib/runner-devices.ts";
@@ -60,7 +60,8 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		}
 		data.greeted = true;
 		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
-		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS });
+		const [listed] = await deps.db.select({ name: runner.name, scope: runner.scope, org: org.name }).from(runner).leftJoin(org, eq(org.id, runner.orgId)).where(eq(runner.id, data.runnerId));
+		data.socket!.send({ type: "welcome", runnerId: data.runnerId, serverTime: new Date().toISOString(), directKeys: await deps.direct.publicKeys(), webOrigins: deps.env.WEB_ORIGINS, ...listed });
 		startPings(ws, data);
 	};
 

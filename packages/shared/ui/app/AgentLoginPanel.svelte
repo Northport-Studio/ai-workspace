@@ -9,11 +9,16 @@
 		/** Device flow: the code to type on that page. */
 		userCode: string | null;
 		error: string | null;
+		/** The runner the sign-in runs on. */
+		runner?: { id: string; name: string } | null;
+		/** The online runners it could run on instead. */
+		runners?: { id: string; name: string }[];
 	}
 </script>
 
 <script lang="ts">
 	import Button from "../Button.svelte";
+	import Select from "../controls/Select.svelte";
 	import Spinner from "../Spinner.svelte";
 	import TextField from "../TextField.svelte";
 
@@ -31,7 +36,8 @@
 		runnersHref?: string;
 		oncodechange: (code: string) => void;
 		onsubmit: () => void;
-		onrestart: () => void;
+		/** Start again, on `runnerId` when one was picked. */
+		onrestart: (runnerId?: string) => void;
 		/** Cancel while in progress; also "Done" once signed in unless `ondone` is set. */
 		oncancel: () => void;
 		ondone?: () => void;
@@ -44,6 +50,10 @@
 
 	const phase = $derived(login.phase);
 	const pasting = $derived(phase === "awaiting_code" || phase === "verifying");
+	const runners = $derived(login.runners ?? []);
+	// A failed sign-in starts again on another runner by default: the one it ran on is likely the one that failed.
+	let picked = $state<string | null>(null);
+	const retryOn = $derived(picked && runners.some((r) => r.id === picked) ? picked : (runners.find((r) => r.id !== login.runner?.id) ?? runners[0])?.id);
 
 	const LINK = "inline-flex max-w-full items-center justify-center gap-[7px] rounded-[8px] bg-accent px-[13px] py-[8px] text-[12.5px] font-semibold leading-none text-white transition-[filter] duration-100 hover:brightness-110";
 	const STEP = "grid h-[20px] w-[20px] flex-none place-items-center rounded-full bg-hover-3 font-mono text-[10.5px] font-semibold text-fg-2";
@@ -60,7 +70,7 @@
 	{#if phase === "starting" || phase === "none"}
 		<div class="flex items-center gap-[10px] rounded-[10px] bg-input px-[13px] py-[14px] text-[13px] text-fg-3">
 			<Spinner size={13} />
-			<span>Starting the {agentName} sign-in on a runner…</span>
+			<span>Starting the {agentName} sign-in on {login.runner ? login.runner.name : "a runner"}…</span>
 		</div>
 	{:else if pasting}
 		<div class="flex gap-[11px]">
@@ -105,8 +115,12 @@
 	{:else}
 		<div class="flex flex-col gap-[6px] rounded-[10px] border border-red-tint/30 bg-red-tint/12 px-[13px] py-[11px] text-[12.5px] leading-[1.5] text-red-text" role="alert">
 			<span>{login.error ?? (phase === "expired" ? "The sign-in took too long. Start again." : "The sign-in did not finish.")}</span>
+			{#if login.runner}<span class="text-fg-4">Ran on {login.runner.name}.</span>{/if}
 			{#if runnersHref}<a href={runnersHref} class="self-start underline underline-offset-2">Open Runners</a>{/if}
 		</div>
+		{#if runners.length > 1 && retryOn}
+			<Select label="Runner" full value={retryOn} options={runners.map((r) => ({ value: r.id, label: r.name, hint: r.id === login.runner?.id ? "tried" : undefined }))} onchange={(v) => (picked = v)} />
+		{/if}
 	{/if}
 
 	<div class="flex items-center justify-end gap-[8px]">
@@ -115,7 +129,7 @@
 		{:else}
 			<Button variant="ghost" size="sm" onclick={() => oncancel()}>Cancel</Button>
 			{#if phase === "error" || phase === "expired"}
-				<Button size="sm" loading={busy} onclick={() => onrestart()}>Start again</Button>
+				<Button size="sm" loading={busy} onclick={() => onrestart(runners.length > 1 ? retryOn : undefined)}>Start again</Button>
 			{/if}
 		{/if}
 	</div>

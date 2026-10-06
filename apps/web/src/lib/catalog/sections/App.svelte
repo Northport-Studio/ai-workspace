@@ -19,6 +19,9 @@
 		CardRow,
 		ChatActionCard,
 		ChatActivity,
+		SubagentList,
+		type SubagentRow,
+		SubagentThread,
 		ChatForkConfirm,
 		ChatMessage,
 		ChatTabs,
@@ -172,6 +175,24 @@
 		{ id: "s8", kind: "other", label: "Updated the plan" },
 	];
 	let activityOpen = $state(true);
+
+	// Subagents: times are fixed against `subagentNow`, so the demo looks the same at every capture.
+	const subagentNow = Date.parse("2026-10-05T10:02:00Z");
+	const subagentRows: SubagentRow[] = [
+		{ id: "a1", description: "Find every caller of useSelection", agentType: "Explore", status: "running", startedAt: "2026-10-05T10:01:18Z", lastStep: "Running Searched useSelection in northport/atlas", canStop: true },
+		{ id: "a2", description: "Run the asset tests", agentType: "general-purpose", status: "running", startedAt: "2026-10-05T09:58:51Z", canStop: true },
+		{ id: "a3", description: "Count files", agentType: "general-purpose", status: "completed", startedAt: "2026-10-05T09:55:00Z", endedAt: "2026-10-05T09:55:09Z", canStop: false },
+		{ id: "a4", description: "Slow count", agentType: "general-purpose", status: "stopped", startedAt: "2026-10-05T09:50:00Z", endedAt: "2026-10-05T09:50:41Z", canStop: false },
+		{ id: "a5", description: "Migrate the fixtures", status: "failed", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:42:13Z", canStop: false },
+	];
+	let subagentStopping = $state<string[]>(["a2"]);
+	let subagentOpened = $state("—");
+	let subagentStepsOpen = $state(true);
+	const subagentSteps: ActivityStep[] = [
+		{ id: "t1", kind: "search", label: "Searched useSelection", detail: "northport/atlas" },
+		{ id: "t2", kind: "read", label: "Read AssetGrid.tsx", detail: "apps/web/src/assets/AssetGrid.tsx", href: "#SubagentThread" },
+		{ id: "t3", kind: "run", label: "Ran rg -n useSelection", input: '{\n  "command": "rg -n useSelection"\n}', output: "src/assets/AssetGrid.tsx:12\nsrc/assets/BulkActionBar.tsx:4" },
+	];
 	let activityDoneOpen = $state(false);
 
 	let chips = $state([
@@ -290,6 +311,20 @@
 		{ note: "awaiting_device", state: { phase: "awaiting_device", url: "https://auth.openai.com/codex/device", userCode: "QK7M-2XWP", error: null } },
 		{ note: "authorized", state: { phase: "authorized", url: null, userCode: null, error: null } },
 		{ note: "expired", state: { phase: "expired", url: null, userCode: null, error: "The sign-in took too long. Start again." } },
+		{
+			note: "error, other runners",
+			state: {
+				phase: "error",
+				url: null,
+				userCode: null,
+				error: "could not start box ws-ws_agentlogin: docker: Error response from daemon: not a directory",
+				runner: { id: "rnr_laptop", name: "Laptop" },
+				runners: [
+					{ id: "rnr_laptop", name: "Laptop" },
+					{ id: "rnr_hel", name: "debian-server-hel-1" },
+				],
+			},
+		},
 		{ note: "error, no runner", state: { phase: "error", url: null, userCode: null, error: "Signing in needs a runner, and none of yours is online." }, runnersHref: "#AgentLoginPanel" },
 	];
 </script>
@@ -586,6 +621,27 @@
 		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />
 		<ChatActivity steps={[]} running open ontoggle={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="SubagentList" note="the turn's subagents above its steps: running ones count their time up and can be stopped one by one (one is stopping), finished ones open read-only; without onstop (a finished turn) there are no Stop buttons">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-[9px] bg-surface p-[14px]">
+		<SubagentList subagents={subagentRows} now={subagentNow} title="Running agents (2)" stopping={subagentStopping} onopen={(id) => (subagentOpened = id)} onstop={(id) => (subagentStopping = [...subagentStopping, id])} />
+		<SubagentList subagents={subagentRows.slice(2)} now={subagentNow} title="Agents (3)" onopen={(id) => (subagentOpened = id)} />
+		<span class="font-mono text-[11px] text-fg-5">opened: {subagentOpened}</span>
+	</div>
+</Demo>
+
+<Demo name="SubagentThread" note="one subagent's own thread, in place of the feed: what it was asked (collapsed), its steps, its reply; running with Stop, and finished (read-only)">
+	<div class="flex flex-wrap gap-[14px]">
+		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
+			<SubagentThread subagent={{ ...subagentRows[0]!, prompt: "Find every place that calls useSelection in northport/atlas and list the files with line numbers.", background: true }} steps={subagentSteps} now={subagentNow} stepsOpen={subagentStepsOpen} onsteps={() => (subagentStepsOpen = !subagentStepsOpen)} onback={() => {}} onstop={() => {}} />
+		</div>
+		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
+			<SubagentThread subagent={{ ...subagentRows[2]!, prompt: "Run `ls /etc | wc -l` and report the number.", summary: "104" }} steps={[{ id: "u1", kind: "run", label: "Ran ls /etc | wc -l", output: "104" }]} now={subagentNow} stepsOpen={false} onsteps={() => {}} onback={() => {}}>
+				{#snippet reply()}<ChatMessage role="assistant" html={"<p>There are <strong>104</strong> entries in <code>/etc</code>.</p>"} />{/snippet}
+			</SubagentThread>
+		</div>
 	</div>
 </Demo>
 
@@ -1316,7 +1372,7 @@
 					runnersHref={item.runnersHref}
 					oncodechange={(v) => (loginCode = v)}
 					onsubmit={() => (connectionEvent = `submit ${loginCode}`)}
-					onrestart={() => (connectionEvent = "restart")}
+					onrestart={(runnerId) => (connectionEvent = runnerId ? `restart on ${runnerId}` : "restart")}
 					oncancel={() => (connectionEvent = "cancel")}
 					oncopy={(text) => (connectionEvent = `copy ${text}`)}
 				/>

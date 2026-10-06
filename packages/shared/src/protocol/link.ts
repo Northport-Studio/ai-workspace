@@ -89,6 +89,11 @@ export const LinkWelcome = z.object({
 	directKeys: z.array(z.object({ kid: z.string(), publicKey: z.string() })).optional(),
 	/** The web app's origins: the only pages a runner's direct endpoint answers. */
 	webOrigins: z.array(z.string()).optional(),
+	/** How the runner is listed on the Runners page, so its log says what it is connected as. */
+	name: z.string().optional(),
+	scope: z.enum(["official", "org", "personal"]).optional(),
+	/** The organization an `org` runner belongs to. */
+	org: z.string().nullable().optional(),
 });
 
 /**
