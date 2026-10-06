@@ -136,10 +136,10 @@ and is printed, so add it to the map. `--list` shows which areas run each
 file and any tracked file that is not mapped. The selection is unit-tested
 in `scripts/lib/e2e-select.test.ts`.
 
-CI runs every file on a push to `main`. Running `e2e:changed` against the
-base branch on pull requests is temporarily off (see the `TODO` in
-`.github/workflows/checks.yml`). Since the pull request is the gate, work in
-progress does not rerun the whole selection on every step: `--quick` keeps
+CI runs every file on a push to `main`. The checks workflow, including
+`e2e:changed` against the base branch, is temporarily off on pull requests
+(see the `TODO` in `.github/workflows/checks.yml`). Work in progress does
+not rerun the whole selection on every step: `--quick` keeps
 the journeys a change maps to directly plus `smoke` when infrastructure
 would pull in everything, and `e2e:step` (`--base HEAD --quick`) checks only
 the uncommitted step. `AGENTS.md` → Tests says what to run when.

@@ -100,12 +100,11 @@ the visual contract: `docs/design/`.
 ## Tests
 
 - `bun run typecheck`, `bun run test`, the browser tests and the `check:*`
-  scripts must stay green. The pull request's checks are the gate: they run
-  all of them except the browser journeys, which are temporarily off on
-  pull requests (`main` still runs every journey), so the
-  `e2e:changed --quick` below is the only browser check before merge. You
-  do not have to repeat that work on every step. **Test in proportion to
-  the step:**
+  scripts must stay green. CI checks are temporarily off on pull requests
+  and only run on `main` after merge (every journey), so the
+  `bun run check` and `e2e:changed --quick` below are the only checks
+  before merge. You do not have to repeat that work on every step. **Test
+  in proportion to the step:**
 
   | When | Run |
   | --- | --- |
