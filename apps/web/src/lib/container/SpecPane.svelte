@@ -399,6 +399,7 @@
 							files={noteFiles(canvas)}
 							{references}
 							dnd={noteDnd(canvas)}
+							criteria={container.criteria.open}
 							placeholder={canvas.readOnly ? "spec.md is empty." : container.flow === "direct" ? "No spec: the agent works from the instructions. Write one here if you want to steer it." : "Write the spec…"}
 						/>
 					</div>

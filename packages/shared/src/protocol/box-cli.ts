@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { AppName, AppSpec } from "./hoster.ts";
+import { TestConfigBody } from "../contract/tests.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -50,6 +51,17 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("box.memory.lower") }),
 	/** A short-lived ticket for one of this project's `team` app URLs, for `curl -H` or `yard-shot`. */
 	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
+	/** How Yard runs a repository's tests in this workspace (`yard tests config show`). */
+	z.object({ op: z.literal("tests.config.show"), project: Slug.optional(), repo: RepoSlug }),
+	/** Sets it for the workspace (there is no project layer: a baseline is the workspace's). */
+	z.object({ op: z.literal("tests.config.set"), project: Slug.optional(), repo: RepoSlug, config: TestConfigBody }),
+	/** Takes a baseline at the head of the workspace's branch. `job`: where one started earlier is. */
+	z.object({ op: z.literal("tests.baseline"), project: Slug.optional(), repo: RepoSlug, job: z.string().uuid().optional() }),
+	/**
+	 * Runs the project's checkout and compares it with the baseline. `cached`: the last run instead. `criterion`:
+	 * the spec criterion this run is about, marked blocked by the base branch when only the base's failures remain.
+	 */
+	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 

@@ -48,6 +48,7 @@ import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rp
 import { type StateFile, stateFile } from "./state.ts";
 import { SyncEngine } from "./sync/engine.ts";
 import { sweepDirectory } from "./trash.ts";
+import { runAtCommit, runSuite } from "./tests/run.ts";
 import { provisionWorkspace } from "./workspace/provision.ts";
 import { restoreWorkspace } from "./workspace/restore.ts";
 import { exportWorkspace, importWorkspace, manifestOf } from "./workspace/transfer.ts";
@@ -763,6 +764,20 @@ export class Runner {
 			const aborted = await this.gitOps.abort(spec, root);
 			this.gitMoved(account, p.root);
 			return { aborted };
+		});
+
+		r.method("tests.run", async (p) => {
+			if (p.checkout) {
+				// A baseline: the workspace's clone at a commit, in the workspace's box.
+				if (p.root.scope !== "repo" || !p.root.repo) throw new RpcError("invalid_root", "A run at a commit names the repository's clone.");
+				const { root, spec } = await this.rooted(p.root);
+				return runAtCommit({ driver: this.driver, git: this.git, gitOps: this.gitOps }, spec, root, p.root.repo, p.checkout, p.setup, p.commands);
+			}
+			if (p.root.scope !== "worktree") throw new RpcError("invalid_root", "A project's run names its worktree.");
+			const { root, spec } = await this.rooted(p.root);
+			const status = await this.gitOps.status(spec, root);
+			const ran = await runSuite(this.driver, spec, root, p.setup, p.commands);
+			return { head: status.head, dirty: status.dirty > 0, conflict: false, ...ran };
 		});
 
 		r.method("doc.load", (p) => this.docs.state(p));

@@ -1,0 +1,10 @@
+bun test v1.4.2 (744846f84)
+
+e2e/slow.test.ts:
+(fail) journey times out [1000.34ms]
+  ^ this test timed out after 1000ms.
+
+ 1 pass
+ 1 fail
+ 1 expect() calls
+Ran 2 tests across 1 file. [1005.00ms]

@@ -4,6 +4,7 @@ export const covers = [
 	"CommitList",
 	"ConflictCard",
 	"OpenCriteriaCard",
+	"CriterionNote",
 	"ContainerToolbar",
 	"CriteriaProgress",
 	"DangerRow",

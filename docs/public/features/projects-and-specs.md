@@ -159,7 +159,11 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
-  meet or check stays unticked with an `Open:` note saying why;
+  meet or check stays unticked with an `Open:` note saying why, and the
+  spec shows that reason beside its checkbox. A criterion that fails only
+  because of the base branch shows **Blocked by base branch** instead, and
+  is ticked by Yard once the base is fixed
+  ([test baselines](test-baselines.md#blocked));
 - the sidebar row shows how far it is: while the agent works, the steps
   done across all phases (`4/9 steps · 44%`), with **Phase 2/4 · <the step
   it is on>** under it; without a progress file, the agent's task list

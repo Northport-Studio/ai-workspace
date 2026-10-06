@@ -7606,11 +7606,82 @@
 							"string",
 							"null"
 						]
+					},
+					"blocked": {
+						"$ref": "#/components/schemas/CriterionBlock"
 					}
 				},
 				"required": [
 					"text",
 					"reason"
+				]
+			},
+			"CriterionBlock": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"repo": {
+						"type": "string"
+					},
+					"branch": {
+						"type": "string"
+					},
+					"baseSha": {
+						"type": "string"
+					},
+					"failures": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestFailure"
+						}
+					},
+					"count": {
+						"type": "integer"
+					},
+					"conflict": {
+						"type": "boolean"
+					},
+					"checkedAt": {
+						"type": "string"
+					}
+				},
+				"default": null,
+				"required": [
+					"repo",
+					"branch",
+					"baseSha",
+					"failures",
+					"count",
+					"conflict",
+					"checkedAt"
+				]
+			},
+			"TestFailure": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"test",
+							"type"
+						]
+					},
+					"file": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"command": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"file",
+					"name"
 				]
 			},
 			"ContainerRepo": {
@@ -9568,6 +9639,223 @@
 				},
 				"required": [
 					"url"
+				]
+			},
+			"TestConfig": {
+				"type": "object",
+				"properties": {
+					"setup": {
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 2000,
+						"default": null
+					},
+					"commands": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestCommand"
+						},
+						"minItems": 1,
+						"maxItems": 10
+					},
+					"repo": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"commands",
+					"repo",
+					"updatedAt"
+				]
+			},
+			"TestCommand": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z0-9][a-z0-9._-]{0,39}$"
+					},
+					"run": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"format": {
+						"$ref": "#/components/schemas/TestFormat"
+					},
+					"timeoutMin": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 120,
+						"default": 30
+					}
+				},
+				"required": [
+					"name",
+					"run",
+					"format"
+				]
+			},
+			"TestFormat": {
+				"type": "string",
+				"enum": [
+					"bun-test",
+					"playwright",
+					"tsc"
+				]
+			},
+			"TestConfigBody": {
+				"type": "object",
+				"properties": {
+					"setup": {
+						"type": [
+							"string",
+							"null"
+						],
+						"minLength": 1,
+						"maxLength": 2000,
+						"default": null
+					},
+					"commands": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestCommand"
+						},
+						"minItems": 1,
+						"maxItems": 10
+					}
+				},
+				"required": [
+					"commands"
+				]
+			},
+			"TestBaselineView": {
+				"type": "object",
+				"properties": {
+					"baseline": {
+						"$ref": "#/components/schemas/TestBaseline"
+					},
+					"configured": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"baseline",
+					"configured"
+				]
+			},
+			"TestBaseline": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"repo": {
+						"type": "string"
+					},
+					"branch": {
+						"type": "string"
+					},
+					"sha": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"running",
+							"ready",
+							"failed"
+						]
+					},
+					"failures": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestFailure"
+						}
+					},
+					"perCommand": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/TestCommandResult"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"stale": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"repo",
+					"branch",
+					"sha",
+					"status",
+					"failures",
+					"perCommand",
+					"error",
+					"startedAt",
+					"finishedAt",
+					"stale"
+				]
+			},
+			"TestCommandResult": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"exit": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"ok": {
+						"type": "boolean"
+					},
+					"count": {
+						"type": "integer"
+					},
+					"oomKilled": {
+						"type": "boolean"
+					},
+					"why": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"name",
+					"exit",
+					"ok",
+					"count",
+					"oomKilled",
+					"why"
 				]
 			},
 			"ConflictList": {
@@ -39705,6 +39993,404 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/HostedTicket"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/repos/{id}/tests/config": {
+			"get": {
+				"tags": [
+					"tests"
+				],
+				"summary": "How Yard runs a repository's tests in this workspace (404 when it has no test config)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TestConfig"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"tests"
+				],
+				"summary": "Set the test commands, their output formats and an optional setup for a repository",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TestConfigBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TestConfig"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/repos/{id}/tests/baseline": {
+			"get": {
+				"tags": [
+					"tests"
+				],
+				"summary": "The latest test baseline of the workspace's branch, stale when the branch moved past it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TestBaselineView"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"tests"
+				],
+				"summary": "Take a test baseline at the branch's head (again, when the last one failed); answers while it runs",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TestBaselineView"
 								}
 							}
 						}

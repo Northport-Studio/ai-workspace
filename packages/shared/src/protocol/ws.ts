@@ -66,6 +66,8 @@ export const ServerEventName = z.enum([
 	"app.log",
 	/** On a workspace's channel: an app config or env value changed in some layer, `{ workspaceId, containerId }` (containerId null for the workspace layer); reload the apps. */
 	"app.config",
+	/** On a workspace's channel: a repository's test baseline started, finished or failed, `{ workspaceId, repo }` (the slug); reload it. */
+	"tests.baseline",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 
