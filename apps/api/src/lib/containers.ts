@@ -1062,7 +1062,11 @@ export class Containers {
 		}
 	}
 
-	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase"): Promise<ContainerRow> {
+	/**
+	 * Merges every open pull request of the project, or none. `known` is whether each can be merged (by repository
+	 * id), when the caller has just asked GitHub (the merge queue): those are not asked again.
+	 */
+	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase", known?: Map<string, Mergeable>): Promise<ContainerRow> {
 		const { db, env, githubUsers, repos } = this.deps;
 		const git = await githubUsers.actor(actor);
 		const ws = await this.workspaceOf(row);
@@ -1072,7 +1076,7 @@ export class Containers {
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
 		for (const { link, repo: r } of open) {
-			const mergeable = await pullMergeable(env, await tokenFor(r.fullName), r.fullName, link.prNumber!);
+			const mergeable = known?.get(r.id) ?? (await pullMergeable(env, await tokenFor(r.fullName), r.fullName, link.prNumber!));
 			if (mergeable !== link.prMergeable) await this.setPr(row, r, link, { number: link.prNumber!, url: link.prUrl ?? "", state: "open", mergeable }, { name: actor.name, onGitHub: false });
 			states.push({ slug: r.slug, number: link.prNumber!, base: link.base.replace(/^origin\//, ""), mergeable });
 		}
@@ -1101,7 +1105,7 @@ export class Containers {
 	 * Records a pull request opened or merged outside the Done bar (from a worktree's own Git card, or GitHub's
 	 * webhook). `by` is who did it, when that is known.
 	 */
-	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
+	async recordPr(workspaceId: string, slug: string, repoId: string, pr: { number: number; url: string; state: "open" | "closed" | "merged"; mergeable?: Mergeable | null }, by: { name: string | null; onGitHub: boolean } = { name: null, onGitHub: true }): Promise<void> {
 		const row = await this.bySlug(workspaceId, slug);
 		if (!row) return;
 		const found = (await this.repoRows(row.id)).find((r) => r.repo.id === repoId);

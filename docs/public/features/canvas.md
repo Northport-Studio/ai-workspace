@@ -4,7 +4,7 @@ slug: features/canvas
 description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
 section: Features
 order: 1
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -102,8 +102,10 @@ blocks onto a project's row in the sidebar does the same.
 
 ## The selection bar
 
-The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`),
-or that the whole canvas will be used when nothing is.
+The bar centred at the bottom says what is selected (`SELECTION · 3 BLOCKS`).
+With nothing selected, it reads `PINNED · N BLOCKS`: a new project or a chat
+message then uses only the pinned blocks. It reads `NO SELECTION` when
+nothing is pinned either.
 
 - **Create spec →** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).
@@ -125,6 +127,18 @@ To delete, press `Delete` or `Backspace`, or choose **Delete…** from the
 block's **…** menu. Yard asks first and names what goes, including what is
 inside a group. Undo brings it back, and the [history](history.md) keeps every
 saved version.
+
+## Archived blocks
+
+When every project that links a block is done, its badge reads
+`DONE IN "<project>"`. Press the badge and choose **Archive note** to put the
+block away: it leaves the canvas at once, is unpinned, and is no longer part
+of chat context or of new projects. The toast's **Undo** brings it back.
+
+While anything is archived, the toolbar shows **Archived (N)**. It lists each
+archived block with the project it was done in and when it was archived.
+**Restore** puts the block back where it was. Viewers see the list but cannot
+restore or archive.
 
 ## Sheets
 
@@ -166,7 +180,7 @@ applies them, says "Applied N changes made while the runner was away", and
 offers **Undo** if you would rather not keep them.
 
 The footer's right end shows one status for the workspace: **Healthy**,
-**Lagging**, **Runner offline** or **Not set up**. Click it for the details:
+**Under load**, **Lagging**, **Runner offline** or **Not set up**. Click it for the details:
 **Connection** (how long a round trip to the API and on to the runner takes,
 when the last reply came, and the recent round trips), **Runner** (online or
 offline, whether the workspace is read-only, and how busy the runner's
@@ -174,6 +188,17 @@ machine is: CPU, memory and the disk the workspaces are on, with a warning
 from 75% and "near limit" from 90%; runners older than 0.8.1 do not report
 this) and **Storage** (whether
 the workspace is saved to storage, and when it last was).
+
+**Under load** (amber) means the workspace is close to a limit while the
+connection is fine: the runner's machine is at 90% or more of its CPU,
+memory or disk, or one of the workspace's containers uses 90% or more of the
+CPU or memory set in Settings → Resources. A short spike does not count:
+CPU is averaged over the last 30 seconds (one minute for containers). The
+Runner tab names the cause, such as "High CPU" or "At its CPU limit", shows
+the workspace's own use against its limits, and links to Settings →
+Resources. It is a warning only: nothing becomes read-only. The workspace
+list shows the same workspace as **busy** instead of **online**. Container
+numbers need a runner on Docker, version 0.13.1 or later.
 
 Viewers always see the canvas read-only. See
 [sharing and roles](sharing-and-roles.md).

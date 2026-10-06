@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type * as Y from "yjs";
 import { fragmentToMarkdown } from "../doc/index.ts";
-import { BlockId, SPEC_FRAGMENT } from "./model.ts";
+import { BlockId, projectLinks, SPEC_FRAGMENT } from "./model.ts";
 import { addBlock, deleteBlocks, emptySpot, getBlock, readBlocks, updateBlock } from "./ops.ts";
 
 /**
@@ -113,12 +113,7 @@ export const docOps = {
 		result: z.object({ linkable: Ids, repoIds: z.array(z.string()), mirrors: z.array(MirrorRef) }),
 		run: (doc, { blockIds }) => {
 			const blocks = readBlocks(doc);
-			// Pinned blocks go into every new project, whatever was selected.
-			const wanted = [...new Set([...blockIds, ...blocks.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
-			const linkable = wanted.filter((id) => {
-				const b = blocks.find((x) => x.id === id);
-				return b && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
-			});
+			const linkable = projectLinks(blocks, blockIds);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = [...new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])))];

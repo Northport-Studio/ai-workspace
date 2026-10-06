@@ -47,7 +47,7 @@ import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
-import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
+import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
@@ -127,6 +127,7 @@ export class Runner {
 	readonly boxes: BoxManager;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
+	private readonly boxLoad: BoxLoadSampler;
 	/** Holds new agent turns while the machine is overloaded (`load.ts`). */
 	readonly load: LoadMonitor;
 	readonly accounts: PosixAccounts;
@@ -185,6 +186,7 @@ export class Runner {
 					});
 		this.boxes = new BoxManager(config, this.driver);
 		this.hostSampler = new HostSampler(config.homeRoot);
+		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		const cgroup = new CgroupReader();
 		this.load = new LoadMonitor({ read: () => combine(this.hostSampler.load(), cgroup.sample()) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
@@ -1512,6 +1514,8 @@ export class Runner {
 			privateContent: this.config.privateContent,
 			capabilities: () => this.capabilities(),
 			hostStats: () => ({ ...this.hostSampler.sample(), load: this.load.state, queueLength: this.turns.queueLength, runningTurns: this.turns.runningCount }),
+			// Without Docker there is no container to measure: send nothing rather than an empty reading.
+			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
@@ -1535,6 +1539,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		this.boxLoad.start();
 		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
@@ -1546,6 +1551,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.boxLoad.stop();
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;

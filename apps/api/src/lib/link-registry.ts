@@ -1,6 +1,7 @@
 import {
 	apiMethods,
 	type ApiMethod,
+	type BoxStats,
 	type HostStats,
 	type LinkMessage,
 	type MethodParams,
@@ -13,12 +14,29 @@ import {
 	runnerStreams,
 	type RunnerStream,
 } from "@yard/shared/protocol";
-import { RequestError } from "@yard/shared";
+import { boxLoad, combineLoad, hostLoad, type LoadLevel, NORMAL_LOAD, RequestError, type RunnerLoad, settleLoad } from "@yard/shared";
 import type { z } from "zod";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 /** A connection that sent something this recently is live: both ends ping every 10 s. */
 const ANSWERING_MS = 25_000;
+/** Machine readings kept per runner (one per 10 s pong): CPU is their mean, so one spike between normal readings is not load. */
+const HOST_READINGS = 3;
+/** Box snapshots kept per runner (a new one every 30 s): a box's CPU is their mean. */
+const BOX_READINGS = 2;
+
+/** The mean of the numbers that are there; null while fewer than `want` readings are kept, or fewer than `known` of them have a number. */
+function mean(values: (number | null)[], want: number, known = 1): number | null {
+	const numbers = values.filter((v): v is number => v !== null);
+	return values.length < want || numbers.length < known ? null : numbers.reduce((a, b) => a + b, 0) / numbers.length;
+}
+
+/** A workspace's load changed (`workspaceId`), or the machine's did, which concerns every workspace on the runner (`workspaceId: null`). */
+export interface LoadChange {
+	runnerId: string;
+	workspaceId: string | null;
+	level: LoadLevel;
+}
 
 /** The transport half of a connected runner. Implemented by the WebSocket route. */
 export interface RunnerSocket {
@@ -41,6 +59,12 @@ interface Connection {
 	rttMs: number | null;
 	/** How busy the runner's machine was at its last pong; null until it says (or from a runner older than 0.8.1). */
 	host: HostStats | null;
+	/** The last machine readings and box snapshots (by workspace id), newest last. */
+	hostReadings: HostStats[];
+	boxReadings: Record<string, BoxStats[]>[];
+	/** What was decided from them, with hysteresis: the machine, and each workspace's limits. */
+	machineLoad: RunnerLoad;
+	limitsLoad: Map<string, RunnerLoad>;
 }
 
 interface Pending {
@@ -105,6 +129,7 @@ export class LinkRegistry {
 	// biome-ignore lint/suspicious/noExplicitAny: as above
 	private readonly eventHandlers = new Map<string, ((runnerId: string, payload: any) => unknown)[]>();
 	private readonly statusListeners: ((runnerId: string, online: boolean) => void | Promise<void>)[] = [];
+	private readonly loadListeners: ((change: LoadChange) => void | Promise<void>)[] = [];
 	private nextId = 1;
 
 	/**
@@ -154,6 +179,11 @@ export class LinkRegistry {
 		this.statusListeners.push(listener);
 	}
 
+	/** Called only when a load level changes: a workspace's own limits, or the machine (for every workspace on it). */
+	onLoad(listener: (change: LoadChange) => void | Promise<void>): void {
+		this.loadListeners.push(listener);
+	}
+
 	/**
 	 * Registers a runner's socket. A newer connection for the same runner replaces the old one: the same process
 	 * reconnecting (the old socket may not have noticed it is dead yet), or one whose old connection went quiet.
@@ -170,18 +200,70 @@ export class LinkRegistry {
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
 		if (info.private !== undefined) this.markPrivate(runnerId, info.private);
-		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null });
+		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null, hostReadings: [], boxReadings: [], machineLoad: NORMAL_LOAD, limitsLoad: new Map() });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
 		return { ok: true };
 	}
 
-	/** The runner said something; `rttMs` when it was the answer to a ping, with `host` when it reports its machine. */
-	heard(runnerId: string, socket: RunnerSocket, rttMs?: number, host?: HostStats): void {
+	/**
+	 * The runner said something; `rttMs` when it was the answer to a ping, with `host` when it reports its machine
+	 * and `boxes` when it reports its boxes against their limits.
+	 */
+	heard(runnerId: string, socket: RunnerSocket, rttMs?: number, host?: HostStats, boxes?: Record<string, BoxStats[]>): void {
 		const conn = this.connections.get(runnerId);
 		if (!conn || conn.socket !== socket) return;
 		conn.lastFrameAt = Date.now();
 		if (rttMs !== undefined) conn.rttMs = rttMs;
-		if (host) conn.host = host;
+		if (host) {
+			conn.host = host;
+			conn.hostReadings = [...conn.hostReadings, host].slice(-HOST_READINGS);
+		}
+		// Every pong carries the runner's latest snapshot, which changes every 30 s: only a new one is a new reading.
+		if (boxes && JSON.stringify(boxes) !== JSON.stringify(conn.boxReadings.at(-1))) conn.boxReadings = [...conn.boxReadings, boxes].slice(-BOX_READINGS);
+		if (host || boxes) this.settle(conn);
+	}
+
+	/** The machine as its kept readings say: CPU averaged, everything else as last read. */
+	private smoothHost(conn: Connection): HostStats | null {
+		const last = conn.hostReadings.at(-1);
+		return last ? { ...last, cpuPercent: mean(conn.hostReadings.map((h) => h.cpuPercent), HOST_READINGS) } : null;
+	}
+
+	/** A workspace's boxes as the kept snapshots say: CPU averaged per box, memory as last read. */
+	private smoothBoxes(conn: Connection, workspaceId: string): BoxStats[] {
+		const latest = conn.boxReadings.at(-1)?.[workspaceId] ?? [];
+		return latest.map((box) => ({ ...box, cpuPercent: mean(conn.boxReadings.map((r) => r[workspaceId]?.find((b) => b.container === box.container)?.cpuPercent ?? null), BOX_READINGS, BOX_READINGS) }));
+	}
+
+	/** Decides the levels again and tells the listeners what changed. */
+	private settle(conn: Connection): void {
+		const changes: LoadChange[] = [];
+		const host = this.smoothHost(conn);
+		const machine = settleLoad(conn.machineLoad.level, (slack) => hostLoad(host, conn.capabilities.cpus, slack));
+		if (machine.level !== conn.machineLoad.level) changes.push({ runnerId: conn.runnerId, workspaceId: null, level: machine.level });
+		conn.machineLoad = machine;
+		const workspaces = new Set([...conn.limitsLoad.keys(), ...Object.keys(conn.boxReadings.at(-1) ?? {})]);
+		for (const workspaceId of workspaces) {
+			const was = conn.limitsLoad.get(workspaceId) ?? NORMAL_LOAD;
+			const boxes = this.smoothBoxes(conn, workspaceId);
+			const now = settleLoad(was.level, (slack) => boxLoad(boxes, slack));
+			if (now.level !== was.level) changes.push({ runnerId: conn.runnerId, workspaceId, level: combineLoad(machine, now).level });
+			if (now.level === "normal") conn.limitsLoad.delete(workspaceId);
+			else conn.limitsLoad.set(workspaceId, now);
+		}
+		for (const change of changes) for (const l of this.loadListeners) void l(change);
+	}
+
+	/** How close a workspace on this runner is to a limit, the machine's or its own; null when the runner is not connected here. */
+	load(runnerId: string, workspaceId: string): RunnerLoad | null {
+		const conn = this.connections.get(runnerId);
+		return conn ? combineLoad(conn.machineLoad, conn.limitsLoad.get(workspaceId) ?? NORMAL_LOAD) : null;
+	}
+
+	/** A workspace's boxes as last measured; null when the runner does not report them. */
+	boxes(runnerId: string, workspaceId: string): BoxStats[] | null {
+		const last = this.connections.get(runnerId)?.boxReadings.at(-1);
+		return last ? (last[workspaceId] ?? []) : null;
 	}
 
 	/** How the link to a runner is doing, or null when it is not connected. */

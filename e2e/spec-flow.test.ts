@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
+import { type E2E, startE2E, until, blockAction, blockActionNames } from "./harness.ts";
 import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
@@ -47,7 +47,7 @@ interface Ctr {
 	links: string[];
 	closedAt: string | null;
 	criteria: { done: number; total: number; open: { text: string; reason: string | null }[]; acceptedAt: string | null };
-	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { url: string; number: number; state: string } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
@@ -486,6 +486,16 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the merged checkout is removed", () => containerOf(idA), (c) => c.repos[0]!.worktreeRemoved);
 			await until("its row leaves the Git panel", () => gitRow.count(), (n) => n === 0);
 			await alex.locator("[data-panel='git'] [aria-label='Close panel']").click();
+			// On the workspace canvas the note the project links follows it there: its badge's menu links the merged pull request, in a new tab.
+			const pr = (await containerOf(idA)).repos[0]!.pr!;
+			await fit(hannah);
+			await note(hannah, "Open questions").first().locator("button[data-block-badge]").click();
+			const prLink = hannah.getByRole("menu", { name: "Projects" }).locator(`a[data-project-pr='${pr.number}']`);
+			await prLink.waitFor(T);
+			expect(await prLink.getAttribute("href")).toBe(pr.url);
+			expect(await prLink.getAttribute("target")).toBe("_blank");
+			expect(await prLink.innerText()).toContain("merged");
+			await hannah.keyboard.press("Escape");
 		}),
 		120_000,
 	);
@@ -932,8 +942,18 @@ describe("the other ways a project can go", () => {
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask AI"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
-			expect(await hannah.locator("[data-canvas-layer] button[data-block-badge]").count()).toBe(0);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.
+			await hannah.keyboard.press("Escape");
+			const badged = hannah.locator("[data-canvas-layer] button[data-block-badge]").first();
+			if (await badged.count()) {
+				await badged.click();
+				const menu = hannah.getByRole("menu", { name: "Projects" });
+				await menu.waitFor(T);
+				expect(await menu.locator("[data-project-open]").count()).toBeGreaterThan(0);
+				expect(await menu.locator("[data-project-link], [data-project-unlink], [data-block-archive]").count()).toBe(0);
+				await hannah.keyboard.press("Escape");
+			}
 			// The API agrees.
 			for (const path of [`/v1/containers/${idB}/start`, `/v1/containers/${idB}/stop`]) {
 				const res = await fetch(`${e2e.apiUrl}${path}`, { method: "POST", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.hannah, "content-type": "application/json" }, body: "{}" });
@@ -966,47 +986,64 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 	let created: Ctr;
 
 	test(
-		"with nothing selected Create spec takes the whole canvas: every block that can be context is linked, and the chat opens on the new container",
+		"with nothing selected Create spec takes only the pinned blocks: no chips, the pins listed as always included, the project links exactly them, and the chat opens on the new container",
 		journey("spec-whole-canvas", pages, async () => {
 			await backToCanvas(alex);
-			const head = alex.getByText(/^WHOLE CANVAS · \d+ BLOCKS?$/);
-			await head.waitFor(T);
-			const total = Number((await head.innerText()).match(/\d+/)![0]);
-			expect(total).toBeGreaterThan(3);
+			await fit(alex);
+			await alex.getByText("NO SELECTION", { exact: true }).waitFor(T);
+			// One block pinned: with nothing selected it is all a new project starts from.
+			const pinned = note(alex, "Open questions").first();
+			const pinnedId = (await pinned.getAttribute("data-bid"))!;
+			await pinned.click({ position: { x: 120, y: 10 } });
+			await blockAction(pinned.getByRole("toolbar", { name: "Block actions" }), "Pin");
+			await pinned.locator("[data-pin-marker]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.getByText("PINNED · 1 BLOCK", { exact: true }).waitFor(T);
+			expect(await alex.locator("[data-canvas-selection-bar]").innerText()).toContain("No selection · uses 1 pinned");
 			// The chat is closed, to see it open by itself.
 			await hideChat(alex);
 
 			await alex.getByRole("button", { name: "Create spec →" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
-			await dialog.locator("[data-spec-context='canvas']").waitFor(T);
+			await dialog.locator("[data-spec-context='pinned']").waitFor(T);
 			const text = await dialog.innerText();
-			expect(text).toContain(`CONTEXT · WHOLE CANVAS · ${total} BLOCKS`);
-			expect(text).toContain("every block on the canvas is linked as context");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(total);
-			await dialog.locator("textarea").fill("Whole canvas task. Use everything on the canvas.");
+			expect(text).toContain("CONTEXT · PINNED ONLY");
+			expect(text).toContain("Nothing was selected, so only the pinned blocks are used.");
+			expect(text).not.toContain("every block on the canvas");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(0);
+			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
+			await dialog.locator("textarea").fill("Whole canvas task. Use what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
 			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
+			// It links the pinned block and nothing else.
+			expect(created.links).toEqual([pinnedId]);
 
 			// The agent is drafting: the chat came back by itself, on this container's conversation.
 			await alex.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
 			expect(await alex.locator("[data-chat-scope]").innerText()).toContain("project agent");
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 
-			// On the runner: everything on the workspace canvas that can be context (a context with what is in it) is in the container.
+			// On the runner and on its canvas: the pinned block alone.
 			const dir = containerDir(slugC);
-			const workspace = blocksIn(dirname(dir));
-			const contextual = workspace.filter((block) => !block.parent && !["container", "setup", "chatlog"].includes(block.type));
-			expect(contextual.length).toBe(total);
-			const wanted = [...contextual, ...workspace.filter((block) => block.parent && contextual.some((top) => top.id === block.parent))].map((block) => block.id).sort();
-			expect(wanted.length).toBeGreaterThan(total);
-			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id).sort(), (ids) => ids.length >= wanted.length);
-			expect(linked).toEqual(wanted);
-			// And on its canvas: one card for each.
+			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id), (ids) => ids.length >= 1);
+			expect(linked).toEqual([pinnedId]);
 			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
 			await fit(alex, "[data-container-canvas]");
-			await until("a card for every block", () => top(alex, CTR_CANVAS).count(), (n) => n === total);
+			await until("a card for the pinned block", () => top(alex, CTR_CANVAS).count(), (n) => n === 1);
+
+			// Unpinned again, so the projects made further on start from what they select.
+			await backToCanvas(alex);
+			await fit(alex);
+			const again = note(alex, "Open questions").first();
+			await again.click({ position: { x: 120, y: 10 } });
+			await blockAction(again.getByRole("toolbar", { name: "Block actions" }), "Unpin");
+			await until("unpinned", () => again.locator("[data-pin-marker]").count(), (n) => n === 0);
+			await alex.keyboard.press("Escape");
+			// Back on the new project, where the next steps pick it up.
+			await alex.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await specEditor(alex).locator(".paper-doc").first().waitFor(T);
 		}),
 		90_000,
 	);

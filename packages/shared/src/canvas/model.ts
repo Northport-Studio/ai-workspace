@@ -60,6 +60,11 @@ const base = {
 	localEdit: z.boolean().optional(),
 	/** Always part of the agent's context in this workspace, whatever is selected. */
 	pinned: z.boolean().optional(),
+	/**
+	 * Put away once the projects it was linked into were done: not drawn, not context, listed under "Archived" to
+	 * restore. `project` is the title of the project it was done in, for that list.
+	 */
+	archived: z.object({ at: z.string(), by: z.string().optional(), project: z.string().max(200).optional() }).optional(),
 };
 
 export const NoteBlock = z.object({
@@ -298,4 +303,37 @@ export function upgradeBlock(block: Block): Block {
 export const isOnCanvas = (block: Block): boolean => block.type !== "container";
 
 /** Blocks that can be selected as context for a spec or a chat message. A mirror stands for its source; a hidden one for nothing. */
-export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog" && !(block.type === "mirror" && block.hidden);
+export const isContextual = (block: Block): boolean => block.type !== "container" && block.type !== "setup" && block.type !== "chatlog" && !(block.type === "mirror" && block.hidden) && !block.archived;
+
+/** The archived blocks and every block inside an archived group (and its groups): none of them is drawn or context, whatever else they say. */
+export function archivedIds(blocks: readonly Block[]): Set<string> {
+	const out = new Set(blocks.filter((block) => block.archived).map((block) => block.id));
+	if (out.size === 0) return out;
+	const parentOf = new Map(blocks.flatMap((block) => (block.parent ? [[block.id, block.parent] as const] : [])));
+	for (const block of blocks) {
+		const seen = new Set<string>();
+		for (let up = block.parent; up && !seen.has(up); up = parentOf.get(up)) {
+			seen.add(up);
+			if (out.has(up)) {
+				out.add(block.id);
+				break;
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * What a new project links from the sheet it is made on: the selected blocks and the pinned top-level ones (pinned
+ * blocks go into every new project, whatever was selected), leaving out what cannot be context. An archived block is
+ * never linked, not even one its document still says is pinned.
+ */
+export function projectLinks(all: readonly Block[], selected: readonly string[]): string[] {
+	const archived = archivedIds(all);
+	const byId = new Map(all.map((b) => [b.id, b]));
+	const wanted = [...new Set([...selected, ...all.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
+	return wanted.filter((id) => {
+		const b = byId.get(id);
+		return !!b && !archived.has(b.id) && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
+	});
+}

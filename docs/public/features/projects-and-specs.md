@@ -26,9 +26,10 @@ are listed in the left sidebar under **Projects**.
 ## Create a spec
 
 Select the blocks that describe the task on the canvas and choose
-**Create spec →** in the selection bar. With nothing selected, the whole
-canvas is used. You can also start one from **+ New** beside Projects in the
-sidebar.
+**Create spec →** in the selection bar. With nothing selected, only the
+pinned blocks are used: the dialog lists them under **ALWAYS INCLUDED ·
+PINNED**, and pinned blocks go into every new project anyway. You can also
+start one from **+ New** beside Projects in the sidebar.
 
 The **Create spec** dialog has:
 
@@ -110,7 +111,14 @@ project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
-`IN N PROJECTS` badge that lists the projects and offers **Unlink from …**.
+`IN N PROJECTS` badge. Pressing it lists the projects with their status;
+choose one to open it. Editors also find **Unlink from …** there.
+
+Once every project that links a block is done (closed, or all its pull
+requests merged or closed), the badge turns green and reads
+`DONE IN "<project>"` (or `DONE IN N PROJECTS`). Its menu links each pull
+request on GitHub and offers **Archive note**, which puts the block away. See
+[archived blocks](canvas.md#archived-blocks).
 
 ## Work
 
@@ -340,6 +348,23 @@ project **merge failed** with the names of the failing checks; checks still
 running after 60 minutes do the same. Either way the queue goes on with the
 next project. Reading checks needs the GitHub App's **Checks** and **Commit
 statuses** read permissions.
+
+### GitHub's API limit
+
+The queue calls GitHub as the person who queued the project, so it shares
+their GitHub API limit (5,000 requests an hour) with everything else Yard
+does for them. When GitHub says that limit is reached, the project is not
+marked failed: the queue waits until GitHub's reset time, says once in the
+project's chat when it carries on (**Merge queue: GitHub's API limit is
+reached; it carries on at 14:05 UTC.**), and makes no GitHub calls with that
+token meanwhile. It also pauses when fewer than 100 requests are left in
+the hour, so opening projects and merging by hand keep working. After
+GitHub's shorter "secondary" limit five times in a row, the project is
+marked **merge failed**; **Retry** a few minutes later.
+
+The queue only looks again when GitHub reports something about the queued
+pull request (a push to its branch, its own CI finishing). Pushes to the
+base branch and CI for other branches do not wake it.
 
 ## Close, reopen or delete
 

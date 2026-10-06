@@ -6,7 +6,8 @@ import { container, containerRepo, mergeQueueItem, repo, user, workspace } from 
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { ContainerRow } from "./containers.ts";
-import { pullChecks, pullHeadSha, pullMergeable } from "./github/pulls.ts";
+import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
+import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
@@ -22,6 +23,12 @@ const HELD: MergeQueueState[] = [...ACTIVE, "failed"];
 const MAX_ATTEMPTS = 2;
 /** Errors in a row (GitHub or the runner not answering) before an item is given up. */
 const MAX_ERRORS = 3;
+/** Secondary rate limits in a row on one item (no step getting through between them) before it is given up. */
+const MAX_SECONDARY_LIMITS = 5;
+/** Below this many requests left of the hour, the queue waits for the reset: page loads and merges by hand keep the rest. */
+const RESERVE = 100;
+/** A wait for GitHub's rate limit is at most this long; the step then finds out again. */
+const MAX_LIMIT_WAIT_MS = 60 * 60_000;
 /** How many finished items `list` shows. */
 const HISTORY = 10;
 
@@ -52,6 +59,15 @@ export class MergeQueue {
 	private readonly ended = new Map<string, TurnEnd>();
 	/** Why the agent's last attempt did not resolve the conflicts, for the message when the attempts run out. */
 	private readonly why = new Map<string, string>();
+	/** Secondary rate limits in a row, by item; and until when the item's chat was told the queue waits for GitHub. */
+	private readonly secondaryLimits = new Map<string, number>();
+	private readonly limitSaid = new Map<string, number>();
+	/** The head commits of the item's open pull requests, as last read: GitHub's CI events name the commit. */
+	private readonly heads = new Map<string, Set<string>>();
+	/** Per workspace: when a webhook last brought a wake forward (at most once a minute). */
+	private readonly shortened = new Map<string, number>();
+	/** Per workspace: no wake before this (GitHub's rate limit holds until then). */
+	private readonly holds = new Map<string, number>();
 	private sweep: ReturnType<typeof setInterval> | null = null;
 	private stopped = false;
 
@@ -59,6 +75,10 @@ export class MergeQueue {
 	backoffMs = [5_000, 15_000, 30_000, 60_000, 120_000];
 	/** CI checks still running after this long fail the item. */
 	checksTimeoutMs = 60 * 60_000;
+	/** A webhook wakes the queue this long after it arrives, so a burst of them (one CI run sends many) is one step. */
+	webhookDelayMs = 10_000;
+	/** Added to a rate-limit wait, so queues do not all call again in the same second. */
+	limitJitterMs = 5_000;
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -309,6 +329,9 @@ export class MergeQueue {
 		this.refusals.delete(item.id);
 		this.ended.delete(item.id);
 		this.why.delete(item.id);
+		this.secondaryLimits.delete(item.id);
+		this.limitSaid.delete(item.id);
+		this.heads.delete(item.id);
 		await this.update(item, { state, error: state === "merged" ? null : line, finishedAt: new Date(), chatId: null, turnId: null });
 		await this.say(row, state === "failed" ? `Merge queue: ${line}` : line);
 		if (state === "failed") {
@@ -345,12 +368,18 @@ export class MergeQueue {
 
 	// ---- advancing ---------------------------------------------------------------------
 
-	/** Advances the workspace's queue after `delayMs` (at once by default). A sooner wake replaces a later one. */
+	/**
+	 * Advances the workspace's queue after `delayMs` (at once by default). A sooner wake replaces a later one, but
+	 * none comes before a rate-limit hold ends.
+	 */
 	kick(workspaceId: string, delayMs = 0): void {
 		if (this.stopped) return;
-		const at = Date.now() + delayMs;
+		const hold = this.holds.get(workspaceId) ?? 0;
+		if (hold <= Date.now()) this.holds.delete(workspaceId);
+		const at = Math.max(Date.now() + delayMs, hold);
+		delayMs = at - Date.now();
 		const existing = this.timers.get(workspaceId);
-		if (existing && existing.at <= at) return;
+		if (existing && existing.at <= at && existing.at >= hold) return;
 		if (existing) clearTimeout(existing.timer);
 		const timer = setTimeout(() => {
 			this.timers.delete(workspaceId);
@@ -390,6 +419,7 @@ export class MergeQueue {
 			try {
 				step = await this.step(item);
 				this.errors.delete(item.id);
+				this.secondaryLimits.delete(item.id);
 			} catch (err) {
 				step = await this.failed(item, err);
 			}
@@ -413,6 +443,7 @@ export class MergeQueue {
 			this.kick(item.workspaceId, this.backoff(item));
 			return "wait";
 		}
+		if (err instanceof GithubRateLimitError) return this.rateLimited(item, row, err);
 		const refused = err instanceof RequestError && err.status >= 400 && err.status < 500;
 		const count = (this.errors.get(item.id) ?? 0) + 1;
 		this.errors.set(item.id, count);
@@ -425,10 +456,56 @@ export class MergeQueue {
 		return "wait";
 	}
 
+	/**
+	 * GitHub's rate limit for the token of the person who queued it: not the item's fault, so it is not counted as an
+	 * error. The queue waits until the reset GitHub gave (and calls nothing meanwhile), saying so once in the chat.
+	 * GitHub asks for a cap on retries after secondary limits: after `MAX_SECONDARY_LIMITS` in a row the item fails.
+	 */
+	private async rateLimited(item: ItemRow, row: ContainerRow | null, err: GithubRateLimitError): Promise<Step> {
+		const now = Date.now();
+		const secondary = err.kind === "secondary" ? (this.secondaryLimits.get(item.id) ?? 0) + 1 : (this.secondaryLimits.get(item.id) ?? 0);
+		this.secondaryLimits.set(item.id, secondary);
+		console.warn(JSON.stringify({ tag: "merge_queue_rate_limited", itemId: item.id, state: item.state, kind: err.kind, resetAt: new Date(err.resetAt).toISOString(), secondary }));
+		if (row && secondary >= MAX_SECONDARY_LIMITS) {
+			await this.finish(item, row, "failed", `GitHub kept refusing with its secondary rate limit (${secondary} times in a row): ${err.message.slice(0, 200)} Retry in a few minutes.`);
+			return "next";
+		}
+		const waitMs = Math.min(Math.max(err.resetAt - now, 0) + Math.round(Math.random() * this.limitJitterMs), MAX_LIMIT_WAIT_MS);
+		this.holds.set(item.workspaceId, now + waitMs);
+		if (row && (this.limitSaid.get(item.id) ?? 0) <= now) {
+			this.limitSaid.set(item.id, err.resetAt);
+			const at = new Date(now + waitMs).toISOString().slice(11, 16);
+			await this.say(row, `Merge queue: GitHub's API limit is reached; it carries on at ${at} UTC.`);
+		}
+		this.kick(item.workspaceId, waitMs);
+		return "wait";
+	}
+
+	/** Few of the hour's GitHub requests left for the token: the queue waits for the reset, as for the limit itself. */
+	private spare(token: string): void {
+		const budget = budgetOf(token);
+		if (budget && budget.remaining < RESERVE) throw new GithubRateLimitError(budget.resetAt, "primary", `Only ${budget.remaining} GitHub API requests are left until the limit resets.`);
+	}
+
 	private backoff(item: ItemRow): number {
 		const n = this.waits.get(item.id) ?? 0;
 		this.waits.set(item.id, n + 1);
 		return this.backoffMs[Math.min(n, this.backoffMs.length - 1)]!;
+	}
+
+	/**
+	 * GitHub said something about the front item's pull request: the queue looks again soon. A wake already coming
+	 * sooner is kept, so a burst of events is one step; a longer backoff is cut short at most once a minute.
+	 */
+	private nudge(workspaceId: string): void {
+		const now = Date.now();
+		const existing = this.timers.get(workspaceId);
+		if (existing && existing.at <= now + this.webhookDelayMs) return;
+		if (existing) {
+			if (now - (this.shortened.get(workspaceId) ?? 0) < 60_000) return;
+			this.shortened.set(workspaceId, now);
+		}
+		this.kick(workspaceId, this.webhookDelayMs);
 	}
 
 	/** Waits a little longer each time, then looks again. */
@@ -466,10 +543,30 @@ export class MergeQueue {
 		// An agent at work in the project (someone's chat, or Work): its turn ending wakes the queue.
 		if (chats.busy(row.id)) return "wait";
 
-		// 1. Refresh: merged by hand (here or on GitHub) means there is nothing left to do.
-		await containers.syncPrs(row, actor.id).catch(() => {});
-		await containers.refresh(row).catch(() => row);
+		// 1. Refresh: every open pull request is read from GitHub once, and that answer serves the whole step. Merged by
+		// hand (here or on GitHub) means there is nothing left to do.
+		const git = await githubUsers.actor(actor);
+		const { token, author } = git;
+		// The person's own token, or the App's where a private runner keeps theirs (`Repos.restToken`).
+		const tokenFor = (fullName: string) => this.deps.repos.restToken(ws.orgId, git, fullName);
+		this.spare(token);
 		const locked = await containers.readOnlyRepos(ws.id);
+		const pulls = new Map<string, PullState>();
+		const read = async (r: { id: string; fullName: string }, number: number) => {
+			const pr = await pullState(env, await tokenFor(r.fullName), r.fullName, number);
+			pulls.set(r.id, pr);
+			const heads = this.heads.get(item.id) ?? new Set();
+			heads.add(pr.headSha);
+			this.heads.set(item.id, heads);
+			return pr;
+		};
+		for (const { link, repo: r } of await containers.reposOf(row.id)) {
+			if (link.mode !== "worktree" || locked.has(r.id) || link.prState !== "open" || !link.prNumber) continue;
+			const pr = await read(r, link.prNumber);
+			if (pr.state !== link.prState || pr.number !== link.prNumber || pr.mergeable !== (link.prMergeable ?? null))
+				await containers.recordPr(row.workspaceId, row.slug, r.id, { number: pr.number, url: pr.url, state: pr.state, mergeable: pr.mergeable }, { name: null, onGitHub: true });
+		}
+		await containers.refresh(row).catch(() => row);
 		const trees = async () => (await containers.reposOf(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && !locked.has(r.id) && ((link.stats?.commits ?? 0) > 0 || (link.stats?.dirty ?? 0) > 0 || !!link.prNumber));
 		let repos = await trees();
 		const unpushed = (l: (typeof repos)[number]["link"]) => !!l.stats && !l.stats.removed && l.stats.commits > 0 && !(l.stats.pushed && l.stats.unpushed === 0);
@@ -487,9 +584,12 @@ export class MergeQueue {
 			await this.finish(item, row, "failed", `${dirty.map((r) => r.repo.slug).join(", ")} ${dirty.length === 1 ? "has" : "have"} uncommitted changes. Commit or discard them, then Retry.`);
 			return "next";
 		}
+		// Branches pushed in this step: GitHub works out again whether they merge, so what was read before is stale.
+		const pushed = new Set<string>();
 		if (repos.some((r) => unpushed(r.link)) || repos.some((r) => r.link.stats?.pushed && !r.link.prState)) {
 			item = await this.move(item, row, "preparing");
-			if (repos.some((r) => unpushed(r.link))) await containers.push(row, actor);
+			for (const r of repos) if (unpushed(r.link)) pushed.add(r.repo.id);
+			if (pushed.size) await containers.push(row, actor);
 			repos = await trees();
 			if (repos.some((r) => r.link.stats?.pushed && r.link.prState !== "open" && r.link.prState !== "merged")) await containers.openPrs(row, actor, {});
 			repos = await trees();
@@ -501,13 +601,13 @@ export class MergeQueue {
 			return "next";
 		}
 
-		// 3. Check: can GitHub merge every one of them?
-		const git = await githubUsers.actor(actor);
-		const { author } = git;
-		// The person's own token, or the App's where a private runner keeps theirs (`Repos.restToken`).
-		const tokenFor = (fullName: string) => this.deps.repos.restToken(ws.orgId, git, fullName);
-		const states = [];
-		for (const r of open) states.push({ ...r, mergeable: await pullMergeable(env, await tokenFor(r.repo.fullName), r.repo.fullName, r.link.prNumber!, 0) });
+		// 3. Check: can GitHub merge every one of them? A pull request opened just now is read here, for the first time.
+		const states: ((typeof open)[number] & { mergeable: Mergeable })[] = [];
+		for (const r of open) {
+			const known = pulls.get(r.repo.id);
+			const pr = known && known.number === r.link.prNumber ? known : await read(r.repo, r.link.prNumber!);
+			states.push({ ...r, mergeable: pushed.has(r.repo.id) && known ? "unknown" : (pr.mergeable ?? "unknown") });
+		}
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
 
 		// 4. Conflicts: the base is merged in on the runner; what git cannot merge goes to the agent.
@@ -542,9 +642,7 @@ export class MergeQueue {
 			const failing: string[] = [];
 			let pending = false;
 			for (const s of open) {
-				const token = await tokenFor(s.repo.fullName);
-				const sha = await pullHeadSha(env, token, s.repo.fullName, s.link.prNumber!);
-				const checks = await pullChecks(env, token, s.repo.fullName, sha);
+				const checks = await pullChecks(env, await tokenFor(s.repo.fullName), s.repo.fullName, pulls.get(s.repo.id)!.headSha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
 				pending ||= checks.state === "pending";
 			}
@@ -564,7 +662,7 @@ export class MergeQueue {
 		// 5. Merge.
 		item = await this.move(item, row, "merging");
 		try {
-			await containers.mergePrs(row, actor, item.method);
+			await containers.mergePrs(row, actor, item.method, new Map(states.map((s) => [s.repo.id, s.mergeable])));
 		} catch (err) {
 			const code = err instanceof RequestError ? err.code : null;
 			// The base moved between asking and merging (someone merged by hand): looked at again.
@@ -696,18 +794,32 @@ export class MergeQueue {
 				.where(and(eq(workspace.runnerId, runnerId), inArray(mergeQueueItem.state, ACTIVE)));
 			for (const r of rows) this.kick(r.id, 1_000);
 		});
-		// GitHub says a pull request changed, or CI finished: the queues with that repository look again.
+		// GitHub says the front item's pull request changed, or its CI moved on: that queue looks again. Events about
+		// anything else in the repository (other branches, pushes to the base and their CI) are not its business.
 		githubWebhook.push(async (event, payload) => {
-			if (event !== "pull_request" && event !== "check_suite" && event !== "check_run" && event !== "status") return;
-			const fullName = (payload as { repository?: { full_name?: string } }).repository?.full_name;
-			if (!fullName) return;
+			const about = aboutOf(event, payload);
+			if (!about) return;
 			const rows = await db
 				.selectDistinct({ id: mergeQueueItem.workspaceId })
 				.from(mergeQueueItem)
 				.innerJoin(containerRepo, eq(containerRepo.containerId, mergeQueueItem.containerId))
 				.innerJoin(repo, eq(repo.id, containerRepo.repoId))
-				.where(and(eq(repo.fullName, fullName), inArray(mergeQueueItem.state, ACTIVE)));
-			for (const r of rows) this.kick(r.id, 2_000);
+				.where(and(eq(repo.fullName, about.fullName), inArray(mergeQueueItem.state, ACTIVE)));
+			for (const r of rows) {
+				const [front] = await this.active(r.id);
+				if (!front) continue;
+				const links = await db
+					.select({ branch: containerRepo.branch, prNumber: containerRepo.prNumber })
+					.from(containerRepo)
+					.innerJoin(repo, eq(repo.id, containerRepo.repoId))
+					.where(and(eq(containerRepo.containerId, front.containerId), eq(repo.fullName, about.fullName)));
+				const heads = this.heads.get(front.id);
+				const ours = links.some((l) => (l.prNumber !== null && about.numbers.includes(l.prNumber)) || about.branches.includes(l.branch)) || about.shas.some((sha) => heads?.has(sha));
+				if (!ours) continue;
+				// Waiting for CI: only a check that finished can change the answer; polling covers the rest.
+				if (front.state === "checks" && !about.finished) continue;
+				this.nudge(r.id);
+			}
 		});
 	}
 
@@ -731,5 +843,43 @@ export class MergeQueue {
 		this.timers.clear();
 		if (this.sweep) clearInterval(this.sweep);
 		this.sweep = null;
+	}
+}
+
+interface PullRef {
+	number?: number;
+}
+
+/**
+ * What a GitHub webhook is about, for matching it to a queued pull request: its repository, the pull request numbers,
+ * branches and commits it names, and whether it says something finished (a check completed, a status that is not
+ * pending). Null for events the queue does not follow.
+ */
+export function aboutOf(event: string, payload: unknown): { fullName: string; numbers: number[]; branches: string[]; shas: string[]; finished: boolean } | null {
+	const p = payload as {
+		action?: string;
+		repository?: { full_name?: string };
+		pull_request?: { number?: number; head?: { ref?: string; sha?: string } };
+		check_run?: { status?: string; head_sha?: string; pull_requests?: PullRef[]; check_suite?: { head_branch?: string | null } };
+		check_suite?: { status?: string; head_sha?: string; head_branch?: string | null; pull_requests?: PullRef[] };
+		sha?: string;
+		state?: string;
+		branches?: { name?: string }[];
+	};
+	const fullName = p.repository?.full_name;
+	if (!fullName) return null;
+	const list = <T>(...values: (T | null | undefined)[]): T[] => values.filter((v): v is T => v !== null && v !== undefined);
+	const numbers = (prs: PullRef[] | undefined) => list(...(prs ?? []).map((pr) => pr.number));
+	switch (event) {
+		case "pull_request":
+			return { fullName, numbers: list(p.pull_request?.number), branches: list(p.pull_request?.head?.ref), shas: list(p.pull_request?.head?.sha), finished: true };
+		case "check_run":
+			return { fullName, numbers: numbers(p.check_run?.pull_requests), branches: list(p.check_run?.check_suite?.head_branch), shas: list(p.check_run?.head_sha), finished: p.action === "completed" || p.check_run?.status === "completed" };
+		case "check_suite":
+			return { fullName, numbers: numbers(p.check_suite?.pull_requests), branches: list(p.check_suite?.head_branch), shas: list(p.check_suite?.head_sha), finished: p.action === "completed" || p.check_suite?.status === "completed" };
+		case "status":
+			return { fullName, numbers: [], branches: list(...(p.branches ?? []).map((b) => b.name)), shas: list(p.sha), finished: p.state !== "pending" };
+		default:
+			return null;
 	}
 }

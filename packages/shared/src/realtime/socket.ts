@@ -1,4 +1,6 @@
-import { HostStats } from "../protocol/link.ts";
+import { z } from "zod";
+import { BoxStats, HostStats } from "../protocol/link.ts";
+import type { RunnerLoad } from "../runner-load.ts";
 import { ClientMessage, decodeBinaryFrame, encodeBinaryFrame, ServerMessage, type ServerEventName } from "../protocol/ws.ts";
 
 export type HubStatus = "connecting" | "open" | "closed";
@@ -17,7 +19,13 @@ export interface RunnerHealth {
 	quietMs: number;
 	/** How busy the runner's machine is; null when it does not say (an older runner or API). */
 	host: HostStats | null;
+	/** How close the workspace is to a limit, as the API decided; undefined from an API that does not say. */
+	load?: RunnerLoad | null;
+	/** The workspace's boxes against its limits; null when the runner does not report them. */
+	boxes: BoxStats[] | null;
 }
+
+const PongLoad = z.object({ level: z.enum(["normal", "high", "critical"]), reasons: z.array(z.enum(["cpu", "memory", "disk", "cpu-limit", "memory-limit"])), box: z.string().nullable().optional() });
 
 /** One answered ping. */
 export interface HubPong {
@@ -67,10 +75,18 @@ function readRunners(value: unknown): Record<string, RunnerHealth> {
 	const out: Record<string, RunnerHealth> = {};
 	if (!value || typeof value !== "object") return out;
 	for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
-		const e = entry as { rttMs?: unknown; quietMs?: unknown; host?: unknown } | null;
+		const e = entry as { rttMs?: unknown; quietMs?: unknown; host?: unknown; load?: unknown; boxes?: unknown } | null;
 		if (!e || typeof e !== "object" || typeof e.quietMs !== "number") continue;
 		const host = HostStats.safeParse(e.host);
-		out[id] = { rttMs: typeof e.rttMs === "number" ? e.rttMs : null, quietMs: e.quietMs, host: host.success ? host.data : null };
+		const load = PongLoad.safeParse(e.load);
+		const boxes = z.array(BoxStats).safeParse(e.boxes);
+		out[id] = {
+			rttMs: typeof e.rttMs === "number" ? e.rttMs : null,
+			quietMs: e.quietMs,
+			host: host.success ? host.data : null,
+			...(e.load === undefined ? {} : { load: load.success ? load.data : null }),
+			boxes: boxes.success ? boxes.data : null,
+		};
 	}
 	return out;
 }
