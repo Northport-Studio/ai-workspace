@@ -2,11 +2,15 @@
  * The canvas data model. One collaborative document per canvas:
  *
  *   doc.getMap("blocks")           blockId → block (a plain JSON-able object)
+ *   doc.getMap("edges")            edgeId → connector between two blocks
+ *   doc.getMap("settings")         per-canvas settings (`layout`)
  *   doc.getXmlFragment("note:<id>")  rich text of note <id>
  *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
  *
  * On the runner each block is a hidden metadata file
- * (`.yard/canvas/<id>.json`) and each note a markdown file
+ * (`.yard/canvas/<id>.json`), the connectors one file
+ * (`.yard/canvas/edges.json`), the settings another
+ * (`.yard/canvas/settings.json`) and each note a markdown file
  * (`canvas/<id>.md`), all under git.
  */
 import { z } from "zod";
@@ -219,6 +223,31 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	setup: { w: 260, h: 160 },
 	mirror: { w: 120, h: 80 },
 };
+
+/**
+ * A connector between two blocks, drawn as a line from one to the other with an optional label. Stored by people
+ * ("Connect") and agents (`yard-canvas connect`); unlike the derived repo → excerpt line, it stays until removed or
+ * until either block is deleted.
+ */
+export const Edge = z.object({
+	id: BlockId,
+	from: BlockId,
+	to: BlockId,
+	label: z.string().trim().max(80).optional().catch(undefined),
+	by: z.string().max(80).optional(),
+	createdAt: z.string().optional(),
+});
+export type Edge = z.infer<typeof Edge>;
+
+/**
+ * How new blocks are placed on a canvas, and what "Organize" lays out: `free` puts each in the nearest free place,
+ * `grid` in rows, `column` one under the other, `radial` in rings around the middle, `tree` as a hierarchy from its
+ * groups or connectors. A canvas setting, so people and the runner place blocks the same way.
+ */
+export const CanvasLayout = z.enum(["free", "grid", "column", "radial", "tree"]);
+export type CanvasLayout = z.infer<typeof CanvasLayout>;
+export const CanvasSettings = z.object({ layout: CanvasLayout.default("free").catch("free") });
+export type CanvasSettings = z.infer<typeof CanvasSettings>;
 
 /** A box no smaller than the block type allows. */
 export function clampSize(type: BlockType, w: number, h: number): { w: number; h: number } {

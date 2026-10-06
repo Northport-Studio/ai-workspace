@@ -49,6 +49,7 @@
 		ViewSwitch,
 		WebFrame,
 		ZoomControl,
+		linkEdgePath,
 		sourceEdgePath,
 		REPO_PICKER_CONNECT,
 		REPO_PICKER_CREATE,
@@ -985,11 +986,17 @@
 	</div>
 </Demo>
 
-<Demo name="EdgeLayer" note="repo → extracted file" surface="canvas">
-	<div class="relative h-[170px] w-full overflow-hidden">
-		<EdgeLayer edges={[{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) }]} />
+<Demo name="EdgeLayer" note="repo → extracted file; a connector with a label (yard-canvas connect)" surface="canvas">
+	<div class="relative h-[300px] w-full overflow-hidden">
+		<EdgeLayer
+			edges={[
+				{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
+				{ id: "l", kind: "link", label: "depends on", ...linkEdgePath({ x: 360, y: 90, w: 220, h: 60 }, { x: 120, y: 210, w: 220, h: 60 }) },
+			]}
+		/>
 		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface-3 p-[10px] font-mono text-[11px] text-fg-3">repo</div>
 		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-accent/30 bg-surface p-[10px] font-mono text-[11px] text-fg-3">file</div>
+		<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface p-[10px] font-mono text-[11px] text-fg-3">note</div>
 	</div>
 </Demo>
 

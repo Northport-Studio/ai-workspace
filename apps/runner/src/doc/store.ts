@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, Block, boxOf, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, DEFAULT_WIDTH, getBlock, groupBlocks, groupSize, isGroupable, moveIntoContext, docIds, emptySpot, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
+import { addBlock, arrange, arrangeTree, Block, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -54,6 +54,9 @@ export interface DocStoreDeps {
 // Everything below is relative to a canvas directory the workspace user controls, and is only ever
 // touched through `fs/safe.ts`: the runner usually runs as root and must not follow a planted symlink.
 const META_DIR = ".yard/canvas";
+/** The canvas's connectors and settings, beside the block metadata (neither parses as a block). */
+const EDGES_FILE = `${META_DIR}/edges.json`;
+const SETTINGS_FILE = `${META_DIR}/settings.json`;
 const STATE_FILE = ".yard/docs/canvas.ybin";
 const SNAPSHOT_FILE = ".yard/snapshot.json";
 
@@ -245,6 +248,7 @@ export class DocStore {
 				if (JSON.stringify(live) !== JSON.stringify(comparable)) map.set(id, block);
 			}
 		}, origin);
+		this.reconcileEdges(entry, origin);
 		for (const block of onDisk.values()) {
 			if (block.type !== "note") continue;
 			const rel = noteFilePath(block);
@@ -260,6 +264,47 @@ export class DocStore {
 			entry.texts.set("spec.md", text);
 			const fragment = doc.getXmlFragment(SPEC_FRAGMENT);
 			if (fragmentToMarkdown(fragment) !== text) applyMarkdownToFragment(fragment, text, origin);
+		}
+	}
+
+	/**
+	 * Connectors and settings as their files say, when the files are there (an agent or `git restore` may have changed
+	 * them): the files win, as block metadata does. A canvas without the files keeps what its document holds.
+	 */
+	private reconcileEdges(entry: CanvasDoc, origin: string): void {
+		const { doc, dir } = entry;
+		const edgesText = safeReadText(dir, EDGES_FILE);
+		if (edgesText !== null) {
+			let parsed: unknown = [];
+			try {
+				parsed = JSON.parse(edgesText);
+			} catch {
+				// A broken file is left for the next write to replace.
+			}
+			const onDisk = new Map((Array.isArray(parsed) ? parsed : []).flatMap((e) => (Edge.safeParse(e).success ? [[Edge.parse(e).id, Edge.parse(e)] as const] : [])));
+			doc.transact(() => {
+				const map = edgesMap(doc);
+				for (const id of [...map.keys()]) if (!onDisk.has(id)) map.delete(id);
+				for (const [id, edge] of onDisk) if (JSON.stringify(map.get(id)) !== JSON.stringify(edge)) map.set(id, edge);
+			}, origin);
+			entry.metas.set(EDGES_FILE, edgesText);
+		} else if (entry.metas.has(EDGES_FILE)) {
+			// Written once and gone now (a restore to before there were any): the connectors go too.
+			doc.transact(() => edgesMap(doc).clear(), origin);
+			entry.metas.delete(EDGES_FILE);
+		}
+		const settingsText = safeReadText(dir, SETTINGS_FILE);
+		if (settingsText !== null) {
+			try {
+				const settings = CanvasSettings.parse(JSON.parse(settingsText));
+				const map = settingsMap(doc);
+				doc.transact(() => {
+					for (const [key, value] of Object.entries(settings)) if (JSON.stringify(map.get(key)) !== JSON.stringify(value)) map.set(key, value);
+				}, origin);
+			} catch {
+				// As above.
+			}
+			entry.metas.set(SETTINGS_FILE, settingsText);
 		}
 	}
 
@@ -303,7 +348,7 @@ export class DocStore {
 			}
 		}
 		for (const [id, serialized] of [...entry.metas]) {
-			if (seen.has(id)) continue;
+			if (seen.has(id) || id === EDGES_FILE || id === SETTINGS_FILE) continue;
 			const gone = JSON.parse(serialized) as Block;
 			safeRemove(entry.dir, `${META_DIR}/${id}.json`);
 			if (gone.type === "note") {
@@ -314,6 +359,24 @@ export class DocStore {
 			changes.push(`Deleted ${describe(gone)}`);
 		}
 		if (moved) changes.push(`Moved ${moved} block${moved === 1 ? "" : "s"}`);
+
+		// Connectors and settings: one file each, written only when they changed (and not at all for a canvas that never had any).
+		const edges = readEdges(doc).sort((a, b) => a.id.localeCompare(b.id));
+		const edgesText = `${JSON.stringify(edges, null, 2)}\n`;
+		const hadEdges = entry.metas.get(EDGES_FILE);
+		if ((edges.length || hadEdges !== undefined) && hadEdges !== edgesText && this.put(entry, EDGES_FILE, edgesText)) {
+			const before = countEdges(hadEdges);
+			entry.metas.set(EDGES_FILE, edgesText);
+			if (edges.length > before) changes.push(`Connected ${edges.length - before} pair${edges.length - before === 1 ? "" : "s"} of blocks`);
+			else if (edges.length < before) changes.push(`Removed ${before - edges.length} connector${before - edges.length === 1 ? "" : "s"}`);
+			else changes.push("Edited connectors");
+		}
+		const settings = settingsMap(doc).size ? readSettings(doc) : null;
+		const settingsText = settings ? `${JSON.stringify(settings, null, 2)}\n` : null;
+		if (settingsText && entry.metas.get(SETTINGS_FILE) !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
+			entry.metas.set(SETTINGS_FILE, settingsText);
+			changes.push(`Set the layout to ${settings!.layout}`);
+		}
 
 		let spec: string | null = null;
 		if (entry.ref.container) {
@@ -432,7 +495,7 @@ export class DocStore {
 				const id = newId("blk");
 				// Sized for what it holds: a write-up with pictures opens wide, not as a narrow column.
 				const size = noteSizeFor(text);
-				const spot = emptySpot(readBlocks(doc), size.w, size.h ?? noteHeightFor(text, size.w), this.measure(entry));
+				const spot = this.place(entry, size.w, size.h ?? noteHeightFor(text, size.w));
 				doc.transact(() => {
 					blocksMap(doc).set(id, Block.parse({ id, type: "note", x: spot.x, y: spot.y, ...size, title: titleFromMarkdown(text, ""), file: rel, by: "Agent", createdAt: new Date().toISOString() }));
 				}, "file");
@@ -509,6 +572,14 @@ export class DocStore {
 		}
 	}
 
+	/**
+	 * Where a block the runner adds goes (a note an agent wrote, an excerpt): by the canvas's layout, covering nothing.
+	 * The web app places what a person adds with the same search (`placeNew`).
+	 */
+	private place(entry: CanvasDoc, w: number, h: number, near?: { x: number; y: number }): { x: number; y: number } {
+		return placeNew(readBlocks(entry.doc), w, h, readSettings(entry.doc).layout, { measure: this.measure(entry), near });
+	}
+
 	/** Heights of the notes of a canvas as their text suggests, for placing new blocks around notes that size themselves. */
 	private measure(entry: CanvasDoc): MeasureBlock {
 		return (b) => (b.type === "note" ? noteHeightFor(entry.texts.get(noteFilePath(b)) ?? "", b.w) : undefined);
@@ -531,7 +602,88 @@ export class DocStore {
 				return this.size(entry, req.data);
 			case "group":
 				return this.group(entry, req.data);
+			case "move":
+				return this.move(entry, req.data);
+			case "connect":
+				return this.connect(entry, req.data);
+			case "layout":
+				return this.layout(entry, req.data);
 		}
+	}
+
+	/** `yard-canvas move`: the block goes to `x`,`y`, or to the free place nearest it when that would cover another block. */
+	private move(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "move" }>): CanvasResult {
+		const { doc } = entry;
+		const block = this.target(readBlocks(doc), req.target);
+		if (!block || block.type === "container") return { ok: false, error: `nothing on this canvas is ${req.target}` };
+		const measure = this.measure(entry);
+		const self = new Set([block.id]);
+		const box = { ...boxOf(block, measure), x: req.x, y: req.y };
+		// Out of its group, onto the canvas: a block moved by place is one the agent wants seen there.
+		if (block.parent) moveOutOfContext(doc, block.id, req.x, req.y, "file");
+		const blocks = readBlocks(doc);
+		const relocated = overlapsAny(box, blocks, MIN_GAP, measure, self);
+		const spot = relocated ? nearestFreeSpot(blocks, box.w, box.h, box, { measure, without: self }) : { x: req.x, y: req.y };
+		moveBlocks(doc, [{ id: block.id, ...spot }], "file");
+		return { ok: true, blockId: block.id, ...placed(getBlock(doc, block.id)!, measure, relocated) };
+	}
+
+	/** `yard-canvas connect`: a connector between two blocks, with a label or none; connecting again changes the label. */
+	private connect(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "connect" }>): CanvasResult {
+		const blocks = readBlocks(entry.doc);
+		const a = this.target(blocks, req.from);
+		const b = this.target(blocks, req.to);
+		const missing = [a ? null : req.from, b ? null : req.to].filter(Boolean);
+		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
+		if (a!.id === b!.id) return { ok: false, error: "a block cannot be connected to itself" };
+		const edge = connectBlocks(entry.doc, a!.id, b!.id, { label: req.label, by: "Agent" }, "file");
+		if (!edge) return { ok: false, error: "those blocks cannot be connected" };
+		return { ok: true, blockId: a!.id, edgeId: edge.id };
+	}
+
+	/**
+	 * `yard-canvas layout`: lays the canvas out once (every block on the canvas itself), and places what is added later
+	 * the same way. `free` only stops placing new blocks by a layout. `tree` follows the connectors (out of `root`
+	 * when given), or else the groups: each group's members come out beside it, joined to it by connectors.
+	 */
+	private layout(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "layout" }>): CanvasResult {
+		const { doc } = entry;
+		const measure = this.measure(entry);
+		let root: string | undefined;
+		if (req.root) {
+			const found = this.target(readBlocks(doc), req.root);
+			if (!found) return { ok: false, error: `nothing on this canvas is ${req.root}` };
+			root = found.id;
+		}
+		let moved = 0;
+		let connected = 0;
+		doc.transact(() => {
+			setLayout(doc, req.layout, "file");
+			if (req.layout === "free") return;
+			if (req.layout !== "tree") {
+				const moves = arrange(readBlocks(doc), req.layout, measure);
+				moveBlocks(doc, moves, "file");
+				moved = moves.length;
+				return;
+			}
+			const tree = arrangeTree(readBlocks(doc), readEdges(doc), { root, measure });
+			// From the groups: the members come out onto the canvas to hang off their group.
+			for (const link of tree.links) {
+				const member = getBlock(doc, link.to);
+				if (member?.parent) moveOutOfContext(doc, member.id, member.x, member.y, "file");
+				if (connectBlocks(doc, link.from, link.to, { by: "Agent" }, "file")) connected++;
+			}
+			// Emptied groups shrink to a heading-sized frame: they are the branches' names now.
+			for (const id of new Set(tree.links.map((l) => l.from))) {
+				const group = getBlock(doc, id);
+				if (group?.type === "context" && !readBlocks(doc).some((b) => b.parent === id)) updateBlock(doc, id, { w: 240, h: 130 } as Partial<Block>, "file");
+			}
+			const again = tree.links.length ? arrangeTree(readBlocks(doc), readEdges(doc), { root, measure }) : tree;
+			moveBlocks(doc, again.moves, "file");
+			moved = again.moves.length;
+		}, "file");
+		if (req.layout === "tree" && moved === 0) return { ok: false, error: root ? "nothing is connected to that block" : "no connectors and no groups to make a tree from: connect blocks first (yard-canvas connect), or group them" };
+		return { ok: true, blockId: root ?? "", moved, ...(connected ? { connected } : {}), layout: req.layout };
 	}
 
 	/** The block a request names: by id, by its note's file, or by the file it shows. */
@@ -602,7 +754,7 @@ export class DocStore {
 			if (safeRead(dir, `${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
 			if (same) return { ok: true, blockId: same.id, existing: true, ...placed(same, measure) };
-			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure);
+			const spot = this.place(entry, DEFAULT_WIDTH.code, codeHeightFor(from, to));
 			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
 			return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 		}
@@ -612,7 +764,7 @@ export class DocStore {
 			if (!isRepoSlug(slug) || safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 			const same = blocks.find((b) => b.type === "code" && !b.repoBlockId && b.repo === slug && b.path === path && b.from === from && b.to === to);
 			if (same) return { ok: true, blockId: same.id, existing: true, ...placed(same, measure) };
-			const spot = emptySpot(blocks, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure);
+			const spot = this.place(entry, DEFAULT_WIDTH.code, codeHeightFor(from, to));
 			const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: "", repo: slug, path, from, to, by: "Agent" }, "file");
 			return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 		}
@@ -620,7 +772,8 @@ export class DocStore {
 		if (safeRead(entry.workspaceDir, `repos/${slug}/${path}`, 1) === null) return { ok: false, error: `${path} is not a file in ${slug}` };
 		const existing = blocks.find((b) => b.type === "code" && b.repoBlockId === repo.id && b.path === path && b.from === from && b.to === to);
 		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
-		const spot = spotBeside(blocks, repo, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure);
+		const layout = readSettings(doc).layout;
+		const spot = layout === "free" ? spotBeside(blocks, repo, DEFAULT_WIDTH.code, codeHeightFor(from, to), measure) : this.place(entry, DEFAULT_WIDTH.code, codeHeightFor(from, to), { x: repo.x + repo.w + 40, y: repo.y });
 		const block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path, from, to, by: "Agent" }, "file");
 		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 	}
@@ -771,6 +924,16 @@ export class DocStore {
 			this.close(entry);
 		}
 		this.docs.clear();
+	}
+}
+
+/** How many connectors an `edges.json` as last written (or read) holds. */
+function countEdges(text: string | undefined): number {
+	try {
+		const parsed: unknown = JSON.parse(text ?? "[]");
+		return Array.isArray(parsed) ? parsed.length : 0;
+	} catch {
+		return 0;
 	}
 }
 

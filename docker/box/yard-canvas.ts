@@ -9,6 +9,9 @@
  *   yard-canvas extract <repo> <path> [--lines A-B]
  *   yard-canvas size <target> <W>[x<H>]
  *   yard-canvas group "<title>" <target>... [--into <group id>]
+ *   yard-canvas move <target> <x> <y>
+ *   yard-canvas connect <a> <b> [--label "<text>"]
+ *   yard-canvas layout <free|grid|column|radial|tree> [--root <target>]
  *   yard-canvas list
  *
  * Adds a read-only code block for a file (or some of its lines) of a
@@ -26,23 +29,33 @@
  * nearest free place, and the answer says where (`x`, `y`, `w`, `h`,
  * `relocated`); no other block ever moves. A <target> is a block id, a note's
  * file (`canvas/<name>.md`) or the file an image or file block shows
- * (`uploads/<name>`). `list` prints the blocks of this canvas, one JSON line
- * each with its position and size, read from `.yard/canvas/` here: no request
- * is made.
+ * (`uploads/<name>`). `move` puts a block at a place (out of its group);
+ * it lands on the nearest free place when that would cover another. `connect`
+ * draws a connector between two blocks, with an optional label (connecting
+ * them again changes the label). `layout` lays the canvas out once and places
+ * new blocks that way from then on; `tree` arranges a hierarchy from the
+ * connectors (out of `--root`, or from the blocks nothing points at), or else
+ * from the groups, whose members come out beside them, connected. `free`
+ * goes back to placing each new block in the nearest free place. `list` prints
+ * the blocks of this canvas, one JSON line each with its position and size,
+ * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
+ * request is made.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
-const USAGE = 'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | list';
+const USAGE =
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--lines", "--into"]);
-const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
+const VALUED = new Set(["--lines", "--into", "--label", "--root"]);
+// A negative coordinate (`move <id> -200 40`) is a value, not a flag.
+const positional = args.filter((a, i) => (!a.startsWith("--") || /^-\d/.test(a)) && !VALUED.has(args[i - 1]));
 
 function fail(message: string): never {
 	console.log(JSON.stringify({ ok: false, error: message }));
@@ -152,6 +165,27 @@ async function group(): Promise<never> {
 	return send({ op: "group", title, targets, into: flag("--into") });
 }
 
+async function move(): Promise<never> {
+	const [, target, x, y] = positional;
+	if (!target || !/^-?\d+$/.test(x ?? "") || !/^-?\d+$/.test(y ?? "")) fail("usage: yard-canvas move <target> <x> <y>   (canvas coordinates, as `list` prints them; it lands on the nearest free place if it would cover another block)");
+	return send({ op: "move", target, x: Number(x), y: Number(y) });
+}
+
+async function connect(): Promise<never> {
+	const [, from, to] = positional;
+	if (!from || !to) fail('usage: yard-canvas connect <a> <b> [--label "<text>"]');
+	return send({ op: "connect", from, to, label: flag("--label") });
+}
+
+const LAYOUTS = ["free", "grid", "column", "radial", "tree"];
+async function layout(): Promise<never> {
+	const [, kind] = positional;
+	if (!LAYOUTS.includes(kind)) fail(`usage: yard-canvas layout <${LAYOUTS.join("|")}> [--root <target>]`);
+	const root = flag("--root");
+	if (root && kind !== "tree") fail("--root is for the tree layout");
+	return send({ op: "layout", layout: kind, root });
+}
+
 /**
  * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
  * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
@@ -201,6 +235,13 @@ function list(): never {
 		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
 		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
 	}
+	let edges = [];
+	try {
+		edges = JSON.parse(readFileSync(join(dir, "edges.json"), "utf8"));
+	} catch {
+		// No connectors yet.
+	}
+	for (const edge of Array.isArray(edges) ? edges : []) console.log(JSON.stringify({ id: edge.id, type: "edge", from: edge.from, to: edge.to, label: edge.label }));
 	process.exit(0);
 }
 
@@ -213,6 +254,15 @@ switch (positional[0]) {
 		break;
 	case "group":
 		await group();
+		break;
+	case "move":
+		await move();
+		break;
+	case "connect":
+		await connect();
+		break;
+	case "layout":
+		await layout();
 		break;
 	case "list":
 		list();

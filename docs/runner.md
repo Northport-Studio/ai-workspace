@@ -764,6 +764,21 @@ block the request names moves, never its neighbours, and the answer says
 where it ended up (`x`, `y`, `w`, `h`, `relocated`). People can still put
 blocks over each other by hand in the app.
 
+`yard-canvas move <target> <x> <y>` puts a block at a place (out of its
+group), on the nearest free place when that is taken. `yard-canvas connect
+<a> <b> [--label …]` stores a connector between two blocks: the canvas
+document's `edges` map, written to `.yard/canvas/edges.json` (read back on
+load, like the block metadata), drawn by the app with its label, and gone
+with either block. `yard-canvas layout <free|grid|column|radial|tree>
+[--root <target>]` lays out the blocks on the canvas itself once
+(`arrange` / `arrangeTree` in `packages/shared/src/canvas/layout.ts`) and
+stores the layout as the canvas's setting (`settings` map,
+`.yard/canvas/settings.json`). From then on new blocks, an agent's and a
+person's alike, are placed by it (`placeNew`): the web app's placement and
+the runner's are the same search. `tree` follows the connectors (out of
+`--root`, or from the blocks nothing points at); without connectors it takes
+each group's members out beside the group and connects them to it.
+
 ## The `yard` command inside a box
 
 Every box has a `yard` of its own (`docker/box/yard.ts`): `yard whoami`,
