@@ -161,6 +161,8 @@ export class WorkspaceLayout {
 
 	/** `delta` is the distance dragged since `startResize`: right/down is positive. */
 	resize(part: "left" | "right" | "panel", delta: number): void {
+		// Whole pixels: the account copy takes integers, and a pointer on a high-density screen moves by fractions.
+		delta = Math.round(delta);
 		if (part === "left") this.leftWidth = clamp(this.#origin + delta, SIDEBAR_MIN, SIDEBAR_MAX);
 		else if (part === "right") this.rightWidth = clamp(this.#origin - delta, SIDEBAR_MIN, SIDEBAR_MAX);
 		else this.panelHeight = clamp(this.#origin - delta, PANEL_MIN, Math.max(PANEL_MIN, window.innerHeight - 220));

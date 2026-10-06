@@ -534,6 +534,11 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// The window moves aside (by its header) so the note is in view beside it.
 			const header = await boxOf(win.locator("[data-window-handle]").first());
 			await drag(alex, { x: header.x + 80, y: header.y + header.height / 2 }, { x: header.x + 80 + 520, y: header.y + header.height / 2 });
+			// And resizes from its corner, as the other windows do.
+			const sized = await boxOf(win);
+			const corner = await boxOf(win.locator("[data-window-edge='se']"));
+			await drag(alex, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: corner.x + corner.width / 2 - 60, y: corner.y + corner.height / 2 - 40 });
+			await until("the window is smaller", () => boxOf(win), (b) => Math.abs(b.width - (sized.width - 60)) <= 1 && Math.abs(b.height - (sized.height - 40)) <= 1 && b.x === sized.x);
 			const surface = await boxOf(alex.locator("[data-canvas-surface]"));
 			for (let i = 0; i < 20; i++) {
 				const [w, n] = [await boxOf(win), await boxOf(byId(alex, note.id))];

@@ -200,7 +200,7 @@ describe("the workspace frame", () => {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-view-tab='canvas']").click();
 				await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
-				expect(await names("Project views")).toEqual(["Canvas", "Spec", "Files", "Git"]);
+				expect(await names("Project views")).toEqual(["Canvas", "Spec", "Files", "Git", "Apps"]);
 				await besidePicker("Project views");
 				expect(await page.locator("[data-view-bar]").count()).toBe(0);
 				const [canvasArea, content] = [await boxOf(page.locator("[data-container-canvas]")), await boxOf(page.locator("[data-content]"))];
@@ -219,8 +219,10 @@ describe("the workspace frame", () => {
 				await toggle.click();
 				const overlay = await boxOf(page.locator("[data-spec-overlay]"));
 				expect(await canvasBox()).toEqual(before);
-				expect(overlay.x).toBeGreaterThan(before.x + before.width / 2);
+				// Against the canvas's right edge (inside its 14px margin and the chat button's room), never past it.
+				expect(overlay.x).toBeGreaterThan(before.x);
 				expect(overlay.x + overlay.width).toBeLessThanOrEqual(before.x + before.width);
+				expect(before.x + before.width - (overlay.x + overlay.width)).toBeLessThan(80);
 				await toggle.click();
 				await until("the spec is put away", () => page.locator("[data-spec-overlay]").count(), (n) => n === 0);
 				expect(await canvasBox()).toEqual(before);
@@ -284,7 +286,7 @@ describe("the workspace frame", () => {
 				await until("the chat went", () => page.locator("[data-sidebar='right']").count(), (n) => n === 0);
 
 				// Another browser (no storage of its own): the same pins and width, from the account.
-				await until("saved with the account", () => e2e.api<{ layout?: { leftPinned?: boolean; rightPinned?: boolean; rightWidth?: number } }>("alex", "/v1/auth/me/preferences"), (p) => p.layout?.leftPinned === false && p.layout?.rightPinned === false && p.layout?.rightWidth === chatWidth + 40);
+				await until("saved with the account", () => e2e.api<{ preferences: { layout?: { leftPinned?: boolean; rightPinned?: boolean; rightWidth?: number } } }>("alex", "/v1/auth/me/preferences"), ({ preferences: { layout } }) => layout?.leftPinned === false && layout?.rightPinned === false && layout?.rightWidth === chatWidth + 40);
 				other = await e2e.open("alex", "/:org/w/:workspace", wide);
 				await other.waitForSelector(CANVAS_READY, T);
 				await until("both sidebars float", () => other!.locator("[data-sidebar]").count(), (n) => n === 0);
