@@ -1,5 +1,5 @@
 {
-  "id": "3ce22ba6-0347-40d1-9330-d3c0fc40992d",
+  "id": "863ca0be-76d1-4967-a2ef-35f9ffc104cb",
   "prevId": "a2abed9b-f3ec-4766-a504-e78d32c82bb7",
   "version": "7",
   "dialect": "postgresql",
@@ -570,13 +570,6 @@
           "notNull": true,
           "default": "'[]'::jsonb"
         },
-        "private_content": {
-          "name": "private_content",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -1145,13 +1138,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "private_content": {
-          "name": "private_content",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         },
         "owner_id": {
           "name": "owner_id",
@@ -3343,12 +3329,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "content_ref": {
-          "name": "content_ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3496,6 +3476,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "progress": {
+          "name": "progress",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "criteria_done": {
           "name": "criteria_done",

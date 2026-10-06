@@ -34,8 +34,11 @@ You can also skip the toolbar:
   or text (it becomes a [note](notes.md)).
 - **Drop** files from your computer onto the canvas, or drag a row from the
   sidebar's Files section (see [Files](files.md)).
-- **Right-click** the canvas for Organize…, Undo, Redo, Select all and Fit to
-  screen.
+- **Right-click** an empty spot on the canvas to add a note, a link, a
+  repository or a group, or to upload files, right where you clicked. Several
+  files fan out from that point. The same menu has Organize…, Undo, Redo,
+  Select all and Fit to screen. On a read-only canvas the add entries are
+  greyed out.
 
 ## Select and Hand
 

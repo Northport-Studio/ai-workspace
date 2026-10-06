@@ -24,7 +24,8 @@ interface OpenCriterion {
 }
 
 /**
- * Ticked and total acceptance criteria: the task-list items in a spec. `open` is the text of each unticked one, with
+ * Ticked and total acceptance criteria: the task-list items in a spec, not those in a fenced code block (an example
+ * of a file the spec describes). `open` is the text of each unticked one, with
  * the reason the agent gave in an `Open: …` sub-bullet under it (see the implement prompt), when there is one. That is
  * spec text: `spec.stats` answers with the counts only.
  */
@@ -34,7 +35,19 @@ export function countCriteria(spec: string): { done: number; total: number; open
 	const open: OpenCriterion[] = [];
 	/** The unticked item whose sub-bullets are being read, and how deep it is indented. */
 	let last: { item: OpenCriterion; indent: number } | null = null;
+	/** The fence of the code block being skipped (```` ``` ```` or `~~~`, maybe longer), null outside one. */
+	let fence: string | null = null;
 	for (const line of spec.split("\n")) {
+		const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence) {
+			if (marker && marker[0] === fence[0] && marker.length >= fence.length && !line.trim().slice(marker.length).trim()) fence = null;
+			continue;
+		}
+		if (marker) {
+			fence = marker;
+			last = null;
+			continue;
+		}
 		const item = /^(\s*)[-*+] \[( |x|X)\]\s*(.*)$/.exec(line);
 		if (item) {
 			total++;

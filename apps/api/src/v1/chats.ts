@@ -35,6 +35,14 @@ const send = createRoute({ method: "post", path: "/chats/{id}/messages", tags, s
 const unqueue = createRoute({ method: "delete", path: "/chats/{id}/queue/{item}", tags, summary: "Take back a message that has not started", request: { params: IdParam.extend({ item: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const clearQueue = createRoute({ method: "delete", path: "/chats/{id}/queue", tags, summary: "Clear the messages that have not started (an owner clears everyone's, anyone else their own)", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses } });
 const cancel = createRoute({ method: "post", path: "/chats/{id}/cancel", tags, summary: "Stop the running turn", request: { params: IdParam }, responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses } });
+const stopSubagent = createRoute({
+	method: "post",
+	path: "/chats/{id}/subagents/{subagentId}/stop",
+	tags,
+	summary: "Stop one subagent of the running turn (by the id of the tool call that launched it); the turn goes on. `stopped` is false when it does not run, or its agent CLI cannot stop it alone.",
+	request: { params: z.object({ id: z.string(), subagentId: z.string().max(200) }) },
+	responses: { 200: jsonRes(z.object({ stopped: z.boolean() })), ...errorResponses },
+});
 const startNow = createRoute({
 	method: "post",
 	path: "/chats/{id}/start-now",
@@ -190,6 +198,13 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 			return c.json({ stopped: true }, 200);
 		}
 		return c.json({ stopped: chats.cancel(row.id) }, 200);
+	});
+
+	v1.openapi(stopSubagent, async (c) => {
+		const { id, subagentId } = c.req.valid("param");
+		// Like stopping the turn: anyone who can edit may, it shares no agent session.
+		const { row } = await open(c, id, "edit");
+		return c.json({ stopped: chats.stopSubagent(row.id, subagentId) }, 200);
 	});
 
 	v1.openapi(startNow, async (c) => {

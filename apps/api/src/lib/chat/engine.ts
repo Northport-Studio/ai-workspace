@@ -22,6 +22,8 @@ type QueueRow = typeof chatQueue.$inferSelect;
 type UserRow = { id: string; name: string; email: string };
 
 const PAGE = 60;
+/** The agent CLIs that can stop one subagent without stopping the turn. */
+const STOPS_SUBAGENTS: ReadonlySet<string> = new Set(["claude", "fake"]);
 /** How long a turn whose runner dropped off waits for it to come back before it ends as interrupted. */
 const TURN_RECONNECT_MS = 5 * 60_000;
 /** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
@@ -417,6 +419,7 @@ export class ChatEngine {
 			context: meta.context ?? [],
 			attachments: meta.attachments ?? [],
 			activity: meta.activity ?? [],
+			subagents: meta.subagents ?? [],
 			questions: meta.questions ?? [],
 			actions: meta.actions ?? [],
 			feedbackSent: meta.feedbackSent ?? [],
@@ -445,7 +448,7 @@ export class ChatEngine {
 	}
 
 	private toLive(turn: LiveTurn): ChatLive {
-		return { turnId: turn.turnId, text: turn.transcript.text, activity: turn.transcript.activity, todos: turn.transcript.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId };
+		return { turnId: turn.turnId, text: turn.transcript.text, activity: turn.transcript.activity, subagents: turn.transcript.subagents, todos: turn.transcript.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId };
 	}
 
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
@@ -578,6 +581,19 @@ export class ChatEngine {
 		return true;
 	}
 
+	/**
+	 * Stops one subagent of the running turn (by the id of the tool call that launched it); the turn goes on. Returns
+	 * false when there is no running turn, or the subagent is not one that runs and can be stopped.
+	 */
+	stopSubagent(chatId: string, id: string): boolean {
+		const turn = this.live.get(chatId);
+		if (!turn || turn.finished || turn.cancelled || !turn.stream) return false;
+		const subagent = turn.transcript.subagents.find((s) => s.id === id);
+		if (!subagent?.canStop) return false;
+		turn.stream.write({ type: "stop_task", id });
+		return true;
+	}
+
 	private async drain(chatId: string): Promise<void> {
 		if (this.isRunning(chatId)) return;
 		this.starting.add(chatId);
@@ -632,6 +648,7 @@ export class ChatEngine {
 			if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
 			if (ctr?.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it to keep working.");
 			turn.agent = await agents.resolve(sender.id, { provider: item.provider ?? undefined, model: item.model ?? undefined, effort: item.effort ?? undefined }, await agents.defaultsFor(ws, ctr));
+			turn.transcript.stopsSubagents = STOPS_SUBAGENTS.has(turn.agent.provider);
 			// Out of AI usage: it waits for the account rather than failing (and the runner never sees it).
 			if (await this.holdIfLimited(row, item, usageKey(sender.id, turn.agent))) return;
 
@@ -811,6 +828,7 @@ export class ChatEngine {
 			case "text.delta":
 			case "message":
 			case "tool":
+			case "subagent":
 			case "todos": {
 				// A private runner keeps these itself and never sends them: the reply streams to browsers from there.
 				if (turn.private) return;
@@ -869,9 +887,9 @@ export class ChatEngine {
 		}
 		try {
 			// A private runner kept the reply: the row says only that there is one, and how many questions it asked.
-			const reply = turn.private ? { text: "", activity: [], questions: privateQuestions(cancelled ? 0 : (turn.private.summary?.questions ?? 0)), actions: [] } : turn.transcript.reply(cancelled);
-			const { text, questions, actions } = reply;
 			let error = cancelled ? null : paused ? { message: "Paused for the move to another runner.", auth: false } : (turn.error ?? (code !== 0 ? { message: code === 137 ? "The agent was killed (exit 137). Its box most likely ran out of memory or was stopped; try again, or raise the workspace's memory limit." : `The agent exited with code ${code}.`, auth: false } : null));
+			const reply = turn.private ? { text: "", activity: [], subagents: [], questions: privateQuestions(cancelled ? 0 : (turn.private.summary?.questions ?? 0)), actions: [] } : turn.transcript.reply(cancelled, !!error);
+			const { text, questions, actions } = reply;
 			// Cut off by its runner going away (not stopped): it carries on by itself, unless that keeps happening.
 			const continues =
 				!!error &&
@@ -889,7 +907,7 @@ export class ChatEngine {
 				...(turn.private ? { id: turn.private.replyId } : {}),
 				role: "agent",
 				text,
-				meta: { ...(turn.private ? { onRunner: true, questions: [] } : { questions }), activity: reply.activity, ...(actions.length ? { actions } : {}), ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode },
+				meta: { ...(turn.private ? { onRunner: true, questions: [] } : { questions }), activity: reply.activity, ...(reply.subagents.length ? { subagents: reply.subagents } : {}), ...(actions.length ? { actions } : {}), ...(error ? { error } : {}), ...(cancelled ? { cancelled: true } : {}), ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode },
 			});
 			this.live.delete(row.id);
 			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : "idle");
@@ -1046,10 +1064,10 @@ export class ChatEngine {
 
 		// What the agent did get done before the limit is kept; the limit itself is not shown as its error. A private
 		// runner kept it itself, under the reply's id.
-		const reply = turn.transcript.reply(false);
+		const reply = turn.transcript.reply(false, true);
 		const agentMeta = turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {};
 		if (turn.private) await this.post(row, { id: turn.private.replyId, role: "agent", text: "", meta: { activity: [], questions: [], onRunner: true, ...agentMeta, mode: turn.mode } });
-		else if (reply.text || reply.activity.length) await this.post(row, { role: "agent", text: reply.text, meta: { activity: reply.activity, questions: [], ...agentMeta, mode: turn.mode } });
+		else if (reply.text || reply.activity.length) await this.post(row, { role: "agent", text: reply.text, meta: { activity: reply.activity, ...(reply.subagents.length ? { subagents: reply.subagents } : {}), questions: [], ...agentMeta, mode: turn.mode } });
 		if (turn.item) await this.holdItem(row, turn.item, key, resetsAt);
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");

@@ -8,12 +8,15 @@ import { claude } from "./claude.ts";
  * with RUNNER_ENABLE_FAKE_AGENT=1.
  */
 export const fake: AgentAdapter = {
-	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts")],
+	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), "--input-format", "stream-json"],
 	env(request) {
 		const env: Record<string, string> = {};
 		if (request.credsDir) env.FAKE_AGENT_CREDS = request.credsDir;
 		return env;
 	},
+	stdin: claude.stdin,
+	stopTask: claude.stopTask,
+	closesInputWhen: claude.closesInputWhen,
 	parse: claude.parse,
 	isAuthError: (text) => /fake-agent: not signed in/.test(text),
 	usageLimit: (text) => usageLimitOf(text),

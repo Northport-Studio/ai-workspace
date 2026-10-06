@@ -55,6 +55,7 @@ import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewI
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
+import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 
 /** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
@@ -189,6 +190,8 @@ const STALL_MAX_MS = 20_000;
 const REFUSAL_QUIET_MS = 4000;
 /** Below this width the top controls take the whole edge. */
 const NARROW_PX = 640;
+/** The view is remembered this long after it last moved. */
+const VIEW_SAVE_MS = 300;
 /** A note with nothing in it yet: label, one line, padding. */
 const EMPTY_NOTE_HEIGHT = 62;
 /** Room kept for a new link block: its page's preview adds a line for the site and two of description once it has been read. */
@@ -343,6 +346,12 @@ export class CanvasState {
 	pendingOrganize = $state.raw<PendingOrganize | null>(null);
 	/** The canvas menu (a right-click on the canvas), where it was opened: screen px relative to the canvas area. */
 	canvasMenu = $state.raw<Point | null>(null);
+	/**
+	 * Where the canvas menu was opened, in canvas px: what its Add entries put there. Kept while the link dialog, the
+	 * repository picker or the file chooser it opened is up (a pan or a zoom meanwhile does not move it), cleared when
+	 * that ends. The toolbar clears it, so its blocks go to a free place in view.
+	 */
+	addAt = $state.raw<Point | null>(null);
 
 	/** Selection rectangle being drawn, in screen px relative to the canvas area. */
 	marquee = $state.raw<Rect | null>(null);
@@ -408,6 +417,8 @@ export class CanvasState {
 	#shown: Opened | null = null;
 	#next: Opened | null = null;
 	#wasOffline = false;
+	/** The canvas whose view has been placed (restored or fitted) since it opened; its view is remembered from then on. */
+	#placed: string | null = null;
 	#refusedAt = -Infinity;
 	readonly #stopEffects: () => void;
 
@@ -475,6 +486,15 @@ export class CanvasState {
 					this.#blocksDirty = true;
 					this.#flush();
 				});
+			});
+			// The view is remembered a moment after the person stops moving around, once it has been placed.
+			$effect(() => {
+				const viewport = this.viewport;
+				const size = this.size;
+				const docId = untrack(() => this.#placed);
+				if (!docId) return;
+				const timer = setTimeout(() => saveViewport(docId, viewport, size), VIEW_SAVE_MS);
+				return () => clearTimeout(timer);
 			});
 			// A document that does not open is tried again.
 			$effect(() => {
@@ -601,7 +621,10 @@ export class CanvasState {
 			opened.stop.push(
 				provider.onState((state) => {
 					this.sync = state;
-					if (state === "synced") opened.synced = true;
+					if (state === "synced") {
+						opened.synced = true;
+						this.#placeInitial();
+					}
 				}),
 			);
 
@@ -716,6 +739,40 @@ export class CanvasState {
 		if (this.expandedId && !ids.has(this.expandedId)) this.collapse();
 		for (const id of this.heights.keys()) if (!ids.has(id)) this.heights.delete(id);
 		if (this.#uploaded.size) this.#settleUploads(blocks);
+		this.#placeInitial();
+	}
+
+	/**
+	 * Places the view once per canvas, the first moment its size and its blocks are both known: back where it was
+	 * left when that still shows a block, else the view it starts with when that shows one, otherwise fitted around
+	 * every block (or, when they are too far apart for that, on the block nearest the middle). An empty canvas keeps
+	 * the view it starts with. A live document that replaces the snapshot shown first does not move the view again.
+	 */
+	#placeInitial(): void {
+		const shown = this.#shown;
+		if (!shown || this.#placed === shown.docId || this.#blocksDirty || this.size.w === 0 || this.size.h === 0) return;
+		// A live document that has not arrived yet holds nothing to place the view by.
+		if (!shown.snapshot && !shown.synced) return;
+		this.#placed = shown.docId;
+		const rects = this.topLevel.map((block) => this.rectOf(block));
+		if (rects.length === 0) return;
+		const shows = ({ x, y, zoom }: Viewport) => {
+			const view = { x: -x / zoom, y: -y / zoom, w: this.size.w / zoom, h: this.size.h / zoom };
+			return rects.some((rect) => intersects(rect, view));
+		};
+		const saved = loadViewport(shown.docId, this.size);
+		if (saved && shows(saved)) this.viewport = saved;
+		// Nothing remembered (or nothing left in it): the view it starts with, when that shows a block.
+		else if (!shows(this.viewport)) {
+			this.fit();
+			// Blocks too far apart to fit at the smallest zoom can leave only the empty middle in view: the block nearest it then.
+			if (!shows(this.viewport)) {
+				const { x, y, w, h } = this.view;
+				const mid = { x: x + w / 2, y: y + h / 2 };
+				const distance = (rect: Rect) => Math.hypot(rect.x + rect.w / 2 - mid.x, rect.y + rect.h / 2 - mid.y);
+				this.#reveal(rects.reduce((best, rect) => (distance(rect) < distance(best) ? rect : best)));
+			}
+		}
 	}
 
 	/**
@@ -820,6 +877,7 @@ export class CanvasState {
 		this.projectMenu = null;
 		this.pendingOrganize = null;
 		this.canvasMenu = null;
+		this.addAt = null;
 		this.renamingId = null;
 		this.pendingMove = null;
 		this.pendingGroup = null;
@@ -1662,6 +1720,7 @@ export class CanvasState {
 		this.size = { w, h };
 		// On a narrow screen the controls span the top edge: start with the first blocks (and their action bar) below them.
 		if (first && w < NARROW_PX && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: -24, y: 48, zoom: 1 };
+		this.#placeInitial();
 	}
 
 	get center(): Point {
@@ -1891,8 +1950,8 @@ export class CanvasState {
 	 * view and straight into its name. A group is only a grouping of blocks of this canvas: nothing is offered or
 	 * copied from other workspaces. One undo step.
 	 */
-	addGroup(): Block | null {
-		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, undefined, "add group");
+	addGroup(at?: Point): Block | null {
+		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
 		if (!group) return null;
 		this.#reveal(this.rectOf(group));
 		// "Group 3" is a placeholder, not what anyone would call it.
@@ -2640,27 +2699,31 @@ export class CanvasState {
 	focusBlock(blockId: string): void {
 		const block = this.byId.get(blockId);
 		if (!block || block.parent) return;
+		// Asked for before the view was placed: this block is where the canvas opens, not the remembered view.
+		if (this.#shown) this.#placed = this.#shown.docId;
 		this.select([blockId]);
 		this.#reveal(this.rectOf(block));
 	}
 
 	/**
-	 * Puts a mounted repository on the canvas: its block goes into the first
-	 * free place and is brought into view. A repository that already has a
-	 * block is shown instead of added twice.
+	 * Puts a mounted repository on the canvas: its block goes at `at` (the
+	 * canvas menu's point), else into the first free place, and is brought into
+	 * view. A repository that already has a block is shown instead of added twice.
 	 */
-	addRepo(repo: MountedRepoInfo): Block | null {
+	addRepo(repo: MountedRepoInfo, at?: Point): Block | null {
 		const existing = this.repoBlock(repo.repoId);
 		if (existing) {
 			this.focusBlock(existing.id);
 			return existing;
 		}
 		// With the heights that are on screen, not the ones assumed for blocks nobody measured.
-		const spot = emptySpot(
-			this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
-			DEFAULT_WIDTH.repo,
-			ESTIMATED_HEIGHT.repo,
-		);
+		const spot = at
+			? freeSpot(this.blocks, at.x, at.y)
+			: emptySpot(
+					this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
+					DEFAULT_WIDTH.repo,
+					ESTIMATED_HEIGHT.repo,
+				);
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], by: firstName(this.host.user.name) }, this.#origin);
@@ -2788,6 +2851,7 @@ export class CanvasState {
 	);
 
 	destroy(): void {
+		if (this.#placed) saveViewport(this.#placed, this.viewport, this.size);
 		this.mirrors.destroy();
 		this.#stopComments();
 		this.#detach?.();

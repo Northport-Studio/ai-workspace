@@ -1,0 +1,104 @@
+import { describe, expect, test } from "bun:test";
+import { PROGRESS_MAX_STEPS, PROGRESS_MAX_TEXT, parseProgressFile, summarizeProgress } from "./progress.ts";
+
+const PHASED = `---
+state: working            # planning | working | blocked | done
+current_phase: 2
+updated: 2026-10-04T18:40:00Z
+last_action: "Wiring the progress event into the API"
+---
+
+## Phase 1: The progress file and its parser
+- [x] 1. Parser in packages/shared — commit 3f2a1c9
+- [x] 2. Contract field on Container
+
+## Phase 2: Runner and API
+- [~] 3. Runner reads .yard/progress.md
+  Note: event emitted; still missing on runner reconnect.
+- [ ] 4. API column and broadcast
+- [!] 5. Migration — blocked: needs a decision on the column
+`;
+
+describe("parseProgressFile", () => {
+	test("a flat list is one phase without a title", () => {
+		const progress = parseProgressFile("---\nstate: working\n---\n\n- [x] 1. Read the code\n- [ ] 2. Write the parser\n");
+		expect(progress).toEqual({
+			state: "working",
+			currentPhase: null,
+			updated: null,
+			lastAction: null,
+			phases: [
+				{
+					title: null,
+					steps: [
+						{ n: 1, text: "Read the code", status: "done", note: null, commit: null },
+						{ n: 2, text: "Write the parser", status: "pending", note: null, commit: null },
+					],
+				},
+			],
+		});
+		expect(summarizeProgress(progress!)).toMatchObject({ done: 1, total: 2, phase: null, blocked: false, current: { n: 2 } });
+	});
+
+	test("a phased list keeps its phases, frontmatter, notes and commits", () => {
+		const progress = parseProgressFile(PHASED)!;
+		expect(progress.state).toBe("working");
+		expect(progress.currentPhase).toBe(2);
+		expect(progress.updated).toBe("2026-10-04T18:40:00Z");
+		expect(progress.lastAction).toBe("Wiring the progress event into the API");
+		expect(progress.phases.map((phase) => phase.title)).toEqual(["The progress file and its parser", "Runner and API"]);
+		expect(progress.phases[0]!.steps[0]).toEqual({ n: 1, text: "Parser in packages/shared — commit 3f2a1c9", status: "done", note: null, commit: "3f2a1c9" });
+		expect(progress.phases[1]!.steps[0]!.note).toBe("event emitted; still missing on runner reconnect.");
+		expect(summarizeProgress(progress)).toMatchObject({ done: 2, total: 5, blocked: true, phase: { current: 2, total: 2, title: "Runner and API" }, current: { n: 3 } });
+	});
+
+	test("all four step markers, and unknown ones as pending", () => {
+		const progress = parseProgressFile("- [ ] a\n- [~] b\n- [x] c\n- [X] d\n- [!] e\n- [?] f\n* [] g\n")!;
+		expect(progress.phases[0]!.steps.map((step) => step.status)).toEqual(["pending", "in_progress", "done", "done", "blocked", "pending", "pending"]);
+		expect(progress.phases[0]!.steps[0]!.n).toBeNull();
+	});
+
+	test("notes: several lines, continuations, and only under a step", () => {
+		const progress = parseProgressFile("  Note: orphan\n- [~] 1. Step\n  Note: first\n  more of it\n  Note: second\nText at the margin\n  Note: not this\n- [ ] 2. Next\n")!;
+		expect(progress.phases[0]!.steps[0]!.note).toBe("first more of it\nsecond");
+		expect(progress.phases[0]!.steps[1]!.note).toBeNull();
+	});
+
+	test("missing or bad frontmatter degrades to null fields", () => {
+		const bare = parseProgressFile("## Phase 1: Only\n- [x] 1. Done\n")!;
+		expect(bare).toMatchObject({ state: null, currentPhase: null, updated: null, lastAction: null });
+		const bad = parseProgressFile("---\nstate: dancing\ncurrent_phase: two\nupdated: yesterday-ish\n---\n- [x] One\n")!;
+		expect(bad).toMatchObject({ state: null, currentPhase: null, updated: null });
+		// An unclosed fence is not frontmatter; its lines are ignored and the steps still read.
+		expect(parseProgressFile("---\nstate: working\n- [ ] One\n")!.phases[0]!.steps).toHaveLength(1);
+		// A current phase past the last one falls back to where the steps are.
+		expect(summarizeProgress(parseProgressFile("---\ncurrent_phase: 9\n---\n## Phase 1: A\n- [x] 1. a\n## Phase 2: B\n- [ ] 2. b\n")!).phase).toEqual({ current: 2, total: 2, title: "B" });
+	});
+
+	test("an empty or unreadable file is null", () => {
+		expect(parseProgressFile("")).toBeNull();
+		expect(parseProgressFile("  \n\n")).toBeNull();
+		expect(parseProgressFile(null)).toBeNull();
+		expect(parseProgressFile("just some words\nand no steps")).toBeNull();
+		expect(parseProgressFile("\0\0\0binary")).toBeNull();
+		// Frontmatter alone is a plan not written yet.
+		expect(parseProgressFile("---\nstate: planning\n---\n")).toMatchObject({ state: "planning", phases: [] });
+	});
+
+	test("oversized input is capped and does not throw", () => {
+		const long = "y".repeat(5000);
+		const lines = Array.from({ length: 1000 }, (_, i) => `- [x] ${i + 1}. ${long}\n  Note: ${long}`);
+		const progress = parseProgressFile(`---\nlast_action: ${long}\n---\n## Phase 1: ${long}\n${lines.join("\n")}`)!;
+		const steps = progress.phases.flatMap((phase) => phase.steps);
+		expect(steps.length).toBeLessThanOrEqual(PROGRESS_MAX_STEPS);
+		expect(steps.every((step) => step.text.length <= PROGRESS_MAX_TEXT && (step.note ?? "").length <= PROGRESS_MAX_TEXT)).toBe(true);
+		expect(progress.lastAction!.length).toBeLessThanOrEqual(PROGRESS_MAX_TEXT);
+		expect(progress.phases[0]!.title!.length).toBeLessThanOrEqual(PROGRESS_MAX_TEXT);
+		expect(parseProgressFile("- [ ] x\n".repeat(2_000_000))!.phases[0]!.steps).toHaveLength(PROGRESS_MAX_STEPS);
+	});
+
+	test("steps inside a code fence are not steps", () => {
+		const progress = parseProgressFile("- [x] 1. Real\n```\n- [ ] 2. Example\n```\n")!;
+		expect(progress.phases[0]!.steps).toHaveLength(1);
+	});
+});

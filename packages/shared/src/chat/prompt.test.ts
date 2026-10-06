@@ -178,4 +178,25 @@ describe("prompts", () => {
 		expect(pushes).toContain("Yard pushes your commits itself when you finish and opens the pull requests. Always commit what you change");
 		expect(pushes).not.toContain("once they have reviewed the work");
 	});
+
+	test("the implementing agent keeps .yard/progress.md: reconciled first, per step, in phases, one commit per phase", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const repos = [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk-select", mode: "worktree" as const }];
+		const work = buildPrompt({ ...base, repos, container, mode: "implement", context: none, history: [], message: "" });
+		expect(work).toContain("read `.yard/progress.md` if it exists, check it against `git log` and `git status` in each worktree");
+		expect(work).toContain("continue from the first step that is not done");
+		expect(work).toContain("Mark a step `[~]` when you start it and `[x]` when it has landed");
+		expect(work).toContain("Use phases (`## Phase N: <title>`) when the work has more than about 8 steps");
+		expect(work).toContain("At the end of each phase, commit in each worktree the phase touched: stage only the paths that phase changed (never `git add -A`)");
+		expect(work).toContain("set `state: blocked` and put the question in `last_action`");
+		expect(work).toContain("Do not write progress into spec.md.");
+		expect(work).not.toContain("Keep a to-do list of your plan");
+		// A follow-up once the work is under way keeps the same file; a draft does not touch it.
+		const followUp = buildPrompt({ ...base, repos, container: { ...container, status: "done" }, mode: "chat", context: none, history: [], message: "Also add Undo." });
+		expect(followUp).toContain("add its steps to `.yard/progress.md`");
+		expect(followUp).toContain("# Progress file");
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "draft" }, mode: "chat", context: none, history: [], message: "x" })).not.toContain(".yard/progress.md");
+		// The spec groups bigger work into phases, so the progress file can follow them.
+		expect(buildPrompt({ ...base, repos, container: { ...container, status: "creating", spec: "" }, mode: "spec-draft", context: none, history: [], message: "Add bulk select." })).toContain('"### Phase N: <title>" sections');
+	});
 });

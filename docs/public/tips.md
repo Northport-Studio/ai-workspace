@@ -4,7 +4,7 @@ slug: tips
 description: Get better results from Yard's agents and keep a canvas easy to work with: pinning, groups, the design system, short specs and more.
 section: Examples & tips
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -51,7 +51,12 @@ the canvas stays readable as it grows. `⌘/Ctrl+G` groups the selection.
 A good spec is a goal in a sentence or two and acceptance criteria that can
 each be checked: "Delete can be undone for 8 seconds", not "Deleting
 should feel safe". The agent ticks the criteria off as it meets them, so you
-see progress against what you asked for.
+see progress against what you asked for. Its own steps go in
+`.yard/progress.md`, not in the spec: write the **Plan** as numbered steps,
+grouped into `### Phase N: <title>` sections for bigger work, and the
+agent's progress file (and its commits, one per phase) follows them. To
+change what it does next, edit that file in the project's terminal or ask in
+the chat.
 
 ## Workspace chat or a project?
 

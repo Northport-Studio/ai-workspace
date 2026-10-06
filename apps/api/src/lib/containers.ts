@@ -2,7 +2,7 @@ import { containerBranch, isValidContainerSlug, RequestError, slugify, titleFrom
 import { mirrorRepos, sheetPlace } from "./sheets.ts";
 import { addBlock, countCriteria, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion } from "@yard/shared/contract";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
 import type { z } from "zod";
@@ -38,6 +38,9 @@ export function assertTransition(from: ContainerStatus, to: ContainerStatus): vo
 }
 
 export { countCriteria };
+
+/** Whether two parsed progress files say the same (a stored one may be null or missing). */
+const sameProgress = (a: ProjectProgress | null | undefined, b: ProjectProgress | null | undefined): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** What the "is done" notification says when criteria are still open: which ones, and what to do. */
 export function openCriteriaText(open: OpenCriterion[], count: number): string {
@@ -122,6 +125,7 @@ export class Containers {
 			error: row.error,
 			activity: this.activityOf(row),
 			plan: row.plan,
+			progress: row.progress ?? null,
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null },
 			chatId: (await chats.primary(row.workspaceId, row.id, row.createdBy)).id,
 			blockId: row.blockId,
@@ -779,8 +783,11 @@ export class Containers {
 		const gitState = (list: { link: { stats: unknown } }[]) => JSON.stringify(list.map((r) => r.link.stats));
 		// "Accept as is" was about the criteria as they were: once they change, it no longer holds.
 		const criteriaChanged = criteria.done !== row.criteriaDone || criteria.total !== row.criteriaTotal || JSON.stringify(criteria.open) !== JSON.stringify(row.criteriaOpen);
-		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || gitState(rows) !== gitState(await this.repoRows(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}) }, { quiet: true });
+		// The progress file as it is now: a `container.progress` event that was missed (a reconnect) is made up for here.
+		const progress = status.progress === undefined || sameProgress(status.progress, row.progress) ? undefined : status.progress;
+		const changed = additions !== row.additions || deletions !== row.deletions || criteriaChanged || progress !== undefined || gitState(rows) !== gitState(await this.repoRows(row.id));
+		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}) }, { quiet: true });
+		if (progress !== undefined) this.publishProgress(next);
 		if (changed || adopted) this.announce(next);
 		return next;
 	}
@@ -837,6 +844,10 @@ export class Containers {
 			this.deps.broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: row.slug, repo: tree.repo });
 		}
 		return changed;
+	}
+
+	private publishProgress(row: ContainerRow): void {
+		this.deps.broker.publish(`ws:${row.workspaceId}`, "container.progress", { workspaceId: row.workspaceId, containerId: row.id, progress: row.progress ?? null });
 	}
 
 	/** The repositories marked read-only in a workspace: never checked out as a worktree, written to or pushed. */
@@ -1326,6 +1337,14 @@ export class Containers {
 			this.onPlan(current.id, todos);
 			this.deps.broker.publish(`ws:${row.workspaceId}`, "container.plan", { workspaceId: row.workspaceId, containerId: current.id, plan: todos });
 			this.refreshSoon(current.id);
+		});
+
+		// The agent's progress file changed on disk: stored, and shown at once to everyone viewing the workspace.
+		links.on("container.progress", async (runnerId, p) => {
+			if (!(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
+			const row = await this.bySlug(p.workspaceId, p.container);
+			if (!row || sameProgress(p.progress, row.progress)) return;
+			this.publishProgress(await this.set(row.id, { progress: p.progress }, { quiet: true }));
 		});
 
 		// Commits and edits inside a container change what its cards show.

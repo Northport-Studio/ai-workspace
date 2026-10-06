@@ -6,3 +6,4 @@ export * from "./version.ts";
 export * from "./files.ts";
 export * from "./github-url.ts";
 export * from "./redact.ts";
+export * from "./progress.ts";

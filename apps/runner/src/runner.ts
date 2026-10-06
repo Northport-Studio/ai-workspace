@@ -98,6 +98,7 @@ interface LiveTurn {
 	ended: number | null;
 	cancel(): void;
 	startNow(): void;
+	stopTask(id: string): void;
 }
 
 export interface RunnerOptions {
@@ -230,6 +231,9 @@ export class Runner {
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
 			emitHistory: (ref, head) => this.api.emit("history.changed", { ...ref, head }),
+			emitProgress: (ref, progress) => {
+				if (ref.container) this.api.emit("container.progress", { workspaceId: ref.workspaceId, container: ref.container, progress });
+			},
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
@@ -1096,6 +1100,10 @@ export class Runner {
 					const type = (chunk as { type?: string }).type;
 					if (type === "cancel") turn.cancel();
 					else if (type === "start") turn.startNow();
+					else if (type === "stop_task") {
+						const id = (chunk as { id?: unknown }).id;
+						if (typeof id === "string") turn.stopTask(id);
+					}
 				});
 				stream.onEnd((info) => {
 					if (turn.sink !== stream) return;
@@ -1184,7 +1192,7 @@ export class Runner {
 					throw err instanceof RpcError ? err : new RpcError("prompt_failed", "The prompt could not be built from this runner's files.");
 				}
 			}
-			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {} };
+			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {} };
 			this.liveTurns.set(p.turnId, turn);
 			const deliver = (event: AgentEvent) => {
 				if (turn.sink) return turn.sink.write(event);
@@ -1196,7 +1204,7 @@ export class Runner {
 			// What is content stays here (and goes to the browsers); the API hears how the turn is doing.
 			const send = p.private ? this.privateChats.follow(p, deliver) : deliver;
 			follow(turn);
-			const { cancel, startNow } = this.turns.run(prepare, params, (event) => {
+			const { cancel, startNow, stopTask } = this.turns.run(prepare, params, (event) => {
 				send(event);
 				if (event.type !== "done") return;
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
@@ -1217,6 +1225,7 @@ export class Runner {
 			});
 			turn.cancel = cancel;
 			turn.startNow = startNow;
+			turn.stopTask = stopTask;
 		});
 
 		r.stream("agent.login", async (p, stream) => {

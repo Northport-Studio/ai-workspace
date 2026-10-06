@@ -7,6 +7,7 @@ import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { PromptRefs } from "../chat/prompt-refs.ts";
+import { ProjectProgress } from "../contract/agent.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -495,6 +496,8 @@ export const runnerMethods = {
 					conflicted: z.array(z.string()).default([]),
 				}),
 			),
+			/** The agent's `.yard/progress.md`, parsed; null without one. A runner from before sends nothing: keep what is stored. */
+			progress: ProjectProgress.nullable().optional(),
 		}),
 	),
 
@@ -675,6 +678,8 @@ export const runnerEvents = {
 	/** A document changed on the runner (a file was edited on disk). Base64 Yjs update. */
 	"doc.update": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), update: z.string() }),
 	"history.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), sheet: z.string().nullable().default(null), head: z.string() }),
+	/** A project's `.yard/progress.md` changed on disk (parsed; null when it was removed or cannot be read). */
+	"container.progress": z.object({ workspaceId: z.string(), container: z.string(), progress: ProjectProgress.nullable() }),
 	"sync.done": z.object({ workspaceId: z.string(), at: z.string(), uploaded: z.number().int() }),
 	/** The runner found a mapped workspace whose home is gone. */
 	"workspace.homeMissing": z.object({ workspaceId: z.string() }),

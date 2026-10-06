@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { boxShape, buildExecArgs, buildRunArgs, toBoxPath } from "./docker.ts";
+import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, hostPathMismatch, toBoxPath } from "./docker.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -122,5 +122,20 @@ describe("the box image", () => {
 			const found = Bun.spawnSync(["docker", "run", "--rm", process.env.YARD_TEST_BOX_IMAGE!, "bash", "-lc", `command -v ${tool}`]);
 			expect([tool, found.exitCode, found.stdout.toString().trim()]).toEqual([tool, 0, `/usr/local/bin/${tool}`]);
 		}
+	});
+});
+
+describe("a data directory the Docker host cannot see", () => {
+	test("the daemon's directory-onto-file mount error is recognised", () => {
+		const stderr =
+			'docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error mounting "/var/lib/yard-x/run/ws-ws_agentlogin/etc/group" to rootfs at "/etc/group": mount /var/lib/yard-x/run/ws-ws_agentlogin/etc/group:/etc/group (via /proc/self/fd/6), flags: 0x5000: not a directory: unknown: Are you trying to mount a directory onto a file (or vice-versa)? Check if the specified host path exists and is the expected type.';
+		expect(hostPathMismatch(stderr)).toBe(true);
+		expect(hostPathMismatch("docker: Error response from daemon: Conflict. The container name is already in use")).toBe(false);
+	});
+
+	test("the message names the run directory and the fix", () => {
+		const message = dataDirNotOnHost("/var/lib/yard-x/run/ws-ws_agentlogin");
+		expect(message).toContain("/var/lib/yard-x/run/ws-ws_agentlogin");
+		expect(message).toContain("RUNNER_DATA_DIR");
 	});
 });
