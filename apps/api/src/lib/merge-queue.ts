@@ -6,7 +6,7 @@ import { container, containerRepo, mergeQueueItem, repo, user, workspace } from 
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { ContainerRow } from "./containers.ts";
-import { pullChecks, pullHeadSha, pullMergeable } from "./github/pulls.ts";
+import { type Mergeable, pullChecks, pullState, type PullState } from "./github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "./github/rate-limit.ts";
 import { notify } from "./notify.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
@@ -62,6 +62,8 @@ export class MergeQueue {
 	/** Secondary rate limits in a row, by item; and until when the item's chat was told the queue waits for GitHub. */
 	private readonly secondaryLimits = new Map<string, number>();
 	private readonly limitSaid = new Map<string, number>();
+	/** The head commits of the item's open pull requests, as last read: GitHub's CI events name the commit. */
+	private readonly heads = new Map<string, Set<string>>();
 	/** Per workspace: no wake before this (GitHub's rate limit holds until then). */
 	private readonly holds = new Map<string, number>();
 	private sweep: ReturnType<typeof setInterval> | null = null;
@@ -325,6 +327,7 @@ export class MergeQueue {
 		this.why.delete(item.id);
 		this.secondaryLimits.delete(item.id);
 		this.limitSaid.delete(item.id);
+		this.heads.delete(item.id);
 		await this.update(item, { state, error: state === "merged" ? null : line, finishedAt: new Date(), chatId: null, turnId: null });
 		await this.say(row, state === "failed" ? `Merge queue: ${line}` : line);
 		if (state === "failed") {
@@ -521,10 +524,27 @@ export class MergeQueue {
 		// An agent at work in the project (someone's chat, or Work): its turn ending wakes the queue.
 		if (chats.busy(row.id)) return "wait";
 
-		// 1. Refresh: merged by hand (here or on GitHub) means there is nothing left to do.
-		await containers.syncPrs(row, actor.id).catch(() => {});
-		await containers.refresh(row).catch(() => row);
+		// 1. Refresh: every open pull request is read from GitHub once, and that answer serves the whole step. Merged by
+		// hand (here or on GitHub) means there is nothing left to do.
+		const { token, author } = await githubUsers.actor(actor);
+		this.spare(token);
 		const locked = await containers.readOnlyRepos(ws.id);
+		const pulls = new Map<string, PullState>();
+		const read = async (r: { id: string; fullName: string }, number: number) => {
+			const pr = await pullState(env, token, r.fullName, number);
+			pulls.set(r.id, pr);
+			const heads = this.heads.get(item.id) ?? new Set();
+			heads.add(pr.headSha);
+			this.heads.set(item.id, heads);
+			return pr;
+		};
+		for (const { link, repo: r } of await containers.reposOf(row.id)) {
+			if (link.mode !== "worktree" || locked.has(r.id) || link.prState !== "open" || !link.prNumber) continue;
+			const pr = await read(r, link.prNumber);
+			if (pr.state !== link.prState || pr.number !== link.prNumber || pr.mergeable !== (link.prMergeable ?? null))
+				await containers.recordPr(row.workspaceId, row.slug, r.id, { number: pr.number, url: pr.url, state: pr.state, mergeable: pr.mergeable }, { name: null, onGitHub: true });
+		}
+		await containers.refresh(row).catch(() => row);
 		const trees = async () => (await containers.reposOf(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && !locked.has(r.id) && ((link.stats?.commits ?? 0) > 0 || (link.stats?.dirty ?? 0) > 0 || !!link.prNumber));
 		let repos = await trees();
 		const unpushed = (l: (typeof repos)[number]["link"]) => !!l.stats && !l.stats.removed && l.stats.commits > 0 && !(l.stats.pushed && l.stats.unpushed === 0);
@@ -542,9 +562,12 @@ export class MergeQueue {
 			await this.finish(item, row, "failed", `${dirty.map((r) => r.repo.slug).join(", ")} ${dirty.length === 1 ? "has" : "have"} uncommitted changes. Commit or discard them, then Retry.`);
 			return "next";
 		}
+		// Branches pushed in this step: GitHub works out again whether they merge, so what was read before is stale.
+		const pushed = new Set<string>();
 		if (repos.some((r) => unpushed(r.link)) || repos.some((r) => r.link.stats?.pushed && !r.link.prState)) {
 			item = await this.move(item, row, "preparing");
-			if (repos.some((r) => unpushed(r.link))) await containers.push(row, actor);
+			for (const r of repos) if (unpushed(r.link)) pushed.add(r.repo.id);
+			if (pushed.size) await containers.push(row, actor);
 			repos = await trees();
 			if (repos.some((r) => r.link.stats?.pushed && r.link.prState !== "open" && r.link.prState !== "merged")) await containers.openPrs(row, actor, {});
 			repos = await trees();
@@ -556,11 +579,13 @@ export class MergeQueue {
 			return "next";
 		}
 
-		// 3. Check: can GitHub merge every one of them?
-		const { token, author } = await githubUsers.actor(actor);
-		this.spare(token);
-		const states = [];
-		for (const r of open) states.push({ ...r, mergeable: await pullMergeable(env, token, r.repo.fullName, r.link.prNumber!, 0) });
+		// 3. Check: can GitHub merge every one of them? A pull request opened just now is read here, for the first time.
+		const states: ((typeof open)[number] & { mergeable: Mergeable })[] = [];
+		for (const r of open) {
+			const known = pulls.get(r.repo.id);
+			const pr = known && known.number === r.link.prNumber ? known : await read(r.repo, r.link.prNumber!);
+			states.push({ ...r, mergeable: pushed.has(r.repo.id) && known ? "unknown" : (pr.mergeable ?? "unknown") });
+		}
 		const conflicting = states.filter((s) => s.mergeable === "conflicting");
 
 		// 4. Conflicts: the base is merged in on the runner; what git cannot merge goes to the agent.
@@ -595,8 +620,7 @@ export class MergeQueue {
 			const failing: string[] = [];
 			let pending = false;
 			for (const s of open) {
-				const sha = await pullHeadSha(env, token, s.repo.fullName, s.link.prNumber!);
-				const checks = await pullChecks(env, token, s.repo.fullName, sha);
+				const checks = await pullChecks(env, token, s.repo.fullName, pulls.get(s.repo.id)!.headSha);
 				if (checks.state === "failed") failing.push(`${s.repo.slug}: ${checks.failing.join(", ")}`);
 				pending ||= checks.state === "pending";
 			}
@@ -616,7 +640,7 @@ export class MergeQueue {
 		// 5. Merge.
 		item = await this.move(item, row, "merging");
 		try {
-			await containers.mergePrs(row, actor, item.method);
+			await containers.mergePrs(row, actor, item.method, new Map(states.map((s) => [s.repo.id, s.mergeable])));
 		} catch (err) {
 			const code = err instanceof RequestError ? err.code : null;
 			// The base moved between asking and merging (someone merged by hand): looked at again.
