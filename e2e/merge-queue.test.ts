@@ -66,7 +66,9 @@ describe("the merge queue", () => {
 			await bar.waitFor({ state: "detached", ...T });
 
 			// The rows say where they are in the queue, then leave the sidebar once merged and closed.
-			await alex.locator(`[data-sidebar='left'] [data-container-row='${second.slug}'][data-merge-queue-state]`).waitFor(T);
+			// The queue can merge both before the page looks: then the row is gone already.
+			const placed = alex.locator(`[data-sidebar='left'] [data-container-row='${second.slug}'][data-merge-queue-state]`);
+			await until("the second row to say its place in the queue, or to be merged and gone", async () => (await placed.count()) > 0 || (await row(second.slug).count()) === 0, Boolean, 20_000);
 			await row(first.slug).waitFor({ state: "detached", timeout: 90_000 });
 			await row(second.slug).waitFor({ state: "detached", timeout: 90_000 });
 			const [a, b] = [await containerOf(first.id), await containerOf(second.id)];
