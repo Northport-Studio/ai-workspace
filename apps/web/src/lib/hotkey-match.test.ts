@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { formatKeys, matches } from "./hotkey-match.ts";
 
 /** A key press as the browser reports it; only what the matcher reads. */
-const press = (key: string, mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean } = {}) =>
-	({ key, shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt }) as KeyboardEvent;
+const press = (key: string, mods: { shift?: boolean; ctrl?: boolean; meta?: boolean; alt?: boolean; code?: string } = {}) =>
+	({ key, code: mods.code ?? "", shiftKey: !!mods.shift, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, altKey: !!mods.alt }) as KeyboardEvent;
 
 describe("matching a key press", () => {
 	test("a plain letter, in either case, without modifiers", () => {
@@ -35,6 +35,14 @@ describe("matching a key press", () => {
 		expect(matches("?", press("/", { shift: true }))).toBe(false);
 		expect(matches("1", press("1"))).toBe(true);
 		expect(matches("1", press("1", { ctrl: true }))).toBe(false);
+	});
+
+	test("a digit by its physical key, whatever Shift makes it type", () => {
+		expect(matches("Shift+Digit1", press("!", { shift: true, code: "Digit1" }))).toBe(true);
+		expect(matches("Shift+Digit1", press("+", { shift: true, code: "Digit1" }))).toBe(true);
+		expect(matches("Shift+Digit1", press("1", { code: "Digit1" }))).toBe(false);
+		expect(matches("Shift+Digit2", press("!", { shift: true, code: "Digit1" }))).toBe(false);
+		expect(formatKeys("Shift+Digit2", false)).toBe("Shift 2");
 	});
 
 	test("named keys", () => {

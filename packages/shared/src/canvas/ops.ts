@@ -271,12 +271,76 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 };
 /** A better guess at the height of a block that sizes itself, where the caller knows one (a note's text). Undefined: use the assumed height. */
 export type MeasureBlock = (b: Block) => number | undefined;
-function heightOf(b: Block, measure?: MeasureBlock): number {
-	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+export function heightOf(b: Block, measure?: MeasureBlock): number {
+	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? (b.type === "code" ? codeHeightFor(b.from, b.to) : undefined) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+}
+
+/** About how tall a code block is drawn: its header and up to the eight lines of the excerpt it previews. A whole file shows all eight. */
+export function codeHeightFor(from?: number, to?: number): number {
+	const lines = from === undefined ? 8 : Math.min(8, Math.max(1, (to ?? from) - from + 1));
+	return 90 + lines * 16;
+}
+
+/** A block's box on the canvas, with its height as drawn or as best guessed. */
+export interface BlockBox {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+export function boxOf(b: Block, measure?: MeasureBlock): BlockBox {
+	return { x: b.x, y: b.y, w: b.w, h: heightOf(b, measure) };
+}
+
+/** Space kept between a block placed for an agent (or the runner) and its neighbours. */
+export const PLACE_GAP = 28;
+
+/** Whether `box`, grown by `gap` on every side, touches a block on the canvas itself (not one inside a group), other than those in `without`. */
+export function overlapsAny(box: BlockBox, blocks: Block[], gap = 0, measure?: MeasureBlock, without?: ReadonlySet<string>): boolean {
+	return blocks.some((b) => !b.parent && !without?.has(b.id) && boxesTouch(box, boxOf(b, measure), gap));
+}
+
+const boxesTouch = (a: BlockBox, b: BlockBox, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+
+/**
+ * The free place nearest `near` for a block of `w`×`h`: the closest position, on a 20 px grid around `near`, whose
+ * box keeps `gap` clear of every block on the canvas itself outside `without` (blocks about to move into a group, the
+ * block being moved). Searched in square rings outward, up to about 2000 px away; past that, `emptySpot`. The
+ * runner's counterpart of the web app's `#spot`, without a viewport.
+ */
+export function nearestFreeSpot(blocks: Block[], w: number, h: number, near: { x: number; y: number }, opts: { measure?: MeasureBlock; without?: ReadonlySet<string>; gap?: number } = {}): { x: number; y: number } {
+	const gap = opts.gap ?? PLACE_GAP;
+	const others = blocks.filter((b) => !b.parent && !opts.without?.has(b.id));
+	const taken = others.map((b) => boxOf(b, opts.measure));
+	const origin = { x: Math.round(near.x), y: Math.round(near.y) };
+	const free = (x: number, y: number) => !taken.some((t) => boxesTouch({ x, y, w, h }, t, gap));
+	const step = 20;
+	const rings = 100;
+	let best: { x: number; y: number } | null = null;
+	let bestDistance = Infinity;
+	for (let r = 0; r <= rings; r++) {
+		// Every place on a later ring is at least r steps away: once that is further than the best found, stop.
+		if (r * step > bestDistance) break;
+		for (let i = -r; i <= r; i++) {
+			for (let j = -r; j <= r; j++) {
+				if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+				const x = origin.x + i * step;
+				const y = origin.y + j * step;
+				const distance = Math.hypot(i * step, j * step);
+				if (distance > bestDistance || (distance === bestDistance && best && (y > best.y || (y === best.y && x >= best.x)))) continue;
+				if (free(x, y)) {
+					best = { x, y };
+					bestDistance = distance;
+				}
+			}
+		}
+	}
+	return best ?? emptySpot(others, w, h, opts.measure);
 }
 
 /** Notes never open taller than this by themselves: the rest of the text scrolls. */
-const NOTE_MAX_HEIGHT = 560;
+export const NOTE_MAX_HEIGHT = 560;
 
 /**
  * About how tall a note of this markdown is drawn `w` wide: its lines wrapped at the note's text size, headings a
@@ -328,8 +392,7 @@ export function noteSizeFor(markdown: string): { w: number; h?: number } {
 export function emptySpot(blocks: Block[], w = 280, h = 200, measure?: MeasureBlock): { x: number; y: number } {
 	const top = blocks.filter((b) => !b.parent);
 	if (top.length === 0) return { x: 60, y: 60 };
-	const gap = 28;
-	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b, measure) + gap && y + h + gap > b.y);
+	const hits = (x: number, y: number) => overlapsAny({ x, y, w, h }, top, PLACE_GAP, measure);
 	const minX = Math.min(...top.map((b) => b.x));
 	const minY = Math.min(...top.map((b) => b.y));
 	const maxRight = Math.max(...top.map((b) => b.x + b.w));
@@ -343,9 +406,7 @@ export function emptySpot(blocks: Block[], w = 280, h = 200, measure?: MeasureBl
 /** A free spot for a block beside `anchor` (to its right, moving down), or `emptySpot` when that column is full or the anchor sits in a group. */
 export function spotBeside(blocks: Block[], anchor: Block, w = 280, h = 200, measure?: MeasureBlock): { x: number; y: number } {
 	if (anchor.parent) return emptySpot(blocks, w, h, measure);
-	const top = blocks.filter((b) => !b.parent);
-	const gap = 28;
-	const hits = (x: number, y: number) => top.some((b) => x < b.x + b.w + gap && x + w + gap > b.x && y < b.y + heightOf(b, measure) + gap && y + h + gap > b.y);
+	const hits = (x: number, y: number) => overlapsAny({ x, y, w, h }, blocks, PLACE_GAP, measure);
 	const x = anchor.x + anchor.w + 40;
 	for (let y = anchor.y + 20; y < anchor.y + 2020; y += 20) if (!hits(x, y)) return { x, y };
 	return emptySpot(blocks, w, h, measure);

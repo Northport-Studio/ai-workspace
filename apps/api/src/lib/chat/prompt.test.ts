@@ -174,7 +174,10 @@ describe("prompts", () => {
 			expect(prompt).toContain("link them on GitHub");
 		}
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
-		expect(work).toContain("tick it in spec.md");
+		expect(work).toContain("Tick one in spec.md (`- [x]`) only once it is met and verified");
+		// A criterion the agent could not meet or check stays open, says why, and is named in the summary.
+		expect(work).toContain("leave it `- [ ]` and add a sub-bullet under it that starts `Open:`");
+		expect(work).toContain("List the criteria still open, each with its reason.");
 		// Checkouts go through Yard, so they show up in it; with no worktree the agent is told how to get one.
 		for (const prompt of [draft, work]) expect(prompt).toContain("`yard worktree add <repo>`");
 		expect(work).not.toContain("There is no writable worktree yet");

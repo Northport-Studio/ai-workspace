@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import StatusDot from "../StatusDot.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusInfo } from "../app/container-status.ts";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria, type ContainerStatusInfo } from "../app/container-status.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -14,6 +14,8 @@
 		direct?: boolean;
 		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs, a done project's agent at it again included; NEEDS INPUT, ERROR, STOPPED otherwise). */
 		agentState: ContainerAgentState;
+		/** The spec's criteria: a done project with some still open (and not accepted) reads DONE · N OPEN. */
+		criteria?: ContainerStatusCriteria | null;
 		/** Tooltip on the status pill: why the agent stopped. */
 		statusTitle?: string;
 		/** Agent line, e.g. "agent running · step 3/6". Hidden when empty. */
@@ -38,7 +40,7 @@
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, direct = false, agentState, statusTitle, agentText, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, class: klass = "", onmenu }: Props = $props();
+	let { title, status, direct = false, agentState, criteria = null, statusTitle, agentText, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, class: klass = "", onmenu }: Props = $props();
 
 	let titleInput = $state<HTMLInputElement | null>(null);
 	let editing = $state(false);
@@ -68,7 +70,7 @@
 		}
 	}
 
-	const info = $derived(containerStatusInfo(status, { direct, agentState }));
+	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
 	const TONES: Record<ContainerStatusInfo["tone"], string> = {
 		accent: "bg-accent/18 text-accent-text",
 		amber: "bg-amber-tint/16 text-amber",

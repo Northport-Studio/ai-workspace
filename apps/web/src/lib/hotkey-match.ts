@@ -19,6 +19,9 @@ export const KEYS = {
 	redo: "Mod+Shift+Z",
 	settings: "Shift+S",
 	shortcuts: "?",
+	// By the physical key: Shift+1 is "!" on one layout and something else on the next.
+	fit: "Shift+Digit1",
+	nearest: "Shift+Digit2",
 	selectAll: "Mod+A",
 	group: "Mod+G",
 	ungroup: "Mod+Shift+G",
@@ -55,7 +58,8 @@ function keyOf(event: KeyboardEvent): string {
 /** Whether `event` is the combination `keys`. */
 export function matches(keys: string, event: KeyboardEvent): boolean {
 	const combo = parse(keys);
-	const key = keyOf(event);
+	// `Digit1` names the physical key, whatever it types with Shift held.
+	const key = /^digit\d$/.test(combo.key) ? event.code.toLowerCase() : keyOf(event);
 	if (key !== combo.key) return false;
 	if ((event.metaKey || event.ctrlKey) !== combo.mod || event.altKey !== combo.alt) return false;
 	// A printable sign is whatever key types it: `?` is Shift+/ on one layout and its own key on another.
@@ -82,6 +86,7 @@ const NAMES: Record<string, [mac: string, other: string]> = {
 export function formatKeys(keys: string, mac = MAC): string {
 	const parts = keys.split("+").map((part) => {
 		const name = NAMES[part.toLowerCase()];
+		if (/^Digit\d$/.test(part)) return part.slice(5);
 		return name ? name[mac ? 0 : 1] : part.length === 1 ? part.toUpperCase() : part;
 	});
 	if (!mac) return parts.join(" ");

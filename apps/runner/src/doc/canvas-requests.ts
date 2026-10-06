@@ -44,4 +44,5 @@ const Group = z.object({
 export const CanvasRequest = z.union([Extract, Size, Group]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
-export type CanvasResult = { ok: true; blockId: string; existing?: boolean; moved?: number } | { ok: false; error: string };
+/** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */
+export type CanvasResult = { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true } | { ok: false; error: string };

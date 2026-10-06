@@ -21,10 +21,14 @@
  *
  * `size` gives a block a width and, optionally, a height (without one it is as
  * tall as its content). `group` gathers blocks into a new group with that
- * title, or into an existing one. A <target> is a block id, a note's file
- * (`canvas/<name>.md`) or the file an image or file block shows
+ * title, or into an existing one. Blocks are kept from covering each other:
+ * when a block resized (or a new group) would cover another, it moves to the
+ * nearest free place, and the answer says where (`x`, `y`, `w`, `h`,
+ * `relocated`); no other block ever moves. A <target> is a block id, a note's
+ * file (`canvas/<name>.md`) or the file an image or file block shows
  * (`uploads/<name>`). `list` prints the blocks of this canvas, one JSON line
- * each, read from `.yard/canvas/` here: no request is made.
+ * each with its position and size, read from `.yard/canvas/` here: no request
+ * is made.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -138,7 +142,7 @@ async function extract(): Promise<never> {
 async function size(): Promise<never> {
 	const [, target, dims] = positional;
 	const m = /^(\d+)(?:x(\d+))?$/.exec(dims ?? "");
-	if (!target || !m) fail("usage: yard-canvas size <target> <W>[x<H>]   (e.g. canvas/design.md 520x480; without a height it is as tall as its content)");
+	if (!target || !m) fail("usage: yard-canvas size <target> <W>[x<H>]   (e.g. canvas/design.md 520x480; without a height it is as tall as its content; it moves to free space if it would cover another block)");
 	return send({ op: "size", target, w: Number(m[1]), h: m[2] ? Number(m[2]) : undefined });
 }
 
@@ -148,7 +152,40 @@ async function group(): Promise<never> {
 	return send({ op: "group", title, targets, into: flag("--into") });
 }
 
-/** The blocks of this canvas as their metadata files say, one JSON line each. */
+/**
+ * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
+ * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
+ */
+function estimatedHeight(block): number {
+	if (block.type === "code") {
+		const lines = block.from === undefined ? 8 : Math.min(8, Math.max(1, (block.to ?? block.from) - block.from + 1));
+		return 90 + lines * 16;
+	}
+	if (block.type !== "note") return { image: 200, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 }[block.type] ?? 160;
+	let text = "";
+	try {
+		text = readFileSync(join(root.dir, block.file ?? `canvas/${block.id}.md`), "utf8");
+	} catch {
+		return 220;
+	}
+	const perLine = Math.max(16, Math.floor((block.w - 28) / 7));
+	let height = 40;
+	let fenced = false;
+	for (const raw of text.split("\n")) {
+		const line = raw.trimEnd();
+		if (line.startsWith("```")) {
+			fenced = !fenced;
+			height += 18;
+		} else if (fenced) height += 18;
+		else if (/^\s*!\[[^\]]*\]\([^)]+\)\s*$/.test(line)) height += Math.round((block.w - 28) * 0.6) + 8;
+		else if (/^#{1,6}\s/.test(line)) height += 30;
+		else if (line === "") height += 6;
+		else height += 20 * Math.ceil(line.length / perLine);
+	}
+	return height;
+}
+
+/** The blocks of this canvas as their metadata files say, one JSON line each; `estimated` when the height is a guess (the block sizes itself). */
 function list(): never {
 	const dir = join(root.dir, ".yard", "canvas");
 	const names = isDir(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
@@ -161,7 +198,8 @@ function list(): never {
 		}
 		if (!block || typeof block.id !== "string" || block.type === "container") continue;
 		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : { title: block.title };
-		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, w: block.w, h: block.h }));
+		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
+		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
 	}
 	process.exit(0);
 }

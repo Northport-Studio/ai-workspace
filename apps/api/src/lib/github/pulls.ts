@@ -150,3 +150,35 @@ export async function mergePull(env: Env, token: string, fullName: string, numbe
 		throw err;
 	}
 }
+
+/** The commit a pull request's branch points at on GitHub now: what its CI checks run on. */
+export async function pullHeadSha(env: Env, token: string, fullName: string, number: number): Promise<string> {
+	return (await githubRest<{ head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token })).head.sha;
+}
+
+export type ChecksState = "pending" | "passed" | "failed";
+
+/** What a check run or commit status that finished badly concludes; anything else that finished counts as passed. */
+const FAILED_CONCLUSIONS = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"]);
+
+/**
+ * The CI result of a commit: its check runs (GitHub Actions and other apps) and its commit statuses (older CI
+ * services), together. `pending` while any still runs, `failed` (with the names of the failing ones) as soon as one
+ * failed, `passed` when all finished well. A commit with no checks at all has passed: there is nothing to wait for.
+ */
+export async function pullChecks(env: Env, token: string, fullName: string, headSha: string): Promise<{ state: ChecksState; failing: string[] }> {
+	let runs: { name: string; status: string; conclusion: string | null }[];
+	let statuses: { context: string; state: string }[];
+	try {
+		runs = (await githubRest<{ check_runs: { name: string; status: string; conclusion: string | null }[] }>(env, `/repos/${fullName}/commits/${headSha}/check-runs`, { token, query: { per_page: 100 } })).check_runs;
+		statuses = (await githubRest<{ statuses: { context: string; state: string }[] }>(env, `/repos/${fullName}/commits/${headSha}/status`, { token, query: { per_page: 100 } })).statuses;
+	} catch (err) {
+		if (err instanceof GithubError && (err.githubStatus === 403 || err.githubStatus === 404))
+			throw new RequestError(409, "github_checks_forbidden", `Yard cannot read the CI checks of ${fullName}: its GitHub App needs the “Checks: read” and “Commit statuses: read” permissions. Accept the new permissions on GitHub, or turn “wait for CI checks” off.`);
+		throw err;
+	}
+	const failing = [...runs.filter((r) => r.status === "completed" && FAILED_CONCLUSIONS.has(r.conclusion ?? "")).map((r) => r.name), ...statuses.filter((s) => s.state === "failure" || s.state === "error").map((s) => s.context)];
+	if (failing.length) return { state: "failed", failing: [...new Set(failing)] };
+	const pending = runs.some((r) => r.status !== "completed") || statuses.some((s) => s.state === "pending");
+	return { state: pending ? "pending" : "passed", failing: [] };
+}

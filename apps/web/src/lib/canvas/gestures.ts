@@ -448,6 +448,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		{ keys: KEYS.ungroup, label: "Ungroup", group: "Canvas", when: ours, run: () => canvas.ungroupSelection() },
 		{ keys: KEYS.select, label: "Select mode", group: "Canvas", when: ours, run: () => canvas.setMode("select") },
 		{ keys: KEYS.hand, label: "Hand mode", group: "Canvas", when: ours, run: () => canvas.setMode("hand") },
+		{ keys: KEYS.fit, label: "Fit everything in view", group: "Canvas", when: ours, run: () => canvas.fit() },
+		{ keys: KEYS.nearest, label: "Go to the nearest block", group: "Canvas", when: ours, run: () => canvas.goToNearest() },
 		{
 			keys: KEYS.pan,
 			label: "Hold to pan",

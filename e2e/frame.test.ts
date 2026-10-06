@@ -245,7 +245,7 @@ describe("the sidebar", () => {
 			// It moved there step by step.
 			expect(seen).toEqual(["0", "25", "50"]);
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
-			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 · 50%");
+			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks · 50%");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
 			expect(await item.locator("[data-progress-bar] > span").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
 			// While it runs the quick action is Stop; Show sidebar would say an agent is at work.
