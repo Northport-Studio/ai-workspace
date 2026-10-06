@@ -154,6 +154,7 @@ describe("agent adapters", () => {
 
 	test("sign-in problems are recognised", () => {
 		expect(ADAPTERS.claude.isAuthError("Invalid API key · Please run /login")).toBe(true);
+		expect(ADAPTERS.claude.isAuthError("Failed to authenticate: OAuth session expired and could not be refreshed")).toBe(true);
 		expect(ADAPTERS.claude.isAuthError("File not found")).toBe(false);
 		// Out of credit is not signed out.
 		expect(ADAPTERS.claude.isAuthError("Credit balance is too low")).toBe(false);

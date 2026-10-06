@@ -6793,6 +6793,9 @@
 							"null"
 						]
 					},
+					"errorAuth": {
+						"type": "boolean"
+					},
 					"activity": {
 						"$ref": "#/components/schemas/ContainerActivity"
 					},
@@ -6989,6 +6992,7 @@
 					"status",
 					"agentState",
 					"error",
+					"errorAuth",
 					"activity",
 					"plan",
 					"progress",

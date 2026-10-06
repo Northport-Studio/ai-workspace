@@ -255,6 +255,9 @@
 
 	const openChat = () => session.layout.setRightOpen(true);
 
+	/** The agent stopped because the provider refused the account's sign-in: it needs signing in, not a retry. */
+	const signedOut = $derived(container.agentState === "error" && container.errorAuth);
+
 	const LINK = "border-none bg-transparent p-0 text-[12px] text-ink-4 underline decoration-paper-line-3 underline-offset-2 hover:text-ink disabled:opacity-55";
 </script>
 
@@ -285,12 +288,14 @@
 			<!-- The agent is not running although the work is not marked done: it failed, or stopped short of its plan. -->
 			<div class="flex flex-wrap items-center gap-[10px] rounded-[12px] border border-red-tint/30 bg-paper-panel px-[14px] py-[12px] text-white" data-spec-stopped>
 				<span class="min-w-[160px] flex-1 break-words text-[12.5px] text-fg-2">
-					<b class="font-bold text-white">{container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
+					<b class="font-bold text-white">{signedOut ? "The agent account needs signing in again" : container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
 					{#if container.error} · {container.error}{:else} · before every step was finished{/if}
 				</span>
 				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.stop(container.id), "Back to draft")}>Back to draft</Button>
 				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
-				<Button variant="ink" size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume →</Button>
+				<!-- Resuming with credentials the provider refused fails the same way: sign in first, then resume. -->
+				{#if signedOut}<span data-spec-sign-in><Button variant="ink" size="sm" href="/account#agents">Sign in again →</Button></span>{/if}
+				<Button variant={signedOut ? "on-done" : "ink"} size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume{signedOut ? "" : " →"}</Button>
 			</div>
 		{:else if container.status === "done" && container.agentState === "awaiting_input"}
 			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped")} />

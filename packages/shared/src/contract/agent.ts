@@ -458,6 +458,8 @@ export const Container = z
 		status: ContainerStatus,
 		agentState: AgentState,
 		error: z.string().nullable(),
+		/** `error` is the agent account's sign-in being refused: it needs signing in again under Account. */
+		errorAuth: z.boolean(),
 		activity: ContainerActivity.nullable(),
 		/** The agent's plan while working: the whole list, as last reported. */
 		plan: z.array(AgentTodo),
@@ -574,6 +576,7 @@ export interface ContainerStatusEvent {
 	status: ContainerStatus;
 	agentState: AgentState;
 	error: string | null;
+	errorAuth: boolean;
 	/** What the agent is doing right now; null when it is not running. */
 	activity?: ContainerActivity | null;
 	/** Only `activity` changed: nothing has to be read again. */
