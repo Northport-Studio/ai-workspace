@@ -426,7 +426,14 @@ export class WorkspaceSession {
 			this.showAgentWork();
 		};
 		hub.start();
-		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: () => this.#announce() }));
+		// `onReady` comes again after every reconnect: what was announced while the socket was down is read again.
+		let joined = false;
+		const ready = () => {
+			this.#announce();
+			if (joined) void this.loadContainers();
+			joined = true;
+		};
+		this.#disposers.push(hub.subscribe(`ws:${ws.id}`, (event) => this.#event(event.name, event.payload), { onReady: ready }));
 		// Subscribed first, so the pongs say how this workspace's runner is doing.
 		this.#disposers.push(this.health.start());
 
