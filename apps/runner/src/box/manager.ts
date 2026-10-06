@@ -113,6 +113,16 @@ export class BoxManager {
 		return true;
 	}
 
+	/** The CPU and memory a workspace's boxes may use, as stored; null when it has no limits. */
+	limitsOf(workspaceId: string): { cpus: number | null; memoryMb: number | null } | null {
+		return this.prefs.get().limits?.[workspaceId] ?? null;
+	}
+
+	/** The boxes this runner started or found running, and has not stopped since. */
+	runningSpecs(): BoxSpec[] {
+		return [...this.seenRunning.keys()].map((id) => this.specs.get(id)).filter((s): s is BoxSpec => !!s);
+	}
+
 	/** Every spec this manager has handed out for a workspace: its own box and its projects'. */
 	specsOf(workspaceId: string): BoxSpec[] {
 		return [...this.specs.values()].filter((s) => s.workspaceId === workspaceId);

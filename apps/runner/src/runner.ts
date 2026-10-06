@@ -15,6 +15,7 @@ import { HostSampler } from "./host-stats.ts";
 import { CgroupReader, combine, LoadMonitor } from "./load.ts";
 import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
+import { BackgroundWatcher, listTaggedProcesses, stopProcesses } from "./agent/background.ts";
 import { TurnRunner } from "./agent/turn.ts";
 import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
@@ -40,7 +41,7 @@ import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
-import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
+import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
@@ -115,6 +116,7 @@ export class Runner {
 	readonly boxes: BoxManager;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
+	private readonly boxLoad: BoxLoadSampler;
 	/** Holds new agent turns while the machine is overloaded (`load.ts`). */
 	readonly load: LoadMonitor;
 	readonly accounts: PosixAccounts;
@@ -133,6 +135,8 @@ export class Runner {
 	readonly oom: OomWatcher;
 	/** Memory check runs borrow (`yard run --memory`). */
 	readonly headroom: MemoryHeadroom;
+	/** The processes finished turns left in their boxes, followed until they end (`agent.background`). */
+	readonly background: BackgroundWatcher;
 	readonly logins: LoginManager;
 	/** Refreshed agent credentials on their way back to the API (they wait here while the link is down). */
 	readonly credentialReturns = new CredentialReturns(() => this.api);
@@ -167,6 +171,7 @@ export class Runner {
 					});
 		this.boxes = new BoxManager(config, this.driver);
 		this.hostSampler = new HostSampler(config.homeRoot);
+		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		const cgroup = new CgroupReader();
 		this.load = new LoadMonitor({ read: () => combine(this.hostSampler.load(), cgroup.sample()) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
@@ -278,6 +283,7 @@ export class Runner {
 			settleMs: config.agentSettleMs,
 			loadSettleMs: config.agentLoadSettleMs,
 			oomSeen: (boxId, oomKills) => this.oom.seen(boxId, oomKills),
+			stopGraceMs: config.backgroundStopGraceMs,
 		});
 		this.headroom = new MemoryHeadroom({ driver: this.driver, available: () => this.hostSampler.availableBytes(), loadOk: () => this.load.state === "ok" });
 		this.oom = new OomWatcher({
@@ -291,6 +297,7 @@ export class Runner {
 			},
 			pollMs: config.oomPollMs,
 		});
+		this.background = new BackgroundWatcher(this.driver, (boxId) => this.boxes.hold(boxId), (report) => this.api.emit("agent.background", report), config.backgroundPollMs);
 		this.load.onChange((reading) => {
 			this.turns.loadChanged();
 			this.api.emit("runner.load", { ...reading, running: this.turns.runningCount, queued: this.turns.queueLength });
@@ -461,6 +468,29 @@ export class Runner {
 		// cancel() sends SIGTERM, then SIGKILL after 2s; give it that long plus a margin.
 		const deadline = Date.now() + 4_000;
 		while (keys.some((k) => (this.turnsIn.get(k) ?? 0) > 0) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+	}
+
+	/**
+	 * Before a turn starts in a box: processes earlier sessions left there are stopped, so they do not compete with
+	 * this one for ports, the database and memory. A process is left alone while its turn runs on this runner, or when
+	 * its turn's background work is still collected (`keep`: this chat's own, and what other chats of the project
+	 * track). The chat is told every process that was stopped.
+	 */
+	private async stopLeftovers(spec: BoxSpec, turnId: string, keep: string[], emit: (event: AgentEvent) => void): Promise<void> {
+		try {
+			const kept = new Set([turnId, ...keep]);
+			const all = await listTaggedProcesses(this.driver, spec);
+			const left = all.filter((t) => !kept.has(t.turn) && !this.liveTurns.has(t.turn));
+			if (!left.length) return;
+			this.background.stopped(spec, left.map((t) => `${t.turn}:${t.pid}`), "Yard");
+			const stopped = await stopProcesses(this.driver, spec, left.map((t) => t.pid), this.config.backgroundStopGraceMs);
+			// Named by what was started: a process below another one stopped goes with it.
+			const named = stopped.filter((t) => !stopped.some((o) => o.pid === t.ppid && o.turn === t.turn));
+			log.info("turn_leftovers_stopped", { turn: turnId, box: spec.id, count: stopped.length });
+			if (named.length) emit({ type: "cleanup", stopped: named.map((t) => ({ command: t.args })) });
+		} catch (err) {
+			log.warn("turn_leftovers_failed", { turn: turnId, box: spec.id, error: String(err) });
+		}
 	}
 
 	/** Stops and removes every box of a workspace. Agents at work there are cancelled first, so their turns end as stopped rather than killed. */
@@ -969,6 +999,23 @@ export class Runner {
 			if (res.code === 3) throw new RpcError("not_found", "That process is no longer running.");
 			return { ok: true as const };
 		});
+		r.method("agent.background.watch", async (p) => {
+			if (p.container && !isValidContainerSlug(p.container)) throw new RpcError("invalid_container", "invalid container");
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			this.background.watch(spec, p.turnIds, [], true);
+			return { ok: true as const };
+		});
+		r.method("agent.background.stop", async (p) => {
+			if (p.container && !isValidContainerSlug(p.container)) throw new RpcError("invalid_container", "invalid container");
+			const spec = this.boxes.spec(this.account(p.workspaceId), p.container ?? null);
+			if (!(await this.driver.running(spec.id))) return { stopped: 0 };
+			// Only what still carries this turn's tags: a pid that was reused since is someone else's.
+			const own = (await listTaggedProcesses(this.driver, spec)).filter((t) => t.turn === p.turnId && (p.pid === undefined || t.pid === p.pid));
+			if (p.pid !== undefined && !own.length) throw new RpcError("not_found", "That process is no longer running.");
+			this.background.stopped(spec, own.map((t) => `${t.turn}:${t.pid}`), p.by);
+			const stopped = await stopProcesses(this.driver, spec, own.map((t) => t.pid), this.config.backgroundStopGraceMs);
+			return { stopped: stopped.length };
+		});
 
 		r.method("storage.pull", async (p) => {
 			const { account, root } = this.located(p.root);
@@ -1169,10 +1216,11 @@ export class Runner {
 			// Only the spec now: the box starts (and is held) once the turn leaves the queue, so a waiting turn costs no container.
 			const spec = this.boxes.spec(account, container);
 			let release = () => {};
-			const prepare = async () => {
+			const prepare = async (emit: (event: AgentEvent) => void) => {
 				await this.boxes.ensure(spec);
 				this.runOwners.set(spec.runDir, account);
 				release = this.boxes.hold(spec.id);
+				await this.stopLeftovers(spec, p.turnId, p.keepBackground ?? [], emit);
 				return { spec, cwd: spec.workdir, release: () => release() };
 			};
 			const ref = { workspaceId: p.workspaceId, container };
@@ -1203,6 +1251,8 @@ export class Runner {
 			const { cancel, startNow, stopTask } = this.turns.run(prepare, p, (event) => {
 				send(event);
 				if (event.type !== "done") return;
+				// What the turn left running is followed from now on, until it ends.
+				if (event.background?.length) this.background.watch(spec, [p.turnId], event.background);
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
 				const gone = !this.homeExpected(p.workspaceId);
 				// Whatever the agent wrote to canvas files or the spec is picked up now rather than at the next poll.
@@ -1400,6 +1450,8 @@ export class Runner {
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
 			hostStats: () => ({ ...this.hostSampler.sample(), load: this.load.state, queueLength: this.turns.queueLength, runningTurns: this.turns.runningCount }),
+			// Without Docker there is no container to measure: send nothing rather than an empty reading.
+			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
@@ -1424,6 +1476,7 @@ export class Runner {
 		}
 		this.boxes.startIdleSweeper();
 		this.oom.start();
+		this.boxLoad.start();
 		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
@@ -1435,6 +1488,7 @@ export class Runner {
 		this.direct = null;
 		this.boxes.stopSweeper();
 		this.oom.stop();
+		this.boxLoad.stop();
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;
@@ -1443,6 +1497,7 @@ export class Runner {
 		this.sync.stop();
 		this.ptys.closeAll();
 		this.boxCli.stop();
+		this.background.stopAll();
 		log.info("runner_stopped");
 	}
 }

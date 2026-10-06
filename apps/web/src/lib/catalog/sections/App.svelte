@@ -21,6 +21,8 @@
 		ChatActivity,
 		SubagentList,
 		type SubagentRow,
+		BackgroundWorkList,
+		type BackgroundRow,
 		SubagentThread,
 		ChatForkConfirm,
 		ChatMessage,
@@ -60,6 +62,9 @@
 		SidebarToggle,
 		SidebarWorkspaceRow,
 		TextField,
+		UsageMeter,
+		type UsageTotals,
+		type UsageWindow,
 		UserBadge,
 		WorkspaceCard,
 		containerStatusInfo,
@@ -186,6 +191,13 @@
 		{ id: "a5", description: "Migrate the fixtures", status: "failed", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:42:13Z", canStop: false },
 	];
 	let subagentStopping = $state<string[]>(["a2"]);
+	const backgroundRows: BackgroundRow[] = [
+		{ id: "evc_1:4211", command: "bun run e2e --reporter=dot > .yard/e2e.log 2>&1", state: "running", startedAt: "2026-10-05T09:50:00Z" },
+		{ id: "evc_1:4302", command: "bunx vite dev --port 5173", state: "running", startedAt: "2026-10-05T10:01:20Z" },
+		{ id: "evc_1:4120", command: "bun test apps/api", state: "exited", startedAt: "2026-10-05T09:48:00Z", endedAt: "2026-10-05T09:51:10Z" },
+		{ id: "evc_1:4125", command: "docker compose up postgres", state: "stopped", startedAt: "2026-10-05T09:48:30Z", endedAt: "2026-10-05T09:58:00Z", stoppedBy: "Hannah Lee" },
+	];
+	let backgroundStopping = $state<string[]>(["evc_1:4302"]);
 	let subagentOpened = $state("—");
 	let subagentStepsOpen = $state(true);
 	const subagentSteps: ActivityStep[] = [
@@ -274,6 +286,14 @@
 	let chatTab = $state("c1");
 	let chatTabEvent = $state("—");
 	let forkEvent = $state("—");
+	// UsageMeter
+	const usageNow = Date.parse("2026-10-05T12:20:00Z");
+	const usageTotals: UsageTotals = { inputTokens: 1840, outputTokens: 6210, cacheReadTokens: 3_920, cacheWriteTokens: 412, costUsd: 0.31, turns: 4 };
+	const usageWindows = (five: number, week: number, rejected = false): UsageWindow[] => [
+		{ kind: "five_hour", usedPercent: five, resetsAt: "2026-10-05T14:30:00Z", status: rejected ? "rejected" : "allowed" },
+		{ kind: "weekly", usedPercent: week, resetsAt: "2026-10-09T18:00:00Z" },
+	];
+	let usageOpen = $state<string | null>(null);
 
 	// Footer
 	let histOpen = $state(false);
@@ -490,6 +510,8 @@
 	<div class="flex w-[230px] flex-col gap-[6px]">
 		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={sidebarView === "ws"} onselect={() => (sidebarView = "ws")} />
 		<SidebarWorkspaceRow name="Marketing site redesign and launch plan" blockCount={1} active={false} onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={1} activity="Reading canvas/brand-notes.md" onselect={() => (sidebarView = "ws")} />
+		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={2} onselect={() => (sidebarView = "ws")} />
 	</div>
 </Demo>
 
@@ -514,7 +536,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, then the last 3 steps it finished in that step (✓) and the one it is on (spinner), each one line with the full text on hover), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working in the background (WORKING · IN BACKGROUND, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, then one line under it: the step it is on (spinner), else the one it finished last (✓) with the full text on hover), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -546,6 +568,7 @@
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
+		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="In background: bun run e2e · 12 min · +1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
 		<SidebarContainerRow title="Progress file, in phases" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 3, total: 9, source: "file" }} phase={{ current: 2, total: 4, title: "Runner and API" }} caption="Runner reads .yard/progress.md" onselect={() => {}} />
 		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, total: 9, source: "file" }} phase={{ current: 2, total: 3 }} blocked caption="Migration: which column type?" onselect={() => {}} />
@@ -633,6 +656,13 @@
 		<SubagentList subagents={subagentRows} now={subagentNow} title="Running agents (2)" stopping={subagentStopping} onopen={(id) => (subagentOpened = id)} onstop={(id) => (subagentStopping = [...subagentStopping, id])} />
 		<SubagentList subagents={subagentRows.slice(2)} now={subagentNow} title="Agents (3)" onopen={(id) => (subagentOpened = id)} />
 		<span class="font-mono text-[11px] text-fg-5">opened: {subagentOpened}</span>
+	</div>
+</Demo>
+
+<Demo name="BackgroundWorkList" note="what the agent left running in the box, under its last reply: each command on one line, how long it has run (counting up), Stop on a running one (one is stopping); ended and stopped ones stay until the agent picks up the result; without onstop (read only) there are no Stop buttons">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-[9px] bg-surface p-[14px]">
+		<BackgroundWorkList processes={backgroundRows} now={subagentNow} title="In background (2)" note="The agent picks up the result once these end." stopping={backgroundStopping} onstop={(id) => (backgroundStopping = [...backgroundStopping, id])} />
+		<BackgroundWorkList processes={backgroundRows.slice(2)} now={subagentNow} title="Background work (ended)" />
 	</div>
 </Demo>
 
@@ -835,6 +865,17 @@
 	</div>
 </Demo>
 
+<Demo name="UsageMeter" note="in the chat header: what the conversation used, and the 5-hour and weekly windows of the owner's agent account when it reports them (Claude subscriptions). Accent above 80%, red once a window is used up. Press one for the details.">
+	<div class="flex min-w-0 max-w-full flex-col gap-[10px] self-start">
+		{#each [{ id: "tokens", label: "API key, Codex, Cursor: tokens and cost only", windows: [] }, { id: "ok", label: "Claude subscription", windows: usageWindows(42, 18) }, { id: "high", label: "above 80%", windows: usageWindows(86, 61) }, { id: "rejected", label: "window used up", windows: usageWindows(100, 74, true) }] as entry (entry.id)}
+			<div class="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-[4px]">
+				<span class="w-[230px] max-w-full font-mono text-[11px] text-fg-5">{entry.label}</span>
+				<UsageMeter totals={usageTotals} windows={entry.windows} observedAt="2026-10-05T12:17:00Z" now={usageNow} open={usageOpen === entry.id} ontoggle={(open) => (usageOpen = open ? entry.id : null)} />
+			</div>
+		{/each}
+	</div>
+</Demo>
+
 <Demo name="ChatForkConfirm" note="writing into someone else's chat: it starts a chat of your own that quotes theirs as text. Last: {forkEvent}">
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
 		<ChatForkConfirm owner="Alex Kim" oncancel={() => (forkEvent = "cancel")} onconfirm={() => (forkEvent = "start")} />
@@ -842,7 +883,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in); the refused-send card. Last action: {actionEvent}">
+<Demo name="ChatActionCard" note="under an agent reply: the suggestion form, then sent; a connect offer, and connected; an integration Yard does not have yet; a project to create (Create spec, filled in, with the blocks it names), and created (open it, or create again); the refused-send card. Last action: {actionEvent}">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state={suggestState}
@@ -874,10 +915,42 @@
 			eyebrow="CREATE SPEC"
 			title="Add the Yard logo to assets/"
 			text={"Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks · ai-workspace · 3 files"}
-			actions={[{ id: "select", label: "Select on canvas" }, { id: "create", label: "Create spec…", primary: true }]}
+			items={[
+				{ id: "b1", label: "Brand guide" },
+				{ id: "b2", label: "logo-sketch.png" },
+			]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			actions={[{ id: "create", label: "Create spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
-		<ChatActionCard state="offer" eyebrow="CREATE SPEC" title="Add the Yard logo to assets/" text="Put the logo under assets/.\n2 blocks · ai-workspace" error="1 named block is not on the workspace canvas, so the dialog leaves it out." actions={[{ id: "create", label: "Create spec…", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard
+			state="offer"
+			eyebrow="CREATE SPEC"
+			title="Add the Yard logo to assets/"
+			text="Put the logo under assets/.\n2 blocks · ai-workspace"
+			items={[
+				{ id: "b1", label: "Brand guide" },
+				{ id: "b3", label: "missing", missing: true },
+			]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			error="1 named block is not on the workspace canvas, so the dialog leaves it out."
+			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			onaction={(id) => (actionEvent = id)}
+		/>
+		<ChatActionCard
+			state="created"
+			eyebrow="SPEC CREATED"
+			title="Add the Yard logo to assets/"
+			text="Put the logo under assets/.\n1 block · ai-workspace"
+			items={[{ id: "b1", label: "Brand guide" }]}
+			onitem={(id) => (actionEvent = `show ${id}`)}
+			createdText={'Project "Add the Yard logo" created · 2 projects created'}
+			actions={[
+				{ id: "open", label: "Open project →", primary: true },
+				{ id: "create", label: "Create again…" },
+			]}
+			onaction={(id) => (actionEvent = id)}
+		/>
 	</div>
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
@@ -963,7 +1036,7 @@
 	</div>
 </Demo>
 
-<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine whose new agent turns wait">
+<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine whose new agent turns wait, a workspace at its own CPU limit (with its used / limit meters and the link to Settings → Resources)">
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
 		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
 	</div>
@@ -977,7 +1050,23 @@
 		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
 	</div>
 	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
-		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 83, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3, load: "pressured", queueLength: 12, runningTurns: 4 }} persisted lastSync="1m ago" />
+		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 94, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3, load: "pressured", queueLength: 12, runningTurns: 4 }} load={{ level: "high", reasons: ["cpu", "memory"] }} persisted lastSync="1m ago" />
+	</div>
+	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover" data-demo-limits>
+		<HealthCard
+			tab="runner"
+			ontab={() => {}}
+			apiMs={28}
+			runnerMs={44}
+			lastReply="1 s ago"
+			runner="online"
+			host={{ cpuPercent: 31, load1: 2.1, memUsedBytes: 6.2 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }}
+			load={{ level: "critical", reasons: ["cpu-limit"], box: null }}
+			boxes={[{ container: null, cpuPercent: 195, cpuLimit: 2, memBytes: 1.1 * 1024 ** 3, memLimitBytes: 2 * 1024 ** 3 }]}
+			onlimits={() => {}}
+			persisted
+			lastSync="1m ago"
+		/>
 	</div>
 </Demo>
 
@@ -1107,9 +1196,10 @@
 	<PageHeader title="Settings" />
 </Demo>
 
-<Demo name="WorkspaceCard" note="online, agent working, read-only (75%), long title, being set up, setup failed" column>
+<Demo name="WorkspaceCard" note="online, agent working, busy (under high load), read-only (75%), long title, being set up, setup failed" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
 		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" logo="/icon-192.png" />
+		<WorkspaceCard href="#WorkspaceCard" title="Data pipeline" runner="northport-gpu-01" runnerOnline runnerLoad="high" blocks={11} repos={2} containers={3} agentWorking updated="Edited just now" />
 		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="yard-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
 		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="yard-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
 		<WorkspaceCard

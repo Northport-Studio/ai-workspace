@@ -2,8 +2,9 @@
 	/*
 	 * The cards under an agent's reply: a suggestion for the Yard team (a small form, then "Sent"), or a way to
 	 * connect what is missing (a button to where it is set up, "Connected ✓" once it is there). An integration
-	 * Yard does not have yet turns into a suggestion. A spec card selects the blocks the agent named, or opens
-	 * "Create spec" filled in with its proposal.
+	 * Yard does not have yet turns into a suggestion. A spec card lists the blocks the agent named and opens "Create
+	 * spec" filled in with its proposal; once a project is made from it, it says so and offers to make another. Each
+	 * card of a message is on its own.
 	 */
 	import { goto } from "$app/navigation";
 	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
@@ -45,9 +46,23 @@
 		return [brief.length > 160 ? `${brief.slice(0, 159).trimEnd()}…` : brief, what].filter(Boolean).join("\n");
 	}
 
-	function specButtons(action: SpecAction): ChatActionButton[] {
-		if (!canAct || state.inProject) return [];
-		return [...(action.blocks.length ? [{ id: "select", label: "Select on canvas" }] : []), { id: "create", label: "Create spec…", primary: true }];
+	type Project = NonNullable<ReturnType<ChatActionsState["project"]>>;
+
+	function specButtons(created: string[], latest: Project | null | undefined): ChatActionButton[] {
+		const open: ChatActionButton[] = latest ? [{ id: "open", label: "Open project →", primary: true }] : [];
+		if (!canAct || state.inProject) return open;
+		return created.length ? [...open, { id: "create", label: "Create again…" }] : [{ id: "create", label: "Create spec…", primary: true }];
+	}
+
+	/** What a card that made projects says: the latest one by name, and how many there are. */
+	function createdText(created: string[], latest: Project | null | undefined): string {
+		const what = latest === null ? "The project created from this card was deleted" : latest ? `Project "${latest.title}" ${latest.closed ? "was closed" : "created"}` : "Project created";
+		return created.length > 1 ? `${what} · ${created.length} projects created` : what;
+	}
+
+	function specAction(message: ChatMessageDto, index: number, action: SpecAction, id: string, latest: Project | null | undefined) {
+		if (id === "open" && latest) return state.openProject(latest.id, latest.slug);
+		if (id === "create") state.openSpec(message, index, action);
 	}
 
 	/** Why some named blocks were left out of the dialog. */
@@ -76,14 +91,19 @@
 		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" ? action.target : undefined}>
 			{#if action.kind === "spec"}
 				{@const missing = state.missing[key] ?? 0}
+				{@const created = state.createdFor(message, index)}
+				{@const latest = created.length ? state.project(created[created.length - 1]!) : undefined}
 				<ChatActionCard
-					state="offer"
-					eyebrow="CREATE SPEC"
+					state={created.length ? "created" : "offer"}
+					eyebrow={created.length ? "SPEC CREATED" : "CREATE SPEC"}
 					title={action.title}
 					text={specText(action)}
+					items={state.specBlocks(action)}
+					onitem={(id) => state.showBlock(id)}
+					createdText={createdText(created, latest)}
 					error={missing ? missingText(missing, action.blocks.length) : null}
-					actions={specButtons(action)}
-					onaction={(id) => (id === "select" ? state.selectOnCanvas(action.blocks) : state.openSpec(key, action))}
+					actions={specButtons(created, latest)}
+					onaction={(id) => specAction(message, index, action, id, latest)}
 				/>
 			{:else if asSuggestion}
 				{@const source = suggestion(action)}

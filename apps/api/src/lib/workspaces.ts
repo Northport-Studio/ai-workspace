@@ -1,4 +1,4 @@
-import { RequestError, slugify, type WorkspaceRole } from "@yard/shared";
+import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
 import { and, count, desc, eq, gte, inArray, ne, or } from "drizzle-orm";
@@ -59,6 +59,18 @@ export class Workspaces {
 
 	constructor(private readonly deps: AppDeps) {}
 
+	/** The workspaces a runner hosts, and every organization that shows it: news about the runner goes to all of them. */
+	private async audienceOf(runnerId: string): Promise<{ hosted: { id: string; orgId: string; status: WorkspaceRow["status"]; error: string | null }[]; orgs: Set<string> }> {
+		const { db } = this.deps;
+		const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
+		const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status, error: workspace.error }).from(workspace).where(eq(workspace.runnerId, runnerId));
+		const orgs = new Set(hosted.map((w) => w.orgId));
+		if (r?.orgId) orgs.add(r.orgId);
+		// A personal runner shows in every organization its owner is in.
+		if (r?.scope === "personal" && r.ownerId) for (const m of await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, r.ownerId))) orgs.add(m.orgId);
+		return { hosted, orgs };
+	}
+
 	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null): Promise<Workspace> {
 		const { db, links } = this.deps;
 		const r = runnerRow === undefined ? (row.runnerId ? ((await db.select().from(runner).where(eq(runner.id, row.runnerId)))[0] ?? null) : null) : runnerRow;
@@ -79,6 +91,7 @@ export class Workspaces {
 						name: r.name,
 						kind: r.scope === "personal" ? "personal" : r.scope === "org" ? "org" : r.tier === "pro" ? "official-pro" : "official",
 						online: links.isOnline(r.id),
+						load: links.load(r.id, row.id)?.level ?? null,
 						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 						gpu: (caps?.gpu.length ?? 0) > 0,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
@@ -94,6 +107,7 @@ export class Workspaces {
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
+			autoResume: row.autoResume,
 			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
 			limits: limitsDto(row),
 			historyRemote: row.historyRemote,
@@ -649,13 +663,24 @@ export class Workspaces {
 			broker.publish(`ws:${p.workspaceId}`, "workspace.status", { workspaceId: p.workspaceId, lastSyncedAt: p.at });
 		});
 
+		// The level last published per workspace: a machine change that leaves a workspace where it was is not news.
+		const publishedLoad = new Map<string, LoadLevel>();
+		links.onLoad(async ({ runnerId, workspaceId }) => {
+			const { hosted } = await this.audienceOf(runnerId);
+			for (const w of hosted) {
+				if (workspaceId !== null && w.id !== workspaceId) continue;
+				const level = links.load(runnerId, w.id)?.level ?? "normal";
+				if ((publishedLoad.get(w.id) ?? "normal") === level) continue;
+				if (level === "normal") publishedLoad.delete(w.id);
+				else publishedLoad.set(w.id, level);
+				broker.publish(`org:${w.orgId}`, "workspace.load", { workspaceId: w.id, level });
+				broker.publish(`ws:${w.id}`, "workspace.load", { workspaceId: w.id, level });
+			}
+		});
+
 		links.onStatus(async (runnerId, online) => {
-			const [r] = await db.select({ orgId: runner.orgId, scope: runner.scope, ownerId: runner.ownerId }).from(runner).where(eq(runner.id, runnerId));
-			const hosted = await db.select({ id: workspace.id, orgId: workspace.orgId, status: workspace.status, error: workspace.error }).from(workspace).where(eq(workspace.runnerId, runnerId));
-			const orgs = new Set(hosted.map((w) => w.orgId));
-			if (r?.orgId) orgs.add(r.orgId);
-			// A personal runner shows in every organization its owner is in.
-			if (r?.scope === "personal" && r.ownerId) for (const m of await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, r.ownerId))) orgs.add(m.orgId);
+			const { hosted, orgs } = await this.audienceOf(runnerId);
+			if (!online) for (const w of hosted) publishedLoad.delete(w.id);
 			for (const orgId of orgs) broker.publish(`org:${orgId}`, "runner.status", { runnerId, online });
 			for (const w of hosted) broker.publish(`ws:${w.id}`, "runner.status", { runnerId, online });
 			if (!online) return;

@@ -4,7 +4,9 @@
 	/** A corner grip or an edge of the frame. */
 	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
-	const BADGE_TONES = { accent: "bg-accent-text text-on-light", amber: "bg-amber-solid text-on-light", red: "bg-red-solid text-white" } as const;
+	const BADGE_TONES = { accent: "bg-accent-text text-on-light", amber: "bg-amber-solid text-on-light", red: "bg-red-solid text-white", green: "bg-green text-on-light" } as const;
+	/** A long badge (a project's title in `DONE IN "…"`) stops short of the frame's left corner and ends in an ellipsis. */
+	const BADGE_FIT = "max-w-[calc(100%-24px)] overflow-hidden text-ellipsis";
 
 	const CORNERS: { id: ResizeCorner; label: string; pos: string }[] = [
 		{ id: "nw", label: "top left", pos: "-left-[5px] -top-[5px] cursor-nwse-resize" },
@@ -42,8 +44,8 @@
 		selected: boolean;
 		/** Caps tag at the top-right corner, e.g. `IN 2 PROJECTS`. */
 		badge?: string;
-		/** `amber` marks a block changed only in a container (`LOCAL EDIT`); `red` one whose file has a conflict (`CONFLICT`). */
-		badgeTone?: "accent" | "amber" | "red";
+		/** `amber` marks a block changed only in a container (`LOCAL EDIT`); `red` one whose file has a conflict (`CONFLICT`); `green` one whose projects are done (`DONE IN "…"`). */
+		badgeTone?: "accent" | "amber" | "red" | "green";
 		/** The badge was pressed: it is then a button (the projects that link the block hang from it). */
 		onbadge?: (anchor: HTMLElement) => void;
 		/** What the badge button does, for its tooltip and for assistive tech. */
@@ -128,11 +130,13 @@
 		<button
 			type="button"
 			data-block-badge
+			data-badge-tone={badgeTone}
 			title={badgeLabel}
 			aria-label={badgeLabel ? `${badge}: ${badgeLabel}` : badge}
 			aria-haspopup="menu"
 			class={cx(
 				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-[5px] border-none px-[6px] py-[2px] font-mono text-[9.5px] font-semibold hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
+				BADGE_FIT,
 				BADGE_TONES[badgeTone],
 			)}
 			onclick={(event) => onbadge(event.currentTarget)}
@@ -140,7 +144,7 @@
 			{badge}
 		</button>
 	{:else if badge}
-		<span data-block-badge class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold", BADGE_TONES[badgeTone])}>
+		<span data-block-badge data-badge-tone={badgeTone} class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold", BADGE_FIT, BADGE_TONES[badgeTone])}>
 			{badge}
 		</span>
 	{/if}

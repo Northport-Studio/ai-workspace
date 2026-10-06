@@ -31,6 +31,8 @@ export const workspace = pgTable(
 		autoApproveSpec: boolean("auto_approve_spec").notNull().default(false),
 		autoPush: boolean("auto_push").notNull().default(false),
 		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
+		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
+		autoResume: boolean("auto_resume").notNull().default(true),
 		/** The merge queue (`lib/merge-queue.ts`) waits for every CI check of a pull request to pass before it merges it. */
 		mergeQueueWaitForChecks: boolean("merge_queue_wait_for_checks").notNull().default(false),
 		/** The merge queue is paused (by whom): nothing in it moves on until someone resumes it. Survives restarts. */

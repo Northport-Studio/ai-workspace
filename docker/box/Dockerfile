@@ -60,8 +60,8 @@ RUN npm install -g playwright-core
 # A terminal is a login shell (`bash -l`): /etc/profile resets PATH to the
 # system default, which drops /opt/yard/bin. /usr/local/bin is on that
 # default, so the tools are linked there too.
-COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-shot.ts yard-canvas.ts yard.ts /opt/yard/
-RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh \
+COPY yard-pty.py askpass.sh yard-display.sh yard-oom.sh yard-procs.sh yard-shot.ts yard-canvas.ts yard.ts /opt/yard/
+RUN chmod 755 /opt/yard/yard-pty.py /opt/yard/askpass.sh /opt/yard/yard-display.sh /opt/yard/yard-procs.sh \
     && chmod 644 /opt/yard/yard-oom.sh \
     && ln -s /opt/yard/yard-oom.sh /etc/profile.d/yard-oom.sh \
     && mkdir -p /opt/yard/bin \

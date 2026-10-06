@@ -257,15 +257,29 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1791260321579,
-      "tag": "0036_bouncy_gunslinger",
+      "when": 1791296492256,
+      "tag": "0036_uneven_wendell_rand",
       "breakpoints": true
     },
     {
       "idx": 37,
       "version": "7",
-      "when": 1791261015562,
-      "tag": "0037_brief_umar",
+      "when": 1791298107301,
+      "tag": "0037_fine_fenris",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1791298656277,
+      "tag": "0038_mature_dark_beast",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1791299485711,
+      "tag": "0039_strange_star_brand",
       "breakpoints": true
     }
   ]

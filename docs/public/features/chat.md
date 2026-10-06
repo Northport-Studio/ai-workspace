@@ -16,6 +16,7 @@ covers:
   - packages/shared/ui/app/ChatActivity.svelte
   - packages/shared/ui/app/QuestionsCard.svelte
   - packages/shared/ui/app/ChatActionCard.svelte
+  - packages/shared/ui/app/UsageMeter.svelte
   - packages/shared/ui/app/SubagentList.svelte
   - packages/shared/ui/app/SubagentThread.svelte
   - apps/api/src/v1/chats.ts
@@ -32,6 +33,9 @@ What the chat talks to depends on the page you are on:
 - On the **workspace canvas**, it is the **workspace agent**. Use it to
   research the repositories, write notes onto the canvas, or arrange
   material before you start a project.
+  While a workspace agent works, the workspace row at the top of the left
+  sidebar shows a dot and **Agent working** with the step it is on, so you
+  see it from a project's page too.
 - On a **project's page**, it is that **project's agent**. Use it to
   refine the spec, ask about the work, or answer its questions.
 
@@ -168,6 +172,39 @@ back, ahead of anything sent meanwhile; a turn you stopped does not.
 Messages that were already queued when the runner went offline
 run once it is back. While the runner is offline, the chat is read-only.
 
+A turn that keeps being cut off is carried on twice in a row at most. After
+that its reply ends with "The agent stopped with an error. The runner went
+offline while the agent was working." and, for the chat's owner, **Resume**
+beside **Retry**. **Resume** picks up where the agent left off: the agent is
+told to check what it already did and finish the rest, and your message is
+not sent again. **Retry** sends the message again. Pressed while the runner
+is still offline, **Resume** waits in the queue and starts when the runner is
+back. In a project, **Resume →** in the spec pane and **Resume** on the
+project's row do the same.
+
+By default Yard also does this by itself: when the runner reconnects, chats
+whose turn was cut off carry on, once per reconnect, so a turn that keeps
+taking its runner down does not loop. Turn it off in the workspace's
+Settings → General → Automation, **Carry on interrupted work when the runner
+is back**; the chat then waits for its owner to press **Resume**.
+
+## AI usage
+
+The chat's top row shows how much AI the conversation has used: its tokens,
+and the cost when the agent reports one (Claude Code does). Press it for the
+details: input, output and prompt-cache tokens, the number of turns, and the
+cost. Resting on a reply shows what that one turn used.
+
+When your agent account reports its plan limits (a Claude subscription: the
+5-hour and weekly windows), the top row shows how much of each window is
+used instead, and the details show each window's bar and when it resets.
+They update while a turn runs, and are as of the last turn: Yard does not
+ask the provider between turns. The indicator turns accent above 80% and red
+when a window is used up. Only you see your plan limits; someone reading
+your chat sees its tokens and cost. Accounts on an API key, Codex and Cursor
+show tokens (and cost when reported) only. See
+[agents](agents.md#plan-limits).
+
 ## Replies
 
 A reply shows the agent's text and, folded underneath, the steps it took
@@ -246,12 +283,16 @@ An agent can also end with an action card:
   integration Yard does not have yet ("Suggest it"). See
   [feedback](feedback.md).
 - **Create spec** cards come from the workspace agent when the work needs
-  a project, for example a change to a repository. **Select on canvas**
-  selects the blocks it names; **Create spec…** opens the Create spec
-  dialog already filled in with its instructions, those blocks, the
-  repositories to work in and any files to attach. Check it and choose
+  a project, for example a change to a repository. The card lists the
+  blocks it names; press one to see it on the canvas. **Create spec…**
+  opens the Create spec dialog already filled in with its instructions,
+  those blocks, the repositories to work in and any files to attach,
+  without changing what is selected on the canvas. Check it and choose
   **Create project**. A block that is no longer on the canvas is left out,
-  and the card says so.
+  and the card says so. Once a project is made from it, the card says
+  **Spec created** with the project's name and **Open project →**, for
+  everyone in the chat and after a reload. **Create again…** makes another
+  one. A reply can hold several of these cards, each on its own.
 
 ## Keeping a conversation
 

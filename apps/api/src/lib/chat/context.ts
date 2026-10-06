@@ -1,4 +1,4 @@
-import { type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { archivedIds, type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import type { ChatContextRef } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -38,15 +38,36 @@ export interface ContextOptions {
 	mirrors?: ReadonlyMap<string, ResolvedMirror>;
 }
 
-/** The blocks of a document that are the context: the selection (or, `linked`, every top-level block), the pinned ones, and what is inside groups among them. */
-function wantedIds(all: Block[], selected: string[], linked: boolean): Set<string> {
+/**
+ * The blocks of a document that are the context: the selection (or, `linked`, every top-level block), the pinned ones, and
+ * what is inside groups among them. An archived block, and what is inside an archived group, never is: not even when its
+ * document still says it is pinned or selected.
+ */
+export function wantedIds(all: Block[], selected: string[], linked: boolean): Set<string> {
+	const archived = archivedIds(all);
 	const whole = selected.length === 0;
 	const wanted = new Set(!whole ? selected : linked ? all.filter((b) => !b.parent).map((b) => b.id) : []);
 	// Pinned blocks are part of every request in the workspace, whatever is selected.
 	for (const b of all) if (b.pinned) wanted.add(b.id);
 	// A context brings the blocks inside it.
 	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
+	for (const id of archived) wanted.delete(id);
 	return wanted;
+}
+
+/**
+ * What a new project links from the sheet it is made on: the selected blocks and the pinned top-level ones (pinned
+ * blocks go into every new project, whatever was selected), leaving out what cannot be context. An archived block is
+ * never linked, not even one its document still says is pinned.
+ */
+export function projectLinks(all: Block[], selected: string[]): string[] {
+	const archived = archivedIds(all);
+	const byId = new Map(all.map((b) => [b.id, b]));
+	const wanted = [...new Set([...selected, ...all.filter((b) => b.pinned && !b.parent).map((b) => b.id)])];
+	return wanted.filter((id) => {
+		const b = byId.get(id);
+		return !!b && !archived.has(b.id) && b.type !== "container" && b.type !== "setup" && b.type !== "chatlog" && !(b.type === "mirror" && b.hidden);
+	});
 }
 
 /** The mirrors among the context of this document that are shown (not turned off): the caller resolves these to their sources. */

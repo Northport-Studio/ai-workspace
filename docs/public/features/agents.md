@@ -20,6 +20,9 @@ covers:
   - apps/runner/src/box/headroom.ts
   - apps/runner/src/container/deps-cache.ts
   - apps/web/src/lib/settings/ResourcesTab.svelte
+  - apps/runner/src/agent/background.ts
+  - apps/runner/src/agent/adapters/**
+  - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
 Yard works with three coding agents: **Claude Code**, **Codex** and
@@ -172,12 +175,59 @@ priority, but the agent can still read the whole repository.
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
 
+## Work left running in the background
+
+An agent can start a long command and end its turn without waiting for it:
+"the full test run is going in the background, I'll pick up when it
+finishes". Yard notices every process the turn left running in the
+project's container, and the project reads **WORKING · IN BACKGROUND**
+instead of DONE. The sidebar, the toolbar and the canvas card name the
+command and how long it has run; the chat lists each one under the agent's
+last reply, with a **Stop** button for each.
+
+- When the last of them ends (or is stopped), the agent carries on **in the
+  same chat** by itself: Yard tells it which commands finished and when,
+  and which were stopped and by whom. It reads their output where it sent
+  it (Yard cannot know an exit code). Only that turn decides whether the
+  project is done.
+- A message you send meanwhile runs as usual; the agent is told what still
+  runs, and the work stays followed.
+- **Stop** on the project also stops its background work, and nothing is
+  picked up after.
+- Before a new session starts in a project, processes an earlier session
+  left behind are stopped, so they do not fight the new one for ports, the
+  database or memory. The chat says which ones were stopped. Work a chat is
+  still waiting on, in this or another chat of the project, is kept.
+- Claude Code keeps its own background shells (`run_in_background`) open in
+  the same turn; the project shows the same background state, and the agent
+  continues in its own session when they finish (for up to 6 hours, after
+  which they are followed like any other process).
+
+A process that clears its own environment, or a service started outside the
+container (an app run by Yard's hosting), is not followed.
+
 ## When an account runs out of usage
 
 When an agent account hits its AI usage limit, its turns wait instead of
 failing, in every chat that uses it; other people's accounts carry on. They
 start again by themselves when the provider said the limit resets, or with
 **Resume** in the chat. See [chat](chat.md#sending-queue-and-stop).
+
+## Plan limits
+
+What each agent tells Yard about its account's limits, shown in the chat's
+[usage indicator](chat.md#ai-usage):
+
+| Agent | Tokens | Cost | Plan limits |
+| --- | --- | --- | --- |
+| Claude Code, signed in with a subscription | yes | yes | 5-hour and weekly windows (and per-model weekly ones when Claude has them), with their reset times |
+| Claude Code with an API key | yes | yes | none |
+| Codex | yes | no | none (not reported by `codex exec`) |
+| Cursor | no | no | none |
+
+Limits are what the agent CLI reports during a turn, kept with the time they
+were seen. When a window is used up, its reset time is when waiting turns
+start again, if the error itself did not say.
 
 ## When an agent needs you
 

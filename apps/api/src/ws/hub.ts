@@ -151,12 +151,14 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 				case "ping": {
 					// With the pong: how the runner of each workspace this tab watches is doing, so the page can tell a
 					// slow or silent link from a healthy one before anything is declared offline.
-					const runners: Record<string, ReturnType<typeof deps.links.health>> = {};
+					// Box numbers go only to a tab that has their own workspace open.
+					const runners: NonNullable<Extract<ServerMessage, { type: "pong" }>["runners"]> = {};
 					for (const channel of data.channels) {
 						if (!channel.startsWith("ws:")) continue;
 						const workspaceId = channel.slice(3);
 						const runnerId = deps.workspaces.runnerOfCached(workspaceId) ?? (await deps.workspaces.where(workspaceId))?.runnerId ?? null;
-						runners[workspaceId] = runnerId ? deps.links.health(runnerId) : null;
+						const health = runnerId ? deps.links.health(runnerId) : null;
+						runners[workspaceId] = health && runnerId ? { ...health, load: deps.links.load(runnerId, workspaceId), boxes: deps.links.boxes(runnerId, workspaceId) } : null;
 					}
 					return reply(ws, { type: "pong", t: message.t, runners });
 				}

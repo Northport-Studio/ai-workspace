@@ -1,8 +1,10 @@
+import type { BoxStats } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
 import { runInBox } from "./box/driver.ts";
 import { containerName } from "./box/docker.ts";
 import type { HostExec } from "./exec.ts";
 import { ARCHIVED_DIR } from "./fs/layout.ts";
+import { log } from "./log.ts";
 
 /**
  * What a workspace's boxes use, as Docker measures it, and how much disk
@@ -71,6 +73,86 @@ export async function boxUsage(driver: BoxDriver, exec: HostExec, specs: BoxSpec
 			return { container: spec.container, running: true, ...numbers, memPeakBytes: peaks.get(spec.id) ?? null };
 		}),
 	};
+}
+
+/** How often the running boxes are measured against their workspaces' limits. */
+export const BOX_LOAD_EVERY_MS = 30_000;
+
+/**
+ * Measures every running box against its workspace's limits, in the
+ * background: one `docker stats` for all of them every 30 s, and none while
+ * no box runs or without Docker. The pong only reads `latest`, so it never
+ * waits for Docker.
+ */
+export class BoxLoadSampler {
+	/** By workspace id. Empty until the first reading, and whenever nothing could be measured. */
+	latest: Record<string, BoxStats[]> = {};
+	private timer: ReturnType<typeof setInterval> | null = null;
+	private sampling = false;
+	private failing = false;
+
+	constructor(
+		private readonly options: {
+			driver: Pick<BoxDriver, "name">;
+			exec: HostExec;
+			running: () => BoxSpec[];
+			limitsOf: (workspaceId: string) => { cpus: number | null; memoryMb: number | null } | null;
+			everyMs?: number;
+		},
+	) {}
+
+	start(): void {
+		if (this.timer || this.options.driver.name !== "docker") return;
+		this.timer = setInterval(() => void this.sample(), this.options.everyMs ?? BOX_LOAD_EVERY_MS);
+		this.timer.unref?.();
+	}
+
+	stop(): void {
+		if (this.timer) clearInterval(this.timer);
+		this.timer = null;
+	}
+
+	/** One reading. Public for tests; the timer calls it. */
+	async sample(): Promise<void> {
+		if (this.sampling || this.options.driver.name !== "docker") return;
+		const running = this.options.running();
+		if (running.length === 0) {
+			this.latest = {};
+			return;
+		}
+		this.sampling = true;
+		try {
+			const known = new Map(running.map((spec) => [containerName(spec.id), spec]));
+			const res = await this.options.exec(["docker", "stats", "--no-stream", "--format", "{{json .}}"], { timeoutMs: 20_000 });
+			if (res.code !== 0) throw new Error(res.stderr.trim() || `exit ${res.code}`);
+			const next: Record<string, BoxStats[]> = {};
+			for (const line of res.stdout.split("\n")) {
+				const row = parseDockerStats(line);
+				if (!row) continue;
+				// Only this runner's own boxes: another runner on the same machine lists its `yard-ws-…` containers too.
+				const box = known.get(row.name);
+				if (!box) continue;
+				const limits = this.options.limitsOf(box.workspaceId);
+				// Without a memory limit Docker reports the machine's RAM, which the machine's own check already covers.
+				(next[box.workspaceId] ??= []).push({
+					container: box.container,
+					cpuPercent: row.cpuPercent,
+					cpuLimit: limits?.cpus ?? null,
+					memBytes: row.memBytes,
+					memLimitBytes: limits?.memoryMb ? row.memLimitBytes : null,
+				});
+			}
+			this.latest = next;
+			if (this.failing) log.info("box_stats_recovered", {});
+			this.failing = false;
+		} catch (err) {
+			this.latest = {};
+			if (!this.failing) log.warn("box_stats_failed", { error: err instanceof Error ? err.message : String(err), note: "workspaces are only checked against the machine until docker stats answers" });
+			this.failing = true;
+		} finally {
+			this.sampling = false;
+		}
+	}
 }
 
 /** `name, util %, used MiB, total MiB` per GPU. */

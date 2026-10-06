@@ -26,6 +26,8 @@ export const WorkspaceRunner = z
 		name: z.string(),
 		kind: RunnerKind,
 		online: z.boolean(),
+		/** How close this workspace is to a limit: its runner's machine, or its own CPU and memory. Null when the runner is offline or connected to another API process. */
+		load: z.enum(["normal", "high", "critical"]).nullable(),
 		/** When it last connected or went away: while it is offline, since when (ISO time). */
 		lastSeenAt: z.string().nullable(),
 		gpu: z.boolean(),
@@ -57,6 +59,8 @@ export const Workspace = z
 		autoPush: z.boolean(),
 		/** After that push, pull requests are opened for the branches that have none. Only with `autoPush`. */
 		autoOpenPr: z.boolean(),
+		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
+		autoResume: z.boolean(),
 		/** The merge queue waits for every CI check of a pull request to pass before it merges it. Off: as soon as GitHub allows it. */
 		mergeQueueWaitForChecks: z.boolean(),
 		limits: WorkspaceLimits,
@@ -119,6 +123,7 @@ export const UpdateWorkspaceBody = z
 		autoPush: z.boolean(),
 		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */
 		autoOpenPr: z.boolean(),
+		autoResume: z.boolean(),
 		mergeQueueWaitForChecks: z.boolean(),
 		limits: WorkspaceLimits,
 		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */

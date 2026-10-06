@@ -1,4 +1,4 @@
-import { type AgentEvent, type AgentTodo, type SubagentFields, type SubagentStatus, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentEvent, type AgentLimitWindow, type AgentTodo, type SubagentFields, type SubagentStatus, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { type AgentAdapter, describeTool, type ParseState, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /** The tools that hand work to a subagent (`Task` in older versions). */
@@ -27,10 +27,46 @@ function update(state: ParseState, subagent: SubagentFields, patch: Partial<Suba
 
 const ENDED: Record<string, SubagentStatus> = { completed: "completed", killed: "stopped", stopped: "stopped", failed: "failed", error: "failed" };
 
+/** The background shells as an event: the whole list, ended ones included. */
+const shellsEvent = (state: ParseState): AgentEvent => ({ type: "background", processes: [...state.backgroundShells.values()], idle: state.mainIdle });
+
+/**
+ * Background shells (`task_type: "local_bash"`) as `background_tasks_changed` lists them, and how they ended
+ * (`task_notification`). See `__fixtures__/claude-background-shell.jsonl`: with stdin open the CLI stays alive while
+ * one runs and, once it finished, carries on in the same session by itself; with stdin closed it kills them
+ * (`claude-background-shell-closed.jsonl`).
+ */
+function shellEvents(msg: Record<string, unknown>, state: ParseState): AgentEvent[] {
+	const now = new Date().toISOString();
+	if (msg.subtype === "background_tasks_changed") {
+		const tasks = (Array.isArray(msg.tasks) ? (msg.tasks as { task_id?: string; task_type?: string; description?: string }[]) : []).filter((t) => t?.task_type === "local_bash" && str(t.task_id));
+		let changed = false;
+		for (const t of tasks) {
+			if (state.backgroundShells.has(t.task_id!)) continue;
+			state.backgroundShells.set(t.task_id!, { id: `task:${t.task_id}`, pid: 0, command: str(t.description).slice(0, 500) || "Background command", startedAt: now, state: "running" });
+			changed = true;
+		}
+		for (const [taskId, shell] of state.backgroundShells) {
+			if (shell.state !== "running" || tasks.some((t) => t.task_id === taskId)) continue;
+			state.backgroundShells.set(taskId, { ...shell, state: "exited", endedAt: now });
+			changed = true;
+		}
+		return changed ? [shellsEvent(state)] : [];
+	}
+	if (msg.subtype === "task_notification") {
+		const shell = state.backgroundShells.get(str(msg.task_id));
+		const stopped = ENDED[str(msg.status)] === "stopped";
+		if (!shell || !stopped || shell.state === "stopped") return [];
+		state.backgroundShells.set(str(msg.task_id), { ...shell, state: "stopped", endedAt: shell.endedAt ?? now });
+		return [shellsEvent(state)];
+	}
+	return [];
+}
+
 /**
  * Claude Code's `system` lines about tasks (see `__fixtures__/claude-subagent.jsonl`): `task_started`,
- * `task_progress`, `task_updated`, `task_notification` and `background_tasks_changed`. Only agents count:
- * background shells and monitors are tasks too.
+ * `task_progress`, `task_updated`, `task_notification` and `background_tasks_changed`. Only agents count here:
+ * background shells are followed apart (`shellEvents`), and monitors are tasks too.
  */
 function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentEvent[] {
 	if (msg.subtype === "background_tasks_changed") {
@@ -95,6 +131,31 @@ function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentE
  * headless turn; the box and the workspace uid are the real boundary.
  * Never `--permission-mode plan`: it waits for interactive approval.
  */
+/** Claude Code's window names, as Yard calls them. Others pass through as they are. */
+const WINDOW_KINDS: Record<string, string> = { five_hour: "five_hour", seven_day: "weekly", seven_day_opus: "weekly_opus", seven_day_sonnet: "weekly_sonnet" };
+
+/**
+ * A `rate_limit_event`'s windows (see the captured one in `__fixtures__/claude.jsonl`): `utilization` is 0–1 and
+ * `resetsAt` Unix seconds. `unifiedWindows` lists every window; the event's own `status` is about `rateLimitType`.
+ * Older CLIs send that one window only. Accounts on an API key send no such event.
+ */
+function limitWindows(info: unknown): AgentLimitWindow[] {
+	if (!info || typeof info !== "object") return [];
+	const i = info as { status?: unknown; rateLimitType?: unknown; utilization?: unknown; resetsAt?: unknown; unifiedWindows?: unknown };
+	const status = i.status === "rejected" ? "rejected" : i.status === "allowed_warning" ? "warning" : i.status === "allowed" ? "allowed" : undefined;
+	const window = (name: string, w: { utilization?: unknown; resetsAt?: unknown }): AgentLimitWindow => ({
+		kind: WINDOW_KINDS[name] ?? name,
+		usedPercent: typeof w.utilization === "number" ? Math.round(w.utilization * 1000) / 10 : null,
+		resetsAt: typeof w.resetsAt === "number" ? new Date(w.resetsAt * 1000).toISOString() : null,
+		...(status && name === i.rateLimitType ? { status } : {}),
+	});
+	if (i.unifiedWindows && typeof i.unifiedWindows === "object") {
+		const all = Object.entries(i.unifiedWindows as Record<string, unknown>).filter((e): e is [string, Record<string, unknown>] => !!e[1] && typeof e[1] === "object");
+		if (all.length) return all.map(([name, w]) => window(name, w));
+	}
+	return typeof i.rateLimitType === "string" ? [window(i.rateLimitType, i)] : [];
+}
+
 export const claude: AgentAdapter = {
 	argv(request) {
 		const argv = ["claude", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
@@ -116,8 +177,9 @@ export const claude: AgentAdapter = {
 
 	stopTask: (taskId, requestId) => `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "stop_task", task_id: taskId } })}\n`,
 
-	// After the main agent's turn ends, once no subagent works in the background (each that ends brings another turn).
-	closesInputWhen: (state) => state.atResult && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running"),
+	// After the main agent's turn ends, once no subagent works in the background and no background shell runs: each
+	// that ends brings another turn. Closing stdin earlier would make the CLI kill its shells.
+	closesInputWhen: (state) => state.atResult && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running") && ![...state.backgroundShells.values()].some((s) => s.state === "running"),
 
 	parse(line, state) {
 		const msg = safeJson(line);
@@ -128,10 +190,13 @@ export const claude: AgentAdapter = {
 		const parent = typeof msg.parent_tool_use_id === "string" ? rootOf(state, msg.parent_tool_use_id) : undefined;
 		const of = parent ? { parent } : {};
 
+		// The main agent at work again (a new turn of the CLI's own, after background work ended).
+		if (!parent && (msg.type === "assistant" || msg.type === "stream_event" || (msg.type === "system" && msg.subtype === "init"))) state.mainIdle = false;
+
 		if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string") {
 			events.push({ type: "session", id: msg.session_id, ...(typeof msg.model === "string" && msg.model ? { model: msg.model } : {}) });
 		} else if (msg.type === "system" && typeof msg.subtype === "string") {
-			events.push(...subagentEvents(msg, state));
+			events.push(...shellEvents(msg, state), ...subagentEvents(msg, state));
 		} else if (msg.type === "stream_event") {
 			const event = msg.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
 			if (event?.type === "content_block_delta" && event.delta?.type === "text_delta" && event.delta.text) {
@@ -187,9 +252,15 @@ export const claude: AgentAdapter = {
 					}
 				}
 			}
+		} else if (msg.type === "rate_limit_event") {
+			const windows = limitWindows(msg.rate_limit_info);
+			if (windows.length) events.push({ type: "limits", windows });
 		} else if (msg.type === "result") {
 			state.sawResult = true;
 			state.atResult = true;
+			state.mainIdle = true;
+			// Only shells still at work: the turn stays open for them, shown as in the background.
+			if ([...state.backgroundShells.values()].some((s) => s.state === "running")) events.push(shellsEvent(state));
 			const usage = msg.usage as { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number } | undefined;
 			if (usage || typeof msg.total_cost_usd === "number") {
 				// `input_tokens` leaves out what came from (or went into) the prompt cache, which is most of a long turn.
@@ -215,6 +286,6 @@ export const claude: AgentAdapter = {
 	usageLimit: (text) => usageLimitOf(text),
 
 	isAuthError(text) {
-		return /invalid api key|please run \/login|oauth token (has )?expired|authentication_error|not logged in/i.test(text);
+		return /invalid api key|please run \/login|oauth (token|session) (has )?expired|failed to authenticate|authentication_error|not logged in/i.test(text);
 	},
 };

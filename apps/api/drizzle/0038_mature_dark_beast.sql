@@ -1,0 +1,1 @@
+ALTER TABLE "chat" ADD COLUMN "background" jsonb DEFAULT '[]'::jsonb NOT NULL;

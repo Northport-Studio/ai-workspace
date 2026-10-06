@@ -8,7 +8,7 @@ import { checkSpec } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
-export const MIN_BOX_MEMORY_VERSION = "0.15.0";
+export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;

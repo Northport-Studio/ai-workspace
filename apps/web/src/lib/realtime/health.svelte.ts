@@ -1,4 +1,5 @@
-import type { HostStats } from "@yard/shared/protocol";
+import { hostLoad, type RunnerLoad } from "@yard/shared";
+import type { BoxStats, HostStats } from "@yard/shared/protocol";
 import type { HubPong, HubSocket, HubStatus } from "@yard/shared/realtime";
 
 /** How often an open workspace pings. */
@@ -33,6 +34,10 @@ export class ConnectionHealth {
 	runnerQuietMs = $state<number | null>(null);
 	/** How busy the runner's machine is (CPU, memory, disk); null while unknown or from a runner that does not say. */
 	host = $state.raw<HostStats | null>(null);
+	/** How close the workspace is to a limit (its machine, or its own CPU and memory); null while unknown. */
+	load = $state.raw<RunnerLoad | null>(null);
+	/** The workspace's boxes against its limits; null while unknown, or from a runner that does not measure them. */
+	boxes = $state.raw<BoxStats[] | null>(null);
 	/** The socket dropped and is being opened again; over once the new connection has answered a ping. */
 	reconnecting = $state(false);
 	/** Browser ↔ API round trips of the last answered pings, oldest first. */
@@ -113,6 +118,9 @@ export class ConnectionHealth {
 		this.runnerRttMs = runner ? runner.rttMs : null;
 		this.runnerQuietMs = runner ? runner.quietMs : null;
 		this.host = runner ? runner.host : null;
+		// An API that does not decide load itself: the machine's numbers alone, unsmoothed.
+		this.load = runner ? (runner.load === undefined ? hostLoad(runner.host, null) : runner.load) : null;
+		this.boxes = runner ? runner.boxes : null;
 	}
 
 	#status(status: HubStatus): void {
@@ -125,6 +133,8 @@ export class ConnectionHealth {
 			this.runnerRttMs = null;
 			this.runnerQuietMs = null;
 			this.host = null;
+			this.load = null;
+			this.boxes = null;
 		}
 	}
 }
