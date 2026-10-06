@@ -672,9 +672,14 @@ describe("the workspace frame", () => {
 				await reload(hannah);
 			}
 
-			// Sign out from the palette, as someone the later tests do not need.
-			const sam = await e2e.open("sam", "/:org/w/:workspace");
+			// Sign out from the palette, as someone the later tests do not need. The account menu journey signed Sam's seeded session out: a new one.
+			const sam = await e2e.open(null, "/signin");
 			try {
+				await sam.fill("form[data-page='signin'] input[name='email']", "sam@northport.dev");
+				await sam.fill("form[data-page='signin'] input[name='password']", e2e.seeded.password);
+				await sam.click("form[data-page='signin'] button[type='submit']");
+				await sam.waitForURL((url) => url.pathname !== "/signin", T);
+				await sam.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await sam.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 				await searchFor(sam, "sign out");
 				await sam.keyboard.press("Enter");
