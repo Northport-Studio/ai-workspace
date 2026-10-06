@@ -351,6 +351,7 @@
 					online={runner.online}
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
+					problem={runner.capabilities?.dataDirProblem ?? undefined}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
@@ -389,8 +390,8 @@
 						<span class="text-[13px] font-medium leading-[20px] text-fg">{step.title}</span>
 						{#if step.id === "wait"}
 							<div class="flex items-start gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait={createdPhase}>
-								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'online' ? 'bg-green' : createdPhase === 'checked' ? 'bg-amber' : 'border border-fg-4'}"></span>
-								<span class="leading-[1.5] {createdPhase === 'online' ? 'text-fg' : 'text-fg-3'}">{waitText(createdPhase, createdRunner)}</span>
+								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'problem' ? 'bg-red' : createdPhase === 'online' ? 'bg-green' : createdPhase === 'checked' ? 'bg-amber' : 'border border-fg-4'}"></span>
+								<span class="leading-[1.5] {createdPhase === 'problem' ? 'text-red-text' : createdPhase === 'online' ? 'text-fg' : 'text-fg-3'}">{waitText(createdPhase, createdRunner)}</span>
 							</div>
 							{#if createdStuck}
 								<div class="flex flex-col gap-[7px] text-[12px] leading-[1.5] text-fg-4" data-runner-stuck>
@@ -404,6 +405,11 @@
 							{/if}
 						{:else}
 							{#if step.body}<span class="text-[12.5px] leading-[1.5] text-fg-3">{step.body}</span>{/if}
+							{#if step.items}
+								<ul class="m-0 flex list-disc flex-col gap-[4px] pl-[18px] text-[12.5px] leading-[1.5] text-fg-3">
+									{#each step.items as item (item)}<li>{item}</li>{/each}
+								</ul>
+							{/if}
 							{#if step.code}
 								{#if step.code.kind === "file"}
 									<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{step.code.text}</code>
@@ -494,6 +500,9 @@
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-settings>
 					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					{#if settingsRunner.capabilities?.dataDirProblem}
+						<div data-runner-settings-problem><Banner tone="red">{settingsRunner.capabilities.dataDirProblem}</Banner></div>
+					{/if}
 					{#if settingsRunner.kind === "personal"}
 						<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this runner, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
 							<Toggle checked={settingsRunner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => settingsRunner && setOthersCanEdit(settingsRunner, v)} />

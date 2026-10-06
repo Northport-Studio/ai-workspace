@@ -12,6 +12,8 @@ export interface RegisterStep {
 	id: "docker" | "install" | "compose-file" | "compose-env" | "second-runner" | "command" | "wait";
 	title: string;
 	body?: string;
+	/** A list under the body, one point each. */
+	items?: string[];
 	/** A short second line, quieter than the body. */
 	note?: string;
 	/** Something to paste, with its own copy button. `file` is the compose file (scrolls, never wraps). */
@@ -20,6 +22,8 @@ export interface RegisterStep {
 }
 
 export const DOCKER_DOCS = "https://docs.docker.com/get-docker/";
+/** "Several runners on one server" in the runner docs. */
+export const SEVERAL_RUNNERS_DOCS = "/docs/install/runner#several-compose-runners";
 
 export function registerSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
 	const wait: RegisterStep = { id: "wait", title: "Waiting for the runner" };
@@ -61,8 +65,24 @@ export function registerSteps(platform: Platform, result: CreatedRunner): Regist
 				code: { text: result.compose.file, kind: "file", copyLabel: "Copy compose file", copied: "Compose file copied" },
 				link: { href: result.compose.url, label: result.compose.url },
 			},
-			{ id: "compose-env", title: "Set these two variables", code: { text: result.compose.env, kind: "command", copyLabel: "Copy variables", copied: "Variables copied" } },
-			{ id: "second-runner", title: "A second runner on the same server", body: "Give it its own RUNNER_DATA_DIR, a folder under /var/lib/yard such as /var/lib/yard/runner-2." },
+			{
+				id: "compose-env",
+				title: "Set these two variables",
+				code: { text: result.compose.env, kind: "command", copyLabel: "Copy variables", copied: "Variables copied" },
+				note: "Leave RUNNER_DATA_DIR unset: the runner then uses /var/lib/yard, the folder the compose file mounts.",
+			},
+			{
+				id: "second-runner",
+				title: "More than one runner on this server",
+				body: "Only when this server already runs a runner. Each further one needs:",
+				items: [
+					"Its own token: register it in Yard like this one.",
+					"Its own deployment: another Coolify or Portainer resource, or with plain compose its own project name, docker compose -p yard-runner-2 -f runner-compose.yml up -d. Without -p, up in the same folder replaces the first runner's container.",
+					"Its own RUNNER_DATA_DIR inside /var/lib/yard, such as /var/lib/yard/runner-2. Never a sibling such as /var/lib/yard-2: only /var/lib/yard is mounted, and every workspace would fail.",
+					"Nothing else changes in the compose file: every runner keeps the same volumes.",
+				],
+				link: { href: SEVERAL_RUNNERS_DOCS, label: "Several runners on one server" },
+			},
 			wait,
 		];
 	return [
@@ -76,17 +96,18 @@ export function registerSteps(platform: Platform, result: CreatedRunner): Regist
 	];
 }
 
-/** How far the new runner got, as far as Yard can see. */
-export type WaitPhase = "waiting" | "checked" | "online";
+/** How far the new runner got, as far as Yard can see. `problem`: online, but it cannot start workspaces (its data directory). */
+export type WaitPhase = "waiting" | "checked" | "online" | "problem";
 
 export function waitPhase(runner: Runner | undefined): WaitPhase {
 	if (!runner) return "waiting";
-	if (runner.online) return "online";
+	if (runner.online) return runner.capabilities?.dataDirProblem ? "problem" : "online";
 	// The installer's token check is a first handshake: it sets these long before the runner is online.
 	return runner.lastSeenAt || runner.version ? "checked" : "waiting";
 }
 
 export function waitText(phase: WaitPhase, runner: Runner | undefined): string {
+	if (phase === "problem") return `Connected, but it cannot host workspaces yet. ${runner?.capabilities?.dataDirProblem ?? ""} Then redeploy it.`.trim();
 	if (phase === "online") return "Connected. This runner can host workspaces now.";
 	if (phase === "checked") return `Token checked on ${runner?.device?.hostname || runner?.capabilities?.hostname || "the machine"}. Finishing setup on the machine (Docker, box image, service)…`;
 	return "Waiting for the installer to check the token…";

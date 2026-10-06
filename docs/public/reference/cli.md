@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-05
+updated: 2026-10-06
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -265,7 +265,7 @@ adds new repositories to the workspace in Yard: the box cannot.
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
-| `RUNNER_DATA_DIR` | runner, hoster | Where the runner keeps its data. |
+| `RUNNER_DATA_DIR` | runner, hoster | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
 
 The runner reads more settings from its environment; see
 [Connect a runner](../install/runner.md#settings).

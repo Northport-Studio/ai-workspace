@@ -81,6 +81,13 @@ describe("runner downloads", () => {
 		// organization) points RUNNER_DATA_DIR at a folder of its own under it.
 		expect(service.volumes.join("\n")).not.toContain("$");
 		expect(service.environment.RUNNER_DATA_DIR).toBe("${RUNNER_DATA_DIR:-/var/lib/yard}");
+		// Right next to the variable: it is optional and must stay inside the one folder mounted.
+		const comment = text.split("\n").slice(text.split("\n").findIndex((l) => l.includes("RUNNER_DATA_DIR: ${")) - 2).slice(0, 2).join("\n");
+		expect(comment).toContain("Optional");
+		expect(comment).toContain("Must be /var/lib/yard or a folder inside it");
+		// The header says what a further runner on the same server needs.
+		expect(text).toContain("docker compose -p yard-runner-2 -f runner-compose.yml up -d");
+		expect(text).toContain("never a sibling such as /var/lib/yard-2");
 		expect(service.command[0]).toContain('curl -fsSL "$$RUNNER_API_URL/install.sh"');
 		expect(service.command[0]).toContain("exec yard runner up");
 		// No token is ever written into the file.
