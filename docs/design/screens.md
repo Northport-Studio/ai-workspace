@@ -59,6 +59,9 @@ app says **project**, and so does this page; component names keep
 - **Header** (50px): sidebar toggle `[`, org link, workspace name, runner
   pill, optional `/ project title`, presence avatars, Share, settings ⚙,
   chat toggle `]`. A project's stage shows in its sidebar row, not here.
+  The app ends the header with the signed-in person's avatar (the account
+  menu) instead of the ⚙, which became a "Settings" row at the foot of the
+  left sidebar; ⌘K / Ctrl+K opens a command palette over the frame.
 - **Left sidebar**: workspace row (violet initial tile, "Workspace canvas ·
   N blocks"), `PROJECTS · N` label, project rows (agent dot with halo,
   title, three progress segments, status in mono, `+adds −dels`), empty hint.

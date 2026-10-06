@@ -247,10 +247,10 @@ describe("the sidebar", () => {
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
 			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks · 50%");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
-			// Under the task: the steps the agent took in it, not those of the task before.
-			const steps = await until("the row lists the task's steps", () => item.locator("[data-row-steps] [data-row-step]").allInnerTexts(), (lines) => lines.some((line) => line.includes("second-task")), 10_000);
-			expect(steps.every((line) => line.startsWith("✓"))).toBe(true);
-			expect(steps.some((line) => line.includes("first-task"))).toBe(false);
+			// Under the task: only the step the agent took last in it, not a history of them.
+			const steps = await until("the row shows the task's last step", () => item.locator("[data-row-steps] [data-row-step]").allInnerTexts(), (lines) => lines.some((line) => line.includes("second-task")), 10_000);
+			expect(steps).toHaveLength(1);
+			expect(steps[0]!.startsWith("✓")).toBe(true);
 			expect(await item.locator("[data-progress-bar] > span").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
 			// While it runs the quick action is Stop; Show sidebar would say an agent is at work.
 			await rowButton(alex, slow.slug).hover();

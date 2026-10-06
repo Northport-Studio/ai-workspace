@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLoginState, Chat, ChatMessage, ChatSummary, Container, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -831,7 +831,13 @@ describe("containers", () => {
 		expect(after.status).toBe("error");
 		expect(lastAgent(after).error).toMatchObject({ auth: true });
 		expect((await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]!.status).toBe("expired");
-	});
+
+		// A project's run refused the same way says so too, so it offers signing in rather than only Resume.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Signed out\n@@authfail", flow: "direct" } });
+		await until(async () => (await container(made.id)).agentState === "error", 40_000, "the refused run");
+		expect(await container(made.id)).toMatchObject({ status: "ready", errorAuth: true });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 60_000);
 });
 
 describe("one chat per person", () => {
@@ -996,6 +1002,83 @@ describe("work goes on with nobody watching", () => {
 		expect(after.messages.some((m) => m.role === "system" && m.text.includes("carries on"))).toBe(true);
 		expect(lastAgent(after)).toMatchObject({ error: null, cancelled: false });
 	}, 120_000);
+
+	/** Runs a long turn and has its runner lose it after Yard already carried it on as often as it does by itself. */
+	async function cutOff(chatId: string): Promise<Chat> {
+		await settled(alex, chatId, 60_000);
+		await say(alex, chatId, "@@say started\n@@sleep 20000");
+		await until(async () => (await chatOf(alex, chatId)).status === "running", 10_000, "the turn to run");
+		expect(await stack.api.deps.chats.loseTurns(wsId)).toBe(1);
+		const after = await settled(alex, chatId);
+		expect(after.status).toBe("error");
+		expect(lastAgent(after).error).toMatchObject({ message: "The runner went offline while the agent was working.", interrupted: true });
+		return after;
+	}
+	const resumeOf = (who: Person, chatId: string) => who.request(`/v1/chats/${chatId}/resume`, { method: "POST" });
+	const errorCode = async (res: Response) => [res.status, ((await res.json()) as { code: string }).code];
+
+	test("a turn the runner lost ends interrupted; Resume carries it on with the resume prompt, not the message again", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await cutOff(chat.id);
+		// Only the chat's owner resumes it: it runs on their agent account.
+		expect(await errorCode(await resumeOf(hannah, chat.id))).toEqual([409, "not_your_chat"]);
+		expect((await resumeOf(mallory, chat.id)).status).toBe(404);
+		expect((await resumeOf(alex, chat.id)).status).toBe(200);
+		const after = await settled(alex, chat.id);
+		expect(after.status).toBe("idle");
+		expect(after.messages.some((m) => m.role === "system" && m.text === "The agent was interrupted and carries on where it left off.")).toBe(true);
+		// The agent was told to carry on (the scripted one quotes what it was asked), not sent "@@say started" again.
+		expect(lastAgent(after).text).toContain("Your previous turn was cut off");
+		expect(lastAgent(after).error).toBeNull();
+		// Nothing left to resume.
+		expect(await errorCode(await resumeOf(alex, chat.id))).toEqual([409, "nothing_to_resume"]);
+	}, 60_000);
+
+	test("an interrupted chat carries on by itself when its runner is back, unless the workspace turned that off", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		expect((await alex.json<{ autoResume: boolean }>(`/v1/workspaces/${wsId}`)).autoResume).toBe(true);
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: false } });
+		await cutOff(chat.id);
+		// The runner comes back: with the setting off, the chat waits for someone to press Resume.
+		stack.api.deps.links.drop(runner.runnerId, "test: runner away");
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+		await Bun.sleep(500);
+		expect((await chatOf(alex, chat.id)).status).toBe("error");
+
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoResume: true } });
+		stack.api.deps.links.drop(runner.runnerId, "test: runner away again");
+		await until(() => stack.api.deps.links.isOnline(runner.runnerId), 10_000, "the runner to reconnect");
+		await until(async () => lastAgent(await chatOf(alex, chat.id)).text.includes("Your previous turn was cut off"), 20_000, "the turn to carry on by itself");
+		expect((await settled(alex, chat.id)).status).toBe("idle");
+	}, 60_000);
+
+	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+		await settled(alex, chat.id, 60_000);
+		const before = await alex.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
+		const mark = alexEvents.length;
+		await say(alex, chat.id, "@@limits 42 18\n@@say measured");
+		const after = await settled(alex, chat.id);
+		const used = lastAgent(after).turnUsage!;
+		expect(used.outputTokens).toBe(64);
+		expect(used.inputTokens).toBeGreaterThan(0);
+		// The owner was told during the turn, on their own channel.
+		await until(() => alexEvents.slice(mark).some((e) => e.name === "agent.limits"), 5000, "the limits event");
+		const told = alexEvents.slice(mark).find((e) => e.name === "agent.limits")!.payload as { chatId: string; limits: AgentLimits };
+		expect(told.chatId).toBe(chat.id);
+		expect(told.limits.windows.map((w) => [w.kind, w.usedPercent])).toEqual([["five_hour", 42], ["weekly", 18]]);
+
+		const mine = await alex.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
+		expect(mine.totals.turns).toBe(before.totals.turns + 1);
+		expect(mine.totals.outputTokens).toBe(before.totals.outputTokens + 64);
+		expect(mine.limits?.windows.map((w) => w.kind)).toEqual(["five_hour", "weekly"]);
+		expect(mine.limits?.windows[0]!.resetsAt).toBeTruthy();
+		// Someone else sees how much the conversation used, not the owner's plan.
+		const theirs = await hannah.json<ChatUsage>(`/v1/chats/${chat.id}/usage`);
+		expect(theirs.totals).toEqual(mine.totals);
+		expect(theirs.limits).toBeNull();
+		expect((await mallory.request(`/v1/chats/${chat.id}/usage`)).status).toBe(404);
+	}, 60_000);
 });
 
 describe("agent sign-ins that hold up: dropped links, refreshed tokens, races", () => {

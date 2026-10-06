@@ -243,7 +243,7 @@ export class ContainersState {
 	handle(name: string, payload: unknown): void {
 		if (this.#disposed) return;
 		if (name === "container.status") {
-			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; activity?: ContainerDto["activity"]; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
+			const event = payload as { containerId: string; status: ContainerDto["status"]; agentState: ContainerDto["agentState"]; error: string | null; errorAuth?: boolean; activity?: ContainerDto["activity"]; background?: ContainerDto["background"]; tick?: boolean; deleted?: boolean; closed?: boolean };
 			if (event.tick) {
 				// Only the live line moved: nothing is read again.
 				this.#patch(event.containerId, { activity: event.activity ?? null });
@@ -264,7 +264,7 @@ export class ContainersState {
 				return;
 			}
 			// What the event says shows at once; the numbers behind it follow.
-			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
+			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
 		} else if (name === "container.plan") {

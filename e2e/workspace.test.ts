@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until, addOnCanvas } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, toast, topCount } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, idOf, journey, openCanvas, posOf, selectionOf, setRole, toast, topCount } from "./helpers.ts";
 
 /**
  * The frame around the canvas: the workspace list, sidebars, history,
@@ -363,6 +363,337 @@ describe("the workspace frame", () => {
 	);
 
 	test(
+		"the header has no settings button: the Settings row at the foot of the left sidebar opens the workspace settings on General",
+		journey("workspace-settings-row", pages, async () => {
+			expect(await alex.locator("header").getByRole("button", { name: "Workspace settings" }).count()).toBe(0);
+			const row = alex.locator("[data-sidebar='left'] [data-sidebar-footer]").getByRole("button", { name: "Workspace settings" });
+			expect(await row.innerText()).toBe("Settings");
+			// At the bottom of the sidebar, under its sections.
+			const sidebar = await boxOf(alex.locator("[data-sidebar='left']"));
+			const box = await boxOf(row);
+			expect(sidebar.y + sidebar.height - (box.y + box.height)).toBeLessThan(16);
+			await row.click();
+			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
+			expect(new URL(alex.url()).search).toBe("?settings=general");
+			expect(await row.getAttribute("aria-pressed")).toBe("true");
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
+			expect(await row.getAttribute("aria-pressed")).toBe("false");
+		}),
+		60_000,
+	);
+
+	test(
+		"the account menu at the top right: who is signed in, then settings, runners, hosters and Sign out; each goes where it says",
+		journey("workspace-account-menu", pages, async () => {
+			const menuOf = (page: Page) => page.getByRole("menu", { name: "Account" });
+			const open = async (page: Page) => {
+				await page.locator("header").getByRole("button", { name: "Account menu" }).click();
+				await menuOf(page).waitFor(T);
+				return menuOf(page);
+			};
+			const back = async () => {
+				await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+				await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			};
+
+			// The avatar is the last thing in the header.
+			const last = await alex.locator("header > *").last().getAttribute("aria-label");
+			expect(last).toBe("Account menu");
+			let menu = await open(alex);
+			const text = await menu.innerText();
+			expect(text).toContain("Alex Kim");
+			expect(text).toContain("alex@northport.dev");
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Workspace settings", "Organization settings", "Account settings", "Runners", "Hosters", "Sign out"]);
+
+			// One header menu at a time.
+			await alex.locator("header").getByRole("button", { name: /^Switch workspace/ }).click();
+			await alex.locator("[data-nav-switcher-panel]").waitFor(T);
+			await menuOf(alex).waitFor({ state: "detached", ...T });
+			await alex.locator("header").getByRole("button", { name: "Account menu" }).click();
+			await menuOf(alex).waitFor(T);
+			await alex.locator("[data-nav-switcher-panel]").waitFor({ state: "detached", ...T });
+
+			await menuOf(alex).getByRole("menuitem", { name: "Workspace settings" }).click();
+			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
+			expect(new URL(alex.url()).search).toBe("?settings=general");
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
+
+			for (const [item, path] of [
+				["Organization settings", `/${org}/settings`],
+				["Account settings", "/account"],
+				["Runners", `/${org}/runners`],
+				["Hosters", `/${org}/hosters`],
+			] as const) {
+				menu = await open(alex);
+				await menu.getByRole("menuitem", { name: item }).click();
+				await alex.waitForURL((url) => url.pathname === path || url.pathname.startsWith(`${path}/`), T);
+				await back();
+			}
+
+			// A member who is not an admin of the organization has no "Organization settings".
+			menu = await open(hannah);
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Workspace settings", "Account settings", "Runners", "Hosters", "Sign out"]);
+			await hannah.keyboard.press("Escape");
+			await menuOf(hannah).waitFor({ state: "detached", ...T });
+
+			// Sign out, as someone the later tests do not need.
+			const sam = await e2e.open("sam", "/:org/w/:workspace");
+			try {
+				await sam.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+				await (await open(sam)).getByRole("menuitem", { name: "Sign out" }).click();
+				await sam.waitForURL((url) => url.pathname === "/signin", T);
+				await sam.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+				await sam.waitForURL((url) => url.pathname === "/signin", T);
+			} finally {
+				await sam.context().close();
+			}
+		}),
+		120_000,
+	);
+
+	test(
+		"Ctrl+K opens the command palette anywhere but a terminal: projects, blocks, settings and actions, with the keyboard",
+		journey("workspace-palette", pages, async () => {
+			const palette = alex.getByRole("dialog", { name: "Command palette" });
+			const search = palette.getByRole("combobox", { name: "Search commands" });
+			const openPalette = async () => {
+				await alex.keyboard.press("Control+K");
+				await palette.waitFor(T);
+				await until("the search field has the focus", () => search.evaluate((el) => el === document.activeElement), Boolean);
+			};
+			const selectedRow = () => palette.locator("[role='option'][aria-selected='true']").innerText();
+
+			// On the canvas. Nothing typed: the projects, then the quick actions.
+			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
+			await openPalette();
+			const sections = await palette.locator("[data-palette-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-palette-section")));
+			expect(sections).toEqual(["Projects", "Actions"]);
+			// The palette's own shortcut, from KEYS, as this machine writes it.
+			expect(await palette.innerText()).toContain("Ctrl K");
+			// ↓ and ↑ move the selection.
+			const first = await selectedRow();
+			await alex.keyboard.press("ArrowDown");
+			expect(await selectedRow()).not.toBe(first);
+			await alex.keyboard.press("ArrowUp");
+			expect(await selectedRow()).toBe(first);
+			// Escape closes; so does Ctrl+K again, and a click outside.
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await openPalette();
+			await alex.keyboard.press("Control+K");
+			await palette.waitFor({ state: "detached", ...T });
+			await openPalette();
+			await alex.mouse.click(10, 300);
+			await palette.waitFor({ state: "detached", ...T });
+
+			// Settings tabs, the account pages, runners and hosters are all there.
+			await openPalette();
+			await search.fill("workspace settings");
+			const titles = await palette.locator("[role='option']").allInnerTexts();
+			for (const tab of ["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]) expect(titles.some((title) => title.includes(`Workspace settings · ${tab}`))).toBe(true);
+			await search.fill("workspace settings runner");
+			expect(await selectedRow()).toContain("Workspace settings · Runner");
+			await alex.keyboard.press("Enter");
+			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
+			expect(new URL(alex.url()).search).toBe("?settings=runner");
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
+			for (const query of ["account security", "runners", "hosters", "organization members"]) {
+				await openPalette();
+				await search.fill(query);
+				expect((await palette.locator("[role='option']").count()) > 0).toBe(true);
+				await alex.keyboard.press("Escape");
+				await palette.waitFor({ state: "detached", ...T });
+			}
+
+			// Part of a project's title, Enter: that project opens.
+			const project = e2e.seeded.container!;
+			await openPalette();
+			await search.fill("bulk select");
+			expect(await selectedRow()).toContain("Bulk select for assets");
+			await alex.keyboard.press("Enter");
+			await alex.waitForURL(new RegExp(`/${org}/w/${slug}/c/${project.slug}`), T);
+			await palette.waitFor({ state: "detached", ...T });
+
+			// From the project's page, a note of the workspace canvas by its title: the canvas, with that note selected.
+			await alex.waitForSelector("[data-spec-pane]", { timeout: 20_000 });
+			await openPalette();
+			await search.fill("open questions");
+			expect(await selectedRow()).toContain("Open questions");
+			await alex.keyboard.press("Enter");
+			await alex.waitForURL(new RegExp(`/${org}/w/${slug}$`), T);
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			const note = await idOf(alex, "Open questions");
+			await until("the note is selected", () => selectionOf(alex), (ids) => ids.length === 1 && ids[0] === note);
+
+			// Quick actions: a new note in the middle of the canvas, and Create spec from the selection (here, the note).
+			const before = await topCount(alex);
+			await openPalette();
+			await search.fill("new note");
+			await alex.keyboard.press("Enter");
+			await until("a note is added", () => topCount(alex), (n) => n === before + 1);
+			await alex.keyboard.press("Escape");
+			await openPalette();
+			await search.fill("create spec");
+			await alex.keyboard.press("Enter");
+			const spec = alex.locator("[data-dialog='create-spec']");
+			await spec.waitFor(T);
+			await alex.keyboard.press("Escape");
+			await spec.waitFor({ state: "detached", ...T });
+
+			// The other quick actions, each by its dialog or page.
+			for (const [query, opened] of [
+				["connect repository", "[role='dialog'][aria-label='Connect a repository']"],
+				["new workspace", "[data-dialog='new-workspace']"],
+				["share workspace", "[data-dialog='share']"],
+			] as const) {
+				await openPalette();
+				await search.fill(query);
+				await alex.keyboard.press("Enter");
+				await alex.locator(opened).waitFor(T);
+				await alex.keyboard.press("Escape");
+				await alex.locator(opened).waitFor({ state: "detached", ...T });
+			}
+			await openPalette();
+			await search.fill("open terminal");
+			await alex.keyboard.press("Enter");
+			await alex.waitForSelector("[data-panel='terminal'] [data-terminal='workspace'] .xterm-rows", T);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: "Close panel" }).click();
+			await alex.waitForSelector("[data-panel]", { state: "detached", ...T });
+
+			// In a note being written.
+			await blockWith(alex, "Bulk select in the asset library").locator("h2").dblclick();
+			const notePane = alex.locator("[data-canvas] [data-expand-pane] [role='dialog']");
+			await notePane.waitFor(T);
+			await until("the note is editable", () => notePane.locator(".ProseMirror").getAttribute("contenteditable"), (v) => v === "true");
+			await notePane.locator(".ProseMirror h2").click();
+			await openPalette();
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await alex.keyboard.press("Escape");
+
+			// In the chat composer too.
+			await alex.locator("[data-sidebar='right']").getByRole("textbox", { name: "Message" }).click();
+			await openPalette();
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+
+			// On the Files and Git views; not in the code editor, whose Ctrl+K is its own.
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
+			const editor = alex.locator("[data-file-workbench] [data-code-editor][data-ready='true'] .view-line").first();
+			await editor.waitFor({ timeout: 20_000 });
+			await alex.locator("[data-file-workbench]").click({ position: { x: 5, y: 5 } });
+			await openPalette();
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await editor.click();
+			await until("the editor has the focus", () => alex.evaluate(() => !!document.activeElement?.closest(".monaco-editor")), Boolean);
+			await alex.keyboard.press("Control+K");
+			await alex.waitForTimeout(300);
+			expect(await palette.count()).toBe(0);
+			await alex.keyboard.press("Escape");
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}/git`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector("[data-view='git'] h2, [data-view='git'] [data-git-view]", { timeout: 20_000 });
+			await openPalette();
+			// Keyboard shortcuts: the hotkeys page of the docs.
+			await search.fill("keyboard shortcuts");
+			await alex.keyboard.press("Enter");
+			await alex.waitForURL((url) => url.pathname === "/docs/reference/hotkeys", T);
+			expect(await alex.locator("article").innerText()).toContain("Command palette");
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+
+			// A member who is not an admin of the organization finds no organization settings.
+			await hannah.keyboard.press("Control+K");
+			const hers = hannah.getByRole("dialog", { name: "Command palette" });
+			await hers.waitFor(T);
+			await hers.getByRole("combobox", { name: "Search commands" }).fill("organization settings");
+			expect((await hers.locator("[role='option']").allInnerTexts()).some((title) => title.includes("Organization settings"))).toBe(false);
+			await hannah.keyboard.press("Escape");
+			await hers.waitFor({ state: "detached", ...T });
+
+			// Not in a terminal: Ctrl+K is the shell's there.
+			await footer(alex, "Terminal").click();
+			await alex.waitForSelector("[data-panel='terminal'] [data-terminal='workspace'] .xterm-rows", T);
+			await alex.locator("[data-terminal='workspace']").click();
+			await until("the shell has the focus", () => alex.evaluate(() => document.activeElement?.classList.contains("xterm-helper-textarea") ?? false), Boolean);
+			await alex.keyboard.press("Control+K");
+			await alex.waitForTimeout(300);
+			expect(await palette.count()).toBe(0);
+			await alex.locator("[data-panel='terminal']").getByRole("button", { name: "Close panel" }).click();
+			await alex.waitForSelector("[data-panel]", { state: "detached", ...T });
+		}),
+		120_000,
+	);
+
+	test(
+		"the palette lists closed projects as closed, leaves New note and Open terminal out for a viewer, and signs out",
+		journey("workspace-palette-roles", pages, async () => {
+			const paletteOf = (page: Page) => page.getByRole("dialog", { name: "Command palette" });
+			const searchFor = async (page: Page, query: string) => {
+				await page.keyboard.press("Control+K");
+				await paletteOf(page).waitFor(T);
+				await paletteOf(page).getByRole("combobox", { name: "Search commands" }).fill(query);
+				return paletteOf(page);
+			};
+			const optionTitles = (page: Page) => paletteOf(page).locator("[role='option']").allInnerTexts();
+
+			// A closed project is listed, marked as closed, and opens with Enter.
+			const created = await e2e.api<{ id: string; slug: string; status: string; agentState: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Retired importer", instructions: "Retired importer. Write down what was found.", blockIds: [], repos: [] } });
+			await until("the draft of Retired importer", () => e2e.api<{ status: string; agentState: string }>("alex", `/v1/containers/${created.id}`), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			await e2e.api("alex", `/v1/containers/${created.id}/close?force=true`, { method: "POST" });
+			await alex.locator("[data-canvas]").first().click({ position: { x: 5, y: 5 } });
+			let palette = await searchFor(alex, "retired");
+			await until("the closed project is listed", () => palette.locator("[role='option'][aria-selected='true']").innerText().catch(() => ""), (row) => row.includes("Retired importer"));
+			expect(await palette.locator("[role='option'][aria-selected='true']").innerText()).toContain("closed");
+			await alex.keyboard.press("Enter");
+			await alex.waitForURL(new RegExp(`/${org}/w/${slug}/c/${created.slug}`), T);
+			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+
+			// An editor has New note and Open terminal; a viewer has neither.
+			palette = await searchFor(hannah, "");
+			let titles = await optionTitles(hannah);
+			expect(titles.some((title) => title.includes("New note"))).toBe(true);
+			expect(titles.some((title) => title.includes("Open terminal"))).toBe(true);
+			await hannah.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", ...T });
+			await setRole(e2e, "hannah", "viewer");
+			try {
+				await reload(hannah);
+				palette = await searchFor(hannah, "");
+				titles = await optionTitles(hannah);
+				expect(titles.some((title) => title.includes("New note"))).toBe(false);
+				expect(titles.some((title) => title.includes("Open terminal"))).toBe(false);
+				await hannah.keyboard.press("Escape");
+				await palette.waitFor({ state: "detached", ...T });
+			} finally {
+				await setRole(e2e, "hannah", "editor");
+				await reload(hannah);
+			}
+
+			// Sign out from the palette, as someone the later tests do not need. The account menu journey signed Sam's seeded session out: a new one.
+			const sam = await e2e.open(null, "/signin");
+			try {
+				await sam.fill("form[data-page='signin'] input[name='email']", "sam@northport.dev");
+				await sam.fill("form[data-page='signin'] input[name='password']", e2e.seeded.password);
+				await sam.click("form[data-page='signin'] button[type='submit']");
+				await sam.waitForURL((url) => url.pathname !== "/signin", T);
+				await sam.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+				await sam.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+				await searchFor(sam, "sign out");
+				await sam.keyboard.press("Enter");
+				await sam.waitForURL((url) => url.pathname === "/signin", T);
+			} finally {
+				await sam.context().close();
+			}
+		}),
+		180_000,
+	);
+
+	test(
 		"Settings renames the workspace: the header and the address follow",
 		journey("workspace-rename", pages, async () => {
 			await alex.getByRole("button", { name: "Workspace settings" }).click();
@@ -437,6 +768,66 @@ describe("the workspace frame", () => {
 	);
 
 	test(
+		"a workspace at its own CPU limit, then a busy machine, shows Under load in the footer and busy on the list; it stays editable",
+		journey("workspace-load", pages, async () => {
+			const shots = join(import.meta.dir, "..", "test-results", "screenshots", "workspace-load");
+			const status = alex.locator("[data-footer-status]");
+			const GB = 1024 ** 3;
+			const idle = { cpuPercent: 12, load1: 0.4, memUsedBytes: 4 * GB, memTotalBytes: 16 * GB, diskUsedBytes: 50 * GB, diskTotalBytes: 500 * GB };
+			const atLimit = { [workspaceId]: [{ container: null, cpuPercent: 195, cpuLimit: 2, memBytes: 1.1 * GB, memLimitBytes: 2 * GB }] };
+			try {
+				// The machine is idle; this workspace's box uses 1.95 of the 2 cores it may. Two snapshots in a row count.
+				e2e.stack.runner.fakeLoad({ host: idle, boxes: atLimit });
+				await alex.locator("[data-footer-status][data-load-source='limits']").waitFor({ timeout: 60_000 });
+				expect(await status.innerText()).toContain("Under load");
+				await alex.screenshot({ path: join(shots, "footer-limits.png") });
+				await status.getByRole("button").click();
+				const card = alex.locator("[data-health-card]");
+				await card.getByRole("tab", { name: "Runner" }).click();
+				await card.locator("[data-health-load]").waitFor(T);
+				expect(await card.locator("[data-health-load]").innerText()).toContain("At its CPU limit");
+				expect(await card.locator("[data-health-limits]").innerText()).toContain("1.95 / 2 cores");
+				expect(await card.getByRole("button", { name: "Settings → Resources" }).count()).toBe(1);
+				expect(await card.innerText()).toContain("editable");
+				await card.screenshot({ path: join(shots, "health-card-limits.png") });
+				await alex.keyboard.press("Escape");
+				// Load is a warning: the canvas is not read-only.
+				expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isEnabled()).toBe(true);
+
+				// On the list only this workspace is busy; the other one on the same runner is online.
+				const list = await e2e.open("alex", "/:org");
+				const mine = list.locator(`[data-workspace='${slug}']`);
+				await mine.waitFor(T);
+				await until("the card says busy", () => mine.innerText(), (t) => t.includes("busy"));
+				expect(await list.locator("[data-workspace='billing-portal']").innerText()).toContain("online");
+				await mine.getByRole("link").screenshot({ path: join(shots, "workspace-card-busy.png") });
+
+				// The machine at 98% CPU: three readings in a row, and every workspace on it.
+				e2e.stack.runner.fakeLoad({ host: { ...idle, cpuPercent: 98 }, boxes: {} });
+				await alex.locator("[data-footer-status][data-load-source='machine']").waitFor({ timeout: 60_000 });
+				expect(await status.innerText()).toContain("Under load");
+				await until("the other card turns busy without a reload", () => list.locator("[data-workspace='billing-portal']").innerText(), (t) => t.includes("busy"), 30_000);
+				await alex.screenshot({ path: join(shots, "footer-machine.png") });
+				await status.getByRole("button").click();
+				await card.getByRole("tab", { name: "Runner" }).click();
+				expect(await card.locator("[data-health-load]").innerText()).toContain("High CPU");
+				expect(await card.innerText()).toContain("The runner's machine is busy");
+				await card.screenshot({ path: join(shots, "health-card-machine.png") });
+				await alex.keyboard.press("Escape");
+
+				// Below the threshold minus the margin, both go back.
+				e2e.stack.runner.fakeLoad({ host: idle, boxes: {} });
+				await until("the footer is healthy again", () => status.innerText(), (t) => t.includes("Healthy"), 60_000);
+				await until("the card is online again", () => mine.innerText(), (t) => t.includes("online"), 30_000);
+				await list.context().close();
+			} finally {
+				e2e.stack.runner.fakeLoad(null);
+			}
+		}),
+		240_000,
+	);
+
+	test(
 		"Archive from Settings returns to the list; the workspace is under Archived and its address says so",
 		journey("workspace-archive", pages, async () => {
 			await alex.goto(`${e2e.baseUrl}/${org}/w/billing-portal`, { waitUntil: "domcontentloaded" });
@@ -452,7 +843,7 @@ describe("the workspace frame", () => {
 
 			await alex.locator(`[data-workspace='${slug}']`).waitFor(T);
 			expect(await alex.locator("[data-workspace='billing-portal']").count()).toBe(0);
-			await alex.getByRole("button", { name: /^ARCHIVED/ }).click();
+			await alex.getByRole("button", { name: /^archived/i }).click();
 			const archived = alex.locator("[data-archived-list] li");
 			await archived.first().waitFor(T);
 			expect(await archived.count()).toBe(1);

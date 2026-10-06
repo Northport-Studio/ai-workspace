@@ -16,6 +16,7 @@ covers:
   - packages/shared/src/contract/agent.ts
   - apps/api/src/lib/chat/prompt.ts
   - apps/runner/src/agent/background.ts
+  - apps/runner/src/agent/adapters/**
   - packages/shared/ui/app/BackgroundWorkList.svelte
 ---
 
@@ -161,6 +162,22 @@ When an agent account hits its AI usage limit, its turns wait instead of
 failing, in every chat that uses it; other people's accounts carry on. They
 start again by themselves when the provider said the limit resets, or with
 **Resume** in the chat. See [chat](chat.md#sending-queue-and-stop).
+
+## Plan limits
+
+What each agent tells Yard about its account's limits, shown in the chat's
+[usage indicator](chat.md#ai-usage):
+
+| Agent | Tokens | Cost | Plan limits |
+| --- | --- | --- | --- |
+| Claude Code, signed in with a subscription | yes | yes | 5-hour and weekly windows (and per-model weekly ones when Claude has them), with their reset times |
+| Claude Code with an API key | yes | yes | none |
+| Codex | yes | no | none (not reported by `codex exec`) |
+| Cursor | no | no | none |
+
+Limits are what the agent CLI reports during a turn, kept with the time they
+were seen. When a window is used up, its reset time is when waiting turns
+start again, if the error itself did not say.
 
 ## When an agent needs you
 

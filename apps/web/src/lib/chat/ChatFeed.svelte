@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { BackgroundWorkList, Badge, Banner, Button, ChatActivity, ChatMessage, FilePeek, QuestionsCard, Spinner, SubagentList } from "@yard/shared/ui";
+	import { BackgroundWorkList, Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, SubagentList, tokensText } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -38,9 +38,11 @@
 		canStopSubagents?: boolean;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
 		notice?: Snippet;
+		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
+		runnerOnline?: boolean;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, canStopSubagents = false }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -68,6 +70,14 @@
 		return [load.cpuPercent !== null ? `CPU ${Math.round(load.cpuPercent)}%` : null, load.memPercent !== null ? `memory ${Math.round(load.memPercent)}%` : null].filter(Boolean).join(", ");
 	});
 	const asking = $derived(chat.openQuestions);
+	/** "3.2k tokens · $0.04": what one reply's turn used, shown while the pointer rests on the reply. */
+	function turnUsageText(message: ChatMessageDto): string | null {
+		const used = message.turnUsage;
+		if (!used) return null;
+		const tokens = used.inputTokens + used.outputTokens + used.cacheReadTokens + used.cacheWriteTokens;
+		if (!tokens && used.costUsd === null) return null;
+		return [`${tokensText(tokens)} tokens`, `${tokensText(used.inputTokens)} in · ${tokensText(used.outputTokens)} out`, used.costUsd !== null ? costText(used.costUsd) : null].filter(Boolean).join(" · ");
+	}
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
 
@@ -271,7 +281,13 @@
 					</div>
 				{:else}
 					{#if stripChatActions(stripChatQuestions(message.text))}
-						<div data-chat-message="agent"><AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
+						{@const used = turnUsageText(message)}
+						<div class="group/reply relative" data-chat-message="agent">
+							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
+							{#if used}
+								<span class="pointer-events-none absolute -bottom-[11px] right-0 font-mono text-[10px] text-fg-5 opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
+							{/if}
+						</div>
 					{/if}
 					{#if (message.subagents?.length ?? 0) > 0}
 						<SubagentList subagents={message.subagents} {now} title={subagentsTitle(message.subagents)} onopen={openSubagent} />
@@ -289,12 +305,19 @@
 						<div data-chat-stopped><ChatMessage role="log" time={clockTime(message.createdAt)} text="Stopped" /></div>
 					{/if}
 					{#if message.error}
-						<div data-chat-error={message.error.auth ? "auth" : "failed"}>
+						{@const resumable = !!message.error.interrupted && canRetry && message.id === lastAgentId}
+						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone="red">
 								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
 								<span class="mt-[2px] block break-words font-mono text-[11px] opacity-80">{message.error.message}</span>
+								{#if resumable}
+									<span class="mt-[4px] block text-[11px] opacity-80" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
+								{/if}
 								{#snippet action()}
 									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>
+									{:else if resumable}
+										<span data-chat-retry><Button size="xs" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
+										<span data-chat-resume-turn><Button size="xs" variant="primary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>
 									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="xs" variant="outline" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 								{/snippet}
 							</Banner>
