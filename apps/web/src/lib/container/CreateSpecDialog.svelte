@@ -37,9 +37,9 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The blocks that were selected when "Create spec" was pressed or, with `whole`, every block of the canvas that can be context. */
+		/** The blocks that were selected when "Create spec" was pressed; none with `whole`. */
 		blocks: SpecRequest["blocks"];
-		/** Nothing was selected: the spec starts from the whole canvas. */
+		/** Nothing was selected: the spec starts from the pinned blocks alone (the API adds them). */
 		whole?: boolean;
 		/** The project whose canvas the selection was made on; null for the workspace canvas. */
 		from?: SpecRequest["from"];
@@ -213,10 +213,9 @@
 	const uploading = $derived(attachments.some((item) => !item.path));
 	const canCreate = $derived(instructions.trim().length > 0 && !uploading && !creating);
 
-	// What the chips are, said above them: the selection, or the whole canvas when nothing was selected.
+	// What the chips are, said above them: the selection, or (nothing selected) the pinned blocks alone.
 	const total = untrack(() => blocks.length);
-	const count = (n: number) => `${n} BLOCK${n === 1 ? "" : "S"}`;
-	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : !whole ? (total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION") : chips.length === total ? `CONTEXT · WHOLE CANVAS · ${count(total)}` : `CONTEXT · ${chips.length} OF ${count(total)} ON THE CANVAS`);
+	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : whole ? "CONTEXT · PINNED ONLY" : total === 0 ? "CONTEXT" : "CONTEXT FROM SELECTION");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -282,19 +281,15 @@
 					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Work."}
 				</p>
 			</div>
-			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "canvas" : "selection"} data-spec-from={from?.slug}>
-				<!-- A whole canvas can be many blocks: the list scrolls instead of pushing the rest of the dialog away. -->
-				<div class={[whole && "max-h-[124px] overflow-auto"]}>
+			<div class="flex flex-col gap-[6px]" data-spec-context={whole ? "pinned" : "selection"} data-spec-from={from?.slug}>
+				<div>
 					<SelectionChips
 						{chips}
 						label={chipsLabel}
-						emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : !whole && total === 0 ? "No blocks selected. Select some on a canvas first, or use the instructions alone." : whole && total > 0 ? "Every block was removed. The instructions alone will be used." : whole ? "The canvas has no blocks yet. The instructions alone will be used." : undefined}
+						emptyText={linked ? "No blocks are linked into it. The instructions alone will be used." : !whole && total === 0 ? "No blocks selected. Select some on a canvas first, or use the instructions alone." : whole ? "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more." : undefined}
 						onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
 					/>
 				</div>
-				{#if whole && total > 0}
-					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4">Nothing was selected, so every block on the canvas is linked as context. Remove the ones this task does not need.</p>
-				{/if}
 				{#if from && !(linked && total === 0)}
 					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" data-spec-from-note>
 						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `${whole ? "The canvas is" : "The selection is"} from the project "${from.title}".`}

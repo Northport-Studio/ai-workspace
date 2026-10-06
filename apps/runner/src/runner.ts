@@ -38,7 +38,7 @@ import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
-import { boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
+import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
 import { type ApiChannel, RpcError, RpcRegistry, type StreamContext } from "./rpc.ts";
@@ -92,6 +92,7 @@ interface LiveTurn {
 	ended: number | null;
 	cancel(): void;
 	startNow(): void;
+	stopTask(id: string): void;
 }
 
 export interface RunnerOptions {
@@ -112,6 +113,7 @@ export class Runner {
 	readonly boxes: BoxManager;
 	/** How busy this machine is, for the health card of every workspace it holds. */
 	private readonly hostSampler: HostSampler;
+	private readonly boxLoad: BoxLoadSampler;
 	/** Holds new agent turns while the machine is overloaded (`load.ts`). */
 	readonly load: LoadMonitor;
 	readonly accounts: PosixAccounts;
@@ -158,6 +160,7 @@ export class Runner {
 					});
 		this.boxes = new BoxManager(config, this.driver);
 		this.hostSampler = new HostSampler(config.homeRoot);
+		this.boxLoad = new BoxLoadSampler({ driver: this.driver, exec, running: () => this.boxes.runningSpecs(), limitsOf: (id) => this.boxes.limitsOf(id) });
 		const cgroup = new CgroupReader();
 		this.load = new LoadMonitor({ read: () => combine(this.hostSampler.load(), cgroup.sample()) });
 		this.accounts = new PosixAccounts(config, new PosixAllocator(stateFile(dirs.state, "posix", initialPosixState())), exec);
@@ -218,6 +221,9 @@ export class Runner {
 			emitUpdate: (ref, update) => this.api.emit("doc.update", { ...ref, update }),
 			emitDirty: (ref, changes, blocks) => this.api.emit("canvas.dirty", { ...ref, changes, blocks }),
 			emitHistory: (ref, head) => this.api.emit("history.changed", { ...ref, head }),
+			emitProgress: (ref, progress) => {
+				if (ref.container) this.api.emit("container.progress", { workspaceId: ref.workspaceId, container: ref.container, progress });
+			},
 			touched: (account) => this.sync.schedule(account),
 			// Only the workspace's own home: a project directory vanishing is a different problem.
 			rootGone: (ref) => {
@@ -1070,6 +1076,10 @@ export class Runner {
 					const type = (chunk as { type?: string }).type;
 					if (type === "cancel") turn.cancel();
 					else if (type === "start") turn.startNow();
+					else if (type === "stop_task") {
+						const id = (chunk as { id?: unknown }).id;
+						if (typeof id === "string") turn.stopTask(id);
+					}
 				});
 				stream.onEnd((info) => {
 					if (turn.sink !== stream) return;
@@ -1147,7 +1157,7 @@ export class Runner {
 				cancels.delete(stop);
 				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
-			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {} };
+			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {} };
 			this.liveTurns.set(p.turnId, turn);
 			const send = (event: AgentEvent) => {
 				if (turn.sink) return turn.sink.write(event);
@@ -1157,7 +1167,7 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow } = this.turns.run(prepare, p, (event) => {
+			const { cancel, startNow, stopTask } = this.turns.run(prepare, p, (event) => {
 				send(event);
 				if (event.type !== "done") return;
 				// A home being archived or removed is left alone: reopening its canvas now would report it missing.
@@ -1178,6 +1188,7 @@ export class Runner {
 			});
 			turn.cancel = cancel;
 			turn.startNow = startNow;
+			turn.stopTask = stopTask;
 		});
 
 		r.stream("agent.login", async (p, stream) => {
@@ -1356,6 +1367,8 @@ export class Runner {
 			registry: this.registry,
 			capabilities: () => this.capabilities(),
 			hostStats: () => ({ ...this.hostSampler.sample(), load: this.load.state, queueLength: this.turns.queueLength, runningTurns: this.turns.runningCount }),
+			// Without Docker there is no container to measure: send nothing rather than an empty reading.
+			...(this.driver.name === "docker" ? { boxStats: () => this.boxLoad.latest } : {}),
 			device: () => loadDevice(this.config.dataDir, this.exec, this.deviceOverride),
 			// A data directory another runner connected from first is never served from (see data-dir-owner.ts).
 			verifyOwner: (runnerId): string | null => verifyOwner(this.config.dataDir, runnerId, token),
@@ -1379,6 +1392,7 @@ export class Runner {
 			);
 		}
 		this.boxes.startIdleSweeper();
+		this.boxLoad.start();
 		if (this.config.loadGate) this.load.start();
 		this.startHousekeeping();
 		return link;
@@ -1389,6 +1403,7 @@ export class Runner {
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();
+		this.boxLoad.stop();
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;

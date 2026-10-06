@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, tokensText } from "@yard/shared/ui";
+	import { Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, SubagentList, tokensText } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
-	import type { ChatActivityDto, ChatController, ChatMessageDto } from "./chat.svelte.ts";
-	import { activitySummary, clockTime, fileName, gitTone } from "./feed.ts";
+	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
+	import { activitySummary, clockTime, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
-	import { previewKind } from "#lib/files/preview-kind.ts";
 
 	interface Props {
 		chat: ChatController;
@@ -35,13 +34,15 @@
 		canStartNow?: boolean;
 		/** Where the runner's limit is changed, for someone who may change it. */
 		limitHref?: string | null;
+		/** The person may stop a running subagent, as they may stop the turn. */
+		canStopSubagents?: boolean;
 		/** At the end of the feed, after the last message: e.g. the card that connects an agent after a refused send. */
 		notice?: Snippet;
 		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
 		runnerOnline?: boolean;
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, runnerOnline = true }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
 
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
@@ -157,14 +158,23 @@
 
 	const toggle = (id: string) => (expanded = { ...expanded, [id]: !expanded[id] });
 
+	/** The clock running subagents count their time by: ticks only while one runs. */
+	let now = $state(Date.now());
+	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running"));
+	$effect(() => {
+		if (!ticking) return;
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(timer);
+	});
+
+	/** The main agent's own steps: a subagent's are shown in its thread. Its `Delegated:` step opens that thread. */
+	const mainSteps = (steps: ChatActivityDto[], subagents: ChatSubagentDto[] | undefined) =>
+		linked(steps.filter((step) => !step.parent)).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
+	const openSubagent = (id: string) => (chat.openSubagent = id);
+
 	/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. */
-	const linked = (steps: ChatActivityDto[]) =>
-		steps.map((step) => {
-			if ((step.kind !== "read" && step.kind !== "edit") || !step.detail) return step;
-			const href = fileHref?.(step.detail) ?? undefined;
-			const image = step.kind === "read" && previewKind(step.detail) === "image" ? (fileSrc?.(step.detail) ?? undefined) : undefined;
-			return href || image ? { ...step, href, image } : step;
-		});
+	const linked = (steps: ChatActivityDto[]) => linkSteps(steps, fileHref, fileSrc);
 
 	const fileLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-file-link]") : null);
 	/** A GitHub chip that is not a file the app opens (those show the file card): a pull request, an issue, a commit. */
@@ -278,9 +288,13 @@
 							{/if}
 						</div>
 					{/if}
-					{#if message.activity.length > 0}
+					{#if (message.subagents?.length ?? 0) > 0}
+						<SubagentList subagents={message.subagents} {now} title={subagentsTitle(message.subagents)} onopen={openSubagent} />
+					{/if}
+					{#if message.activity.some((step) => !step.parent)}
+						{@const steps = mainSteps(message.activity, message.subagents)}
 						<div data-chat-activity>
-							<ChatActivity steps={linked(message.activity)} running={false} summary={activitySummary(message.activity)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} />
+							<ChatActivity {steps} running={false} summary={activitySummary(steps)} open={!!expanded[message.id]} ontoggle={() => toggle(message.id)} onopen={openSubagent} />
 						</div>
 					{/if}
 					{#if actions && (message.actions?.length ?? 0) > 0}
@@ -365,8 +379,13 @@
 							{/each}
 						</ul>
 					{/if}
+					{#if live.subagents.length > 0}
+						<div data-chat-subagents="live">
+							<SubagentList subagents={live.subagents} {now} title={subagentsTitle(live.subagents)} stopping={chat.stoppingSubagents} onopen={openSubagent} onstop={canStopSubagents ? (id) => void chat.stopSubagent(id) : undefined} />
+						</div>
+					{/if}
 					{#if live.activity.length > 0}
-						<div data-chat-activity="live"><ChatActivity steps={linked(live.activity)} running open={!!expanded.live} ontoggle={() => toggle("live")} /></div>
+						<div data-chat-activity="live"><ChatActivity steps={mainSteps(live.activity, live.subagents)} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
 					{:else if !live.text && live.queuedPosition === null}
 						<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}

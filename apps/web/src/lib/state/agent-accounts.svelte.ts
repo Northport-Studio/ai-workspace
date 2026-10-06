@@ -244,24 +244,26 @@ export class AgentAccountsState {
 		this.keyError = null;
 	}
 
-	/** Starts (or restarts) the sign-in of an account. A failure to start shows in `login` as an error state. */
-	async signIn(id: string): Promise<boolean> {
+	/** Starts (or restarts) the sign-in of an account, on `runnerId` or the one the API picks. A failure to start shows in `login` as an error state. */
+	async signIn(id: string, runnerId?: string): Promise<boolean> {
 		if (this.busy) return false;
 		this.busy = true;
 		this.error = null;
 		this.needsRunner = false;
 		this.code = "";
-		this.#setLogin({ accountId: id, phase: "starting", url: null, userCode: null, error: null });
+		// The runners of an earlier attempt stay, so a failed start can still be tried on another one.
+		const runners = this.login?.accountId === id ? this.login.runners : undefined;
+		this.#setLogin({ accountId: id, phase: "starting", url: null, userCode: null, error: null, runners });
 		// Listen before asking, so no event is missed. The poll stays quiet while `busy`.
 		this.#watch();
 		try {
-			this.#apply(await unwrap(api.POST("/v1/agent-accounts/{id}/login", { params: { path: { id } }, body: {} })));
+			this.#apply(await unwrap(api.POST("/v1/agent-accounts/{id}/login", { params: { path: { id } }, body: runnerId ? { runnerId } : {} })));
 			return true;
 		} catch (err) {
 			this.#unwatch();
 			this.needsRunner = err instanceof ApiRequestError && err.code === "no_runner_online";
 			this.error = errorText(err);
-			this.#setLogin({ accountId: id, phase: "error", url: null, userCode: null, error: this.error });
+			this.#setLogin({ accountId: id, phase: "error", url: null, userCode: null, error: this.error, runners });
 			return false;
 		} finally {
 			this.busy = false;

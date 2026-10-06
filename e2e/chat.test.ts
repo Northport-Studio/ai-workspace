@@ -275,6 +275,82 @@ describe("the workspace chat", () => {
 	);
 
 	test(
+		"a subagent is listed while it runs, survives a reload, opens in its own thread, and stops alone while the turn finishes",
+		journey("chat-subagents", pages, async () => {
+			await send(alex, "@@say Handing off.\n@@subagent Count files | 300\n@@subagent Slow count | 40000\n@@say Carried on.");
+			const list = alex.locator("[data-chat-subagents='live']");
+			const slow = () => list.locator("[data-subagent]:has-text('Slow count')");
+			await slow().locator("[data-subagent-stop]").waitFor(T);
+			expect(await list.locator("h3").textContent()).toBe("Running agents (1)");
+			expect(await slow().innerText()).toContain("general-purpose");
+			expect(await list.locator("[data-subagent]:has-text('Count files')").getAttribute("data-subagent-status")).toBe("completed");
+			// Its time counts up while it runs.
+			const first = await slow().locator("[data-subagent-duration]").innerText();
+			await until("the duration ticks", () => slow().locator("[data-subagent-duration]").innerText(), (now) => now !== first, 5000);
+			// The main step list has the hand-offs, not what the subagents did; the reply has none of their text.
+			const steps = alex.locator("[data-chat-activity='live']");
+			await steps.locator("button[aria-expanded]").click();
+			expect(await steps.locator("li").allInnerTexts()).toEqual(["Delegated: Count files", "Delegated: Slow count"]);
+			expect(await streamed(alex)).not.toContain("Working on:");
+
+			// After a reload the list is drawn from the live turn.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await slow().locator("[data-subagent-stop]").waitFor(T);
+
+			// Its thread opens over the feed: what it was asked, its steps, and Stop.
+			const feedTop = await alex.locator("[data-chat-feed]").evaluate((el) => el.scrollTop);
+			await slow().locator("button[title^='Open']").click();
+			const thread = alex.locator("[data-subagent-view] [data-subagent-thread]");
+			await thread.waitFor(T);
+			await thread.locator("[data-subagent-prompt] summary").click();
+			expect(await thread.locator("[data-subagent-prompt]").innerText()).toContain("@@sleep 40000");
+			expect(await thread.locator("[data-subagent-steps]").innerText()).toContain("Ran sleep 40");
+			expect(await thread.innerText()).toContain("Working on: Slow count.");
+			await thread.locator("[data-subagent-stop]").click();
+			await until("only the subagent stops", () => thread.locator("[data-subagent-state]").innerText(), (text) => text === "stopped", 10_000);
+			// The turn goes on to its end.
+			await status(alex, "idle");
+			expect(flat(await lastAgent(alex))).toBe("Handing off. The subagent says: Count files: finished. The subagent says: Slow count was stopped. Carried on.");
+			// The finished thread stays open, read-only.
+			expect(await thread.locator("[data-subagent-stop]").count()).toBe(0);
+			// Esc goes back to the chat where it was.
+			await alex.keyboard.press("Escape");
+			await thread.waitFor({ state: "detached", ...T });
+			expect(Math.abs((await alex.locator("[data-chat-feed]").evaluate((el) => el.scrollTop)) - feedTop)).toBeLessThan(400);
+
+			// The stored message keeps them: its Delegated step opens the other one's thread.
+			const done = alex.locator("[data-chat-activity]:not([data-chat-activity='live'])").last();
+			await done.locator("button[aria-expanded]").click();
+			await done.locator("[data-step-opens]:has-text('Delegated: Count files')").click();
+			await thread.waitFor(T);
+			expect(await thread.innerText()).toContain("Count files: finished");
+			expect(await thread.locator("[data-subagent-state]").innerText()).toBe("done");
+			await thread.locator("[data-subagent-back]").click();
+			await thread.waitFor({ state: "detached", ...T });
+			const stored = (await e2e.api<{ messages: { role: string; subagents: { description: string; status: string }[] }[] }>("alex", `/v1/workspaces/${workspaceId}/chat`)).messages.filter((m) => m.role === "agent").pop()!;
+			expect(stored.subagents.map((s) => [s.description, s.status])).toEqual([["Count files", "completed"], ["Slow count", "stopped"]]);
+
+			// On a phone the thread fills the chat and fits.
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 });
+			try {
+				await phone.getByRole("button", { name: "Show chat" }).click();
+				await phone.locator(`${SIDEBAR} [data-subagent]:has-text('Slow count')`).last().locator("button[title^='Open']").click();
+				const small = phone.locator("[data-subagent-view] [data-subagent-thread]");
+				await small.waitFor(T);
+				const box = (await small.boundingBox())!;
+				expect(box.x).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width).toBeLessThanOrEqual(390);
+				expect(await small.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+				await small.locator("[data-subagent-back]").click();
+				await small.waitFor({ state: "detached", ...T });
+			} finally {
+				await phone.context().close();
+			}
+		}),
+		120_000,
+	);
+
+	test(
 		"asking an agent you are not signed in to shows Connect an agent and gives the message back; the scripted agent then answers",
 		journey("chat-no-agent", pages, async () => {
 			// Sam has no agent account. The scripted agent would answer by default, so the remembered pick is Claude Code.

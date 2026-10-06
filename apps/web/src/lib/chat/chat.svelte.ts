@@ -14,6 +14,7 @@ export type ChatMessageDto = components["schemas"]["ChatMessage"];
 export type ChatQueueItemDto = components["schemas"]["ChatQueueItem"];
 export type ChatActivityDto = components["schemas"]["ChatActivity"];
 export type ChatUsageDto = components["schemas"]["ChatUsage"];
+export type ChatSubagentDto = components["schemas"]["ChatSubagent"];
 export type ChatStatus = ChatDto["status"];
 export type AgentProvider = NonNullable<components["schemas"]["SendChatBody"]["provider"]>;
 type Todo = NonNullable<ChatDto["live"]>["todos"][number];
@@ -55,6 +56,8 @@ export interface LiveTurn {
 	turnId: string;
 	text: string;
 	activity: ChatActivityDto[];
+	/** Subagents the agent handed work to; their steps are in `activity` with a `parent`. */
+	subagents: ChatSubagentDto[];
 	todos: Todo[];
 	/** Waiting in the runner's queue: its place, and why (every slot taken, or the runner overloaded). */
 	queuedPosition: number | null;
@@ -113,7 +116,7 @@ interface Buffered {
 	payload: unknown;
 }
 
-const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], todos: [], queuedPosition: null, queuedReason: null, load: null });
+const emptyLive = (turnId = ""): LiveTurn => ({ turnId, text: "", activity: [], subagents: [], todos: [], queuedPosition: null, queuedReason: null, load: null });
 let counter = 0;
 
 function problemOf(err: unknown): SendProblem {
@@ -162,6 +165,10 @@ export class ChatController {
 	stopping = $state(false);
 	/** The conversation's AI usage, and (for its owner) their account's plan limits. Null until read. */
 	usage = $state.raw<ChatUsageDto | null>(null);
+	/** Subagents asked to stop whose status has not changed yet. */
+	stoppingSubagents = $state.raw<string[]>([]);
+	/** The subagent whose thread is open in place of the feed. */
+	openSubagent = $state<string | null>(null);
 
 	// The composer: kept here so it survives switching to another chat and back.
 	draft = $state("");
@@ -293,7 +300,7 @@ export class ChatController {
 		for (const item of chat.queue) this.#seen.add(item.id);
 		this.status = chat.status;
 
-		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
+		let live: LiveTurn | null = chat.live ? { turnId: chat.live.turnId, text: chat.live.text, activity: chat.live.activity, subagents: chat.live.subagents ?? [], todos: chat.live.todos, queuedPosition: chat.live.queuedPosition, queuedReason: chat.live.queuedReason, load: chat.live.load } : null;
 		if (live) {
 			const deltas = during.filter((event) => event.name === "chat.delta").map((event) => event.payload as ChatDelta).filter((delta) => delta.turnId === live!.turnId);
 			live = { ...live, text: mergeLiveText(live.text, deltas.flatMap((delta) => (delta.kind === "text" ? [delta.text] : []))) };
@@ -343,6 +350,7 @@ export class ChatController {
 			if (status !== "running") {
 				this.live = null;
 				this.stopping = false;
+				this.stoppingSubagents = [];
 			} else if (!this.live) this.live = emptyLive();
 		} else if (name === "chat.delta") {
 			const delta = payload as ChatDelta;
@@ -359,6 +367,11 @@ export class ChatController {
 		if (delta.kind === "tool") {
 			const at = next.activity.findIndex((step) => step.id === delta.activity.id);
 			return { ...next, activity: at < 0 ? [...next.activity, delta.activity] : next.activity.map((step, i) => (i === at ? delta.activity : step)) };
+		}
+		if (delta.kind === "subagent") {
+			const at = next.subagents.findIndex((s) => s.id === delta.subagent.id);
+			if (delta.subagent.status !== "running") this.stoppingSubagents = this.stoppingSubagents.filter((id) => id !== delta.subagent.id);
+			return { ...next, subagents: at < 0 ? [...next.subagents, delta.subagent] : next.subagents.map((s, i) => (i === at ? delta.subagent : s)) };
 		}
 		if (delta.kind === "todos") return { ...next, todos: delta.todos };
 		if (delta.kind === "queued") return { ...next, queuedPosition: delta.position, queuedReason: delta.reason, load: delta.reason === "load" ? { cpuPercent: delta.cpuPercent, memPercent: delta.memPercent } : null };
@@ -557,6 +570,33 @@ export class ChatController {
 	}
 
 	/** Takes a waiting message back. */
+	/** Stops one subagent of the running turn; the turn goes on. It shows as stopping until its status changes. */
+	async stopSubagent(subagentId: string): Promise<boolean> {
+		if (!this.id || this.stoppingSubagents.includes(subagentId)) return false;
+		this.stoppingSubagents = [...this.stoppingSubagents, subagentId];
+		const done = () => (this.stoppingSubagents = this.stoppingSubagents.filter((id) => id !== subagentId));
+		try {
+			const { stopped } = await unwrap(api.POST("/v1/chats/{id}/subagents/{subagentId}/stop", { params: { path: { id: this.id, subagentId } } }));
+			if (!stopped) done();
+			return stopped;
+		} catch {
+			done();
+			return false;
+		}
+	}
+
+	/** A subagent of the live turn or of a message, with its own steps; null when it is in neither. */
+	subagent(subagentId: string): { subagent: ChatSubagentDto; steps: ChatActivityDto[]; live: boolean } | null {
+		const live = this.live?.subagents.find((s) => s.id === subagentId);
+		if (live) return { subagent: live, steps: this.live!.activity.filter((step) => step.parent === subagentId), live: true };
+		for (let i = this.messages.length - 1; i >= 0; i--) {
+			const message = this.messages[i]!;
+			const found = message.subagents?.find((s) => s.id === subagentId);
+			if (found) return { subagent: found, steps: message.activity.filter((step) => step.parent === subagentId), live: false };
+		}
+		return null;
+	}
+
 	async unqueue(itemId: string): Promise<boolean> {
 		if (this.#pending.some((pending) => pending.id === itemId)) {
 			// Not on the server yet: it is removed there as soon as it arrives.

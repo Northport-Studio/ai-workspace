@@ -249,7 +249,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[role='menu'][aria-label='Canvas']",
 		needsStack: true,
 		as: "alex",
-		only: "desktop",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { rightClick: "[data-canvas-surface]" }],
 	},
 	{
@@ -910,11 +909,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Create spec →" }],
 	},
-	// With nothing selected the spec starts from the whole canvas.
+	// With nothing selected the spec starts from the pinned blocks alone.
 	{
 		id: "workspace-create-spec-canvas",
 		path: "/:org/w/:workspace",
-		waitFor: "[data-dialog='create-spec'] [data-spec-context='canvas']",
+		waitFor: "[data-dialog='create-spec'] [data-spec-context='pinned']",
 		needsStack: true,
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],

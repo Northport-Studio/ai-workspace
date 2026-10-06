@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { addBlock, Block, boxOf, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, DEFAULT_WIDTH, getBlock, groupBlocks, groupSize, isGroupable, moveIntoContext, docIds, emptySpot, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, SPEC_FRAGMENT, spotBeside } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
-import { newId } from "@yard/shared";
+import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor, WorkspaceAccount } from "@yard/shared/protocol";
 import * as Y from "yjs";
@@ -37,6 +37,8 @@ export interface DocStoreDeps {
 	emitUpdate(ref: DocRef, update: string): void;
 	emitDirty(ref: DocRef, changes: string[], blocks: number): void;
 	emitHistory(ref: DocRef, head: string): void;
+	/** A project's progress file (`.yard/progress.md`) changed, appeared or went away. */
+	emitProgress?(ref: DocRef, progress: ProjectProgress | null): void;
 	/**
 	 * A note file (or spec.md) was changed on disk while the document had edits of its own that were not written
 	 * yet, and the two could not be merged. The document's text is written; the file's is handed over here to be kept.
@@ -72,6 +74,8 @@ export class CanvasDoc {
 	materializeTimer: ReturnType<typeof setTimeout> | null = null;
 	autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 	pollTimer: ReturnType<typeof setInterval> | null = null;
+	/** Hash of the progress file as last reported; "" once it was seen missing, undefined before the first look. */
+	progressHash: string | undefined;
 	fresh = false;
 	busy: Promise<unknown> = Promise.resolve();
 
@@ -449,6 +453,20 @@ export class DocStore {
 				applyMarkdownToFragment(doc.getXmlFragment(SPEC_FRAGMENT), text, "file");
 			}
 		}
+
+		if (entry.ref.container) this.pollProgress(entry);
+	}
+
+	/** Reports the agent's progress file when it changed. Missing from the start is not reported: there is nothing to clear. */
+	private pollProgress(entry: CanvasDoc): void {
+		const text = safeReadText(entry.dir, PROGRESS_FILE);
+		const digest = text === null ? "" : hash(text);
+		if (entry.progressHash === digest || (entry.progressHash === undefined && digest === "")) {
+			entry.progressHash = digest;
+			return;
+		}
+		entry.progressHash = digest;
+		this.deps.emitProgress?.(entry.ref, parseProgressFile(text));
 	}
 
 	/**

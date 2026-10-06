@@ -18,6 +18,8 @@ export const WorkspaceRunner = z
 		name: z.string(),
 		kind: RunnerKind,
 		online: z.boolean(),
+		/** How close this workspace is to a limit: its runner's machine, or its own CPU and memory. Null when the runner is offline or connected to another API process. */
+		load: z.enum(["normal", "high", "critical"]).nullable(),
 		/** When it last connected or went away: while it is offline, since when (ISO time). */
 		lastSeenAt: z.string().nullable(),
 		gpu: z.boolean(),

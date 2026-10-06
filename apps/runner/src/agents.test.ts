@@ -245,6 +245,36 @@ describe("the workspace chat", () => {
 		expect(after.messages.some((m) => m.text.startsWith("cleared") || m.text.startsWith("@@say cleared"))).toBe(false);
 	}, 90_000);
 
+	test("subagents: listed while they run, their work kept out of the reply, one stopped while the turn goes on", async () => {
+		await say(alex, chatId, "@@say Handing off.\n@@subagent Count files | 200\n@@subagent Slow count | 20000\n@@say Carried on.");
+		// The live snapshot (what a reload draws) lists them.
+		let live: Chat["live"] = null;
+		await until(async () => !!(live = (await chatOf(alex, chatId)).live)?.subagents.some((s) => s.description === "Slow count" && s.canStop), 10_000, "the second subagent");
+		const slow = live!.subagents.find((s) => s.description === "Slow count")!;
+		expect(live!.subagents.find((s) => s.description === "Count files")).toMatchObject({ status: "completed", agentType: "general-purpose", canStop: false, text: "Working on: Count files.\n\nCount files: finished" });
+		expect(live!.text).not.toContain("Working on");
+
+		// Nobody outside the workspace can, and a subagent that is unknown or done is not stopped.
+		expect((await mallory.request(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).status).toBe(404);
+		const done = live!.subagents.find((s) => s.description === "Count files")!;
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${done.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/toolu_unknown/stop`, { method: "POST" })).toEqual({ stopped: false });
+
+		const startedAt = Date.now();
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: true });
+		const after = await settled(alex, chatId);
+		expect(Date.now() - startedAt).toBeLessThan(8000);
+		const reply = lastAgent(after);
+		expect(reply).toMatchObject({ text: "Handing off.\n\nThe subagent says: Count files: finished.\n\nThe subagent says: Slow count was stopped.\n\nCarried on.", cancelled: false, error: null });
+		// Kept with the message: each subagent with its own steps.
+		expect(reply.subagents.map((s) => [s.description, s.status, s.canStop])).toEqual([["Count files", "completed", false], ["Slow count", "stopped", false]]);
+		expect(reply.subagents.every((s) => s.endedAt)).toBe(true);
+		expect(reply.activity.filter((a) => a.parent === slow.id)).toEqual([expect.objectContaining({ kind: "run", done: true })]);
+		expect(reply.activity.filter((a) => !a.parent).map((a) => a.label)).toEqual(["Delegated: Count files", "Delegated: Slow count"]);
+		// Finished: nothing left to stop.
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
+	}, 90_000);
+
 	test("a question from the agent puts the chat in 'awaiting input'", async () => {
 		await say(alex, chatId, "@@ask Which table holds assets?|assets|files");
 		const after = await settled(alex, chatId);
@@ -378,8 +408,16 @@ describe("containers", () => {
 
 	test("Work: the agent implements the spec, its plan is shown, and the starter is told when it is done", async () => {
 		events.length = 0;
+		// A progress file edited by hand (in a terminal) reaches the project and everyone watching, without a turn.
+		writeFileSync(join(dir("bulk-select"), ".yard", "progress.md"), "---\nstate: blocked\nlast_action: Which grid?\n---\n- [x] 1. Read the spec\n- [!] 2. Pick the grid\n");
+		await until(() => events.some((e) => e.name === "container.progress"), 8000, "the progress event");
+		expect((events.find((e) => e.name === "container.progress")!.payload as { progress: { state: string } }).progress.state).toBe("blocked");
+		expect((await container(first.id)).progress).toMatchObject({ state: "blocked", lastAction: "Which grid?", phases: [{ title: null, steps: [{ status: "done" }, { status: "blocked" }] }] });
+
 		const started = await alex.json<Container>(`/v1/containers/${first.id}/start`, { json: {} });
-		expect(started).toMatchObject({ status: "ready", agentState: "running" });
+		expect(started).toMatchObject({ status: "ready", agentState: "running", plan: [] });
+		// Unlike the CLI's to-do list, starting a new turn does not clear it: the agent continues from it.
+		expect(started.progress?.state).toBe("blocked");
 		expect((await alex.request(`/v1/containers/${first.id}/start`, { json: {} })).status).toBe(409);
 
 		await until(async () => (await container(first.id)).status === "done", 40_000, "the work to finish");
@@ -390,6 +428,15 @@ describe("containers", () => {
 		expect(done.repos[0]).toMatchObject({ commits: 1, dirty: 0, pushed: false, unpushed: 1 });
 		expect(done.additions).toBeGreaterThan(0);
 		expect(events.some((e) => e.name === "container.plan")).toBe(true);
+		// The scripted agent kept a phased progress file and committed once, at the end of the phase that changed code.
+		expect(done.progress).toMatchObject({ state: "done", phases: [{ title: "Understand the work" }, { title: "Implement and verify" }] });
+		const steps = done.progress!.phases.flatMap((phase) => phase.steps);
+		expect(steps.every((step) => step.status === "done")).toBe(true);
+		expect(steps.at(-1)!.commit).toMatch(/^[0-9a-f]{7,}$/);
+
+		// A missed `container.progress` event (the runner was away) is made up for when the project is read again.
+		await (stack.api.deps.containers as unknown as { set(id: string, values: { progress: null }, o: { quiet: boolean }): Promise<unknown> }).set(first.id, { progress: null }, { quiet: true });
+		expect((await container(first.id)).progress).toMatchObject({ state: "done" });
 
 		// Committed as the person who started the work, under their GitHub identity.
 		const log = await alex.json<{ commits: { author: string; email: string }[] }>(`/v1/workspaces/${wsId}/git/commits?scope=worktree&container=bulk-select&repo=atlas&base=origin/main`);

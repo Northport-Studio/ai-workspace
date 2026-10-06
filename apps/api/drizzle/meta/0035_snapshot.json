@@ -1,5 +1,5 @@
 {
-  "id": "a754c0b9-1483-4135-b7f9-f6baddfd31a3",
+  "id": "863ca0be-76d1-4967-a2ef-35f9ffc104cb",
   "prevId": "a2abed9b-f3ec-4766-a504-e78d32c82bb7",
   "version": "7",
   "dialect": "postgresql",
@@ -2006,13 +2006,6 @@
           "notNull": true,
           "default": false
         },
-        "auto_resume": {
-          "name": "auto_resume",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
         "merge_queue_wait_for_checks": {
           "name": "merge_queue_wait_for_checks",
           "type": "boolean",
@@ -2931,64 +2924,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.agent_limit_snapshot": {
-      "name": "agent_limit_snapshot",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "windows": {
-          "name": "windows",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "observed_at": {
-          "name": "observed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "agent_limit_snapshot_user_id_user_id_fk": {
-          "name": "agent_limit_snapshot_user_id_user_id_fk",
-          "tableFrom": "agent_limit_snapshot",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.agent_usage_limit": {
       "name": "agent_usage_limit",
       "schema": "",
@@ -3541,6 +3476,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "progress": {
+          "name": "progress",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "criteria_done": {
           "name": "criteria_done",

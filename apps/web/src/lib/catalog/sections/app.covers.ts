@@ -8,6 +8,8 @@ export const covers = [
 	"CardRow",
 	"ChatActionCard",
 	"ChatActivity",
+	"SubagentList",
+	"SubagentThread",
 	"ChatForkConfirm",
 	"ChatMessage",
 	"ChatTabs",

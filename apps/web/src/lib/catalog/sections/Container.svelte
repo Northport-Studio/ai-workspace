@@ -32,6 +32,7 @@
 		type DiffLine,
 		type InstructionsAttachment,
 		type PaperFileNode,
+		type PlanPhase,
 		type PlanStep,
 		type SpecDoneAction,
 		type WorktreeMode,
@@ -56,6 +57,12 @@
 		PLAN_TEXT.map((text, i) => ({ id: `s${i}`, text, kind: KINDS[i], state: i < current ? "done" : i === current && running ? "running" : "pending" }));
 	const planWorking = planAt(2, true);
 	const planDone = planAt(6, false);
+	/** The agent's progress file, by phase: one committed, one under way with a note, one waiting. */
+	const planPhases: PlanPhase[] = [
+		{ id: "p1", title: "Parser and contract", commit: "3f2a1c9", steps: [{ id: "a", text: "1. Parser in packages/shared", state: "done" }, { id: "b", text: "2. Contract field on Container", state: "done" }] },
+		{ id: "p2", title: "Runner and API", current: true, steps: [{ id: "c", text: "3. Runner reads .yard/progress.md", state: "running", note: "Event emitted; still missing on runner reconnect." }, { id: "d", text: "4. API column and broadcast", state: "pending" }, { id: "e", text: "5. Migration — needs a decision on the column type", state: "blocked" }] },
+		{ id: "p3", title: "Sidebar", steps: [{ id: "f", text: "6. Row shows the phase", state: "pending" }] },
+	];
 	const planLong: PlanStep[] = [
 		{ id: "l1", text: "Read the sketch, the asset grid and every consumer of BulkActionBar across apps/web and packages/ui before touching anything", state: "done", kind: "read" },
 		{ id: "l2", text: "Selection state + shift-range", state: "pending", kind: "edit" },
@@ -306,8 +313,9 @@
 	<CriteriaProgress done={3} total={3} />
 </Demo>
 
-<Demo name="PlanCard" note="running, finished, long text" surface="paper" column>
+<Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>
 	<PlanCard meta="CLAUDE OPUS · HIGH" steps={planWorking} />
+	<PlanCard meta="CLAUDE OPUS · HIGH" label="PROGRESS" steps={[]} phases={planPhases} />
 	<PlanCard meta="CLAUDE OPUS · HIGH" steps={planDone} />
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>

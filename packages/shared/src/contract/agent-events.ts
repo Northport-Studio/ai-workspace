@@ -23,6 +23,28 @@ export type AgentLimitWindow = z.infer<typeof AgentLimitWindow>;
 export const ToolKind = z.enum(["read", "edit", "run", "search", "other"]);
 export type ToolKind = z.infer<typeof ToolKind>;
 
+export const SubagentStatus = z.enum(["running", "completed", "failed", "stopped"]);
+export type SubagentStatus = z.infer<typeof SubagentStatus>;
+
+/**
+ * A subagent as the CLI reports it. `id` is the tool call that launched it (Claude Code's `Agent` call), `taskId` the
+ * CLI's own id for it, which stopping it needs. `lastStep`: what it is doing now; `summary`: what it ended with.
+ */
+export const SubagentFields = z.object({
+	id: z.string(),
+	taskId: z.string().optional(),
+	description: z.string(),
+	agentType: z.string().optional(),
+	background: z.boolean().optional(),
+	status: SubagentStatus,
+	prompt: z.string().optional(),
+	lastStep: z.string().optional(),
+	summary: z.string().optional(),
+	toolUses: z.number().int().optional(),
+	durationMs: z.number().optional(),
+});
+export type SubagentFields = z.infer<typeof SubagentFields>;
+
 /** How many characters of a tool call's input, and of its result, are kept to show in the chat. */
 export const TOOL_TEXT_MAX = 4000;
 
@@ -33,12 +55,17 @@ export const TOOL_TEXT_MAX = 4000;
 export const AgentEvent = z.discriminatedUnion("type", [
 	/** The CLI's own session id, kept so the next turn can resume the conversation, and the model it runs when it says. */
 	z.object({ type: z.literal("session"), id: z.string(), model: z.string().optional() }),
-	/** A piece of the reply as it is being written. */
-	z.object({ type: z.literal("text.delta"), text: z.string() }),
+	/**
+	 * A piece of the reply as it is being written. `parent` on this, `message` and `tool`: the id of the tool call that
+	 * launched the subagent which wrote it; absent for the main agent.
+	 */
+	z.object({ type: z.literal("text.delta"), text: z.string(), parent: z.string().optional() }),
 	/** A finished block of the reply. */
-	z.object({ type: z.literal("message"), text: z.string() }),
+	z.object({ type: z.literal("message"), text: z.string(), parent: z.string().optional() }),
 	/** `input` (at the start) and `output` (at the end) are what the agent sent and got back, clipped to `TOOL_TEXT_MAX`. */
-	z.object({ type: z.literal("tool"), id: z.string(), phase: z.enum(["start", "end"]), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), input: z.string().optional(), output: z.string().optional() }),
+	z.object({ type: z.literal("tool"), id: z.string(), phase: z.enum(["start", "end"]), kind: ToolKind, label: z.string(), detail: z.string().optional(), ok: z.boolean().optional(), input: z.string().optional(), output: z.string().optional(), parent: z.string().optional() }),
+	/** A subagent the agent handed work to, whole each time something about it changes. */
+	z.object({ type: z.literal("subagent"), ...SubagentFields.shape }),
 	/** The agent's current plan: the whole list each time it changes. */
 	z.object({ type: z.literal("todos"), items: z.array(AgentTodo) }),
 	/**
@@ -67,7 +94,11 @@ export const AgentEvent = z.discriminatedUnion("type", [
 export type AgentEvent = z.infer<typeof AgentEvent>;
 
 /** What the API sends into a running turn. */
-export const AgentTurnInput = z.discriminatedUnion("type", [z.object({ type: z.literal("cancel") })]);
+export const AgentTurnInput = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("cancel") }),
+	/** Stops one subagent (by the id of the tool call that launched it); the turn goes on. */
+	z.object({ type: z.literal("stop_task"), id: z.string() }),
+]);
 
 /** What a login stream emits. */
 export const AgentLoginEvent = z.discriminatedUnion("type", [

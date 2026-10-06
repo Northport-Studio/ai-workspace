@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { type E2E, startE2E, until, blockActionNames } from "./harness.ts";
+import { type E2E, startE2E, until, blockAction, blockActionNames } from "./harness.ts";
 import { boxOf, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, toast } from "./helpers.ts";
 
 /**
@@ -47,7 +47,7 @@ interface Ctr {
 	links: string[];
 	closedAt: string | null;
 	criteria: { done: number; total: number; open: { text: string; reason: string | null }[]; acceptedAt: string | null };
-	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { number: number; state: string } | null }[];
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { url: string; number: number; state: string } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
@@ -291,6 +291,38 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the discarded text goes", () => card.innerText(), (text) => !text.includes("THROWAWAY") && !text.includes("LOCAL EDIT"));
 			expect(await card.innerText()).toContain(MARK);
 			expect(await note(hannah, "Open questions").first().innerText()).not.toContain("THROWAWAY");
+
+			// The canvas menu adds where it was opened on a project's canvas too (its journeys are in canvas-tools.test.ts).
+			const blocks = top(alex, CTR_CANVAS);
+			const count = await blocks.count();
+			const spot = await alex.evaluate(() => {
+				const surface = document.querySelector("[data-container-canvas] [data-canvas-surface]")!;
+				const frame = surface.getBoundingClientRect();
+				for (let y = frame.bottom - 140; y > frame.top + 80; y -= 40) {
+					for (let x = frame.right - 60; x > frame.left + 60; x -= 40) {
+						if ([[0, 0], [-24, -24], [24, 24]].every(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!) === surface)) {
+							const layer = surface.querySelector<HTMLElement>("[data-canvas-layer]")!;
+							const view = new DOMMatrix(getComputedStyle(layer).transform);
+							return { x, y, at: { x: (x - frame.left - view.e) / view.a, y: (y - frame.top - view.f) / view.a } };
+						}
+					}
+				}
+				return null;
+			});
+			expect(spot).not.toBeNull();
+			await alex.mouse.click(spot!.x, spot!.y, { button: "right" });
+			const menu = alex.getByRole("menu", { name: "Canvas" });
+			await menu.waitFor(T);
+			await menu.locator("[data-canvas-command='add-note']").click();
+			await until("the project's canvas has the note", () => blocks.count(), (n) => n === count + 1);
+			const added = await blocks.evaluateAll((els) => els.filter((el) => el.classList.contains("shadow-selected")).map((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top) })));
+			expect(added).toHaveLength(1);
+			expect(Math.abs(added[0]!.x - spot!.at.x)).toBeLessThan(1);
+			expect(Math.abs(added[0]!.y - spot!.at.y)).toBeLessThan(1);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-container-canvas] [data-canvas]").focus();
+			await alex.keyboard.press("Control+z");
+			await until("undo took it away", () => blocks.count(), (n) => n === count);
 			await alex.getByRole("button", { name: "Show chat" }).click();
 		}),
 		90_000,
@@ -302,10 +334,11 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.locator("[data-spec-pane]").waitFor(T);
 			// Everything the page shows on the way, sampled faster than the scripted agent moves.
 			await alex.evaluate((slug) => {
-				const seen = { row: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
+				const seen = { row: new Set<string>(), source: new Set<string>(), stage: new Set<string>(), plan: new Set<string>(), criteria: new Set<string>(), agent: new Set<string>() };
 				(window as unknown as { __seen: typeof seen }).__seen = seen;
 				const sample = () => {
 					seen.row.add(document.querySelector(`[data-container-row="${slug}"]`)?.textContent?.match(/WRITING SPEC|DRAFT|WORKING|DONE|needs input/)?.[0] ?? "");
+					seen.source.add(document.querySelector(`[data-container-row="${slug}"][data-status="ready"]`)?.getAttribute("data-progress-source") ?? "");
 					seen.stage.add(({ creating: "Explore", draft: "Draft", ready: "Working", done: "Done" } as Record<string, string>)[document.querySelector(`[data-container-row="${slug}"]`)?.getAttribute("data-status") ?? ""] ?? "");
 					seen.plan.add(document.querySelector("[data-plan-card]")?.textContent?.match(/(\d+\/\d+) steps/)?.[1] ?? "");
 					seen.criteria.add(document.querySelector("[data-criteria]")?.getAttribute("data-criteria") ?? "");
@@ -322,6 +355,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			});
 			expect(seen.row).toContain("WORKING");
 			expect(seen.stage).toContain("Working");
+			// While it works, the row counts the progress file the scripted agent keeps.
+			expect(seen.source).toContain("file");
 			expect(seen.plan!.length).toBeGreaterThanOrEqual(3);
 			expect(seen.agent!.length).toBeGreaterThanOrEqual(2);
 
@@ -344,8 +379,41 @@ describe("a project from selection to merged pull request, then closed, reopened
 			// The other person sees it finished too.
 			expect(await projectFrames(hannah).count()).toBe(0);
 			await until("DONE in the other person's sidebar", () => row(hannah, slugA).innerText(), (t) => t.includes("DONE"));
+
+			// The scripted agent kept `.yard/progress.md` in two phases: the plan card groups its steps. Done, the row counts the criteria.
+			for (const page of [alex, hannah]) await page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='criteria'][data-progress='100']`).waitFor(T);
+			const card = alex.locator("[data-plan-card][data-plan-source='file']");
+			await card.waitFor(T);
+			expect(await card.locator("[data-plan-phase]").count()).toBe(2);
+			expect(await card.locator("[data-plan-phase='2']").innerText()).toMatch(/IMPLEMENT AND VERIFY[\s\S]*[0-9a-f]{7}/i);
 		}),
 		120_000,
+	);
+
+	test(
+		"the progress file edited in a terminal moves the sidebar row for everyone: phase and step in the caption, amber when blocked",
+		journey("spec-progress-file", pages, async () => {
+			const spec = [...new Glob(`**/${slugA}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
+			const file = join(dirname(spec), ".yard", "progress.md");
+			const before = readFileSync(file, "utf8");
+			try {
+				writeFileSync(file, ["---", "state: blocked", "current_phase: 2", "last_action: Which grid gets bulk select?", "---", "", "## Phase 1: Understand", "- [x] 1. Read the spec", "", "## Phase 2: Build", "- [x] 2. Selection state", "- [!] 3. Pick the grid", "- [ ] 4. Run the tests", ""].join("\n"));
+				for (const page of [alex, hannah]) {
+					const item = page.locator(`[data-sidebar='left'] [data-container-row='${slugA}'][data-progress-source='file'][data-progress='50'][data-progress-blocked]`);
+					await item.waitFor({ timeout: 10_000 });
+					expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 steps");
+					expect(await item.locator("[data-progress-caption]").innerText()).toContain("Phase 2/2 · Pick the grid");
+					expect(await item.locator("[data-progress-bar][data-blocked]").count()).toBe(1);
+				}
+				await alex.locator("[data-plan-card] [data-plan-step='blocked']").waitFor(T);
+			} finally {
+				// Put back what the agent wrote, whatever happened: the next journeys read this project.
+				writeFileSync(file, before);
+			}
+			// Not blocked any more, the done project counts its criteria again.
+			await row(alex, slugA).and(alex.locator("[data-progress-source='criteria']:not([data-progress-blocked])")).waitFor({ timeout: 10_000 });
+		}),
+		60_000,
 	);
 
 	test(
@@ -418,6 +486,16 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await until("the merged checkout is removed", () => containerOf(idA), (c) => c.repos[0]!.worktreeRemoved);
 			await until("its row leaves the Git panel", () => gitRow.count(), (n) => n === 0);
 			await alex.locator("[data-panel='git'] [aria-label='Close panel']").click();
+			// On the workspace canvas the note the project links follows it there: its badge's menu links the merged pull request, in a new tab.
+			const pr = (await containerOf(idA)).repos[0]!.pr!;
+			await fit(hannah);
+			await note(hannah, "Open questions").first().locator("button[data-block-badge]").click();
+			const prLink = hannah.getByRole("menu", { name: "Projects" }).locator(`a[data-project-pr='${pr.number}']`);
+			await prLink.waitFor(T);
+			expect(await prLink.getAttribute("href")).toBe(pr.url);
+			expect(await prLink.getAttribute("target")).toBe("_blank");
+			expect(await prLink.innerText()).toContain("merged");
+			await hannah.keyboard.press("Escape");
 		}),
 		120_000,
 	);
@@ -890,8 +968,18 @@ describe("the other ways a project can go", () => {
 			await actions.waitFor(T);
 			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask AI"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
-			expect(await hannah.locator("[data-canvas-layer] button[data-block-badge]").count()).toBe(0);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.
+			await hannah.keyboard.press("Escape");
+			const badged = hannah.locator("[data-canvas-layer] button[data-block-badge]").first();
+			if (await badged.count()) {
+				await badged.click();
+				const menu = hannah.getByRole("menu", { name: "Projects" });
+				await menu.waitFor(T);
+				expect(await menu.locator("[data-project-open]").count()).toBeGreaterThan(0);
+				expect(await menu.locator("[data-project-link], [data-project-unlink], [data-block-archive]").count()).toBe(0);
+				await hannah.keyboard.press("Escape");
+			}
 			// The API agrees.
 			for (const path of [`/v1/containers/${idB}/start`, `/v1/containers/${idB}/stop`]) {
 				const res = await fetch(`${e2e.apiUrl}${path}`, { method: "POST", headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.hannah, "content-type": "application/json" }, body: "{}" });
@@ -924,47 +1012,64 @@ describe("a spec from the whole canvas, and the chat that opens when the agent s
 	let created: Ctr;
 
 	test(
-		"with nothing selected Create spec takes the whole canvas: every block that can be context is linked, and the chat opens on the new container",
+		"with nothing selected Create spec takes only the pinned blocks: no chips, the pins listed as always included, the project links exactly them, and the chat opens on the new container",
 		journey("spec-whole-canvas", pages, async () => {
 			await backToCanvas(alex);
-			const head = alex.getByText(/^WHOLE CANVAS · \d+ BLOCKS?$/);
-			await head.waitFor(T);
-			const total = Number((await head.innerText()).match(/\d+/)![0]);
-			expect(total).toBeGreaterThan(3);
+			await fit(alex);
+			await alex.getByText("NO SELECTION", { exact: true }).waitFor(T);
+			// One block pinned: with nothing selected it is all a new project starts from.
+			const pinned = note(alex, "Open questions").first();
+			const pinnedId = (await pinned.getAttribute("data-bid"))!;
+			await pinned.click({ position: { x: 120, y: 10 } });
+			await blockAction(pinned.getByRole("toolbar", { name: "Block actions" }), "Pin");
+			await pinned.locator("[data-pin-marker]").waitFor(T);
+			await alex.keyboard.press("Escape");
+			await alex.getByText("PINNED · 1 BLOCK", { exact: true }).waitFor(T);
+			expect(await alex.locator("[data-canvas-selection-bar]").innerText()).toContain("No selection · uses 1 pinned");
 			// The chat is closed, to see it open by itself.
 			await hideChat(alex);
 
 			await alex.getByRole("button", { name: "Create spec →" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Create spec']");
-			await dialog.locator("[data-spec-context='canvas']").waitFor(T);
+			await dialog.locator("[data-spec-context='pinned']").waitFor(T);
 			const text = await dialog.innerText();
-			expect(text).toContain(`CONTEXT · WHOLE CANVAS · ${total} BLOCKS`);
-			expect(text).toContain("every block on the canvas is linked as context");
-			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(total);
-			await dialog.locator("textarea").fill("Whole canvas task. Use everything on the canvas.");
+			expect(text).toContain("CONTEXT · PINNED ONLY");
+			expect(text).toContain("Nothing was selected, so only the pinned blocks are used.");
+			expect(text).not.toContain("every block on the canvas");
+			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(0);
+			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
+			await dialog.locator("textarea").fill("Whole canvas task. Use what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
 			await alex.waitForURL(/\/c\/whole-canvas-task[^/?]*$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
+			// It links the pinned block and nothing else.
+			expect(created.links).toEqual([pinnedId]);
 
 			// The agent is drafting: the chat came back by itself, on this container's conversation.
 			await alex.locator(`[data-sidebar='right'][data-chat-id='${created.chatId}']`).waitFor(T);
 			expect(await alex.locator("[data-chat-scope]").innerText()).toContain("project agent");
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 
-			// On the runner: everything on the workspace canvas that can be context (a context with what is in it) is in the container.
+			// On the runner and on its canvas: the pinned block alone.
 			const dir = containerDir(slugC);
-			const workspace = blocksIn(dirname(dir));
-			const contextual = workspace.filter((block) => !block.parent && !["container", "setup", "chatlog"].includes(block.type));
-			expect(contextual.length).toBe(total);
-			const wanted = [...contextual, ...workspace.filter((block) => block.parent && contextual.some((top) => top.id === block.parent))].map((block) => block.id).sort();
-			expect(wanted.length).toBeGreaterThan(total);
-			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id).sort(), (ids) => ids.length >= wanted.length);
-			expect(linked).toEqual(wanted);
-			// And on its canvas: one card for each.
+			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id), (ids) => ids.length >= 1);
+			expect(linked).toEqual([pinnedId]);
 			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
 			await fit(alex, "[data-container-canvas]");
-			await until("a card for every block", () => top(alex, CTR_CANVAS).count(), (n) => n === total);
+			await until("a card for the pinned block", () => top(alex, CTR_CANVAS).count(), (n) => n === 1);
+
+			// Unpinned again, so the projects made further on start from what they select.
+			await backToCanvas(alex);
+			await fit(alex);
+			const again = note(alex, "Open questions").first();
+			await again.click({ position: { x: 120, y: 10 } });
+			await blockAction(again.getByRole("toolbar", { name: "Block actions" }), "Unpin");
+			await until("unpinned", () => again.locator("[data-pin-marker]").count(), (n) => n === 0);
+			await alex.keyboard.press("Escape");
+			// Back on the new project, where the next steps pick it up.
+			await alex.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await specEditor(alex).locator(".paper-doc").first().waitFor(T);
 		}),
 		90_000,
 	);
