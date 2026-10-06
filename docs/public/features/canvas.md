@@ -68,6 +68,12 @@ The zoom control at the bottom right has **−**, the current percentage (click 
 trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
+When you have panned or zoomed away and no block is on screen, a **Nothing in
+view** pill appears at the top. **Go to nearest block** (`Shift`+`2`) centres
+the block nearest to where you were, at the same zoom unless it would not fit;
+**Fit all** (`Shift`+`1`) is the same as **Fit**. Neither selects or changes a
+block, and neither is an undo step.
+
 Only the canvas zooms. In the signed-in app a pinch or `⌘/Ctrl`+scroll over
 the header, a sidebar, the footer or a menu does not zoom the page, so the
 frame always stays in place. The browser's own `⌘/Ctrl` `+` and `−` still

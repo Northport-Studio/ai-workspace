@@ -93,6 +93,7 @@ export class Workspaces {
 			autoPush: row.autoPush,
 			autoOpenPr: row.autoOpenPr,
 			autoResume: row.autoResume,
+			mergeQueueWaitForChecks: row.mergeQueueWaitForChecks,
 			limits: limitsOf(row),
 			historyRemote: row.historyRemote,
 			logo: row.logo,

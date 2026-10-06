@@ -312,6 +312,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/stop": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/done": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/accept-criteria": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/close": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/containers/purge-closed": { policy: "ws.own" },
 	"GET /v1/workspaces/{ws}/usage": { policy: "ws.view" },
@@ -345,6 +346,17 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
+	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/merge-queue": {
+		policy: "ws.edit",
+		get body() {
+			return { containerIds: [ids["id@containers"]] };
+		},
+	},
+	"DELETE /v1/workspaces/{ws}/merge-queue/{containerId}": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/merge-queue/{containerId}/retry": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/merge-queue/pause": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/merge-queue/resume": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
@@ -474,6 +486,7 @@ beforeAll(async () => {
 		"slug@workspaces": "asset-library",
 		"slug@by-slug": "bulk-select",
 		"id@containers": ctr!.id,
+		containerId: ctr!.id,
 		"id@conflicts": "cfl_0000000000000000000000000a",
 		"id@chats": ch!.id,
 		"id@agent-accounts": account.id,

@@ -33,6 +33,11 @@ export const workspace = pgTable(
 		autoOpenPr: boolean("auto_open_pr").notNull().default(false),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
 		autoResume: boolean("auto_resume").notNull().default(true),
+		/** The merge queue (`lib/merge-queue.ts`) waits for every CI check of a pull request to pass before it merges it. */
+		mergeQueueWaitForChecks: boolean("merge_queue_wait_for_checks").notNull().default(false),
+		/** The merge queue is paused (by whom): nothing in it moves on until someone resumes it. Survives restarts. */
+		mergeQueuePausedAt: ts("merge_queue_paused_at"),
+		mergeQueuePausedBy: text("merge_queue_paused_by").references(() => user.id, { onDelete: "set null" }),
 		/** What each of this workspace's containers may use at most. Null: no limit. */
 		limitCpus: real("limit_cpus"),
 		limitMemoryMb: integer("limit_memory_mb"),

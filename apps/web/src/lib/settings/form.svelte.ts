@@ -20,6 +20,8 @@ export class SettingsForm {
 	autoOpenPr = $state(false);
 	/** A turn the runner going offline cut off carries on by itself when the runner is back. */
 	autoResume = $state(true);
+	/** The merge queue waits for every CI check of a pull request to pass before it merges it. */
+	mergeQueueWaitForChecks = $state(false);
 	useGpu = $state(false);
 	/** Where every commit of this workspace's history is pushed: the https address of a picked repository (or an older address typed in by hand), or null for none. */
 	historyRemote = $state<string | null>(null);
@@ -53,6 +55,7 @@ export class SettingsForm {
 		this.autoPush = workspace.autoPush;
 		this.autoOpenPr = workspace.autoOpenPr;
 		this.autoResume = workspace.autoResume;
+		this.mergeQueueWaitForChecks = workspace.mergeQueueWaitForChecks;
 		this.useGpu = workspace.useGpu;
 		this.historyRemote = workspace.historyRemote ?? null;
 		this.repos = new ReposState(() => session.workspace?.orgId);
@@ -218,6 +221,7 @@ export class SettingsForm {
 		if (this.autoPush !== workspace.autoPush) patch.autoPush = this.autoPush;
 		if (this.autoOpenPr !== workspace.autoOpenPr) patch.autoOpenPr = this.autoOpenPr;
 		if (this.autoResume !== workspace.autoResume) patch.autoResume = this.autoResume;
+		if (this.mergeQueueWaitForChecks !== workspace.mergeQueueWaitForChecks) patch.mergeQueueWaitForChecks = this.mergeQueueWaitForChecks;
 		if (this.useGpu !== workspace.useGpu) patch.useGpu = this.useGpu;
 		if (this.historyRemote !== (workspace.historyRemote ?? null)) patch.historyRemote = this.historyRemote;
 		const defaults = this.agentDefaults;

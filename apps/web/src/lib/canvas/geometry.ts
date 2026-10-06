@@ -30,6 +30,24 @@ export const intersects = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && a.x 
 
 export const contains = (rect: Rect, point: Point): boolean => point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
 
+/** How far a point is from a box: 0 inside it, else the distance to its nearest edge. */
+export function distanceToRect(point: Point, rect: Rect): number {
+	const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.w));
+	const dy = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.h));
+	return Math.hypot(dx, dy);
+}
+
+/** Index of the box nearest to a point (the first of equally near ones), or -1 when there are none. */
+export function nearestRect(point: Point, rects: readonly Rect[]): number {
+	let best = -1;
+	let bestDistance = Infinity;
+	rects.forEach((rect, index) => {
+		const distance = distanceToRect(point, rect);
+		if (distance < bestDistance) [best, bestDistance] = [index, distance];
+	});
+	return best;
+}
+
 export function rectFromPoints(a: Point, b: Point): Rect {
 	return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
 }

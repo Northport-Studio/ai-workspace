@@ -225,9 +225,11 @@ if (mode === "implement") {
 			const path = join(dir, "yard-changes.md");
 			await useTool("Edit", { file_path: path }, () => appendFileSync(path, `- ${criteria[c]}\n`));
 		}
-		// Tick the criterion in the spec, as a real agent is told to.
+		// Tick the criterion in the spec, as a real agent is told to. One that needs a "manual check" cannot be verified
+		// here: it stays open with the reason under it, as the prompt asks.
 		const current = readFileSync("spec.md", "utf8");
-		await useTool("Edit", { file_path: "spec.md" }, () => writeFileSync("spec.md", current.replace(`- [ ] ${criteria[c]}`, `- [x] ${criteria[c]}`)));
+		const ticked = /manual check/i.test(criteria[c]!) ? `- [ ] ${criteria[c]}\n  - Open: a person has to check this by hand` : `- [x] ${criteria[c]}`;
+		if (!current.includes(ticked)) await useTool("Edit", { file_path: "spec.md" }, () => writeFileSync("spec.md", current.replace(`- [ ] ${criteria[c]}`, ticked)));
 		await plan(3 + c);
 	}
 	for (const dir of worktrees) await sh(`cd ${JSON.stringify(dir)} && git add -A && git commit -q -m ${JSON.stringify(`Implement: ${(spec.match(/^# (.+)$/m)?.[1] ?? "spec").slice(0, 50)}`)}`);

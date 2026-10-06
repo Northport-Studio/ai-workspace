@@ -33,6 +33,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	// Nothing survives a restart mid-turn: clear what the rows still claim is running.
 	await deps.chats.recover();
 	await deps.containers.recover();
+	// After the recovery above: an item left resolving by the restart is looked at again.
+	await deps.mergeQueue.start();
 	// Buckets from before the registry become registry entries; every workspace is pinned to the one holding its files.
 	await deps.storage.importLegacy();
 	await deps.storageMoves.resume();
@@ -78,6 +80,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps,
 		async stop() {
 			deps.containers.shutdown();
+			deps.mergeQueue.shutdown();
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();

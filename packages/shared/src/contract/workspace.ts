@@ -51,6 +51,8 @@ export const Workspace = z
 		autoOpenPr: z.boolean(),
 		/** A chat whose turn was cut off by its runner going offline carries on by itself when the runner is back. */
 		autoResume: z.boolean(),
+		/** The merge queue waits for every CI check of a pull request to pass before it merges it. Off: as soon as GitHub allows it. */
+		mergeQueueWaitForChecks: z.boolean(),
 		limits: WorkspaceLimits,
 		historyRemote: z.string().nullable(),
 		/** A small picture (`data:image/…`), or null for the initials. */
@@ -112,6 +114,7 @@ export const UpdateWorkspaceBody = z
 		/** Needs `autoPush`: turning this on turns that on, and turning that off turns this off. */
 		autoOpenPr: z.boolean(),
 		autoResume: z.boolean(),
+		mergeQueueWaitForChecks: z.boolean(),
 		limits: WorkspaceLimits,
 		/** Push every canvas commit of this workspace to this https git remote; null turns it off. */
 		historyRemote: z.string().trim().max(300).nullable(),
