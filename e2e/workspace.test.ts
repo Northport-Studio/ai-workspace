@@ -321,7 +321,7 @@ describe("the workspace frame", () => {
 				["", CANVAS_READY],
 				["/files", "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
 				["/git", "[data-view='git'] h2, [data-view='git'] [data-git-view]"],
-				[`/c/${e2e.seeded.container!.slug}`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
+				[`/c/${e2e.seeded.container!.slug}?tab=spec`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
 				[`/c/${e2e.seeded.container!.slug}?tab=files`, "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
 				[`/c/${e2e.seeded.container!.slug}?tab=git`, "[data-git-view]"],
 			];
@@ -372,7 +372,10 @@ describe("the workspace frame", () => {
 
 			const start = await posOf(alex, thread);
 			const box = await boxOf(byId(alex, thread));
+			// Alt: exactly where the pointer puts it, not snapped to a neighbour.
+			await alex.keyboard.down("Alt");
 			await drag(alex, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 140, y: box.y + 72 });
+			await alex.keyboard.up("Alt");
 			const moved = { x: start.x + 40, y: start.y + 60 };
 			expect(await posOf(alex, thread)).toEqual(moved);
 			await until("the unsaved chip", () => unsaved(alex).innerText().catch(() => ""), (t) => t.includes("1 unsaved"));
@@ -459,7 +462,10 @@ describe("the workspace frame", () => {
 		journey("workspace-share", pages, async () => {
 			const move = async (page: Page) => {
 				const box = await boxOf(byId(page, thread));
+				// Alt: exactly where the pointer puts it, not snapped to a neighbour.
+				await page.keyboard.down("Alt");
 				await drag(page, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 130, y: box.y + 42 });
+				await page.keyboard.up("Alt");
 			};
 			// To begin with Hannah edits like anyone in the organization.
 			const start = await posOf(hannah, thread);
