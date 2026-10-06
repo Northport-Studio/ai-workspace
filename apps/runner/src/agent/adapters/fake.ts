@@ -16,6 +16,7 @@ export const fake: AgentAdapter = {
 	},
 	stdin: claude.stdin,
 	stopTask: claude.stopTask,
+	userMessage: claude.userMessage,
 	closesInputWhen: claude.closesInputWhen,
 	parse: claude.parse,
 	isAuthError: (text) => /fake-agent: not signed in/.test(text),

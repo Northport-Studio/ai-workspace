@@ -110,6 +110,11 @@ export const AgentEvent = z.discriminatedUnion("type", [
 	/** The agent account's credential files changed during the turn (tokens were refreshed). Base64 tar.gz. */
 	z.object({ type: z.literal("credentials"), bundle: z.string() }),
 	/**
+	 * The answer to a `user_message` sent into the turn (by its `id`). `ok:false`: it was not delivered (the turn had
+	 * ended, stdin was closed, or the CLI cannot take messages while it works).
+	 */
+	z.object({ type: z.literal("steered"), id: z.string(), ok: z.boolean() }),
+	/**
 	 * Background shells the CLI keeps while its turn stays open (Claude Code's `run_in_background`), the whole list
 	 * each time it changes. `idle`: the main agent has finished its reply and only these are still at work.
 	 */
@@ -126,6 +131,8 @@ export const AgentTurnInput = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("cancel") }),
 	/** Stops one subagent (by the id of the tool call that launched it), or one background shell (`task:<taskId>`); the turn goes on. */
 	z.object({ type: z.literal("stop_task"), id: z.string() }),
+	/** A message for the agent to read at its next step, without stopping the turn. Answered by a `steered` event. */
+	z.object({ type: z.literal("user_message"), id: z.string(), text: z.string() }),
 ]);
 
 /** What a login stream emits. */

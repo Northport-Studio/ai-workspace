@@ -14,7 +14,7 @@ import { redact } from "../redact.ts";
 import { sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
-import { buildPrompt, type PromptEnvironment, type PromptRepo } from "./prompt.ts";
+import { buildPrompt, type PromptEnvironment, type PromptRepo, steerMessage } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -31,6 +31,12 @@ const MAX_TOOL_TEXT = 200_000;
 const MAX_SUBAGENTS = 50;
 /** The agent CLIs that can stop one subagent without stopping the turn. */
 const STOPS_SUBAGENTS: ReadonlySet<string> = new Set(["claude", "fake"]);
+/** The agent CLIs that read a further message while a turn runs. */
+const STEERS: ReadonlySet<string> = new Set(["claude", "fake"]);
+/** Runners from this version write a message into a running turn (`user_message`). */
+const MIN_STEER_VERSION = "0.17.0";
+/** How long a steer waits for the runner to say the message went in; past it, the message stays queued. */
+const STEER_TIMEOUT_MS = 5_000;
 /** How long a turn whose runner dropped off waits for it to come back before it ends as interrupted. */
 const TURN_RECONNECT_MS = 5 * 60_000;
 /** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
@@ -50,6 +56,9 @@ export function memoryText(notice: ChatMemoryNotice): string {
 
 /** How often held turns are checked for an account whose usage reset. */
 const USAGE_SWEEP_MS = 30_000;
+
+/** A queued chat message, not held and not a "carry on": one that can be pushed into a running turn. */
+const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat";
 
 /** The load gate's settings saved for a runner, as the runner takes them. */
 export function loadPolicyOf(row: typeof runner.$inferSelect): LoadPolicy {
@@ -160,6 +169,12 @@ interface LiveTurn {
 	/** Stopped because its workspace moves to another runner: it carries on there, so it is neither stopped nor failed. */
 	pausedForMove: boolean;
 	finished: boolean;
+	/** The runner said the turn started (it left the runner's queue). */
+	started: boolean;
+	/** Messages written into the turn, by queue item, waiting for the runner's `steered` answer. */
+	steers: Map<string, (ok: boolean) => void>;
+	/** Posting what steers split off: the turn's own message waits for it, so the order stays. */
+	steering: Promise<void>;
 	/** What the turn left running in the box when its CLI exited (`done.background`). */
 	leftRunning: BackgroundProcess[];
 	/** The main agent finished its reply and only the CLI's own background shells still run: the chat reads `background`. */
@@ -538,6 +553,8 @@ export class ChatEngine {
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
 			git: meta.git ?? null,
+			...(meta.steered ? { steered: true } : {}),
+			...(meta.continued ? { continued: true } : {}),
 			createdAt: row.createdAt.toISOString(),
 		};
 	}
@@ -556,13 +573,13 @@ export class ChatEngine {
 	}
 
 	private toLive(turn: LiveTurn): ChatLive {
-		return { turnId: turn.turnId, text: turn.text, activity: turn.activity, subagents: turn.subagents, todos: turn.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId };
+		return { turnId: turn.turnId, text: turn.text, activity: turn.activity, subagents: turn.subagents, todos: turn.todos, queuedPosition: turn.queuedPosition, queuedReason: turn.queuedPosition === null ? null : turn.queuedReason, load: turn.queuedPosition === null ? null : turn.queuedLoad, startedBy: turn.userId, canSteer: this.steerRefusal(turn) === null };
 	}
 
 	async queue(chatId: string): Promise<ChatQueueItem[]> {
 		const rows = await this.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId)).orderBy(asc(chatQueue.createdAt), asc(chatQueue.id));
 		const names = await this.names(rows.map((r) => r.userId));
-		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, createdAt: r.createdAt.toISOString() }));
+		return rows.map((r) => ({ id: r.id, chatId: r.chatId, author: { id: r.userId, name: names.get(r.userId) ?? "Someone" }, text: r.resumesTurnId ? (r.text ? "Pick up the background work's result" : "Carry on after the interruption") : r.text || (r.mode === "implement" ? "Work on the spec" : r.mode === "spec-draft" ? "Write the spec" : ""), held: !!r.heldBy, steerable: steerableItem(r), createdAt: r.createdAt.toISOString() }));
 	}
 
 	async state(row: ChatRow): Promise<Chat> {
@@ -641,7 +658,7 @@ export class ChatEngine {
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
-		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, createdAt: item!.createdAt.toISOString() };
+		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), createdAt: item!.createdAt.toISOString() };
 	}
 
 	/** Takes a waiting message back. People remove their own; `anyone` lets an owner clear others'. */
@@ -716,6 +733,82 @@ export class ChatEngine {
 		return true;
 	}
 
+	/** Why no message can be pushed into this turn now; null when one can. */
+	private steerRefusal(turn: LiveTurn | undefined): string | null {
+		if (!turn || turn.finished || turn.cancelled || !turn.stream) return "The agent is not working on a turn now.";
+		if (!turn.started || turn.queuedPosition !== null) return "The turn is still waiting for the runner.";
+		if (!STEERS.has(turn.agent?.provider ?? "")) return "This agent takes no messages while it works.";
+		if (!turn.runnerVersion || compareVersions(turn.runnerVersion, MIN_STEER_VERSION) < 0) return "The runner is too old to pass a message into a running turn.";
+		return null;
+	}
+
+	/**
+	 * Pushes a queued message into the running turn: the agent reads it at its next step, and the turn goes on. People
+	 * steer their own messages; `anyone` lets an owner steer others'. Answers "queued" when the runner could not take it
+	 * now (the turn was ending): the message then stays queued and runs as the next turn, as it would have.
+	 */
+	async steer(row: ChatRow, itemId: string, userId: string, anyone: boolean): Promise<"steered" | "queued"> {
+		const { db } = this.deps;
+		const turn = this.live.get(row.id);
+		const refused = this.steerRefusal(turn);
+		if (refused || !turn) throw new RequestError(409, "cannot_steer", refused ?? undefined);
+		const [item] = await db
+			.select()
+			.from(chatQueue)
+			.where(and(eq(chatQueue.id, itemId), eq(chatQueue.chatId, row.id), anyone ? undefined : eq(chatQueue.userId, userId)));
+		if (!item) throw new RequestError(404, "queue_item_not_found");
+		if (!steerableItem(item)) throw new RequestError(409, "cannot_steer", "This message runs as a turn of its own.");
+		if (turn.steers.has(item.id)) throw new RequestError(409, "cannot_steer", "This message is already on its way to the agent.");
+		const [sender] = await db.select({ name: user.name }).from(user).where(eq(user.id, item.userId));
+		// The turn may have ended, or stopped taking messages, while the rows were read.
+		if (this.steerRefusal(turn) || !turn.stream) return "queued";
+		const ok = await new Promise<boolean>((resolve) => {
+			let waiting = true;
+			const timer = setTimeout(() => {
+				waiting = false;
+				resolve(false);
+			}, STEER_TIMEOUT_MS);
+			const answer = (delivered: boolean) => {
+				clearTimeout(timer);
+				if (turn.steers.get(item.id) === answer) turn.steers.delete(item.id);
+				// A late yes: the agent has the message all the same, so it leaves the queue rather than run twice.
+				if (!waiting) return void (delivered && this.steered(turn, item));
+				resolve(delivered);
+			};
+			turn.steers.set(item.id, answer);
+			turn.stream!.write({ type: "user_message", id: item.id, text: steerMessage({ sender: sender?.name ?? "Someone", text: item.text, attachments: item.attachments }) });
+		});
+		if (!ok) return "queued";
+		await this.steered(turn, item);
+		return "steered";
+	}
+
+	/**
+	 * A message went into the running turn: it leaves the queue, the reply so far becomes a message of its own, and the
+	 * steered message follows it, so the conversation reads in the order the agent saw it.
+	 */
+	private steered(turn: LiveTurn, item: QueueRow): Promise<void> {
+		const row = turn.chat;
+		// Taken from the live turn at once: whatever arrives from now on belongs after the steered message.
+		if (turn.partial) turn.blocks.push(turn.partial);
+		const text = redact(turn.blocks.join("\n\n")).trim();
+		const activity = turn.activity.filter((a) => a.done);
+		turn.activity = turn.activity.filter((a) => !a.done);
+		turn.blocks = [];
+		turn.partial = "";
+		turn.text = "";
+		this.delta(turn, { chatId: row.id, turnId: turn.turnId, kind: "split" });
+		turn.steering = turn.steering.then(async () => {
+			await this.deps.db.delete(chatQueue).where(eq(chatQueue.id, item.id));
+			this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+			if (text || activity.length) {
+				await this.post(row, { role: "agent", text, meta: { activity, continued: true, ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model } } : {}), mode: turn.mode } });
+			}
+			await this.post(row, { role: "user", userId: item.userId, text: item.text, meta: { attachments: item.attachments, mode: item.mode, steered: true } });
+		}).catch((err) => console.error(JSON.stringify({ tag: "chat_steer_post_failed", chatId: row.id, error: String(err) })));
+		return turn.steering;
+	}
+
 	private async drain(chatId: string): Promise<void> {
 		if (this.isRunning(chatId)) return;
 		this.starting.add(chatId);
@@ -746,7 +839,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false, started: false, steers: new Map(), steering: Promise.resolve() };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -938,10 +1031,14 @@ export class ChatEngine {
 				return;
 			}
 			case "started":
+				turn.started = true;
 				turn.queuedPosition = null;
 				turn.queuedReason = null;
 				if (turn.loadNotice) this.noteLoad(turn, { state: "started" }, true);
-				return this.delta(turn, { ...ids, kind: "started" });
+				return this.delta(turn, { ...ids, kind: "started", canSteer: this.steerRefusal(turn) === null });
+			case "steered":
+				// The runner's answer to a message written into the turn; not part of the reply.
+				return turn.steers.get(event.id)?.(event.ok);
 			case "background":
 				return this.onShells(turn, event.processes, event.idle);
 			case "cleanup": {
@@ -1062,6 +1159,10 @@ export class ChatEngine {
 		const row = turn.chat;
 		const paused = turn.pausedForMove;
 		const cancelled = !paused && (turn.cancelled || !!cancelledByRunner);
+		// Steers still waiting for an answer did not get in: their messages stay queued and run next.
+		for (const answer of [...turn.steers.values()]) answer(false);
+		// What a steer split off is posted before the rest of the reply.
+		await turn.steering;
 		if (turn.loadNotice?.timer) clearTimeout(turn.loadNotice.timer);
 		// Ended before it ever started: its "queued for load" line says so rather than still counting places.
 		if (turn.loadNotice && turn.queuedPosition !== null && !turn.holdForUsage) this.noteLoad(turn, { state: "expired" }, true);

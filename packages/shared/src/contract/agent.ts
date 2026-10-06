@@ -307,6 +307,10 @@ export const ChatMessage = z
 		load: ChatLoadNotice.nullable(),
 		/** System lines about the agent account running out of AI usage. */
 		usage: ChatUsageNotice.nullable(),
+		/** A user message that was pushed into a running turn (steered) rather than starting one of its own. */
+		steered: z.boolean().optional(),
+		/** An agent message that is the reply so far: a message was steered into the turn, which goes on. */
+		continued: z.boolean().optional(),
 		/** System lines about a command killed for memory. */
 		memory: ChatMemoryNotice.nullable(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
@@ -317,8 +321,12 @@ export const ChatMessage = z
 export type ChatMessage = z.infer<typeof ChatMessage>;
 
 export const ChatQueueItem = z
-	/** `held`: waiting for the agent account's AI usage to come back. */
-	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), createdAt: z.string() })
+	/**
+	 * `held`: waiting for the agent account's AI usage to come back. `steerable`: a chat message that may be pushed into
+	 * a running turn (not held, not a "carry on" after an interruption, not a spec draft or implementation); whether the
+	 * turn takes one now is `ChatLive.canSteer`.
+	 */
+	.object({ id: z.string(), chatId: z.string(), author: z.object({ id: z.string(), name: z.string() }), text: z.string(), held: z.boolean(), steerable: z.boolean(), createdAt: z.string() })
 	.meta({ id: "ChatQueueItem" });
 export type ChatQueueItem = z.infer<typeof ChatQueueItem>;
 
@@ -335,6 +343,8 @@ export const ChatLive = z
 		queuedReason: QueueReason.nullable(),
 		load: z.object({ cpuPercent: z.number().nullable(), memPercent: z.number().nullable() }).nullable(),
 		startedBy: z.string(),
+		/** A queued message can be pushed into this turn now (steered): it runs, on an agent and a runner that take one. */
+		canSteer: z.boolean(),
 	})
 	.meta({ id: "ChatLive" });
 export type ChatLive = z.infer<typeof ChatLive>;
@@ -403,7 +413,9 @@ export type ChatDelta =
 	| { chatId: string; turnId: string; kind: "subagent"; subagent: ChatSubagent }
 	| { chatId: string; turnId: string; kind: "todos"; todos: AgentTodo[] }
 	| { chatId: string; turnId: string; kind: "queued"; position: number; reason: QueueReason; cpuPercent: number | null; memPercent: number | null }
-	| { chatId: string; turnId: string; kind: "started" };
+	| { chatId: string; turnId: string; kind: "started"; canSteer: boolean }
+	/** A message was steered into the turn: the reply so far is a message of its own now, the live one starts again. */
+	| { chatId: string; turnId: string; kind: "split" };
 
 /**
  * `agent.limits` on the person's own channel (`user:<id>`): the plan limits of their account changed during a turn of

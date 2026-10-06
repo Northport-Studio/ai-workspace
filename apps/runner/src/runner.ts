@@ -96,6 +96,7 @@ interface LiveTurn {
 	cancel(): void;
 	startNow(): void;
 	stopTask(id: string): void;
+	sendMessage(id: string, text: string): void;
 }
 
 export interface RunnerOptions {
@@ -1159,6 +1160,9 @@ export class Runner {
 					else if (type === "stop_task") {
 						const id = (chunk as { id?: unknown }).id;
 						if (typeof id === "string") turn.stopTask(id);
+					} else if (type === "user_message") {
+						const { id, text } = chunk as { id?: unknown; text?: unknown };
+						if (typeof id === "string" && typeof text === "string") turn.sendMessage(id, text);
 					}
 				});
 				stream.onEnd((info) => {
@@ -1238,7 +1242,7 @@ export class Runner {
 				cancels.delete(stop);
 				if (!cancels.size && this.turnCancels.get(turnKey) === cancels) this.turnCancels.delete(turnKey);
 			};
-			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {} };
+			const turn: LiveTurn = { sink: null, missed: [], grace: null, ended: null, cancel: () => {}, startNow: () => {}, stopTask: () => {}, sendMessage: () => {} };
 			this.liveTurns.set(p.turnId, turn);
 			const send = (event: AgentEvent) => {
 				if (turn.sink) return turn.sink.write(event);
@@ -1248,7 +1252,7 @@ export class Runner {
 				turn.missed.splice(delta === -1 ? 0 : delta, 1);
 			};
 			follow(turn);
-			const { cancel, startNow, stopTask } = this.turns.run(prepare, p, (event) => {
+			const { cancel, startNow, stopTask, sendMessage } = this.turns.run(prepare, p, (event) => {
 				send(event);
 				if (event.type !== "done") return;
 				// What the turn left running is followed from now on, until it ends.
@@ -1272,6 +1276,7 @@ export class Runner {
 			turn.cancel = cancel;
 			turn.startNow = startNow;
 			turn.stopTask = stopTask;
+			turn.sendMessage = sendMessage;
 		});
 
 		r.stream("agent.login", async (p, stream) => {

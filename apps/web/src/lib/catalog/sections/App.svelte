@@ -260,6 +260,13 @@
 		draft = "";
 	}
 
+	function steer(id?: string) {
+		const text = id ? queued.find((q) => q.id === id)?.text : draft;
+		if (id) queued = queued.filter((q) => q.id !== id);
+		else draft = "";
+		sent = `steered: ${text ?? ""}`;
+	}
+
 	// Questions
 	const questions: Question[] = [
 		{ id: "scope", question: "Should bulk select also apply to the list view, or only the grid?", type: "choice", options: ["Grid only", "Grid and list", "Let me decide later"] },
@@ -714,7 +721,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue and Stop while working; Clear all with two or more queued; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue, Steer (⌘/Ctrl+Enter) and Stop while working; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -731,6 +738,8 @@
 			onpickmodel={() => (pickerOpen = !pickerOpen)}
 			onremovequeued={(id) => (queued = queued.filter((q) => q.id !== id))}
 			onclearqueued={() => (queued = [])}
+			onsteerqueued={(id) => steer(id)}
+			onsteer={() => steer()}
 			commands={demoCommands}
 			files={demoFiles}
 			onmention={(path) => (attachments = [...attachments, { id: `f${++nextId}`, name: path.split("/").pop()! }])}
@@ -767,9 +776,9 @@
 			modelLabel="Claude Opus · High"
 			attachments={[]}
 			queued={[
-				{ id: "s1", text: "Also keep Undo working after a bulk delete" },
+				{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },
 				{ id: "s2", text: "Add a test for selecting across pages" },
-				{ id: "s3", text: "Hannah: Check the empty state too", removable: false },
+				{ id: "s3", text: "Hannah: Check the empty state too", removable: false, steerable: false },
 			]}
 			oninput={() => {}}
 			onsend={() => {}}
@@ -779,6 +788,8 @@
 			onpickmodel={() => {}}
 			onremovequeued={() => {}}
 			onclearqueued={() => {}}
+			onsteerqueued={() => {}}
+			onsteer={() => {}}
 		/>
 	</div>
 	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">

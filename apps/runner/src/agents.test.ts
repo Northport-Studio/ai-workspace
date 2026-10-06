@@ -275,6 +275,76 @@ describe("the workspace chat", () => {
 		expect(await alex.json<unknown>(`/v1/chats/${chatId}/subagents/${slow.id}/stop`, { method: "POST" })).toEqual({ stopped: false });
 	}, 90_000);
 
+	test("a queued message steered into the running turn: it leaves the queue, the reply splits around it, and the agent answers it", async () => {
+		const steer = (who: Person, item: string) => who.request(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" });
+		const chats = stack.api.deps.chats as unknown as { live: Map<string, { agent: { provider: string } | null; runnerVersion: string | null; stream: { write(chunk: unknown): void } | null }>; onEvent(turn: unknown, event: unknown): Promise<void> };
+		const before = (await chatOf(alex, chatId)).messages.length;
+		await say(alex, chatId, "@@say working\n@@sleep 4000\n@@say end");
+		await until(async () => !!(await chatOf(alex, chatId)).live?.text.includes("working"), 10_000, "streaming");
+		expect((await chatOf(alex, chatId)).live?.canSteer).toBe(true);
+		const item = ((await (await say(alex, chatId, "Also check the README.")).json()) as { id: string }).id;
+
+		// As with taking a message back: not someone else's, and nothing from outside the organization.
+		expect((await steer(hannah, item)).status).toBe(404);
+		expect((await steer(mallory, item)).status).toBe(404);
+		// Agents that take no messages while they work, and runners too old to pass one in, are refused.
+		const turn = chats.live.get(chatId)!;
+		for (const [patch, undo] of [
+			[() => (turn.agent!.provider = "codex"), () => (turn.agent!.provider = "fake")],
+			[() => (turn.runnerVersion = "0.14.0"), () => (turn.runnerVersion = stack.api.deps.links.version(runner.runnerId))],
+		] as const) {
+			patch();
+			const refused = await steer(alex, item);
+			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "cannot_steer"]);
+			expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
+			undo();
+		}
+		// The runner could not take it now: it stays queued.
+		const stream = turn.stream!;
+		const write = stream.write.bind(stream);
+		stream.write = (chunk) => {
+			const c = chunk as { type: string; id: string };
+			if (c.type === "user_message") void chats.onEvent(turn, { type: "steered", id: c.id, ok: false });
+			else write(chunk);
+		};
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" })).toEqual({ steered: false });
+		stream.write = write;
+		expect((await chatOf(alex, chatId)).queue.map((q) => q.id)).toEqual([item]);
+
+		expect(await alex.json<unknown>(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" })).toEqual({ steered: true });
+		const during = await chatOf(alex, chatId);
+		expect(during.status).toBe("running");
+		expect(during.queue).toEqual([]);
+		expect(during.messages.slice(before).map((m) => [m.role, m.text, !!m.steered, !!m.continued])).toEqual([
+			["user", "@@say working\n@@sleep 4000\n@@say end", false, false],
+			["agent", "working", false, true],
+			["user", "Also check the README.", true, false],
+		]);
+		expect(during.live?.text).toBe("");
+		// Gone from the queue: it cannot be steered twice.
+		expect((await steer(alex, item)).status).toBe(404);
+
+		const after = await settled(alex, chatId);
+		expect(after.messages.slice(before).map((m) => m.role)).toEqual(["user", "agent", "user", "agent"]);
+		expect(lastAgent(after)).toMatchObject({ text: "end\n\nSteered: Also check the README.", error: null, cancelled: false });
+	}, 90_000);
+
+	test("a turn waiting in the runner's queue cannot be steered; its messages stay queued", async () => {
+		runner.test.runner.load.force({ cpuPercent: 97, memPercent: 40 });
+		try {
+			await say(alex, chatId, "@@say held");
+			await until(async () => (await chatOf(alex, chatId)).live?.queuedPosition === 1, 10_000, "held for load");
+			const item = ((await (await say(alex, chatId, "@@say next")).json()) as { id: string }).id;
+			expect((await chatOf(alex, chatId)).live?.canSteer).toBe(false);
+			const refused = await alex.request(`/v1/chats/${chatId}/queue/${item}/steer`, { method: "POST" });
+			expect([refused.status, ((await refused.json()) as { code: string }).code]).toEqual([409, "cannot_steer"]);
+		} finally {
+			runner.test.runner.load.force({ cpuPercent: 20, memPercent: 40 });
+		}
+		await until(async () => lastAgent(await chatOf(alex, chatId)).text === "next", 20_000, "both ran");
+		await settled(alex, chatId);
+	}, 90_000);
+
 	test("a question from the agent puts the chat in 'awaiting input'", async () => {
 		await say(alex, chatId, "@@ask Which table holds assets?|assets|files");
 		const after = await settled(alex, chatId);

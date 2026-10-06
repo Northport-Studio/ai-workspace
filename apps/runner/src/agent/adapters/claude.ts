@@ -127,6 +127,12 @@ function subagentEvents(msg: Record<string, unknown>, state: ParseState): AgentE
  * with a `stop_task` control request (`__fixtures__/claude-stop-task.jsonl`).
  * The CLI only exits once stdin is closed.
  *
+ * Further `user` lines written while the turn runs are read at the CLI's next
+ * step and answered within the same turn (`__fixtures__/claude-steer.jsonl`).
+ * Given a `uuid`, the CLI reports each one with `command_lifecycle` lines
+ * (`queued`, `started`, `completed`), and `completed` comes before the one
+ * `result` that answers it all; stdin stays open until then.
+ *
  * `bypassPermissions` because nobody can answer a permission prompt in a
  * headless turn; the box and the workspace uid are the real boundary.
  * Never `--permission-mode plan`: it waits for interactive approval.
@@ -175,11 +181,14 @@ export const claude: AgentAdapter = {
 
 	stdin: (prompt) => `${JSON.stringify({ type: "user", message: { role: "user", content: prompt } })}\n`,
 
+	userMessage: (text, uuid) => `${JSON.stringify({ type: "user", uuid, message: { role: "user", content: text } })}\n`,
+
 	stopTask: (taskId, requestId) => `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "stop_task", task_id: taskId } })}\n`,
 
-	// After the main agent's turn ends, once no subagent works in the background and no background shell runs: each
-	// that ends brings another turn. Closing stdin earlier would make the CLI kill its shells.
-	closesInputWhen: (state) => state.atResult && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running") && ![...state.backgroundShells.values()].some((s) => s.state === "running"),
+	// After the main agent's turn ends, once no subagent works in the background and no background shell runs (each
+	// that ends brings another turn; closing stdin earlier would make the CLI kill its shells), and every message
+	// written into the turn has been answered.
+	closesInputWhen: (state) => state.atResult && state.inputsPending === 0 && state.backgroundRunning === 0 && ![...state.subagents.values()].some((s) => s.status === "running") && ![...state.backgroundShells.values()].some((s) => s.state === "running"),
 
 	parse(line, state) {
 		const msg = safeJson(line);
@@ -195,6 +204,9 @@ export const claude: AgentAdapter = {
 
 		if (msg.type === "system" && msg.subtype === "init" && typeof msg.session_id === "string") {
 			events.push({ type: "session", id: msg.session_id, ...(typeof msg.model === "string" && msg.model ? { model: msg.model } : {}) });
+		} else if (msg.type === "command_lifecycle") {
+			// Only messages written with a uuid are reported: the prompt is not, so each `completed` is one of ours.
+			if (msg.state === "completed") state.inputsPending = Math.max(0, state.inputsPending - 1);
 		} else if (msg.type === "system" && typeof msg.subtype === "string") {
 			events.push(...shellEvents(msg, state), ...subagentEvents(msg, state));
 		} else if (msg.type === "stream_event") {

@@ -261,9 +261,12 @@
 					{#if message.context.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="context: {message.context.map((block) => block.title).join(', ')}" />
 					{/if}
-					<div data-chat-message="user">
+					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
 						<ChatMessage role="user" text={message.text} author={message.author && message.author.id !== me ? message.author.name : undefined} />
 					</div>
+					{#if message.steered}
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="steered · the agent read it mid-turn" />
+					{/if}
 					{#if message.attachments.length > 0}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}

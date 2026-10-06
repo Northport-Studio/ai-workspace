@@ -34,7 +34,10 @@
  *
  * Started with `--input-format stream-json` (as the runner starts Claude
  * Code), it reads the prompt as a `user` line, honours `stop_task` control
- * requests while it runs, and exits only once stdin is closed.
+ * requests while it runs, and exits only once stdin is closed. Further
+ * `user` lines written while it works are answered before its `result`
+ * (`Steered: <text>`), with the `command_lifecycle` lines Claude Code prints
+ * for a message that carries a uuid.
  */
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -44,22 +47,32 @@ const streamInput = process.argv.includes("--input-format");
 /** Task id → stops that subagent. */
 const stoppers = new Map<string, () => void>();
 let inputClosed: Promise<void> = Promise.resolve();
+/** User messages written into the turn after the prompt, not answered yet. */
+const steered: { uuid?: string; text: string }[] = [];
+let steeredArrived: () => void = () => {};
 
 async function readStreamInput(): Promise<string> {
 	let first: (text: string) => void = () => {};
 	const prompt = new Promise<string>((resolve) => (first = resolve));
 	let gotPrompt = false;
 	const onLine = (line: string) => {
-		let msg: { type?: string; message?: { content?: unknown }; request_id?: string; request?: { subtype?: string; task_id?: string } };
+		let msg: { type?: string; uuid?: string; message?: { content?: unknown }; request_id?: string; request?: { subtype?: string; task_id?: string } };
 		try {
 			msg = JSON.parse(line);
 		} catch {
 			return;
 		}
+		const content = msg.message?.content;
+		const text = typeof content === "string" ? content : Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join("") : "";
 		if (msg.type === "user" && !gotPrompt) {
 			gotPrompt = true;
-			const content = msg.message?.content;
-			first(typeof content === "string" ? content : Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join("") : "");
+			first(text);
+		} else if (msg.type === "user") {
+			steered.push({ uuid: msg.uuid, text });
+			const uuid = msg.uuid;
+			// Later, as the stop answer is: the prompt may still be on its way to the script below.
+			if (uuid) setTimeout(() => emit({ type: "command_lifecycle", command_uuid: uuid, state: "queued", session_id: session }), 0);
+			steeredArrived();
 		} else if (msg.type === "control_request" && msg.request?.subtype === "stop_task") {
 			const stop = stoppers.get(msg.request.task_id ?? "");
 			stop?.();
@@ -163,16 +176,35 @@ const bg = (command: string) =>
 const result = (text: string, isError: boolean) =>
 	emit({ type: "result", subtype: isError ? "error" : "success", is_error: isError, result: text, session_id: session, total_cost_usd: 0, usage: { input_tokens: prompt.length >> 2, output_tokens: 64 } });
 
+/** Answers the messages written into the turn so far, each the way Claude Code reports it. */
+async function answerSteered(): Promise<void> {
+	while (steered.length) {
+		const { uuid, text } = steered.shift()!;
+		if (uuid) emit({ type: "command_lifecycle", command_uuid: uuid, state: "started", session_id: session });
+		const message = text.match(/<message>\n?([\s\S]*?)\n?<\/message>/)?.[1] ?? text;
+		await say(`Steered: ${message.trim()}`);
+		if (uuid) emit({ type: "command_lifecycle", command_uuid: uuid, state: "completed", session_id: session });
+	}
+}
+
 async function finish(text: string, isError = false): Promise<never> {
+	if (!isError) await answerSteered();
 	result(text, isError);
 	// Like Claude Code: subagents still running in the background bring another turn once they are done.
 	if (!isError && background.size) {
 		const answers = await Promise.all(background);
 		emit({ type: "system", subtype: "init", cwd: process.cwd(), session_id: session, model: "fake", permissionMode: "bypassPermissions" });
 		await say(`Background work finished: ${answers.join("; ")}.`);
+		await answerSteered();
 		result("Done.", false);
 	}
-	await inputClosed;
+	// A message that came in after the result starts another turn, as it does in Claude Code.
+	for (;;) {
+		const next = new Promise<"message">((resolve) => (steeredArrived = () => resolve("message")));
+		if (!steered.length && (await Promise.race([inputClosed.then(() => "closed" as const), next])) === "closed") break;
+		await answerSteered();
+		result("Done.", false);
+	}
 	process.exit(isError ? 1 : 0);
 }
 

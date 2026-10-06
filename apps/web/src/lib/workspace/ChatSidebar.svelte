@@ -287,6 +287,9 @@
 			text: `${item.held ? "Waiting for AI usage · " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
 			// People take back their own; owners can clear anyone's.
 			removable: item.author.id === me || session.isOwner,
+			// The same people push one into the running turn, when the turn takes it and it is a plain chat message.
+			steerable: !!chat?.live?.canSteer && item.steerable && !item.pending && (item.author.id === me || session.isOwner),
+			steering: item.steering,
 		})),
 	);
 
@@ -443,6 +446,8 @@
 			onpickmodel={(anchor) => (pickerAnchor = pickerAnchor ? null : anchor)}
 			onremovequeued={blocked ? undefined : (id) => chat.unqueue(id)}
 			onclearqueued={blocked ? undefined : () => chat.clearQueue(session.isOwner)}
+			onsteerqueued={blocked ? undefined : (id) => void chat.steer(id)}
+			onsteer={blocked || !chat.mine || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
 			{commands}
 			files={files?.paths ?? []}
 			onmention={mention}

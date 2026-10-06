@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { memoryCause } from "@yard/shared";
 import type { AgentEvent, BackgroundProcess } from "@yard/shared/contract";
 import type { AgentTurnParams, LoadState } from "@yard/shared/protocol";
@@ -242,10 +243,12 @@ export class TurnRunner {
 	 * which lists the processes the turn left running in the box (`background`).
 	 * Returns the cancel function, `startNow`, which takes a waiting turn
 	 * out of the queue and runs it over the limit (and whatever the load),
-	 * and `stopTask`, which stops one subagent (by the id of the tool call
-	 * that launched it) when the CLI can do that.
+	 * `stopTask`, which stops one subagent (by the id of the tool call
+	 * that launched it) when the CLI can do that, and `sendMessage`, which
+	 * writes a user message into the running turn and answers with a
+	 * `steered` event.
 	 */
-	run(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void } {
+	run(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void; sendMessage(id: string, text: string): void } {
 		const adapter = ADAPTERS[params.provider];
 		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
 		const secret = params.github?.token;
@@ -253,6 +256,8 @@ export class TurnRunner {
 		let cancelled = false;
 		let kill: (() => void) | null = null;
 		let stopOne: ((id: string) => void) | null = null;
+		/** Writes a user message into the running CLI; false when it cannot take one (not started, input closed, not interactive). */
+		let inject: ((text: string) => boolean) | null = null;
 		let finished = false;
 		const done = (code: number, background: BackgroundProcess[] = []) => {
 			if (finished) return;
@@ -263,7 +268,7 @@ export class TurnRunner {
 		if (params.provider === "fake" && !this.deps.enableFake) {
 			emit({ type: "error", message: "The fake agent is not enabled on this runner." });
 			done(1);
-			return { cancel: () => {}, startNow: () => {}, stopTask: () => {} };
+			return { cancel: () => {}, startNow: () => {}, stopTask: () => {}, sendMessage: () => {} };
 		}
 
 		const workspaceId = params.workspaceId;
@@ -383,6 +388,13 @@ export class TurnRunner {
 					const subagent = state.subagents.get(id);
 					if (!inputOpen || !adapter.stopTask || !subagent?.taskId || subagent.status !== "running") return;
 					write(adapter.stopTask(subagent.taskId, `yard_stop_${++requests}`));
+				};
+				inject = (text) => {
+					if (!inputOpen || !adapter.userMessage) return false;
+					// Counted before the write: the CLI's answer may come back before this returns.
+					state.inputsPending++;
+					write(adapter.userMessage(text, randomUUID()));
+					return true;
 				};
 				let stderrTail = "";
 				// A process the CLI left behind may still hold its output open: once the CLI exited, reading stops soon after.
@@ -566,6 +578,12 @@ export class TurnRunner {
 			if (finished || cancelled) return;
 			stopOne?.(id);
 		};
-		return { cancel, startNow, stopTask };
+		const sendMessage = (id: string, text: string) => {
+			// After `done` nothing more goes out: the API takes a turn that ended as the answer.
+			if (finished) return;
+			const ok = !cancelled && !waiting && (inject?.(text) ?? false);
+			emit({ type: "steered", id, ok });
+		};
+		return { cancel, startNow, stopTask, sendMessage };
 	}
 }

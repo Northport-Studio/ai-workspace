@@ -29,6 +29,11 @@ export interface AgentAdapter {
 	stdin?(prompt: string): string;
 	/** The line that stops one subagent (by the CLI's task id). Absent: subagents cannot be stopped one by one. */
 	stopTask?(taskId: string, requestId: string): string;
+	/**
+	 * A further user message for the CLI to read at its next step, as one line. `uuid` names it, so the parser can tell
+	 * when the CLI is done with it (`inputsPending`). Absent: the CLI takes no messages after the prompt.
+	 */
+	userMessage?(text: string, uuid: string): string;
 	/** True once the CLI has nothing more to read from stdin, so it can finish. */
 	closesInputWhen?(state: ParseState): boolean;
 	/** Turns one line of the CLI's stdout into events. Must never throw on unexpected input. */
@@ -84,6 +89,8 @@ export interface ParseState {
 	parentOf: Map<string, string>;
 	/** Subagents the CLI says still run in the background. */
 	backgroundRunning: number;
+	/** User messages written into the turn that the CLI has not finished answering yet. */
+	inputsPending: number;
 	/**
 	 * Background shells the CLI keeps (Claude Code's `run_in_background` Bash calls), by the CLI's task id, ended ones
 	 * included. Their `id` is `task:<taskId>`; the turn puts its own id in front.
@@ -93,7 +100,7 @@ export interface ParseState {
 	mainIdle: boolean;
 }
 
-export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, backgroundShells: new Map(), mainIdle: false });
+export const newParseState = (): ParseState => ({ tools: new Map(), streamed: false, sawResult: false, atResult: false, subagents: new Map(), taskToTool: new Map(), parentOf: new Map(), backgroundRunning: 0, inputsPending: 0, backgroundShells: new Map(), mainIdle: false });
 
 export function safeJson(line: string): Record<string, unknown> | null {
 	const trimmed = line.trim();

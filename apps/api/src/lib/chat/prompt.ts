@@ -408,3 +408,13 @@ ${QUESTIONS}`);
 	parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 	return parts.join("\n\n");
 }
+
+/**
+ * A message pushed into a running turn: the agent reads it at its next step, as a further user message of the same
+ * conversation, so it carries only who wrote it and the files they attached.
+ */
+export function steerMessage(input: { sender: string; text: string; attachments: string[] }): string {
+	const parts = [`${input.sender} adds, while you work (take it into account from your next step on; you do not need to stop what you are doing unless it asks you to):\n\n<message>\n${input.text.trim()}\n</message>`];
+	if (input.attachments.length) parts.push(`<attachments>\n${input.attachments.map((a) => `- ${a}`).join("\n")}\n</attachments>`);
+	return parts.join("\n\n");
+}
