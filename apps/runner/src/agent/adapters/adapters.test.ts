@@ -80,6 +80,31 @@ describe("agent adapters", () => {
 		expect(subagentEvents(events).at(-1)).toMatchObject({ status: "completed", background: true });
 	});
 
+	test("claude: a message written mid-turn keeps stdin open until the CLI has answered it", () => {
+		const state = newParseState();
+		const lines = readFileSync(join(import.meta.dir, "__fixtures__", "claude-steer.jsonl"), "utf8").split("\n");
+		const closes: boolean[] = [];
+		let text = "";
+		for (const line of lines) {
+			// The runner counts the message as it writes it, which in the capture was just before the CLI queued it.
+			if (line.includes('"state":"queued"')) state.inputsPending++;
+			for (const e of ADAPTERS.claude.parse(line, state)) if (e.type === "message") text += e.text;
+			if (line.includes('"state":"completed"')) expect(state.inputsPending).toBe(0);
+			if (line.includes('"type":"result"')) closes.push(ADAPTERS.claude.closesInputWhen!(state));
+		}
+		// One result answers both messages; the reply heeds the second one.
+		expect(closes).toEqual([true]);
+		expect(text).toContain("BANANA");
+
+		// A result before the CLI got to the message does not close stdin.
+		const early = newParseState();
+		early.inputsPending = 1;
+		ADAPTERS.claude.parse('{"type":"result","subtype":"success","is_error":false,"result":"done"}', early);
+		expect(ADAPTERS.claude.closesInputWhen!(early)).toBe(false);
+		expect(JSON.parse(ADAPTERS.claude.userMessage!("Also this", "u1"))).toEqual({ type: "user", uuid: "u1", message: { role: "user", content: "Also this" } });
+		for (const other of [ADAPTERS.codex, ADAPTERS.cursor]) expect(other.userMessage).toBeUndefined();
+	});
+
 	test("claude: the prompt goes in as a stream-json user line, and a stop is a control request", () => {
 		expect(ADAPTERS.claude.argv({ credsDir: null, toolsDir: "/opt/yard" }).join(" ")).toContain("--input-format stream-json --output-format stream-json");
 		expect(JSON.parse(ADAPTERS.claude.stdin!("Hello\nthere"))).toEqual({ type: "user", message: { role: "user", content: "Hello\nthere" } });

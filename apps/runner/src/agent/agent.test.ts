@@ -10,6 +10,7 @@ import { type ApiChannel, RpcError, type StreamContext } from "../rpc.ts";
 import { DEFAULT_LOAD_POLICY } from "@yard/shared/protocol";
 import { LoadMonitor, type LoadSample } from "../load.ts";
 import { usageLimitOf } from "./adapter.ts";
+import { ADAPTERS } from "./adapters/index.ts";
 import { createTestRunner, git, type TestRunner } from "../testing/harness.ts";
 import { until } from "../testing/stack.ts";
 
@@ -99,6 +100,48 @@ describe("agent turns", () => {
 		expect(s.chunks.filter((e) => e.type === "subagent").at(-1)).toMatchObject({ id, status: "stopped" });
 		expect(s.chunks.at(-1)).toEqual({ type: "done", code: 0 });
 		expect(text(s.chunks)).toContain("Carried on.");
+	});
+
+	test("a message sent into a running turn is answered within it, and stdin stays open until it is", async () => {
+		const s = turn({ prompt: "@@say Working.\n@@sleep 600\n@@say Finished." });
+		await until(() => s.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
+		s.send({ type: "user_message", id: "q1", text: "<message>\nAlso check the README.\n</message>" });
+		await until(() => s.ended !== null, 10_000, "turn end");
+		expect(s.chunks).toContainEqual({ type: "steered", id: "q1", ok: true });
+		expect(text(s.chunks)).toBe("Working.\nFinished.\nSteered: Also check the README.");
+		expect(s.chunks.filter((e) => e.type === "done")).toEqual([{ type: "done", code: 0 }]);
+	});
+
+	test("a message is refused once input closed, while the turn waits in the queue, and by a CLI that takes none", async () => {
+		const long = turn({ prompt: "@@sleep 1500" });
+		await until(() => long.chunks.some((e) => e.type === "started"), 5000);
+		const waiting = turn({ prompt: "@@say hi" });
+		await until(() => waiting.chunks.some((e) => e.type === "queued"), 5000);
+		waiting.send({ type: "user_message", id: "w1", text: "too early" });
+		expect(waiting.chunks).toContainEqual({ type: "steered", id: "w1", ok: false });
+		await until(() => waiting.ended !== null, 10_000, "queued turn ran");
+		expect(text(waiting.chunks)).toBe("hi");
+
+		// The fake agent waits a moment after its result before the runner closes stdin and it exits.
+		const ending = turn({ prompt: "@@say Done here." });
+		await until(() => ending.chunks.some((e) => e.type === "usage"), 10_000, "result");
+		await Bun.sleep(50);
+		ending.send({ type: "user_message", id: "late", text: "too late" });
+		await until(() => ending.ended !== null, 10_000, "turn end");
+		expect(ending.chunks.filter((e) => e.type === "steered")).toEqual(ending.chunks.some((e) => e.type === "steered") ? [{ type: "steered", id: "late", ok: false }] : []);
+		expect(text(ending.chunks)).toBe("Done here.");
+
+		const fake = ADAPTERS.fake;
+		ADAPTERS.fake = { ...fake, userMessage: undefined };
+		try {
+			const plain = turn({ prompt: "@@say Working.\n@@sleep 600" });
+			await until(() => plain.chunks.some((e) => e.type === "text.delta"), 10_000, "first output");
+			plain.send({ type: "user_message", id: "p1", text: "ignored" });
+			expect(plain.chunks).toContainEqual({ type: "steered", id: "p1", ok: false });
+			await until(() => plain.ended !== null, 10_000, "turn end");
+		} finally {
+			ADAPTERS.fake = fake;
+		}
 	});
 
 	test("a failing turn reports the error; an account problem is flagged as such", async () => {
