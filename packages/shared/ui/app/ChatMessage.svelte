@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+	import Avatar from "../Avatar.svelte";
+
 	interface Props {
 		role: ChatRole;
 		text?: string;
@@ -14,6 +16,8 @@
 		tone?: ChatLogTone;
 		/** Name shown above a user bubble written by someone else. */
 		author?: string;
+		/** The author's user id: their avatar, in their colour, goes beside the name. */
+		authorId?: string;
 		/** Blinking caret after the text while the reply is still arriving. */
 		streaming?: boolean;
 		/** A log line's link, opened in a new tab (a pull request on GitHub). */
@@ -22,14 +26,18 @@
 		linkLabel?: string;
 	}
 
-	let { role, text = "", html, time, tone = "muted", author, streaming = false, href, linkLabel }: Props = $props();
+	let { role, text = "", html, time, tone = "muted", author, authorId, streaming = false, href, linkLabel }: Props = $props();
 
 	const TONES: Record<ChatLogTone, string> = { muted: "text-fg-4", accent: "text-accent-text", green: "text-green", red: "text-red" };
 </script>
 
 {#if role === "user"}
 	<div class="flex flex-col items-end gap-[3px]">
-		{#if author}<span class="pr-[2px] text-[10.5px] text-fg-4">{author}</span>{/if}
+		{#if author}
+			<span class="flex items-center gap-[5px] pr-[2px] text-[10.5px] text-fg-4" data-chat-author={author}>
+				{#if authorId}<Avatar name={author} seed={authorId} size={14} />{/if}{author}
+			</span>
+		{/if}
 		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-[10px_10px_3px_10px] bg-hover-2 px-[11px] py-[9px] text-[12.5px] leading-[1.5] text-fg">{text}</div>
 	</div>
 {:else if role === "log"}

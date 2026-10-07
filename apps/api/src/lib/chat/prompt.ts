@@ -35,6 +35,8 @@ export interface PromptInput {
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
 	history: { who: string; text: string }[];
+	/** The sender carries on a chat someone else wrote in last: this turn starts a new agent session, with only the log. */
+	handover?: boolean;
 	sender: string;
 	message: string;
 	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
@@ -270,9 +272,13 @@ function backgroundSection(background: PromptInput["background"], now = Date.now
 	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
 }
 
-function historySection(history: PromptInput["history"]): string {
+/** Said before the conversation when the chat changed hands: the earlier turns ran in a session this one does not have. */
+const HANDOVER =
+	"The earlier turns of this chat were run by another person's agent session, not by you. You start fresh: you do not remember anything beyond the conversation quoted below, so read it for what was asked and done, and check the files rather than assume what that session did.";
+
+function historySection(history: PromptInput["history"], handover = false): string {
 	if (!history.length) return "";
-	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
+	return `${handover ? `${HANDOVER}\n\n` : ""}<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
 }
 
 function workspaceLayout(input: PromptInput): string {
@@ -352,7 +358,7 @@ export function buildPrompt(input: PromptInput): string {
 			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
-	const history = [historySection(input.history), backgroundSection(input.background)].filter(Boolean).join("\n\n");
+	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
 

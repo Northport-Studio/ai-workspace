@@ -331,6 +331,8 @@ export interface ChatMessageMeta {
 	steered?: boolean;
 	/** An agent message that is the reply so far of a turn that goes on (a message was steered into it). */
 	continued?: boolean;
+	/** A system line saying someone other than whoever wrote last carried the chat on, on their own agent account. */
+	handover?: { userId: string };
 	/** A system line saying the kernel ended a command in the box for memory. Told to the agent in the next turn's history. */
 	memory?: ChatMemoryNotice;
 }
