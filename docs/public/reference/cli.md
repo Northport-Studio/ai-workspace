@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-06
+updated: 2026-10-07
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -254,6 +254,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard criteria [--project <name>]` | The spec's acceptance criteria, numbered, with a tick on the ticked ones and the commits each stored tick was verified on; the `Open:` reason under an open one; the count; and the last `yard check`. |
 | `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the runner losing its copy of spec.md, and the project's counts change at once. |
 | `yard criteria open <n> "<reason>"` | Untick criterion `n` and put the reason under it (`- Open: …`). A tick Yard kept for it no longer holds. |
+| `yard spec status [--project <name>]` | The project's stage (`Draft`, `Working`, `Done`) and how many criteria are ticked, e.g. `Draft · 5/5 criteria ticked`, with `(done when this turn ends)` when an agent asked for Done. `--json` prints `{ ok, data: { status, label, criteria, pending } }`. |
+| `yard spec status done [--project <name>]` | Mark the project done. Refused while criteria are open that nobody accepted as is (it names them), while the project is set up or its spec written, and for a member who can only read the workspace. From an agent's turn it is applied when that turn ends without an error, a stop or a question, and no worktree is removed. From a person's terminal it is **Mark done**, at once. Only `done` can be set. |
 | `yard check -- <command…>` | Run a check (`yard check -- bun run check`), print its output as it comes, and keep its exit code, duration, the last 4 kB of its output and the worktrees' commits in Yard. It exits with the command's own exit code. One argument after `--` is run by the shell. |
 | `yard tests config show <repo>` | How Yard runs the repository's tests: the commands, their output formats and the setup, with the latest baseline. |
 | `yard tests config set <repo> <file.json>` | Set them for the workspace (`{ "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }`). See [Test baselines](../features/test-baselines.md#config). |
@@ -268,7 +270,9 @@ adds new repositories to the workspace in Yard: the box cannot.
 Agents are asked to tick each criterion with `yard criteria tick` as soon as
 it is verified, and to run the checks that verify it with `yard check`, so
 the project's page shows which commit each tick and the last check were on.
-Ticking a box in spec.md by hand still counts.
+Ticking a box in spec.md by hand still counts. When every criterion is ticked
+and the work is committed, they run `yard spec status done`, so a project
+worked on through chat does not stay a Draft.
 
 ## Environment variables
 

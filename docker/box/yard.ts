@@ -12,6 +12,7 @@
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
  *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
+ *   yard spec status [done]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] -- <command…>
@@ -51,6 +52,9 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
   yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
   yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
+  yard spec status                               the project's stage (Draft, Working, Done) and its ticked criteria
+  yard spec status done                          mark the project done once every criterion is ticked; from an agent
+                                                 turn it is applied when the turn ends well
   yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
 
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
@@ -431,6 +435,25 @@ if (group === "criteria" || group === "criterion") {
 		done(await ask({ op: "criteria.untick", ...scoped, index: n, reason }), (d) => console.log(`Open: ${d.index}. ${d.text} · ${d.done}/${d.total} ticked`));
 	}
 	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
+}
+
+if (group === "spec") {
+	const scoped = project ? { project } : {};
+	const usage = "usage: yard spec status [done]";
+	if (command !== "status") fail(usage);
+	const STAGES = { creating: "Setting up", draft: "Draft", ready: "Working", done: "Done" };
+	if (!target) {
+		done(await ask({ op: "spec.status", ...scoped }), (d) => {
+			const criteria = d.criteria.total ? ` · ${d.criteria.done}/${d.criteria.total} criteria ticked${d.criteria.open && d.criteria.accepted ? " (accepted as is)" : ""}` : " · no criteria";
+			console.log(`${STAGES[d.status] ?? d.status}${criteria}${d.pending === "done" ? " (done when this turn ends)" : ""}`);
+		});
+	}
+	if (target !== "done" || positional.length > 3) fail(`${usage}  (only done can be set; Work starts a project in Yard)`);
+	done(await ask({ op: "spec.setStatus", ...scoped, status: "done" }), (d) => {
+		if (d.already) console.log("The project is already done.");
+		else if (d.pending === "done") console.log("The project is marked done when this turn ends.");
+		else console.log("Marked done.");
+	});
 }
 
 if (group === "check") {

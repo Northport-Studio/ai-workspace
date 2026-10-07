@@ -178,6 +178,13 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   Without a progress file or task list it says what the agent is doing
   now, without the `cd <folder> &&` in front of a command.
 
+When every criterion is ticked and the work is committed, the agent marks the
+project done itself with `yard spec status done`, from a Draft too (a project
+worked on through chat only). The stage changes when its turn ends without an
+error, a stop or a question, the chat says "The agent marked the project
+done", and no worktree is removed. With criteria still open it cannot: it
+ticks them, or leaves them open with a reason for a person to accept as is.
+
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume →**.

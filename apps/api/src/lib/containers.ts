@@ -14,7 +14,7 @@ import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { TurnMode } from "../db/schema/index.ts";
-import { criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
+import { containerStatusInfo, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { titleOf } from "./chat/context.ts";
 import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMergeability, setPullBody, withOpenCriteria, withRelatedPulls, type Mergeable } from "./github/pulls.ts";
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
@@ -35,7 +35,8 @@ type UserRef = { id: string; name: string; email: string };
 /** The only stage changes that exist. Anything else is refused. */
 const TRANSITIONS: Record<ContainerStatus, ContainerStatus[]> = {
 	creating: ["draft", "ready"],
-	draft: ["ready"],
+	// Done from a draft: a project worked on through chat only, marked done by a person or (at its turn's end) its agent.
+	draft: ["ready", "done"],
 	ready: ["draft", "done"],
 	done: ["ready", "draft"],
 };
@@ -961,6 +962,49 @@ export class Containers {
 			.where(and(eq(containerCriterion.containerId, row.id), inArray(containerCriterion.text, unticked), isNull(containerCriterion.revokedAt)));
 	}
 
+	/** `yard spec status`: the stage, its label, the criteria, and a `done` an agent asked for that waits for its turn to end. */
+	async specStatus(row: ContainerRow): Promise<{ status: ContainerStatus; label: string; criteria: { done: number; total: number; open: number; accepted: boolean }; pending: "done" | null }> {
+		const criteria = await this.criteriaNow(row);
+		const accepted = !!row.criteriaAcceptedAt;
+		const info = containerStatusInfo(row.status, { direct: row.flow === "direct", agentState: row.agentState, criteria: { done: criteria.done, total: criteria.total, accepted } });
+		return { status: row.status, label: info.label, criteria: { done: criteria.done, total: criteria.total, open: Math.max(0, criteria.total - criteria.done), accepted }, pending: row.statusRequest ?? null };
+	}
+
+	/**
+	 * `yard spec status done`. From an agent's turn it is only recorded: the turn is still running, so it is applied
+	 * when that turn ends well (`onTurnEnd`), without the clean-up a person's Done does. From a person's terminal it is
+	 * **Mark done**, at once. Refused while criteria are open that nobody accepted: that stays a person's call.
+	 */
+	async requestDone(row: ContainerRow, by: { turnId: string } | null): Promise<{ status: ContainerStatus; pending: "done" | null; already: boolean }> {
+		if (row.closedAt || row.deletedAt) throw new RequestError(409, "invalid_transition", "The project is closed.");
+		if (row.status === "creating") throw new RequestError(409, "spec_not_ready", "The project is still being set up; it can be marked done once its spec is written and worked on.");
+		const criteria = await this.criteriaNow(row);
+		if (criteria.done < criteria.total && !row.criteriaAcceptedAt) {
+			throw new RequestError(409, "criteria_open", `${criteriaSentence(criteria, criteria.open)}. Tick them with \`yard criteria tick\`, or leave them open with a reason (\`yard criteria open\`) and let a person accept as is.`);
+		}
+		if (row.status === "done") return { status: "done", pending: null, already: true };
+		if (!by) return { status: (await this.markDone(row)).status, pending: null, already: false };
+		await this.set(row.id, { statusRequest: "done", statusRequestTurnId: by.turnId });
+		return { status: row.status, pending: "done", already: false };
+	}
+
+	/**
+	 * A `done` the agent asked for in the turn that just ended: applied when the turn ended well, asked nothing and left
+	 * nothing running, and the criteria are still all ticked (or accepted). Cleared either way, except for a turn that
+	 * carries on: its continuation inherits it. Returns the change to make, with what the chat should say.
+	 */
+	private async requestedStage(row: ContainerRow, end: TurnEnd, inBackground: boolean): Promise<{ change: Partial<ContainerRow>; say: string | null }> {
+		const asked = row.statusRequest && row.statusRequestTurnId && (row.statusRequestTurnId === end.turnId || row.statusRequestTurnId === end.resumesTurnId);
+		if (!asked) return { change: {}, say: null };
+		if (end.continues || end.held) return { change: { statusRequestTurnId: end.turnId }, say: null };
+		const cleared = { statusRequest: null, statusRequestTurnId: null };
+		if (!end.ok || end.cancelled || end.questions.length || inBackground || !TRANSITIONS[row.status].includes("done")) return { change: cleared, say: null };
+		if (this.deps.chats.busy(row.id)) return { change: cleared, say: "The project was not marked done: another chat of the project is still working." };
+		const criteria = await this.criteriaNow(row);
+		if (criteria.done < criteria.total && !row.criteriaAcceptedAt) return { change: cleared, say: `The project was not marked done: ${criteriaSentence(criteria, criteria.open)}.` };
+		return { change: { ...cleared, status: "done" }, say: "The agent marked the project done." };
+	}
+
 	async markDone(row: ContainerRow): Promise<ContainerRow> {
 		assertTransition(row.status, "done");
 		if (this.deps.chats.busy(row.id, ["implement", "spec-draft"])) throw new RequestError(409, "agent_busy", "The agent is still working.");
@@ -1065,6 +1109,8 @@ export class Containers {
 		if (!row) return;
 		// Out of AI usage: the work waits for the account and carries on by itself, in the same stage.
 		if (end.held) {
+			const kept = (await this.requestedStage(row, end, false)).change;
+			if (Object.keys(kept).length) await this.set(row.id, kept);
 			if (!this.deps.chats.busy(row.id)) await this.set(row.id, { agentState: "idle", error: null });
 			return;
 		}
@@ -1101,6 +1147,11 @@ export class Containers {
 				} else await tell("done", finishedTitle(row.title, criteria), "The agent finished the spec. Review the changes and open pull requests.");
 			}
 		}
+		// `yard spec status done` from this turn: settled before the automations, so a push sees the new stage. The agent
+		// finishing is not a person's Done: no worktree is cleaned up.
+		const requested = await this.requestedStage(row, end, inBackground);
+		next = { ...next, ...requested.change };
+		if (requested.say) await this.deps.chats.post(end.chat, { role: "system", text: requested.say }).catch(() => {});
 		const updated = await this.set(row.id, next);
 		await this.syncBlock(updated);
 		const fresh = await this.refresh(updated).catch(() => updated);

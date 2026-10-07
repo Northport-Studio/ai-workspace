@@ -176,6 +176,50 @@ describe("the yard command in a box", () => {
 		expect(await ask(boxOf(wsA, other.slug), { session: viewer, request: { op: "criteria.tick", index: 1, commits: {} } })).toMatchObject({ ok: false, code: "forbidden" });
 	}, 60_000);
 
+	test("yard spec status: reads the stage, refuses with criteria open, for a viewer or during setup, and from a terminal marks done at once", async () => {
+		const made = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Spec status" } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		const box = boxOf(wsA, made.slug);
+		const yard = async (...argv: string[]) => {
+			const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), ...argv], {
+				env: { ...process.env, YARD_BOX_SESSION: session(alex.id, wsA, made.slug), YARD_RUN_DIR: box.runDir, YARD_CONTAINER: made.slug },
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+			return { code: await proc.exited, out, err };
+		};
+		const read = JSON.parse((await yard("spec", "status", "--json")).out);
+		expect(read).toMatchObject({ ok: true, data: { status: "draft", label: "DRAFT", criteria: { done: 0, open: expect.any(Number) }, pending: null } });
+		const total = read.data.criteria.total as number;
+		expect(total).toBeGreaterThan(0);
+		expect((await yard("spec", "status")).out.trim()).toBe(`Draft · 0/${total} criteria ticked`);
+		expect((await yard("spec", "status", "ready")).err).toContain("usage: yard spec status [done]");
+
+		// Criteria open: refused, naming them and the next steps.
+		const refused = await yard("spec", "status", "done");
+		expect(refused.code).toBe(1);
+		expect(refused.err).toContain(`${total} of ${total} criteria still open: “`);
+		expect(refused.err).toContain("Tick them with `yard criteria tick`, or leave them open with a reason");
+		for (let i = 1; i <= total; i++) expect((await yard("criteria", "tick", String(i))).code).toBe(0);
+
+		// A viewer cannot; nor can anyone while the project is still being set up.
+		expect(await ask(box, { session: session(hannah.id, wsA, made.slug), request: { op: "spec.setStatus", status: "done" } })).toMatchObject({ ok: false, code: "forbidden" });
+		const { container: table } = await import("../../api/src/db/schema/index.ts");
+		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
+		await stack.api.deps.db.update(table).set({ status: "creating" }).where(eq(table.id, made.id));
+		expect(await ask(box, { session: session(alex.id, wsA, made.slug), request: { op: "spec.setStatus", status: "done" } })).toMatchObject({ ok: false, code: "spec_not_ready" });
+		await stack.api.deps.db.update(table).set({ status: "draft" }).where(eq(table.id, made.id));
+
+		// From a person's terminal it is Mark done, at once, from a draft.
+		const marked = await yard("spec", "status", "done");
+		expect(marked).toMatchObject({ code: 0, out: "Marked done.\n" });
+		expect(await container(made.id)).toMatchObject({ status: "done" });
+		expect((await yard("spec", "status")).out.trim()).toBe(`Done · ${total}/${total} criteria ticked`);
+		expect((await yard("spec", "status", "done")).out.trim()).toBe("The project is already done.");
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 60_000);
+
 	test("a session only works in the workspace and project it was handed out for", async () => {
 		// Workspace A's project session, dropped into workspace B's box: B is not A.
 		const boxB = boxOf(wsB, null);
