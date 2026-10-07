@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
@@ -42,8 +42,8 @@ export class TurnCredentials {
 		const base = join(spec.runDir, "creds");
 		this.hostDir = join(base, id);
 		this.hostArchive = join(base, `${id}.tgz`);
-		this.boxDir = join(driver.runPath(spec), "creds", id);
-		this.boxArchive = join(driver.runPath(spec), "creds", `${id}.tgz`);
+		this.boxDir = posix.join(driver.runPath(spec), "creds", id);
+		this.boxArchive = posix.join(driver.runPath(spec), "creds", `${id}.tgz`);
 	}
 
 	/** Creates the (empty) directory; with a bundle, unpacks it there. */

@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { posix } from "node:path";
 import type { BoxDriver } from "../box/driver.ts";
 import { redact } from "../log.ts";
 
@@ -15,7 +15,7 @@ export function gitToolingEnv(driver: BoxDriver, github: { token: string } | und
 		GH_TOKEN: github.token,
 		GITHUB_TOKEN: github.token,
 		YARD_GIT_TOKEN: github.token,
-		GIT_ASKPASS: join(driver.toolsDir, "askpass.sh"),
+		GIT_ASKPASS: posix.join(driver.toolsDir, "askpass.sh"),
 		// A token that does not reach a repository fails the command; it never waits at a prompt nobody sees.
 		GIT_TERMINAL_PROMPT: "0",
 		GH_PROMPT_DISABLED: "1",

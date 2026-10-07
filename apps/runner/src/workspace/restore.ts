@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { assertChildOfRoot } from "../fs/jail.ts";
@@ -58,7 +58,7 @@ export async function restoreWorkspace(deps: RestoreDeps, account: WorkspaceAcco
 	const hostBundle = join(spec.runDir, "restore.bundle");
 	if (bundle.urls[0] && (await download(bundle.urls[0].url, hostBundle))) {
 		deps.chown(hostBundle, account);
-		const inBox = join(deps.driver.runPath(spec), "restore.bundle");
+		const inBox = posix.join(deps.driver.runPath(spec), "restore.bundle");
 		const fetched = await deps.git.run(spec, home, ["fetch", "-q", inBox, "+refs/heads/main:refs/remotes/backup/main"], { allowFail: true });
 		// Keep the working files exactly as downloaded; only history moves.
 		if (fetched.code === 0) await deps.git.run(spec, home, ["reset", "-q", "--soft", "refs/remotes/backup/main"], { allowFail: true });
