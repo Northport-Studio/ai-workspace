@@ -4,10 +4,13 @@
 	import { page } from "$app/state";
 	import { Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor, type SecondFactor, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
-	import { safeNext, withNext } from "#lib/state/nav.ts";
+	import { safeNext, withEmail, withNext } from "#lib/state/nav.ts";
 	import { passkeysSupported } from "#lib/state/webauthn.ts";
 
-	let email = $state("");
+	/** The address an invite was sent to, when the sign-in came from one. */
+	const invited = page.url.searchParams.get("email")?.trim() || null;
+
+	let email = $state(invited ?? "");
 	let password = $state("");
 	let code = $state("");
 	/** How the second step is being answered right now; it starts on the person's default. */
@@ -212,5 +215,5 @@
 		<Button full variant="outline" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in with a passkey</Button>
 	{/if}
 
-	<span class="text-center text-[12px] text-fg-5">New here? <a href={withNext("/signup", next)}>Create an account</a></span>
+	<span class="text-center text-[12px] text-fg-5">New here? <a href={withEmail(withNext("/signup", next), invited)}>Create an account</a></span>
 {/if}

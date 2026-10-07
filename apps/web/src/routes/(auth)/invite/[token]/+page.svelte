@@ -5,11 +5,17 @@
 	import { Button, Spinner } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { InviteState } from "#lib/state/invite.svelte.ts";
-	import { ROLE_LABEL, withNext } from "#lib/state/nav.ts";
+	import { ROLE_LABEL, withEmail, withNext } from "#lib/state/nav.ts";
 
 	const invite = new InviteState();
 	const token = $derived(page.params.token ?? "");
 	const here = $derived(`/invite/${token}`);
+	/** Where sign-in, signup and verification come back to: this page, joining on arrival. */
+	const back = $derived(`${here}?accept=1`);
+	/** The address the invite is bound to, prefilled in the sign-in and signup forms. */
+	const invitedEmail = $derived(invite.preview?.email ?? null);
+	/** Joined once on arrival from `?accept=1`; the Join button stays for anything that stops it. */
+	let autoAccepted = false;
 	/** The session lookup has finished, so "signed out" is not shown for a moment to someone signed in. */
 	let sessionChecked = $state(false);
 
@@ -22,6 +28,20 @@
 		});
 	});
 
+	// Back from signup, sign-in or verification: join without another click when the account can.
+	$effect(() => {
+		if (autoAccepted || !sessionChecked || invite.status !== "ready" || !invite.preview) return;
+		if (page.url.searchParams.get("accept") !== "1" || auth.status !== "authed" || !auth.user) return;
+		const user = auth.user;
+		const bound = invite.preview.email;
+		if (bound && bound.toLowerCase() !== user.email.toLowerCase()) return;
+		autoAccepted = true;
+		untrack(() => {
+			if (!user.emailVerified) void goto(withNext("/verify", back));
+			else void join();
+		});
+	});
+
 	async function join() {
 		const slug = await invite.accept(token);
 		if (!slug) return;
@@ -30,7 +50,7 @@
 	}
 
 	async function switchAccount() {
-		if (await auth.signOut()) await goto(withNext("/signin", here));
+		if (await auth.signOut()) await goto(withEmail(withNext("/signin", back), invitedEmail));
 	}
 </script>
 
@@ -63,8 +83,8 @@
 			</span>
 		{/if}
 	{:else}
-		<Button full href={withNext("/signup", here)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Create an account</Button>
-		<Button full variant="outline" href={withNext("/signin", here)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in</Button>
+		<Button full href={withEmail(withNext("/signup", back), invitedEmail)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Create an account</Button>
+		<Button full variant="outline" href={withEmail(withNext("/signin", back), invitedEmail)} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Sign in</Button>
 	{/if}
 {:else if invite.status === "invalid"}
 	<div class="flex flex-col gap-[8px]" data-page="invite-invalid">
