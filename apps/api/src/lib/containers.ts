@@ -1120,14 +1120,24 @@ export class Containers {
 		if (!end.ok || end.questions.length || row.closedAt || row.deletedAt) return;
 		const ws = await this.workspaceOf(row);
 		if (!ws.autoApproveSpec && !ws.autoPush) return;
-		if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) return;
-		const runnerId = ws.runnerId;
-		const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, end.userId));
-		if (!actor) return;
 		const say = (text: string) => chats.post(end.chat, { role: "system", text }).then(
 			() => {},
 			() => {},
 		);
+		const locked = await this.readOnlyRepos(ws.id);
+		const trees = () => this.repoRows(row.id).then((rows) => rows.filter(({ link, repo: r }) => link.mode === "worktree" && link.stats && !link.stats.removed && !locked.has(r.id)));
+		const unpushed = async () => (await trees()).some(({ link }) => link.stats!.dirty > 0 || (link.stats!.commits > 0 && !(link.stats!.pushed && link.stats!.unpushed === 0)));
+		// Auto-push is on and there is work to push, but it cannot happen now: said in the chat, never skipped silently.
+		const notPushed = async (why: string) => {
+			if (ws.autoPush && end.mode !== "spec-draft" && (await unpushed())) await say(`Nothing was pushed automatically: ${why}`);
+		};
+		if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) {
+			await notPushed("the workspace's runner is offline. Push from the Git panel once it is back.");
+			return;
+		}
+		const runnerId = ws.runnerId;
+		const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, end.userId));
+		if (!actor) return;
 		const reason = (err: unknown) => (err instanceof Error ? err.message : String(err)).slice(0, 300);
 
 		if (end.mode === "spec-draft") {
@@ -1144,11 +1154,11 @@ export class Containers {
 			return;
 		}
 
-		if (!ws.autoPush || (row.status !== "ready" && row.status !== "done")) return;
+		// Pushed in every stage (a project worked on only through chat stays a draft), but not while it is set up.
+		if (!ws.autoPush) return;
+		if (row.status === "creating") return notPushed("the project is still being set up.");
 		// Another chat's agent is still changing the worktrees: its own turn end pushes.
-		if (chats.busy(row.id)) return;
-		const locked = await this.readOnlyRepos(ws.id);
-		const trees = () => this.repoRows(row.id).then((rows) => rows.filter(({ link, repo: r }) => link.mode === "worktree" && link.stats && !link.stats.removed && !locked.has(r.id)));
+		if (chats.busy(row.id)) return notPushed("another chat of this project is still working; its turn will push when it ends.");
 		if (!(await trees()).some(({ link }) => link.stats!.dirty > 0 || (link.stats!.commits > 0 && !(link.stats!.pushed && link.stats!.unpushed === 0)) || (ws.autoOpenPr && link.stats!.pushed && !link.prState))) return;
 
 		let git: Awaited<ReturnType<typeof githubUsers.actor>>;

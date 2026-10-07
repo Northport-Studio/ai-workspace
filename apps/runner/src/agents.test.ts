@@ -829,6 +829,20 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${compassId}`, { method: "DELETE" });
 	}, 150_000);
 
+	test("auto-push: a chat turn in a draft project that commits is pushed, and the chat says so", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } });
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Chat about the header", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		await settled(alex, made.chatId);
+		// Nobody presses Work: the project is worked on through chat only, and stays a draft.
+		await say(alex, made.chatId, "@@write atlas/FROM-CHAT.md\nwritten in a chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'From chat'\n@@say Committed.");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "From chat", 30_000, "the chat's commit on GitHub");
+		await until(async () => (await chatOf(alex, made.chatId)).messages.some((m) => m.role === "system" && m.text.includes("Pushed northport/atlas.")), 15_000, "the push message");
+		expect(await container(made.id)).toMatchObject({ status: "draft" });
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 90_000);
+
 	test("criteria left open: the chat says so, the pull request is a draft that lists them first, and accepting marks it ready", async () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
 		const before = gh.pulls.length;
