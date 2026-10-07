@@ -33,7 +33,7 @@ const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "con
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue"] as const;
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background"] as const;
 
@@ -341,6 +341,7 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/ui/app/SidebarClosedRow.svelte",
 			"apps/api/src/v1/containers.ts",
 			"apps/api/src/lib/containers.ts",
+			"apps/api/src/lib/naming.ts",
 			"apps/runner/src/container/**",
 		],
 		run: PROJECT,
@@ -397,6 +398,11 @@ export const RULES: readonly Rule[] = [
 		why: "sheets of the workspace canvas: the tabs, who may open one, and blocks shown on another",
 		paths: ["apps/web/src/lib/canvas/{SheetTabs,SheetAccessDialog}.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
 		run: ["sheets", "canvas"],
+	},
+	{
+		why: "the hotkey table (canvas tools, view tabs) and the account's appearance settings (sidebars, files view, canvas)",
+		paths: ["apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/state/preferences.svelte.ts"],
+		run: WORKSPACE,
 	},
 	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },
 	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts"], run: CANVAS },

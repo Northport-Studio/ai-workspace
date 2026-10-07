@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, hostPathMismatch, toBoxPath } from "./docker.ts";
+import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, toBoxPath } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import type { BoxSpec } from "./driver.ts";
@@ -410,8 +410,17 @@ describe("a data directory the Docker host cannot see", () => {
 	});
 
 	test("the message names the run directory and the fix", () => {
-		const message = dataDirNotOnHost("/var/lib/yard-x/run/ws-ws_agentlogin");
+		const message = dataDirNotOnHost("/var/lib/yard-x/run/ws-ws_agentlogin", "/var/lib/yard-x");
 		expect(message).toContain("/var/lib/yard-x/run/ws-ws_agentlogin");
-		expect(message).toContain("RUNNER_DATA_DIR");
+		expect(message).toContain("RUNNER_DATA_DIR is /var/lib/yard-x");
+		expect(message).toContain("/var/lib/yard/runner-2");
+	});
+
+	test("while the start-up check found a problem, a box is refused with it before Docker is asked anything", async () => {
+		const calls: string[][] = [];
+		const driver = new DockerDriver("yard-box:latest", async (argv) => (calls.push(argv), { code: 0, stdout: "", stderr: "" }), "owner", () => "RUNNER_DATA_DIR is /var/lib/yard-130p, but …");
+		const refused = await driver.ensure(spec).catch((err: unknown) => err as { code?: string; message: string });
+		expect(refused).toMatchObject({ code: "box_mounts_unseen", message: "RUNNER_DATA_DIR is /var/lib/yard-130p, but …" });
+		expect(calls).toEqual([]);
 	});
 });

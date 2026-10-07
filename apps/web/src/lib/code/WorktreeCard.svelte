@@ -49,6 +49,7 @@
 		sending = true;
 		try {
 			const inProgress = git.operation !== null;
+			// The fetch may move the base: the list is read again after it, not taken from before.
 			const files = await filesToResolve({ inProgress, conflicted: git.conflicted, fetch: () => git.fetch(true), conflicts: () => git.loadConflicts() });
 			if (!files) return;
 			if (await onresolve({ repo, files, inProgress })) finishing = false;

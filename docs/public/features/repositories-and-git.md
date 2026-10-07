@@ -9,6 +9,8 @@ covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
   - apps/web/src/lib/canvas/repo-branch.svelte.ts
+  - apps/web/src/lib/canvas/repo-refs.svelte.ts
+  - apps/api/src/lib/github/pulls.ts
   - apps/web/src/lib/canvas/blocks/Repo.svelte
   - apps/web/src/lib/canvas/repo-status.svelte.ts
   - apps/web/src/lib/code/collapsed.svelte.ts
@@ -96,6 +98,31 @@ workspace reads that one from now on: the block's files, its code excerpts
 and the explorer all follow, and new projects start from it and open their
 pull requests against it. It cannot be changed while the canvas is
 read-only.
+
+## Pull requests and branches
+
+The repository block's `⋯` menu has **Pull requests** and **Branches**. Each
+opens a window you can move and resize, listing the repository's open pull
+requests (author, target branch, whether it has conflicts, how its checks
+went) or its branches.
+
+Every row has **New project from this**. Pick what the project is for:
+**Work on it**, **Fix conflicts**, **Fix review comments / CI** or **Review**
+(a branch offers **Work on it** and **Review**). The Create project dialog
+opens with the repository block as context and instructions for that intent,
+which you can change.
+
+- A project from a **pull request** works on the pull request's own branch,
+  so what it pushes updates the pull request. A branch can be checked out in
+  one place only: when another project already works on it, or the workspace
+  reads the repository at it, creating the project is refused and says where
+  it is. Pull requests from forks are listed but cannot start a project,
+  since their branch is not in the repository.
+- A project from a **branch** gets a branch of its own that starts where
+  that branch is.
+
+The lists need GitHub access to the repository: your own connection, or the
+organization's GitHub App.
 
 ## Read-only repositories
 
@@ -202,10 +229,20 @@ also has the actions that move the branch:
   merges the base into the branch (Yard never rebases and never
   force-pushes). If that would conflict, the worktree is left exactly as it
   was and the conflicting files are listed.
+- **Migrations numbered twice.** When the branch and its base both added a
+  drizzle migration with the same number (`0042_…sql` on each side), the
+  update does not stop on `meta/_journal.json` and the snapshots: the
+  base keeps its numbers, the branch's migrations move up after the base's
+  highest, and the journal and snapshots are made again (with the
+  repository's `drizzle-kit generate` when it is installed in the
+  worktree, or else by adding the moved entries to the base's journal). The
+  merge is committed without the agent, and the message says what moved.
+  Only when something else conflicts too is the agent asked.
 
 When a pull request conflicts, a card lists the files and offers **Resolve
 with the agent**: Yard fetches the base and asks the agent, in your chat,
-to merge it, read each conflicted file, settle it, run the checks and
+to merge it. The files the request names are read again as it is sent, so
+they are the ones that conflict then. The agent is asked to read each conflicted file, settle it, run the checks and
 commit. Nothing is pushed: when the agent is done, **Push** sends the merge
 and GitHub looks at the pull request again. A merge that stopped half way
 can be handed to the agent the same way, or undone with **Abort the
@@ -216,7 +253,9 @@ one after the other, queue them for merge (see
 [Projects and specs](projects-and-specs.md#merge-queue)).
 
 Pushes, opened and merged pull requests and new conflicts are also
-recorded as lines in the project's chat (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
+recorded as lines in the project's chat. A conflict is said once per base
+commit, in the project's main chat: syncing again or pushing a commit that
+does not fix it says nothing new (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
 
 In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
 (for example `gh pr view`) work with your GitHub connection. The token is

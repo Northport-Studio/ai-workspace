@@ -51,6 +51,26 @@ export interface BlockDndHooks {
 	outside?(from: BlockSource, point: ScreenPoint): boolean;
 }
 
+/**
+ * How close (screen px) the pointer must come to a note's text before a block dragged over its card aims
+ * into it. Small, so a block can be moved past a note, or set down beside one, without merging.
+ */
+export const MERGE_REACH_PX = 4;
+/** How long (ms) the pointer must stay over one note before its merge line shows, when the drag asks for a delay. */
+export const MERGE_DELAY_MS = 150;
+
+export interface BlockDndOptions {
+	/** How close (screen px) the pointer must come to an editor before it counts as over it; `MERGE_REACH_PX` when left out. */
+	reach?: () => number;
+}
+
+/** A drag that should hold still over a zone for a moment before it aims there (a canvas block over a note). */
+export interface AimDelay {
+	ms: number;
+	/** Called once the delay has passed with the pointer still over the zone: aim again (the pointer may not move). */
+	retry: () => void;
+}
+
 export interface BlockTarget {
 	zone: BlockZone;
 	gap: number;
@@ -59,7 +79,10 @@ export interface BlockTarget {
 export class BlockDnd {
 	readonly hooks: BlockDndHooks;
 	readonly #zones = new Map<Element, BlockZone>();
+	readonly #reach: () => number;
 	#aimed: BlockZone | null = null;
+	/** The zone a delayed aim is waiting on, since when, and the timer that aims again. */
+	#hover: { zone: BlockZone; since: number; timer: ReturnType<typeof setTimeout> } | null = null;
 	/** A block is being dragged: zones may show where it would go. */
 	active = $state(false);
 	/**
@@ -69,8 +92,9 @@ export class BlockDnd {
 	 */
 	carried = $state.raw<(ScreenPoint & { zone: BlockZone; text: string; icon: "link" | "note" }) | null>(null);
 
-	constructor(hooks: BlockDndHooks = {}) {
+	constructor(hooks: BlockDndHooks = {}, options: BlockDndOptions = {}) {
 		this.hooks = hooks;
+		this.#reach = options.reach ?? (() => MERGE_REACH_PX);
 	}
 
 	/** Adds a zone; the returned function takes it away again. */
@@ -86,13 +110,16 @@ export class BlockDnd {
 	 * The zone under a point on screen and the gap a drop there would go into,
 	 * showing the drop line in it. Only what is on top counts: a note under a
 	 * toolbar or a dialog is not a target. `skip` is something the pointer
-	 * carries (the dragged canvas block), looked through.
+	 * carries (the dragged canvas block), looked through. With `delay`, a zone
+	 * is only aimed at once the pointer has stayed over it that long.
 	 */
-	aim(point: ScreenPoint, skip?: Element | null): BlockTarget | null {
+	aim(point: ScreenPoint, skip?: Element | null, delay?: AimDelay): BlockTarget | null {
 		const top = document.elementsFromPoint(point.x, point.y).find((element) => !skip?.contains(element)) ?? null;
 		const root = top?.closest("[data-block-zone]");
 		let zone = (root && this.#zones.get(root)) || (top ? this.#near(top, point) : null);
 		if (zone && !zone.accepts()) zone = null;
+		if (zone && delay && delay.ms > 0 && !this.#settled(zone, delay)) zone = null;
+		else if (!zone || !delay) this.#stopHover();
 		if (this.#aimed && this.#aimed !== zone) this.#aimed.clear();
 		this.#aimed = zone;
 		const gap = zone?.aim(point) ?? null;
@@ -105,18 +132,36 @@ export class BlockDnd {
 	 * what the pointer is over; it must be that card (something the editor is inside).
 	 */
 	#near(top: Element, point: ScreenPoint): BlockZone | null {
+		const reach = this.#reach();
 		for (const zone of this.#zones.values()) {
 			const el = zone.element;
 			if (!top.contains(el)) continue;
 			const rect = el.getBoundingClientRect();
-			const reach = 12 * (rect.width / el.offsetWidth || 1);
 			if (point.x >= rect.left - reach && point.x <= rect.right + reach && point.y >= rect.top - reach && point.y <= rect.bottom + reach) return zone;
 		}
 		return null;
 	}
 
-	/** Takes the drop line away, wherever it is. */
-	clear(): void {
+	/** Whether the pointer has been over `zone` for `delay.ms`; the first time it is not, a timer aims again once it has. */
+	#settled(zone: BlockZone, delay: AimDelay): boolean {
+		const now = performance.now();
+		if (this.#hover?.zone !== zone) {
+			this.#stopHover();
+			// A few ms early: a timer may fire just before the time it was set for.
+			this.#hover = { zone, since: now, timer: setTimeout(() => delay.retry(), delay.ms + 5) };
+			return false;
+		}
+		return now - this.#hover.since >= delay.ms;
+	}
+
+	#stopHover(): void {
+		if (this.#hover) clearTimeout(this.#hover.timer);
+		this.#hover = null;
+	}
+
+	/** Takes the drop line away, wherever it is. `keepWaiting`: a delayed aim still waiting on a zone keeps waiting. */
+	clear(keepWaiting = false): void {
+		if (!keepWaiting) this.#stopHover();
 		this.#aimed?.clear();
 		this.#aimed = null;
 	}

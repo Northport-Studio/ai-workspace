@@ -2,10 +2,15 @@
 	import { CommentBadge, CommentThread } from "@yard/shared/ui";
 	import {
 		ArchivedList,
+		CanvasSettings,
+		ShortcutSheet,
+		type CanvasSettingsValue,
 		BlockActionBar,
 		BlockFrame,
 		BlockTile,
 		BranchPicker,
+		RepoRefList,
+		type RepoRefRow,
 		CanvasOfflinePill,
 		CanvasToolbar,
 		ChatLogBlock,
@@ -32,6 +37,8 @@
 		ModeSwitch,
 		NoteAttachment,
 		NoteBlock,
+		TreeBlock,
+		type TreeBlockNode,
 		PresenceCursor,
 		ReferenceCard,
 		ReferencePicker,
@@ -105,9 +112,9 @@
 		{ kind: "row", text: "Fjord · 17 · June", cells: ["Fjord", "17", "June"] },
 	];
 	const contextItems: ContextBoxItem[] = [
-		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale." },
-		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo." },
-		{ id: "ci3", kind: "image", title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
+		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale.", x: 0, y: 0, w: 280, h: 160, badge: "IN 1 PROJECT" },
+		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo.", x: 320, y: 40, w: 280, h: 140 },
+		{ id: "ci3", kind: "image", x: 60, y: 220, w: 460, h: 240, title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
 	];
 	// File previews: the app renders and sanitises Markdown and highlights code; these are what it hands over.
 	const mdPreview: FilePreviewText = {
@@ -225,6 +232,17 @@
 	let branchCurrent = $state("main");
 	const branchMatches = $derived(allBranches.filter((branch) => branch.includes(branchQuery.trim().toLowerCase())).sort((a, b) => Number(b === branchCurrent) - Number(a === branchCurrent)));
 
+	// ── RepoRefList ──────────────────────────────────────────────────────────
+	const refPulls: RepoRefRow[] = [
+		{ id: "pr:42", number: 42, title: "Bulk select in the asset grid", branch: "feat/bulk-select", meta: "mira · into main · 2h ago", url: "#", tags: [{ label: "checks failing", tone: "red" }] },
+		{ id: "pr:39", number: 39, title: "Audit trail for deletions", branch: "feat/audit-trail", meta: "jonas · into main · 1d ago", url: "#", tags: [{ label: "conflicts", tone: "amber" }, { label: "checks passed", tone: "green" }] },
+		{ id: "pr:37", number: 37, title: "Faster thumbnails", branch: "spike/webgl-thumbnails", meta: "ext-dev · into main · 3d ago", url: "#", tags: [{ label: "draft", tone: "muted" }], blocked: "From a fork: its branch is not in this repository, so no project can push to it." },
+	];
+	const refBranches: RepoRefRow[] = allBranches.slice(0, 5).map((branch) => ({ id: `branch:${branch}`, title: branch, current: branch === "main" }));
+	let refOpen = $state<string | null>("pr:42");
+	let refBranchOpen = $state<string | null>(null);
+	const refIntents = (row: RepoRefRow) => (row.number !== undefined ? [{ id: "work", label: "Work on it" }, { id: "conflicts", label: "Fix conflicts" }, { id: "checks", label: "Fix review comments / CI" }, { id: "review", label: "Review" }] : [{ id: "work", label: "Work on it" }, { id: "review", label: "Review" }]);
+
 	let lastAction = $state("—");
 	let commentDraft = $state("");
 
@@ -248,6 +266,24 @@
 		{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true },
 		{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: "Undo move (Ctrl Z)", divider: true },
 		{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: "Nothing to redo", disabled: true },
+	];
+
+	/** The canvas's own toolbar: a column with tooltips that name the keys. */
+	const verticalTools: CanvasTool[] = [
+		{ id: "add", label: "Add", icon: "plus", title: "Add a block", keys: "⇧A", expanded: false },
+		{ id: "note", label: "Add note", icon: "note", primary: false, title: "Add a note", keys: "N" },
+		{ id: "upload", label: "Upload", icon: "file-up", primary: false, title: "Upload files", keys: "U" },
+		{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", keys: "⇧O" },
+		{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: "Undo move", keys: "⌘Z" },
+		{ id: "redo", label: "Redo", icon: "redo", primary: false, title: "Nothing to redo", keys: "⇧⌘Z", disabled: true },
+		{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, title: "Canvas settings", keys: "⇧S", expanded: false },
+	];
+	let canvasSettingsDemo = $state<CanvasSettingsValue>({ grid: true, snap: true, gridSnap: false, mergeReach: 4 });
+	let sheetOpen = $state(false);
+	const shortcutGroups = [
+		{ group: "Add", items: [{ label: "Add a block…", keys: "⇧A" }, { label: "Add a note", keys: "N" }, { label: "Add a repository…", keys: "⇧R" }, { label: "Upload files", keys: "U" }] },
+		{ group: "Canvas", items: [{ label: "Organize the canvas…", keys: "⇧O" }, { label: "Undo", keys: "⌘Z" }, { label: "Select all", keys: "⌘A" }] },
+		{ group: "General", items: [{ label: "Keyboard shortcuts", keys: "?" }, { label: "Switch view (Canvas, Spec, Files, Git)", keys: "1" }] },
 	];
 
 	// ── OrganizeDialog ───────────────────────────────────────────────────────
@@ -359,6 +395,13 @@
 	let miniMode = $state<CanvasMode>("select");
 	let miniNote = $state("Click a block to select it, shift-click to add. A block's badge names the projects that link it.");
 
+	let treeDemo = $state<TreeBlockNode[]>([
+		{ id: "t1", title: "Design", children: [{ id: "t11", title: "Tokens", linked: true, linkLabel: "canvas/tokens.md", children: [] }, { id: "t12", title: "Components", children: [{ id: "t121", title: "Buttons", children: [] }] }] },
+		{ id: "t2", title: "Build", collapsed: true, children: [{ id: "t21", title: "API", children: [] }, { id: "t22", title: "Web", children: [] }] },
+		{ id: "t3", title: "Ship", linked: true, linkLabel: "Launch checklist", children: [{ id: "t31", title: "Docs", children: [] }] },
+	]);
+	const foldDemo = (nodes: TreeBlockNode[], id: string): TreeBlockNode[] => nodes.map((n) => (n.id === id ? { ...n, collapsed: !n.collapsed } : { ...n, children: foldDemo(n.children, id) }));
+
 	const selectedBlocks = $derived(sel);
 	const single = $derived(sel.length === 1 && miniMode === "select" ? sel[0] : null);
 	const edges: CanvasEdge[] = [{ id: "r1-f1", kind: "source", d: sourceEdgePath(rects.r1!, rects.f1!) }];
@@ -375,7 +418,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis)" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis), zoomed out (the title alone)" surface="canvas">
 	<div class="relative h-[300px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -434,6 +477,19 @@
 			<LinkBlock title="Pinned and selected" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
+	</div>
+	<div class="flex w-[300px] flex-none flex-col gap-[6px] self-start" data-far-demo>
+		<span class="font-mono text-[10.5px] text-fg-4">Zoomed out to 40%: the title alone, still readable</span>
+		<div class="relative h-[100px] w-[300px] overflow-hidden">
+			<div class="absolute left-0 top-0 h-[250px] w-[750px] origin-top-left" style="transform:scale(0.4)">
+				<BlockFrame id="far1" x={20} y={20} width={280} height={180} selected={false} zoom={0.4} title="Bulk select in the asset library">
+					<NoteBlock author="Alex" preview={[]} />
+				</BlockFrame>
+				<BlockFrame id="far2" x={360} y={20} width={300} height={180} selected={false} zoom={0.4} title="northport/atlas">
+					<NoteBlock author="Alex" preview={[]} />
+				</BlockFrame>
+			</div>
+		</div>
 	</div>
 </Demo>
 
@@ -687,6 +743,21 @@
 	</div>
 </Demo>
 
+<Demo name="RepoRefList" note="the repo block's Pull requests and Branches windows: each row starts a new project with an intent; a fork's pull request cannot; loading, could not be read" surface="canvas">
+	<div class="flex h-[340px] w-[520px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="pull requests" rows={refPulls} intentsOf={refIntents} open={refOpen} emptyText="No open pull requests." onopen={(id) => (refOpen = id)} onstart={(id, intent) => (lastAction = `new project from ${id}: ${intent}`)} />
+	</div>
+	<div class="flex h-[300px] w-[380px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="branches" rows={refBranches} intentsOf={refIntents} searchable open={refBranchOpen} footnote="A project from a branch gets its own ctr/ branch, starting where this one is." onopen={(id) => (refBranchOpen = id)} onstart={(id, intent) => (lastAction = `new project from ${id}: ${intent}`)} />
+	</div>
+	<div class="flex h-[140px] w-[380px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="pull requests" rows={[]} intentsOf={refIntents} loading onopen={() => {}} onstart={() => {}} />
+	</div>
+	<div class="flex h-[140px] w-[380px] max-w-full self-start overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+		<RepoRefList noun="pull requests" rows={[]} intentsOf={refIntents} error="Yard cannot read acme/atlas on GitHub. Connect GitHub under Account." onopen={() => {}} onstart={() => {}} />
+	</div>
+</Demo>
+
 <Demo name="CanvasOfflinePill" note="top centre of a canvas while the runner is offline (or the connection lagging): red, with a spinner; the tooltip says what is on screen meanwhile" surface="canvas">
 	<CanvasOfflinePill detail="Changes are not saved until the runner is back." />
 	<div class="w-[200px] overflow-hidden"><CanvasOfflinePill class="max-w-full" /></div>
@@ -739,7 +810,7 @@
 	</div>
 </Demo>
 
-<Demo name="ContextBox" note="a group: solid card; a preview per kind (note, image, file, link, code, repo, a group inside it), one being dragged out; drop active; empty; clickable, draggable tiles; its name being typed (double-click a name to rename)" surface="canvas">
+<Demo name="ContextBox" note="a group: solid card with a read-only mini canvas of its blocks at their places in the group (one linked to a project carries its badge; blocks without a place are laid out in rows); a preview per kind (note, image, file, link, code, repo, a group inside it), one being dragged out; drop active; empty; clickable, draggable tiles; its name being typed (double-click a name to rename)" surface="canvas">
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} /></div>
 	<div class="h-[320px] w-[420px]"><ContextBox title="Everything about bulk select" items={contextKinds} draggable onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
 	<div class="h-[230px] w-[300px]"><ContextBox title="UI rules" items={contextItems} dropActive onitemclick={(id) => (lastAction = `item ${id}`)} /></div>
@@ -818,6 +889,21 @@
 	<div class="h-[200px] w-[440px]">
 		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
 	</div>
+</Demo>
+
+<Demo name="TreeBlock" note="branches coloured per top-level branch, a folded branch with its count, nodes that open what they link to; zoomed out (depth 2: the top two levels); empty" surface="canvas">
+	<div class="h-[260px] w-[320px] self-start">
+		<TreeBlock
+			title="Launch plan"
+			nodes={treeDemo}
+			ontoggle={(id) => (treeDemo = foldDemo(treeDemo, id))}
+			onopen={(id) => (miniNote = `Open: ${id}`)}
+		/>
+	</div>
+	<div class="h-[160px] w-[320px] self-start">
+		<TreeBlock title="Launch plan" nodes={treeDemo} depth={2} />
+	</div>
+	<div class="h-[90px] w-[240px] self-start"><TreeBlock title="Empty" nodes={[]} /></div>
 </Demo>
 
 <Demo name="ChatLogBlock" note="last lines by tone, long text, empty, made taller (lines wrap and scroll)" surface="canvas">
@@ -937,17 +1023,17 @@
 	</div>
 </Demo>
 
-<Demo name="EdgeLayer" note="repo → extracted file, and an arrow someone drew (yard-canvas connect) with its label" surface="canvas">
+<Demo name="EdgeLayer" note="repo → extracted file; a connector with a label (yard-canvas connect)" surface="canvas">
 	<div class="relative h-[300px] w-full overflow-hidden">
 		<EdgeLayer
 			edges={[
 				{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
-				{ id: "l", kind: "link", label: "reads", ...linkEdgePath({ x: 20, y: 200, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
+				{ id: "l", kind: "link", label: "depends on", ...linkEdgePath({ x: 360, y: 90, w: 220, h: 60 }, { x: 120, y: 210, w: 220, h: 60 }) },
 			]}
 		/>
-		<div class="absolute left-[20px] top-[200px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface p-[10px] font-mono text-[11px] text-fg-3">note</div>
 		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface-3 p-[10px] font-mono text-[11px] text-fg-3">repo</div>
 		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-accent/30 bg-surface p-[10px] font-mono text-[11px] text-fg-3">file</div>
+		<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface p-[10px] font-mono text-[11px] text-fg-3">note</div>
 	</div>
 </Demo>
 
@@ -961,6 +1047,23 @@
 	<CanvasToolbar tools={tools.map((t) => (t.id === "repo" ? { ...t, expanded: true } : t))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, disabled: t.id !== "block" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
 	<CanvasToolbar tools={tools.map((t) => ({ ...t, primary: t.id === "upload" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
+	<div class="flex items-end gap-[24px] pr-[180px]">
+		<CanvasToolbar vertical tools={verticalTools} ontool={(id) => (lastAction = `tool ${id}`)} />
+		<CanvasToolbar vertical tools={verticalTools.map((t) => (t.id === "settings" ? { ...t, expanded: true } : { ...t, disabled: t.id !== "settings" }))} ontool={(id) => (lastAction = `tool ${id}`)} />
+	</div>
+</Demo>
+
+<Demo name="CanvasSettings" note="the toolbar's settings popover: grid, snapping to blocks and to the grid, and how close a dragged block must come to a note to merge; saved with the account" surface="canvas">
+	<div class="w-[280px] rounded-[12px] border border-line-soft bg-surface-3 p-[12px]">
+		<CanvasSettings value={canvasSettingsDemo} onchange={(change) => (canvasSettingsDemo = { ...canvasSettingsDemo, ...change })} />
+	</div>
+</Demo>
+
+<Demo name="ShortcutSheet" note="“?” on the canvas: every shortcut the page has, by group">
+	<button type="button" class="rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg" data-demo-shortcuts onclick={() => (sheetOpen = true)}>Open the shortcut sheet</button>
+	{#if sheetOpen}
+		<ShortcutSheet groups={shortcutGroups} onclose={() => (sheetOpen = false)} />
+	{/if}
 </Demo>
 
 <Demo name="OrganizeDialog" note="“Organize…” on the canvas: by type (default) or by proximity with an island distance; before and after drawn at the same scale, coloured by kind; the summary; Apply names how many blocks move">

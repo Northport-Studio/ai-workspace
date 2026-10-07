@@ -319,10 +319,16 @@ export const runnerMethods = {
 	"git.fetch": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), OkResult),
 	/** Fetches, then fast-forwards the branch to its upstream. A diverged branch is left alone (`upstream_diverged`). */
 	"git.pull": defineMethod(z.object({ root: RootRef, auth: GitAuth.optional() }), z.object({ updated: z.boolean(), head: z.string().nullable() })),
-	/** Fetches, then merges the base into the branch. On a conflict the merge is aborted and the conflicted files are answered. */
+	/** Fetches, then merges the base into the branch, renumbering clashing drizzle migrations. On a conflict the merge is aborted and the conflicted files are answered. */
 	"git.updateFromBase": defineMethod(
 		z.object({ root: RootRef, base: z.string(), author: GitAuthor, auth: GitAuth.optional() }),
-		z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()) }),
+		z.object({
+			result: z.enum(["merged", "up_to_date", "conflict"]),
+			head: z.string().nullable(),
+			files: z.array(z.string()),
+			/** Drizzle migrations of the branch that clashed with the base's numbers and were moved up after them. */
+			renumbered: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+		}),
 	),
 	/** What merging the base would conflict on, without touching the tree. */
 	"git.conflictPreview": defineMethod(z.object({ root: RootRef, base: z.string() }), z.object({ conflicts: z.boolean(), files: z.array(z.string()) })),
@@ -471,6 +477,14 @@ export const runnerMethods = {
 		z.object({ worktrees: z.array(z.object({ repo: z.string(), dir: z.string(), branch: z.string().nullable() })) }),
 	),
 	/**
+	 * Renames a container worktree's branch (`git branch -m`), for the name an AI suggested. Refused once the branch has
+	 * an upstream (it was pushed) or when `to` exists: answers `renamed: false` then, and nothing changes.
+	 */
+	"container.renameBranch": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), from: z.string(), to: z.string() }),
+		z.object({ renamed: z.boolean(), reason: z.string().optional() }),
+	),
+	/**
 	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
 	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
 	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
@@ -597,6 +611,8 @@ export const AgentTurnParams = z.object({
 	mode: z.enum(["chat", "spec-draft", "implement"]).optional(),
 	/** A GitHub token for `git` and `gh` in this turn's process: its environment only, never a file. */
 	github: BoxGithub.optional(),
+	/** False: the CLI runs with no tools at all (a one-shot question such as naming a project). */
+	tools: z.boolean().optional(),
 	/** A new stream for the running turn `turnId` after the link dropped: what it emitted meanwhile is repeated. The runner ends the stream with error `turn_gone` when it no longer has the turn. */
 	reattach: z.boolean().optional(),
 	/** A turn this one carries on from: the runner stops it first if it is still running unobserved. */

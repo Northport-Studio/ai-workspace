@@ -178,13 +178,150 @@ describe("the workspace frame", () => {
 	);
 
 	test(
+		"one tab bar beside the cursor picker, on the workspace and in a project, with no project bar above the canvas; spec.md lies over the canvas or is a tab, and the canvas keeps its size",
+		journey("workspace-view-tabs", pages, async () => {
+			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
+			try {
+				await page.waitForSelector(CANVAS_READY, T);
+				const names = (label: string) => page.getByRole("navigation", { name: label }).locator("[data-view-tab]").allInnerTexts();
+				/** The tab bar and the cursor picker: side by side in one row at the top left of the canvas. */
+				const besidePicker = async (label: string) => {
+					const [tabs, picker, area] = [await boxOf(page.getByRole("navigation", { name: label })), await boxOf(page.locator("[aria-label='Cursor mode']")), await boxOf(page.locator("[data-canvas]").first())];
+					expect(Math.abs(tabs.y + tabs.height / 2 - (picker.y + picker.height / 2))).toBeLessThan(3);
+					expect(picker.x - (tabs.x + tabs.width)).toBeGreaterThanOrEqual(0);
+					expect(picker.x - (tabs.x + tabs.width)).toBeLessThan(20);
+					expect(tabs.y - area.y).toBeLessThan(24);
+				};
+				expect(await names("Workspace views")).toEqual(["Canvas", "Files", "Git"]);
+				await besidePicker("Workspace views");
+
+				// A project: the same bar with Spec, its title in the same row, and the canvas right under the header.
+				const project = e2e.seeded.container!;
+				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
+				await page.locator("[data-view-tab='canvas']").click();
+				await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+				expect(await names("Project views")).toEqual(["Canvas", "Spec", "Files", "Git", "Apps"]);
+				await besidePicker("Project views");
+				expect(await page.locator("[data-view-bar]").count()).toBe(0);
+				const [canvasArea, content] = [await boxOf(page.locator("[data-container-canvas]")), await boxOf(page.locator("[data-content]"))];
+				expect(Math.abs(canvasArea.y - content.y)).toBeLessThan(1);
+				const title = await boxOf(page.locator("[data-container-canvas]").getByText("Bulk select for assets", { exact: true }).first());
+				const tabs = await boxOf(page.getByRole("navigation", { name: "Project views" }));
+				expect(title.y).toBeLessThan(tabs.y + tabs.height);
+				expect(title.y + title.height).toBeGreaterThan(tabs.y);
+
+				// spec.md over the canvas: the canvas does not move or resize, and the spec lies inside it, on the right.
+				const canvasBox = () => boxOf(page.locator("[data-container-canvas] [data-canvas]"));
+				const toggle = page.locator("[data-spec-overlay-toggle] button");
+				if (await page.locator("[data-spec-overlay]").count()) await toggle.click();
+				await until("no spec over the canvas", () => page.locator("[data-spec-overlay]").count(), (n) => n === 0);
+				const before = await canvasBox();
+				await toggle.click();
+				const overlay = await boxOf(page.locator("[data-spec-overlay]"));
+				expect(await canvasBox()).toEqual(before);
+				// Against the canvas's right edge (inside its 14px margin and the chat button's room), never past it.
+				expect(overlay.x).toBeGreaterThan(before.x);
+				expect(overlay.x + overlay.width).toBeLessThanOrEqual(before.x + before.width);
+				expect(before.x + before.width - (overlay.x + overlay.width)).toBeLessThan(80);
+				await toggle.click();
+				await until("the spec is put away", () => page.locator("[data-spec-overlay]").count(), (n) => n === 0);
+				expect(await canvasBox()).toEqual(before);
+
+				// The Spec tab shows it on its own, under the same bar; Files and Git too.
+				for (const tab of ["spec", "files", "git"]) {
+					await page.locator(`[data-view-tab='${tab}']`).click();
+					await until(`the ${tab} tab is on`, () => page.locator(`[data-view-tab='${tab}']`).getAttribute("aria-current"), (v) => v === "page");
+					expect(await page.locator("[data-view-bar] [data-view-tabs]").count()).toBe(1);
+					expect(await page.locator("[data-container-canvas]").count()).toBe(0);
+				}
+			} finally {
+				await page.context().close();
+			}
+		}),
+		90_000,
+	);
+
+	test(
+		"each sidebar has a pin: unpinned it floats over the canvas, comes up from its edge and hides again; pins and widths follow the account to another browser",
+		journey("workspace-sidebar-pins", pages, async () => {
+			const wide = { width: 1440, height: 900 };
+			const page = await e2e.open("alex", "/:org/w/:workspace", wide);
+			let other: Page | null = null;
+			try {
+				await page.waitForSelector(CANVAS_READY, T);
+				const pin = (p: Page, side: "left" | "right") => p.locator(`[data-sidebar-pin='${side}']`);
+				const canvasWidth = (p: Page) => boxOf(p.locator("[data-canvas]").first()).then((b) => b.width);
+				for (const side of ["left", "right"] as const) expect(await pin(page, side).getAttribute("data-pinned")).toBe("true");
+				const docked = await canvasWidth(page);
+
+				// Unpinned, the sidebar leaves the canvas its room; resting on the edge brings it up over the canvas, which keeps its size.
+				await pin(page, "left").click();
+				await until("the left sidebar went", () => page.locator("[data-sidebar='left']").count(), (n) => n === 0);
+				const full = await until("the canvas takes the room", () => canvasWidth(page), (w) => w > docked + 150);
+				const edge = await boxOf(page.locator("[data-sidebar-edge='left']"));
+				await page.mouse.move(edge.x + 2, edge.y + edge.height / 2);
+				await page.locator("[data-sidebar-frame='left'][data-floating='true']").waitFor(T);
+				expect(await canvasWidth(page)).toBe(full);
+				const floating = await boxOf(page.locator("[data-sidebar-frame='left']"));
+				const canvas = await boxOf(page.locator("[data-canvas]").first());
+				expect(floating.x).toBeLessThanOrEqual(canvas.x + 1);
+				expect(floating.x + floating.width).toBeGreaterThan(canvas.x + 100);
+				expect(await pin(page, "left").getAttribute("data-pinned")).toBe("false");
+				// The pointer moves away over the canvas: it hides again.
+				await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2, { steps: 4 });
+				await until("it hides again", () => page.locator("[data-sidebar='left']").count(), (n) => n === 0, 5000);
+
+				// The chat too, and its width changes.
+				const resize = async (by: number) => {
+					const box = await boxOf(page.getByRole("separator", { name: "Resize chat" }));
+					await page.mouse.move(box.x + box.width / 2, box.y + 300);
+					await page.mouse.down();
+					await page.mouse.move(box.x + box.width / 2 + by, box.y + 300, { steps: 6 });
+					await page.mouse.up();
+				};
+				const chatWidth = await sidebarWidth(page, "right");
+				await resize(-40);
+				expect(await sidebarWidth(page, "right")).toBe(chatWidth + 40);
+				await pin(page, "right").click();
+				await until("the chat went", () => page.locator("[data-sidebar='right']").count(), (n) => n === 0);
+
+				// Another browser (no storage of its own): the same pins and width, from the account.
+				await until("saved with the account", () => e2e.api<{ preferences: { layout?: { leftPinned?: boolean; rightPinned?: boolean; rightWidth?: number } } }>("alex", "/v1/auth/me/preferences"), ({ preferences: { layout } }) => layout?.leftPinned === false && layout?.rightPinned === false && layout?.rightWidth === chatWidth + 40);
+				other = await e2e.open("alex", "/:org/w/:workspace", wide);
+				await other.waitForSelector(CANVAS_READY, T);
+				await until("both sidebars float", () => other!.locator("[data-sidebar]").count(), (n) => n === 0);
+				expect(await other.locator("[data-sidebar-edge]").count()).toBe(2);
+				await other.locator("[data-content]").getByRole("button", { name: "Show chat" }).click();
+				await other.locator("[data-sidebar-frame='right'][data-floating='true']").waitFor(T);
+				expect(await sidebarWidth(other, "right")).toBe(chatWidth + 40);
+				// Pinned again there, the first browser follows on its next load.
+				await pin(other, "right").click();
+				await until("docked", () => other!.locator("[data-sidebar-frame='right']").getAttribute("data-floating"), (v) => v === null);
+				await other.locator("[data-content]").getByRole("button", { name: "Show sidebar" }).click();
+				await pin(other, "left").click();
+				await until("docked", () => other!.locator("[data-sidebar-frame='left']").getAttribute("data-floating"), (v) => v === null);
+				await until("saved with the account", () => e2e.api<{ preferences: { layout?: { leftPinned?: boolean; rightPinned?: boolean } } }>("alex", "/v1/auth/me/preferences"), ({ preferences: { layout } }) => layout?.leftPinned === true && layout?.rightPinned === true);
+				await reload(page);
+				for (const side of ["left", "right"] as const) await until(`${side} pinned again`, () => pin(page, side).getAttribute("data-pinned"), (v) => v === "true");
+				// Back to how a new browser has them, for the tests that follow.
+				await resize(40);
+				expect(await sidebarWidth(page, "right")).toBe(chatWidth);
+			} finally {
+				await other?.context().close();
+				await page.context().close();
+			}
+		}),
+		90_000,
+	);
+
+	test(
 		"with the sidebars hidden, Show sidebar and Show chat lie over no control of any view, on a wide window and on a phone",
 		journey("workspace-sidebar-buttons", pages, async () => {
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
 				["/files", "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
 				["/git", "[data-view='git'] h2, [data-view='git'] [data-git-view]"],
-				[`/c/${e2e.seeded.container!.slug}`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
+				[`/c/${e2e.seeded.container!.slug}?tab=spec`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
 				[`/c/${e2e.seeded.container!.slug}?tab=files`, "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
 				[`/c/${e2e.seeded.container!.slug}?tab=git`, "[data-git-view]"],
 			];
@@ -235,7 +372,10 @@ describe("the workspace frame", () => {
 
 			const start = await posOf(alex, thread);
 			const box = await boxOf(byId(alex, thread));
+			// Alt: exactly where the pointer puts it, not snapped to a neighbour.
+			await alex.keyboard.down("Alt");
 			await drag(alex, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 140, y: box.y + 72 });
+			await alex.keyboard.up("Alt");
 			const moved = { x: start.x + 40, y: start.y + 60 };
 			expect(await posOf(alex, thread)).toEqual(moved);
 			await until("the unsaved chip", () => unsaved(alex).innerText().catch(() => ""), (t) => t.includes("1 unsaved"));
@@ -322,7 +462,10 @@ describe("the workspace frame", () => {
 		journey("workspace-share", pages, async () => {
 			const move = async (page: Page) => {
 				const box = await boxOf(byId(page, thread));
+				// Alt: exactly where the pointer puts it, not snapped to a neighbour.
+				await page.keyboard.down("Alt");
 				await drag(page, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 130, y: box.y + 42 });
+				await page.keyboard.up("Alt");
 			};
 			// To begin with Hannah edits like anyone in the organization.
 			const start = await posOf(hannah, thread);
@@ -338,7 +481,7 @@ describe("the workspace frame", () => {
 			await until("the organization's access", () => dialog.locator("[data-share-org-access]").getByRole("combobox").innerText(), (t) => t.includes("Can view"));
 
 			await until("hannah's canvas is read-only", () => canvasStatus(hannah), (t) => t.includes("Read-only"));
-			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
 			await until("hannah has no Terminal", () => footer(hannah, "Terminal").count(), (n) => n === 0);
 			const fixed = await posOf(hannah, thread);
 			await move(hannah);
@@ -742,7 +885,7 @@ describe("the workspace frame", () => {
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor(T);
 			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: alex.locator(`[data-canvas-command='${command}']`) });
-			for (const command of ["add-note", "add-link", "add-repo", "add-group", "upload", "organize", "undo", "redo"]) expect(await entry(command).isDisabled()).toBe(true);
+			for (const command of ["add-note", "add-link", "add-repo", "add-group", "add-tree", "upload", "organize", "undo", "redo"]) expect(await entry(command).isDisabled()).toBe(true);
 			for (const command of ["select-all", "fit"]) expect(await entry(command).isDisabled()).toBe(false);
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", timeout: 5000 });

@@ -14,14 +14,14 @@ covers:
 
 Every workspace opens on its canvas: an open surface where you collect what a
 task is about. Everything on it is a **block**: a note, an image, a file, a
-link, a repository, a code excerpt or a group. Everyone in the workspace sees
+link, a repository, a code excerpt, a group or a tree. Everyone in the workspace sees
 the same canvas, live, with each other's pointers and selections.
 
 ## Adding blocks
 
 The toolbar sits at the bottom left of the canvas.
 
-- **Add** opens a menu: **Note**, **Link**, **Repository** or **Group**.
+- **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**.
 - **Upload** picks files from your computer. Images become image blocks,
   everything else becomes a file block. A file can be at most 200 MB.
 - **Organize…** tidies the canvas by type or into islands of nearby blocks,
@@ -32,10 +32,10 @@ You can also skip the toolbar:
 
 - **Paste** an image, a web address (it becomes a [link block](link-blocks.md))
   or text (it becomes a [note](notes.md)).
-- **Drop** files from your computer onto the canvas, or drag a row from the
-  sidebar's Files section (see [Files](files.md)).
+- **Drop** files from your computer onto the canvas, or use **Add to canvas**
+  on a row of the Files view (see [Files](files.md)).
 - **Right-click** an empty spot on the canvas to add a note, a link, a
-  repository or a group, or to upload files, right where you clicked. Several
+  repository, a group or a tree, or to upload files, right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,
   Select all and Fit to screen. On a read-only canvas the add entries are
   greyed out.
@@ -64,6 +64,27 @@ mouse button, or scrolling.
 Every change is one step for **Undo** (`⌘/Ctrl+Z`) and **Redo**
 (`⌘/Ctrl+Shift+Z`, or `Ctrl+Y`).
 
+## Trees and connectors
+
+A **tree** block shows a hierarchy as an outline: a plan, a breakdown, a map
+of a codebase. Each top-level branch has its own colour down to its leaves.
+The arrow beside a branch folds it (with the number of nodes folded away) or
+unfolds it; that is stored on the block, so everyone sees the same outline. A
+node marked ↗ opens what it links to: a block of the canvas (selected and
+shown), a file (in Files) or a sheet. Agents make trees from a Markdown
+outline with `yard-canvas tree`, and update them by running it again.
+
+Lines between blocks are **connectors**. An excerpt is always tied to its
+repository's block; agents also connect blocks (`yard-canvas connect`), with
+a label on the line, to show how they relate. A connector to a block inside a
+group ends at the group, and it goes when either block is deleted.
+
+New blocks are placed so they never cover another one. A canvas can also have
+a **layout** (grid, column, rings around the middle, or a tree from its
+connectors or groups), set by an agent with `yard-canvas layout`: the blocks
+are arranged once, and new blocks, yours and the agent's, are placed the same
+way from then on.
+
 ## Zoom and pan
 
 The zoom control at the bottom right has **−**, the current percentage (click it to go back to
@@ -71,9 +92,9 @@ The zoom control at the bottom right has **−**, the current percentage (click 
 trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
-Below 50% the blocks show only their titles, in large type, so a big canvas
-still reads as a map (pictures keep showing: they read at any size). Zoom
-back in to see what each one holds.
+Zoomed out below 50%, blocks show only their title, large enough to read, so
+a full canvas stays legible from afar; a tree shows its top two levels, and
+an image stays a picture.
 
 When you have panned or zoomed away and no block is on screen, a **Nothing in
 view** pill appears at the top. **Go to nearest block** (`Shift`+`2`) centres
@@ -85,16 +106,6 @@ Only the canvas zooms. In the signed-in app a pinch or `⌘/Ctrl`+scroll over
 the header, a sidebar, the footer or a menu does not zoom the page, so the
 frame always stays in place. The browser's own `⌘/Ctrl` `+` and `−` still
 work.
-
-## Arrows between blocks
-
-Blocks can be joined by arrows, each with an optional label: agents draw them
-to map a codebase or a design (`yard-canvas connect`), and can arrange a
-block and everything its arrows lead to as a tree growing to the right
-(`yard-canvas layout tree`), without covering other blocks. An arrow follows
-its blocks when they move and goes away when either is deleted. An arrow
-into a block inside a group is not drawn while the block is in the group.
-A code excerpt's line to its repository is drawn as before.
 
 ## The block's actions
 

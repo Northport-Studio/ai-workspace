@@ -8,11 +8,11 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { modelFor } from "@yard/shared/contract";
-	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, criteriaSentence, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { summarizeProgress } from "@yard/shared";
-	import { activityLine, doneBar, openCriteria, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -74,6 +74,8 @@
 	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
 	/** The merge waiting for its confirm: merging alone, or merging and then closing the project. */
 	let confirmMerge = $state<"merge" | "merge-close" | null>(null);
+	/** "Open PRs →" with spec criteria open: confirmed first, then they open as drafts. */
+	let confirmPrs = $state(false);
 	/** "Queue for merge" waits for its confirm. */
 	let confirmQueue = $state(false);
 
@@ -128,6 +130,15 @@
 	const stepText = $derived(fileStepText ?? (container.status === "done" ? (live ?? "working on your message") : container.plan.length === 0 ? (live ?? "reading the spec") : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
 	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
 	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
+	/** The base commits blocked criteria were compared against, one per repository, shown beside the criteria count. */
+	const baselines = $derived.by(() => {
+		const seen = new Map<string, { repo: string; branch: string; sha: string; count: number }>();
+		for (const item of container.criteria.open) {
+			const b = item.blocked;
+			if (b && !seen.has(b.repo)) seen.set(b.repo, { repo: b.repo, branch: baseName(b.branch), sha: b.baseSha, count: b.count });
+		}
+		return [...seen.values()];
+	});
 	const showProgress = $derived((container.status === "ready" || container.status === "done") && criteria.total > 0);
 	const showPlan = $derived((container.status === "ready" || container.status === "done") && (filePhases.length > 0 || steps.length > 0));
 
@@ -137,7 +148,7 @@
 	/** Spec criteria the done project still has open that nobody accepted: until they are worked on or accepted, merging waits. */
 	const openCount = $derived(openCriteria(container));
 	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
-	const done = $derived(doneBar(container, openCount));
+	const done = $derived(doneBar(container, openCount > 0 ? statusCriteria(container) : null));
 	/** "Continue working": on the open criteria, when there are any. */
 	const continueWork = () => act(() => containers.start(container.id, openCount > 0 ? { focus: "open-criteria" } : {}));
 	/** The button the "More" menu of the done bar hangs from, while it is open. */
@@ -148,14 +159,20 @@
 	const gitParams = (repo: WorktreeRepo) => ({ path: { ws: container.workspaceId }, query: { scope: "worktree" as const, container: container.slug, repo: repo.slug } });
 	/** The worktrees whose pull request conflicts with its base, with the files (once worked out). */
 	const conflicting = $derived(container.status === "done" ? pr.worktrees.filter((repo) => repo.pr?.state === "open" && repo.pr.mergeable === "conflicting" && !repo.operation) : []);
+	/**
+	 * The files each conflicting worktree's card lists, by `conflictKey`: read again whenever the branch or its base
+	 * moves (a push, a fetch, a merge), not once per repository.
+	 */
 	let conflictFiles = $state.raw<Record<string, string[] | null>>({});
+	const conflictKey = (repo: WorktreeRepo) => `${repo.slug}@${repo.pr?.number ?? ""}:${repo.aheadBase}/${repo.behindBase}/${repo.commits}/${repo.pushed ? 1 : 0}`;
 	$effect(() => {
 		for (const repo of conflicting) {
-			if (untrack(() => repo.slug in conflictFiles)) continue;
-			conflictFiles = { ...untrack(() => conflictFiles), [repo.slug]: null };
+			const key = conflictKey(repo);
+			if (untrack(() => key in conflictFiles)) continue;
+			conflictFiles = { ...untrack(() => conflictFiles), [key]: null };
 			void unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: untrack(() => gitParams(repo)) }))
-				.then((found) => (conflictFiles = { ...conflictFiles, [repo.slug]: found.files }))
-				.catch(() => (conflictFiles = { ...conflictFiles, [repo.slug]: [] }));
+				.then((found) => (conflictFiles = { ...conflictFiles, [key]: found.files }))
+				.catch(() => (conflictFiles = { ...conflictFiles, [key]: [] }));
 		}
 	});
 	const resolvingRepo = $derived(containers.resolving[container.id] ?? null);
@@ -189,16 +206,17 @@
 					return false;
 				}
 			};
+			// The files are read again after the fetch: it may have moved the base.
 			const conflicts = async () => {
 				const found = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: gitParams(repo) }))
 					.then((result) => result.files)
-					.catch(() => conflictFiles[repo.slug] ?? []);
-				conflictFiles = { ...conflictFiles, [repo.slug]: found };
+					.catch(() => conflictFiles[conflictKey(repo)] ?? []);
+				conflictFiles = { ...conflictFiles, [conflictKey(repo)]: found };
 				return found;
 			};
 			const files = await filesToResolve({ inProgress, conflicted: repo.conflicted, fetch, conflicts });
 			if (!files) return;
-			if (await session.resolveWithAgent(container.id, repo, files, inProgress)) finishing = null;
+			if (await session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })) finishing = null;
 		} catch (err) {
 			failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {
@@ -238,6 +256,7 @@
 		else if (action === "resolve" && repo) void resolve(repo);
 		else if (action === "git") ongit(target);
 		else if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
+		else if (action === "prs" && openCount > 0) confirmPrs = true;
 		else if (action === "prs") void act(() => containers.openPrs(container.id), "Pull requests opened");
 		else if (action === "merge" || action === "merge-close") confirmMerge = action;
 		else if (action === "view-prs") ongit();
@@ -321,8 +340,8 @@
 			{#each conflicting as repo (repo.slug)}
 				<ConflictCard
 					title={`${repo.slug} #${repo.pr!.number} conflicts with ${baseName(repo.base)}`}
-					files={conflictFiles[repo.slug] ?? []}
-					loading={conflictFiles[repo.slug] == null}
+					files={conflictFiles[conflictKey(repo)] ?? []}
+					loading={conflictFiles[conflictKey(repo)] == null}
 					resolving={resolvingRepo === repo.slug}
 					busy={gitBusy === "resolve"}
 					expanded={cardExpanded(`conflict:${repo.slug}`)}
@@ -335,6 +354,7 @@
 					open={openCount}
 					total={container.criteria.total}
 					items={container.criteria.open}
+					drafts={prs.filter((item) => item.state === "open" && item.draft).length}
 					{busy}
 					continuing={containers.isBusy(container.id, "start")}
 					accepting={containers.isBusy(container.id, "accept")}
@@ -382,7 +402,7 @@
 				<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 			{/if}
 		{:else}
-			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} /></div>{/if}
+			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} {baselines} ticks={container.criteria.ticks} lastCheck={container.criteria.lastCheck} /></div>{/if}
 			{#if showPlan}<div data-plan-card data-plan-source={file ? "file" : "plan"}>{#if file}<PlanCard meta={planMeta} label="PROGRESS" steps={phased ? [] : (filePhases[0]?.steps ?? [])} phases={phased ? filePhases : []} />{:else}<PlanCard meta={planMeta} {steps} />{/if}</div>{/if}
 			{#if container.status === "draft" && container.agentState === "error"}
 				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>
@@ -492,6 +512,19 @@
 			confirmQueue = false;
 			void openSettings("general");
 		}}
+	/>
+{/if}
+
+{#if confirmPrs}
+	<ConfirmDialog
+		title="Open draft pull requests?"
+		body={`${criteriaSentence(container.criteria, container.criteria.open)}. Pull requests open as drafts, with these criteria listed first; Yard marks them ready for review once the criteria are ticked or accepted.`}
+		confirmLabel="Open draft PRs"
+		onconfirm={() => {
+			confirmPrs = false;
+			void act(() => containers.openPrs(container.id, { allowOpenCriteria: true }), "Draft pull requests opened");
+		}}
+		oncancel={() => (confirmPrs = false)}
 	/>
 {/if}
 

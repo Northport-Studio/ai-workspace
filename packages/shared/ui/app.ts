@@ -1,3 +1,4 @@
+export type { AccountMenuItem } from "./app/AccountMenu.svelte";
 export { default as AgentAccountRow, type AgentAccountAuth, type AgentAccountStatus } from "./app/AgentAccountRow.svelte";
 export { default as AgentAddPanel } from "./app/AgentAddPanel.svelte";
 export { default as AgentLoginPanel, type AgentLoginPhase, type AgentLoginView } from "./app/AgentLoginPanel.svelte";
@@ -43,9 +44,10 @@ export { default as RunnerDeviceChange } from "./app/RunnerDeviceChange.svelte";
 export { default as RunnerRow, type RunnerKind } from "./app/RunnerRow.svelte";
 export { default as SavePanel } from "./app/SavePanel.svelte";
 export { default as SidebarClosedRow } from "./app/SidebarClosedRow.svelte";
-export { default as SidebarContainerRow, containerStatusInfo, openCriteriaCount, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
+export { default as SidebarContainerRow, containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./app/SidebarContainerRow.svelte";
 export { default as SidebarSectionLabel } from "./app/SidebarSectionLabel.svelte";
 export { default as SidebarToggle } from "./app/SidebarToggle.svelte";
+export { default as SidebarPin } from "./app/SidebarPin.svelte";
 export { default as SidebarWorkspaceRow } from "./app/SidebarWorkspaceRow.svelte";
 export { default as BackgroundWorkList, backgroundDuration, backgroundStateText, type BackgroundRow, type BackgroundState } from "./app/BackgroundWorkList.svelte";
 export { default as SubagentList, subagentDuration, subagentStatus, type SubagentRow, type SubagentStatus } from "./app/SubagentList.svelte";
@@ -57,3 +59,4 @@ export { default as AppRow, appStateInfo, type AppRowBusy, type AppRowLayer, typ
 export { default as DbTableView, type DbRowsView, type DbTableItem } from "./app/DbTableView.svelte";
 export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
 export { default as LogView, type LogLine } from "./app/LogView.svelte";
+export { default as ViewTabs, type ViewTab } from "./app/ViewTabs.svelte";

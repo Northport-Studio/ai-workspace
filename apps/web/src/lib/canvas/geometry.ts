@@ -76,5 +76,6 @@ export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
 	chatlog: 96,
 	setup: 240,
 	mirror: 150,
+	tree: 240,
 };
 

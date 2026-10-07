@@ -493,6 +493,9 @@ describe("containers", () => {
 		await until(async () => (await container(first.id)).status === "done", 40_000, "the work to finish");
 		const done = await container(first.id);
 		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 3, total: 3 } });
+		// It ticked each criterion as it went, through `yard criteria tick`: Yard keeps every tick with the worktree's commit.
+		expect(done.criteria.ticks).toHaveLength(3);
+		for (const tick of done.criteria.ticks) expect(tick.commits.atlas).toMatch(/^[0-9a-f]{40}$/);
 		expect(done.plan.length).toBeGreaterThan(3);
 		expect(done.plan.every((t) => t.status === "completed")).toBe(true);
 		expect(done.repos[0]).toMatchObject({ commits: 1, dirty: 0, pushed: false, unpushed: 1 });
@@ -826,6 +829,56 @@ describe("containers", () => {
 		await alex.json(`/v1/workspaces/${wsId}/repos/${compassId}`, { method: "DELETE" });
 	}, 150_000);
 
+	test("criteria left open: the chat says so, the pull request is a draft that lists them first, and accepting marks it ready", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+		const before = gh.pulls.length;
+		// The scripted agent cannot verify a "manual check": it leaves that criterion open, with a reason.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Wording check", instructions: "A manual check of the wording. Tidy the copy.", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).repos[0]?.pr?.state === "open", 60_000, "the pull request");
+		const done = await container(made.id);
+		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 2, total: 3, acceptedAt: null } });
+		expect(done.repos[0]!.pr).toMatchObject({ state: "open", draft: true });
+		const pull = gh.pulls.slice(before)[0]!;
+		const open = "“A manual check of the wording works as described” (a person has to check this by hand)";
+		// A draft whose description starts with the open criteria.
+		expect(pull.draft).toBe(true);
+		expect(pull.body).toStartWith("<!-- yard:criteria -->\n## Open criteria\n");
+		expect(pull.body).toContain("- [ ] A manual check of the wording works as described\n  - Open: a person has to check this by hand\n<!-- /yard:criteria -->");
+		// The chat warns when the agent finishes, and the push and pull request messages end naming the open criterion.
+		const log = (await chatOf(alex, done.chatId)).messages.filter((m) => m.role === "system").map((m) => m.text);
+		expect(log).toContain(`The agent finished with 1 of 3 criteria still open: ${open}. Continue working, or accept as is.`);
+		expect(log.some((t) => t.includes("Opened a draft pull request:") && t.endsWith(`1 of 3 criteria still open: ${open}.`))).toBe(true);
+		expect(log.some((t) => t.startsWith(`Alex K opened PR #${pull.number} in atlas.`) && t.endsWith(`1 of 3 criteria still open: ${open}`))).toBe(true);
+		// Opening pull requests by hand with criteria open needs a confirmation.
+		const refused = await alex.request(`/v1/containers/${made.id}/prs`, { json: {} });
+		expect(refused.status).toBe(409);
+		expect(await refused.json()).toMatchObject({ code: "criteria_open" });
+
+		// The last criterion ticked (as `yard criteria tick` does): the section goes and the draft is marked ready for
+		// review, with GitHub's GraphQL mutation.
+		const containers = stack.api.deps.containers;
+		const row = (await containers.byId(made.id))!;
+		const manual = (await containers.criteriaList(row)).items.find((item) => !item.ticked)!;
+		expect(manual.text).toBe("A manual check of the wording works as described");
+		await containers.tickCriterion(row, manual.index, { commits: {}, by: "agent" });
+		await until(() => gh.readied.includes(pull.number), 15_000, "the pull request marked ready");
+		expect(pull.draft).toBe(false);
+		await until(() => !pull.body.includes("yard:criteria"), 15_000, "the section removed");
+		expect(pull.body).toStartWith("From the project [Wording check]");
+		await until(async () => (await container(made.id)).repos[0]?.pr?.draft === false, 15_000, "the draft flag cleared");
+		await until(async () => (await chatOf(alex, done.chatId)).messages.some((m) => m.role === "system" && m.text.startsWith("Pull requests marked ready for review: all criteria ticked")), 15_000, "the ready message");
+
+		// Open again: the section is back. Accepted as is: it goes again.
+		await containers.untickCriterion((await containers.byId(made.id))!, manual.index, "a person has to check this by hand");
+		await until(() => pull.body.startsWith("<!-- yard:criteria -->"), 15_000, "the section back");
+		await alex.json(`/v1/containers/${made.id}/accept-criteria`, { method: "POST" });
+		await until(() => !pull.body.includes("yard:criteria"), 15_000, "the section removed on accept");
+		expect(gh.readied.filter((n) => n === pull.number)).toHaveLength(1);
+
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false } });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 120_000);
+
 	test("a pull request that conflicts is not merged: nothing is merged, the agent resolves it, and after the push it merges", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Rename the header\n@@write atlas/yard-changes.md\n- written in the project\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Project notes'", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });
 		await until(async () => (await container(made.id)).status === "done", 40_000, "the direct run");
@@ -1121,6 +1174,101 @@ describe("work goes on with nobody watching", () => {
 		await until(async () => lastAgent(await chatOf(alex, chat.id)).text.includes("Your previous turn was cut off"), 20_000, "the turn to carry on by itself");
 		expect((await settled(alex, chat.id)).status).toBe("idle");
 	}, 60_000);
+
+	/** The next `times` turns of the workspace fail to start as when the runner drops off under them ("The runner disconnected."). */
+	function disconnectTurns(times: number): { used: () => number; restore: () => void } {
+		const links = stack.api.deps.links;
+		const real = links.openStream;
+		let left = times;
+		links.openStream = (async (runnerId: string, method: string, ...rest: unknown[]) => {
+			if (method === "agent.turn" && left > 0) {
+				left--;
+				throw Object.assign(new Error("The runner disconnected."), { code: "runner_offline" });
+			}
+			return (real as (...a: unknown[]) => unknown).call(links, runnerId, method, ...rest);
+		}) as typeof links.openStream;
+		return { used: () => times - left, restore: () => void (links.openStream = real) };
+	}
+
+	test("restart → resume → disconnect → Retry sends the person's message again, not the resume line", async () => {
+		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
+		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const ask = "@@say asked once\n@@sleep 8000";
+		await say(alex, chat.id, ask);
+		await until(async () => (await chatOf(alex, chat.id)).status === "running", 10_000, "the turn to run");
+		expect(await stack.api.deps.chats.loseTurns(wsId)).toBe(1);
+		expect((await settled(alex, chat.id)).status).toBe("error");
+		// Resume carries it on, and that continuation loses its runner as it starts.
+		const cut = disconnectTurns(1);
+		try {
+			expect((await resumeOf(alex, chat.id)).status).toBe(200);
+			await until(() => cut.used() === 1, 10_000, "the continuation to start");
+		} finally {
+			cut.restore();
+		}
+		const failed = await settled(alex, chat.id);
+		expect(failed.status).toBe("error");
+		expect(failed.messages.some((m) => m.role === "system" && m.resume && m.text === "The agent was interrupted and carries on where it left off.")).toBe(true);
+		expect(lastAgent(failed).error).toMatchObject({ message: "The runner disconnected.", interrupted: true });
+
+		const retried = await alex.request(`/v1/chats/${chat.id}/retry`, { method: "POST" });
+		expect([retried.status, retried.status === 200 ? "" : await retried.text()]).toEqual([200, ""]);
+		const after = await settled(alex, chat.id, 30_000);
+		const asked = after.messages.filter((m) => m.role === "user" && m.text === ask);
+		expect(asked).toHaveLength(2);
+		expect(lastAgent(after)).toMatchObject({ text: "asked once", error: null });
+		expect(after.status).toBe("idle");
+	}, 90_000);
+
+	test("a runner disconnect mid-turn retries by itself up to 3 times, says which attempt it is on, and shows the error only after the last", async () => {
+		// A chat of its own: the workspace chat's page of messages is shared with the tests after this one.
+		await settled(alex, (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id, 60_000);
+		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats`, { method: "POST" });
+		const from = Math.max(0, ...(await chatOf(alex, chat.id)).messages.map((m) => m.seq));
+		const attempts = (c: Chat) => c.messages.filter((m) => m.seq > from && m.role === "system" && m.text.startsWith("The runner lost its connection"));
+
+		// Lost once: carried on by itself, on the same line, and nothing shows as failed.
+		let cut = disconnectTurns(1);
+		try {
+			await say(alex, chat.id, "@@say carried on");
+			await until(async () => attempts(await chatOf(alex, chat.id)).some((m) => m.text.includes("attempt 1 of 3")), 10_000, "the first attempt line");
+		} finally {
+			cut.restore();
+		}
+		let after = await settled(alex, chat.id, 30_000);
+		expect(after.status).toBe("idle");
+		expect(attempts(after)).toHaveLength(1);
+		expect(attempts(after)[0]!.text).toBe("The runner lost its connection while the agent was working. Carried on (attempt 1 of 3).");
+		expect(after.messages.filter((m) => m.seq > from && m.role === "agent").every((m) => m.error === null)).toBe(true);
+
+		// Lost every time: three attempts on one line, rewritten in place, then the error and Retry.
+		cut = disconnectTurns(10);
+		const seen = new Set<string>();
+		try {
+			await say(alex, chat.id, "@@say never gets through");
+			await until(async () => {
+				const c = await chatOf(alex, chat.id);
+				for (const m of attempts(c)) seen.add(m.text.match(/attempt \d of 3/)?.[0] ?? m.text);
+				return c.status === "error";
+			}, 20_000, "the attempts to run out");
+			expect(cut.used()).toBe(4);
+		} finally {
+			cut.restore();
+		}
+		after = await settled(alex, chat.id);
+		expect(after.status).toBe("error");
+		const lines = attempts(after);
+		expect(lines).toHaveLength(2);
+		expect(lines[1]!.text).toContain("stopped retrying after 3 attempts");
+		expect(lastAgent(after).error).toMatchObject({ message: "The runner disconnected.", interrupted: true });
+		// Every turn before the last was carried on without an error of its own.
+		const replies = after.messages.filter((m) => m.role === "agent");
+		expect(replies.slice(-4, -1).every((m) => m.error === null)).toBe(true);
+		expect([...seen].some((t) => /^attempt [123] of 3$/.test(t))).toBe(true);
+		expect((await alex.request(`/v1/chats/${chat.id}/retry`, { method: "POST" })).status).toBe(200);
+		expect(lastAgent(await settled(alex, chat.id, 30_000))).toMatchObject({ text: "never gets through", error: null });
+	}, 90_000);
 
 	test("each reply carries what its turn used; the chat sums it; plan limits are shown to the chat's owner only", async () => {
 		const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);

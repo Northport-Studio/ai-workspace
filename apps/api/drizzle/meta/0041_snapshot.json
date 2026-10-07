@@ -1,5 +1,5 @@
 {
-  "id": "18e3a759-3ed9-43cb-87ca-2ff44d04adc5",
+  "id": "3bad1fcb-ee06-41dd-ac7f-7c0a5113ed76",
   "prevId": "4b8a1647-f1ae-42c1-8484-2e47e62a2d1f",
   "version": "7",
   "dialect": "postgresql",
@@ -2050,12 +2050,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "shm_mb": {
-          "name": "shm_mb",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "history_remote": {
           "name": "history_remote",
           "type": "text",
@@ -3768,27 +3762,16 @@
           "primaryKey": false,
           "notNull": false
         },
-        "limit_cpus": {
-          "name": "limit_cpus",
-          "type": "real",
+        "unstarted": {
+          "name": "unstarted",
+          "type": "boolean",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": false
         },
-        "limit_memory_mb": {
-          "name": "limit_memory_mb",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "shm_mb": {
-          "name": "shm_mb",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "resources_warned": {
-          "name": "resources_warned",
-          "type": "text",
+        "named_at": {
+          "name": "named_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -5858,6 +5841,53 @@
       },
       "indexes": {},
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.user_preference": {
+      "name": "user_preference",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "prefs": {
+          "name": "prefs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "user_preference_user_id_user_id_fk": {
+          "name": "user_preference_user_id_user_id_fk",
+          "tableFrom": "user_preference",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

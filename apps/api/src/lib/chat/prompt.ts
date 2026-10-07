@@ -233,14 +233,15 @@ Lay out what you add so it reads well:
 
 - \`yard-canvas size <target> <W>[x<H>]\` — a note opens sized for its text; resize when it should be wider or taller (about 480–560 wide for notes with pictures or tables, about 280 for a short note).
 - \`yard-canvas group "<title>" <target>... [--into <group id>]\` — gather what belongs together (the notes, excerpts and pictures of one topic) into one titled group, one group per topic. Write the notes first: a new note appears on the canvas within a few seconds, so if a target is not found yet, wait a moment and run it again.
-- \`yard-canvas move <target> <x> <y>\` — put a block at a place on the canvas.
-- \`yard-canvas connect <from> <to> [--label "<text>"]\` — draw an arrow from one block to another (\`--remove\` takes it away).
-- \`yard-canvas layout tree --root <target>\` — arrange the root and the blocks its arrows reach as a tree growing to the right.
-- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`), sizes (\`w\`, \`h\`) and arrows (\`connectors\`).
+- \`yard-canvas move <target> <x> <y>\` — put a block at a place (it comes out of its group).
+- \`yard-canvas connect <a> <b> [--label "<text>"]\` — draw a connector between two blocks, to show how they relate (a flow, a dependency, a parent and its parts).
+- \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
+- \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
+- \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
 
-To map a codebase or a design (its parts and how they depend on each other), write one short note per part, extract the key files, \`connect\` each part to what it uses or contains with a label that says how, then \`layout tree --root\` the top note. Groups are for topics; arrows are for how things relate.
+For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.
 
-Blocks are kept from covering each other. When \`size\`, \`move\`, \`group\` or \`layout tree\` would put a block over another, that block (the one you resized or moved, the new group, the whole tree) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move.
+Blocks are kept from covering each other. When \`size\`, \`group\` or \`move\` would put a block over another, that block (the one you resized or moved, or the new group) moves to the nearest free place, and the result gives where it ended up (\`x\`, \`y\`, \`w\`, \`h\`, and \`relocated: true\` when it moved). Other blocks never move, except when you run \`layout\`.
 
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
@@ -376,11 +377,21 @@ ${lines.length ? lines.join("\n") : "- (no repositories are attached to this tas
 ${rules(c.autoPush ? { pr: !!c.autoOpenPr } : undefined)}`;
 }
 
+/** What stands in for the instructions of a project created with none: the task is the linked context's. */
+const NO_INSTRUCTIONS = `<instructions>
+(none) The person who created this project gave no instructions: the task is in the linked context below. Work out from it what should be done. Begin your reply by naming the context you used (each block and repository) and saying in one sentence what you take the task to be.
+</instructions>`;
+
+const instructionsOf = (text: string): string => (text.trim() ? `<instructions>\n${text.trim()}\n</instructions>` : NO_INSTRUCTIONS);
+
 /** How much to test: a long browser suite rerun on every step costs more than the pull request's checks save. */
 const TESTING = "Test in proportion to the step, following the repository's own guide (AGENTS.md, CLAUDE.md, CONTRIBUTING.md) when it has one. After each step run the fast checks (type check, linters, the unit tests next to what you changed) and at most the few slow tests (browser, end-to-end) that cover it. Before you finish, run the wider set the guide asks for once. Do not rerun whole slow suites on every step: the pull request's checks run them. Fix what you broke; a failure in an area you did not touch, report rather than chase. If a command is killed for memory (a `yard:` line in its output says so), do not just rerun it: run test files in smaller batches or one at a time, avoid running the whole suite in parallel, or run it as `yard run --memory -- <command>`, which borrows more memory for that one command when the workspace allows it. To judge test and typecheck failures, run `yard tests compare <repo>`: it runs the repository's tests in your checkout and sorts the failures into new, also failing on the base branch, and fixed. Only the new ones are yours to fix.";
 
 /** What the agent does with an acceptance criterion it cannot meet or check: it stays unticked and says why. */
-const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` and add a sub-bullet under it that starts `Open:` with the reason, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
+const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an app does not run, a person has to check it), leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`, e.g. `  - Open: the browser tests cannot run in this container`. When the reason is something the environment lacks, say in the `Open:` note which card you offered for it (the setting to change, or the feedback to the Yard team). A criterion that fails only because of failures the base branch has too (no new failures in `yard tests compare <repo>`): run `yard tests compare <repo> --for \"<criterion text>\"`, leave it `- [ ]` with `  - Open: blocked by base branch`, and do not chase those failures; Yard re-checks it when the base branch moves.";
+/** How criteria are ticked: as each is verified, through the CLI so Yard keeps the tick with its commit. */
+const TICK_CRITERIA =
+	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts.";
 
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
@@ -418,7 +429,9 @@ Use this structure:
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
 
 ${QUESTIONS}`);
-		parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		parts.push(instructionsOf(input.container!.instructions));
+		// Someone started spec.md by hand (a project created without starting): it is the draft to build on.
+		if (input.container!.spec.trim()) parts.push(`spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong.\n\n<spec>\n${input.container!.spec.trim()}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
 		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -428,7 +441,7 @@ ${QUESTIONS}`);
 	if (input.mode === "implement") {
 		// A project started without a spec is worked on from its instructions alone.
 		const specless = !input.container!.spec.trim();
-		const criteria = specless ? "" : `\n- Work through the acceptance criteria. Tick one in spec.md (\`- [x]\`) only once it is met and verified, and tick it right then, one at a time, not all at the end: the team follows the count while you work. ${OPEN_CRITERIA}`;
+		const criteria = specless ? "" : `\n- Work through the acceptance criteria. ${TICK_CRITERIA} ${OPEN_CRITERIA}`;
 		parts.push(PROGRESS);
 		parts.push(`# What to do now
 
@@ -440,7 +453,7 @@ ${input.repos.some((r) => r.mode === "worktree") ? "" : "There is no writable wo
 - When everything is done, finish with a short summary: what changed in each repository and anything a reviewer should look at.${specless ? "" : " List the criteria still open, each with its reason."}
 
 ${QUESTIONS}`);
-		if (specless) parts.push(`<instructions>\n${input.container!.instructions.trim()}\n</instructions>`);
+		if (specless) parts.push(instructionsOf(input.container!.instructions));
 		else parts.push(`<spec>\n${input.container!.spec.trim()}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
@@ -452,7 +465,7 @@ ${QUESTIONS}`);
 	if (input.container) {
 		const stage =
 			input.container.status === "ready" || input.container.status === "done"
-				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it (`- [x]`) and remove its `Open:` note." : ""}`
+				? `The spec is being implemented (or already is). You may change code in the worktrees; commit what you change. When this turn changes code, add its steps to \`.yard/progress.md\` (or update the ones it continues) and keep them as described above. When you change code: ${TESTING}${input.container.spec.trim() ? " When an acceptance criterion of spec.md gets met and verified, tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"` (it drops its `Open:` note; ticking `- [x]` by hand still counts), and run the checks that verify it with `yard check -- <command>`." : ""}`
 				: "The spec is still a draft that people are refining. Edit spec.md when asked; do not change code in the worktrees yet.";
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);

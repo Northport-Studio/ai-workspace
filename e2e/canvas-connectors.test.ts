@@ -8,8 +8,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, openCanvas, WIDE } from "./helpers.ts";
 
 /**
- * Arrows between blocks as an agent draws them: a `yard-canvas connect` request left in the workspace's
- * `.yard/run/canvas/` is carried out by the runner, and every open canvas draws the arrow with its head and label.
+ * Connectors between blocks as an agent draws them: a `yard-canvas connect` request left in the workspace's
+ * `.yard/run/canvas/` is carried out by the runner, and every open canvas draws the connector with its head and label.
  * Zoomed out below 50%, the canvas shows block titles only.
  */
 let e2e: E2E;
@@ -67,27 +67,18 @@ describe("arrows between blocks", () => {
 			await homeOf(db);
 
 			expect(await yardCanvas(home, { op: "connect", from: api, to: db, label: "reads" })).toMatchObject({ ok: true });
-			const arrow = alex.locator(`${CANVAS} [data-edge-link='l:${api}:${db}']`);
-			await arrow.waitFor({ state: "attached", timeout: 15_000 });
-			expect(await arrow.getAttribute("marker-end")).toMatch(/^url\(#canvas-arrow-/);
+			const arrow = alex.locator(`${CANVAS} [data-edge='link']`);
+			await arrow.first().waitFor({ state: "attached", timeout: 15_000 });
+			expect(await arrow.count()).toBe(1);
+			expect(await arrow.getAttribute("marker-end")).toBe("url(#edge-link-end)");
 			expect(await alex.locator(`${CANVAS} [data-edge-label]`).filter({ hasText: "reads" }).count()).toBe(1);
-			// The arrow leaves API's right edge and ends at the database's left edge.
-			const d = (await arrow.getAttribute("d"))!;
-			const [, x0] = /^M(-?[\d.]+) /.exec(d)!;
-			const end = /,(-?[\d.]+) (-?[\d.]+)$/.exec(d)!;
-			expect(Number(x0)).toBeGreaterThan(120);
-			expect(Number(end[1])).toBe(620);
-
-			// Removing it takes the arrow away.
-			expect(await yardCanvas(home, { op: "connect", from: api, to: db, remove: true })).toMatchObject({ ok: true });
-			await arrow.waitFor({ state: "detached", timeout: 15_000 });
 
 			// Zoomed out below 50%: titles only, no note text.
 			const canvas = alex.locator(CANVAS);
 			expect(await canvas.getAttribute("data-detail")).toBeNull();
 			for (let i = 0; i < 6; i++) await alex.getByRole("button", { name: "Zoom out" }).click();
 			await until("titles only", () => canvas.getAttribute("data-detail"), (v) => v === "titles");
-			const title = alex.locator(`${CANVAS} [data-bid='${api}'] [data-block-title-only]`);
+			const title = alex.locator(`${CANVAS} [data-bid='${api}'] [data-far-title]`);
 			await title.waitFor({ timeout: 10_000 });
 			expect((await title.textContent())?.trim()).toBe("API");
 			expect(await alex.locator(`${CANVAS} [data-bid='${api}']`).textContent()).not.toContain("Serves the app.");

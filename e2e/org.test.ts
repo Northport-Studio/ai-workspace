@@ -277,6 +277,10 @@ describe("organization", () => {
 		const page = await open("alex", "/:org/runners");
 		try {
 			await page.waitForSelector("[data-runner-list]", T);
+			// No executables to download: runners are set up by command or compose file only.
+			await page.waitForSelector("[data-runner-update-hint]", T);
+			expect(await page.locator("[data-runner-downloads]").count()).toBe(0);
+			expect(await page.locator("text=Unpack, then").count()).toBe(0);
 			// A name with spaces is turned into one the API accepts, and the dialog says which.
 			await page.click("text=+ Register runner");
 			await page.fill("[role='dialog'] input", "Build Box_02");
@@ -287,6 +291,11 @@ describe("organization", () => {
 			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
 			expect(await page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")))).toEqual(["docker", "install", "wait"]);
 			await page.waitForSelector("[data-runner-wait='waiting'] >> text=Waiting for the installer to check the token", T);
+			for (const label of ["Terminal", "PowerShell", "CLI", "Docker Compose"]) await page.waitForSelector(`[data-runner-command] >> text="${label}"`, T);
+			// Compose: leave RUNNER_DATA_DIR unset, and what a further runner on the server needs, in one step.
+			await page.click('[data-runner-command] >> text="Docker Compose"');
+			await page.waitForSelector("[data-runner-step='compose-env'] >> text=Leave RUNNER_DATA_DIR unset", T);
+			await page.waitForSelector("[data-runner-step='second-runner'] >> text=More than one runner on this server", T);
 			await page.click("[role='dialog'] button:has-text('Done')");
 			await page.waitForSelector("[data-runner='build-box-02']", T);
 

@@ -1,17 +1,22 @@
 <script lang="ts">
 	/*
-	 * The repository explorer: file tree, code with pickable line numbers, and
-	 * the list of highlights. It reads the repo's reference clone and reports
-	 * what the person does; whoever mounts it writes the canvas.
+	 * The repository explorer: file tree or a search across the files
+	 * (⌘/Ctrl+Shift+F), the code in Monaco (⌘/Ctrl+F finds in the file,
+	 * ⌘/Ctrl+P opens a file by name, ⌘/Ctrl+click follows an import), and the
+	 * list of highlights. Selecting lines makes them the target of "Extract" and
+	 * "Highlight". It reads the repo's reference clone and reports what the
+	 * person does; whoever mounts it writes the canvas.
 	 */
-	import { tick, untrack } from "svelte";
+	import { untrack } from "svelte";
 	import type { Highlight } from "@yard/shared/canvas";
-	import { Banner, Button, CodeLines, cx, HighlightCard, HighlightComposer, RepoTree, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, cx, HighlightCard, HighlightComposer, Icon, RepoTree, Segmented, Skeleton, Spinner, type IconName } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
+	import CodeEditor from "./CodeEditor.svelte";
 	import { ExplorerState } from "./explorer.svelte.ts";
+	import QuickOpen from "./QuickOpen.svelte";
 	import { isImagePath, type CodeRoot } from "./roots.ts";
-	import "./highlight.css";
+	import SearchPanel from "./SearchPanel.svelte";
 
 	interface Props {
 		workspaceId: string;
@@ -49,18 +54,37 @@
 	const narrow = $derived(width > 0 && width < NARROW);
 	const shows = (which: typeof pane) => !narrow || pane === which;
 
-	let codeArea = $state<HTMLDivElement>();
-
-	// A jump to a highlight brings its first line into view once the file is on screen.
-	$effect(() => {
-		const target = explorer.reveal;
-		if (!target || explorer.loading || explorer.rows.length === 0) return;
-		void tick().then(() => codeArea?.querySelector(`[aria-label="Line ${target.line}"]`)?.scrollIntoView({ block: "center" }));
-	});
-
 	function open(path: string) {
 		explorer.open(path);
 		pane = "code";
+	}
+
+	/** Bumped to put the caret in the search box again. */
+	let searchFocus = $state(0);
+	function openSearch(selected = "") {
+		explorer.openSearch(selected);
+		pane = "files";
+		searchFocus += 1;
+	}
+
+	function hit(path: string, line: number) {
+		explorer.openHit(path, line);
+		pane = "code";
+	}
+
+	function quickPick(path: string) {
+		explorer.quickOpen = false;
+		open(path);
+	}
+
+	/** ⌘/Ctrl+P and ⌘/Ctrl+Shift+F outside the editor (which handles its own). */
+	function keydown(event: KeyboardEvent) {
+		if (!(event.metaKey || event.ctrlKey) || event.altKey || event.defaultPrevented) return;
+		const key = event.key.toLowerCase();
+		if (key === "p" && !event.shiftKey) explorer.quickOpen = true;
+		else if (key === "f" && event.shiftKey) openSearch();
+		else return;
+		event.preventDefault();
 	}
 
 	function jump(highlight: Highlight) {
@@ -96,7 +120,21 @@
 	const list = $derived(explorer.highlights);
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col" bind:clientWidth={width} data-repo-explorer={repo.slug}>
+{#snippet sideTab(which: "files" | "search", icon: IconName, label: string, keys: string)}
+	<button
+		type="button"
+		role="tab"
+		aria-selected={explorer.sidebar === which}
+		title={`${label} (${keys})`}
+		class={cx("flex items-center gap-[5px] rounded-[5px] border-none px-[7px] py-[3px] font-sans text-[11px] font-semibold", explorer.sidebar === which ? "bg-hover-3 text-fg" : "bg-transparent text-fg-4 hover:text-fg-2")}
+		onclick={() => (which === "search" ? openSearch() : (explorer.sidebar = "files"))}
+	>
+		<Icon name={icon} size={11} />{label}
+	</button>
+{/snippet}
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="relative flex min-h-0 flex-1 flex-col" bind:clientWidth={width} onkeydown={keydown} data-repo-explorer={repo.slug}>
 	{#if narrow}
 		<div class="flex flex-none border-b border-line-faint px-[10px] py-[8px]">
 			<Segmented
@@ -115,44 +153,65 @@
 	<div class={cx("min-h-0 flex-1", narrow ? "flex flex-col" : "grid grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(200px,280px)]")}>
 		{#if shows("files")}
 			<div class={cx("flex min-h-0 flex-col border-line-faint", narrow ? "flex-1" : "border-r")} data-explorer-tree>
-				<div class="flex-none px-[8px] pt-[10px]">
-					<input
-						value={explorer.filter}
-						placeholder="Filter files"
-						aria-label="Filter files"
-						spellcheck="false"
-						class="w-full rounded-[6px] border border-line bg-surface px-[7px] py-[5px] font-mono text-[11.5px] text-fg-2 outline-none focus:border-accent/70"
-						oninput={(event) => (explorer.filter = event.currentTarget.value)}
+				<div class="flex flex-none items-center gap-[2px] border-b border-line-faint px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
+					{@render sideTab("files", "folder", "Files", "⌘/Ctrl+P to open by name")}
+					{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
+				</div>
+				{#if explorer.sidebar === "search"}
+					{@const finder = explorer.finder}
+					<SearchPanel
+						tone="dark"
+						query={finder.query}
+						searchedFor={finder.searchedFor}
+						results={finder.results}
+						searching={finder.searching}
+						error={finder.error}
+						truncated={finder.truncated}
+						focus={searchFocus}
+						oninput={(value) => finder.type(value)}
+						onsubmit={() => void finder.run()}
+						onopen={hit}
 					/>
-				</div>
-				<div class="min-h-0 flex-1 overflow-auto px-[8px] py-[10px]">
-					{#if explorer.listing}
-						<div class="flex items-center gap-[8px] px-[6px] py-[4px] text-[12px] text-fg-4"><Spinner />Listing files…</div>
-					{:else if explorer.listError}
-						<div class="flex flex-col items-start gap-[8px] px-[6px] py-[4px] text-[12px] leading-[1.45] text-red-text">
-							{explorer.listError}
-							<div class="flex gap-[6px]">
-								<Button size="xs" variant="outline" onclick={() => void explorer.loadFiles()}>Try again</Button>
-								{#if onclose}<Button size="xs" variant="ghost" onclick={() => onclose()}>Close</Button>{/if}
+				{:else}
+					<div class="flex-none px-[8px] pt-[10px]">
+						<input
+							value={explorer.filter}
+							placeholder="Filter files"
+							aria-label="Filter files"
+							spellcheck="false"
+							class="w-full rounded-[6px] border border-line bg-surface px-[7px] py-[5px] font-mono text-[11.5px] text-fg-2 outline-none focus:border-accent/70"
+							oninput={(event) => (explorer.filter = event.currentTarget.value)}
+						/>
+					</div>
+					<div class="min-h-0 flex-1 overflow-auto px-[8px] py-[10px]">
+						{#if explorer.listing}
+							<div class="flex items-center gap-[8px] px-[6px] py-[4px] text-[12px] text-fg-4"><Spinner />Listing files…</div>
+						{:else if explorer.listError}
+							<div class="flex flex-col items-start gap-[8px] px-[6px] py-[4px] text-[12px] leading-[1.45] text-red-text">
+								{explorer.listError}
+								<div class="flex gap-[6px]">
+									<Button size="xs" variant="outline" onclick={() => void explorer.loadFiles()}>Try again</Button>
+									{#if onclose}<Button size="xs" variant="ghost" onclick={() => onclose()}>Close</Button>{/if}
+								</div>
 							</div>
-						</div>
-					{:else if explorer.nodes.length === 0}
-						<span class="px-[6px] text-[12px] text-fg-4">{explorer.filter.trim() ? "No file matches." : "This repository has no files yet."}</span>
-					{:else}
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<div oncontextmenu={treeMenu}>
-							<RepoTree nodes={explorer.nodes} readonly={readOnly} ontoggle={(path) => explorer.toggleDir(path)} onopen={open} onstar={(path) => explorer.toggleStar(path)} onextract={(path) => extract({ path })} />
-						</div>
-						{#if explorer.truncated}
-							<span class="mt-[8px] block px-[6px] text-[11.5px] leading-[1.45] text-fg-5">Only the first files are listed: this repository is large.</span>
+						{:else if explorer.nodes.length === 0}
+							<span class="px-[6px] text-[12px] text-fg-4">{explorer.filter.trim() ? "No file matches." : "This repository has no files yet."}</span>
+						{:else}
+							<!-- svelte-ignore a11y_no_static_element_interactions -->
+							<div oncontextmenu={treeMenu}>
+								<RepoTree nodes={explorer.nodes} readonly={readOnly} ontoggle={(path) => explorer.toggleDir(path)} onopen={open} onstar={(path) => explorer.toggleStar(path)} onextract={(path) => extract({ path })} />
+							</div>
+							{#if explorer.truncated}
+								<span class="mt-[8px] block px-[6px] text-[11.5px] leading-[1.45] text-fg-5">Only the first files are listed: this repository is large.</span>
+							{/if}
 						{/if}
-					{/if}
-				</div>
+					</div>
+				{/if}
 			</div>
 		{/if}
 
 		{#if shows("code")}
-			<div class={cx("flex min-h-0 min-w-0 flex-col", narrow && "flex-1")} data-explorer-code>
+			<div class={cx("flex min-h-0 min-w-0 flex-col", narrow && "flex-1")} data-explorer-code data-selection={explorer.selection ? `${explorer.selection.from}-${explorer.selection.to}` : undefined}>
 				<div class="flex flex-none items-center gap-[10px] border-b border-line-faint px-[14px] py-[8px] font-mono text-[12px] text-fg-3">
 					<span class="min-w-0 flex-1 truncate" title={explorer.path ?? undefined}>{explorer.path ?? repo.title}</span>
 					{#if explorer.path && !readOnly}
@@ -166,7 +225,7 @@
 						</button>
 					{/if}
 				</div>
-				<div bind:this={codeArea} class="min-h-0 flex-1 overflow-auto" data-explorer-lines>
+				<div class="flex min-h-0 flex-1 flex-col" data-explorer-lines>
 					{#if explorer.fileError}
 						<div class="p-[14px]"><Banner tone="red">{explorer.fileError}</Banner></div>
 					{:else if explorer.loading}
@@ -179,8 +238,21 @@
 						{#if explorer.notice}
 							<p class="m-0 px-[14px] pt-[12px] text-[12.5px] leading-[1.5] text-fg-4">{explorer.notice}</p>
 						{/if}
-						{#if explorer.rows.length}
-							<CodeLines lines={explorer.rows} selection={explorer.selection} highlighted={explorer.marked} onlineclick={(n, event) => explorer.pickLine(n, event.shiftKey)} />
+						{#if explorer.hasText}
+							{@const opened = explorer.path}
+							<CodeEditor
+								value={explorer.text}
+								path={opened}
+								readOnly
+								theme="dark"
+								reveal={explorer.reveal}
+								selection={explorer.selection}
+								marked={explorer.marked}
+								onselectionchange={(range) => explorer.select(range)}
+								onnavigate={(found) => void explorer.navigate(found, opened)}
+								onquickopen={() => (explorer.quickOpen = true)}
+								onsearch={openSearch}
+							/>
 						{/if}
 					{/if}
 				</div>
@@ -210,6 +282,10 @@
 			</div>
 		{/if}
 	</div>
+
+	{#if explorer.quickOpen}
+		<QuickOpen tone="dark" files={explorer.files} onpick={quickPick} onclose={() => (explorer.quickOpen = false)} />
+	{/if}
 </div>
 
 {#if menu && files}

@@ -140,6 +140,19 @@ async function carry(page: Page, from: { x: number; y: number }, to: { x: number
 	await page.mouse.move(to.x, to.y, { steps: 12 });
 }
 
+/** The window an expanded group opens in (a window on the page, not inside the canvas). */
+const groupWindow = (page: Page) => page.getByRole("dialog", { name: /^GROUP · / });
+/** The blocks drawn on a group's mini canvas, with their boxes on screen and their badges. */
+const miniBlocks = (page: Page, id: string) =>
+	byId(page, id)
+		.locator("[data-mini-canvas] [data-context-item]")
+		.evaluateAll((els) =>
+			els.map((el) => {
+				const box = el.getBoundingClientRect();
+				return { id: el.getAttribute("data-context-item")!, x: box.x, y: box.y, w: box.width, h: box.height, badge: el.parentElement?.querySelector("[data-mini-badge]")?.textContent?.trim() ?? "" };
+			}),
+		);
+
 const centre = async (locator: Locator) => {
 	const box = await boxOf(locator);
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -157,7 +170,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			seededProject = e2e.seeded.container!;
 			// The Add menu and the badge call it a group.
 			await tools(alex).getByRole("button", { name: "Add", exact: true }).click();
-			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").allInnerTexts()).toEqual(["Note", "Link", "Repository", "Group"]);
+			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Link", "Repository", "Group", "Tree"]);
 			await alex.keyboard.press("Escape");
 			expect(await byId(alex, ids.rules).innerText()).toContain("GROUP");
 			expect(await byId(alex, ids.rules).innerText()).not.toContain("CONTEXT");
@@ -280,7 +293,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// Its tile opens the outer group on it, with what the inner group holds listed.
 			await tile(alex, ids.rules, "Research").click();
-			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			const overlay = groupWindow(alex);
 			await overlay.waitFor({ timeout: 5000 });
 			expect(await overlay.getAttribute("aria-label")).toStartWith("GROUP · UI rules");
 			const nested = await until("the inner group's blocks are listed", () => overlay.locator(`[data-nested-group="${ids.research}"] > span`).allInnerTexts(), (t) => t.length === 2);
@@ -305,7 +318,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await drag(alex, start, { x: home.x + home.width / 2, y: home.y + home.height - 24 });
 			expect(await leave.count()).toBe(0);
 			expect((await tiles(alex, ids.rules)).length).toBe(3);
-			expect(await alex.locator("[data-canvas] [role='dialog']").count()).toBe(0);
+			expect(await groupWindow(alex).count()).toBe(0);
 
 			// Outside: a ghost says what letting go does, and then it asks.
 			const free = await emptySpot(alex);
@@ -477,6 +490,111 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
+		"a group is a canvas of its own: a mini canvas on its block, a window to work in; blocks go in and out of the window; a linked note says so everywhere",
+		journey("groups-nested-canvas", both, async () => {
+			await alex.keyboard.press("Escape");
+			// "Research" is linked into "Shift range": what it holds is used there too, and its mini canvas says so.
+			for (const page of both()) {
+				// (One of them is linked into the seeded project of its own: it says two.)
+				const minis = await until("the mini canvas draws both blocks, each badged", () => miniBlocks(page, ids.research), (m) => m.length === 2 && m.every((b) => /^IN [12] PROJECTS?$/.test(b.badge)), 15_000);
+				// At their own places: side by side or one under the other, never on top of each other.
+				const [a, b] = minis as [(typeof minis)[0], (typeof minis)[0]];
+				expect(a.x + a.w <= b.x + 1 || b.x + b.w <= a.x + 1 || a.y + a.h <= b.y + 1 || b.y + b.h <= a.y + 1).toBe(true);
+				// The tiles are smaller than the blocks would be: it is the group drawn scaled down.
+				expect(Math.max(a.w, b.w)).toBeLessThan(280);
+			}
+
+			// A note on the canvas, linked into one project: "In 1 project" on its block (the reported case).
+			const note = { id: workspaceDoc.add({ type: "note", ...(await freePlace(alex)), title: "Keyboard first" }, "Keyboard first\n\nEvery bulk action has a key.") };
+			for (const page of both()) await byId(page, note.id).waitFor({ timeout: 10_000 });
+			expect(await badge(alex, note.id)).toBe("");
+			await e2e.api("alex", `/v1/containers/${seededProject.id}/links`, { json: { blockIds: [note.id] } });
+			for (const page of both()) await until("the linked note is badged", () => badge(page, note.id), (t) => t === "IN 1 PROJECT", 15_000);
+
+			// Expanding the group opens a window with the group as a canvas: its blocks, badged as on the canvas.
+			await pick(alex, ids.research);
+			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Expand");
+			const win = groupWindow(alex);
+			await win.waitFor({ timeout: 5000 });
+			expect(await win.getAttribute("aria-label")).toStartWith("GROUP · Research");
+			const inside = win.locator(`[data-group-canvas="${ids.research}"] [data-bid]`);
+			await until("the window draws the group's blocks", () => inside.count(), (n) => n === 2);
+			// The same badges as on the mini canvas.
+			const mini = await miniBlocks(alex, ids.research);
+			for (const b of mini) expect(await win.locator(`[data-group-canvas] [data-bid="${b.id}"] [data-block-badge]`).innerText()).toBe(b.badge);
+			// Moved inside the window, a block keeps its new place in the group.
+			const before = workspaceDoc.blocks().find((b) => b.id === ids.brief)!;
+			const held = await grip(win.locator(`[data-bid="${ids.brief}"]`));
+			await drag(alex, held, { x: held.x + 60, y: held.y + 40 });
+			await until("the move is kept in the group's space", async () => workspaceDoc.blocks().find((b) => b.id === ids.brief)!, (b) => b.parent === ids.research && (b.x !== before.x || b.y !== before.y), 15_000);
+
+			// Picking a block shows it at the side of the window, with its badge.
+			await win.locator(`[data-bid="${ids.questions}"]`).click({ position: { x: 40, y: 12 } });
+			await win.locator(`[data-group-picked="${ids.questions}"]`).waitFor({ timeout: 5000 });
+			expect(await win.locator("[data-picked-badge]").innerText()).toBe(mini.find((b) => b.id === ids.questions)!.badge);
+
+			// The window resizes from its corner, as the other windows do (first, while the corner is on screen).
+			const sized = await boxOf(win);
+			const corner = await boxOf(win.locator("[data-window-edge='se']"));
+			await drag(alex, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: corner.x + corner.width / 2 - 260, y: corner.y + corner.height / 2 - 40 });
+			await until("the window is smaller", () => boxOf(win), (b) => Math.abs(b.width - (sized.width - 260)) <= 1 && Math.abs(b.height - (sized.height - 40)) <= 1 && b.x === sized.x);
+			// And moves aside by its header, so the note is in view beside it.
+			const header = await boxOf(win.locator("[data-window-handle]").first());
+			await drag(alex, { x: header.x + 80, y: header.y + header.height / 2 }, { x: header.x + 80 + 400, y: header.y + header.height / 2 });
+			await until("the window moved", () => boxOf(win), (b) => Math.abs(b.x - (sized.x + 400)) <= 1);
+			const surface = await boxOf(alex.locator("[data-canvas-surface]"));
+			for (let i = 0; i < 20; i++) {
+				const [w, n] = [await boxOf(win), await boxOf(byId(alex, note.id))];
+				if (n.x + n.width < w.x - 20 && n.x > surface.x + 20 && n.y > surface.y + 60 && n.y + 30 < surface.y + surface.height) break;
+				const spot = { x: surface.x + 40, y: surface.y + surface.height / 2 };
+				await alex.mouse.move(spot.x, spot.y);
+				await alex.mouse.wheel(n.x + n.width > w.x - 20 ? n.x + n.width - (w.x - 120) : n.x < surface.x + 20 ? n.x - surface.x - 120 : 0, n.y < surface.y + 60 ? n.y - surface.y - 160 : n.y + 30 > surface.y + surface.height ? 200 : 0);
+			}
+
+			// Dragged from the canvas into the window: the window lights up, and letting go asks first, as a drop on the group does.
+			const area = alex.locator(`[data-group-canvas="${ids.research}"]`);
+			const into = await boxOf(area);
+			await carry(alex, await grip(byId(alex, note.id)), { x: into.x + into.width / 2, y: into.y + into.height / 2 });
+			await until("the window shows it would take the note", () => area.getAttribute("data-drop-active"), (v) => v === "");
+			await alex.mouse.up();
+			const move = dialog(alex, 'Move 1 block(s) into "Research"?');
+			await move.waitFor({ timeout: 5000 });
+			await move.getByRole("button", { name: "Move into group" }).click();
+			for (const page of both()) {
+				await until("the note left the canvas", () => byId(page, note.id).count(), (n) => n === 0);
+				// Linked itself and inside a linked group: two projects use it, and its tile says so.
+				await until("its tile in the group's mini canvas is badged", () => miniBlocks(page, ids.research), (m) => m.length === 3 && m.find((b) => b.id === note.id)?.badge === "IN 2 PROJECTS", 15_000);
+			}
+			await until("the window draws it", () => inside.count(), (n) => n === 3);
+			expect(await win.locator(`[data-bid="${note.id}"] [data-block-badge]`).innerText()).toBe("IN 2 PROJECTS");
+			await until("the runner has it in the group", runnerBlocks, (blocks) => blocks.some((b) => b.id === note.id && b.parent === ids.research), 15_000);
+
+			// Dragged out of the window onto the canvas: asked first, then it is a block on the canvas again.
+			const free = await emptySpot(alex);
+			// Held by the left of its label row: the picked block's panel can cover its right side.
+			const inWindow = await boxOf(win.locator(`[data-bid="${note.id}"]`));
+			await carry(alex, { x: inWindow.x + 120, y: inWindow.y + 14 }, free);
+			await alex.mouse.up();
+			const leave = dialog(alex, /^Take ".*" out of "Research"\?$/);
+			await leave.waitFor({ timeout: 5000 });
+			await leave.getByRole("button", { name: "Take out" }).click();
+			for (const page of both()) {
+				await until("the note is on the canvas again", () => byId(page, note.id).count(), (n) => n === 1);
+				await until("with its own badge", () => badge(page, note.id), (t) => t === "IN 1 PROJECT", 15_000);
+			}
+			await until("the window lost it", () => inside.count(), (n) => n === 2);
+
+			// Put back as it was: the window closed, the note unlinked.
+			await alex.keyboard.press("Escape");
+			await until("the window closed", () => groupWindow(alex).count(), (n) => n === 0);
+			await e2e.api("alex", `/v1/containers/${seededProject.id}/links/${note.id}`, { method: "DELETE" });
+			for (const page of both()) await until("the note's badge is gone", () => badge(page, note.id), (t) => t === "", 15_000);
+			await alex.keyboard.press("Escape");
+		}),
+		120_000,
+	);
+
+	test(
 		"the badge follows a block to its projects; once they are done it says DONE IN, and Archive puts the block away until the Archived list restores it",
 		journey("groups-project-done", both, async () => {
 			const { containers } = await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${workspaceId}/containers`);
@@ -574,7 +692,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await fitView(hannah);
 			for (const page of both()) {
-				await tools(page).locator("[data-tool='archived']").filter({ hasText: "Archived (1)" }).waitFor({ timeout: 15_000 });
+				await tools(page).locator("[data-tool='archived'][aria-label='Archived (1)']").waitFor({ timeout: 15_000 });
 				expect(await byId(page, ids.research).count()).toBe(0);
 			}
 			// The viewer sees the list, without Restore.
@@ -894,6 +1012,101 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
+		"the repo block lists its open pull requests and branches; a project from a pull request works on its branch, pushes to it, and a second one from it is refused",
+		journey("groups-repo-pulls", both, async () => {
+			// An open pull request on the stand-in GitHub, from a branch with a commit of its own, and one from a fork.
+			const work = mkdtempSync(join(tmpdir(), "yard-e2e-pull-"));
+			await $`git clone -q ${e2e.seeded.remotes!.atlas!} ${work}`.quiet();
+			await $`git -C ${work} checkout -q -b fix/login-loop`.quiet();
+			writeFileSync(join(work, "LOGIN.md"), "# Login loop\n");
+			await $`git -C ${work} add -A`.quiet();
+			await $`git -C ${work} -c user.name=Hannah -c user.email=hannah@northport.dev commit -q -m ${"Start on the login loop"}`.quiet();
+			await $`git -C ${work} push -q origin fix/login-loop`.quiet();
+			const { github } = e2e.stack;
+			const pullBase = { repo: "northport/atlas", body: "", base: "main", state: "open" as const, mergedAt: null };
+			github.pulls.push({ ...pullBase, number: 901, title: "Fix the login loop", head: "fix/login-loop", author: "hannahlee" });
+			github.pulls.push({ ...pullBase, number: 902, title: "Typo in the readme", head: "patch-1", author: "outsider", headRepo: "outsider/atlas" });
+			const pullsBefore = github.pulls.length;
+			const atlas = e2e.seeded.repos!.atlas!;
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}/repos/${atlas.id}/fetch`, { method: "POST" });
+			// A page of its own: this journey goes into the project it makes and back.
+			const page = await openCanvas(e2e, "alex", WIDE);
+			await makeRoom(page);
+			const canvasUrl = page.url();
+
+			// The block menu has both; each opens a window listing them.
+			await page.keyboard.press("Escape");
+			await pick(page, ids.repo);
+			const bar = byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" });
+			expect(await blockActionNames(bar)).toEqual(expect.arrayContaining(["Pull requests", "Branches"]));
+			await blockAction(bar, "Branches");
+			const branches = page.locator("[data-repo-window='branches']");
+			await branches.waitFor({ timeout: 5000 });
+			await until("the branches are listed", () => branches.locator("[data-repo-ref]").evaluateAll((els) => els.map((el) => el.getAttribute("data-repo-ref"))), (rows) => rows.includes("branch:fix/login-loop") && rows.includes("branch:main"), 20_000);
+			await branches.getByRole("button", { name: "Close" }).click();
+			await until("the branches window closed", () => branches.count(), (n) => n === 0);
+
+			const openPulls = async () => {
+				await pick(page, ids.repo);
+				await blockAction(byId(page, ids.repo).getByRole("toolbar", { name: "Block actions" }), "Pull requests");
+				const win = page.locator("[data-repo-window='pulls']");
+				await win.waitFor({ timeout: 5000 });
+				await until("the pull requests are listed", () => win.locator("[data-repo-ref]").count(), (n) => n === 2, 20_000);
+				return win;
+			};
+			const pulls = await openPulls();
+			const row = pulls.locator("[data-repo-ref='pr:901']");
+			expect(await row.innerText()).toContain("Fix the login loop");
+			expect(await row.innerText()).toContain("hannahlee");
+			// A fork's branch is not in the repository: listed, but no project can start from it.
+			const fork = pulls.locator("[data-repo-ref='pr:902']");
+			expect(await fork.locator("[data-repo-ref-blocked]").innerText()).toContain("From a fork");
+			expect(await fork.getByRole("button", { name: "New project from this" }).isDisabled()).toBe(true);
+
+			// New project from this, to fix its conflicts: the dialog says which branch, and the project works on it.
+			await row.getByRole("button", { name: "New project from this" }).click();
+			expect(await row.getByRole("group", { name: "What the new project is for" }).getByRole("button").allInnerTexts()).toEqual(["Work on it", "Fix conflicts", "Fix review comments / CI", "Review"]);
+			await row.locator("[data-repo-ref-intent='conflicts']").click();
+			const create = page.locator("[data-dialog='create-spec']");
+			await create.waitFor({ timeout: 5000 });
+			expect(await create.locator("[data-spec-source='pull']").innerText()).toContain("fix/login-loop");
+			expect(await create.locator("textarea").first().inputValue()).toContain("merge conflicts of pull request #901");
+			await create.locator("[data-spec-idle]").click();
+			// Not started, it is set up first (its worktree on the pull request's branch) and then opened.
+			await until("the project opened", () => page.url(), (url) => url.includes("/c/"), 45_000);
+			const slug = new URL(page.url()).pathname.split("/").pop()!;
+			type Made = Ctr & { chatId: string; repos: { slug: string; branch: string; pr: { number: number } | null; mode: string; commits: number }[] };
+			const made = await until("its worktree is on the pull request's branch", async () => containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id) as Promise<Made>, (c) => c.status === "draft" && c.repos[0]?.branch === "fix/login-loop", 60_000);
+			expect(made.repos[0]!.pr?.number).toBe(901);
+			const commits = made.repos[0]!.commits;
+
+			// A commit there, pushed: the pull request's branch has it, and no second pull request was opened.
+			await e2e.api("alex", `/v1/chats/${made.chatId}/messages`, { json: { text: "@@write atlas/LOGIN.md\n# Login loop\n\nFixed.\n@@end\n@@run cd atlas && git add -A && git commit -q -m fixed" } });
+			await until("the commit is made", () => containerOf(made.id) as Promise<Made>, (c) => c.agentState !== "running" && c.repos[0]!.commits === commits + 1, 60_000);
+			await e2e.api("alex", `/v1/containers/${made.id}/push`, { method: "POST" });
+			const log = await github.git("northport/atlas", "log", "--format=%s", "fix/login-loop");
+			expect(log.split("\n").slice(0, 2)).toEqual(["fixed", "Start on the login loop"]);
+			expect(github.pulls.length).toBe(pullsBefore);
+			expect(((await containerOf(made.id)) as Made).repos[0]!.pr?.number).toBe(901);
+
+			// A second project from the same pull request is refused, naming the first.
+			await page.goto(canvasUrl);
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await makeRoom(page);
+			const again = await openPulls();
+			await again.locator("[data-repo-ref='pr:901']").getByRole("button", { name: "New project from this" }).click();
+			await again.locator("[data-repo-ref='pr:901'] [data-repo-ref-intent='work']").click();
+			await create.waitFor({ timeout: 5000 });
+			await create.locator("[data-spec-idle]").click();
+			await until("refused with the first project's name", () => create.innerText(), (t) => t.includes(`“${made.title}” already works on fix/login-loop`), 20_000);
+			await create.getByRole("button", { name: "Cancel" }).click();
+			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+			await page.context().close();
+		}),
+		180_000,
+	);
+
+	test(
 		"a repository placeholder from an older canvas becomes the repo block when a repository is picked, and says why when it cannot",
 		journey("groups-legacy-repo", both, async () => {
 			// Old canvases hold these; the toolbar no longer makes them.
@@ -961,7 +1174,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const from = await grip(byId(alex, ids.thread));
 			// Mid-drag: the block is off its place and has not been let go.
 			const { zoom } = await viewOf(alex);
+			// Alt held: the block goes exactly where the pointer puts it, not to a nearby block's edge.
+			await alex.keyboard.down("Alt");
 			await carry(alex, from, { x: from.x + 90, y: from.y + 60 });
+			await alex.keyboard.up("Alt");
 			await until("the block is being dragged", () => posOf(alex, ids.thread), (p) => Math.abs(p.x - (start.x + 90 / zoom)) < 1 && Math.abs(p.y - (start.y + 60 / zoom)) < 1);
 			expect(await byId(alex, ids.thread).getAttribute("data-dragging")).toBe("");
 
@@ -1016,7 +1232,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: OFFLINE }).count()).toBe(1);
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			expect(await byId(alex, ids.thread).count()).toBe(1);
-			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name }).isDisabled()).toBe(true);
+			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge's menu only follows the projects, the branch cannot be chosen.
 			await pick(alex, ids.thread);

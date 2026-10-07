@@ -18,7 +18,7 @@ import { LoginManager } from "./agent/login/manager.ts";
 import { CredentialReturns } from "./agent/returns.ts";
 import { BackgroundWatcher, listTaggedProcesses, stopProcesses } from "./agent/background.ts";
 import { TurnRunner } from "./agent/turn.ts";
-import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
+import { attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, reopenContainer, removeContainer, renameWorktreeBranch, restoreWorktrees, scanWorktrees, type ContainerDeps } from "./container/lifecycle.ts";
 import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "./conflicts/bases.ts";
 import { decide, digest } from "./conflicts/reconcile.ts";
 import { ConflictStore } from "./conflicts/store.ts";
@@ -39,6 +39,7 @@ import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
 import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
+import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
@@ -164,7 +165,7 @@ export class Runner {
 
 		this.driver =
 			config.driver === "docker"
-				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId)
+				? new DockerDriver(config.boxImage, exec, ensureOwner(config.dataDir).instanceId, dataDirProblem, config.dataDir)
 				: new ProcessDriver(config.unsafeNoIsolation, {
 						asWorkspaceUser: config.mode === "direct" && config.posixMode === "host",
 						// Tests drive memory kills through a stand-in cgroup; a runner without the fake agent has none.
@@ -664,9 +665,16 @@ export class Runner {
 			// keep one that starts with a dash from being read as a flag. ripgrep where there is one (the box
 			// image has it); otherwise git's own grep, which is always there, also honours .gitignore, and
 			// behaves the same on every platform (plain `grep` does not: BusyBox lacks half the flags).
+			// A workspace's or container's own directory is searched as it is on disk, like `git.files` lists it: its
+			// history repo excludes everything but the canvas and the spec (`.git/info/exclude`), which would hide
+			// every file an agent or a person put next to them. A workspace's clones are roots of their own.
+			const own = p.root.scope === "workspace" || p.root.scope === "container";
+			const rgOwn = own ? ` --no-ignore-exclude${p.root.scope === "workspace" ? ` -g '!/repos/' -g '!/${ARCHIVED_DIR}/'` : ""}` : "";
+			const gitOwn = own ? " --no-exclude-standard" : "";
+			const gitSkip = p.root.scope === "workspace" ? ` ':!repos' ':!${ARCHIVED_DIR}'` : "";
 			const script =
-				'if command -v rg >/dev/null 2>&1; then exec rg --line-number --no-heading --color never --max-columns 300 --fixed-strings --max-count 50 -- "$1" .; ' +
-				'else exec git grep --no-color -nIF --untracked --max-count 50 -e "$1" -- .; fi';
+				`if command -v rg >/dev/null 2>&1; then exec rg --line-number --no-heading --color never --max-columns 300 --fixed-strings --max-count 50${rgOwn} -- "$1" .; ` +
+				`else exec git grep --no-color -nIF --untracked${gitOwn} --max-count 50 -e "$1" -- .${gitSkip}; fi`;
 			const res = await runInBox(this.driver, spec, ["sh", "-c", script, "sh", p.query], {
 				cwd: root,
 				timeoutMs: 20_000,
@@ -1141,6 +1149,7 @@ export class Runner {
 			return { missing };
 		});
 		r.method("container.worktrees", async (p) => ({ worktrees: await scanWorktrees(this.containerDeps(), this.account(p.workspaceId), p.slug) }));
+		r.method("container.renameBranch", (p) => renameWorktreeBranch(this.containerDeps(), this.account(p.workspaceId), p));
 
 		r.method("screen.capture", async (p) => {
 			const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });

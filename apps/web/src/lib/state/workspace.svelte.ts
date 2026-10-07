@@ -8,6 +8,7 @@ import type { CanvasHost, CanvasPerson, ContainerInfo, MountOptions, RepoOption 
 import { ChatRegistry, type ChatController, type ChatScope, type ChatTabs } from "#lib/chat/chat.svelte.ts";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { createRepoHost, type RepoHost } from "#lib/code/repos-host.ts";
+import { projectRequest, type ProjectIntent, type ProjectSource } from "#lib/canvas/repo-refs.ts";
 import { API_URL } from "#lib/env.ts";
 import { FILE_DRAG_TYPE } from "#lib/files/drag.ts";
 import { WorkspaceFiles, type AddedFile, type AddToCanvasOptions, type FileRef } from "#lib/files/files.svelte.ts";
@@ -46,6 +47,11 @@ export interface CanvasBinding {
 	titleOf(block: Block): string;
 	/** The block with this id on that canvas, if it has one. */
 	block(id: string): Block | undefined;
+	/** Every block on that canvas. */
+	blocks(): Block[];
+	/** Adds an empty note in the middle of the view, selected. */
+	addNote(): void;
+	addTree?(): void;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
@@ -68,6 +74,8 @@ export interface SpecRequest {
 	repos?: string[];
 	/** Files under the workspace home to attach (`uploads/…`). */
 	attachments?: string[];
+	/** "New project from this" on a repo block's pull request or branch: the project's worktree of that repository starts there. */
+	source?: ProjectSource;
 	/** The sheet the blocks are on, when it is not the first. */
 	sheetId?: string | null;
 	/** The chat message and the index of the agent's spec action this was proposed by: its card says once it is created. */
@@ -80,6 +88,19 @@ export interface SpecSource {
 	messageId: string;
 	index: number;
 }
+
+/** A block of the workspace canvas and what it is called there (a note by its first line). */
+export interface CanvasEntry {
+	block: Block;
+	title: string;
+}
+
+const entries = (canvas: CanvasBinding): CanvasEntry[] => canvas.blocks().map((block) => ({ block, title: canvas.titleOf(block) }));
+/** A note's first line of text, without its Markdown marks. */
+const firstLine = (markdown: string): string =>
+	(markdown.split("\n").find((line) => line.trim()) ?? "")
+		.replace(/^[\s#>*\-]+|[*_`]/g, "")
+		.trim();
 
 const CANVAS_VIEW = "canvas";
 /** How often provisioning is polled, in case its event was published before this tab subscribed. */
@@ -137,6 +158,8 @@ export class WorkspaceSession {
 	focusRequest = $state<string | null>(null);
 	/** `focusRequest` only brings the block into view: the selection stays as it is (a block named on a chat card). */
 	focusKeepsSelection = $state(false);
+	/** "New note" was asked for away from the workspace canvas: it adds one as soon as it is on screen. */
+	noteRequest = $state(false);
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
@@ -173,6 +196,8 @@ export class WorkspaceSession {
 	#canvas = $state.raw<CanvasBinding | null>(null);
 	/** Who wants to know that a project was created from a chat's spec card (the chat's cards). */
 	#specListeners = new Set<(source: SpecSource, container: ContainerDto) => void>();
+	/** The blocks of the first sheet of the workspace canvas, as it last showed them: what the command palette finds from another view. */
+	#canvasBlocks = $state.raw<CanvasEntry[] | null>(null);
 	#disposed = false;
 	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
 
@@ -211,6 +236,20 @@ export class WorkspaceSession {
 			flow,
 		};
 	};
+	/**
+	 * "New project from this" on a pull request or branch of a repo block: the dialog, with the block as context, the
+	 * repository checked out at that pull request's branch (or from that branch), and the intent's instructions.
+	 */
+	projectFrom(block: Block, source: ProjectSource, intent: ProjectIntent): void {
+		const { instructions, flow } = projectRequest(source, intent);
+		this.specRequest = {
+			blocks: [{ id: block.id, label: this.titleOf(block) || source.repo, repoId: source.repoId }],
+			from: null,
+			flow,
+			instructions,
+			source,
+		};
+	}
 	/** A container block (or its sidebar row) was opened. `tab` is "files" or "git"; the canvas and spec otherwise. */
 	/** Where the conflicts of this workspace are reviewed; with `id`, that one is open. */
 	conflictsHref(id?: string): string {
@@ -739,11 +778,44 @@ export class WorkspaceSession {
 	/** The canvas page registers itself so the frame can change the selection. Returns the release function. */
 	bindCanvas(binding: CanvasBinding): () => void {
 		this.#canvas = binding;
+		// The page binds after saying which view it is: the first sheet of the workspace canvas, or not.
+		const firstSheet = this.view === CANVAS_VIEW && this.sheetId === null;
 		return () => {
+			// Leaving the first sheet of the workspace canvas: what was on it stays findable from the other views.
+			if (firstSheet) this.#canvasBlocks = entries(binding);
 			if (this.#canvas !== binding) return;
 			this.#canvas = null;
 			this.selection = [];
 		};
+	}
+
+	/**
+	 * The blocks of the workspace canvas, for the command palette: the canvas itself while it is the page shown, else the
+	 * first sheet as it was last seen in this tab, else the last synced copy. Null when there is none of these.
+	 */
+	get canvasBlocks(): CanvasEntry[] | null {
+		const canvas = this.#workspaceCanvas;
+		if (canvas) return entries(canvas);
+		if (this.#canvasBlocks) return this.#canvasBlocks;
+		const snapshot = this.snapshot;
+		return snapshot ? snapshot.blocks.map((block) => ({ block, title: block.type === "note" ? firstLine(snapshot.notes[block.id] ?? "") || blockTitle(block) : blockTitle(block) })) : null;
+	}
+
+	/** "New note": an empty note in the middle of the workspace canvas; from another view, once the canvas is on screen. */
+	addNote(): void {
+		if (!this.canEdit) return;
+		const canvas = this.#workspaceCanvas;
+		if (canvas) return canvas.addNote();
+		this.noteRequest = true;
+		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	}
+
+	/** "New tree": a tree block on the canvas on screen. False when no canvas is (the palette then offers nothing). */
+	addTree(): boolean {
+		const canvas = this.#workspaceCanvas;
+		if (!this.canEdit || !canvas?.addTree) return false;
+		canvas.addTree();
+		return true;
 	}
 
 	/** A context chip was removed in the chat: that block leaves the canvas selection. */
@@ -766,9 +838,11 @@ export class WorkspaceSession {
 	/**
 	 * "Resolve with the agent" for a worktree whose branch conflicts with its base (or has a merge half done): the
 	 * agent gets its instructions as a message in this person's chat of the project, and the chat opens so the work
-	 * can be watched. The base is fetched by the caller first. Resolves to whether the message was sent.
+	 * can be watched. The base is fetched by the caller first. The files that conflict are read again right before the
+	 * message is written (`files` stands in when they cannot be), so it names what conflicts when it is sent.
+	 * Resolves to whether the message was sent.
 	 */
-	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean): Promise<boolean> {
+	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean, where?: { workspaceId: string; container: string }): Promise<boolean> {
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) {
@@ -777,6 +851,7 @@ export class WorkspaceSession {
 		}
 		tabs.select(tabs.mineId);
 		const chat = this.chats.controller(tabs.mineId, containerId);
+		if (where) files = await conflictFilesNow(where.workspaceId, where.container, repo.slug, inProgress).catch(() => files);
 		const sent = await chat.send(buildConflictPrompt({ dir: repo.slug, branch: repo.branch, base: repo.base, files, inProgress }));
 		if (!sent) {
 			this.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
@@ -937,6 +1012,9 @@ export class WorkspaceSession {
 		// The branch a repository is read at is chosen on the workspace canvas; a project works in worktrees of its own.
 		loadBranches: container ? undefined : (id) => session.#repos().loadBranches(id),
 		setBranch: container ? undefined : (id, branch) => session.#repos().setBranch(id, branch),
+		// Projects start from a repository's pull requests and branches on the workspace canvas, where the repo block reads it.
+		loadPulls: container ? undefined : (id) => session.#repos().loadPulls(id),
+		projectFrom: container ? undefined : (block, source, intent) => session.projectFrom(block, source, intent),
 		setRepoReadOnly: container ? undefined : (id, readOnly) => session.#repos().setReadOnly(id, readOnly),
 		selectionChanged: (blocks) => session.setSelection(blocks),
 		attach: (canvas) => session.files.attach(container, canvas),
@@ -1013,4 +1091,14 @@ export function useSession(): WorkspaceSession {
 	const session = getContext<(() => WorkspaceSession | null) | undefined>(SESSION)?.();
 	if (!session) throw new Error("useSession() must be called under the workspace layout");
 	return session;
+}
+
+/**
+ * The files of a worktree that conflict now: those of the merge half done in it (`git status`), or else what merging
+ * its base would conflict on. Read when a resolve request is written, never from a list kept since.
+ */
+export async function conflictFilesNow(workspaceId: string, container: string, repo: string, inProgress: boolean): Promise<string[]> {
+	const params = { path: { ws: workspaceId }, query: { scope: "worktree" as const, container, repo } };
+	if (inProgress) return (await unwrap(api.GET("/v1/workspaces/{ws}/git/status", { params }))).conflicted;
+	return (await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params }))).files;
 }

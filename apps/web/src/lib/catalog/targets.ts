@@ -180,7 +180,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Compose"' }, { waitFor: "[data-runner-compose]" }],
+		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Docker Compose"' }, { waitFor: "[data-runner-compose]" }],
 	},
 	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
@@ -211,7 +211,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The workspace canvas: needs the seeded "Asset library" workspace on a live runner.
 	{ id: "workspace-canvas", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
 	// Zoomed out below 50%: every block shows only its title.
-	{ id: "workspace-canvas-titles", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { waitFor: "[data-canvas][data-detail='titles'] [data-block-title-only]" }] },
+	{ id: "workspace-canvas-titles", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { waitFor: "[data-canvas][data-detail='titles'] [data-far-title]" }] },
 	{
 		id: "workspace-canvas-selected",
 		path: "/:org/w/:workspace",
@@ -523,46 +523,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-bid] >> text=Explore & extract files" }],
 	},
-	// The sidebar's Files section: the directory of the canvas on screen, with what a row can do.
-	{ id: "workspace-files-panel", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-files-panel='workspace'] [role='treeitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-files-panel] [role='treeitem'][aria-expanded='false'] >> nth=0" }] },
-	{
-		id: "workspace-files-panel-menu",
-		only: "desktop",
-		path: "/:org/w/:workspace",
-		waitFor: "[role='menu'] [role='menuitem']",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-files-panel] [role='treeitem'][aria-expanded='false'] >> nth=0" }, { hover: "[data-files-panel] [data-file-row]:not([data-dir]) >> nth=0" }, { click: "[data-files-panel] [data-file-row]:not([data-dir]) [aria-haspopup='menu'] >> nth=0" }],
-	},
-	{
-		id: "workspace-files-panel-mobile",
-		only: "mobile",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-files-panel='workspace'] [role='treeitem']",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[aria-label='Show sidebar']" }, { click: "[data-files-panel] [role='treeitem'][aria-expanded='false'] >> nth=0" }],
-	},
-	{ id: "container-files-panel", only: "desktop", path: "/:org/w/:workspace/c/:container", waitFor: "[data-files-panel]:not([data-files-panel='workspace']) [role='treeitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[data-files-worktree]" }, { waitFor: "[data-files-tree='worktree'] [role='treeitem']" }] },
-	{
-		id: "container-files-panel-mobile",
-		only: "mobile",
-		path: "/:org/w/:workspace/c/:container",
-		waitFor: "[data-files-panel]:not([data-files-panel='workspace']) [role='treeitem']",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Show sidebar']" }, { click: "[data-files-worktree]" }, { waitFor: "[data-files-tree='worktree'] [role='treeitem']" }],
-	},
-	// The "…" of the sidebar's Files section: hidden files (dotfiles, dot-folders) are left out until asked for.
-	{
-		id: "workspace-files-view-menu",
-		only: "desktop",
-		path: "/:org/w/:workspace",
-		waitFor: "[role='menu'] >> text=Show hidden files",
-		needsStack: true,
-		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { waitFor: "[data-files-panel='workspace'] [role='treeitem']" }, { click: "[data-files-panel='workspace'] [data-files-view-menu]" }],
-	},
 	// The Files view with hidden files shown, from its own "…".
 	{
 		id: "workspace-files-hidden-shown",
@@ -603,7 +563,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 	{ id: "workspace-files-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/files", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 	{ id: "workspace-git-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/git", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
-	{ id: "container-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
+	{ id: "container-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 	{ id: "container-files-sidebars-hidden", only: "desktop", path: "/:org/w/:workspace/c/:container?tab=files", waitFor: "[aria-label='Show sidebar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line" }, { click: "[aria-label='Hide sidebar']" }, { click: "[aria-label='Hide chat']" }] },
 
 	// Chat with the scripted agent, and the notifications menu. On a small window the chat starts closed: the first
@@ -894,7 +854,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	{
 		id: "container-terminal",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-panel='terminal'] .xterm-rows",
 		needsStack: true,
 		as: "alex",
@@ -920,11 +880,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],
 	},
-	{ id: "container-draft", path: "/:org/w/:workspace/c/:container", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
+	{ id: "container-draft", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
 	// Someone else's project: its chat is Alex's, shown live; Hannah's own is the "You" tab beside it.
 	{
 		id: "container-chat-tabs",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-sidebar='right'] [data-chat-tabs] [aria-selected='true']:not([data-chat-tab-mine])",
 		needsStack: true,
 		as: "hannah",
@@ -933,7 +893,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Writing into it asks first: the message starts a chat of Hannah's own that quotes Alex's.
 	{
 		id: "container-chat-fork",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-sidebar='right'] [data-chat-fork]",
 		needsStack: true,
 		as: "hannah",
@@ -982,7 +942,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "container-git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox']", needsStack: true, as: "alex" },
 	{
 		id: "container-working",
-		path: "/:org/w/:workspace/c/:container",
+		path: "/:org/w/:workspace/c/:container?tab=spec",
 		waitFor: "[data-spec-pane] [data-plan-card]",
 		needsStack: true,
 		as: "alex",
@@ -1005,7 +965,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
 			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
 			{ click: "[data-container-canvas] [aria-label='Block actions'] >> text=Edit" },
-			{ fill: ["[data-container-canvas] [data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
+			{ fill: ["[data-expand-pane] .paper-doc[contenteditable='true']", "Bulk select in the asset library, v2"] },
 			{ press: "Escape" },
 			{ click: "[data-container-canvas] [data-canvas-layer] > [data-bid]:has(.paper-doc)" },
 		],

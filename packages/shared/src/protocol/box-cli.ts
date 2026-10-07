@@ -23,6 +23,9 @@ const RepoSlug = z
 /** `<repo>/<app>`. */
 const AppRef = z.object({ repo: RepoSlug, name: AppName });
 
+/** The HEAD of each worktree in the task directory when something was verified: `{ "<repo>": "<sha>" }`. */
+const Commits = z.record(RepoSlug, z.string().regex(/^[0-9a-f]{7,64}$/)).refine((c) => Object.keys(c).length <= 50, "too many repositories");
+
 export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
 	z.object({ op: z.literal("repos.list") }),
@@ -51,6 +54,15 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("box.memory.lower") }),
 	/** A short-lived ticket for one of this project's `team` app URLs, for `curl -H` or `yard-shot`. */
 	z.object({ op: z.literal("apps.ticket"), project: Slug.optional(), url: z.string().url().max(2000) }),
+	/**
+	 * The project's acceptance criteria (`yard criteria`), numbered as in spec.md. Ticking one (`index` from 1) stores
+	 * the tick with the worktrees' commits on the API; opening one unticks it with its `Open:` reason.
+	 */
+	z.object({ op: z.literal("criteria.list"), project: Slug.optional() }),
+	z.object({ op: z.literal("criteria.tick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), note: z.string().max(2000).optional(), commits: Commits }),
+	z.object({ op: z.literal("criteria.untick"), project: Slug.optional(), index: z.number().int().min(1).max(1000), reason: z.string().trim().min(1).max(1000) }),
+	/** What a `yard check -- <command>` returned, with the commits it ran on. */
+	z.object({ op: z.literal("checks.record"), project: Slug.optional(), command: z.string().min(1).max(2000), exitCode: z.number().int(), durationMs: z.number().int().min(0), outputTail: z.string().max(8192), commits: Commits }),
 	/** How Yard runs a repository's tests in this workspace (`yard tests config show`). */
 	z.object({ op: z.literal("tests.config.show"), project: Slug.optional(), repo: RepoSlug }),
 	/** Sets it for the workspace (there is no project layer: a baseline is the workspace's). */

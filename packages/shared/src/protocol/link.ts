@@ -62,6 +62,8 @@ export const RunnerCapabilities = z.object({
 	posixMode: z.enum(["host", "numeric", "off"]),
 	/** Docker has the Sysbox runtime (`sysbox-runc`): workspaces may turn on "Docker inside containers". Since 0.19.0. */
 	sandboxedDocker: z.boolean().optional(),
+	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
+	dataDirProblem: z.string().max(1000).nullable().optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

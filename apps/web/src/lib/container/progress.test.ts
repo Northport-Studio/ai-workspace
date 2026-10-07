@@ -9,16 +9,16 @@ type Step = NonNullable<Container["progress"]>["phases"][number]["steps"][number
 
 const todo = (text: string, status: Todo["status"]): Todo => ({ text, status }) as Todo;
 const project = (patch: Partial<Container>): Container =>
-	({ status: "ready", agentState: "running", flow: "spec", plan: [], progress: null, activity: null, criteria: { done: 0, total: 0, open: [], acceptedAt: null }, ...patch }) as Container;
+	({ status: "ready", agentState: "running", flow: "spec", plan: [], progress: null, activity: null, criteria: { done: 0, total: 0, open: [], acceptedAt: null, ticks: [], lastCheck: null }, ...patch }) as Container;
 
 describe("containerProgress", () => {
 	test("while the agent works, its to-do list is counted, as tasks", () => {
 		const plan = [todo("Read", "completed"), todo("Edit", "in_progress"), todo("Test", "pending")];
-		expect(containerProgress(project({ plan, criteria: { done: 0, total: 10, open: [], acceptedAt: null } }))).toEqual({ done: 1, total: 3, percent: 33, source: "plan", current: "Edit", phase: null, blocked: false });
+		expect(containerProgress(project({ plan, criteria: { done: 0, total: 10, open: [], acceptedAt: null, ticks: [], lastCheck: null } }))).toEqual({ done: 1, total: 3, percent: 33, source: "plan", current: "Edit", phase: null, blocked: false });
 	});
 
 	test("a done project counts its criteria, whatever a later chat turn's to-do list says", () => {
-		const criteria = { done: 9, total: 10, open: [{ text: "The e2e covers it", reason: null }], acceptedAt: null };
+		const criteria = { done: 9, total: 10, open: [{ text: "The e2e covers it", reason: null }], acceptedAt: null, ticks: [], lastCheck: null };
 		const later = [todo("Look into it", "completed"), todo("Answer", "pending")];
 		const done = project({ status: "done", agentState: "idle", criteria, plan: later });
 		expect(containerProgress(done)).toEqual({ done: 9, total: 10, percent: 90, source: "criteria", current: null, phase: null, blocked: false });
@@ -54,7 +54,7 @@ describe("containerProgress", () => {
 	});
 
 	test("a done project counts its criteria, unless its agent is at it again or the file says it is blocked", () => {
-		const criteria = { done: 12, total: 12, open: [], acceptedAt: null };
+		const criteria = { done: 12, total: 12, open: [], acceptedAt: null, ticks: [], lastCheck: null };
 		const done = project({ status: "done", agentState: "idle", criteria, progress: phased });
 		expect(containerProgress(done)).toMatchObject({ done: 12, total: 12, source: "criteria" });
 		expect(containerProgress({ ...done, agentState: "running" })).toMatchObject({ done: 2, total: 5, source: "file", current: "Runner reads it" });
@@ -67,10 +67,10 @@ describe("containerProgress", () => {
 });
 
 describe("openCriteria", () => {
-	const criteria = { done: 9, total: 10, open: [], acceptedAt: null };
+	const criteria = { done: 9, total: 10, open: [], acceptedAt: null, ticks: [], lastCheck: null };
 	test("counts what a done project still has open, until someone accepts it", () => {
 		expect(openCriteria(project({ status: "done", criteria }))).toBe(1);
-		expect(openCriteria(project({ status: "done", criteria: { ...criteria, acceptedAt: "2026-10-05T10:00:00Z" } }))).toBe(0);
+		expect(openCriteria(project({ status: "done", criteria: { ...criteria, acceptedAt: "2026-10-05T10:00:00Z", ticks: [], lastCheck: null } }))).toBe(0);
 		expect(openCriteria(project({ status: "done", criteria: { ...criteria, done: 10 } }))).toBe(0);
 		expect(openCriteria(project({ status: "ready", criteria }))).toBe(0);
 	});

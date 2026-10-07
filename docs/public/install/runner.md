@@ -13,6 +13,7 @@ covers:
   - apps/runner/src/config-command.ts
   - apps/runner/src/update.ts
   - apps/runner/src/device.ts
+  - apps/runner/src/data-dir-mount.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/lib/install-scripts.ts
   - apps/web/src/routes/(app)/[org]/runners/+page.svelte
@@ -438,8 +439,9 @@ To have a runner install new builds by itself, between jobs, set
 
 On a Linux server with Docker Engine, or a platform such as Coolify or
 Portainer, the runner can itself be a container. In **Register runner**,
-choose **Compose**: copy the compose file and set the two variables shown,
-`RUNNER_API_URL` and `RUNNER_TOKEN`. The API also serves the file at
+choose **Docker Compose**: copy the compose file and set the two variables
+shown, `RUNNER_API_URL` and `RUNNER_TOKEN`. Leave `RUNNER_DATA_DIR` unset.
+The API also serves the file at
 `https://api.useyard.app/runner-compose.yml`.
 
 ```sh
@@ -452,11 +454,85 @@ Things to know:
   the host's Docker socket, which is mounted into the runner's container
   only.
 - Workspace files live in `/var/lib/yard` on the host. That path must be
-  the same inside and outside the container.
+  the same inside and outside the container, and it is the only folder the
+  file mounts.
+- `RUNNER_DATA_DIR` is optional. Unset, the runner uses `/var/lib/yard`. If
+  you set it, it must be `/var/lib/yard` or a folder inside it, such as
+  `/var/lib/yard/runner-2`. Anything else, for example `/var/lib/yard-2`,
+  exists only inside the runner's container: Docker on the host cannot see
+  it, and every workspace fails to start.
 - Restarting the container fetches the newest runner build, and the file
   sets `RUNNER_AUTO_UPDATE=1`, so it also updates itself between jobs.
 - The file mounts the host's `/etc/machine-id`, so a recreated container
   still counts as the same machine (see below).
+
+### When the data directory is wrong
+
+At start the runner asks Docker how its own container's folders map to the
+host. When its data directory is not at the same path on both sides, it
+still comes online, but the Runners page shows a red notice on it (also in
+**Register runner** while you wait), new workspaces are refused at once with
+the same text, and its log has a `data_dir_not_shared` line. For example:
+
+```
+RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host,
+so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use
+/var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.
+```
+
+To fix a runner deployed this way:
+
+1. Stop it (stop the Coolify / Portainer resource, or `docker compose -p
+   <project> down`).
+2. If the old folder holds anything (it did only if you mounted it
+   yourself), move it on the host into `/var/lib/yard`, for example `mv
+   /var/lib/yard-130p /var/lib/yard/runner-2`. A folder that existed only
+   inside the container is gone with it; nothing to move.
+3. Remove `RUNNER_DATA_DIR`, or set it to the folder inside `/var/lib/yard`
+   (`/var/lib/yard/runner-2`).
+4. Redeploy. The red notice goes away once the runner is back online.
+
+### Several runners on one server {#several-compose-runners}
+
+One server can run several compose runners, for example one per
+organization, or two for the same one. Each further runner needs:
+
+- **Its own token.** Register it in Yard (**Runners → Register runner**).
+- **Its own deployment.** A separate Coolify or Portainer resource, or with
+  plain compose its own project name. Without `-p`, `docker compose up` in
+  the same folder replaces the first runner's container.
+- **Its own `RUNNER_DATA_DIR` inside `/var/lib/yard`**: `/var/lib/yard/runner-2`,
+  `/var/lib/yard/runner-3`, and so on. Never a sibling such as
+  `/var/lib/yard-2`.
+- **Nothing else changed in the compose file.** The volume stays
+  `/var/lib/yard:/var/lib/yard` for every runner, as do the Docker socket
+  and `/etc/machine-id`. Each runner's identity comes from its own key in
+  its own data directory, so sharing the machine id is fine.
+
+With plain compose, the second runner on the same server:
+
+```sh
+RUNNER_TOKEN=<second token> RUNNER_DATA_DIR=/var/lib/yard/runner-2 \
+  docker compose -p yard-runner-2 -f runner-compose.yml up -d
+```
+
+What they share, and why it is fine:
+
+- **One Docker daemon.** Every workspace container is named and labelled by
+  its workspace id, and each runner only touches its own.
+- **The same uid range.** Each runner hands out uids and gids from 62000 up,
+  so two runners' workspace files can show the same number on the host.
+  They stay apart, because each box mounts only its own workspace's home.
+- **The first runner's folder.** A runner never looks into folders of its
+  data directory it did not make, so `/var/lib/yard/runner-2` inside the
+  first runner's `/var/lib/yard` is left alone.
+
+Two runners pointed at the same folder do not take turns: the second one
+logs `data_dir_taken` and waits until that folder is free. Give it its own
+folder instead.
+
+For runners installed with the install script, see
+[Several runners on one machine](#several-runners).
 
 ## The runner's machine
 

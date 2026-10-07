@@ -328,7 +328,8 @@ Next: run "loginctl enable-linger runner-nps" as root, then "yard runner up"
 The runner itself can be a container. Copy this compose file into Coolify
 (or save it and run `docker compose -f runner-compose.yml up -d`) and set
 two variables: `RUNNER_TOKEN` (from **Runners → Register runner**, which
-also shows this file under **Docker Compose**) and `RUNNER_API_URL`. Your
+also shows this file under **Docker Compose**) and `RUNNER_API_URL`. Leave
+`RUNNER_DATA_DIR` unset for the first runner on a server. Your
 API serves the same file with its own URL filled in at
 `https://api.example.com/runner-compose.yml`; the copy in this repository
 is [`deploy/runner-compose.yml`](../deploy/runner-compose.yml).
@@ -373,23 +374,13 @@ What to know about it:
   applied with `chown`, without adding accounts to the host. Isolation
   between workspaces is the same as `host` mode; `ls -l` on the host shows
   numbers instead of names.
-- **Two runners on one server** (say one per organization, as two Coolify
-  resources): give the second one its own `RUNNER_DATA_DIR`, a folder under
-  the mounted `/var/lib/yard` such as `/var/lib/yard/runner-2`. The volume
-  itself stays fixed, because Coolify refuses a variable in a volume's target,
-  and a folder outside `/var/lib/yard` would not be on the host at all. The
-  first runner never looks into folders of its data directory it did not make.
-  Installed natively (the install script), the same works without compose:
-  run the script with the second token and choose "Add a second runner", or
-  pass `--data-dir`. Each runner gets its own service (see above).
-  Both runners share the host's Docker daemon, which is fine: every
-  workspace container is named and labelled by its workspace id, and each
-  runner only touches its own. A runner that finds its data directory held by
-  a different runner (another token) does not take turns with it: it logs
-  `data_dir_taken` with this fix and waits. Each runner hands out uids and
-  gids from the same range (62000 and up), so files of two organizations'
-  workspaces can show the same number on the host. They stay separate,
-  because each box mounts only its own workspace's home.
+- **`RUNNER_DATA_DIR` is optional, and stays inside `/var/lib/yard`.** Unset,
+  it is `/var/lib/yard`. Set, it must be `/var/lib/yard` or a folder inside
+  it (`/var/lib/yard/runner-2`): the volume is fixed, because Coolify refuses
+  a variable in a volume's target, so a folder outside it (`/var/lib/yard-2`)
+  exists only inside the runner's container and every box fails to start.
+  See [When the data directory is wrong](#when-the-data-directory-is-wrong)
+  and [Several runners on one server](#several-runners-on-one-server).
 - The token is only ever in the environment: nothing is written to the
   compose file. After a token rotation the runner keeps the new token in
   `/var/lib/yard/config.json` and uses it even though `RUNNER_TOKEN` still
@@ -397,6 +388,67 @@ What to know about it:
 
 Building the runner image from a checkout instead (`docker-compose.runner.yml`
 and `apps/runner/Dockerfile` in this repository) still works the same way.
+
+#### When the data directory is wrong
+
+`checkDataDirShared()` in `apps/runner/src/data-dir-mount.ts` runs at start
+in a container. It finds its own container (the id in the `hostname` file
+Docker mounts, else `HOSTNAME`), runs `docker inspect -f '{{json .Mounts}}'`
+on it, and takes the mount holding the data directory: fine only when its
+host `Source` equals its `Destination`. When inspect is not possible it falls
+back to `/proc/self/mountinfo`, which can only tell "on a mount or not". The
+message names the value, the folder the container does share at the same
+path and the fix:
+
+```
+RUNNER_DATA_DIR is /var/lib/yard-130p, but this container only shares /var/lib/yard with the host,
+so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use
+/var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2.
+```
+
+The runner still comes online. It logs `data_dir_not_shared`, reports the
+message as `capabilities.dataDirProblem` (the Runners page shows it in red on
+the runner's row, in its settings and in the Register dialog's wait step),
+and `DockerDriver.ensure` refuses every box with it (`box_mounts_unseen`)
+before running `docker run`. A `docker run` that still fails this way
+(`hostPathMismatch`) gets `dataDirNotOnHost()`, which names the data
+directory too.
+
+To move a runner whose data directory is wrong: stop it, move the folder on
+the host into `/var/lib/yard/<name>` if it holds anything (a folder that was
+only inside the container is gone with it), set `RUNNER_DATA_DIR` to that
+folder or remove it, and redeploy.
+
+#### Several runners on one server
+
+Each further compose runner on the same server needs:
+
+- **its own token**: register it in Yard (one runner per organization, or
+  another runner for the same one);
+- **its own deployment**: a separate Coolify / Portainer resource, or with
+  plain compose its own project name (`docker compose -p yard-runner-2 -f
+  runner-compose.yml up -d`); otherwise `docker compose up` in the same
+  folder replaces the first runner's container;
+- **its own `RUNNER_DATA_DIR` inside `/var/lib/yard`**: `/var/lib/yard/runner-2`,
+  `/var/lib/yard/runner-3`; never a sibling such as `/var/lib/yard-2`;
+- **the compose file unchanged otherwise**: the volume stays
+  `/var/lib/yard:/var/lib/yard` for every runner, as do the Docker socket and
+  `/etc/machine-id` mounts. The runner's identity comes from its own key in
+  its data directory, so sharing the machine id is fine.
+
+The first runner never looks into folders of its data directory it did not
+make. Both runners share the host's Docker daemon, which is fine: every
+workspace container is named and labelled by its workspace id, and each
+runner only touches its own. A runner that finds its data directory held by
+a different runner (another token) does not take turns with it: it logs
+`data_dir_taken` with the fix and waits. Each runner hands out uids and gids
+from the same range (62000 and up), so files of two organizations'
+workspaces can show the same number on the host. They stay separate, because
+each box mounts only its own workspace's home.
+
+Installed natively (the install script), the same works without compose:
+run the script with the second token and choose "Add a second runner", or
+pass `--data-dir`. Each runner gets its own service (see above).
 
 ### Direct mode (no containers)
 
@@ -750,6 +802,30 @@ an agent's note that grows over the block below it scrolls or moves. Only the
 block the request names moves, never its neighbours, and the answer says
 where it ended up (`x`, `y`, `w`, `h`, `relocated`). People can still put
 blocks over each other by hand in the app.
+
+`yard-canvas move <target> <x> <y>` puts a block at a place (out of its
+group), on the nearest free place when that is taken. `yard-canvas connect
+<a> <b> [--label …]` stores a connector between two blocks: the canvas
+document's `edges` map, written to `.yard/canvas/edges.json` (read back on
+load, like the block metadata), drawn by the app with its label, and gone
+with either block. `yard-canvas layout <free|grid|column|radial|tree>
+[--root <target>]` lays out the blocks on the canvas itself once
+(`arrange` / `arrangeTree` in `packages/shared/src/canvas/layout.ts`) and
+stores the layout as the canvas's setting (`settings` map,
+`.yard/canvas/settings.json`). From then on new blocks, an agent's and a
+person's alike, are placed by it (`placeNew`): the web app's placement and
+the runner's are the same search. `tree` follows the connectors (out of
+`--root`, or from the blocks nothing points at); without connectors it takes
+each group's members out beside the group and connects them to it.
+
+`yard-canvas tree <outline.md|file.json> [--title …]` makes a tree block from
+a file of the canvas's directory (read through the path jail): headings and
+nested list items become branches, `[[block:<id>]](label)`,
+`[[sheet:<id>]](label)` and paths in items become links
+(`parseOutline` in `packages/shared/src/canvas/outline.ts`). The block keeps
+its `source`; running the command on the same file again updates that block,
+and node ids follow their place in the outline, so folded branches stay
+folded.
 
 ## The `yard` command inside a box
 

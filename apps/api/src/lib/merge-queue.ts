@@ -573,7 +573,7 @@ export class MergeQueue {
 			if (link.mode !== "worktree" || locked.has(r.id) || link.prState !== "open" || !link.prNumber) continue;
 			const pr = await read(r, link.prNumber);
 			if (pr.state !== link.prState || pr.number !== link.prNumber || pr.mergeable !== (link.prMergeable ?? null))
-				await containers.recordPr(row.workspaceId, row.slug, r.id, { number: pr.number, url: pr.url, state: pr.state, mergeable: pr.mergeable, headSha: pr.headSha }, { name: null, onGitHub: true });
+				await containers.recordPr(row.workspaceId, row.slug, r.id, { number: pr.number, url: pr.url, state: pr.state, mergeable: pr.mergeable, baseSha: pr.baseSha }, { name: null, onGitHub: true });
 		}
 		await containers.refresh(row).catch(() => row);
 		const trees = async () => (await containers.reposOf(row.id)).filter(({ link, repo: r }) => link.mode === "worktree" && !locked.has(r.id) && ((link.stats?.commits ?? 0) > 0 || (link.stats?.dirty ?? 0) > 0 || !!link.prNumber));
@@ -587,7 +587,7 @@ export class MergeQueue {
 		// 2. Prepare: everything pushed, every branch with a pull request. A merge left half done (the runner or Yard
 		// restarted under it) is finished by the agent, not thrown away.
 		const half = repos.find((r) => r.link.stats?.operation === "merge" && !r.link.stats.removed);
-		if (half) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: await this.conflictedNow(ws.runnerId, row, half.repo.slug, half.link.stats!.conflicted ?? []) }, true);
+		if (half) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
 		const dirty = repos.filter((r) => (r.link.stats?.dirty ?? 0) > 0 && !r.link.stats?.removed);
 		if (dirty.length) {
 			await this.finish(item, row, "failed", `${dirty.map((r) => r.repo.slug).join(", ")} ${dirty.length === 1 ? "has" : "have"} uncommitted changes. Commit or discard them, then Retry.`);
@@ -623,7 +623,7 @@ export class MergeQueue {
 		if (conflicting.length) {
 			// The chat already says "PR #N … has conflicts" for each of them: the queue does not say it a second time.
 			let said = true;
-			for (const s of conflicting) said &&= await containers.conflictSaid(row, s.repo.slug, s.link.prNumber!, pulls.get(s.repo.id)?.headSha);
+			for (const s of conflicting) said &&= await containers.conflictSaid(row, s.repo.slug, s.link.prNumber!);
 			const line = said ? undefined : `Merge queue: ${conflicting.map((s) => s.repo.slug).join(", ")} ${conflicting.length === 1 ? "conflicts" : "conflict"} with the base. Merging the base in.`;
 			item = await this.move(item, row, "preparing", line);
 			if (conflicting.some((s) => s.link.stats?.removed)) await containers.restoreWorktrees(row);
@@ -634,6 +634,7 @@ export class MergeQueue {
 				const result = await links.call(ws.runnerId, "git.updateFromBase", { root, base: s.link.base, author, auth: { token } }, { timeoutMs: 15 * 60_000 });
 				if (result.result === "conflict") stuck.push({ slug: s.repo.slug, branch: s.link.branch, base: s.link.base, files: result.files });
 				else merged ||= result.result === "merged";
+				if (result.renumbered?.length) await this.say(row, `Merge queue: ${renumberedLine(s.repo.slug, result.renumbered)}`);
 			}
 			if (merged) await containers.push(await containers.refresh(row).catch(() => row), actor);
 			if (!stuck.length) {
@@ -695,16 +696,6 @@ export class MergeQueue {
 		return this.merged(item, row, "Merged by the merge queue.");
 	}
 
-	/** The files a merge left half done still conflicts on, read from the worktree now (the stored stats may be older). */
-	private async conflictedNow(runnerId: string | null, row: ContainerRow, slug: string, stored: string[]): Promise<string[]> {
-		if (!runnerId) return stored;
-		const root = { workspaceId: row.workspaceId, scope: "worktree" as const, container: row.slug, repo: slug };
-		return this.deps.links
-			.call(runnerId, "git.status", { root })
-			.then((status) => status.conflicted)
-			.catch(() => stored);
-	}
-
 	/** The project's pull requests are merged: the item is done, and the project closed when that was asked. */
 	private async merged(item: ItemRow, row: ContainerRow, line: string): Promise<Step> {
 		await this.finish(item, row, "merged", line);
@@ -728,7 +719,9 @@ export class MergeQueue {
 		}
 		let chatRow = await chats.primary(row.workspaceId, row.id, row.createdBy);
 		if (chatRow.closedAt) chatRow = await chats.ensure(row.workspaceId, row.id, actor.id);
-		const text = `${buildConflictPrompt({ dir: stuck.slug, branch: stuck.branch, base: stuck.base, files: stuck.files, inProgress })}\n\nThis turn was started by Yard's merge queue, for ${actor.name}. Commit the merge when it is resolved: Yard pushes it and merges the pull request.`;
+		// What conflicts is read again as the request is written: the list the step saw may be from before a push or a fetch.
+		const files = await this.conflictsNow(row, stuck, inProgress).catch(() => stuck.files);
+		const text = `${buildConflictPrompt({ dir: stuck.slug, branch: stuck.branch, base: stuck.base, files, inProgress })}\n\nThis turn was started by Yard's merge queue, for ${actor.name}. Commit the merge when it is resolved: Yard pushes it and merges the pull request.`;
 		// Recorded before the message is sent: a turn that starts and ends before `send` returns is still the queue's.
 		const turnId = newId("que");
 		this.ended.delete(item.id);
@@ -744,6 +737,16 @@ export class MergeQueue {
 		await this.say(row, `Merge queue: resolving conflicts in ${stuck.slug} (attempt ${item.attempts} of ${MAX_ATTEMPTS}).`);
 		await this.announceAll(row.workspaceId);
 		return "wait";
+	}
+
+	/** The files of a worktree that conflict now: those of the merge half done in it, or what merging its base would conflict on. */
+	private async conflictsNow(row: ContainerRow, stuck: { slug: string; base: string }, inProgress: boolean): Promise<string[]> {
+		const { db, links } = this.deps;
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
+		if (!ws?.runnerId) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+		const root = { workspaceId: row.workspaceId, scope: "worktree" as const, container: row.slug, repo: stuck.slug };
+		if (inProgress) return (await links.call(ws.runnerId, "git.status", { root }, { timeoutMs: 60_000 })).conflicted;
+		return (await links.call(ws.runnerId, "git.conflictPreview", { root, base: stuck.base }, { timeoutMs: 60_000 })).files;
 	}
 
 	/**
@@ -781,9 +784,7 @@ export class MergeQueue {
 			// Once more, while attempts are left: a merge the agent left half done is finished, not started again.
 			if (item.attempts < MAX_ATTEMPTS && half?.link.stats!.operation === "merge") {
 				const [actor] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.queuedBy));
-				const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, row.workspaceId));
-				const files = await this.conflictedNow(ws?.runnerId ?? null, row, half.repo.slug, half.link.stats!.conflicted ?? []);
-				if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files }, true);
+				if (actor) return this.resolve(item, row, actor, { slug: half.repo.slug, branch: half.link.branch, base: half.link.base, files: half.link.stats!.conflicted ?? [] }, true);
 			}
 			await this.finish(item, row, "failed", `Conflicts in ${where.repo.slug} could not be resolved: ${why.replace(/[.\s]+$/, "")}. Resolve them in the project, then Retry.`);
 			return "next";
@@ -949,4 +950,10 @@ export function aboutOf(event: string, payload: unknown): { fullName: string; nu
 		default:
 			return null;
 	}
+}
+
+/** `renumbered migrations in atlas: 0042_a → 0043_a`: what renumbering after a merge moved, in one line. */
+export function renumberedLine(slug: string, moved: { from: string; to: string }[]): string {
+	const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.sql$/, "");
+	return `renumbered ${moved.length === 1 ? "a migration" : "migrations"} in ${slug} after merging the base: ${moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", ")}.`;
 }

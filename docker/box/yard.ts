@@ -11,6 +11,8 @@
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
  *   yard app list | start | stop | restart | reset | logs | db | config | ticket
+ *   yard criteria [tick <n> [--note "…"] | open <n> "<reason>"]
+ *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo>
  *   yard run [--memory [<size>]] -- <command…>
  *   yard pg start | stop | reset | url
@@ -24,7 +26,7 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE = `yard — this Yard workspace, from inside its box
@@ -49,6 +51,11 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
   yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app
 
+  yard criteria                                  the spec's acceptance criteria, numbered, with what is ticked
+  yard criteria tick <n> [--note "<how>"]        tick criterion n once it is verified; Yard keeps it with the worktrees' commits
+  yard criteria open <n> "<reason>"              untick criterion n, with the reason it is open
+  yard check -- <command…>                       run a check; its exit code, time and output tail are kept with the commits
+
   yard tests config show <repo>                  how Yard runs a repository's tests (commands, formats, setup)
   yard tests config set <repo> <file.json>       set them for the workspace: { "setup", "commands": [{ "name", "run", "format", "timeoutMin" }] }
   yard tests baseline <repo>                     take the base branch's baseline now: what already fails there
@@ -72,13 +79,16 @@ const USAGE = `yard — this Yard workspace, from inside its box
 In a project's box the project is always that one. Options: --json.`;
 
 const args = process.argv.slice(2);
-const json = args.includes("--json");
+// After `--` everything is the command of `yard check`, never yard's own.
+const dashes = args.indexOf("--");
+const own = dashes > -1 ? args.slice(0, dashes) : args;
+const json = own.includes("--json");
 const flag = (name: string) => {
-	const i = args.indexOf(name);
-	return i > -1 ? args[i + 1] : undefined;
+	const i = own.indexOf(name);
+	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--for", "--details", "--area"]);
-const positional = args.filter((a, i) => !a.startsWith("--") && !VALUED.has(args[i - 1]));
+const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area"]);
+const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
 
 function fail(message: string, code = 1): never {
 	if (json) console.log(JSON.stringify({ ok: false, error: message }));
@@ -304,7 +314,7 @@ const table = (rows: string[][]) => {
 const [group, command, target] = positional;
 const project = flag("--project");
 
-if (!group || group === "help" || args.includes("--help")) {
+if (!group || group === "help" || own.includes("--help")) {
 	console.log(USAGE);
 	process.exit(0);
 }
@@ -467,6 +477,100 @@ if (group === "app" || group === "apps") {
 		done(await ask({ op: "apps.ticket", ...scoped, url: target }), (d) => console.log(`x-yard-ticket: ${d.ticket}`));
 	}
 	fail("usage: yard app list | start | stop | restart | reset | logs | db | config | ticket");
+}
+
+/** The task directory: the project's own directory this command runs in (or under), else where it runs. */
+function taskDir(): string {
+	const name = process.env.YARD_CONTAINER;
+	let dir = resolve(process.cwd());
+	for (;;) {
+		if (name && basename(dir) === name) return dir;
+		const up = dirname(dir);
+		if (up === dir) return process.cwd();
+		dir = up;
+	}
+}
+
+/** The HEAD of each worktree in the task directory, `{ "<repo>": "<sha>" }`: what was verified. */
+function commits(): Record<string, string> {
+	const root = taskDir();
+	const out: Record<string, string> = {};
+	let entries: string[] = [];
+	try {
+		entries = readdirSync(root);
+	} catch {
+		return out;
+	}
+	for (const name of entries.sort()) {
+		if (name.startsWith(".") || !existsSync(join(root, name, ".git"))) continue;
+		const res = Bun.spawnSync(["git", "-C", join(root, name), "rev-parse", "HEAD"], { stdout: "pipe", stderr: "pipe" });
+		const sha = res.stdout.toString().trim();
+		if (res.exitCode === 0 && /^[0-9a-f]{7,64}$/.test(sha)) out[name] = sha;
+	}
+	return out;
+}
+
+const short = (shas: Record<string, string> | null | undefined) => Object.entries(shas ?? {}).map(([repo, sha]) => `${repo}@${sha.slice(0, 7)}`).join(" ");
+
+if (group === "criteria" || group === "criterion") {
+	const scoped = project ? { project } : {};
+	const index = (value: string | undefined, usage: string) => {
+		const n = Number.parseInt(value ?? "", 10);
+		if (!Number.isInteger(n) || n < 1 || String(n) !== value) fail(`usage: ${usage}  (yard criteria lists the numbers)`);
+		return n;
+	};
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "criteria.list", ...scoped }), (d) => {
+			if (!d.items.length) return console.log("spec.md has no acceptance criteria (- [ ] items).");
+			for (const item of d.items) {
+				console.log(`${String(item.index).padStart(3)}. [${item.ticked ? "x" : " "}] ${item.text}${item.ticked && item.commits ? `  (${short(item.commits)})` : ""}`);
+				if (!item.ticked && item.reason) console.log(`       Open: ${item.reason}`);
+			}
+			console.log(`\n${d.done}/${d.total} ticked${d.total > d.done ? ` · ${d.total - d.done} open` : ""}`);
+			if (d.lastCheck) console.log(`Last check: ${d.lastCheck.command} · ${d.lastCheck.ok ? "passed" : `failed (exit ${d.lastCheck.exitCode})`} · ${ago(d.lastCheck.at)}${Object.keys(d.lastCheck.commits).length ? ` · ${short(d.lastCheck.commits)}` : ""}`);
+		});
+	}
+	if (command === "tick") {
+		const n = index(target, 'yard criteria tick <n> [--note "<how it was verified>"]');
+		const note = flag("--note");
+		const at = commits();
+		done(await ask({ op: "criteria.tick", ...scoped, index: n, ...(note ? { note } : {}), commits: at }), (d) => console.log(`Ticked ${d.index}. ${d.text}${Object.keys(at).length ? ` (${short(at)})` : ""} · ${d.done}/${d.total} ticked`));
+	}
+	if (command === "open" || command === "untick") {
+		const n = index(target, 'yard criteria open <n> "<reason>"');
+		const reason = positional[3];
+		if (!reason?.trim()) fail('usage: yard criteria open <n> "<reason>"  (say why it is open)');
+		done(await ask({ op: "criteria.untick", ...scoped, index: n, reason }), (d) => console.log(`Open: ${d.index}. ${d.text} · ${d.done}/${d.total} ticked`));
+	}
+	fail('usage: yard criteria | tick <n> [--note "…"] | open <n> "<reason>"');
+}
+
+if (group === "check") {
+	const argv = dashes > -1 ? args.slice(dashes + 1) : [];
+	if (!argv.length) fail("usage: yard check -- <command…>   (e.g. yard check -- bun run check)");
+	const command = argv.join(" ");
+	const at = commits();
+	const started = Date.now();
+	/** The last ~4 kB of what it printed, both streams in the order they came. */
+	let tail = "";
+	const keep = (chunk: Uint8Array) => {
+		tail = (tail + new TextDecoder().decode(chunk)).slice(-4096);
+	};
+	// One argument is a shell line ("bun run check && bun test"); several are the command and its arguments.
+	const proc = Bun.spawn(argv.length === 1 ? ["sh", "-c", argv[0]!] : argv, { stdin: "inherit", stdout: "pipe", stderr: "pipe" });
+	const pump = async (stream: ReadableStream<Uint8Array>, to: NodeJS.WriteStream) => {
+		for await (const chunk of stream) {
+			to.write(chunk);
+			keep(chunk);
+		}
+	};
+	await Promise.all([pump(proc.stdout, process.stdout), pump(proc.stderr, process.stderr)]);
+	const exitCode = await proc.exited;
+	const durationMs = Date.now() - started;
+	const result = await ask({ op: "checks.record", ...(project ? { project } : {}), command: command.slice(0, 2000), exitCode, durationMs, outputTail: tail, commits: at }, 30_000, true).catch(() => null);
+	const kept = result?.ok ? "" : ` (not recorded in Yard${result?.error ? `: ${result.error}` : ""})`;
+	console.error(`yard check: ${command} · ${exitCode === 0 ? "passed" : `failed (exit ${exitCode})`} · ${(durationMs / 1000).toFixed(1)} s${Object.keys(at).length ? ` · ${short(at)}` : ""}${kept}`);
+	process.exit(exitCode);
 }
 
 if (group === "tests" || group === "test") {

@@ -137,17 +137,17 @@ describe("a resolving turn", () => {
 });
 
 describe("conflict lines", () => {
-	test("conflicting → unknown → conflicting on the same head is one line; a new head is another", async () => {
+	test("conflicting → unknown → conflicting on the same base is one line; a new base is another", async () => {
 		const { row, chat: c } = await project();
 		const pr = { number: n, url: `https://github.com/northport/atlas/pull/${n}`, state: "open" as const };
-		const record = (mergeable: "conflicting" | "unknown" | "mergeable", headSha: string) => t.deps.containers.recordPr(ws.id, row.slug, repoRow.id, { ...pr, mergeable, headSha });
+		const record = (mergeable: "conflicting" | "unknown" | "mergeable", baseSha: string) => t.deps.containers.recordPr(ws.id, row.slug, repoRow.id, { ...pr, mergeable, baseSha });
 		const conflictLines = async () =>
 			(await t.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.chatId, c.id), eq(chatMessage.role, "system")))).filter((m) => (m.meta.git as ChatGitEvent | undefined)?.kind === "pr_conflicting").length;
 		await record("conflicting", "a".repeat(40));
 		await record("unknown", "a".repeat(40));
 		await record("conflicting", "a".repeat(40));
 		expect(await conflictLines()).toBe(1);
-		expect(await t.deps.containers.conflictSaid(row, "atlas", n, "a".repeat(40))).toBe(true);
+		expect(await t.deps.containers.conflictSaid(row, "atlas", n)).toBe(true);
 		await record("unknown", "b".repeat(40));
 		await record("conflicting", "b".repeat(40));
 		expect(await conflictLines()).toBe(2);

@@ -15,6 +15,8 @@
 		busy?: boolean;
 		/** Nothing can be started from here (a viewer). */
 		readonly?: boolean;
+		/** Open pull requests of the project that are drafts on GitHub. */
+		drafts?: number;
 		/** The criteria and the hint show. Collapsed, only the headline and the two buttons. */
 		expanded?: boolean;
 		/** Offers "Show criteria" / "Hide criteria"; without it the card has no toggle. */
@@ -23,7 +25,10 @@
 		onaccept: () => void;
 	}
 
-	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, expanded = true, ontoggle, oncontinue, onaccept }: Props = $props();
+	let { open, total, items, continuing = false, accepting = false, busy = false, readonly = false, drafts = 0, expanded = true, ontoggle, oncontinue, onaccept }: Props = $props();
+
+	/** What happens to pull requests meanwhile: they are drafts, and Yard marks them ready once nothing is open. */
+	const prLine = $derived(drafts > 0 ? `${drafts === 1 ? "Its pull request is a draft" : `Its ${drafts} pull requests are drafts`} until then; Yard marks ${drafts === 1 ? "it" : "them"} ready for review.` : "Pull requests open as drafts until then.");
 
 	/** More than this many are folded into "and N more". */
 	const SHOWN = 6;
@@ -57,7 +62,7 @@
 			{#if ontoggle && items.length > 0}
 				<button type="button" class="border-none bg-transparent px-[2px] py-0 text-[11.5px] text-fg-3 underline decoration-fg-5 underline-offset-2 hover:text-fg" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>
 			{/if}
-			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">Merging waits until the agent works on them or you accept the project as it is.</span>{/if}
+			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>{/if}
 		</div>
 	{/if}
 </div>

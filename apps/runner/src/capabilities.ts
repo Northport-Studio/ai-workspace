@@ -2,6 +2,7 @@ import { cpus, hostname, totalmem } from "node:os";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
 import { hasSysbox } from "./box/docker-sidecar.ts";
 import type { RunnerConfig } from "./config.ts";
+import { dataDirProblem } from "./data-dir-mount.ts";
 
 async function capture(argv: string[], timeoutMs = 5_000): Promise<{ code: number; stdout: string }> {
 	try {
@@ -46,5 +47,6 @@ export async function detectCapabilities(config: Pick<RunnerConfig, "driver" | "
 		driver: config.driver,
 		posixMode: config.posixMode,
 		sandboxedDocker,
+		dataDirProblem: dataDirProblem(),
 	};
 }

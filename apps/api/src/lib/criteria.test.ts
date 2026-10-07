@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { countCriteria, openCriteriaMessage, openCriteriaText } from "./containers.ts";
+import { countCriteria, finishedTitle, openCriteriaMessage, openCriteriaText, sameProgress } from "./containers.ts";
+import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 
 const withoutKeys = ({ openKeys: _, ...rest }: ReturnType<typeof countCriteria>) => rest;
 
@@ -45,6 +46,14 @@ describe("what is said about open criteria", () => {
 		expect(openCriteriaText(many, 5)).toContain("“C0”; “C1”; “C2”, and 2 more.");
 	});
 
+	test("the notification title says done only when nothing is open", () => {
+		expect(finishedTitle("Wording check", { done: 10, total: 11 })).toBe("“Wording check” finished · 10/11 · 1 criterion open");
+		expect(finishedTitle("Wording check", { done: 7, total: 10 })).toBe("“Wording check” finished · 7/10 · 3 criteria open");
+		expect(finishedTitle("Wording check", { done: 7, total: 10 })).not.toContain("is done");
+		expect(finishedTitle("Wording check", { done: 3, total: 3 })).toBe("“Wording check” is done");
+		expect(finishedTitle("Wording check", { done: 0, total: 0 })).toBe("“Wording check” is done");
+	});
+
 	test("a criterion blocked by the base branch says so, with its count", () => {
 		const blocked = { repo: "atlas", branch: "main", baseSha: "a1b2c3d", failures: [], count: 14, conflict: false, checkedAt: "2026-10-06T00:00:00.000Z" };
 		expect(openCriteriaText([{ text: "All tests pass", reason: "blocked by base branch", blocked }], 1)).toContain("“All tests pass” (blocked by base branch (14 failures on main))");
@@ -54,6 +63,74 @@ describe("what is said about open criteria", () => {
 	test("Continue working tells the agent which ones", () => {
 		const message = openCriteriaMessage([{ text: "The e2e covers it", reason: "no browser here", blocked: null }]);
 		expect(message).toContain("- The e2e covers it\n  (it was left open: no browser here)");
-		expect(message).toContain("Tick each one once it is met and verified.");
+		expect(message).toContain("Tick each one as soon as it is met and verified, with `yard criteria tick <n> --note \"<how>\"`");
+		expect(message).toContain("`yard check -- <command>`");
+		expect(message).toContain("`yard criteria open <n> \"<reason>\"`");
+	});
+});
+
+describe("ticking and unticking in the spec", () => {
+	const spec = ["## Plan", "", "```markdown", "- [ ] 1. In a fence", "```", "", "## Acceptance criteria", "", "- [x] One", "- [ ] Two", "  - Open: no browser here", "  - a note kept", "- [ ] Three", "", "Text after."].join("\n");
+
+	test("numbers the items as countCriteria counts them, skipping fenced blocks", () => {
+		expect(criteriaLines(spec).map((c) => `${c.index} ${c.checked ? "x" : " "} ${c.text}`)).toEqual(["1 x One", "2   Two", "3   Three"]);
+		expect(criteriaLines(spec)).toHaveLength(countCriteria(spec).total);
+	});
+
+	test("ticking an item drops its Open: reason and keeps its other sub-bullets", () => {
+		const next = setCriterion(spec, 2, { checked: true })!;
+		expect(next.item.text).toBe("Two");
+		expect(next.markdown).toContain("- [x] Two\n  - a note kept\n- [ ] Three");
+		expect(next.markdown).not.toContain("Open: no browser here");
+		// The fenced example is untouched.
+		expect(next.markdown).toContain("- [ ] 1. In a fence");
+		expect(withoutKeys(countCriteria(next.markdown))).toEqual({ done: 2, total: 3, open: [{ text: "Three", reason: null, blocked: null }] });
+	});
+
+	test("unticking sets the Open: reason, replacing one that is there", () => {
+		const open = setCriterion(spec, 1, { checked: false, reason: "the e2e fails" })!;
+		expect(open.markdown).toContain("- [ ] One\n  - Open: the e2e fails\n- [ ] Two");
+		expect(countCriteria(open.markdown).open[0]).toEqual({ text: "One", reason: "the e2e fails", blocked: null });
+		const again = setCriterion(spec, 2, { checked: false, reason: "a person has to check it" })!;
+		expect(again.markdown).toContain("- [ ] Two\n  - Open: a person has to check it\n  - a note kept");
+		expect(again.markdown).not.toContain("no browser here");
+	});
+
+	test("an item that is not there is null; nested items keep their depth", () => {
+		expect(setCriterion(spec, 4, { checked: true })).toBeNull();
+		expect(setCriterion(spec, 0, { checked: true })).toBeNull();
+		const nested = "- [ ] Parent\n  - [ ] Child\n    - Open: later\n- [ ] Next";
+		expect(setCriterion(nested, 2, { checked: true })!.markdown).toBe("- [ ] Parent\n  - [x] Child\n- [ ] Next");
+		expect(setCriterion(nested, 1, { checked: false, reason: "why" })!.markdown).toBe("- [ ] Parent\n  - Open: why\n  - [ ] Child\n    - Open: later\n- [ ] Next");
+	});
+
+	test("tickByText ticks the unticked items with those texts only", () => {
+		const { markdown, ticked } = tickByText(spec, ["Two", "One", "Gone"]);
+		expect(ticked).toEqual(["Two"]);
+		expect(countCriteria(markdown).done).toBe(2);
+	});
+
+	test("reapplying stored ticks skips the ones a person revoked, and the ones already ticked or gone", () => {
+		const stored = [
+			{ text: "Two", revokedAt: null },
+			{ text: "Three", revokedAt: new Date() },
+			{ text: "One", revokedAt: null },
+			{ text: "Gone", revokedAt: null },
+		];
+		expect(ticksToReapply(stored, spec)).toEqual(["Two"]);
+		expect(criteriaLines(spec)[1]!.reason).toBe("no browser here");
+		const { markdown } = tickByText(spec, ticksToReapply(stored, spec));
+		expect(criteriaLines(markdown).map((c) => c.checked)).toEqual([true, true, false]);
+	});
+});
+
+describe("the stored progress file", () => {
+	test("is the same whatever order its keys come back in from the database", () => {
+		const parsed = { state: "done" as const, currentPhase: 2, updated: null, lastAction: "x", phases: [{ title: "A", steps: [{ n: 1, text: "Read", status: "done" as const, note: null, commit: null }] }] };
+		// As jsonb gives it back: shorter keys first.
+		const stored = JSON.parse('{"state":"done","phases":[{"steps":[{"n":1,"note":null,"text":"Read","commit":null,"status":"done"}],"title":"A"}],"updated":null,"lastAction":"x","currentPhase":2}');
+		expect(sameProgress(parsed, stored)).toBe(true);
+		expect(sameProgress(parsed, { ...stored, lastAction: "y" })).toBe(false);
+		expect(sameProgress(null, undefined)).toBe(true);
 	});
 });

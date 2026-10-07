@@ -120,6 +120,62 @@ describe("the yard command in a box", () => {
 		expect(await bare.exited).toBe(2);
 	}, 30_000);
 
+	test("yard criteria and yard check: ticks and checks are kept on the API with the worktrees' commits", async () => {
+		const box = boxOf(wsA, project.slug);
+		const home = runner.test.runner.account(wsA).home;
+		const dir = join(home, project.slug);
+		const yard = async (...argv: string[]) => {
+			const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), ...argv], {
+				env: { ...process.env, YARD_BOX_SESSION: session(alex.id, wsA, project.slug), YARD_RUN_DIR: box.runDir, YARD_CONTAINER: project.slug },
+				cwd: join(dir, "atlas"),
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+			return { code: await proc.exited, out, err };
+		};
+		const listed = JSON.parse((await yard("criteria", "--json")).out);
+		expect(listed.ok).toBe(true);
+		const total = listed.data.total as number;
+		expect(total).toBeGreaterThan(0);
+		expect(listed.data.items[0]).toMatchObject({ index: 1, ticked: false });
+		const first = listed.data.items[0].text as string;
+
+		// Ticked from the worktree: the commits are those of the task directory's worktrees, whichever one it runs in.
+		const head = await git(join(dir, "atlas"), "rev-parse", "HEAD");
+		const ticked = await yard("criteria", "tick", "1", "--note", "bun test passes");
+		expect(ticked.code).toBe(0);
+		expect(ticked.out).toContain(`Ticked 1. ${first} (atlas@${head.slice(0, 7)})`);
+		// The counts on the row are current at once, and the tick is in the DTO with its commit.
+		const after = await container(project.id);
+		expect(after.criteria.done).toBe(1);
+		expect(after.criteria.ticks).toEqual([{ text: first, tickedAt: expect.any(String), commits: { atlas: head } }]);
+		expect((await yard("criteria")).out).toContain(`  1. [x] ${first}  (atlas@${head.slice(0, 7)})`);
+
+		// Opened again with a reason: the spec says why, and the stored tick no longer holds.
+		const opened = await yard("criteria", "open", "1", "the e2e cannot run here");
+		expect(opened.code).toBe(0);
+		const reopened = await container(project.id);
+		expect(reopened.criteria.done).toBe(0);
+		expect(reopened.criteria.ticks).toEqual([]);
+		expect(reopened.criteria.open[0]).toEqual({ text: first, reason: "the e2e cannot run here", blocked: null });
+		expect((await yard("criteria", "tick", String(total + 1))).err).toContain(`spec.md has no criterion ${total + 1}`);
+
+		// yard check: its exit code is the command's, and the result is kept with the commits.
+		const check = await yard("check", "--", "sh", "-c", "echo checking; echo oops >&2; exit 3");
+		expect(check.code).toBe(3);
+		expect(check.out).toContain("checking");
+		expect(check.err).toContain(`yard check: sh -c echo checking; echo oops >&2; exit 3 · failed (exit 3)`);
+		await until(async () => (await container(project.id)).criteria.lastCheck?.exitCode === 3, 10_000, "the check");
+		expect((await container(project.id)).criteria.lastCheck).toEqual({ command: "sh -c echo checking; echo oops >&2; exit 3", ok: false, exitCode: 3, at: expect.any(String), commits: { atlas: head } });
+		expect((await yard("check", "--", "true")).code).toBe(0);
+		await until(async () => (await container(project.id)).criteria.lastCheck?.ok === true, 10_000, "the passing check");
+
+		// A viewer can list, not tick.
+		const viewer = session(hannah.id, wsA, other.slug);
+		expect(await ask(boxOf(wsA, other.slug), { session: viewer, request: { op: "criteria.tick", index: 1, commits: {} } })).toMatchObject({ ok: false, code: "forbidden" });
+	}, 60_000);
+
 	test("a session only works in the workspace and project it was handed out for", async () => {
 		// Workspace A's project session, dropped into workspace B's box: B is not A.
 		const boxB = boxOf(wsB, null);

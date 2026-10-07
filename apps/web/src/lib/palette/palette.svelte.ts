@@ -115,6 +115,7 @@ export class CommandPalette {
 		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, run, ...extra });
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
+			action("new-tree", "New tree", () => void session.addTree(), { keywords: "add block canvas outline hierarchy mind map", suggested: false });
 			action("create-spec", "Create spec", () => this.#createSpec(session), { keywords: "new project" });
 		}
 		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });
@@ -133,10 +134,10 @@ export class CommandPalette {
 	/** "Create spec": from the selected blocks, or from the pinned ones when nothing is selected. */
 	#createSpec(session: WorkspaceSession): void {
 		const selected = session.contextBlocks;
-		if (selected.length > 0) return session.createSpec(selected, false, session.openContainerDto?.slug ?? null);
+		if (selected.length > 0) return session.createSpec(selected, session.openContainerDto?.slug ?? null);
 		const byId = new Map((session.canvasBlocks ?? []).map(({ block }) => [block.id, block]));
 		const pinned = session.pinned.map((entry) => byId.get(entry.id)).filter((block): block is Block => !!block);
-		session.createSpec(pinned, false);
+		session.createSpec(pinned);
 	}
 }
 

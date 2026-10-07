@@ -229,7 +229,9 @@ if (-not $Token) {
 /**
  * `GET /runner-compose.yml`: the runner as one container, for hosts that
  * deploy a compose file (Coolify, Portainer, plain `docker compose`). Two
- * variables configure it: RUNNER_TOKEN and RUNNER_API_URL.
+ * variables configure it: RUNNER_TOKEN and RUNNER_API_URL. RUNNER_DATA_DIR is
+ * only for a further runner on the same server, and must stay inside the one
+ * folder mounted, /var/lib/yard.
  *
  * The container is a plain Debian image that fetches the Docker CLI and the
  * newest runner build from this API when it starts, so there is no image to
@@ -242,9 +244,11 @@ export function runnerCompose(apiUrl: string): string {
 # Set these where you deploy it:
 #   RUNNER_TOKEN     the token from Yard -> Runners -> Register runner
 #   RUNNER_API_URL   the Yard API to connect to (default: ${api})
-#   RUNNER_DATA_DIR  where this runner keeps workspace files (default: /var/lib/yard);
-#                    a second runner on the same server (another organization)
-#                    needs its own folder under /var/lib/yard, e.g. /var/lib/yard/runner-2
+#   RUNNER_DATA_DIR  optional: leave it unset for the first runner on a server
+#                    (it then uses /var/lib/yard). If set, it must be /var/lib/yard
+#                    or a folder inside it, e.g. /var/lib/yard/runner-2: only
+#                    /var/lib/yard is mounted, and anything else (e.g. /var/lib/yard-2)
+#                    breaks every workspace on this runner.
 #
 # Workspaces still run one container each: the runner starts them as
 # siblings through the host's Docker socket, which is why the socket is
@@ -252,6 +256,15 @@ export function runnerCompose(apiUrl: string): string {
 # Workspace files live in RUNNER_DATA_DIR on the host, under /var/lib/yard. That
 # path has to be the same inside and outside this container, because the
 # workspace containers mount it by its host path. For a Linux host with Docker Engine.
+#
+# More than one runner on this server: each one needs
+#   - its own token (register it in Yard -> Runners),
+#   - its own deployment: another Coolify / Portainer resource, or with plain
+#     compose its own project name: docker compose -p yard-runner-2 -f runner-compose.yml up -d
+#     (without -p, "up" in the same folder replaces the first runner's container),
+#   - its own RUNNER_DATA_DIR inside /var/lib/yard, e.g. /var/lib/yard/runner-2,
+#     never a sibling such as /var/lib/yard-2.
+# Nothing else in this file changes: every runner keeps the same volumes.
 services:
   yard-runner:
     image: buildpack-deps:bookworm-curl
@@ -259,6 +272,8 @@ services:
     environment:
       RUNNER_API_URL: \${RUNNER_API_URL:-${api}}
       RUNNER_TOKEN: \${RUNNER_TOKEN:?set RUNNER_TOKEN to the token from Yard -> Runners -> Register runner}
+      # Optional: unset means /var/lib/yard. Must be /var/lib/yard or a folder inside it
+      # (e.g. /var/lib/yard/runner-2 for a second runner): only /var/lib/yard is mounted below.
       RUNNER_DATA_DIR: \${RUNNER_DATA_DIR:-/var/lib/yard}
       RUNNER_MODE: docker
       # Workspace files are owned by per-workspace numeric ids; no accounts are created on the host.
@@ -267,6 +282,7 @@ services:
       RUNNER_AUTO_UPDATE: "1"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      # The same for every runner on this server: same path on both sides, and fixed (Coolify refuses a variable here).
       - /var/lib/yard:/var/lib/yard
       # The host's machine id, so the runner stays pinned to this machine when its container is recreated.
       - /etc/machine-id:/etc/machine-id:ro

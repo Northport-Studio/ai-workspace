@@ -28,6 +28,7 @@
 		TerminalFrame,
 		ToggleRow,
 		WorktreeChecklist,
+		ViewTabs,
 		ZoomButtons,
 		type CommitListItem,
 		type DiffLine,
@@ -37,19 +38,21 @@
 		type PlanStep,
 		type SpecDoneAction,
 		type WorktreeMode,
+		type ViewTab,
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// Toolbar
-	let tab = $state("spec");
+	let tab = $state("canvas");
 	let lastAction = $state("—");
 	let operationOpen = $state(false);
-	const TABS = [
-		["spec", "Canvas + spec"],
-		["files", "Files"],
-		["git", "Git"],
-	] as const;
+	const TABS: ViewTab[] = [
+		{ id: "canvas", label: "Canvas", key: "1" },
+		{ id: "spec", label: "Spec", key: "2" },
+		{ id: "files", label: "Files", key: "3" },
+		{ id: "git", label: "Git", key: "4" },
+	];
 
 	// Plan and spec pane
 	const PLAN_TEXT = ["Read linked blocks and BulkActionBar.tsx", "Plan the selection model", "Selection state + shift-range", "Bulk bar with Undo", "Wire the asset grid", "Run tests and verify criteria"];
@@ -77,6 +80,11 @@
 			head: "Done",
 			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
 			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE],
+		},
+		"push-open": {
+			head: "9/10 · 1 open",
+			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
+			actions: [{ id: "push", label: "Push changes" }, { id: "prs", label: "Open PRs →", primary: true }, CLOSE],
 		},
 		"open-prs": {
 			head: "Done",
@@ -229,11 +237,7 @@
 </script>
 
 {#snippet tabSwitch()}
-	<div class="flex gap-[2px] rounded-[9px] bg-input p-[3px]" role="tablist">
-		{#each TABS as [id, label] (id)}
-			<button type="button" role="tab" aria-selected={tab === id} class="rounded-[7px] border-none px-[11px] py-[5px] text-[12px] {tab === id ? 'bg-hover-3 text-fg' : 'bg-transparent text-fg-4'}" onclick={() => (tab = id)}>{label}</button>
-		{/each}
-	</div>
+	<ViewTabs tabs={TABS} value={tab} label="Project views" onselect={(id) => (tab = id)} />
 {/snippet}
 
 {#snippet specDoc()}
@@ -251,20 +255,17 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="creating · draft · working · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ← Workspace; last action: {lastAction}" surface="deep" column>
-	<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" tabs={tabSwitch} />
-	<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} tabs={tabSwitch}>
-		{#snippet actions()}
-			<Button size="xs" variant="outline" onclick={() => (lastAction = "share")}>Share</Button>
-		{/snippet}
-	</ContainerToolbar>
-	<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={["atlas @ ctr/thumbnail-cache"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
-	<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} tabs={tabSwitch} />
+<Demo name="ContainerToolbar" note="the open project in the row of the view tabs, top left of the canvas: creating · draft · working · in background · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ←; worktrees are in the tooltip of the line counts; last action: {lastAction}" surface="canvas" column>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} /></div>
+
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={["atlas @ ctr/thumbnail-cache"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} /></div>
 	<ContainerToolbar title="Bulk select" status="done" agentState="running" agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
 	<ContainerToolbar title="Bulk select" status="done" agentState="idle" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
 	<ContainerToolbar title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={["atlas @ ctr/share-links"]} onmenu={() => (lastAction = "menu")} />
@@ -310,7 +311,7 @@
 			{@render specDoc()}
 			{#snippet footer()}
 				<div class="flex flex-col gap-[8px]">
-					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 					<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
 				</div>
 			{/snippet}
@@ -338,10 +339,13 @@
 	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
-<Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>
+<Demo name="CriteriaProgress" note="none, some, with a base-branch baseline, all; with ticks kept by Yard (their commits on hover of the count) and the last check, passed or failed" surface="paper" column>
 	<CriteriaProgress done={0} total={3} />
 	<CriteriaProgress done={2} total={3} />
+	<CriteriaProgress done={2} total={3} baselines={[{ repo: "atlas", branch: "main", sha: "a1b2c3d4e5", count: 14 }]} />
 	<CriteriaProgress done={3} total={3} />
+	<CriteriaProgress done={2} total={3} ticks={[{ text: "Bulk select works with shift", commits: { atlas: "3f2a1c9e0b7d" } }, { text: "Unit tests cover the range", commits: { atlas: "3f2a1c9e0b7d" } }]} lastCheck={{ command: "bun run check", ok: true, exitCode: 0, commits: { atlas: "3f2a1c9e0b7d" } }} />
+	<CriteriaProgress done={1} total={3} lastCheck={{ command: "bun test e2e/assets.test.ts", ok: false, exitCode: 1, commits: { atlas: "8c1d07a44f21" } }} />
 </Demo>
 
 <Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>
@@ -351,7 +355,7 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / push with a criterion open, headed 9/10 · 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
@@ -424,7 +428,7 @@
 	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
 </Demo>
 
-<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one, saying pull requests stay drafts (or that its draft is marked ready once they are ticked or accepted) · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
 	<OpenCriteriaCard open={3} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />

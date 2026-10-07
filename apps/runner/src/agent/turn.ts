@@ -332,7 +332,7 @@ export class TurnRunner {
 				// whatever a CLI left in the workspace home.
 				if (params.apiKey) redact(params.apiKey);
 				if (params.boxSession) redact(params.boxSession);
-				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir };
+				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir, tools: params.tools };
 				// Every process the turn starts inherits both tags: what it leaves running is found by them (`background.ts`).
 				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, YARD_BOX: spec.id, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.

@@ -105,6 +105,10 @@ export const container = pgTable(
 		shmMb: integer("shm_mb"),
 		/** The limits the "this box is small" line was last posted for (`cpus/memoryMb/shmMb`): said once per setting. */
 		resourcesWarned: text("resources_warned"),
+		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
+		unstarted: boolean("unstarted").notNull().default(false),
+		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
+		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
 		closedAt: ts("closed_at"),
 		deletedAt: ts("deleted_at"),
@@ -151,8 +155,62 @@ export const containerRepo = pgTable(
 		prState: text("pr_state", { enum: ["open", "closed", "merged"] }),
 		/** Whether GitHub can merge the open pull request, as last asked. */
 		prMergeable: text("pr_mergeable", { enum: ["mergeable", "conflicting", "unknown"] }),
+		/**
+		 * The base commit the pull request's conflict was last reported against (`unknown` when GitHub did not say):
+		 * the chat says "has conflicts" once per base commit, not again after every push or sync. Null once it merges.
+		 */
+		conflictBaseSha: text("conflict_base_sha"),
+		/** The open pull request is a draft on GitHub: opened while criteria were open, marked ready once they are not. */
+		prDraft: boolean("pr_draft").notNull().default(false),
 	},
 	(t) => [primaryKey({ columns: [t.containerId, t.repoId] })],
+);
+
+/** The HEAD of each worktree of a project when something was verified: `{ "<repo slug>": "<sha>" }`. */
+export type CommitShas = Record<string, string>;
+
+/**
+ * An acceptance criterion the agent (or a person, through the CLI) ticked, kept on the API so the tick outlives the
+ * runner's copy of spec.md: `Containers.reapplyTicks` ticks it again in a spec rebuilt from an older state. Keyed by
+ * the criterion's text. `revokedAt`: someone unticked it since, so it is never ticked again by itself.
+ */
+export const containerCriterion = pgTable(
+	"container_criterion",
+	{
+		id: id("crn"),
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		text: text("text").notNull(),
+		tickedAt: ts("ticked_at").notNull().defaultNow(),
+		/** `agent`, or the id of the person who ticked it. */
+		tickedBy: text("ticked_by").notNull(),
+		/** How it was verified, in the ticker's words. */
+		note: text("note"),
+		commits: jsonb("commits").$type<CommitShas>().notNull().default({}),
+		revokedAt: ts("revoked_at"),
+	},
+	(t) => [uniqueIndex("container_criterion_text_idx").on(t.containerId, t.text)],
+);
+
+/** A check the agent ran with `yard check`: what it ran, how it ended, on which commits. The latest 20 per project are kept. */
+export const containerCheck = pgTable(
+	"container_check",
+	{
+		id: id("chk"),
+		containerId: text("container_id")
+			.notNull()
+			.references(() => container.id, { onDelete: "cascade" }),
+		command: text("command").notNull(),
+		exitCode: integer("exit_code").notNull(),
+		ok: boolean("ok").notNull(),
+		durationMs: integer("duration_ms").notNull(),
+		/** The last ~4 kB of what it printed. */
+		outputTail: text("output_tail").notNull().default(""),
+		commits: jsonb("commits").$type<CommitShas>().notNull().default({}),
+		createdAt: createdAt(),
+	},
+	(t) => [index("container_check_container_idx").on(t.containerId, t.createdAt)],
 );
 
 export const MERGE_QUEUE_STATES = ["queued", "preparing", "resolving", "waiting", "checks", "merging", "merged", "failed", "removed"] as const;
@@ -264,6 +322,11 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/**
+	 * A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent
+	 * reply cut off and carried on by itself: Retry looks past both.
+	 */
+	resume?: boolean;
 	/** A system line about the project's branches: a push, a pull request opened, merged or closed. */
 	git?: ChatGitEvent;
 	/** A system line about the runner's load: the turn waits for it, it started, or the workspace was paused or restarted. */

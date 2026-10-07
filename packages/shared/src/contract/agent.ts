@@ -224,14 +224,11 @@ export const ChatGitEvent = z
 		commits: z.number().int().optional(),
 		number: z.number().int().optional(),
 		url: z.string().optional(),
-		/** The pull request's head commit, when it was known (a conflict is said once per head). */
-		sha: z.string().optional(),
-		/** A push: the spec's criteria still open then, and how many there are (left out when none is open). */
-		criteriaOpen: z.number().int().optional(),
-		criteriaTotal: z.number().int().optional(),
 		/** A Yard name, or a GitHub login when `onGitHub`. Null: not known (an agent's or a terminal's push). */
 		by: z.string().nullable(),
 		onGitHub: z.boolean(),
+		/** The spec criteria still open when it was pushed or opened (`1 of 3 criteria still open: “…”`), said after it. */
+		openCriteria: z.string().optional(),
 	})
 	.meta({ id: "ChatGitEvent" });
 export type ChatGitEvent = z.infer<typeof ChatGitEvent>;
@@ -325,6 +322,8 @@ export const ChatMessage = z
 		steered: z.boolean().optional(),
 		/** An agent message that is the reply so far: a message was steered into the turn, which goes on. */
 		continued: z.boolean().optional(),
+		/** A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent reply cut off and carried on by itself. */
+		resume: z.boolean().optional(),
 		/** System lines about a command killed for memory. */
 		memory: ChatMemoryNotice.nullable(),
 		/** System lines saying the project's box is small for heavy checks. */
@@ -456,7 +455,14 @@ export type PrMergeable = z.infer<typeof PrMergeable>;
 /** A git operation left half done in a checkout. */
 export const GitOperationDto = z.enum(["merge", "rebase", "cherry_pick", "revert"]);
 
-export const ContainerPr = z.object({ number: z.number().int(), url: z.string(), state: z.enum(["open", "closed", "merged"]), mergeable: PrMergeable });
+export const ContainerPr = z.object({
+	number: z.number().int(),
+	url: z.string(),
+	state: z.enum(["open", "closed", "merged"]),
+	mergeable: PrMergeable,
+	/** A draft on GitHub: opened while spec criteria were open, marked ready for review once they are ticked or accepted. */
+	draft: z.boolean(),
+});
 
 export const ContainerRepo = z
 	.object({
@@ -537,6 +543,17 @@ export type CriterionBlock = z.infer<typeof CriterionBlock>;
 export const OpenCriterion = z.object({ text: z.string(), reason: z.string().nullable(), blocked: CriterionBlock.nullable().default(null) }).meta({ id: "OpenCriterion" });
 export type OpenCriterion = z.infer<typeof OpenCriterion>;
 
+/** The HEAD of each of a project's worktrees when something was verified: `{ "<repo slug>": "<sha>" }`. */
+export const CommitShas = z.record(z.string(), z.string()).meta({ id: "CommitShas" });
+
+/** A criterion ticked through `yard criteria tick`, kept on the API with the commits it was verified on. */
+export const CriterionTick = z.object({ text: z.string(), tickedAt: z.string(), commits: CommitShas }).meta({ id: "CriterionTick" });
+export type CriterionTick = z.infer<typeof CriterionTick>;
+
+/** The last check the agent ran with `yard check`: the command, how it ended, and on which commits. */
+export const CheckResult = z.object({ command: z.string(), ok: z.boolean(), exitCode: z.number().int(), at: z.string(), commits: CommitShas }).meta({ id: "CheckResult" });
+export type CheckResult = z.infer<typeof CheckResult>;
+
 /**
  * Where a project is in its workspace's merge queue. `queued`: waiting its turn. `preparing`: pushing, opening pull
  * requests, merging the base in. `resolving`: the agent fixes conflicts. `waiting`: GitHub is still working out
@@ -575,9 +592,18 @@ export const Container = z
 		progress: ProjectProgress.nullable(),
 		/**
 		 * Spec acceptance criteria: ticked / total, the unticked ones (the first 20), and when someone accepted the
-		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change).
+		 * project as it is with criteria still open ("Accept as is"; cleared when the criteria change). `ticks`: the
+		 * ticks stored on the API (`yard criteria tick`) that still hold, with their commits; `lastCheck`: the last
+		 * `yard check` the agent ran.
 		 */
-		criteria: z.object({ done: z.number().int(), total: z.number().int(), open: z.array(OpenCriterion), acceptedAt: z.string().nullable() }),
+		criteria: z.object({
+			done: z.number().int(),
+			total: z.number().int(),
+			open: z.array(OpenCriterion),
+			acceptedAt: z.string().nullable(),
+			ticks: z.array(CriterionTick),
+			lastCheck: CheckResult.nullable(),
+		}),
 		chatId: z.string(),
 		/** The container's block on the workspace canvas. */
 		blockId: z.string().nullable(),
@@ -587,6 +613,8 @@ export const Container = z
 		chatLogBlockId: z.string().nullable(),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
+		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
+		unstarted: z.boolean(),
 		agent: z.object({ provider: AgentProvider.nullable(), model: z.string().nullable(), effort: z.string().nullable() }),
 		repos: z.array(ContainerRepo),
 		/** The project's own limits for its box; each null field is the workspace's. */
@@ -604,15 +632,35 @@ export type Container = z.infer<typeof Container>;
 
 export const CreateContainerBody = z
 	.object({
-		/** What to build. The title is its first sentence unless one is given. */
-		instructions: z.string().trim().min(1).max(20_000),
+		/** What to build. The title is its first sentence unless one is given. Empty: the agent works from the linked context alone. */
+		instructions: z.string().trim().max(20_000).default(""),
+		/** False: the project and its worktrees are set up, but no agent turn runs until the first chat message or spec edit. */
+		start: z.boolean().default(true),
 		/** `direct` skips the spec: the agent starts working as soon as the project is set up. */
 		flow: ContainerFlow.default("spec"),
 		title: z.string().trim().min(1).max(80).optional(),
 		blockIds: z.array(z.string()).max(100).default([]),
 		/** The sheet `blockIds` are on, whose pinned blocks also go in. Null or absent: the first sheet (the workspace canvas). */
 		sheetId: z.string().max(40).nullable().optional(),
-		repos: z.array(z.object({ repoId: z.string(), mode: z.enum(["worktree", "readonly"]).default("worktree") })).max(20).default([]),
+		repos: z
+			.array(
+				z.object({
+					repoId: z.string(),
+					mode: z.enum(["worktree", "readonly"]).default("worktree"),
+					/** The branch to start from instead of the one the workspace reads the repository at. */
+					base: z
+						.string()
+						.trim()
+						.min(1)
+						.max(200)
+						.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+						.optional(),
+					/** An open pull request of the repository: the worktree checks out its head branch, so pushes update it. */
+					pull: z.number().int().positive().optional(),
+				}),
+			)
+			.max(20)
+			.default([]),
 		attachments: z.array(z.string().max(500)).max(20).default([]),
 		/** Where to put the container block on the workspace canvas. */
 		x: z.number().optional(),
@@ -637,7 +685,14 @@ export const StartContainerBody = AgentChoice.extend({
 	/** `open-criteria`: a done project's agent works on the acceptance criteria that are still unticked. */
 	focus: z.enum(["open-criteria"]).optional(),
 }).meta({ id: "StartContainerBody" });
-export const ContainerPrsBody = z.object({ title: z.string().max(200).optional(), body: z.string().max(20_000).optional() }).meta({ id: "ContainerPrsBody" });
+export const ContainerPrsBody = z
+	.object({
+		title: z.string().max(200).optional(),
+		body: z.string().max(20_000).optional(),
+		/** Open them although spec criteria are still open (as drafts). Without it the API answers 409 `criteria_open`. */
+		allowOpenCriteria: z.boolean().optional(),
+	})
+	.meta({ id: "ContainerPrsBody" });
 export const ContainerMergeBody = z.object({ method: MergeMethod.default("squash") }).meta({ id: "ContainerMergeBody" });
 
 export const MergeQueueItem = z

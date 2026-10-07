@@ -121,6 +121,28 @@ export const WorkspaceRepo = z
 	.meta({ id: "WorkspaceRepo" });
 export const SetRepoReadOnlyBody = z.object({ readOnly: z.boolean() }).meta({ id: "SetRepoReadOnlyBody" });
 export const RepoBranches = z.object({ branches: z.array(z.string()), current: z.string() }).meta({ id: "RepoBranches" });
+/** An open pull request of a mounted repository, as the repo block's list shows it. */
+export const RepoPull = z
+	.object({
+		number: z.number().int(),
+		title: z.string(),
+		url: z.string(),
+		/** The head branch. */
+		branch: z.string(),
+		/** The branch it merges into. */
+		base: z.string(),
+		author: z.string().nullable(),
+		draft: z.boolean(),
+		/** From a fork: its head branch is not in `origin`, so no project can start from it. */
+		fork: z.boolean(),
+		mergeable: z.enum(["mergeable", "conflicting", "unknown"]),
+		/** The combined state of its checks and statuses; null when it has none. */
+		checks: z.enum(["success", "failure", "pending"]).nullable(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "RepoPull" });
+export type RepoPull = z.infer<typeof RepoPull>;
+export const RepoPulls = z.object({ pulls: z.array(RepoPull) }).meta({ id: "RepoPulls" });
 export const SetRepoBranchBody = z.object({ branch: z.string().min(1).max(200) }).meta({ id: "SetRepoBranchBody" });
 export type WorkspaceRepo = z.infer<typeof WorkspaceRepo>;
 
@@ -210,7 +232,16 @@ export const PullRequestState = z
 /** What Pull did. */
 export const GitPullResult = z.object({ updated: z.boolean(), head: z.string().nullable() }).meta({ id: "GitPullResult" });
 /** What "Update from <base>" did: `conflict` means nothing changed, and `files` are the ones that conflict. */
-export const GitUpdateResult = z.object({ result: z.enum(["merged", "up_to_date", "conflict"]), head: z.string().nullable(), files: z.array(z.string()), base: z.string() }).meta({ id: "GitUpdateResult" });
+export const GitUpdateResult = z
+	.object({
+		result: z.enum(["merged", "up_to_date", "conflict"]),
+		head: z.string().nullable(),
+		files: z.array(z.string()),
+		base: z.string(),
+		/** Drizzle migrations of the branch whose numbers the base had already used, moved up after the base's. */
+		renumbered: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+	})
+	.meta({ id: "GitUpdateResult" });
 /** What merging the base into the branch would conflict on. */
 export const GitConflicts = z.object({ conflicts: z.boolean(), files: z.array(z.string()), base: z.string() }).meta({ id: "GitConflicts" });
 export const GitAbortResult = z.object({ aborted: z.enum(["merge", "rebase", "cherry_pick", "revert"]) }).meta({ id: "GitAbortResult" });

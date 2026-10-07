@@ -44,6 +44,7 @@
 		MarketingNav,
 		MemberRow,
 		ModelPicker,
+		ModeSwitch,
 		NavSwitcher,
 		NotificationItem,
 		OfflineBanner,
@@ -58,6 +59,7 @@
 		SavePanel,
 		SidebarClosedRow,
 		SidebarContainerRow,
+		SidebarPin,
 		SidebarSectionLabel,
 		SidebarToggle,
 		SidebarWorkspaceRow,
@@ -66,6 +68,7 @@
 		type UsageTotals,
 		type UsageWindow,
 		UserBadge,
+		ViewTabs,
 		WorkspaceCard,
 		containerStatusInfo,
 		type ContainerAgentState,
@@ -77,6 +80,7 @@
 		type PickerAgent,
 		type Question,
 		type QuestionAnswer,
+		type ViewTab,
 	} from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
@@ -92,6 +96,23 @@
 	let feedbackOpen = $state(false);
 	let feedbackDraft = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "The canvas jumps when I paste", body: "" });
 	let rightOpen = $state(true);
+	// SidebarPin
+	let leftPinned = $state(true);
+	let rightPinned = $state(false);
+	// ViewTabs
+	let workspaceView = $state("canvas");
+	let projectView = $state("spec");
+	const WORKSPACE_VIEWS: ViewTab[] = [
+		{ id: "canvas", label: "Canvas", key: "1" },
+		{ id: "files", label: "Files", key: "2" },
+		{ id: "git", label: "Git", key: "3" },
+	];
+	const PROJECT_VIEWS: ViewTab[] = [
+		{ id: "canvas", label: "Canvas", key: "1" },
+		{ id: "spec", label: "Spec", key: "2" },
+		{ id: "files", label: "Files", key: "3" },
+		{ id: "git", label: "Git", key: "4" },
+	];
 	// AppHeader
 	let headerEvent = $state("—");
 
@@ -507,6 +528,32 @@
 	<span class="self-center font-mono text-[11px] text-fg-5">left {leftOpen ? "open" : "closed"} · right {rightOpen ? "open" : "closed"}</span>
 </Demo>
 
+<Demo name="SidebarPin" note="beside each sidebar's hide button: pinned, the sidebar is docked beside the canvas; unpinned (tinted), it floats over the canvas and hides when the pointer leaves">
+	<div class="flex items-center gap-[8px] rounded-[9px] bg-bg-deep p-[10px]">
+		<SidebarToggle side="left" label="Hide sidebar" open onclick={() => {}} />
+		<span class="flex-1 font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
+		<SidebarPin side="left" pinned={leftPinned} onclick={() => (leftPinned = !leftPinned)} />
+	</div>
+	<div class="flex items-center gap-[8px] rounded-[9px] bg-surface p-[10px]">
+		<span class="flex-1 text-[12.5px] font-semibold">Chat</span>
+		<SidebarPin side="right" name="chat" pinned={rightPinned} onclick={() => (rightPinned = !rightPinned)} />
+		<SidebarToggle side="right" label="Hide chat" open onclick={() => {}} />
+	</div>
+	<span class="self-center font-mono text-[11px] text-fg-5">left {leftPinned ? "docked" : "floating"} · chat {rightPinned ? "docked" : "floating"}</span>
+</Demo>
+
+<Demo name="ViewTabs" note="one tab bar for every view, top left of the canvas area beside the cursor picker: a workspace has Canvas · Files · Git, a project Canvas · Spec · Files · Git; keys 1–4 in the tooltips" column>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-[9px] bg-bg p-[12px]">
+		<ViewTabs tabs={WORKSPACE_VIEWS} value={workspaceView} label="Workspace views" onselect={(id) => (workspaceView = id)} />
+		<ModeSwitch mode="select" onchange={() => {}} />
+	</div>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-[9px] bg-bg p-[12px]">
+		<ViewTabs tabs={PROJECT_VIEWS} value={projectView} label="Project views" onselect={(id) => (projectView = id)} />
+		<ModeSwitch mode="select" onchange={() => {}} />
+	</div>
+	<span class="font-mono text-[11px] text-fg-5">workspace: {workspaceView} · project: {projectView}</span>
+</Demo>
+
 <Demo name="OfflineBanner" note="runner offline: the workspace is read-only" column>
 	<OfflineBanner runnerName="yard-server-01" lastSynced="4 min ago" />
 	<OfflineBanner runnerName="northport-gpu-01" />
@@ -544,7 +591,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working in the background (WORKING · IN BACKGROUND, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, one line with the full text on hover; no commands), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (DONE · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working in the background (WORKING · IN BACKGROUND, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, one line with the full text on hover; no commands), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (2/3 · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -1251,7 +1298,7 @@
 	</div>
 </Demo>
 
-<Demo name="RunnerRow" note="official, pro, org, personal; offline; trailing actions" column>
+<Demo name="RunnerRow" note="official, pro, org, personal; offline; a data directory problem; trailing actions" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
 	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0">
@@ -1261,6 +1308,7 @@
 	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
+	<RunnerRow name="yard-coolify-02" kind="org" spec="Linux · 8 CPU · 32 GB" workspaces={0} online problem="RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2." />
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
 	</RunnerRow>

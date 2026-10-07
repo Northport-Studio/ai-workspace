@@ -16,6 +16,7 @@ covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - packages/shared/ui/app/Composer.svelte
   - apps/web/src/lib/terminal/session.svelte.ts
+  - apps/web/src/lib/workspace/views.svelte.ts
 ---
 
 On a Mac, `⌘` stands in for `Ctrl` everywhere below unless a row says
@@ -36,6 +37,16 @@ The workspace settings open from **Settings** at the bottom of the left
 sidebar, and from the account menu (your avatar, top right), which also
 leads to your account, the organization's settings, its runners and
 hosters, and **Sign out**.
+
+## Views
+
+Anywhere in a workspace, while you are not typing, the number keys switch
+the view tabs at the top left.
+
+| Keys | What they do |
+| --- | --- |
+| `1` `2` `3` | Workspace: Canvas, Files, Git. |
+| `1` `2` `3` `4` | Project: Canvas, Spec, Files, Git. |
 
 ## On the canvas
 

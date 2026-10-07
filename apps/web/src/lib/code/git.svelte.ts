@@ -180,7 +180,7 @@ export class WorktreeGit {
 
 	/** Where this worktree is on the ladder (`git-ladder.ts`), from what was just read. */
 	get step(): GitStep {
-		const pr = this.pr ? { number: this.pr.number, url: this.pr.url, state: this.pr.state, mergeable: this.mergeable ?? ("unknown" as const) } : null;
+		const pr = this.pr ? { number: this.pr.number, url: this.pr.url, state: this.pr.state, mergeable: this.mergeable ?? ("unknown" as const), draft: false } : null;
 		return gitStep({ commits: this.commits.length, dirty: this.dirty, pushed: this.pushed, unpushed: this.unpushed, operation: this.operation, worktreeRemoved: false, pr });
 	}
 
@@ -466,7 +466,7 @@ export class WorktreeGit {
 			if (result.result === "conflict") {
 				this.conflicts = { files: result.files, loading: false };
 				this.#toast(`${this.baseLabel} conflicts with this branch in ${result.files.length} file(s). Nothing was changed.`, "error");
-			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch` : `Already up to date with ${this.baseLabel}`);
+			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch${result.renumbered?.length ? ` · ${renumberedLine(result.renumbered)}` : ""}` : `Already up to date with ${this.baseLabel}`);
 			this.#reset();
 			await this.load();
 		} catch (err) {
@@ -536,4 +536,10 @@ export class WorktreeGit {
 			this.busy = null;
 		}
 	}
+}
+
+/** `renumbered migration 0042_a → 0043_a`: what renumbering after a merge moved, in one line. */
+export function renumberedLine(moved: { from: string; to: string }[]): string {
+	const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.sql$/, "");
+	return `renumbered ${moved.length === 1 ? "migration" : "migrations"} ${moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", ")}`;
 }

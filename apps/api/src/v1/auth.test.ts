@@ -101,4 +101,18 @@ describe("email verification is required", () => {
 		expect((await erin.post("/v1/auth/verify", { code: codeFor("erin@example.com") })).status).toBe(200);
 		expect((await erin.post("/v1/orgs", { name: "Erin Co" })).status).toBe(200);
 	});
+
+	test("appearance preferences follow the account, are merged per field and are nobody else's", async () => {
+		const pia = await t.signUp("pia@example.com", "Pia");
+		const ole = await t.signUp("ole@example.com", "Ole");
+		expect((await body(await pia.get("/v1/auth/me/preferences"))).preferences).toEqual({});
+
+		await pia.patch("/v1/auth/me/preferences", { layout: { leftPinned: false, leftWidth: 300 }, canvas: { snap: true } });
+		const merged = await body(await pia.patch("/v1/auth/me/preferences", { layout: { leftWidth: 320 } }));
+		expect(merged.preferences).toEqual({ layout: { leftPinned: false, leftWidth: 320 }, canvas: { snap: true } });
+		expect((await body(await pia.get("/v1/auth/me/preferences"))).preferences).toEqual(merged.preferences);
+
+		expect((await body(await ole.get("/v1/auth/me/preferences"))).preferences).toEqual({});
+		expect((await pia.patch("/v1/auth/me/preferences", { canvas: { mergeReach: 999 } })).status).toBe(400);
+	});
 });

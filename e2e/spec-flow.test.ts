@@ -49,7 +49,7 @@ interface Ctr {
 	links: string[];
 	closedAt: string | null;
 	criteria: { done: number; total: number; open: { text: string; reason: string | null }[]; acceptedAt: string | null };
-	repos: { slug: string; commits: number; dirty: number; pushed: boolean; worktreeRemoved: boolean; pr: { url: string; number: number; state: string } | null }[];
+	repos: { slug: string; commits: number; dirty: number; pushed: boolean; unpushed: number; worktreeRemoved: boolean; pr: { url: string; number: number; state: string; draft: boolean } | null }[];
 }
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 const createContainer = (title: string, instructions: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title, instructions, blockIds: [], repos: [] } });
@@ -159,7 +159,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await rowEl.innerText()).toContain("WRITING SPEC");
 			slugA = (await rowEl.getAttribute("data-container-row")) ?? "";
 			expect(slugA).not.toBe("");
-			await alex.waitForURL(new RegExp(`/c/${slugA}$`), T);
+			// A project made to write a spec opens on its Spec tab.
+			await alex.waitForURL(new RegExp(`/c/${slugA}\\?tab=spec$`), T);
 			await toast(alex, "the agent is writing spec.md").waitFor(T);
 			idA = (await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugA}`)).id;
 
@@ -179,13 +180,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await stage(alex, slugA)).toContain("Draft");
 			expect(await alex.locator("header").innerText()).toContain(TITLE_A);
 			expect(await row(alex, slugA).innerText()).toContain("DRAFT");
-			// The two selected blocks are cards on the container's canvas; its worktree is in the toolbar.
+			// The two selected blocks are cards on the container's canvas (its own tab); its worktree is in the toolbar.
+			await alex.locator("[data-view-tab='canvas']").click();
 			await top(alex, CTR_CANVAS).filter({ hasText: "Bulk select in the asset library" }).first().waitFor(T);
 			await top(alex, CTR_CANVAS).filter({ hasText: "Support thread #4471" }).first().waitFor(T);
-			expect(await alex.locator("[data-view='container']").innerText()).toContain(`atlas @ ctr/${slugA}`);
+			expect(await alex.locator("[data-view='container'] [data-project-lines]").getAttribute("title")).toContain(`atlas @ ctr/${slugA}`);
 			await until("the project's row says DRAFT for the other person", () => row(hannah, slugA).innerText(), (t) => t.includes("DRAFT"));
-			// The toolbar calls it a project, and nothing put its conversation on the canvas.
-			expect(await alex.locator("[data-view='container']").innerText()).toContain("PROJECT");
+			// The project is one row beside the view tabs, and nothing put its conversation on the canvas.
+			expect(await alex.locator("[data-view='container'] [data-project-bar] input[aria-label='Project title']").inputValue()).toBe(TITLE_A);
 			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
 			expect((await containerOf(idA)).chatLogBlockId).toBeNull();
 		}),
@@ -222,8 +224,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"a block dropped on the project's row in the sidebar is linked without moving; edited in the container it is a LOCAL EDIT until synced; Discard drops later edits",
 		journey("spec-link-sync", pages, async () => {
-			// Beside the open sidebar the toolbar has no "← Workspace": the sidebar's workspace row goes there.
-			expect(await alex.getByRole("button", { name: "← Workspace" }).count()).toBe(0);
+			// Beside the open sidebar the project bar has no way back: the sidebar's workspace row goes there.
+			expect(await alex.getByRole("button", { name: "Back to the workspace" }).count()).toBe(0);
 			await alex.locator("[data-sidebar='left'] [data-workspace-row]").getByRole("button").click();
 			await alex.waitForSelector(CANVAS_READY, T);
 			await fit(alex);
@@ -262,7 +264,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const edit = async (text: string) => {
 				// A note is written in the pane a double-click opens beside the canvas (over it, where the canvas is narrow).
 				await card.locator("h2").dblclick();
-				const pane = alex.locator("[data-container-canvas] [data-expand-pane] [role='dialog']");
+				const pane = alex.locator("[data-expand-pane] [role='dialog']");
 				await pane.waitFor(T);
 				await caretToEnd(alex, pane.locator(".ProseMirror h2"));
 				await alex.keyboard.type(` ${text}`);
@@ -421,7 +423,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 	test(
 		"the Git tab shows the commit and its diff, Files the worktree; then Push → Open PRs → Merge PRs",
 		journey("spec-git-prs", pages, async () => {
-			await alex.getByRole("tab", { name: "Git", exact: true }).click();
+			await alex.locator("[data-view-tab='git']").click();
 			await alex.waitForURL(/tab=git/, T);
 			const worktree = alex.locator("[data-git-view] [data-worktree='atlas']");
 			await worktree.locator("[role='listbox']").filter({ hasText: "Implement:" }).waitFor(T);
@@ -432,7 +434,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			expect(await diff.getByRole("button", { name: "yard-changes.md" }).getAttribute("aria-expanded")).toBe("true");
 
 			// Files: the container's own files first (spec.md), then the worktree through the switcher.
-			await alex.getByRole("tab", { name: "Files", exact: true }).click();
+			await alex.locator("[data-view-tab='files']").click();
 			await alex.waitForSelector("[data-file-workbench='container'] [data-code-editor][data-ready='true'] .view-line", T);
 			expect(await alex.locator("[data-file-workbench] [role='treeitem'][aria-selected='true']").innerText()).toContain("spec.md");
 			await alex.locator("[data-view='container'] [role='combobox'], [data-view='container'] button[aria-haspopup='listbox']").first().click();
@@ -440,7 +442,8 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await alex.waitForURL(/root=atlas/, T);
 			await alex.locator("[data-file-workbench='worktree'] [role='treeitem']").filter({ hasText: "yard-changes.md" }).waitFor(T);
 
-			await alex.getByRole("tab", { name: "Canvas + spec" }).click();
+			// Back on the canvas, spec.md still lies over it.
+			await alex.locator("[data-view-tab='canvas']").click();
 			await specAction(alex, "Push changes").waitFor(T);
 			// The bar says what comes next, and why the step after it cannot be taken yet.
 			const bar = alex.locator("[data-done-bar]");
@@ -732,7 +735,7 @@ describe("the other ways a project can go", () => {
 	);
 
 	test(
-		"a run that leaves a criterion open reads DONE · 1 OPEN, says why, and can be continued or accepted",
+		"a run that leaves a criterion open reads 2/3 · 1 OPEN, says why, and can be continued or accepted",
 		journey("spec-open-criteria", pages, async () => {
 			// The scripted agent cannot verify a criterion that asks for a "manual check": it leaves it open, with a reason.
 			const created = await createContainer("Wording check", "A manual check of the wording. Tidy the copy.");
@@ -744,16 +747,21 @@ describe("the other ways a project can go", () => {
 			expect(done.criteria.open).toEqual([{ text: "A manual check of the wording works as described", reason: "a person has to check this by hand" }]);
 			expect(done.criteria.acceptedAt).toBeNull();
 
-			// Amber DONE · 1 OPEN wherever the project is shown, with progress that says what it counts.
-			await until("the row says DONE · 1 OPEN", () => row(alex, created.slug).innerText(), (t) => t.includes("DONE · 1 OPEN") && t.includes("2/3 criteria"));
+			// Amber 2/3 · 1 OPEN wherever the project is shown, never plain DONE, with progress that says what it counts.
+			await until("the row says 2/3 · 1 OPEN", () => row(alex, created.slug).innerText(), (t) => t.includes("2/3 · 1 OPEN") && t.includes("2/3 criteria"));
+			expect(await row(alex, created.slug).locator("[data-status-label]").innerText()).toBe("2/3 · 1 OPEN");
 			expect(await row(alex, created.slug).locator("[data-progress-text]").getAttribute("title")).toBe("2 of 3 acceptance criteria ticked");
-			await alex.locator("[data-status-pill='done_open']").filter({ hasText: "DONE · 1 OPEN" }).waitFor(T);
-			await until("Hannah's row says it too", () => row(hannah, created.slug).innerText(), (t) => t.includes("DONE · 1 OPEN"));
+			await alex.locator("[data-status-pill='done_open']").filter({ hasText: "2/3 · 1 OPEN" }).waitFor(T);
+			await until("Hannah's row says it too", () => row(hannah, created.slug).innerText(), (t) => t.includes("2/3 · 1 OPEN"));
 			// The notification names the open criterion.
 			const { notifications } = await e2e.api<{ notifications: { title: string; body: string }[] }>("alex", "/v1/notifications");
-			const told = notifications.find((n) => n.title.startsWith("“Wording check” is done"));
-			expect(told?.title).toBe("“Wording check” is done · 1 of 3 criteria open");
+			const told = notifications.find((n) => n.title.startsWith("“Wording check” finished"));
+			expect(told?.title).toBe("“Wording check” finished · 2/3 · 1 criterion open");
+			expect(notifications.some((n) => n.title.startsWith("“Wording check” is done"))).toBe(false);
 			expect(told?.body).toContain("“A manual check of the wording works as described” (a person has to check this by hand)");
+
+			// The chat says so too, with nothing pushed automatically.
+			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The agent finished with 1 of 3 criteria still open: “A manual check of the wording works as described” (a person has to check this by hand). Continue working, or accept as is." }).waitFor(T);
 
 			// The spec pane lists it with the agent's reason, and offers the two ways on.
 			const card = alex.locator("[data-open-criteria='1']");
@@ -773,7 +781,7 @@ describe("the other ways a project can go", () => {
 			await alex.waitForSelector("[data-sidebar='right'] [data-chat-message='user'] >> text=Work on the acceptance criteria that are still open", T);
 			await until("done again, still with it open", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.done === 2, 60_000);
 			expect(await alex.evaluate(() => [...(window as unknown as { __labels: Set<string> }).__labels])).toContain("WORKING");
-			await until("DONE · 1 OPEN again", () => row(alex, created.slug).innerText(), (t) => t.includes("DONE · 1 OPEN"));
+			await until("2/3 · 1 OPEN again", () => row(alex, created.slug).innerText(), (t) => t.includes("2/3 · 1 OPEN"));
 
 			// Accept as is: nothing is ticked, the warning goes and the project reads DONE.
 			await card.getByRole("button", { name: "Accept as is" }).click();
@@ -789,6 +797,82 @@ describe("the other ways a project can go", () => {
 	);
 
 	test(
+		"with auto-push and auto-PRs on, a criterion left open: the chat says so, the PR is a draft that lists it first, and Accept as is makes it ready",
+		journey("spec-draft-prs", pages, async () => {
+			const github = e2e.stack.github;
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+			try {
+				const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Copy check", instructions: "A manual check of the copy. Tidy the copy.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+				// Nobody presses anything: the spec is worked on, pushed, and a pull request opened, as a draft.
+				const opened = await until("the pull request", () => containerOf(created.id), (c) => c.repos[0]?.pr?.state === "open", 90_000);
+				expect(opened.criteria).toMatchObject({ done: 2, total: 3, acceptedAt: null });
+				expect(opened.repos[0]!.pr!.draft).toBe(true);
+				await until("the row says 2/3 · 1 OPEN", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "2/3 · 1 OPEN");
+				const pull = github.pulls.find((p) => p.number === opened.repos[0]!.pr!.number)!;
+				expect(pull.draft).toBe(true);
+				expect(pull.body).toStartWith("<!-- yard:criteria -->\n## Open criteria\n");
+				expect(pull.body).toContain("- [ ] A manual check of the copy works as described\n  - Open: a person has to check this by hand");
+
+				// The chat warns when the agent finishes, and what was pushed and opened ends naming the open criterion.
+				await openContainer(alex, created.slug);
+				const sentence = "1 of 3 criteria still open: “A manual check of the copy works as described” (a person has to check this by hand)";
+				const system = alex.locator("[data-sidebar='right'] [data-chat-message='system']");
+				await system.filter({ hasText: `The agent finished with ${sentence}. Continue working, or accept as is.` }).waitFor(T);
+				await system.filter({ hasText: "Opened a draft pull request" }).filter({ hasText: `${sentence}.` }).waitFor(T);
+				// The card above the bar says the pull request stays a draft.
+				const card = alex.locator("[data-open-criteria='1']");
+				await card.waitFor(T);
+				// It knows of the pull request once the project's pull requests have loaded, which can be after it shows.
+				await until("the card names the draft", () => card.locator("[data-open-criteria-note]").innerText(), (t) => t.includes("Its pull request is a draft until then; Yard marks it ready for review."));
+
+				// Accept as is: the section goes and GitHub is told the draft is ready for review.
+				await card.getByRole("button", { name: "Accept as is" }).click();
+				await until("GitHub marks it ready", () => github.readied.includes(pull.number), (ready) => ready, 20_000);
+				await until("the section goes", () => pull.body, (body) => !body.includes("yard:criteria"), 20_000);
+				expect(pull.draft).toBe(false);
+				await system.filter({ hasText: "Pull requests marked ready for review: the open criteria were accepted as is" }).waitFor(T);
+				await until("the row says DONE", () => row(alex, created.slug).locator("[data-status-label]").innerText(), (t) => t === "DONE");
+				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			} finally {
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });
+			}
+		}),
+		180_000,
+	);
+
+	test(
+		"Open PRs with a criterion open asks first, then opens a draft that lists it",
+		journey("spec-open-prs-confirm", pages, async () => {
+			const github = e2e.stack.github;
+			// Pushed by itself, but nobody opens a pull request.
+			await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: false } });
+			try {
+				const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Headline check", instructions: "A manual check of the headline. Tidy the headline.", blockIds: [], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
+				await until("done and pushed", () => containerOf(created.id), (c) => c.status === "done" && c.agentState !== "running" && !!c.repos[0]?.pushed && c.repos[0]!.unpushed === 0, 90_000);
+				await openContainer(alex, created.slug);
+				// The bar is headed with the count, not "Done".
+				await until("the bar says 2/3 · 1 open", () => alex.locator("[data-spec-actions]").innerText(), (t) => t.includes("2/3 · 1 open"));
+				await until("Open PRs is there", () => specAction(alex, "Open PRs →").isDisabled(), (disabled) => !disabled);
+				await specAction(alex, "Open PRs →").click();
+				const dialog = alex.locator("[role='dialog']");
+				await dialog.getByText("Open draft pull requests?").waitFor(T);
+				expect(await dialog.innerText()).toContain("1 of 3 criteria still open: “A manual check of the headline works as described” (a person has to check this by hand). Pull requests open as drafts");
+				await dialog.getByRole("button", { name: "Open draft PRs" }).click();
+				const opened = await until("the draft pull request", () => containerOf(created.id), (c) => c.repos[0]?.pr?.state === "open", 30_000);
+				expect(opened.repos[0]!.pr!.draft).toBe(true);
+				const pull = github.pulls.find((p) => p.number === opened.repos[0]!.pr!.number)!;
+				expect(pull.draft).toBe(true);
+				expect(pull.body).toStartWith("<!-- yard:criteria -->\n## Open criteria\n");
+				expect(pull.body).toContain("- [ ] A manual check of the headline works as described");
+				await e2e.api("alex", `/v1/containers/${created.id}?force=true`, { method: "DELETE" });
+			} finally {
+				await e2e.api("alex", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false, autoOpenPr: false } });
+			}
+		}),
+		180_000,
+	);
+
+	test(
 		"a done project with a merge conflict and an open criterion keeps the spec in view: both cards start collapsed and open on demand",
 		journey("spec-conflict-and-open", pages, async () => {
 			// Two projects add the same file in atlas: the first is merged, so the second's pull request conflicts with main.
@@ -799,7 +883,7 @@ describe("the other ways a project can go", () => {
 				await e2e.api("alex", `/v1/containers/${made.id}/start`, { json: {} });
 				await until(`${title} done`, () => containerOf(made.id), (c) => c.status === "done" && c.agentState !== "running" && c.criteria.total === 3 && c.criteria.done >= 2, 60_000);
 				await e2e.api("alex", `/v1/containers/${made.id}/push`, { method: "POST" });
-				await e2e.api("alex", `/v1/containers/${made.id}/prs`, { json: {} });
+				await e2e.api("alex", `/v1/containers/${made.id}/prs`, { json: { allowOpenCriteria: true } });
 				return made;
 			};
 			const rival = await doneWithPr("Rival copy", "Rewrite the empty state copy.");
@@ -1130,7 +1214,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
 			await dialog.locator("textarea").fill("Pinned only task. Start from what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*\?tab=spec$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
 			// It links the pinned block and nothing else.
@@ -1145,6 +1229,8 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			const dir = containerDir(slugC);
 			const linked = await until("the container's blocks", () => blocksIn(dir).map((block) => block.id), (ids) => ids.length >= 1);
 			expect(linked).toEqual([pinnedId]);
+			// A spec project opens on its spec: its canvas is the Canvas tab.
+			await alex.locator("[data-view-tab='canvas']").click();
 			await alex.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
 			await fit(alex, "[data-container-canvas]");
 			await until("a card for the pinned block", () => top(alex, CTR_CANVAS).count(), (n) => n === 1);
@@ -1168,7 +1254,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 		"Start opens the chat for the person who pressed it, once: closed again it stays closed, it does not open for anyone watching, and a phone shows activity on Show chat instead",
 		journey("spec-chat-opens", pages, async () => {
 			// Someone else is watching the container with their chat closed.
-			await hannah.goto(`${wsUrl}/c/${slugC}`, { waitUntil: "domcontentloaded" });
+			await hannah.goto(`${wsUrl}/c/${slugC}?tab=spec`, { waitUntil: "domcontentloaded" });
 			await specEditor(hannah).locator(".paper-doc h1").waitFor(T);
 			await hideChat(hannah);
 			// A turn long enough to look at: the line is written to spec.md the way an agent would, and shows in the editor once it is in the document.
@@ -1388,7 +1474,7 @@ describe("the spec is a block editor that points at the canvas", () => {
 			expect(await noteBlock.count()).toBe(1);
 			await until("spec.md has the block reference", () => specOf(slug), (text) => text.includes(`[[block:${briefId}]](Bulk select in the asset library)`), 15_000);
 			await noteCard.locator("[data-reference-card]").click();
-			await alex.locator("[data-container-canvas] [data-expand-pane] [data-expand-close]").first().waitFor(T);
+			await alex.locator("[data-expand-pane] [data-expand-close]").first().waitFor(T);
 			await alex.keyboard.press("Escape");
 
 			// After a reload both are still references, and the picture still shows.
@@ -1593,7 +1679,7 @@ describe("a project without a repository, and a project started from another pro
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
 			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/next-step-project[^/?]*$/, T);
+			await alex.waitForURL(/\/c\/next-step-project[^/?]*\?tab=spec$/, T);
 			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			expect(next.links).toEqual([brief]);
 			await until("its draft", () => containerOf(next.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
@@ -1666,6 +1752,114 @@ test(
 		expect((await containerOf((await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`)).id)).repos[0]!.commits).toBe(8);
 	},
 	120_000,
+);
+
+test(
+	"a project created without starting gets its worktree, an AI name and no agent turn; the first chat message starts it",
+	async () => {
+		type Idle = Ctr & { unstarted: boolean; repos: (Ctr["repos"][number] & { branch: string })[] };
+		const atlas = e2e.seeded.repos!.atlas!.id;
+		// The scripted agent answers the naming question with what `@@name` says.
+		const make = () => e2e.api<Idle>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions: "Idle task.\n@@name Fix the idle login | fix/idle-login", start: false, blockIds: [], repos: [{ repoId: atlas, mode: "worktree" }] } });
+		// No text and nothing linked leaves the agent nothing to work from.
+		await expect(e2e.api("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions: "", blockIds: [], repos: [] } })).rejects.toThrow(/nothing_to_work_from|link at least one/);
+		const first = await make();
+		expect(first.unstarted).toBe(true);
+		const named = await until("set up, named and idle", () => containerOf(first.id) as Promise<Idle>, (c) => c.status === "draft" && c.title === "Fix the idle login" && c.repos[0]?.branch === "ctr/fix-idle-login", 60_000);
+		expect([named.agentState, named.unstarted, named.error]).toEqual(["idle", true, null]);
+		expect((await e2e.api<{ messages: unknown[] }>("alex", `/v1/chats/${named.chatId}`)).messages).toEqual([]);
+
+		// The same name again: the branch is made unique in the repository.
+		const second = await make();
+		await until("the second project's branch", () => containerOf(second.id) as Promise<Idle>, (c) => c.repos[0]?.branch === "ctr/fix-idle-login-2", 60_000);
+
+		// The first message is what starts the agent.
+		await e2e.api("alex", `/v1/chats/${named.chatId}/messages`, { json: { text: "@@say Starting now." } });
+		await until("the agent answered", () => e2e.api<{ messages: { role: string }[] }>("alex", `/v1/chats/${named.chatId}`), (chat) => chat.messages.some((m) => m.role === "agent"), 60_000);
+		expect(((await containerOf(first.id)) as Idle).unstarted).toBe(false);
+		for (const id of [first.id, second.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+	},
+	150_000,
+);
+
+test(
+	"with a block selected and no text, Create project waits for “No instructions”; the agent then works from the context and says which it used",
+	async () => {
+		const page = await openCanvas(e2e, "alex");
+		try {
+			await note(page, "Bulk select in the asset library").first().click({ position: { x: 40, y: 12 } });
+			await page.locator("[data-canvas-selection-bar]", { hasText: "SELECTION · 1 BLOCK" }).waitFor(T);
+			await page.getByRole("button", { name: "Create spec →" }).click();
+			const dialog = page.locator("[role='dialog'][aria-label='Create spec']");
+			await dialog.waitFor(T);
+			expect(await dialog.locator("textarea").inputValue()).toBe("");
+			const create = dialog.getByRole("button", { name: "Create project" });
+			const box = dialog.locator("[data-spec-no-instructions]");
+			// Empty text with context: disabled until the checkbox says it is meant.
+			expect(await create.isDisabled()).toBe(true);
+			expect(await box.innerText()).toContain("No instructions — the agent will work from the context only");
+			expect(await dialog.getByRole("button", { name: "Create without starting" }).isDisabled()).toBe(false);
+			await box.getByRole("checkbox").click();
+			await until("Create project is enabled", () => create.isDisabled(), (disabled) => !disabled);
+			// Unticked again, or with text typed and taken away: disabled again.
+			await box.getByRole("checkbox").click();
+			await until("disabled again", () => create.isDisabled(), Boolean);
+			await box.getByRole("checkbox").click();
+			await create.click();
+			await page.waitForURL(/\/c\/[^/?]+\?tab=spec$/, T);
+			const slug = new URL(page.url()).pathname.split("/").pop()!;
+			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`);
+			const done = await until("the spec is drafted", () => containerOf(made.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
+			expect(done.links.length).toBe(1);
+			// The first turn names the context it worked from.
+			const chat = await e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/chats/${done.chatId}`);
+			expect(chat.messages.some((m) => m.role === "agent")).toBe(true);
+			await until("spec.md lists the context used", specFiles, (files) => files.some((f) => /Context used[\s\S]*Bulk select in the asset library/.test(f)), 15_000);
+			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+		} finally {
+			await page.context().close();
+		}
+	},
+	120_000,
+);
+
+test(
+	"a project created without starting starts when spec.md is written in; a name the model cannot give keeps the plain one, and a name it gives comes within seconds",
+	async () => {
+		type Idle = Ctr & { unstarted: boolean; repos: (Ctr["repos"][number] & { branch: string })[] };
+		const atlas = e2e.seeded.repos!.atlas!.id;
+		const make = (instructions: string) => e2e.api<Idle>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { instructions, start: false, blockIds: [], repos: [{ repoId: atlas, mode: "worktree" }] } });
+
+		// The model's call fails: the title from the text and ctr/<slug> stay.
+		const plain = await make("Tidy the upload queue.\n@@namefail");
+		const kept = await until("set up, not renamed", () => containerOf(plain.id) as Promise<Idle>, (c) => c.status === "draft", 60_000);
+		await new Promise((r) => setTimeout(r, 1500));
+		const still = (await containerOf(plain.id)) as Idle;
+		expect([still.title, still.repos[0]!.branch]).toEqual(["Tidy the upload queue", `ctr/${plain.slug}`]);
+		expect(kept.title).toBe("Tidy the upload queue");
+
+		// A name the model gives arrives within seconds of the project being set up.
+		const named = await make("Speed up thumbnails.\n@@name Faster thumbnails | perf/faster-thumbnails");
+		const setUp = await until("set up", () => containerOf(named.id) as Promise<Idle>, (c) => c.status === "draft", 60_000);
+		const at = Date.now();
+		if (setUp.title !== "Faster thumbnails") await until("named", () => containerOf(named.id) as Promise<Idle>, (c) => c.title === "Faster thumbnails" && c.repos[0]?.branch === "ctr/perf-faster-thumbnails", 10_000);
+		expect(Date.now() - at).toBeLessThan(10_000);
+
+		// Writing in spec.md starts the agent, as its creator, on what was written.
+		const page = await e2e.open("alex", `/:org/w/:workspace/c/${plain.slug}?tab=spec`);
+		try {
+			const editor = specEditor(page).locator(".ProseMirror");
+			await editor.waitFor(T);
+			await editor.click();
+			await page.keyboard.type("Only the upload queue: keep its order when files fail.");
+			await until("the agent started", () => containerOf(plain.id) as Promise<Idle>, (c) => !c.unstarted, 30_000);
+			await until("the agent answered", () => e2e.api<{ messages: { role: string }[] }>("alex", `/v1/chats/${still.chatId}`), (chat) => chat.messages.some((m) => m.role === "agent"), 60_000);
+		} finally {
+			await page.context().close();
+		}
+		for (const id of [plain.id, named.id]) await e2e.api("alex", `/v1/containers/${id}?force=true`, { method: "DELETE" });
+	},
+	180_000,
 );
 
 test("the project journey logged no errors", () => {

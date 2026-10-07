@@ -1,9 +1,9 @@
 <script lang="ts">
-	/* One project: its canvas beside spec.md, its files, and its git state. A closed one says so and offers to reopen it. */
+	/* One project: its canvas, spec.md, its files and its git state, as tabs. A closed one says so and offers to reopen it. */
 	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, ContainerToolbar, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Segmented, Select, Spinner, SplitPane, type SelectOption } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, ContainerToolbar, Icon, IconButton, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Select, Spinner, ViewTabs, type SelectOption } from "@yard/shared/ui";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import { AppsView, askInProjectChat } from "#lib/apps/apps.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
@@ -14,11 +14,12 @@
 	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
-	import { ContainerView, SPEC_MAX, SPEC_MIN } from "#lib/container/view.svelte.ts";
+	import { ContainerView } from "#lib/container/view.svelte.ts";
 	import { agentLine, statusCriteria } from "#lib/state/containers.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import { projectTabs, projectViewHref, projectViewOf, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const session = useSession();
@@ -111,7 +112,7 @@
 		if (!openable) return;
 		const created = untrack(() => new ContainerView(session, wanted));
 		view = created;
-		const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block), block: (id) => created.canvas.byId.get(id) }));
+		const release = untrack(() => session.bindCanvas({ select: (ids) => created.canvas.select(ids), titleOf: (block) => created.canvas.titleOf(block), block: (id) => created.canvas.byId.get(id), blocks: () => created.canvas.blocks, addNote: () => void created.canvas.addNote(), addTree: () => void created.canvas.addTree() }));
 		return () => {
 			release();
 			created.destroy();
@@ -120,23 +121,10 @@
 	});
 
 	// ── Tabs ────────────────────────────────────────────────────────────
-	const TABS = [
-		{ value: "spec", label: "Canvas + spec" },
-		{ value: "files", label: "Files" },
-		{ value: "git", label: "Git" },
-		{ value: "apps", label: "Apps" },
-	];
-	const tab = $derived.by(() => {
-		const wanted = page.url.searchParams.get("tab");
-		return wanted === "files" || wanted === "git" || wanted === "apps" ? wanted : "spec";
-	});
-	const hrefFor = (next: string, root?: string) => {
-		const query = new URLSearchParams();
-		if (next !== "spec") query.set("tab", next);
-		if (next === "files" && root) query.set("root", root);
-		const text = query.toString();
-		return `${base}/c/${slug}${text ? `?${text}` : ""}`;
-	};
+	// Canvas · Spec · Files · Git · Apps, the same bar as the workspace's; the address says which one is open.
+	const tabs = $derived(projectTabs(base, slug));
+	const tab = $derived(projectViewOf(page.url.searchParams));
+	const hrefFor = (next: ProjectViewId, root?: string) => projectViewHref(base, slug, next, root);
 
 	// ── Apps ────────────────────────────────────────────────────────────
 	// One state per project while its Apps tab shows; it follows the project's and the workspace's realtime channels.
@@ -151,16 +139,22 @@
 		return () => (apps = null);
 	});
 
-	// ── Canvas + spec ───────────────────────────────────────────────────
-	/** Below this width the canvas and the spec take turns instead of sitting side by side. */
-	const STACK_BELOW = 720;
-	let width = $state(0);
-	const stacked = $derived(width > 0 && width < STACK_BELOW);
-	let side = $state<"canvas" | "spec">("spec");
-	let canvasWidth = $state(0);
-	const CAPTION_FROM = 640;
-	const specMax = $derived(Math.max(SPEC_MIN, Math.min(SPEC_MAX, width - 140)));
-	const specWidth = $derived(Math.min(view?.specWidth ?? 460, specMax));
+	// ── Canvas ──────────────────────────────────────────────────────────
+	/** spec.md lies over the right of the canvas (it never resizes the canvas); the Spec tab shows it on its own. */
+	let specOverlay = $state(false);
+	let specOverlayWidth = $state(0);
+	// Fit on the canvas keeps the blocks clear of spec.md lying over its right side.
+	$effect(() => {
+		const canvas = view?.canvas;
+		if (canvas) canvas.coverRight = specOverlay && tab === "canvas" ? specOverlayWidth + 14 : 0;
+	});
+	/** The project the overlay was last set up for: a spec project opens with its spec over the canvas where there is room for both. */
+	let overlayFor: string | null = null;
+	$effect(() => {
+		if (!container || overlayFor === container.slug) return;
+		overlayFor = container.slug;
+		specOverlay = container.flow !== "direct" && window.innerWidth >= 900;
+	});
 	const localEdits = $derived(view?.localEdits ?? []);
 	const syncing = $derived(!!container && (containers.isBusy(container.id, "sync") || containers.isBusy(container.id, "discard")));
 
@@ -191,7 +185,7 @@
 	/** The same button, while the screenshot form hangs from it. */
 	let shotAnchor = $state<HTMLElement | null>(null);
 	// The sidebar's workspace row goes back to the workspace; the toolbar offers it only while that row is out of sight.
-	const sidebarOpen = $derived(!!session.layout?.leftOpen);
+	const sidebarOpen = $derived(!!session.layout?.leftOpen && !!session.layout?.leftPinned);
 
 	/** The Git tab, with the worktree `repo` brought into view when one is meant. */
 	async function showGit(repo?: string) {
@@ -256,58 +250,12 @@
 
 <svelte:head><title>{container ? `${container.title} · ` : ""}{session.workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
 
-{#snippet tabSwitch()}
-	<Segmented label="Project views" items={TABS} value={tab} onchange={(value) => goto(hrefFor(value))} />
+{#snippet viewTabs()}
+	<ViewTabs {tabs} value={tab} label="Project views" />
 {/snippet}
 
-{#snippet toolbarActions()}
-	{#if tab === "files" && roots.length > 1}
-		<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[190px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
-	{/if}
-{/snippet}
-
-{#snippet canvasPane()}
-	<div class="relative h-full min-h-0 w-full" bind:clientWidth={canvasWidth} data-container-canvas>
-		{#if view}
-			<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
-			{#key view}
-				<!-- No selection bar here: a project has one spec and is closed when it is done. Only edits not yet synced to the workspace show bottom centre. -->
-				<WorkspaceCanvas canvas={view.canvas}>
-					{#snippet bar()}
-						{#if localEdits.length > 0 && canEdit}
-							<div class="pointer-events-auto max-w-full" data-local-edits={localEdits.length}>
-								<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
-							</div>
-						{/if}
-					{/snippet}
-				</WorkspaceCanvas>
-			{/key}
-			<!-- Beside the cursor mode, only where there is room for it. -->
-			{#if canvasWidth >= CAPTION_FROM}
-				<span class="pointer-events-none absolute left-[200px] right-[14px] top-[24px] z-10 truncate font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">PROJECT CANVAS · LINKED FROM WORKSPACE · DRAG TO ARRANGE</span>
-			{/if}
-		{:else}
-			<div class="canvas-dots grid h-full place-items-center bg-bg p-[24px]">
-				<div class="flex max-w-[320px] items-center gap-[10px] text-[12.5px] text-fg-4"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>
-			</div>
-		{/if}
-	</div>
-{/snippet}
-
-{#snippet specPane()}
-	{#if container}
-		<SpecPane
-			{session}
-			{view}
-			{container}
-			ongit={(repo) => void showGit(repo)}
-			oncanvas={() => (side = "canvas")}
-			onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)}
-		/>
-	{/if}
-{/snippet}
-
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={slug} data-container-status={container?.status} data-container-agent={container?.agentState}>
+<!-- The open project in the row of the tabs: title, stage, agent, changed lines and its menu. -->
+{#snippet projectBar()}
 	{#if container}
 		<ContainerToolbar
 			title={container.title}
@@ -325,58 +273,102 @@
 			{renaming}
 			onrenameend={() => (renaming = false)}
 			renameHint={`The folder and branch keep the name ${container.slug}`}
-			tabs={tabSwitch}
-			actions={toolbarActions}
 			onmenu={canEdit ? (anchor) => (menuAnchor = menuAnchor ? null : anchor) : undefined}
 		/>
+	{/if}
+{/snippet}
 
-		<!-- The corners the frame keeps for its "show sidebar" buttons are in the toolbar above, not down here. -->
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col" style="--edge-left:0px;--edge-right:0px" bind:clientWidth={width}>
-			{#if tab === "spec"}
-				{#if stacked}
-					<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface-2 px-[14px] py-[6px]">
-						<Segmented
-							label="Canvas or spec"
-							items={[
-								{ value: "spec", label: "Spec" },
-								{ value: "canvas", label: "Canvas" },
-							]}
-							value={side}
-							onchange={(value) => (side = value as "canvas" | "spec")}
-						/>
-					</div>
-					<div class="relative min-h-0 flex-1">
-						{#if side === "canvas"}{@render canvasPane()}{:else}{@render specPane()}{/if}
-					</div>
+{#snippet specPane(overlay: boolean)}
+	{#if container}
+		<SpecPane
+			{session}
+			{view}
+			{container}
+			ongit={(repo) => void showGit(repo)}
+			oncanvas={() => (overlay ? (specOverlay = false) : void goto(hrefFor("canvas")))}
+			onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)}
+		/>
+	{/if}
+{/snippet}
+
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={slug} data-container-status={container?.status} data-container-agent={container?.agentState}>
+	{#if container}
+		{#if tab === "canvas"}
+			<div class="relative min-h-0 w-full flex-1" data-container-canvas>
+				{#if view}
+					<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
+					{#key view}
+						<!-- No selection bar here: a project has one spec and is closed when it is done. Only edits not yet synced to the workspace show bottom centre. -->
+						<WorkspaceCanvas canvas={view.canvas} tabs={viewTabs}>
+							{#snippet heading()}
+								<span class="flex min-w-0 max-w-full flex-wrap items-center gap-[8px]">
+									{@render projectBar()}
+									<span class="flex-none rounded-[10px] border border-line-soft bg-surface-3 p-[3px]" data-spec-overlay-toggle>
+										<IconButton label={specOverlay ? "Hide spec.md" : "spec.md over the canvas"} size={28} variant="bare" active={specOverlay} onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={14} /></IconButton>
+									</span>
+								</span>
+							{/snippet}
+							{#snippet bar()}
+								{#if localEdits.length > 0 && canEdit}
+									<div class="pointer-events-auto max-w-full" data-local-edits={localEdits.length}>
+										<LocalEditsBar count={localEdits.length} busy={syncing} ondiscard={discardEdits} onsync={syncEdits} class="flex-wrap" />
+									</div>
+								{/if}
+							{/snippet}
+						</WorkspaceCanvas>
+					{/key}
+					{#if specOverlay}
+						<!-- Over the canvas, never beside it: the canvas keeps its size. It ends above the zoom controls in the corner below it. -->
+						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-[12px] border border-line-2 bg-surface-2 shadow-popover" bind:clientWidth={specOverlayWidth} data-spec-overlay>
+							{@render specPane(true)}
+						</div>
+					{/if}
 				{:else}
-					<SplitPane direction="horizontal" fixed="second" size={specWidth} min={SPEC_MIN} max={specMax} label="Resize the spec pane" onresize={(size) => view?.setSpecWidth(size)} first={canvasPane} second={specPane} />
-				{/if}
-			{:else if tab === "files"}
-				{#if root}
-					{#key rootKey(root.root)}
-						<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
-					{/key}
-				{/if}
-			{:else if tab === "apps"}
-				{#if apps}
-					{#key apps}
-						<AppsPanel view={apps} repos={container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.slug)} readOnly={!canEdit} />
-					{/key}
-				{/if}
-			{:else}
-				<PaperPane flush class="flex-1">
-					<div class="flex min-h-0 flex-1 flex-col gap-[12px] overflow-auto px-[16px] py-[14px]">
-						{#if !session.runnerOnline}
-							<Banner tone="amber">The runner is offline. Worktrees can be read again when it is back.</Banner>
-						{:else if container.status === "creating" && !openable}
-							<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Setting up the worktrees…</div>
-						{:else}
-							<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress)} />
-						{/if}
+					<div class="canvas-dots relative grid h-full place-items-center bg-bg p-[24px]">
+						<div class="absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] flex flex-wrap items-center gap-[8px]">{@render viewTabs()}{@render projectBar()}</div>
+						<div class="flex max-w-[320px] items-center gap-[10px] text-[12.5px] text-fg-4"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>
 					</div>
-				</PaperPane>
-			{/if}
-		</div>
+				{/if}
+			</div>
+		{:else}
+			<!-- The other views start with the row the canvas has over it. -->
+			<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line bg-surface-2 py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))]" data-view-bar>
+				{@render viewTabs()}
+				{@render projectBar()}
+				{#if tab === "files" && roots.length > 1}
+					<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[190px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
+				{/if}
+			</div>
+			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+				{#if tab === "spec"}
+					<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-spec-tab>{@render specPane(false)}</div>
+				{:else if tab === "files"}
+					{#if root}
+						{#key rootKey(root.root)}
+							<FileWorkbench workspaceId={container.workspaceId} root={root.root} initialPath={root.root.scope === "container" ? "spec.md" : null} target={wantedFile} readOnly={!canEdit || !!root.readonly} {readOnlyReason} {toast} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
+						{/key}
+					{/if}
+				{:else if tab === "apps"}
+					{#if apps}
+						{#key apps}
+							<AppsPanel view={apps} repos={container.repos.filter((repo) => !repo.worktreeRemoved).map((repo) => repo.slug)} readOnly={!canEdit} />
+						{/key}
+					{/if}
+				{:else}
+					<PaperPane flush class="flex-1">
+						<div class="flex min-h-0 flex-1 flex-col gap-[12px] overflow-auto px-[16px] py-[14px]">
+							{#if !session.runnerOnline}
+								<Banner tone="amber">The runner is offline. Worktrees can be read again when it is back.</Banner>
+							{:else if container.status === "creating" && !openable}
+								<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Setting up the worktrees…</div>
+							{:else}
+								<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })} />
+							{/if}
+						</div>
+					</PaperPane>
+				{/if}
+			</div>
+		{/if}
 	{:else if closed}
 		<!-- Closed is a state, not an error: everything is kept, and one button brings it back. -->
 		<div class="grid h-full place-items-center overflow-auto p-[24px]">

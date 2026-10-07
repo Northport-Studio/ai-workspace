@@ -49,7 +49,8 @@ below (the number in brackets is how those checks refer to it).
 ### Handling blocks on the canvas
 
 - **(118)** Where a dropped file lives. A file block shows its path (under the name, and in the action bar's tooltip). A file dragged from a repository's clone or a project's worktree becomes an extracted-file block linked to that repository, branch and path (as "Extract these lines" makes, with the whole file), not a plain workspace file. Part done: file and image blocks carry their path (the caption's tooltip, and a line under the name when the preview is off); the drag from a clone is still to do
-- **One placement search for people and agents.** Agents' `yard-canvas size` and `group` now keep blocks apart with `nearestFreeSpot` (`packages/shared/src/canvas/ops.ts`); the web app's `#spot` (`apps/web/src/lib/canvas/canvas.svelte.ts`) still has its own search over the view. Make `#spot` call `nearestFreeSpot` with the app's measured heights, keeping its view area. Also open: an agent's note that grows while the canvas is being written out at the same moment (the file is taken in by `mergeFromDisk`, not the poll) is not moved clear of the block below it
+- **Tree blocks, the rest.** Trees are made by agents (`yard-canvas tree`) and folded and followed in the app; editing nodes in the app (rename, add, drag a branch) is still open, as is a tree as a context group's alternative view.
+- **Placement, the rest.** The web app and the runner place new blocks with the same search now (`placeNew` in `packages/shared/src/canvas/layout.ts`, by the canvas's layout). Still open: an agent's note that grows while the canvas is being written out at the same moment (the file is taken in by `mergeFromDisk`, not the poll) is not moved clear of the block below it; connectors drawn by people (only agents connect blocks today, with `yard-canvas connect`), a layout picker in the canvas settings, and connectors in the offline snapshot
 
 ### Other ways to look at a workspace
 
@@ -86,6 +87,12 @@ below (the number in brackets is how those checks refer to it).
 - More output formats (JUnit XML, vitest, jest), and suggesting a test config from `package.json`.
 - A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
+
+### Merge conflicts, the rest
+
+- Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
+- `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
+- Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
 
 ## From the product owner, 2026-10-04
 
@@ -254,6 +261,14 @@ what is still open.
 
 ## Next: in the product
 
+- **Honest done, what is left.** A tick made by editing spec.md by hand (not
+  with `yard criteria tick`) is not stored on the API, so a runner that
+  rebuilds spec.md from an older state still loses it. GitHub's
+  `ready_for_review` / `converted_to_draft` webhooks are not read: a draft
+  marked ready (or turned back) on GitHub shows in Yard after the next pull
+  request sync. A pull request someone marked ready by hand is never turned
+  back into a draft when criteria open again; only its "Open criteria"
+  section comes back.
 - **Organization-wide agent keys** — the same key account, owned by the
   organization and used by members who have none of their own (needs a
   policy for who may spend it).
@@ -468,7 +483,7 @@ each with the command to run.
 - **Box limits on a real runner.** In a project box with a 2-CPU, 4 GB limit: `nproc` prints 2, `free -m` shows 4096 total, `df -h /dev/shm` shows the set size, and the project's chat has one "This project's box has 4 GB memory, 2 CPUs and …" line, not repeated after a restart. A project override (Settings → Resources → Projects) restarts only that project's box. On a host with LXCFS, `/proc/meminfo` shows the limit too. Covered by `docker.test.ts`, `box-limits.test.ts` and `container-limits.test.ts`; `free` and LXCFS were not run in a real box here.
 - **Postgres and local screenshots in the real box image.** Rebuild the box image and, in a project box: `yard pg start` prints a `DATABASE_URL` that `psql` opens and `bun run db:migrate` applies to; `yard pg reset` empties it; a box restart and `yard pg start` keep the data. `yard-shot file` and `yard-shot dir` were run here against Chromium and Postgres 18 binaries outside the image, not in a rebuilt box. Run `bun run e2e:changed --quick` in a box with 8 GB to confirm the `/dev/shm` launch path.
 - **`yard feedback` with a real agent.** In an organization with **Let agents send feedback about the environment to Yard** on, ask an agent for something its box lacks (a GPU on a runner without one): it runs `yard feedback`, says so in one line, and the admin inbox shows the item as **sent by an agent** with the runner's details. With the setting off it offers the card. Covered by `box-feedback.test.ts` and `prompt.test.ts`, not with a real agent CLI.
-- **A canvas map by a real agent.** Ask an agent to map a repository on the canvas: it writes a note per part, connects them with labelled arrows and lays them out with `yard-canvas layout tree`; the arrows draw with heads and labels, nothing overlaps, and below 50% zoom only titles show. Covered by `store.test.ts`, `organize.test.ts`, `canvas.test.ts` and `e2e/canvas-connectors.test.ts`, with a scripted agent. Blocks are linked through `connectors` (not `links`, which old project frames already use).
+- **A canvas map by a real agent.** Ask an agent to map a repository on the canvas: it writes a note per part, connects them with labelled arrows and lays them out with `yard-canvas layout tree`; the arrows draw with heads and labels, nothing overlaps, and below 50% zoom only titles show. Covered by `store.test.ts`, `layout.test.ts` and `e2e/canvas-connectors.test.ts`, with a scripted agent. Connectors are stored in the canvas's `edges` map.
 - **Docker inside containers on a Sysbox runner.** No runner with Sysbox was available where this was built, so the sidecar has run only against stubbed `docker` calls. On a Linux runner with Sysbox: `yard runner doctor` shows `sandboxedDocker: true`; `yard runner setup` builds `yard-docker:latest`; turn on **Docker inside containers** and in a project's terminal `docker run --rm hello-world` and a two-service `docker compose up` work, a published port answers at `docker:<port>`, and the host's `docker ps` shows only `yard-docker-<workspace>` and the boxes. Check the socket's group on the host (ID-mapped mounts) matches the workspace's gid. Covered by `docker.test.ts` (run args, lifecycle with a stub), `capabilities.test.ts` and `workspace-docker.test.ts`.
 - **Docker sidecar, the rest.** A disk quota for `<dataDir>/docker/<workspace>`, a "Docker" line in Settings → Resources with its size, and `docker system prune` from the UI.
 
@@ -482,7 +497,7 @@ each with the command to run.
 
 ### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
 
-- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (twice in a row is carried on by itself, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
+- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (three times in a row is carried on by itself, counted in one "attempt N of 3" line, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
 - **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/runner/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
 
 ### Round of 2026-10-05 — moves that freeze, then check what arrived

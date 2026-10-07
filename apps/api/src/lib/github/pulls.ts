@@ -2,10 +2,11 @@ import { RequestError } from "@yard/shared";
 import type { PullRequest } from "@yard/shared/contract";
 import type { z } from "zod";
 import type { Env } from "../../env.ts";
-import { GithubError, githubRest } from "./rest.ts";
+import { GithubError, githubGraphql, githubRest } from "./rest.ts";
 
 interface GithubPull {
 	number: number;
+	node_id?: string;
 	html_url: string;
 	title: string;
 	state: "open" | "closed";
@@ -25,10 +26,75 @@ export async function findPull(env: Env, token: string, fullName: string, branch
 	return found ? toPr(found) : null;
 }
 
-/** Opens a pull request as the token's owner. If one already exists for the branch, that one is returned. */
-export async function openPull(env: Env, token: string, input: { fullName: string; branch: string; base: string; title: string; body: string }): Promise<PullDto> {
+interface GithubPullDetail extends GithubPull {
+	head: { ref: string; sha: string; repo: { full_name: string } | null };
+	base: { ref: string };
+	user?: { login?: string } | null;
+	mergeable?: boolean | null;
+	mergeable_state?: string;
+	updated_at?: string;
+}
+
+/** One pull request as a project starts from it: its head branch, the branch it merges into, and whether it comes from a fork. */
+export async function getPull(env: Env, token: string, fullName: string, number: number): Promise<{ number: number; url: string; title: string; state: "open" | "closed" | "merged"; branch: string; base: string; fork: boolean }> {
+	const p = await githubRest<GithubPullDetail>(env, `/repos/${fullName}/pulls/${number}`, { token }).catch((err) => {
+		if (err instanceof GithubError && err.githubStatus === 404) throw new RequestError(404, "pr_not_found", `${fullName} has no pull request #${number}.`);
+		throw err;
+	});
+	return { ...toPr(p), branch: p.head.ref, base: p.base.ref, fork: p.head.repo?.full_name?.toLowerCase() !== fullName.toLowerCase() };
+}
+
+type CombinedChecks = "success" | "failure" | "pending" | null;
+
+/** The checks (GitHub Actions and other apps) and commit statuses of a commit, as one state; null when it has none. */
+async function checksOf(env: Env, token: string, fullName: string, sha: string): Promise<CombinedChecks> {
+	const [runs, status] = await Promise.all([
+		githubRest<{ check_runs: { status: string; conclusion: string | null }[] }>(env, `/repos/${fullName}/commits/${sha}/check-runs`, { token, query: { per_page: 100 } }).catch(() => ({ check_runs: [] })),
+		githubRest<{ state: string; total_count: number }>(env, `/repos/${fullName}/commits/${sha}/status`, { token }).catch(() => ({ state: "pending", total_count: 0 })),
+	]);
+	const states: CombinedChecks[] = runs.check_runs.map((r) => (r.status !== "completed" ? "pending" : r.conclusion === "success" || r.conclusion === "neutral" || r.conclusion === "skipped" ? "success" : "failure"));
+	if (status.total_count > 0) states.push(status.state === "success" ? "success" : status.state === "pending" ? "pending" : "failure");
+	if (!states.length) return null;
+	return states.includes("failure") ? "failure" : states.includes("pending") ? "pending" : "success";
+}
+
+/** How many open pull requests are looked at in detail (mergeable, checks): each costs three calls to GitHub. */
+const DETAILED_PULLS = 30;
+
+/**
+ * The open pull requests of a repository, newest first, with what a project started from one needs: head and base
+ * branch, author, whether it comes from a fork, whether it merges cleanly and how its checks went.
+ */
+export async function listOpenPulls(env: Env, token: string, fullName: string): Promise<{ number: number; title: string; url: string; branch: string; base: string; author: string | null; draft: boolean; fork: boolean; mergeable: Mergeable; checks: CombinedChecks; updatedAt: string }[]> {
+	const pulls = await githubRest<GithubPullDetail[]>(env, `/repos/${fullName}/pulls`, { token, query: { state: "open", sort: "updated", direction: "desc", per_page: DETAILED_PULLS } });
+	return Promise.all(
+		pulls.map(async (p) => {
+			// The list leaves out whether it can be merged: that is only on the pull request itself.
+			const [detail, checks] = await Promise.all([githubRest<GithubPullDetail>(env, `/repos/${fullName}/pulls/${p.number}`, { token }).catch(() => p), checksOf(env, token, fullName, p.head.sha)]);
+			return {
+				number: p.number,
+				title: p.title,
+				url: p.html_url,
+				branch: p.head.ref,
+				base: p.base.ref,
+				author: p.user?.login ?? null,
+				draft: !!p.draft,
+				fork: p.head.repo?.full_name?.toLowerCase() !== fullName.toLowerCase(),
+				mergeable: toMergeable(detail),
+				checks,
+				updatedAt: p.updated_at ?? "",
+			};
+		}),
+	);
+}
+
+/**
+ * Opens a pull request as the token's owner, as a draft when `draft` (spec criteria are still open). If one already
+ * exists for the branch, that one is returned.
+ */
+export async function openPull(env: Env, token: string, input: { fullName: string; branch: string; base: string; title: string; body: string; draft?: boolean }): Promise<PullDto> {
 	try {
-		return toPr(await githubRest<GithubPull>(env, `/repos/${input.fullName}/pulls`, { method: "POST", token, body: { title: input.title, body: input.body, head: input.branch, base: input.base } }));
+		return toPr(await githubRest<GithubPull>(env, `/repos/${input.fullName}/pulls`, { method: "POST", token, body: { title: input.title, body: input.body, head: input.branch, base: input.base, ...(input.draft ? { draft: true } : {}) } }));
 	} catch (err) {
 		if (err instanceof GithubError && err.githubStatus === 422) {
 			const existing = await findPull(env, token, input.fullName, input.branch);
@@ -48,6 +114,32 @@ export async function setPullBody(env: Env, token: string, fullName: string, num
 	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: { body } });
 }
 
+/**
+ * Takes a draft pull request out of draft ("Ready for review"). GitHub's REST API cannot: it is the
+ * `markPullRequestReadyForReview` mutation, on the pull request's node id.
+ */
+export async function markPullReady(env: Env, token: string, fullName: string, number: number): Promise<void> {
+	const pull = await githubRest<GithubPull>(env, `/repos/${fullName}/pulls/${number}`, { token });
+	if (!pull.draft) return;
+	if (!pull.node_id) throw new RequestError(502, "github_error", `GitHub did not say which pull request ${fullName}#${number} is.`);
+	await githubGraphql(env, token, "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }", { id: pull.node_id });
+}
+
+const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
+
+/**
+ * A description that starts with an "Open criteria" checklist of `open` (with each one's reason), or without it
+ * when nothing is open. The section sits between two markers at the top, so it is replaced in place however
+ * people edited the rest.
+ */
+export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[]): string {
+	const section = open.length
+		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are in Yard:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
+		: "";
+	const rest = body.replace(CRITERIA, "\n\n").trim();
+	return section ? `${section}\n\n${rest}`.trim() : rest;
+}
+
 const RELATED = /\n*<!-- yard:related -->[\s\S]*?<!-- \/yard:related -->\n*/;
 
 /**
@@ -62,22 +154,6 @@ export function withRelatedPulls(body: string, related: { fullName: string; numb
 	return section ? `${body.trim()}\n\n${section}`.trim() : body;
 }
 
-const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
-
-/**
- * A description with its "Open criteria" section set to the spec's criteria still unticked (or taken out when none
- * is): `open` is the listed ones, `count` how many are open in all, `total` how many the spec has. Like the related
- * pull requests, it sits between markers and is replaced in place.
- */
-export function withOpenCriteria(body: string, open: { text: string; blocked: boolean }[], count: number, total: number): string {
-	const more = count > open.length ? `\n- … and ${count - open.length} more` : "";
-	const section = count > 0
-		? `<!-- yard:criteria -->\n## Open criteria\n\n${count} of ${total} acceptance ${total === 1 ? "criterion is" : "criteria are"} not ticked in the spec yet:\n\n${open.map((c) => `- [ ] ${c.text}${c.blocked ? " (blocked by base branch)" : ""}`).join("\n")}${more}\n<!-- /yard:criteria -->`
-		: "";
-	if (CRITERIA.test(body)) return body.replace(CRITERIA, section ? `\n\n${section}\n\n` : "\n\n").trim();
-	return section ? `${body.trim()}\n\n${section}`.trim() : body;
-}
-
 export type Mergeable = "mergeable" | "conflicting" | "unknown";
 
 /** GitHub's own words for it: `mergeable` is null while it is still computing, and `dirty` is a conflict. */
@@ -89,9 +165,17 @@ export const toMergeable = (pull: { mergeable?: boolean | null; mergeable_state?
  * push, and answers `unknown` until it has: that is asked again once, after `retryMs`.
  */
 export async function pullMergeable(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<Mergeable> {
-	const ask = async () => toMergeable(await githubRest<{ mergeable?: boolean | null; mergeable_state?: string }>(env, `/repos/${fullName}/pulls/${number}`, { token }));
+	return (await pullMergeability(env, token, fullName, number, retryMs)).mergeable;
+}
+
+/** `pullMergeable`, with the base commit GitHub worked it out against (null when it did not say). */
+export async function pullMergeability(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<{ mergeable: Mergeable; baseSha: string | null }> {
+	const ask = async () => {
+		const p = await githubRest<{ mergeable?: boolean | null; mergeable_state?: string; base?: { sha?: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
+		return { mergeable: toMergeable(p), baseSha: p.base?.sha || null };
+	};
 	const first = await ask();
-	if (first !== "unknown" || retryMs <= 0) return first;
+	if (first.mergeable !== "unknown" || retryMs <= 0) return first;
 	await new Promise((resolve) => setTimeout(resolve, retryMs));
 	return ask();
 }
@@ -105,16 +189,16 @@ export async function mergePull(env: Env, token: string, fullName: string, numbe
 	}
 }
 
-export type PullState = PullDto & { mergeable: Mergeable | null; headSha: string };
+export type PullState = PullDto & { mergeable: Mergeable | null; headSha: string; baseSha: string | null };
 
 /**
  * Everything the merge queue needs to know about a pull request, from one `/pulls/{n}` call: open, merged or closed,
  * whether it can be merged (null once it is not open), and the commit its CI checks run on.
  */
 export async function pullState(env: Env, token: string, fullName: string, number: number): Promise<PullState> {
-	const p = await githubRest<GithubPull & { mergeable?: boolean | null; mergeable_state?: string; head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
+	const p = await githubRest<GithubPull & { mergeable?: boolean | null; mergeable_state?: string; head: { sha: string }; base?: { sha?: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
 	const pr = toPr(p);
-	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha };
+	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha, baseSha: p.base?.sha || null };
 }
 
 /** The commit a pull request's branch points at on GitHub now: what its CI checks run on. */

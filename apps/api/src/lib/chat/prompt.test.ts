@@ -155,6 +155,19 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, container, mode: "chat", context, history: [], message: "x" })).toContain("<context>\nNothing was selected, so everything linked to this project is listed.");
 	});
 
+	test("a project created with no instructions is told to infer the task from its context and to name what it used", () => {
+		const context = { ...none, lines: ["- NOTE “Login bug” — canvas/a.md [block a]"], empty: false };
+		const container = { slug: "login-bug", title: "New project", status: "creating" as const, instructions: "", spec: "" };
+		for (const mode of ["spec-draft", "implement"] as const) {
+			const prompt = buildPrompt({ ...base, container, mode, context, history: [], message: "" });
+			expect(prompt).toContain("gave no instructions: the task is in the linked context below");
+			expect(prompt).toContain("Begin your reply by naming the context you used");
+			expect(prompt).toContain("- NOTE “Login bug”");
+		}
+		// Instructions given: they are the task, word for word.
+		expect(buildPrompt({ ...base, container: { ...container, instructions: "Fix it." }, mode: "spec-draft", context, history: [], message: "" })).toContain("<instructions>\nFix it.\n</instructions>");
+	});
+
 	test("spec drafting and implementing address the container's worktrees", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
 		const repos = [
@@ -177,9 +190,17 @@ describe("prompts", () => {
 			expect(prompt).toContain("link them on GitHub");
 		}
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
-		expect(work).toContain("Tick one in spec.md (`- [x]`) only once it is met and verified");
+		// Each criterion is ticked as soon as it is verified, through the CLI, so Yard keeps it with its commit; checks too.
+		expect(work).toContain("Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end");
+		expect(work).toContain("Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit.");
+		expect(work).toContain("Ticking `- [x]` in spec.md by hand still counts.");
+		expect(work).not.toContain("only once it is met and verified");
 		// A criterion the agent could not meet or check stays open, says why, and is named in the summary.
-		expect(work).toContain("leave it `- [ ]` and add a sub-bullet under it that starts `Open:`");
+		expect(work).toContain("leave it `- [ ]` with the reason under it: `yard criteria open <n> \"<reason>\"`, or a sub-bullet that starts `Open:`");
+		// A follow-up turn on a project with a spec is told the same.
+		const chat = buildPrompt({ ...base, repos, container: { ...container, status: "done", spec: "# Bulk select\n\n- [ ] Works" }, mode: "chat", context: none, history: [], message: "Fix the e2e." });
+		expect(chat).toContain("tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"`");
+		expect(chat).toContain("`yard check -- <command>`");
 		expect(work).toContain("List the criteria still open, each with its reason.");
 		// Checkouts go through Yard, so they show up in it; with no worktree the agent is told how to get one.
 		for (const prompt of [draft, work]) expect(prompt).toContain("`yard worktree add <repo>`");

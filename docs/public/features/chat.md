@@ -26,6 +26,13 @@ covers:
 The chat sits in the right sidebar of a workspace. Hide it with
 **Hide chat** in its top row and bring it back from the same corner.
 
+The pin beside it (and beside **Hide sidebar** on the left) docks the
+sidebar next to the canvas. Unpinned, the sidebar floats over the canvas
+instead: it comes up when the pointer rests on that edge of the window and
+goes away again when the pointer leaves, so the canvas keeps the whole
+width. Pinned or not and the widths of both sidebars follow your account to
+other browsers.
+
 ## Workspace chat and project chat
 
 What the chat talks to depends on the page you are on:
@@ -100,9 +107,9 @@ are marked as worth particular attention.
 
 Attach files with the **Attach files** button in the composer, by pasting, or by dropping them on the
 composer. They upload into the workspace and the agent can open them.
-Files already in the workspace or a project are attached with **Add to chat**
-after picking them in the sidebar's [Files section](files.md); nothing is
-uploaded, the agent is told where they are.
+Files already in the workspace or a project are attached by typing `@` and
+part of the name (see below); nothing is uploaded, the agent is told where
+they are.
 
 ## Commands, files and dictation
 
@@ -191,14 +198,20 @@ back, ahead of anything sent meanwhile; a turn you stopped does not.
 Messages that were already queued when the runner went offline
 run once it is back. While the runner is offline, the chat is read-only.
 
-A turn that keeps being cut off is carried on twice in a row at most. After
-that its reply ends with "The agent stopped with an error. The runner went
-offline while the agent was working." and, for the chat's owner, **Resume**
-beside **Retry**. **Resume** picks up where the agent left off: the agent is
+A turn that keeps being cut off is carried on three times in a row at most.
+While it is, one line in the chat counts the attempts ("Retrying when the
+runner is back (attempt 2 of 3)") and is rewritten in place; the replies
+in between show no error and no **Retry**. A runner that drops off just as a
+turn starts ("The runner disconnected.") counts as a cut-off too. When the
+attempts run out, the line says Yard stopped retrying, and the reply ends
+with "The agent stopped with an error." and the reason, with, for the chat's
+owner, **Resume** beside **Retry**. **Resume** picks up where the agent left off: the agent is
 told to check what it already did and finish the rest, and your message is
 not sent again. **Retry** sends the message again. Pressed while the runner
 is still offline, **Resume** waits in the queue and starts when the runner is
-back. In a project, **Resume →** in the spec pane and **Resume** on the
+back. **Retry** after a continuation failed sends the message you wrote, not
+Yard's "carries on" line; when you wrote nothing since the last reply that
+went through, it carries the turn on once more instead. In a project, **Resume →** in the spec pane and **Resume** on the
 project's row do the same.
 
 By default Yard also does this by itself: when the runner reconnects, chats

@@ -183,7 +183,8 @@ export async function copyBlocks(
 		if (direction === "link") {
 			const already = existing.find((b) => b.id === id);
 			const h = block.h ?? (markdown !== null ? measureNotes(() => markdown)(block) : undefined) ?? 160;
-			const spot = already ?? (block.parent ? { x: 0, y: 0 } : cardSpot([...existing, ...arrived], slot++, block.w, h, measure));
+			// A block inside a group keeps its place in the group's own space (`groupLayout`).
+			const spot = already ?? (block.parent ? { x: block.x, y: block.y } : cardSpot([...existing, ...arrived], slot++, block.w, h, measure));
 			const { localEdit: _l, ...rest } = block;
 			const next = Block.parse({ ...rest, x: spot.x, y: spot.y, origin: id });
 			to.doc.transact(() => blocksMap(to.doc).set(id, next), "runner");
@@ -199,7 +200,7 @@ export async function copyBlocks(
 				// Made in the project and new to the workspace. It stays in its group when the group comes along (or is
 				// already there); otherwise it gets a free spot, not the coordinates it had on the other canvas.
 				const group = parent && (wanted.has(parent) || existing.some((b) => b.id === parent)) ? parent : undefined;
-				const spot = group ? { x: 0, y: 0 } : emptySpot([...existing, ...arrived], w, h ?? (markdown !== null ? measureNotes(() => markdown)(block) : undefined) ?? 160, measure);
+				const spot = group ? { x: _x, y: _y } : emptySpot([...existing, ...arrived], w, h ?? (markdown !== null ? measureNotes(() => markdown)(block) : undefined) ?? 160, measure);
 				next = Block.parse({ ...content, id: targetId, x: spot.x, y: spot.y, w, h, ...(group ? { parent: group } : {}) });
 				arrived.push(next);
 			}
@@ -343,7 +344,8 @@ export async function createContainer(
 		const workspace = docOf.get(id)!;
 		const metaFile = `.yard/canvas/${id}.json`;
 		if (safeRead(dir, metaFile, 1) !== null) continue;
-		const spot = block.parent ? { x: 0, y: 0 } : cardSpot(placed, slot++, block.w, block.h ?? measure(block) ?? 160, measure);
+		// A block inside a group keeps its place in the group's own space (`groupLayout`).
+		const spot = block.parent ? { x: block.x, y: block.y } : cardSpot(placed, slot++, block.w, block.h ?? measure(block) ?? 160, measure);
 		const { file: noteFile, ...rest } = block as Block & { file?: string };
 		const copy = Block.parse({ ...(block.type === "note" ? rest : block), x: spot.x, y: spot.y, origin: id });
 		placed.push(copy);
@@ -488,6 +490,17 @@ export async function attachRepos(deps: Pick<ContainerDeps, "boxes" | "gitOps" |
 	}
 	deps.chown(join(containerDir(account, input.slug), ".git", "info"), account);
 	return out;
+}
+
+/** Renames a worktree's branch for the name an AI suggested, while it is not pushed (`GitOps.renameBranch`). */
+export async function renameWorktreeBranch(deps: Pick<ContainerDeps, "boxes" | "gitOps">, account: WorkspaceAccount, input: { slug: string; repo: string; from: string; to: string }): Promise<{ renamed: boolean; reason?: string }> {
+	assertSlug(input.slug);
+	if (!isValidRepoSlug(input.repo)) throw new RpcError("invalid_repo", "invalid repo");
+	const primary = repoDir(account, input.repo);
+	const target = worktreeDir(account, input.slug, input.repo);
+	if (!existsSync(join(primary, ".git")) || !existsSync(join(target, ".git"))) return { renamed: false, reason: "no_worktree" };
+	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug));
+	return deps.gitOps.renameBranch(spec, primary, target, input.from, input.to);
 }
 
 /**

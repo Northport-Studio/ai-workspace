@@ -3,7 +3,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarToggle, Spinner, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarPin, SidebarToggle, Spinner, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -29,9 +29,13 @@
 		width: string;
 		/** The button in the header row was pressed: the chat goes away. */
 		onhide: () => void;
+		/** Docked beside the canvas (true) or floating over it. */
+		pinned?: boolean;
+		/** The pin beside the hide button was pressed. Left out where sidebars always float (small windows). */
+		onpin?: () => void;
 	}
 
-	let { session, width, onhide }: Props = $props();
+	let { session, width, onhide, pinned = true, onpin }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -383,6 +387,7 @@
 				</IconButton>
 			</span>
 		{/if}
+		{#if onpin}<SidebarPin side="right" {pinned} name="chat" onclick={onpin} />{/if}
 		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
 	</div>
 

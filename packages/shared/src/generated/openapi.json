@@ -274,6 +274,179 @@
 					"name"
 				]
 			},
+			"PreferencesResponse": {
+				"type": "object",
+				"properties": {
+					"preferences": {
+						"$ref": "#/components/schemas/Preferences"
+					}
+				},
+				"required": [
+					"preferences"
+				]
+			},
+			"Preferences": {
+				"type": "object",
+				"properties": {
+					"layout": {
+						"type": "object",
+						"properties": {
+							"leftOpen": {
+								"type": "boolean"
+							},
+							"rightOpen": {
+								"type": "boolean"
+							},
+							"leftPinned": {
+								"type": "boolean"
+							},
+							"rightPinned": {
+								"type": "boolean"
+							},
+							"leftWidth": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4000
+							},
+							"rightWidth": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4000
+							},
+							"panel": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"terminal",
+									"git",
+									null
+								]
+							},
+							"panelHeight": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4000
+							}
+						}
+					},
+					"files": {
+						"type": "object",
+						"properties": {
+							"hidden": {
+								"type": "boolean"
+							},
+							"wordWrap": {
+								"type": "boolean"
+							},
+							"minimap": {
+								"type": "boolean"
+							}
+						}
+					},
+					"canvas": {
+						"type": "object",
+						"properties": {
+							"grid": {
+								"type": "boolean"
+							},
+							"snap": {
+								"type": "boolean"
+							},
+							"gridSnap": {
+								"type": "boolean"
+							},
+							"mergeReach": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 24
+							}
+						}
+					}
+				}
+			},
+			"UpdatePreferencesBody": {
+				"type": "object",
+				"properties": {
+					"layout": {
+						"type": "object",
+						"properties": {
+							"leftOpen": {
+								"type": "boolean"
+							},
+							"rightOpen": {
+								"type": "boolean"
+							},
+							"leftPinned": {
+								"type": "boolean"
+							},
+							"rightPinned": {
+								"type": "boolean"
+							},
+							"leftWidth": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4000
+							},
+							"rightWidth": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4000
+							},
+							"panel": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"terminal",
+									"git",
+									null
+								]
+							},
+							"panelHeight": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 4000
+							}
+						}
+					},
+					"files": {
+						"type": "object",
+						"properties": {
+							"hidden": {
+								"type": "boolean"
+							},
+							"wordWrap": {
+								"type": "boolean"
+							},
+							"minimap": {
+								"type": "boolean"
+							}
+						}
+					},
+					"canvas": {
+						"type": "object",
+						"properties": {
+							"grid": {
+								"type": "boolean"
+							},
+							"snap": {
+								"type": "boolean"
+							},
+							"gridSnap": {
+								"type": "boolean"
+							},
+							"mergeReach": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 24
+							}
+						}
+					}
+				}
+			},
 			"EmailPreferences": {
 				"type": "object",
 				"properties": {
@@ -1152,6 +1325,13 @@
 							},
 							"sandboxedDocker": {
 								"type": "boolean"
+							},
+							"dataDirProblem": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
 							}
 						},
 						"required": [
@@ -4449,6 +4629,88 @@
 					"current"
 				]
 			},
+			"RepoPulls": {
+				"type": "object",
+				"properties": {
+					"pulls": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/RepoPull"
+						}
+					}
+				},
+				"required": [
+					"pulls"
+				]
+			},
+			"RepoPull": {
+				"type": "object",
+				"properties": {
+					"number": {
+						"type": "integer"
+					},
+					"title": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"branch": {
+						"type": "string"
+					},
+					"base": {
+						"type": "string"
+					},
+					"author": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"draft": {
+						"type": "boolean"
+					},
+					"fork": {
+						"type": "boolean"
+					},
+					"mergeable": {
+						"type": "string",
+						"enum": [
+							"mergeable",
+							"conflicting",
+							"unknown"
+						]
+					},
+					"checks": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"success",
+							"failure",
+							"pending",
+							null
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"number",
+					"title",
+					"url",
+					"branch",
+					"base",
+					"author",
+					"draft",
+					"fork",
+					"mergeable",
+					"checks",
+					"updatedAt"
+				]
+			},
 			"SetRepoBranchBody": {
 				"type": "object",
 				"properties": {
@@ -5354,6 +5616,24 @@
 					},
 					"base": {
 						"type": "string"
+					},
+					"renumbered": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"from": {
+									"type": "string"
+								},
+								"to": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"from",
+								"to"
+							]
+						}
 					}
 				},
 				"required": [
@@ -6188,6 +6468,9 @@
 					"continued": {
 						"type": "boolean"
 					},
+					"resume": {
+						"type": "boolean"
+					},
 					"memory": {
 						"$ref": "#/components/schemas/ChatMemoryNotice"
 					},
@@ -6370,15 +6653,6 @@
 					"url": {
 						"type": "string"
 					},
-					"sha": {
-						"type": "string"
-					},
-					"criteriaOpen": {
-						"type": "integer"
-					},
-					"criteriaTotal": {
-						"type": "integer"
-					},
 					"by": {
 						"type": [
 							"string",
@@ -6387,6 +6661,9 @@
 					},
 					"onGitHub": {
 						"type": "boolean"
+					},
+					"openCriteria": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -7105,13 +7382,24 @@
 									"string",
 									"null"
 								]
+							},
+							"ticks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/CriterionTick"
+								}
+							},
+							"lastCheck": {
+								"$ref": "#/components/schemas/CheckResult"
 							}
 						},
 						"required": [
 							"done",
 							"total",
 							"open",
-							"acceptedAt"
+							"acceptedAt",
+							"ticks",
+							"lastCheck"
 						]
 					},
 					"chatId": {
@@ -7140,6 +7428,9 @@
 							"string",
 							"null"
 						]
+					},
+					"unstarted": {
+						"type": "boolean"
 					},
 					"agent": {
 						"type": "object",
@@ -7266,6 +7557,7 @@
 					"links",
 					"chatLogBlockId",
 					"closedAt",
+					"unstarted",
 					"agent",
 					"repos",
 					"limits",
@@ -7500,6 +7792,61 @@
 					"name"
 				]
 			},
+			"CriterionTick": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"tickedAt": {
+						"type": "string"
+					},
+					"commits": {
+						"$ref": "#/components/schemas/CommitShas"
+					}
+				},
+				"required": [
+					"text",
+					"tickedAt",
+					"commits"
+				]
+			},
+			"CommitShas": {
+				"type": "object",
+				"additionalProperties": {
+					"type": "string"
+				}
+			},
+			"CheckResult": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"command": {
+						"type": "string"
+					},
+					"ok": {
+						"type": "boolean"
+					},
+					"exitCode": {
+						"type": "integer"
+					},
+					"at": {
+						"type": "string"
+					},
+					"commits": {
+						"$ref": "#/components/schemas/CommitShas"
+					}
+				},
+				"required": [
+					"command",
+					"ok",
+					"exitCode",
+					"at",
+					"commits"
+				]
+			},
 			"ContainerRepo": {
 				"type": "object",
 				"properties": {
@@ -7601,13 +7948,17 @@
 									"conflicting",
 									"unknown"
 								]
+							},
+							"draft": {
+								"type": "boolean"
 							}
 						},
 						"required": [
 							"number",
 							"url",
 							"state",
-							"mergeable"
+							"mergeable",
+							"draft"
 						]
 					}
 				},
@@ -7686,8 +8037,12 @@
 				"properties": {
 					"instructions": {
 						"type": "string",
-						"minLength": 1,
-						"maxLength": 20000
+						"maxLength": 20000,
+						"default": ""
+					},
+					"start": {
+						"type": "boolean",
+						"default": true
 					},
 					"flow": {
 						"type": "string",
@@ -7732,6 +8087,16 @@
 										"readonly"
 									],
 									"default": "worktree"
+								},
+								"base": {
+									"type": "string",
+									"minLength": 1,
+									"maxLength": 200,
+									"pattern": "^(?!-)[A-Za-z0-9._/-]+$"
+								},
+								"pull": {
+									"type": "integer",
+									"exclusiveMinimum": 0
 								}
 							},
 							"required": [
@@ -7796,10 +8161,7 @@
 						"type": "string",
 						"maxLength": 20
 					}
-				},
-				"required": [
-					"instructions"
-				]
+				}
 			},
 			"UpdateContainerBody": {
 				"type": "object",
@@ -7884,6 +8246,9 @@
 					"body": {
 						"type": "string",
 						"maxLength": 20000
+					},
+					"allowOpenCriteria": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -11036,6 +11401,13 @@
 							},
 							"sandboxedDocker": {
 								"type": "boolean"
+							},
+							"dataDirProblem": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 1000
 							}
 						},
 						"required": [
@@ -11698,6 +12070,174 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/UserResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/auth/me/preferences": {
+			"get": {
+				"tags": [
+					"auth"
+				],
+				"summary": "Appearance settings of the signed-in account",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreferencesResponse"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"auth"
+				],
+				"summary": "Change appearance settings (each section given is merged field by field)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdatePreferencesBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PreferencesResponse"
 								}
 							}
 						}
@@ -27210,6 +27750,104 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/RepoBranches"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/repos/{id}/pulls": {
+			"get": {
+				"tags": [
+					"repositories"
+				],
+				"summary": "Open pull requests of a mounted repository",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RepoPulls"
 								}
 							}
 						}

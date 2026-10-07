@@ -1,8 +1,9 @@
 import { chownSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
+import { dataDirProblem } from "../data-dir-mount.ts";
 import { RpcError } from "../rpc.ts";
 import { type BoxDriver, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, runInBox } from "./driver.ts";
 import { DOCKER_HOST, DOCKER_SOCKET_DIR } from "./docker-sidecar.ts";
@@ -50,10 +51,11 @@ export const LXCFS_PROC_FILES = ["cpuinfo", "meminfo", "stat", "loadavg"] as con
  */
 export const hostPathMismatch = (stderr: string) => /\/etc\/(passwd|group)\b[^\n]*not a directory|mount a directory onto a file/i.test(stderr);
 
-export const dataDirNotOnHost = (runDir: string) =>
-	`Docker cannot see this runner's files at ${runDir}: the data directory is not at the same path on the Docker host. ` +
-	"Run the runner with a RUNNER_DATA_DIR that is mounted at the same path inside and outside its container " +
-	"(with the compose file: a folder under /var/lib/yard, e.g. /var/lib/yard/runner-2), or use another runner.";
+/** For a box that failed because the host cannot see its run directory, which the start-up check (`data-dir-mount.ts`) missed. */
+export const dataDirNotOnHost = (runDir: string, dataDir: string) =>
+	`Docker cannot see this runner's files at ${runDir}: RUNNER_DATA_DIR is ${dataDir}, which is not at the same path on the Docker host. ` +
+	"With the compose file, remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2 " +
+	"(only /var/lib/yard is mounted); otherwise mount the data directory at the same path inside and outside the runner's container.";
 
 /** What Docker reports as a box's memory limit (`HostConfig.Memory`): bytes, 0 for none. */
 export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memory ? Number.parseInt(spec.limits.memory, 10) * 1024 * 1024 : 0);
@@ -145,6 +147,10 @@ export class DockerDriver implements BoxDriver {
 		private readonly exec0: HostExec,
 		/** This data directory's instance id; boxes labelled with another are another runner's and never touched. */
 		private readonly owner?: string,
+		/** Why the host cannot see the data directory, found at start-up: every box is refused with it. */
+		private readonly problem: () => string | null = dataDirProblem,
+		/** The data directory, named in the message when `docker run` fails for want of it. */
+		private readonly dataDir = "",
 	) {}
 
 	/** Whether a box's `yard.runner` label names another runner. A box without one (made before the label) counts as ours. */
@@ -185,6 +191,9 @@ export class DockerDriver implements BoxDriver {
 	}
 
 	async ensure(spec: BoxSpec): Promise<void> {
+		// `docker run` would fail anyway, with a less helpful message, after the run directory was written for nothing.
+		const problem = this.problem();
+		if (problem) throw new RpcError("box_mounts_unseen", problem);
 		this.prepareRunDir(spec);
 		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
 		// link where it goes) and given to that user, or Docker would create it as root.
@@ -214,7 +223,7 @@ export class DockerDriver implements BoxDriver {
 			if (hostPathMismatch(run.stderr)) {
 				// Created but never started: removed, so a later try with a fixed data directory starts clean.
 				await this.exec0(["docker", "rm", "-f", containerName(spec.id)]);
-				throw new RpcError("box_mounts_unseen", dataDirNotOnHost(spec.runDir));
+				throw new RpcError("box_mounts_unseen", dataDirNotOnHost(spec.runDir, this.dataDir || dirname(dirname(spec.runDir))));
 			}
 			throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
 		}
