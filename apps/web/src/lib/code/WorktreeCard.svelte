@@ -5,6 +5,7 @@
 	import { operationName } from "#lib/container/git-ladder.ts";
 	import { collapsedWorktrees } from "./collapsed.svelte.ts";
 	import { WorktreeGit, type GitFileChange } from "./git.svelte.ts";
+	import { filesToResolve } from "./resolve-files.ts";
 	import "./highlight.css";
 	import type { ContainerRepo } from "./sources.svelte.ts";
 
@@ -48,10 +49,8 @@
 		sending = true;
 		try {
 			const inProgress = git.operation !== null;
-			if (!inProgress && !(await git.fetch(true))) return;
-			// The fetch moved the base: the conflicts are worked out again against it, not taken from before.
-			if (!inProgress) await git.loadConflicts();
-			const files = inProgress ? git.conflicted : (git.conflicts?.files ?? []);
+			const files = await filesToResolve({ inProgress, conflicted: git.conflicted, fetch: () => git.fetch(true), conflicts: () => git.loadConflicts() });
+			if (!files) return;
 			if (await onresolve({ repo, files, inProgress })) finishing = false;
 		} finally {
 			sending = false;
