@@ -27,10 +27,31 @@ export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
 /** Where the workspace itself is inside the box: `~/workspace`, apart from the dotfiles tools leave in `$HOME`. */
 export const boxWorkspace = (spec: Pick<BoxSpec, "user">) => `${boxHome(spec)}/workspace`;
 
-/** A host path under the workspace home, as people and agents see it inside the box. Anything else is returned unchanged. */
-export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string): string {
-	if (hostPath === spec.home) return boxWorkspace(spec);
-	return hostPath.startsWith(`${spec.home}/`) ? boxWorkspace(spec) + hostPath.slice(spec.home.length) : hostPath;
+/**
+ * What follows `root` in `path` with `/` separators ("" for `root` itself), or null when `path` is not inside it.
+ * Windows paths compare case-insensitively, with `\` or `/` as the separator.
+ */
+function under(root: string, path: string): string | null {
+	if (!isWindowsPath(root)) return path === root ? "" : path.startsWith(`${root}/`) ? path.slice(root.length) : null;
+	const base = root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+	const slashed = path.replace(/\\/g, "/").replace(/\/+$/, "");
+	const lower = slashed.toLowerCase();
+	if (lower === base) return "";
+	return lower.startsWith(`${base}/`) ? slashed.slice(base.length) : null;
+}
+
+/**
+ * A host path under the workspace home, as people and agents see it inside the box. On Windows the run directory is
+ * translated too (`/run/yard`): there no host path is valid inside the box. Anything else is returned unchanged.
+ */
+export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<BoxSpec, "runDir">>, hostPath: string): string {
+	const inHome = under(spec.home, hostPath);
+	if (inHome !== null) return boxWorkspace(spec) + inHome;
+	if (spec.runDir && isWindowsPath(spec.runDir)) {
+		const inRun = under(spec.runDir, hostPath);
+		if (inRun !== null) return `/run/yard${inRun}`;
+	}
+	return hostPath;
 }
 
 /**
@@ -131,9 +152,13 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOptions = {}): string[] {
 	const args = ["exec"];
 	if (options.interactive || options.stdin !== undefined) args.push("-i");
-	args.push("-w", options.cwd ?? spec.workdir);
-	for (const [key, value] of Object.entries(options.env ?? {})) args.push("-e", `${key}=${value}`);
-	args.push(containerName(spec.id), ...argv);
+	// On Linux the workspace is also mounted at its host path, so host paths are passed as they are (and git keeps
+	// writing host paths into worktree pointers). On Windows it is not: each path under the home or the run directory
+	// is translated, the working directory and any argument or variable that starts with one.
+	const box = isWindowsPath(spec.home) ? (value: string) => toBoxPath(spec, value) : (value: string) => value;
+	args.push("-w", box(options.cwd ?? spec.workdir));
+	for (const [key, value] of Object.entries(options.env ?? {})) args.push("-e", `${key}=${box(value)}`);
+	args.push(containerName(spec.id), ...argv.map(box));
 	return args;
 }
 

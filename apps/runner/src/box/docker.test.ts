@@ -115,6 +115,54 @@ describe("docker run arguments on Windows", () => {
 	});
 });
 
+describe("host paths inside a box on Windows", () => {
+	test("paths under the home become ~/workspace paths, whatever the separators and case", () => {
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-1")).toBe("/home/yws-1/workspace");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-1\\")).toBe("/home/yws-1/workspace");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-1\\repos\\app")).toBe("/home/yws-1/workspace/repos/app");
+		expect(toBoxPath(windowsSpec, "c:/users/andre/.yard/home/yws-1/repos\\App/src")).toBe("/home/yws-1/workspace/repos/App/src");
+		// A sibling whose name merely starts the same is not inside the home.
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-12\\x")).toBe("C:\\Users\\andre\\.yard\\home\\yws-12\\x");
+	});
+
+	test("paths under the run directory become /run/yard paths", () => {
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\run\\ws-ws_1")).toBe("/run/yard");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\run\\ws-ws_1\\creds\\t1")).toBe("/run/yard/creds/t1");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\run\\ws-ws_10")).toBe("C:\\Users\\andre\\.yard\\run\\ws-ws_10");
+		// On Linux the run directory is not translated, as before.
+		expect(toBoxPath(spec, "/var/lib/yard/run/ws-ws_1/creds")).toBe("/var/lib/yard/run/ws-ws_1/creds");
+	});
+
+	test("docker exec gets the working directory, path arguments and path variables as box paths", () => {
+		const args = buildExecArgs(windowsSpec, ["bun", "/opt/yard/yard-shot.ts", "-o", "C:\\Users\\andre\\.yard\\home\\yws-1\\uploads\\shot.png", "--flag"], {
+			cwd: "C:\\Users\\andre\\.yard\\home\\yws-1\\repos\\app",
+			env: { CREDS: "C:\\Users\\andre\\.yard\\run\\ws-ws_1\\creds\\t1", A: "1" },
+		});
+		expect(args).toEqual([
+			"exec",
+			"-w",
+			"/home/yws-1/workspace/repos/app",
+			"-e",
+			"CREDS=/run/yard/creds/t1",
+			"-e",
+			"A=1",
+			"yard-ws-ws_1",
+			"bun",
+			"/opt/yard/yard-shot.ts",
+			"-o",
+			"/home/yws-1/workspace/uploads/shot.png",
+			"--flag",
+		]);
+		// Without a cwd the box's own working directory is translated.
+		expect(buildExecArgs(windowsSpec, ["ls"]).slice(0, 3)).toEqual(["exec", "-w", "/home/yws-1/workspace"]);
+	});
+
+	test("on Linux docker exec still gets host paths, which the host-path mount keeps valid", () => {
+		const args = buildExecArgs(spec, ["git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"], { cwd: "/var/lib/yard/home/yws-1/repos/app", env: { P: "/var/lib/yard/home/yws-1/x" } });
+		expect(args).toEqual(["exec", "-w", "/var/lib/yard/home/yws-1/repos/app", "-e", "P=/var/lib/yard/home/yws-1/x", "yard-ws-ws_1", "git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"]);
+	});
+});
+
 describe("limits and names", () => {
 	test("a workspace's ceilings and hostname become docker run arguments; memory and swap are capped together", () => {
 		const shaped = { ...spec, hostname: "asset-library", limits: { memory: "2048m", cpus: "1.5" } };
