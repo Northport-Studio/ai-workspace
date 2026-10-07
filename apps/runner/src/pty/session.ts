@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { PtyServerChunk } from "@yard/shared/protocol";
 import { type BoxDriver, type BoxSpec, type ExecHandle, runInBox } from "../box/driver.ts";
 import { log } from "../log.ts";
@@ -45,7 +45,7 @@ export class PtySession {
 
 	start(cols: number, rows: number, command: string[] = ["bash", "-l"]): void {
 		const prompt = this.spec.container ? `~/${this.spec.container}` : "~/workspace";
-		this.handle = this.driver.exec(this.spec, ["python3", join(this.driver.toolsDir, "yard-pty.py"), "--", ...command], {
+		this.handle = this.driver.exec(this.spec, ["python3", posix.join(this.driver.toolsDir, "yard-pty.py"), "--", ...command], {
 			cwd: this.driver.boxPath(this.spec, this.cwd),
 			interactive: true,
 			env: {

@@ -68,18 +68,35 @@ describe("accounts", () => {
 		}
 	}, 120_000);
 
-	test("an invite link lets a new person join the organization with the offered role", async () => {
+	test("an invite link lets a new person sign up, verify and join the organization with the offered role", async () => {
 		const created = await e2e.api<{ url: string }>("alex", "/v1/orgs/:org/invites", { json: { email: "noor@northport.dev", role: "member" } });
+		expect(created.url).not.toContain("//invite");
 		expect(await lastEmail("noor@northport.dev")).toContain(created.url);
 		const page = await e2e.open(null, new URL(created.url).pathname);
+		// Every page the new person passes through, to prove they never land on setting up an organization of their own.
+		const visited: string[] = [];
+		page.on("framenavigated", (frame) => {
+			if (frame === page.mainFrame()) visited.push(new URL(frame.url()).pathname);
+		});
 		try {
 			await page.waitForSelector("[data-page='invite']");
 			expect(await page.locator("[data-page='invite'] h1").innerText()).toBe("Alex Kim invited you to Northport");
 			await page.getByRole("link", { name: "Create an account" }).click();
+
+			// The signup form names and prefills the address the invite was sent to.
+			await page.waitForSelector("form[data-page='signup']");
+			expect(await page.locator("[data-invited-email]").innerText()).toContain("noor@northport.dev");
+			expect(await page.inputValue("form[data-page='signup'] input[name='email']")).toBe("noor@northport.dev");
 			await signUp(page, "Noor Haddad", "noor@northport.dev");
-			// Back at the invite, now signed in.
-			await page.getByRole("button", { name: "Join Northport" }).click();
+
+			// Verification comes first, then the invite is joined on the way back without another click.
+			await page.waitForURL(/\/verify/);
+			const code = (await lastEmail("noor@northport.dev")).match(/\b(\d{6})\b/)?.[1];
+			expect(code).toBeDefined();
+			await page.locator("form[data-page='verify'] input").first().click();
+			await page.keyboard.type(code!);
 			await page.waitForURL(/\/northport(\/|$)/, { timeout: 15_000 });
+			expect(visited.some((path) => path.startsWith("/setup"))).toBe(false);
 
 			const members = await e2e.api<{ members: { email: string; role: string }[] }>("alex", "/v1/orgs/:org/members");
 			expect(members.members.find((m) => m.email === "noor@northport.dev")?.role).toBe("member");

@@ -161,8 +161,14 @@ and are removed from the box when it ends.
 Every chat belongs to one person (`chat.user_id`) and runs on their agent
 account: providers do not allow one chat session to be shared. Everyone in
 the workspace reads everyone's chats live (all `chat.*` events go to the
-workspace channel, `chat.created` included); only the owner writes in one.
-Writing into someone else's chat (`POST /v1/chats/{id}/fork`) makes a new
+workspace channel, `chat.created` included). Anyone who may edit writes in
+any open chat: every turn starts a fresh agent process on its sender's
+account anyway, so nothing is shared but the message log. When the sender
+differs from whoever wrote last, Yard posts a handover line and the turn
+gets a longer history (`HANDOVER_MESSAGES`, within a character budget,
+following `forked_from_id` up every ancestor). Retry and resume are for the
+sender of the turn; close and clear stay with the owner. "Start my own
+chat" (`POST /v1/chats/{id}/fork`) makes a new
 chat of the writer's own in the same place, with `forked_from_id` and
 `forked_seq`: its turns quote that chat's messages up to `forked_seq` as
 text history, never a shared session. A project's spec is drafted in its

@@ -10,12 +10,17 @@ export const ClientSub = z.object({ type: z.literal("sub"), channel: z.string() 
 export const ClientUnsub = z.object({ type: z.literal("unsub"), channel: z.string() });
 /** `t` is the sender's clock, echoed back so it can time the round trip. */
 export const ClientPing = z.object({ type: z.literal("ping"), t: z.number().optional() });
+/** Blocks being dragged on the canvas, by `dx`,`dy` canvas px from where they were. Nothing is written until the drop. */
+export const PresenceDrag = z.object({ ids: z.array(z.string()).max(50), dx: z.number(), dy: z.number() });
+export type PresenceDrag = z.infer<typeof PresenceDrag>;
+
 export const ClientPresence = z.object({
 	type: z.literal("presence"),
 	workspaceId: z.string(),
 	view: z.string(),
 	cursor: z.object({ x: z.number(), y: z.number() }).nullable().optional(),
 	selection: z.array(z.string()).optional(),
+	drag: PresenceDrag.nullable().optional(),
 });
 
 export const ClientMessage = z.discriminatedUnion("type", [ClientSub, ClientUnsub, ClientPing, ClientPresence]);

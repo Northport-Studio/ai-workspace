@@ -1,5 +1,5 @@
 import { chownSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
@@ -14,15 +14,45 @@ export const containerName = (id: string) => `yard-${id}`;
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
 export const BOX_LAYOUT = "5";
 
+/**
+ * Whether a host path is a Windows one (`C:\…`, `C:/…` or `\\server\share`): the runner runs natively on Windows
+ * with Docker Desktop. Decided from the path, not `process.platform`, so it is the same in tests on Linux.
+ */
+export const isWindowsPath = (path: string) => /^[A-Za-z]:[\\/]|^\\\\/.test(path);
+
+/** `join` for paths under a box's host directories, with the separators of the host they are on. */
+const hostJoin = (spec: Pick<BoxSpec, "home">, ...parts: string[]) => (isWindowsPath(spec.home) ? win32.join(...parts) : join(...parts));
+
 /** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
 /** Where the workspace itself is inside the box: `~/workspace`, apart from the dotfiles tools leave in `$HOME`. */
 export const boxWorkspace = (spec: Pick<BoxSpec, "user">) => `${boxHome(spec)}/workspace`;
 
-/** A host path under the workspace home, as people and agents see it inside the box. Anything else is returned unchanged. */
-export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string): string {
-	if (hostPath === spec.home) return boxWorkspace(spec);
-	return hostPath.startsWith(`${spec.home}/`) ? boxWorkspace(spec) + hostPath.slice(spec.home.length) : hostPath;
+/**
+ * What follows `root` in `path` with `/` separators ("" for `root` itself), or null when `path` is not inside it.
+ * Windows paths compare case-insensitively, with `\` or `/` as the separator.
+ */
+function under(root: string, path: string): string | null {
+	if (!isWindowsPath(root)) return path === root ? "" : path.startsWith(`${root}/`) ? path.slice(root.length) : null;
+	const base = root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+	const slashed = path.replace(/\\/g, "/").replace(/\/+$/, "");
+	const lower = slashed.toLowerCase();
+	if (lower === base) return "";
+	return lower.startsWith(`${base}/`) ? slashed.slice(base.length) : null;
+}
+
+/**
+ * A host path under the workspace home, as people and agents see it inside the box. On Windows the run directory is
+ * translated too (`/run/yard`): there no host path is valid inside the box. Anything else is returned unchanged.
+ */
+export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<BoxSpec, "runDir">>, hostPath: string): string {
+	const inHome = under(spec.home, hostPath);
+	if (inHome !== null) return boxWorkspace(spec) + inHome;
+	if (spec.runDir && isWindowsPath(spec.runDir)) {
+		const inRun = under(spec.runDir, hostPath);
+		if (inRun !== null) return `/run/yard${inRun}`;
+	}
+	return hostPath;
 }
 
 /**
@@ -35,7 +65,9 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
  * (`.yard/userhome` on the host) so tool caches and dotfiles stay out of the
  * workspace. It is also mounted at the path it has on the host, which the
  * runner uses for its own commands and which keeps the absolute pointers git
- * writes into worktrees valid whichever way they were created.
+ * writes into worktrees valid whichever way they were created. On Windows that
+ * mount cannot exist (a `C:\…` path is no target inside a Linux box), so host
+ * paths are translated for the box instead (`buildExecArgs`).
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
 export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "lxcfs" | "docker">) =>
@@ -62,6 +94,7 @@ export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memor
 
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): string[] {
+	const windows = isWindowsPath(spec.home);
 	const args = [
 		"run",
 		"-d",
@@ -94,18 +127,17 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 		"-w",
 		toBoxPath(spec, spec.workdir),
 		"-v",
-		`${join(spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		`${hostJoin(spec, spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
 		"-v",
 		`${spec.home}:${boxWorkspace(spec)}`,
-		"-v",
-		`${spec.home}:${spec.home}`,
+		...(windows ? [] : ["-v", `${spec.home}:${spec.home}`]),
 		"-v",
 		`${spec.runDir}:/run/yard`,
 		// The workspace account exists inside the box too, so `whoami`, ssh and `~` behave.
 		"-v",
-		`${join(spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
+		`${hostJoin(spec, spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
 		"-v",
-		`${join(spec.runDir, "etc", "group")}:/etc/group:ro`,
+		`${hostJoin(spec, spec.runDir, "etc", "group")}:/etc/group:ro`,
 		"--tmpfs",
 		"/tmp:exec,mode=1777",
 	];
@@ -122,8 +154,8 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 	// Docker inside containers: the workspace sidecar's socket and network, and nothing else. The box keeps every
 	// restriction above; what it starts runs in the sidecar, never on this host's Docker.
 	if (spec.docker) args.push("-v", `${spec.docker.socketDir}:${DOCKER_SOCKET_DIR}`, "--network", spec.docker.network, "-e", `DOCKER_HOST=${DOCKER_HOST}`);
-	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
-	if (spec.hostDisplay) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
+	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen. Windows has no X11 socket.
+	if (spec.hostDisplay && !windows) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
 	for (const [key, value] of Object.entries(spec.env)) args.push("-e", `${key}=${value}`);
 	args.push(image, "sleep", "infinity");
 	return args;
@@ -132,9 +164,13 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOptions = {}): string[] {
 	const args = ["exec"];
 	if (options.interactive || options.stdin !== undefined) args.push("-i");
-	args.push("-w", options.cwd ?? spec.workdir);
-	for (const [key, value] of Object.entries(options.env ?? {})) args.push("-e", `${key}=${value}`);
-	args.push(containerName(spec.id), ...argv);
+	// On Linux the workspace is also mounted at its host path, so host paths are passed as they are (and git keeps
+	// writing host paths into worktree pointers). On Windows it is not: each path under the home or the run directory
+	// is translated, the working directory and any argument or variable that starts with one.
+	const box = isWindowsPath(spec.home) ? (value: string) => toBoxPath(spec, value) : (value: string) => value;
+	args.push("-w", box(options.cwd ?? spec.workdir));
+	for (const [key, value] of Object.entries(options.env ?? {})) args.push("-e", `${key}=${box(value)}`);
+	args.push(containerName(spec.id), ...argv.map(box));
 	return args;
 }
 

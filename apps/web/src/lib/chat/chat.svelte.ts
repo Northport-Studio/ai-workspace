@@ -132,7 +132,7 @@ function problemOf(err: unknown): SendProblem {
 		if (err.code === "runner_offline") return { code: err.code, message: "The runner is offline, so the agent cannot run. Your message was not sent." };
 		if (err.code === "container_deleted") return { code: err.code, message: "This project was deleted. Its chat is read-only." };
 		if (err.code === "container_closed") return { code: err.code, message: "This project is closed. Its chat is read-only until it is reopened." };
-		if (err.code === "not_your_chat") return { code: err.code, message: "This is someone else's chat. Start your own from it to write here." };
+		if (err.code === "not_your_chat") return { code: err.code, message: "This is someone else's chat. Only they can close or clear it." };
 		if (err.status === 403) return { code: "forbidden", message: "You can read this chat but not send messages." };
 		if (err.status === 429) return { code: "rate_limited", message: "You are sending messages too quickly. Wait a moment and try again." };
 		return { code: err.code || "error", message: errorText(err) };
@@ -152,7 +152,7 @@ export class ChatController {
 	owner = $state.raw<{ id: string; name: string } | null>(null);
 	/** The chat this one was started from, quoted to its agent as text. */
 	forkedFrom = $state.raw<ChatDto["forkedFrom"]>(null);
-	/** Sending was asked for in someone else's chat: waiting for "Start my chat". */
+	/** "Start my own chat" was chosen on someone else's chat: waiting for "Start my chat". */
 	forkAsk = $state.raw<ForkAsk | null>(null);
 	forking = $state(false);
 	messages = $state.raw<ChatMessageDto[]>([]);
@@ -488,12 +488,8 @@ export class ChatController {
 			toasts.show("Wait for the upload to finish.");
 			return null;
 		}
-		if (!this.mine) {
-			if (!this.draft.trim() && !this.attachments.length) return null;
-			// Someone else's chat: asked first, because it starts a chat of this person's own.
-			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
-			return null;
-		}
+		// Someone else's chat is written in as it is: the turn runs on this person's own agent account, which gets the
+		// messages so far as context. "Start my own chat" (`startOwn`) makes a separate one instead.
 		const draft = this.draft;
 		const files = this.attachments;
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
@@ -730,10 +726,6 @@ export class ChatController {
 	/** Sends the filled-in form back to the agent as an ordinary message. */
 	async answer(questions: ChatQuestion[], answers: QuestionAnswers = this.answers, options: SendOptions = {}, note: string = this.note): Promise<boolean> {
 		if (this.answering) return false;
-		if (!this.mine) {
-			this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "answer", choice: options, text: formatAnswers(questions, answers, note) };
-			return false;
-		}
 		const asked = this.openQuestions?.id ?? null;
 		this.answering = true;
 		this.answeredFor = asked;
@@ -793,6 +785,19 @@ export class ChatController {
 
 	dismissProblem(): void {
 		this.problem = null;
+	}
+
+	/**
+	 * "Start my own chat" on someone else's chat: the message being written goes to a new chat of this person's own,
+	 * which quotes this one, after they confirm (`confirmFork`).
+	 */
+	startOwn(choice: AgentChoice = {}): void {
+		if (this.mine) return;
+		if (!this.draft.trim() && !this.attachments.length) {
+			toasts.show("Write the message to start your chat with, then choose Start my own chat.");
+			return;
+		}
+		this.forkAsk = { owner: this.owner?.name ?? "Someone", kind: "draft", choice };
 	}
 
 	cancelFork(): void {

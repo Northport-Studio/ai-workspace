@@ -148,12 +148,15 @@ and workspace logos and read-only repositories were done in that round.
 - **One health status in the canvas footer** — replaces "API … ms ·
   runner … ms": one indicator whose card has tabs (runner, latencies,
   more). Same as "One health indicator…" (126).
-- **Live cursors** — every session's cursor on the canvas while it moves
-  and for a moment after, as the homepage shows, also two sessions of the
-  same person.
-- **Dragging seen by others** — while a block is dragged, others see it
-  dimmed and locked (read-only, "being moved") and a ghost where it goes;
-  Esc cancels the drag.
+- **Live cursors** — cursors now glide and others see blocks move during a
+  drag. Still open: showing a cursor for a moment after it leaves, and two
+  sessions of the same person (the list filters out your own user id).
+- **Dragging seen by others** — moves are live and eased now. Still open:
+  the dragged block dimmed and locked for others ("being moved"), live
+  resizing and connector drawing, and Esc cancelling the drag.
+- **Who made what** — blocks show their maker's colour once two people made
+  blocks (`byId`). Still open: per-block edit history ("last edited by"),
+  and more than six person colours.
 - **No page zoom in the app** — pinch and browser zoom must not scale the
   app's chrome (the canvas has its own zoom).
 

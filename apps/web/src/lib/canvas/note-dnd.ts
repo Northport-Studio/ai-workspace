@@ -152,7 +152,7 @@ function create(canvas: CanvasState): BlockDnd {
 		let made: string | null = null;
 		let link = false;
 		let invalid = false;
-		canvas.editNotes(({ doc, origin, by, fragment }) => {
+		canvas.editNotes(({ doc, origin, by, byId, fragment }) => {
 			const taken = takeBlock(fragmentToNode(from.fragment), from.pos);
 			const node = taken?.nodes[0];
 			if (!taken || !node) return;
@@ -162,14 +162,14 @@ function create(canvas: CanvasState): BlockDnd {
 				return;
 			}
 			if (attachment) {
-				made = addBlock(doc, { ...attachment, ...spot, by } as NewBlock, origin).id;
+				made = addBlock(doc, { ...attachment, ...spot, by, byId } as NewBlock, origin).id;
 				link = attachment.type === "link";
 			}
 			else {
 				// Text: a note of its own, holding the block as it was.
 				const id = newId("blk");
 				const body = fragment(id);
-				addBlock(doc, { type: "note", id, ...spot, title: blockLabel(node), by }, origin);
+				addBlock(doc, { type: "note", id, ...spot, title: blockLabel(node), by, byId }, origin);
 				applyNodeToFragment(body, docSchema.topNodeType.create(null, taken.nodes), origin);
 				made = id;
 			}

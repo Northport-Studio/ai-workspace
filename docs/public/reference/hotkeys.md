@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on the canvas, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-06
+updated: 2026-10-07
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -70,6 +70,7 @@ chat.
 | `⌘/Ctrl+Z` | Undo. |
 | `⌘/Ctrl+Shift+Z` or `Ctrl+Y` | Redo. |
 | `Shift` + click | Add a block to the selection, or take it out. |
+| `Shift+W` | Show who made what on a canvas several people made blocks on, or hide it. |
 | hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
 | wheel | Pan; over a selected block that scrolls, scroll it. |

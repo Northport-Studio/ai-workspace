@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import { effectiveLimits } from "@yard/shared";
-import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, toBoxPath } from "./docker.ts";
+import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import type { BoxSpec } from "./driver.ts";
@@ -63,6 +63,106 @@ describe("docker run arguments", () => {
 	test("GPU access is opt-in", () => {
 		expect(joined).not.toContain("--gpus");
 		expect(buildRunArgs({ ...spec, gpu: true }, "yard-box:latest").join(" ")).toContain("--gpus all");
+	});
+});
+
+/** A runner started natively on Windows with Docker Desktop: its home and run directory are Windows paths. */
+const windowsSpec: BoxSpec = {
+	...spec,
+	home: "C:\\Users\\andre\\.yard\\home\\yws-1",
+	workdir: "C:\\Users\\andre\\.yard\\home\\yws-1",
+	runDir: "C:\\Users\\andre\\.yard\\run\\ws-ws_1",
+};
+
+describe("docker run arguments on Windows", () => {
+	const args = buildRunArgs(windowsSpec, "yard-box:latest");
+	const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
+	/** A `-v` value split into source, target and mode, where the source may start with a drive letter. */
+	const target = (mount: string) => mount.replace(/^[A-Za-z]:/, "").split(":").slice(1);
+
+	test("Windows paths are told apart from POSIX ones", () => {
+		expect(isWindowsPath("C:\\Users\\andre")).toBe(true);
+		expect(isWindowsPath("d:/yard/home")).toBe(true);
+		expect(isWindowsPath("\\\\server\\share\\yard")).toBe(true);
+		expect(isWindowsPath("/var/lib/yard/home/yws-1")).toBe(false);
+		expect(isWindowsPath("C:relative")).toBe(false);
+	});
+
+	test("the workspace is not mounted at its host path, which cannot be a target in a Linux box", () => {
+		expect(mounts).toEqual([
+			"C:\\Users\\andre\\.yard\\home\\yws-1\\.yard\\userhome:/home/yws-1",
+			"C:\\Users\\andre\\.yard\\home\\yws-1:/home/yws-1/workspace",
+			"C:\\Users\\andre\\.yard\\run\\ws-ws_1:/run/yard",
+			"C:\\Users\\andre\\.yard\\run\\ws-ws_1\\etc\\passwd:/etc/passwd:ro",
+			"C:\\Users\\andre\\.yard\\run\\ws-ws_1\\etc\\group:/etc/group:ro",
+		]);
+	});
+
+	test("every mount target is a Linux path, and nothing after it but a :ro mode", () => {
+		for (const mount of mounts) {
+			const [to, mode, ...rest] = target(mount);
+			expect(to!.startsWith("/")).toBe(true);
+			expect(mode === undefined || mode === "ro").toBe(true);
+			expect(rest).toEqual([]);
+		}
+		expect(args.join(" ")).toContain("-w /home/yws-1/workspace ");
+	});
+
+	test("the host's display is not shared: Windows has no X11 socket", () => {
+		const shared = buildRunArgs({ ...windowsSpec, hostDisplay: ":0" }, "yard-box:latest").join(" ");
+		expect(shared).not.toContain("X11-unix");
+	});
+
+	test("the layout is unchanged, so Linux boxes are reused", () => {
+		expect(BOX_LAYOUT).toBe("5");
+	});
+});
+
+describe("host paths inside a box on Windows", () => {
+	test("paths under the home become ~/workspace paths, whatever the separators and case", () => {
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-1")).toBe("/home/yws-1/workspace");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-1\\")).toBe("/home/yws-1/workspace");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-1\\repos\\app")).toBe("/home/yws-1/workspace/repos/app");
+		expect(toBoxPath(windowsSpec, "c:/users/andre/.yard/home/yws-1/repos\\App/src")).toBe("/home/yws-1/workspace/repos/App/src");
+		// A sibling whose name merely starts the same is not inside the home.
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\home\\yws-12\\x")).toBe("C:\\Users\\andre\\.yard\\home\\yws-12\\x");
+	});
+
+	test("paths under the run directory become /run/yard paths", () => {
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\run\\ws-ws_1")).toBe("/run/yard");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\run\\ws-ws_1\\creds\\t1")).toBe("/run/yard/creds/t1");
+		expect(toBoxPath(windowsSpec, "C:\\Users\\andre\\.yard\\run\\ws-ws_10")).toBe("C:\\Users\\andre\\.yard\\run\\ws-ws_10");
+		// On Linux the run directory is not translated, as before.
+		expect(toBoxPath(spec, "/var/lib/yard/run/ws-ws_1/creds")).toBe("/var/lib/yard/run/ws-ws_1/creds");
+	});
+
+	test("docker exec gets the working directory, path arguments and path variables as box paths", () => {
+		const args = buildExecArgs(windowsSpec, ["bun", "/opt/yard/yard-shot.ts", "-o", "C:\\Users\\andre\\.yard\\home\\yws-1\\uploads\\shot.png", "--flag"], {
+			cwd: "C:\\Users\\andre\\.yard\\home\\yws-1\\repos\\app",
+			env: { CREDS: "C:\\Users\\andre\\.yard\\run\\ws-ws_1\\creds\\t1", A: "1" },
+		});
+		expect(args).toEqual([
+			"exec",
+			"-w",
+			"/home/yws-1/workspace/repos/app",
+			"-e",
+			"CREDS=/run/yard/creds/t1",
+			"-e",
+			"A=1",
+			"yard-ws-ws_1",
+			"bun",
+			"/opt/yard/yard-shot.ts",
+			"-o",
+			"/home/yws-1/workspace/uploads/shot.png",
+			"--flag",
+		]);
+		// Without a cwd the box's own working directory is translated.
+		expect(buildExecArgs(windowsSpec, ["ls"]).slice(0, 3)).toEqual(["exec", "-w", "/home/yws-1/workspace"]);
+	});
+
+	test("on Linux docker exec still gets host paths, which the host-path mount keeps valid", () => {
+		const args = buildExecArgs(spec, ["git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"], { cwd: "/var/lib/yard/home/yws-1/repos/app", env: { P: "/var/lib/yard/home/yws-1/x" } });
+		expect(args).toEqual(["exec", "-w", "/var/lib/yard/home/yws-1/repos/app", "-e", "P=/var/lib/yard/home/yws-1/x", "yard-ws-ws_1", "git", "-C", "/var/lib/yard/home/yws-1/repos/app", "status"]);
 	});
 });
 

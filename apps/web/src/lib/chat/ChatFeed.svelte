@@ -46,6 +46,9 @@
 
 	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
 
+	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
+	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
+
 	const githubPill = $derived(github && githubPlace ? (url: string, text: string | null) => github.pill(url, text, githubPlace) : undefined);
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
 
@@ -262,7 +265,7 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="context: {message.context.map((block) => block.title).join(', ')}" />
 					{/if}
 					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
-						<ChatMessage role="user" text={message.text} author={message.author && message.author.id !== me ? message.author.name : undefined} />
+						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} />
 					</div>
 					{#if message.steered}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="steered · the agent read it mid-turn" />

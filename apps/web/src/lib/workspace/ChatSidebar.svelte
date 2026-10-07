@@ -270,6 +270,31 @@
 		if (window.innerWidth < OVERLAY_BELOW) onhide();
 	}
 
+	// The first time someone writes in another person's chat, a line says what that means; once they have, it goes.
+	const CONTINUE_NOTE_KEY = "yard:continue-chat-note.v1";
+	let continueNoteSeen = $state(readFlag(CONTINUE_NOTE_KEY));
+	const continuing = $derived(!!chat && !chat.mine && chat.loaded && canAct);
+	$effect(() => {
+		if (continuing && !continueNoteSeen && chat?.messages.some((m) => m.role === "user" && m.author?.id === me)) dismissContinueNote();
+	});
+
+	function readFlag(key: string): boolean {
+		try {
+			return localStorage.getItem(key) === "1";
+		} catch {
+			return false;
+		}
+	}
+
+	function dismissContinueNote() {
+		continueNoteSeen = true;
+		try {
+			localStorage.setItem(CONTINUE_NOTE_KEY, "1");
+		} catch {
+			// Shown again next time; nothing else depends on it.
+		}
+	}
+
 	/** Why nothing can be sent, or null when it can. */
 	const blocked = $derived(
 		!chat
@@ -327,6 +352,7 @@
 			{ name: "attach", summary: "Attach files from this device", run: () => composerButton("attach")?.click() },
 			...(session.canEdit ? [{ name: "spec", args: "<what it should do>", summary: "Start a project from this, with the selection as context", run: () => specFromDraft() }] : []),
 			...(canAct ? [{ name: "new", summary: "Start another chat in a new tab", run: () => void tabs.create() }] : []),
+			...(canAct && !current.mine ? [{ name: "fork", summary: "Start my own chat from this one, with this message", run: () => current.startOwn(agent.choice) }] : []),
 			...(clearable ? [{ name: "clear", summary: "Clear this conversation: the agent starts fresh", run: () => clearChat() }] : []),
 			{ name: "discard", summary: "Empty the message, its attachments and context", run: () => clearComposer() },
 		];
@@ -373,6 +399,12 @@
 		{#if chat?.usage}
 			{@const usage = chat.usage}
 			<UsageMeter totals={usage.totals} windows={usage.limits?.windows ?? []} observedAt={usage.limits?.observedAt ?? null} {now} open={usageOpen} ontoggle={(open) => ((usageOpen = open), open && (now = Date.now()))} />
+		{/if}
+		{#if canAct && chat && !chat.mine && chat.loaded}
+			{@const current = chat}
+			<span data-chat-start-own>
+				<IconButton label="Start my own chat from this one" size={26} disabled={blocked !== null || current.forking} onclick={() => current.startOwn(agent.choice)}><Icon name="branch" size={13} /></IconButton>
+			</span>
 		{/if}
 		{#if canAct && chat?.mine}
 			<span data-chat-clear>
@@ -438,11 +470,17 @@
 		{/if}
 		{#if blocked}
 			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
+		{:else if continuing && !continueNoteSeen && !chat.forkAsk}
+			{@const owner = chat.owner?.name ?? "them"}
+			<p class="m-0 flex items-start gap-[6px] text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-continue-note>
+				<span class="min-w-0 flex-1">You're continuing {owner}'s chat on your own agent account. The agent sees the messages, not {owner}'s session.</span>
+				<button type="button" aria-label="Got it" class="flex-none border-none bg-transparent p-0 text-[12px] leading-[1.2] text-fg-4 hover:text-fg" onclick={dismissContinueNote}>×</button>
+			</p>
 		{/if}
 		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : noneText} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
-			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Reply to ${chat.owner?.name ?? "them"}: starts your own chat…`}
+			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : null}

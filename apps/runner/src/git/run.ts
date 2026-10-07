@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { posix } from "node:path";
 import type { GitAuthor } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle, RunResult } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -52,7 +52,7 @@ export class Git {
 		};
 		if (options.auth) {
 			redact(options.auth.token);
-			env.GIT_ASKPASS = join(this.driver.toolsDir, "askpass.sh");
+			env.GIT_ASKPASS = posix.join(this.driver.toolsDir, "askpass.sh");
 			env.YARD_GIT_TOKEN = options.auth.token;
 			if (options.auth.username) env.YARD_GIT_USERNAME = options.auth.username;
 		}

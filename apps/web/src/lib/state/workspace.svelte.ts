@@ -199,7 +199,7 @@ export class WorkspaceSession {
 	/** The blocks of the first sheet of the workspace canvas, as it last showed them: what the command palette finds from another view. */
 	#canvasBlocks = $state.raw<CanvasEntry[] | null>(null);
 	#disposed = false;
-	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
+	#presence: { cursor: { x: number; y: number } | null; selection: string[]; drag: { ids: string[]; dx: number; dy: number } | null } = { cursor: null, selection: [], drag: null };
 
 	constructor(
 		readonly orgSlug: string,
@@ -762,7 +762,7 @@ export class WorkspaceSession {
 	setView(view: string): void {
 		if (this.view === view) return;
 		this.view = view;
-		this.#presence = { cursor: null, selection: [] };
+		this.#presence = { cursor: null, selection: [], drag: null };
 		this.#announce();
 	}
 
@@ -970,8 +970,8 @@ export class WorkspaceSession {
 		get people() {
 			return container ? session.people.filter((person) => person.view === container) : session.canvasPeople;
 		},
-		sendPresence: (cursor, selection) => {
-			session.#presence = { cursor, selection };
+		sendPresence: (cursor, selection, drag) => {
+			session.#presence = { cursor, selection, drag };
 			session.#announce();
 		},
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
@@ -990,6 +990,10 @@ export class WorkspaceSession {
 		createSpec: (blocks, flow) => session.createSpec(blocks, container, undefined, flow),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
+		loadMembers: async () => {
+			const share = await unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: session.#id } } }));
+			return share.members.filter((member) => member.role !== null).map((member) => ({ id: member.userId, name: member.name }));
+		},
 		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.
 		get conflicts() {
 			return new Map([...(session.conflicts?.blocksOf(container) ?? new Map()).entries()].map(([blockId, conflict]) => [blockId, { id: conflict.id, path: conflict.path }]));

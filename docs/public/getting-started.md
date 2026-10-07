@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-05
+updated: 2026-10-07
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -17,8 +17,9 @@ covers:
 Go to **Sign up** and enter your name, email address and a password (at
 least 10 characters), or sign up with GitHub. Confirm the address with the
 code Yard emails you. If someone invited you,
-open the link in their invitation instead: you join their organization
-straight away.
+open the link in their invitation instead: after you confirm your address
+you join their organization straight away. When the invitation was sent to
+one address, the signup form fills it in for you.
 
 ## Set up your organization
 
