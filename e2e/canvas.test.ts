@@ -838,6 +838,46 @@ describe("the workspace canvas, shared by two people", () => {
 			const seen = await shown(hannah, alex, hers);
 			await until("hannah's cursor on alex's screen", () => other.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - seen.x) < 4 && Math.abs(b.y - seen.y) < 4);
 			expect(await other.innerText()).toContain("Hannah");
+
+			// A jump glides over several frames instead of stepping, and comes to rest exactly where the pointer stopped.
+			const frames = hannah.evaluate(
+				() =>
+					new Promise<{ x: number; y: number }[]>((resolve) => {
+						const seen: { x: number; y: number }[] = [];
+						const sample = () => {
+							const box = document.querySelector("[data-presence-cursor='Alex'] svg")?.getBoundingClientRect();
+							if (box) seen.push({ x: box.x, y: box.y });
+							if (seen.length < 60) requestAnimationFrame(sample);
+							else resolve(seen);
+						};
+						requestAnimationFrame(sample);
+					}),
+			);
+			const target = { x: at.x - 260, y: at.y + 140 };
+			await alex.mouse.move(target.x, target.y);
+			const path = await frames;
+			const end = await shown(alex, hannah, target);
+			const start = path[0]!;
+			const between = path.filter((p) => Math.abs(p.x - start.x) > 2 && Math.abs(p.x - end.x) > 2);
+			expect(between.length).toBeGreaterThan(2);
+			await until("alex's cursor at rest", () => cursor.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - end.x) < 1 && Math.abs(b.y - end.y) < 1);
+
+			// Panning here moves the remote cursor along with the canvas in the same frame, with no easing.
+			const before = await viewOf(hannah);
+			await hannah.mouse.wheel(0, 120);
+			const panned = await until("hannah panned", () => viewOf(hannah), (v) => v.x !== before.x || v.y !== before.y);
+			const now = await hannah.evaluate(
+				() =>
+					new Promise<{ x: number; y: number }>((resolve) =>
+						requestAnimationFrame(() => {
+							const box = document.querySelector("[data-presence-cursor='Alex'] svg")!.getBoundingClientRect();
+							resolve({ x: box.x, y: box.y });
+						}),
+					),
+			);
+			const expected = toScreen(toCanvas(target, await viewOf(alex)), panned);
+			expect(Math.abs(now.x - expected.x)).toBeLessThan(1);
+			expect(Math.abs(now.y - expected.y)).toBeLessThan(1);
 		}),
 		60_000,
 	);

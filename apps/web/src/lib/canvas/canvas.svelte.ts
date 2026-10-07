@@ -63,6 +63,7 @@ import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
+import { Smoother } from "./smooth.svelte.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import { projectBadge, truncate } from "./project-badge.ts";
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
@@ -196,7 +197,8 @@ export interface RemotePerson {
 const CULL_MARGIN = 400;
 /** Room along the edges of the view kept for the controls (screen px): the mode switch above, the toolbars below. */
 const CLEAR = { side: 24, top: 64, bottom: 84 };
-const PRESENCE_MS = 100;
+/** Cursor and selection go out at most this often while the pointer moves; the last position always follows. */
+const PRESENCE_MS = 50;
 /** How often an unavailable document is tried again once editing should be possible. */
 const RETRY_MS = 2500;
 /** How long the first sync may take before the document is opened again; doubles each time, up to the maximum. */
@@ -3011,7 +3013,7 @@ export class CanvasState {
 		this.#presence();
 	}
 
-	/** Announces cursor and selection, at most every 100 ms; the last state always goes out. */
+	/** Announces cursor and selection, at most every `PRESENCE_MS`; the last state always goes out. */
 	#presence(): void {
 		const wait = PRESENCE_MS - (Date.now() - this.#presenceAt);
 		if (wait > 0) {
@@ -3025,23 +3027,31 @@ export class CanvasState {
 		this.host.sendPresence(this.#cursor, [...this.selection].slice(0, 50));
 	}
 
+	/** Remote cursors, eased in canvas coordinates so panning and zooming here stay instant. */
+	readonly #cursors = new Smoother();
+
 	/** Other people's cursors and selection outlines, placed on screen. */
-	readonly people = $derived.by((): RemotePerson[] =>
-		this.host.people.map((person: CanvasPerson) => ({
-			key: person.socketId,
-			name: firstName(person.name),
-			color: avatarColor(person.userId),
-			tint: personColor(person.userId),
-			cursor: person.cursor ? toScreen(this.viewport, person.cursor) : null,
-			outlines: person.selection.flatMap((id) => {
-				const block = this.byId.get(id);
-				if (!block || block.parent) return [];
-				const rect = this.rectOf(block);
-				const corner = toScreen(this.viewport, rect);
-				return [{ id, x: corner.x, y: corner.y, w: rect.w * this.viewport.zoom, h: rect.h * this.viewport.zoom }];
-			}),
-		})),
-	);
+	readonly people = $derived.by((): RemotePerson[] => {
+		const people = this.host.people;
+		this.#cursors.retain(people.map((p) => p.socketId));
+		return people.map((person: CanvasPerson) => {
+			const cursor = this.#cursors.value(person.socketId, person.cursor);
+			return {
+				key: person.socketId,
+				name: firstName(person.name),
+				color: avatarColor(person.userId),
+				tint: personColor(person.userId),
+				cursor: cursor ? toScreen(this.viewport, cursor) : null,
+				outlines: person.selection.flatMap((id) => {
+					const block = this.byId.get(id);
+					if (!block || block.parent) return [];
+					const rect = this.rectOf(block);
+					const corner = toScreen(this.viewport, rect);
+					return [{ id, x: corner.x, y: corner.y, w: rect.w * this.viewport.zoom, h: rect.h * this.viewport.zoom }];
+				}),
+			};
+		});
+	});
 
 	destroy(): void {
 		if (this.#placed) saveViewport(this.#placed, this.viewport, this.size);
