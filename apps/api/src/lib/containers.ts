@@ -1152,7 +1152,8 @@ export class Containers {
 		const requested = await this.requestedStage(row, end, inBackground);
 		next = { ...next, ...requested.change };
 		if (requested.say) await this.deps.chats.post(end.chat, { role: "system", text: requested.say }).catch(() => {});
-		const updated = await this.set(row.id, next);
+		// Nothing to change (a side chat ended while another is at work): the automations still run.
+		const updated = Object.keys(next).length ? await this.set(row.id, next) : row;
 		await this.syncBlock(updated);
 		const fresh = await this.refresh(updated).catch(() => updated);
 		await this.automate(fresh, end, row.status).catch((err) => console.error(JSON.stringify({ tag: "container_automation_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) })));

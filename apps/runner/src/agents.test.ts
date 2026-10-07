@@ -839,9 +839,19 @@ describe("containers", () => {
 		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "From chat", 30_000, "the chat's commit on GitHub");
 		await until(async () => (await chatOf(alex, made.chatId)).messages.some((m) => m.role === "system" && m.text.includes("Pushed northport/atlas.")), 15_000, "the push message");
 		expect(await container(made.id)).toMatchObject({ status: "draft" });
+
+		// Another chat of the project is still working: nothing is pushed yet, and the chat says why; that chat's end pushes.
+		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.role === "system" && m.text.includes(text));
+		const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats?container=${made.id}`, { method: "POST" });
+		await say(alex, made.chatId, "@@say Thinking.\n@@sleep 8000\n@@say Done.");
+		await until(async () => !!(await chatOf(alex, made.chatId)).live, 15_000, "the first chat to be working");
+		await say(alex, other.id, "@@write atlas/SECOND.md\nfrom the other chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Second'\n@@say Committed.");
+		await until(() => said(other.id, "Nothing was pushed automatically: another chat of this project is still working"), 20_000, "why nothing was pushed");
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`)).toBe("From chat");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "Second", 30_000, "the push at the other chat's end");
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } });
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
-	}, 90_000);
+	}, 120_000);
 
 	test("yard spec status done: the agent marks a draft done when its turn ends well, its branch is pushed and no worktree is removed", async () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true, deleteWorktreesWhenDone: true } });
