@@ -87,6 +87,8 @@ const shownBackground = ({ mode: _m, userId: _u, ...p }: StoredBackground): Chat
 const runningBackground = (list: StoredBackground[]) => list.filter((p) => p.state === "running");
 /** A shell the CLI keeps open in its own turn (`<turnId>:task:<id>`), rather than a process left in the box. */
 const isCliShell = (p: { id: string }) => p.id.includes(":task:");
+/** The list without the CLI shells of turns that are gone: only the live turn (if any) still has its CLI to end them. */
+const withoutStaleShells = <T extends { id: string; turnId: string }>(list: T[], liveTurnId: string | null) => list.filter((p) => !isCliShell(p) || p.turnId === liveTurnId);
 
 /** "3 s", "12 min", "2 h 5 min". */
 export function durationText(ms: number): string {
@@ -271,10 +273,18 @@ export class ChatEngine {
 			if (queued) await this.post(row, { role: "system", text: "Yard restarted while the agent was working. It carries on once the runner is connected." });
 		}
 		await db.update(chat).set({ status: "idle", turnId: null }).where(eq(chat.status, "running"));
-		// The CLI's shells went with its turn; what earlier turns left in the box is still followed (see `resume`).
-		for (const row of cut.filter((r) => r.status === "background")) {
-			const background = row.background.filter((p) => !isCliShell(p));
-			await db.update(chat).set({ background, turnId: null, status: runningBackground(background).length ? "background" : "idle" }).where(eq(chat.id, row.id));
+		// The CLI's shells went with their turns, whatever the chat's status (a turn cut off while running left its own,
+		// and rows stuck from before are cleared too); what earlier turns left in the box is still followed (see `resume`).
+		const shelled = await db
+			.select()
+			.from(chat)
+			.where(and(isNull(chat.closedAt), sql`EXISTS (SELECT 1 FROM jsonb_array_elements(${chat.background}) AS e WHERE e->>'id' LIKE '%:task:%')`));
+		for (const row of shelled) {
+			const background = withoutStaleShells(row.background, null);
+			// A chat that waits on someone (a question, an error) keeps saying so.
+			const settled = row.status === "idle" || row.status === "background";
+			const status = settled ? (runningBackground(background).length ? "background" : "idle") : row.status;
+			await db.update(chat).set({ background, status, ...(settled ? { turnId: null } : {}) }).where(eq(chat.id, row.id));
 		}
 		await db.execute(sql`
 			UPDATE ${chat} SET user_id = COALESCE(
@@ -317,8 +327,10 @@ export class ChatEngine {
 			.innerJoin(workspace, eq(workspace.id, chat.workspaceId))
 			.leftJoin(container, eq(container.id, chat.containerId))
 			.where(and(inArray(chat.workspaceId, workspaceIds), isNull(chat.closedAt), sql`jsonb_array_length(${chat.background}) > 0`));
-		for (const { chat: row, slug, runnerId } of rows) {
-			if (this.live.has(row.id)) continue;
+		for (const { chat: fetched, slug, runnerId } of rows) {
+			if (this.live.has(fetched.id)) continue;
+			// No live turn: its CLI's shells went with it and nobody is left to end them.
+			const row = await this.dropShells(fetched, isCliShell);
 			const turnIds = [...new Set(runningBackground(row.background).filter((p) => !isCliShell(p)).map((p) => p.turnId))];
 			if (!turnIds.length || !runnerId) {
 				await this.onBackgroundReport(row, null, []);
@@ -1178,6 +1190,8 @@ export class ChatEngine {
 		if (turn.loadNotice && turn.queuedPosition !== null && !turn.holdForUsage) this.noteLoad(turn, { state: "expired" }, true);
 		const limited = turn.holdForUsage ?? (turn.error?.usageLimit && turn.agent ? usageKey(turn.userId, turn.agent) : null);
 		if (limited) {
+			// The CLI's shells ended with the turn; nothing it left is followed while it waits.
+			await this.afterTurn(turn, false).catch((err) => console.error(JSON.stringify({ tag: "turn_background_failed", chatId: row.id, error: String(err) })));
 			await this.held(turn, limited).catch((err) => console.error(JSON.stringify({ tag: "turn_hold_failed", chatId: row.id, error: String(err) })));
 			agents.endTurn(turn.turnId);
 			setTimeout(() => void this.drain(row.id), 0);
@@ -1372,6 +1386,23 @@ export class ChatEngine {
 		});
 	}
 
+	/**
+	 * Removes the CLI shells `drop` picks (never the live turn's) from the chat's list. Ended work is collected as
+	 * usual; a chat left with nothing running no longer reads as in the background. Returns the chat as it is now.
+	 */
+	private dropShells(row: ChatRow, drop: (p: StoredBackground) => boolean): Promise<ChatRow> {
+		return this.serial(row.id, async () => {
+			const fresh = (await this.byId(row.id)) ?? row;
+			const live = this.live.get(row.id);
+			const keep = live && !live.finished ? live.turnId : null;
+			const list = fresh.background.filter((p) => !(isCliShell(p) && p.turnId !== keep && drop(p)));
+			if (list.length === fresh.background.length) return fresh;
+			await this.setBackground(fresh, list, true);
+			if (fresh.status === "background" && !this.live.has(row.id) && !runningBackground(list).length) await this.setStatus(fresh, "idle");
+			return { ...fresh, background: list };
+		});
+	}
+
 	/** The box a chat's background work runs in, and its runner. */
 	private async boxOf(row: ChatRow): Promise<{ runnerId: string; workspaceId: string; container?: string } | null> {
 		const { db, links } = this.deps;
@@ -1393,9 +1424,13 @@ export class ChatEngine {
 		if (isCliShell(entry)) {
 			// A shell the CLI keeps: the CLI stops it, and its turn goes on.
 			const turn = this.live.get(row.id);
-			if (!turn?.stream || turn.finished || turn.turnId !== entry.turnId) return false;
-			turn.stream.write({ type: "stop_task", id: entry.id.slice(entry.turnId.length + 1) });
-			return true;
+			if (turn?.stream && !turn.finished && turn.turnId === entry.turnId) {
+				turn.stream.write({ type: "stop_task", id: entry.id.slice(entry.turnId.length + 1) });
+				return true;
+			}
+			// Its turn is gone, and the shell with it: only the entry was left (a turn still live, waiting on its link, keeps it).
+			await this.dropShells(fresh, (p) => p.id === processId);
+			return false;
 		}
 		const box = await this.boxOf(fresh);
 		if (!box) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
