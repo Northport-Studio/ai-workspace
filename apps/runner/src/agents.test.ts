@@ -426,8 +426,9 @@ describe("containers", () => {
 	}, 90_000);
 
 	test("only the stage changes that exist are allowed, and only for people who can edit", async () => {
-		const done = await alex.request(`/v1/containers/${first.id}/done`, { method: "POST" });
-		expect([done.status, ((await done.json()) as { code: string }).code]).toEqual([409, "invalid_transition"]);
+		// A draft can be marked done (a project worked on through chat only), but not by someone who can only read.
+		expect((await hannah.request(`/v1/containers/${first.id}/done`, { method: "POST" })).status).toBe(403);
+		expect(await container(first.id)).toMatchObject({ status: "draft" });
 		expect((await hannah.request(`/v1/containers/${first.id}/start`, { json: {} })).status).toBe(403);
 		expect((await hannah.request(`/v1/containers/${first.id}`, { method: "DELETE" })).status).toBe(403);
 		expect((await hannah.json<Container>(`/v1/containers/${first.id}`)).slug).toBe("bulk-select");
