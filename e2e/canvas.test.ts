@@ -217,6 +217,43 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
+		"on a canvas several people made, each block shows its maker in their colour, and the toggle hides it",
+		journey("canvas-owners", both, async () => {
+			// The seeded blocks only kept a first name: each is matched to the one member who has it.
+			const dot = (page: Page, id: string) => byId(page, id).locator(":scope > [data-owner]");
+			for (const page of both()) {
+				await until("markers on the seeded blocks", () => dot(page, ids.questions).count(), (n) => n === 1);
+				expect(await dot(page, ids.questions).getAttribute("data-owner")).toBe("Hannah");
+				expect(await dot(page, ids.brief).getAttribute("data-owner")).toBe("Alex");
+			}
+			// The same colour as Alex's cursor on Hannah's screen.
+			await alex.mouse.move(area.x + 700, area.y + 500);
+			const label = hannah.locator("[data-presence-cursor='Alex'] span").last();
+			await label.waitFor({ timeout: 5000 });
+			const background = (el: Element) => getComputedStyle(el).backgroundColor;
+			expect(await dot(hannah, ids.brief).evaluate(background)).toBe(await label.evaluate(background));
+
+			// At rest a dot; hovered, the name and a full outline.
+			expect(await dot(alex, ids.questions).innerText()).toBe("");
+			const box = await boxOf(byId(alex, ids.questions));
+			await alex.mouse.move(box.x + 40, box.y + box.height / 2);
+			await until("the name shows on hover", () => dot(alex, ids.questions).innerText(), (text) => text === "Hannah");
+			const outline = byId(alex, ids.questions).locator(":scope > [data-owner-outline]");
+			await until("the outline is full on hover", () => outline.evaluate((el) => getComputedStyle(el).opacity), (o) => o === "1");
+
+			// "Show who made what" turns every marker off, and on again.
+			await alex.locator("[data-tool='owners']").click();
+			await until("markers hidden", () => alex.locator(`${TOP} > [data-owner]`).count(), (n) => n === 0);
+			expect(await alex.locator("[data-tool='owners']").getAttribute("aria-pressed")).toBe("false");
+			expect(await dot(hannah, ids.questions).count()).toBe(1);
+			await alex.locator("[data-tool='owners']").click();
+			await until("markers back", () => alex.locator(`${TOP} > [data-owner]`).count(), (n) => n > 3);
+			await alex.mouse.move(area.x + 700, area.y + 500);
+		}),
+		60_000,
+	);
+
+	test(
 		"a note dragged by one person moves by the same amount for the other",
 		journey("canvas-drag", both, async () => {
 			const before = await posOf(hannah, ids.questions);

@@ -63,6 +63,7 @@ import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
+import { authorsOf, blockAuthor, needsMembers, type Member } from "./ownership.ts";
 import { remoteDragTargets } from "./remote-drag.ts";
 import { Smoother } from "./smooth.svelte.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
@@ -279,6 +280,27 @@ const plainLine = (line: string): string =>
 
 const firstName = (name: string): string => name.trim().split(/\s+/)[0] || "You";
 
+const OWNERS_KEY = "yard:canvas-owners.v1";
+
+/** This person's "Show who made what" choice on this browser; null when they never chose (or storage is unavailable). */
+function loadOwnersChoice(userId: string): boolean | null {
+	try {
+		const saved: unknown = JSON.parse(localStorage.getItem(OWNERS_KEY) ?? "{}")?.[userId];
+		return typeof saved === "boolean" ? saved : null;
+	} catch {
+		return null;
+	}
+}
+
+function saveOwnersChoice(userId: string, on: boolean): void {
+	try {
+		const all: unknown = JSON.parse(localStorage.getItem(OWNERS_KEY) ?? "{}");
+		localStorage.setItem(OWNERS_KEY, JSON.stringify({ ...(all && typeof all === "object" ? all : {}), [userId]: on }));
+	} catch {
+		// Not remembered; the choice still holds for this page.
+	}
+}
+
 /** Short type label of an uploaded file: its extension, or the end of its media type. */
 export function fileKind(name: string, mime?: string): string {
 	const extension = name.includes(".") ? name.split(".").pop() : "";
@@ -467,8 +489,20 @@ export class CanvasState {
 		this.comments = new CommentsState(host.workspaceId, host.container);
 		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
+		this.ownersChoice = loadOwnersChoice(host.user.id);
 		this.#stopEffects = $effect.root(() => {
 			this.#wasOffline = host.runnerOffline === true;
+			// Blocks from before `byId` was kept go by a first name: the members tell whose it is.
+			$effect(() => {
+				if (this.members || !host.loadMembers || !needsMembers(this.topLevel)) return;
+				untrack(() => {
+					this.members = [];
+					host.loadMembers?.().then(
+						(members) => (this.members = members),
+						() => {},
+					);
+				});
+			});
 			$effect(() => {
 				const snapshot = host.snapshot;
 				const docId = host.docId;
@@ -867,6 +901,11 @@ export class CanvasState {
 		return fragment;
 	}
 
+	/** Who a block made here is by: the first name it shows, and the user id its ownership marker goes by. */
+	get #author(): { by: string; byId: string } {
+		return { by: firstName(this.host.user.name), byId: this.host.user.id };
+	}
+
 	/** This person, as editors announce them to others. */
 	get user(): { name: string; color: string } {
 		return { name: firstName(this.host.user.name), color: personColor(this.host.user.id) };
@@ -1024,8 +1063,8 @@ export class CanvasState {
 	 * between a note and the canvas). `fragment` gives the text of a note that
 	 * is about to be created, already under undo. False when the canvas is read-only.
 	 */
-	editNotes(change: (edit: { doc: Y.Doc; origin: unknown; by: string; fragment: (noteId: string) => Y.XmlFragment }) => void, label = "note change"): boolean {
-		return this.#edit((doc) => change({ doc, origin: this.#origin, by: firstName(this.host.user.name), fragment: (noteId) => this.#scope(noteId) }), label);
+	editNotes(change: (edit: { doc: Y.Doc; origin: unknown; by: string; byId: string; fragment: (noteId: string) => Y.XmlFragment }) => void, label = "note change"): boolean {
+		return this.#edit((doc) => change({ doc, origin: this.#origin, ...this.#author, fragment: (noteId) => this.#scope(noteId) }), label);
 	}
 
 	/** A note's first lines as plain text, for tiles and titles: `title` is the first, `text` the second, `lines` all of the first few. */
@@ -1063,6 +1102,30 @@ export class CanvasState {
 	readonly hasHidden = $derived(this.#allBlocks.some((block) => block.type === "mirror" && block.hidden));
 	/** Blocks drawn on the canvas itself (not inside a context). */
 	readonly topLevel = $derived(this.blocks.filter((block) => !block.parent));
+
+	/** The workspace's members, read once some block only has a first name to tell whose it is (see `blockAuthor`). */
+	members = $state.raw<Member[] | null>(null);
+	/** The people who made the blocks on the canvas itself; the agent does not count. */
+	readonly authors = $derived(authorsOf(this.topLevel, this.members));
+	/** "Show who made what", as this person last left it; null until they choose. */
+	ownersChoice = $state<boolean | null>(null);
+	/** Ownership markers are drawn: two or more people made blocks here, and the toggle is not off. */
+	readonly showOwners = $derived(this.authors.size >= 2 && this.ownersChoice !== false);
+
+	/** Who made `block`, in their cursor and avatar colour; null when markers are off or nobody (but an agent) is known. */
+	ownerOf(block: Block): { name: string; color: string } | null {
+		if (!this.showOwners || block.parent) return null;
+		const id = blockAuthor(block, this.members);
+		if (!id) return null;
+		const name = block.by || firstName(this.members?.find((member) => member.id === id)?.name ?? "");
+		return { name, color: personColor(id) };
+	}
+
+	/** Turns "Show who made what" on or off, remembered for this person on this browser. */
+	toggleOwners(): void {
+		this.ownersChoice = !this.showOwners;
+		saveOwnersChoice(this.host.user.id, this.ownersChoice);
+	}
 	/** The projects of the workspace this canvas belongs to, open and closed. None on a project's own canvas. */
 	readonly projects = $derived.by((): readonly CanvasProject[] => (this.host.container ? [] : (this.host.projects ?? [])));
 	/** The archived blocks on the canvas itself, most recently archived first. */
@@ -1314,7 +1377,7 @@ export class CanvasState {
 		try {
 			for (const block of blocks) {
 				const source = block.type === "mirror" ? block.source : { doc: this.host.docId, block: block.id };
-				await this.mirrors.show(sheet, source, { w: block.w, h: block.h }, this.host.user.name);
+				await this.mirrors.show(sheet, source, { w: block.w, h: block.h }, this.#author);
 			}
 			const what = blocks.length === 1 ? `"${this.titleOf(blocks[0]!)}"` : `${blocks.length} blocks`;
 			this.host.toast(`${what} ${blocks.length === 1 ? "is" : "are"} shown on ${sheet.name} too.`);
@@ -1833,7 +1896,7 @@ export class CanvasState {
 		const spot = this.#spot(DEFAULT_WIDTH.code, ESTIMATED_HEIGHT.code, undefined, { x: rect.x + rect.w + 40, y: rect.y + 20 });
 		let block: Block | null = null;
 		this.#edit((doc) => {
-			block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path: excerpt.path, from: excerpt.from, to: excerpt.to, by: firstName(this.host.user.name) }, this.#origin);
+			block = addBlock(doc, { type: "code", x: spot.x, y: spot.y, repoBlockId: repo.id, repoId: repo.repoId, path: excerpt.path, from: excerpt.from, to: excerpt.to, ...this.#author }, this.#origin);
 		}, "extract");
 		if (!block) return null;
 		this.select([(block as Block).id]);
@@ -1989,7 +2052,7 @@ export class CanvasState {
 		const estimate = input.type === "link" && this.host.linkPreview ? LINK_PREVIEW_HEIGHT : ESTIMATED_HEIGHT[input.type];
 		const spot = this.#spot(input.w ?? DEFAULT_WIDTH[input.type], input.h ?? DEFAULT_HEIGHT[input.type] ?? estimate, at);
 		const ok = this.#edit((doc) => {
-			block = addBlock(doc, { ...input, x: spot.x, y: spot.y, by: firstName(this.host.user.name) } as NewBlock, this.#origin);
+			block = addBlock(doc, { ...input, x: spot.x, y: spot.y, ...this.#author } as NewBlock, this.#origin);
 		}, label);
 		if (!ok || !block) return null;
 		this.select([(block as Block).id]);
@@ -2006,7 +2069,7 @@ export class CanvasState {
 		const spot = this.#spot(DEFAULT_WIDTH.note, markdown.trim() ? ESTIMATED_HEIGHT.note : EMPTY_NOTE_HEIGHT, at);
 		let block: Block | null = null;
 		this.#edit((doc) => {
-			block = addBlock(doc, { type: "note", id, x: spot.x, y: spot.y, title: titleFromMarkdown(markdown, ""), by: firstName(this.host.user.name) }, this.#origin);
+			block = addBlock(doc, { type: "note", id, x: spot.x, y: spot.y, title: titleFromMarkdown(markdown, ""), ...this.#author }, this.#origin);
 			if (markdown.trim()) applyMarkdownToFragment(fragment, markdown, this.#origin);
 		}, "add note");
 		if (block) this.select([id]);
@@ -2110,7 +2173,7 @@ export class CanvasState {
 		if (list.length === 0) return;
 		const made: { id: string; file: File }[] = [];
 		let offset = 0;
-		const by = firstName(this.host.user.name);
+		const { by, byId } = this.#author;
 		this.#edit((doc) => {
 			for (const file of list) {
 				const image = file.type.startsWith("image/");
@@ -2120,7 +2183,7 @@ export class CanvasState {
 				const title = file.name || (image ? "image.png" : "file");
 				const block = addBlock(
 					doc,
-					image ? { type: "image", x: spot.x, y: spot.y, title, file: "", uploading: true, by } : { type: "file", x: spot.x, y: spot.y, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, by },
+					image ? { type: "image", x: spot.x, y: spot.y, title, file: "", uploading: true, by, byId } : { type: "file", x: spot.x, y: spot.y, title, file: "", size: file.size, mime: file.type || undefined, uploading: true, by, byId },
 					this.#origin,
 				);
 				// Taken up by the next free place: several files do not land on each other.
@@ -2165,10 +2228,10 @@ export class CanvasState {
 					height,
 				);
 		const title = file.path.split("/").pop() || file.path;
-		const by = firstName(this.host.user.name);
+		const { by, byId } = this.#author;
 		let block: Block | null = null;
 		this.#edit((doc) => {
-			block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by }, this.#origin);
+			block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by, byId } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by, byId }, this.#origin);
 		}, "add file");
 		if (!block) return null;
 		this.select([(block as Block).id]);
@@ -2253,7 +2316,7 @@ export class CanvasState {
 				const id = ids.get(block.id)!;
 				const parent = block.parent ? ids.get(block.parent) : undefined;
 				const { id: _old, parent: _parent, origin: _origin, localEdit: _local, pinned: _pinned, ...rest } = block as Block & { origin?: string; localEdit?: boolean; pinned?: boolean };
-				addBlock(doc, { ...rest, id, ...(parent ? { parent } : { x: block.x + PASTE_OFFSET, y: block.y + PASTE_OFFSET }), by: firstName(this.host.user.name), createdAt: new Date().toISOString() } as NewBlock, this.#origin);
+				addBlock(doc, { ...rest, id, ...(parent ? { parent } : { x: block.x + PASTE_OFFSET, y: block.y + PASTE_OFFSET }), ...this.#author, createdAt: new Date().toISOString() } as NewBlock, this.#origin);
 				if (!parent) roots.push(id);
 				const markdown = payload.notes?.[block.id];
 				if (block.type === "note" && markdown?.trim()) applyMarkdownToFragment(this.#scope(id), markdown, this.#origin);
@@ -2499,7 +2562,7 @@ export class CanvasState {
 		const spot = this.#spot(size.w, size.h, undefined, { x: Math.min(...members.map((block) => block.x)), y: Math.min(...members.map((block) => block.y)) }, new Set(ids));
 		let group: Block | null = null;
 		const ok = this.#edit((doc) => {
-			group = groupBlocks(doc, ids, { title: this.#groupName(), by: firstName(this.host.user.name), ...spot }, this.#origin);
+			group = groupBlocks(doc, ids, { title: this.#groupName(), ...this.#author, ...spot }, this.#origin);
 		}, "group");
 		if (!ok || !group) return;
 		const made = group as Block;
@@ -2933,7 +2996,7 @@ export class CanvasState {
 				);
 		let block: Block | null = null;
 		this.#edit((doc) => {
-			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], by: firstName(this.host.user.name) }, this.#origin);
+			block = addBlock(doc, { type: "repo", x: spot.x, y: spot.y, title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], ...this.#author }, this.#origin);
 		}, "add repo");
 		if (!block) return null;
 		this.focusBlock((block as Block).id);
@@ -2959,7 +3022,7 @@ export class CanvasState {
 		const setup = this.byId.get(setupId);
 		if (setup?.type !== "setup") return false;
 		return this.#edit((doc) => {
-			const next = Block.parse({ id: setup.id, x: setup.x, y: setup.y, by: setup.by, createdAt: setup.createdAt, ...build(setup) });
+			const next = Block.parse({ id: setup.id, x: setup.x, y: setup.y, by: setup.by, byId: setup.byId, createdAt: setup.createdAt, ...build(setup) });
 			blocksMap(doc).set(setup.id, next);
 		}, "add repo");
 	}

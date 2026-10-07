@@ -418,8 +418,8 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis), zoomed out (the title alone)" surface="canvas">
-	<div class="relative h-[300px] w-full">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis), who made what on a canvas two people worked on (a dot in each person's colour; hovered or selected, their name and an outline), zoomed out (the title alone)" surface="canvas">
+	<div class="relative h-[320px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
 		</BlockFrame>
@@ -475,6 +475,12 @@
 		</BlockFrame>
 		<BlockFrame id="fr9" x={240} y={150} width={230} selected pinned>
 			<LinkBlock title="Pinned and selected" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr10" x={960} y={214} width={200} selected={false} owner={{ name: "Noor", color: "var(--color-avatar-2)" }}>
+			<LinkBlock title="Made by Noor" url="figma.com/file/AL3" />
+		</BlockFrame>
+		<BlockFrame id="fr11" x={1190} y={214} width={200} selected owner={{ name: "Alex", color: "var(--color-avatar-1)" }}>
+			<LinkBlock title="Made by Alex, selected" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
 	</div>

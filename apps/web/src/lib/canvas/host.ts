@@ -93,6 +93,8 @@ export interface CanvasHost {
 	/** Set while the runner is offline: the last synced copy, shown instead of the live document. */
 	readonly snapshot: CanvasSnapshot | null;
 	readonly user: { id: string; name: string };
+	/** The workspace's members, to tell who made blocks that only kept a first name. Absent: such blocks get no marker. */
+	loadMembers?(): Promise<{ id: string; name: string }[]>;
 	/** Other people on this canvas, for cursors and selection outlines. */
 	readonly people: CanvasPerson[];
 	/** Announce this person's cursor (canvas coordinates) and selection. Called at most ~10 times a second. */

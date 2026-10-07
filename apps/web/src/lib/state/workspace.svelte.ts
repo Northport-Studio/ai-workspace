@@ -990,6 +990,10 @@ export class WorkspaceSession {
 		createSpec: (blocks, flow) => session.createSpec(blocks, container, undefined, flow),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
+		loadMembers: async () => {
+			const share = await unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: session.#id } } }));
+			return share.members.filter((member) => member.role !== null).map((member) => ({ id: member.userId, name: member.name }));
+		},
 		// Blocks whose file waits for a decision between two versions get a CONFLICT badge.
 		get conflicts() {
 			return new Map([...(session.conflicts?.blocksOf(container) ?? new Map()).entries()].map(([blockId, conflict]) => [blockId, { id: conflict.id, path: conflict.path }]));

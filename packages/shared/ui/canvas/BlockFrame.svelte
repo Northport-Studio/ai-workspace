@@ -52,6 +52,11 @@
 		badgeLabel?: string;
 		/** Pinned: always part of the agent's context. A striped accent border goes around the frame, selected or not, and a pin sits on the top-left corner. */
 		pinned?: boolean;
+		/**
+		 * Who made the block, in that person's cursor and avatar colour (a CSS colour, see `personColor`): a dot on the
+		 * bottom-left corner, which becomes their name and an outline at the frame's edge when hovered or selected.
+		 */
+		owner?: { name: string; color: string };
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
 		dimmed?: boolean;
@@ -91,6 +96,7 @@
 		onbadge,
 		badgeLabel,
 		pinned = false,
+		owner,
 		dropTarget = false,
 		dimmed = false,
 		dragging = false,
@@ -129,7 +135,7 @@
 	data-pinned={pinned ? "" : undefined}
 	data-far={far ? "" : undefined}
 	class={cx(
-		"absolute rounded-[12px] leading-[normal] transition-[opacity,box-shadow] duration-100",
+		"group/frame absolute rounded-[12px] leading-[normal] transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
 		selected ? "shadow-selected" : dragging ? "shadow-toolbar" : "shadow-block",
 		dimmed && "opacity-45",
@@ -185,6 +191,28 @@
 		</div>
 	{:else}
 		{@render children()}
+	{/if}
+
+	{#if owner}
+		<!-- At the frame's edge, inside the pin ring and under the drop ring, so each still shows. Faint at rest, full when hovered or selected. -->
+		<span
+			data-owner-outline
+			class={cx("pointer-events-none absolute inset-0 z-[3] rounded-[12px] border-[1.5px] transition-opacity duration-100", selected ? "opacity-100" : "opacity-25 group-hover/frame:opacity-100")}
+			style="border-color:{owner.color}"
+			aria-hidden="true"
+		></span>
+		<!-- On the bottom-left corner, clear of its grip and outside the content. -->
+		<span
+			data-owner={owner.name}
+			title="Made by {owner.name}"
+			class={cx(
+				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-[10.5px] font-semibold leading-none text-on-light",
+				selected ? "-bottom-[10px] h-[20px] px-[7px]" : "-bottom-[7px] h-[14px] w-[14px] group-hover/frame:-bottom-[10px] group-hover/frame:h-[20px] group-hover/frame:w-auto group-hover/frame:px-[7px]",
+			)}
+			style="background:{owner.color}"
+		>
+			<span class={cx(selected ? "inline" : "hidden group-hover/frame:inline")}>{owner.name}</span>
+		</span>
 	{/if}
 
 	{#if dropTarget}
