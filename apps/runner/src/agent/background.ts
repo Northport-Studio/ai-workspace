@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { posix } from "node:path";
 import type { BackgroundProcess } from "@yard/shared/contract";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -44,7 +44,7 @@ export function parseTaggedProcesses(text: string): TaggedProcess[] {
 
 /** Every process in the box that carries its tags, of any turn. Null when the helper could not run (the box is gone, or a hiccup). */
 export async function readTaggedProcesses(driver: BoxDriver, spec: BoxSpec): Promise<TaggedProcess[] | null> {
-	const res = await runInBox(driver, spec, ["sh", join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
+	const res = await runInBox(driver, spec, ["sh", posix.join(driver.toolsDir, "yard-procs.sh"), spec.id], { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024 }).catch(() => null);
 	if (!res || res.code !== 0) {
 		log.warn("box_procs_failed", { box: spec.id, code: res?.code ?? null, error: res?.stderr.slice(0, 200) ?? "" });
 		return null;

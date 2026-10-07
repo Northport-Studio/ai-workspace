@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import type { AgentLoginEvent, AgentProvider } from "@yard/shared/contract";
 import type { BoxDriver, BoxSpec } from "../../box/driver.ts";
 import { log } from "../../log.ts";
@@ -131,7 +131,7 @@ export class LoginManager {
 					: provider === "cursor"
 						? startCursorLogin(ctx)
 						: // The fake goes through the Claude driver on purpose: tests then exercise the real state machine.
-							startClaudeLogin(ctx, { command: ["bun", join(this.deps.driver.toolsDir, "fake-login.ts")], env: { FAKE_AGENT_CREDS: creds.boxDir }, credentialFile: "credentials.json" });
+							startClaudeLogin(ctx, { command: ["bun", posix.join(this.deps.driver.toolsDir, "fake-login.ts")], env: { FAKE_AGENT_CREDS: creds.boxDir }, credentialFile: "credentials.json" });
 	}
 
 	/**

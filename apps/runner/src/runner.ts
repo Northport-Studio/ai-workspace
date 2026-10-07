@@ -1,6 +1,6 @@
 import { isValidContainerSlug } from "@yard/shared";
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import type { AgentEvent, AgentLoginEvent } from "@yard/shared/contract";
 import type { ConflictActor, ConflictRecord, GitAuthor, LoadPolicy, RootRef, WorkspaceAccount } from "@yard/shared/protocol";
 import { DockerDriver } from "./box/docker.ts";
@@ -206,7 +206,7 @@ export class Runner {
 				// Written through the box's run directory, which is outside the tracked tree.
 				mkdirSync(join(spec.runDir, "bundles"), { recursive: true });
 				this.accounts.chownTree(join(spec.runDir, "bundles"), account);
-				const ok = await this.gitOps.bundle(spec, account.home, join(this.driver.runPath(spec), "bundles", "workspace.bundle"));
+				const ok = await this.gitOps.bundle(spec, account.home, posix.join(this.driver.runPath(spec), "bundles", "workspace.bundle"));
 				if (!ok) return [];
 				return [
 					{
@@ -1154,7 +1154,7 @@ export class Runner {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
 			ensureDir(root, "uploads", this.owner(account));
 			const path = `uploads/screenshot-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.png`;
-			const argv = ["bun", join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", join(root, path)];
+			const argv = ["bun", posix.join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`, ...(p.fullPage ? ["--full-page"] : [])] : []), "-o", posix.join(root, path)];
 			const release = this.boxes.hold(spec.id);
 			try {
 				const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 });
