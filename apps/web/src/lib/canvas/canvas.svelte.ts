@@ -63,6 +63,7 @@ import { FRAME_NOTICE, frameTarget } from "./frame.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
 import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
+import { remoteDragTargets } from "./remote-drag.ts";
 import { Smoother } from "./smooth.svelte.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import { projectBadge, truncate } from "./project-badge.ts";
@@ -1100,9 +1101,11 @@ export class CanvasState {
 		if (resizing?.id === block.id) return resizing.auto ? { ...resizing, h: this.heights.get(block.id) ?? resizing.h } : resizing;
 		const drag = this.drag;
 		const moved = drag?.ids.has(block.id) ? drag : null;
+		// Someone else is dragging it (and it is not in this person's own drag): shown where their drag has it.
+		const remote = moved ? undefined : this.remoteMoved.get(block.id);
 		return {
-			x: block.x + (moved?.dx ?? 0),
-			y: block.y + (moved?.dy ?? 0),
+			x: remote ? remote.x : block.x + (moved?.dx ?? 0),
+			y: remote ? remote.y : block.y + (moved?.dy ?? 0),
 			w: block.w,
 			h: block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : (this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type])),
 		};
@@ -2320,6 +2323,7 @@ export class CanvasState {
 
 	beginDrag(ids: Iterable<string>): void {
 		this.drag = { ids: new Set(ids), dx: 0, dy: 0, pointer: null, into: false, projectId: null };
+		this.#presence();
 	}
 
 	/**
@@ -2330,6 +2334,7 @@ export class CanvasState {
 	dragTo(dx: number, dy: number, pointer: Point, projectId: string | null = null, into = false): void {
 		if (!this.drag) return;
 		this.drag = { ids: this.drag.ids, dx, dy, pointer, into, projectId };
+		this.#presence();
 		this.projectDropId = projectId && this.canLink && this.projects.some((project) => project.id === projectId && !project.closed) && [...this.drag.ids].some((id) => this.#linkable(this.byId.get(id))) ? projectId : null;
 		if (this.projectDropId) {
 			this.noteDrop?.cancel();
@@ -2370,6 +2375,13 @@ export class CanvasState {
 	 * positions are written as one change.
 	 */
 	endDrag(commit: boolean): void {
+		const had = !!this.drag;
+		this.#endDrag(commit);
+		// Others stop showing the drag; the new positions (if any) went out with the change above.
+		if (had) this.#presence();
+	}
+
+	#endDrag(commit: boolean): void {
 		const drag = this.drag;
 		const target = this.dropTargetId;
 		const project = this.projectDropId;
@@ -3024,8 +3036,50 @@ export class CanvasState {
 			return;
 		}
 		this.#presenceAt = Date.now();
-		this.host.sendPresence(this.#cursor, [...this.selection].slice(0, 50));
+		const drag = this.drag;
+		// Only moving is shared live; a drag that has not moved yet, or that is over a project row, is nothing to show.
+		const moving = drag && (drag.dx !== 0 || drag.dy !== 0) && !this.projectDropId ? { ids: [...drag.ids].slice(0, 50), dx: Math.round(drag.dx), dy: Math.round(drag.dy) } : null;
+		this.host.sendPresence(this.#cursor, [...this.selection].slice(0, 50), moving);
 	}
+
+	/** Where each block someone else is dragging started, by socket and block (see `remoteDragTargets`). */
+	readonly #dragOrigins = new Map<string, Point>();
+	/** Blocks moved by someone else's drag, eased like their cursors. */
+	readonly #moving = new Smoother();
+	/** Blocks in `#moving`: being dragged, or gliding to rest after the drag ended. */
+	readonly #tracked = new Set<string>();
+
+	/**
+	 * Blocks someone else is dragging, or that are coming to rest after their drag, and where they are shown (canvas
+	 * px). On the drop the document's new place takes over where the drag left off, so nothing jumps; a drag that
+	 * just stops (cancelled, or its tab closed) glides back to the stored place. This person's own drag always wins.
+	 */
+	readonly remoteMoved = $derived.by((): ReadonlyMap<string, Point> => {
+		const stored = (id: string) => {
+			const block = this.byId.get(id);
+			return block && !block.parent ? { x: block.x, y: block.y } : null;
+		};
+		const targets = remoteDragTargets(this.host.people, stored, this.#dragOrigins);
+		const local = this.drag?.ids;
+		const shown = new Map<string, Point>();
+		for (const id of new Set([...targets.keys(), ...this.#tracked])) {
+			const target = targets.get(id) ?? stored(id);
+			if (!target || local?.has(id)) {
+				this.#moving.value(id, null);
+				this.#tracked.delete(id);
+				continue;
+			}
+			const at = this.#moving.value(id, target)!;
+			if (!targets.has(id) && at.x === target.x && at.y === target.y) {
+				this.#moving.value(id, null);
+				this.#tracked.delete(id);
+				continue;
+			}
+			this.#tracked.add(id);
+			shown.set(id, at);
+		}
+		return shown;
+	});
 
 	/** Remote cursors, eased in canvas coordinates so panning and zooming here stay instant. */
 	readonly #cursors = new Smoother();

@@ -162,6 +162,61 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
+		"while one person drags blocks the other sees them move before the drop, and they stay where they were dropped",
+		journey("canvas-live-drag", both, async () => {
+			const start = await posOf(hannah, ids.questions);
+			const from = await grip(byId(alex, ids.questions));
+			await alex.mouse.move(from.x, from.y);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 6, from.y + 6, { steps: 2 });
+			await alex.mouse.move(from.x + 140, from.y + 70, { steps: 10 });
+			// Still held: Hannah already sees it on its way.
+			await until("hannah sees the block move during the drag", () => posOf(hannah, ids.questions), (p) => p.x > start.x + 60 && p.y > start.y + 30);
+
+			// Across the drop it only ever moves toward where it was put: it never jumps back to where it started.
+			const frames = hannah.evaluate(
+				(id) =>
+					new Promise<number[]>((resolve) => {
+						const seen: number[] = [];
+						const sample = () => {
+							const el = document.querySelector(`[data-canvas-layer] > [data-bid="${id}"]`) as HTMLElement | null;
+							if (el) seen.push(parseFloat(el.style.left));
+							if (seen.length < 45) requestAnimationFrame(sample);
+							else resolve(seen);
+						};
+						requestAnimationFrame(sample);
+					}),
+				ids.questions,
+			);
+			await alex.mouse.up();
+			const path = await frames;
+			const dropped = await posOf(alex, ids.questions);
+			expect(dropped.x).toBeGreaterThan(start.x + 100);
+			for (let i = 1; i < path.length; i++) expect(path[i]!).toBeGreaterThanOrEqual(path[i - 1]! - 0.01);
+			await until("hannah has it where alex dropped it", () => posOf(hannah, ids.questions), (p) => p.x === dropped.x && p.y === dropped.y);
+
+			// A tab that closes in the middle of a drag leaves the block where it is stored.
+			const other = await openCanvas(e2e, "alex", WIDE);
+			try {
+				// On its label, left of where the dropped note now lies under the repository block.
+				const box = await boxOf(byId(other, ids.questions));
+				const grab = { x: box.x + 60, y: box.y + 14 };
+				await other.mouse.move(grab.x, grab.y);
+				await other.mouse.down();
+				await other.mouse.move(grab.x + 6, grab.y + 6, { steps: 2 });
+				await other.mouse.move(grab.x + 200, grab.y + 40, { steps: 10 });
+				await until("hannah sees the second drag", () => posOf(hannah, ids.questions), (p) => p.x > dropped.x + 80);
+			} finally {
+				await other.close();
+			}
+			await until("the block went back to its stored place", () => posOf(hannah, ids.questions), (p) => p.x === dropped.x && p.y === dropped.y);
+			expect(await posOf(alex, ids.questions)).toEqual(dropped);
+			await alex.keyboard.press("Escape");
+		}),
+		60_000,
+	);
+
+	test(
 		"a note dragged by one person moves by the same amount for the other",
 		journey("canvas-drag", both, async () => {
 			const before = await posOf(hannah, ids.questions);

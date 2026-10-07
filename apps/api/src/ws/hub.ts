@@ -34,6 +34,8 @@ export interface PresenceEntry {
 	view: string;
 	cursor: { x: number; y: number } | null;
 	selection: string[];
+	/** Blocks this person is dragging right now, and by how much. */
+	drag: { ids: string[]; dx: number; dy: number } | null;
 }
 
 /** Who is where. Kept per workspace, in memory. */
@@ -223,6 +225,7 @@ export function hubRoute(deps: AppDeps): WsRoute<HubData> {
 						view: message.view.slice(0, 80),
 						cursor: message.cursor ?? null,
 						selection: (message.selection ?? []).slice(0, 50),
+						drag: message.drag ? { ids: message.drag.ids.slice(0, 50), dx: message.drag.dx, dy: message.drag.dy } : null,
 					});
 					data.presentIn.add(message.workspaceId);
 					broker.publish(`ws:${message.workspaceId}`, "presence", { people: presence.list(message.workspaceId) });

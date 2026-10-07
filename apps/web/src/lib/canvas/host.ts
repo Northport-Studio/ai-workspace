@@ -36,6 +36,8 @@ export interface CanvasPerson {
 	name: string;
 	cursor: { x: number; y: number } | null;
 	selection: string[];
+	/** Blocks they are dragging right now, by `dx`,`dy` from where they were; older servers leave it out. */
+	drag?: { ids: string[]; dx: number; dy: number } | null;
 }
 
 /**
@@ -94,7 +96,7 @@ export interface CanvasHost {
 	/** Other people on this canvas, for cursors and selection outlines. */
 	readonly people: CanvasPerson[];
 	/** Announce this person's cursor (canvas coordinates) and selection. Called at most ~10 times a second. */
-	sendPresence(cursor: { x: number; y: number } | null, selection: string[]): void;
+	sendPresence(cursor: { x: number; y: number } | null, selection: string[], drag: { ids: string[]; dx: number; dy: number } | null): void;
 	/** URL the browser can load a file of this canvas from (images, attachments). `container` reads it from that project instead (a slug). */
 	fileUrl(path: string, container?: string): string;
 	/**

@@ -199,7 +199,7 @@ export class WorkspaceSession {
 	/** The blocks of the first sheet of the workspace canvas, as it last showed them: what the command palette finds from another view. */
 	#canvasBlocks = $state.raw<CanvasEntry[] | null>(null);
 	#disposed = false;
-	#presence: { cursor: { x: number; y: number } | null; selection: string[] } = { cursor: null, selection: [] };
+	#presence: { cursor: { x: number; y: number } | null; selection: string[]; drag: { ids: string[]; dx: number; dy: number } | null } = { cursor: null, selection: [], drag: null };
 
 	constructor(
 		readonly orgSlug: string,
@@ -762,7 +762,7 @@ export class WorkspaceSession {
 	setView(view: string): void {
 		if (this.view === view) return;
 		this.view = view;
-		this.#presence = { cursor: null, selection: [] };
+		this.#presence = { cursor: null, selection: [], drag: null };
 		this.#announce();
 	}
 
@@ -970,8 +970,8 @@ export class WorkspaceSession {
 		get people() {
 			return container ? session.people.filter((person) => person.view === container) : session.canvasPeople;
 		},
-		sendPresence: (cursor, selection) => {
-			session.#presence = { cursor, selection };
+		sendPresence: (cursor, selection, drag) => {
+			session.#presence = { cursor, selection, drag };
 			session.#announce();
 		},
 		fileUrl: (path, from) => session.fileUrl(path, from ?? container),
