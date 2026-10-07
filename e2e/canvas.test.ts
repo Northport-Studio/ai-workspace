@@ -211,7 +211,10 @@ describe("the workspace canvas, shared by two people", () => {
 			}
 			await until("the block went back to its stored place", () => posOf(hannah, ids.questions), (p) => p.x === dropped.x && p.y === dropped.y);
 			expect(await posOf(alex, ids.questions)).toEqual(dropped);
+			// Undo puts it back where it started, for the journeys after this one.
 			await alex.keyboard.press("Escape");
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("the block back at the start", () => posOf(page, ids.questions), (p) => p.x === start.x && p.y === start.y);
 		}),
 		60_000,
 	);

@@ -205,7 +205,8 @@ Everyone on the canvas sees the others live:
 - Once two or more people have made blocks on a canvas, each block shows a
   dot in its maker's colour on its bottom-left corner. Hover or select it to
   see their name and an outline in that colour. **Show who made what** in
-  the toolbar turns the markers off and on (remembered per person). Blocks
+  the toolbar (`Shift+W`) turns the markers off and on (remembered per
+  person). Blocks
   an agent made have no marker.
 
 ## When the runner is offline
