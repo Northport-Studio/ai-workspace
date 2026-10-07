@@ -6607,6 +6607,9 @@
 					},
 					"onGitHub": {
 						"type": "boolean"
+					},
+					"openCriteria": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -7296,13 +7299,24 @@
 									"string",
 									"null"
 								]
+							},
+							"ticks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/CriterionTick"
+								}
+							},
+							"lastCheck": {
+								"$ref": "#/components/schemas/CheckResult"
 							}
 						},
 						"required": [
 							"done",
 							"total",
 							"open",
-							"acceptedAt"
+							"acceptedAt",
+							"ticks",
+							"lastCheck"
 						]
 					},
 					"chatId": {
@@ -7691,6 +7705,61 @@
 					"name"
 				]
 			},
+			"CriterionTick": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"tickedAt": {
+						"type": "string"
+					},
+					"commits": {
+						"$ref": "#/components/schemas/CommitShas"
+					}
+				},
+				"required": [
+					"text",
+					"tickedAt",
+					"commits"
+				]
+			},
+			"CommitShas": {
+				"type": "object",
+				"additionalProperties": {
+					"type": "string"
+				}
+			},
+			"CheckResult": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"command": {
+						"type": "string"
+					},
+					"ok": {
+						"type": "boolean"
+					},
+					"exitCode": {
+						"type": "integer"
+					},
+					"at": {
+						"type": "string"
+					},
+					"commits": {
+						"$ref": "#/components/schemas/CommitShas"
+					}
+				},
+				"required": [
+					"command",
+					"ok",
+					"exitCode",
+					"at",
+					"commits"
+				]
+			},
 			"ContainerRepo": {
 				"type": "object",
 				"properties": {
@@ -7792,13 +7861,17 @@
 									"conflicting",
 									"unknown"
 								]
+							},
+							"draft": {
+								"type": "boolean"
 							}
 						},
 						"required": [
 							"number",
 							"url",
 							"state",
-							"mergeable"
+							"mergeable",
+							"draft"
 						]
 					}
 				},
@@ -8052,6 +8125,9 @@
 					"body": {
 						"type": "string",
 						"maxLength": 20000
+					},
+					"allowOpenCriteria": {
+						"type": "boolean"
 					}
 				}
 			},

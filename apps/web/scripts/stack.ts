@@ -38,6 +38,8 @@ export interface DemoStack {
 		fakeLoad(fake: FakeLoad | null): void;
 		forceLoad(sample: { cpuPercent: number | null; memPercent: number | null } | null): void;
 	};
+	/** The API forgets its live copy of a document, as it does a minute after nobody has it open. */
+	forgetDoc(docId: string): void;
 	stop(): Promise<void>;
 }
 
@@ -104,6 +106,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 		seeded,
 		dataDir,
 		github,
+		forgetDoc: (docId) => (api.deps as { rooms: { drop(docId: string): void } }).rooms.drop(docId),
 		runner: {
 			async stop() {
 				await runner?.stop();

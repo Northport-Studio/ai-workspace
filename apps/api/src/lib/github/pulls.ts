@@ -2,10 +2,11 @@ import { RequestError } from "@yard/shared";
 import type { PullRequest } from "@yard/shared/contract";
 import type { z } from "zod";
 import type { Env } from "../../env.ts";
-import { GithubError, githubRest } from "./rest.ts";
+import { GithubError, githubGraphql, githubRest } from "./rest.ts";
 
 interface GithubPull {
 	number: number;
+	node_id?: string;
 	html_url: string;
 	title: string;
 	state: "open" | "closed";
@@ -87,10 +88,13 @@ export async function listOpenPulls(env: Env, token: string, fullName: string): 
 	);
 }
 
-/** Opens a pull request as the token's owner. If one already exists for the branch, that one is returned. */
-export async function openPull(env: Env, token: string, input: { fullName: string; branch: string; base: string; title: string; body: string }): Promise<PullDto> {
+/**
+ * Opens a pull request as the token's owner, as a draft when `draft` (spec criteria are still open). If one already
+ * exists for the branch, that one is returned.
+ */
+export async function openPull(env: Env, token: string, input: { fullName: string; branch: string; base: string; title: string; body: string; draft?: boolean }): Promise<PullDto> {
 	try {
-		return toPr(await githubRest<GithubPull>(env, `/repos/${input.fullName}/pulls`, { method: "POST", token, body: { title: input.title, body: input.body, head: input.branch, base: input.base } }));
+		return toPr(await githubRest<GithubPull>(env, `/repos/${input.fullName}/pulls`, { method: "POST", token, body: { title: input.title, body: input.body, head: input.branch, base: input.base, ...(input.draft ? { draft: true } : {}) } }));
 	} catch (err) {
 		if (err instanceof GithubError && err.githubStatus === 422) {
 			const existing = await findPull(env, token, input.fullName, input.branch);
@@ -108,6 +112,32 @@ export async function pullBody(env: Env, token: string, fullName: string, number
 
 export async function setPullBody(env: Env, token: string, fullName: string, number: number, body: string): Promise<void> {
 	await githubRest(env, `/repos/${fullName}/pulls/${number}`, { method: "PATCH", token, body: { body } });
+}
+
+/**
+ * Takes a draft pull request out of draft ("Ready for review"). GitHub's REST API cannot: it is the
+ * `markPullRequestReadyForReview` mutation, on the pull request's node id.
+ */
+export async function markPullReady(env: Env, token: string, fullName: string, number: number): Promise<void> {
+	const pull = await githubRest<GithubPull>(env, `/repos/${fullName}/pulls/${number}`, { token });
+	if (!pull.draft) return;
+	if (!pull.node_id) throw new RequestError(502, "github_error", `GitHub did not say which pull request ${fullName}#${number} is.`);
+	await githubGraphql(env, token, "mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { isDraft } } }", { id: pull.node_id });
+}
+
+const CRITERIA = /\n*<!-- yard:criteria -->[\s\S]*?<!-- \/yard:criteria -->\n*/;
+
+/**
+ * A description that starts with an "Open criteria" checklist of `open` (with each one's reason), or without it
+ * when nothing is open. The section sits between two markers at the top, so it is replaced in place however
+ * people edited the rest.
+ */
+export function withOpenCriteria(body: string, open: { text: string; reason?: string | null }[]): string {
+	const section = open.length
+		? `<!-- yard:criteria -->\n## Open criteria\n\nThis pull request is a draft until these acceptance criteria of the spec are ticked, or accepted as they are in Yard:\n\n${open.map((c) => `- [ ] ${c.text}${c.reason ? `\n  - Open: ${c.reason}` : ""}`).join("\n")}\n<!-- /yard:criteria -->`
+		: "";
+	const rest = body.replace(CRITERIA, "\n\n").trim();
+	return section ? `${section}\n\n${rest}`.trim() : rest;
 }
 
 const RELATED = /\n*<!-- yard:related -->[\s\S]*?<!-- \/yard:related -->\n*/;

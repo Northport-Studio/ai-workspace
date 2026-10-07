@@ -14,7 +14,7 @@
 		direct?: boolean;
 		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs, a done project's agent at it again included; NEEDS INPUT, ERROR, STOPPED otherwise). */
 		agentState: ContainerAgentState;
-		/** The spec's criteria: a done project with some still open (and not accepted) reads DONE · N OPEN. */
+		/** The spec's criteria: a done project with some still open (and not accepted) reads N/M · K OPEN. */
 		criteria?: ContainerStatusCriteria | null;
 		/** Tooltip on the status pill: why the agent stopped. */
 		statusTitle?: string;

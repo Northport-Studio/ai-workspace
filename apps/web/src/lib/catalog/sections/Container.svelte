@@ -81,6 +81,11 @@
 			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
 			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE],
 		},
+		"push-open": {
+			head: "9/10 · 1 open",
+			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
+			actions: [{ id: "push", label: "Push changes" }, { id: "prs", label: "Open PRs →", primary: true }, CLOSE],
+		},
 		"open-prs": {
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
@@ -306,7 +311,7 @@
 			{@render specDoc()}
 			{#snippet footer()}
 				<div class="flex flex-col gap-[8px]">
-					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
+					<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} drafts={1} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 					<SpecActionBar state="done" doneHead={DONE_BARS["criteria-open"]!.head} doneText={DONE_BARS["criteria-open"]!.text} actions={DONE_BARS["criteria-open"]!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
 				</div>
 			{/snippet}
@@ -334,10 +339,12 @@
 	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
 </Demo>
 
-<Demo name="CriteriaProgress" note="none, some, all" surface="paper" column>
+<Demo name="CriteriaProgress" note="none, some, all; with ticks kept by Yard (their commits on hover of the count) and the last check, passed or failed" surface="paper" column>
 	<CriteriaProgress done={0} total={3} />
 	<CriteriaProgress done={2} total={3} />
 	<CriteriaProgress done={3} total={3} />
+	<CriteriaProgress done={2} total={3} ticks={[{ text: "Bulk select works with shift", commits: { atlas: "3f2a1c9e0b7d" } }, { text: "Unit tests cover the range", commits: { atlas: "3f2a1c9e0b7d" } }]} lastCheck={{ command: "bun run check", ok: true, exitCode: 0, commits: { atlas: "3f2a1c9e0b7d" } }} />
+	<CriteriaProgress done={1} total={3} lastCheck={{ command: "bun test e2e/assets.test.ts", ok: false, exitCode: 1, commits: { atlas: "8c1d07a44f21" } }} />
 </Demo>
 
 <Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>
@@ -347,7 +354,7 @@
 	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / push with a criterion open, headed 9/10 · 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
@@ -420,7 +427,7 @@
 	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
 </Demo>
 
-<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one, saying pull requests stay drafts (or that its draft is marked ready once they are ticked or accepted) · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
 	<OpenCriteriaCard open={3} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />

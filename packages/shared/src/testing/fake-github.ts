@@ -36,6 +36,7 @@ interface FakePull {
 	state: "open" | "closed";
 	mergedAt: string | null;
 	author: string;
+	draft?: boolean;
 	/** The repository the head branch is in when it is not this one (a pull request from a fork). */
 	headRepo?: string;
 }
@@ -54,6 +55,8 @@ export interface FakeGithub {
 	pulls: FakePull[];
 	/** Numbers of the pull requests that were merged through the API, in order. */
 	merges: number[];
+	/** Numbers of the draft pull requests marked ready for review (GraphQL `markPullRequestReadyForReview`), in order. */
+	readied: number[];
 	/** Refresh grants served so far. */
 	refreshes: number;
 	/** CI results by commit sha (`/commits/{sha}/check-runs` and `/status`), `*` for every other commit. A commit with none has no checks. */
@@ -120,7 +123,8 @@ export function startFakeGithub(): FakeGithub {
 		title: p.title,
 		state: p.state,
 		body: p.body,
-		draft: false,
+		draft: !!p.draft,
+		node_id: `PR_${p.number}`,
 		merged_at: p.mergedAt,
 		user: { login: p.author },
 		head: { ref: p.head, sha: "", repo: { full_name: p.headRepo ?? p.repo } },
@@ -227,6 +231,19 @@ export function startFakeGithub(): FakeGithub {
 
 		// --- REST -----------------------------------------------------------------
 		const user = userFor(req);
+		// GraphQL: only what REST cannot do, taking a pull request out of draft.
+		if (path === "/graphql" && req.method === "POST") {
+			if (!user) return json({ message: "Bad credentials" }, 401);
+			const query = String(body?.query ?? "");
+			if (!query.includes("markPullRequestReadyForReview")) return json({ errors: [{ message: "This fake GitHub only knows markPullRequestReadyForReview." }] });
+			const id = String((body?.variables as { id?: unknown } | undefined)?.id ?? "");
+			const pull = pulls.find((p) => `PR_${p.number}` === id);
+			const repo = pull ? repos.get(pull.repo) : undefined;
+			if (!pull || !repo || !canSee(user, repo)) return json({ data: null, errors: [{ type: "NOT_FOUND", message: `Could not resolve to a node with the global id of '${id}'` }] });
+			pull.draft = false;
+			fake.readied.push(pull.number);
+			return json({ data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } });
+		}
 		if (path === "/user") return user ? json({ id: user.id, login: user.login, name: user.name, email: null }) : json({ message: "Bad credentials" }, 401);
 		if (path === "/user/emails") return user ? json([{ email: user.email, primary: true, verified: true }]) : json({ message: "Bad credentials" }, 401);
 		if (path === "/user/repos" && req.method === "GET") return user ? json([...repos.values()].filter((r) => user.repos.has(r.fullName)).map(repoJson)) : json({ message: "Bad credentials" }, 401);
@@ -321,7 +338,7 @@ export function startFakeGithub(): FakeGithub {
 			const head = String(body?.head);
 			const exists = await run(repo.dir, "rev-parse", "--verify", "-q", `refs/heads/${head}`).catch(() => "");
 			if (!exists || pulls.some((p) => p.repo === repo.fullName && p.head === head && p.state === "open")) return json({ message: "Validation Failed" }, 422);
-			const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login };
+			const pull: FakePull = { number: ++pullSeq, repo: repo.fullName, title: String(body?.title), body: String(body?.body ?? ""), head, base: String(body?.base), state: "open", mergedAt: null, author: user.login, draft: body?.draft === true };
 			pulls.push(pull);
 			return json(pullJson(pull), 201);
 		}
@@ -335,6 +352,7 @@ export function startFakeGithub(): FakeGithub {
 		nextInstallationId: 1,
 		pulls,
 		merges: [],
+		readied: [],
 		refreshes: 0,
 		checks: new Map(),
 		checksForbidden: false,

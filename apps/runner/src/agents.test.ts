@@ -493,6 +493,9 @@ describe("containers", () => {
 		await until(async () => (await container(first.id)).status === "done", 40_000, "the work to finish");
 		const done = await container(first.id);
 		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 3, total: 3 } });
+		// It ticked each criterion as it went, through `yard criteria tick`: Yard keeps every tick with the worktree's commit.
+		expect(done.criteria.ticks).toHaveLength(3);
+		for (const tick of done.criteria.ticks) expect(tick.commits.atlas).toMatch(/^[0-9a-f]{40}$/);
 		expect(done.plan.length).toBeGreaterThan(3);
 		expect(done.plan.every((t) => t.status === "completed")).toBe(true);
 		expect(done.repos[0]).toMatchObject({ commits: 1, dirty: 0, pushed: false, unpushed: 1 });
@@ -825,6 +828,56 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${waits.id}?force=true`, { method: "DELETE" });
 		await alex.json(`/v1/workspaces/${wsId}/repos/${compassId}`, { method: "DELETE" });
 	}, 150_000);
+
+	test("criteria left open: the chat says so, the pull request is a draft that lists them first, and accepting marks it ready", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });
+		const before = gh.pulls.length;
+		// The scripted agent cannot verify a "manual check": it leaves that criterion open, with a reason.
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Wording check", instructions: "A manual check of the wording. Tidy the copy.", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).repos[0]?.pr?.state === "open", 60_000, "the pull request");
+		const done = await container(made.id);
+		expect(done).toMatchObject({ status: "done", agentState: "idle", criteria: { done: 2, total: 3, acceptedAt: null } });
+		expect(done.repos[0]!.pr).toMatchObject({ state: "open", draft: true });
+		const pull = gh.pulls.slice(before)[0]!;
+		const open = "“A manual check of the wording works as described” (a person has to check this by hand)";
+		// A draft whose description starts with the open criteria.
+		expect(pull.draft).toBe(true);
+		expect(pull.body).toStartWith("<!-- yard:criteria -->\n## Open criteria\n");
+		expect(pull.body).toContain("- [ ] A manual check of the wording works as described\n  - Open: a person has to check this by hand\n<!-- /yard:criteria -->");
+		// The chat warns when the agent finishes, and the push and pull request messages end naming the open criterion.
+		const log = (await chatOf(alex, done.chatId)).messages.filter((m) => m.role === "system").map((m) => m.text);
+		expect(log).toContain(`The agent finished with 1 of 3 criteria still open: ${open}. Continue working, or accept as is.`);
+		expect(log.some((t) => t.includes("Opened a draft pull request:") && t.endsWith(`1 of 3 criteria still open: ${open}.`))).toBe(true);
+		expect(log.some((t) => t.startsWith(`Alex K opened PR #${pull.number} in atlas.`) && t.endsWith(`1 of 3 criteria still open: ${open}`))).toBe(true);
+		// Opening pull requests by hand with criteria open needs a confirmation.
+		const refused = await alex.request(`/v1/containers/${made.id}/prs`, { json: {} });
+		expect(refused.status).toBe(409);
+		expect(await refused.json()).toMatchObject({ code: "criteria_open" });
+
+		// The last criterion ticked (as `yard criteria tick` does): the section goes and the draft is marked ready for
+		// review, with GitHub's GraphQL mutation.
+		const containers = stack.api.deps.containers;
+		const row = (await containers.byId(made.id))!;
+		const manual = (await containers.criteriaList(row)).items.find((item) => !item.ticked)!;
+		expect(manual.text).toBe("A manual check of the wording works as described");
+		await containers.tickCriterion(row, manual.index, { commits: {}, by: "agent" });
+		await until(() => gh.readied.includes(pull.number), 15_000, "the pull request marked ready");
+		expect(pull.draft).toBe(false);
+		await until(() => !pull.body.includes("yard:criteria"), 15_000, "the section removed");
+		expect(pull.body).toStartWith("From the project [Wording check]");
+		await until(async () => (await container(made.id)).repos[0]?.pr?.draft === false, 15_000, "the draft flag cleared");
+		await until(async () => (await chatOf(alex, done.chatId)).messages.some((m) => m.role === "system" && m.text.startsWith("Pull requests marked ready for review: all criteria ticked")), 15_000, "the ready message");
+
+		// Open again: the section is back. Accepted as is: it goes again.
+		await containers.untickCriterion((await containers.byId(made.id))!, manual.index, "a person has to check this by hand");
+		await until(() => pull.body.startsWith("<!-- yard:criteria -->"), 15_000, "the section back");
+		await alex.json(`/v1/containers/${made.id}/accept-criteria`, { method: "POST" });
+		await until(() => !pull.body.includes("yard:criteria"), 15_000, "the section removed on accept");
+		expect(gh.readied.filter((n) => n === pull.number)).toHaveLength(1);
+
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: false, autoPush: false } });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 120_000);
 
 	test("a pull request that conflicts is not merged: nothing is merged, the agent resolves it, and after the push it merges", async () => {
 		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Rename the header\n@@write atlas/yard-changes.md\n- written in the project\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Project notes'", flow: "direct", repos: [{ repoId: atlasId, mode: "worktree" }] } });

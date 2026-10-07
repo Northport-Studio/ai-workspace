@@ -274,7 +274,7 @@ export interface ContainerInfo {
 	status: "creating" | "draft" | "ready" | "done";
 	/** With the status it decides the label (`containerStatusInfo`). */
 	agentState: "idle" | "running" | "awaiting_input" | "error" | "background";
-	/** A done project with criteria still open (and not accepted) reads DONE · N OPEN. */
+	/** A done project with criteria still open (and not accepted) reads N/M · K OPEN. */
 	criteria: { done: number; total: number; accepted: boolean };
 	direct: boolean;
 	agentText: string | null;
