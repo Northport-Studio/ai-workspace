@@ -4,7 +4,7 @@ slug: features/canvas
 description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
 section: Features
 order: 1
-updated: 2026-10-06
+updated: 2026-10-07
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -191,6 +191,22 @@ the canvas. The first one, **Canvas**, is the canvas the workspace always had.
 
 Deleting a sheet removes it for everyone; its files stay in the workspace's
 [history](history.md).
+
+## Working together
+
+Everyone on the canvas sees the others live:
+
+- Each person's cursor glides with their name, in their own colour (the
+  same as their avatar). Panning or zooming your view moves it with the
+  canvas at once.
+- While someone drags blocks, you see them move with the drag, before it is
+  dropped. If their tab closes mid-drag, the blocks go back to where they
+  were.
+- Once two or more people have made blocks on a canvas, each block shows a
+  dot in its maker's colour on its bottom-left corner. Hover or select it to
+  see their name and an outline in that colour. **Show who made what** in
+  the toolbar turns the markers off and on (remembered per person). Blocks
+  an agent made have no marker.
 
 ## When the runner is offline
 
