@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
-import { boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, toBoxPath } from "./docker.ts";
+import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath } from "./docker.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -60,6 +60,58 @@ describe("docker run arguments", () => {
 	test("GPU access is opt-in", () => {
 		expect(joined).not.toContain("--gpus");
 		expect(buildRunArgs({ ...spec, gpu: true }, "yard-box:latest").join(" ")).toContain("--gpus all");
+	});
+});
+
+/** A runner started natively on Windows with Docker Desktop: its home and run directory are Windows paths. */
+const windowsSpec: BoxSpec = {
+	...spec,
+	home: "C:\\Users\\andre\\.yard\\home\\yws-1",
+	workdir: "C:\\Users\\andre\\.yard\\home\\yws-1",
+	runDir: "C:\\Users\\andre\\.yard\\run\\ws-ws_1",
+};
+
+describe("docker run arguments on Windows", () => {
+	const args = buildRunArgs(windowsSpec, "yard-box:latest");
+	const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
+	/** A `-v` value split into source, target and mode, where the source may start with a drive letter. */
+	const target = (mount: string) => mount.replace(/^[A-Za-z]:/, "").split(":").slice(1);
+
+	test("Windows paths are told apart from POSIX ones", () => {
+		expect(isWindowsPath("C:\\Users\\andre")).toBe(true);
+		expect(isWindowsPath("d:/yard/home")).toBe(true);
+		expect(isWindowsPath("\\\\server\\share\\yard")).toBe(true);
+		expect(isWindowsPath("/var/lib/yard/home/yws-1")).toBe(false);
+		expect(isWindowsPath("C:relative")).toBe(false);
+	});
+
+	test("the workspace is not mounted at its host path, which cannot be a target in a Linux box", () => {
+		expect(mounts).toEqual([
+			"C:\\Users\\andre\\.yard\\home\\yws-1\\.yard\\userhome:/home/yws-1",
+			"C:\\Users\\andre\\.yard\\home\\yws-1:/home/yws-1/workspace",
+			"C:\\Users\\andre\\.yard\\run\\ws-ws_1:/run/yard",
+			"C:\\Users\\andre\\.yard\\run\\ws-ws_1\\etc\\passwd:/etc/passwd:ro",
+			"C:\\Users\\andre\\.yard\\run\\ws-ws_1\\etc\\group:/etc/group:ro",
+		]);
+	});
+
+	test("every mount target is a Linux path, and nothing after it but a :ro mode", () => {
+		for (const mount of mounts) {
+			const [to, mode, ...rest] = target(mount);
+			expect(to!.startsWith("/")).toBe(true);
+			expect(mode === undefined || mode === "ro").toBe(true);
+			expect(rest).toEqual([]);
+		}
+		expect(args.join(" ")).toContain("-w /home/yws-1/workspace ");
+	});
+
+	test("the host's display is not shared: Windows has no X11 socket", () => {
+		const shared = buildRunArgs({ ...windowsSpec, hostDisplay: ":0" }, "yard-box:latest").join(" ");
+		expect(shared).not.toContain("X11-unix");
+	});
+
+	test("the layout is unchanged, so Linux boxes are reused", () => {
+		expect(BOX_LAYOUT).toBe("5");
 	});
 });
 

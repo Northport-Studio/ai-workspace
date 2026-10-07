@@ -1,5 +1,5 @@
 import { chownSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
@@ -12,6 +12,15 @@ export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
 export const BOX_LAYOUT = "5";
+
+/**
+ * Whether a host path is a Windows one (`C:\…`, `C:/…` or `\\server\share`): the runner runs natively on Windows
+ * with Docker Desktop. Decided from the path, not `process.platform`, so it is the same in tests on Linux.
+ */
+export const isWindowsPath = (path: string) => /^[A-Za-z]:[\\/]|^\\\\/.test(path);
+
+/** `join` for paths under a box's host directories, with the separators of the host they are on. */
+const hostJoin = (spec: Pick<BoxSpec, "home">, ...parts: string[]) => (isWindowsPath(spec.home) ? win32.join(...parts) : join(...parts));
 
 /** The box user's `$HOME`. Never the host's path: nothing inside should look like the machine it runs on. */
 export const boxHome = (spec: Pick<BoxSpec, "user">) => `/home/${spec.user}`;
@@ -34,7 +43,9 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home">, hostPath: string
  * (`.yard/userhome` on the host) so tool caches and dotfiles stay out of the
  * workspace. It is also mounted at the path it has on the host, which the
  * runner uses for its own commands and which keeps the absolute pointers git
- * writes into worktrees valid whichever way they were created.
+ * writes into worktrees valid whichever way they were created. On Windows that
+ * mount cannot exist (a `C:\…` path is no target inside a Linux box), so host
+ * paths are translated for the box instead (`buildExecArgs`).
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
 export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
@@ -57,6 +68,7 @@ export const memoryBytes = (spec: Pick<BoxSpec, "limits">) => (spec.limits.memor
 
 /** `owner` is the data directory's instance id (`data-dir-owner.ts`), so runners sharing one Docker host never take each other's boxes. */
 export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): string[] {
+	const windows = isWindowsPath(spec.home);
 	const args = [
 		"run",
 		"-d",
@@ -89,18 +101,17 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 		"-w",
 		toBoxPath(spec, spec.workdir),
 		"-v",
-		`${join(spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		`${hostJoin(spec, spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
 		"-v",
 		`${spec.home}:${boxWorkspace(spec)}`,
-		"-v",
-		`${spec.home}:${spec.home}`,
+		...(windows ? [] : ["-v", `${spec.home}:${spec.home}`]),
 		"-v",
 		`${spec.runDir}:/run/yard`,
 		// The workspace account exists inside the box too, so `whoami`, ssh and `~` behave.
 		"-v",
-		`${join(spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
+		`${hostJoin(spec, spec.runDir, "etc", "passwd")}:/etc/passwd:ro`,
 		"-v",
-		`${join(spec.runDir, "etc", "group")}:/etc/group:ro`,
+		`${hostJoin(spec, spec.runDir, "etc", "group")}:/etc/group:ro`,
 		"--tmpfs",
 		"/tmp:exec,mode=1777",
 	];
@@ -110,8 +121,8 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 	if (spec.limits.memory) args.push("--memory", spec.limits.memory, "--memory-swap", spec.limits.memory);
 	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
-	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen.
-	if (spec.hostDisplay) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
+	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen. Windows has no X11 socket.
+	if (spec.hostDisplay && !windows) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
 	for (const [key, value] of Object.entries(spec.env)) args.push("-e", `${key}=${value}`);
 	args.push(image, "sleep", "infinity");
 	return args;
