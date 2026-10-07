@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
+import { MigrationRenumber, onlyMigrations, renumberMessage, type Renumbered } from "./migrations.ts";
 import type { Git, GitOptions } from "./run.ts";
 
 export const YARD_AUTHOR: GitAuthor = { name: "Yard", email: "yard@localhost" };
@@ -52,7 +53,11 @@ export function assertBranch(value: string): string {
 }
 
 export class GitOps {
-	constructor(private readonly git: Git) {}
+	private readonly migrations: MigrationRenumber;
+
+	constructor(private readonly git: Git) {
+		this.migrations = new MigrationRenumber(git);
+	}
 
 	/** A history repo: created once, with an exclude file that controls what is tracked. */
 	async initHistoryRepo(spec: BoxSpec, dir: string, exclude: string): Promise<void> {
@@ -188,8 +193,10 @@ export class GitOps {
 	/**
 	 * Fetch, then merge `base` into the branch. A merge and not a rebase: the branch may have an open pull request and
 	 * is never force-pushed. On a conflict the merge is aborted, so the tree is as it was, and the files are answered.
+	 * Drizzle migrations both sides numbered the same are renumbered (`renumbered`): when they are all that conflicts,
+	 * the merge is finished without anyone, and after a clean merge the renumbering is a commit of its own.
 	 */
-	updateFromBase(spec: BoxSpec, dir: string, base: string, author: GitAuthor, options: Pick<GitOptions, "auth"> = {}): Promise<{ result: "merged" | "up_to_date" | "conflict"; head: string | null; files: string[] }> {
+	updateFromBase(spec: BoxSpec, dir: string, base: string, author: GitAuthor, options: Pick<GitOptions, "auth"> = {}): Promise<{ result: "merged" | "up_to_date" | "conflict"; head: string | null; files: string[]; renumbered?: Renumbered[] }> {
 		return withLock(dir, async () => {
 			assertBranchOrSha(base);
 			await this.assertNoOperation(spec, dir);
@@ -201,10 +208,30 @@ export class GitOps {
 			if (res.code !== 0) {
 				const files = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U", "-z"], { allowFail: true })).stdout.split("\0").filter(Boolean);
 				if ((await this.operation(spec, dir)) !== "merge") throw new RpcError("git_failed", `git merge failed: ${(res.stderr || res.stdout).trim().split("\n").slice(-3).join(" ").slice(0, 400)}`);
+				// Only the journal and snapshots of migrations both sides numbered the same: renumbered, and the merge finished.
+				if (onlyMigrations(files) && before.head) {
+					const renumbered = await this.migrations.renumber(spec, dir, before.head, base).catch(() => []);
+					const left = (await this.git.run(spec, dir, ["diff", "--name-only", "--diff-filter=U", "-z"], { allowFail: true })).stdout.split("\0").filter(Boolean);
+					if (renumbered.length && !left.length) {
+						await this.git.run(spec, dir, ["commit", "-q", "--no-edit"], { author });
+						return { result: "merged" as const, head: await this.head(spec, dir), files: [], renumbered };
+					}
+				}
 				await this.git.run(spec, dir, ["merge", "--abort"]);
 				return { result: "conflict" as const, head: before.head, files };
 			}
 			const head = await this.head(spec, dir);
+			// Merged cleanly, yet both sides may have used the same migration numbers: ours move up after base's.
+			if (head !== before.head && before.head) {
+				const renumbered = await this.migrations.renumber(spec, dir, before.head, base).catch(async () => {
+					await this.git.run(spec, dir, ["reset", "-q", "--hard", "HEAD"], { allowFail: true });
+					return [];
+				});
+				if (renumbered.length) {
+					await this.git.run(spec, dir, ["commit", "-q", "-m", renumberMessage(renumbered)], { author });
+					return { result: "merged" as const, head: await this.head(spec, dir), files: [], renumbered };
+				}
+			}
 			return { result: head === before.head ? ("up_to_date" as const) : ("merged" as const), head, files: [] };
 		});
 	}

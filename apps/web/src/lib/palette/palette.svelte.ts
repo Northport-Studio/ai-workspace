@@ -115,6 +115,7 @@ export class CommandPalette {
 		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, run, ...extra });
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
+			action("new-tree", "New tree", () => void session.addTree(), { keywords: "add block canvas outline hierarchy mind map", suggested: false });
 			action("create-spec", "Create spec", () => this.#createSpec(session), { keywords: "new project" });
 		}
 		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });

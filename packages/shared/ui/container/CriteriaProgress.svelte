@@ -1,14 +1,24 @@
 <script lang="ts">
+	interface Baseline {
+		repo: string;
+		branch: string;
+		sha: string;
+		/** Failures the base branch has. */
+		count: number;
+	}
+
 	interface Props {
 		done: number;
 		total: number;
+		/** The test baselines open criteria were compared against, one per repository: `main@a1b2c3d · 14 failing`. */
+		baselines?: Baseline[];
 		/** Criteria ticked through `yard criteria tick`, with the commits they were verified on (`{ repo: sha }`). */
 		ticks?: { text: string; commits: Record<string, string> }[];
 		/** The last check the agent ran with `yard check`. */
 		lastCheck?: { command: string; ok: boolean; exitCode: number; commits: Record<string, string> } | null;
 	}
 
-	let { done, total, ticks = [], lastCheck = null }: Props = $props();
+	let { done, total, baselines = [], ticks = [], lastCheck = null }: Props = $props();
 
 	const pct = $derived(total > 0 ? Math.round((Math.min(done, total) / total) * 100) : 0);
 	const short = (commits: Record<string, string>) => Object.values(commits).map((sha) => sha.slice(0, 7)).join(" ");
@@ -27,5 +37,14 @@
 	</div>
 	{#if checkLine}
 		<span class={["min-w-0 truncate", lastCheck!.ok ? "text-ink-5" : "text-red"]} title={lastCheck!.command} data-last-check={lastCheck!.ok ? "passed" : "failed"}>{checkLine}</span>
+	{/if}
+	{#if baselines.length}
+		<div class="flex flex-wrap justify-end gap-x-[10px] gap-y-[2px] text-[10.5px]" data-criteria-baseline>
+			{#each baselines as b (b.repo)}
+				<span title={`Open criteria were compared against the test baseline of ${b.repo} at ${b.branch}@${b.sha}`}>
+					{baselines.length > 1 ? `${b.repo} · ` : ""}baseline {b.branch}@{b.sha.slice(0, 7)} · {b.count} failing
+				</span>
+			{/each}
+		</div>
 	{/if}
 </div>

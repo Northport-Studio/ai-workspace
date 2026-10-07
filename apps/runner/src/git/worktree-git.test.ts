@@ -199,4 +199,68 @@ describe("git actions of a worktree", () => {
 		await git(other, "pull", "-q", "--ff-only", "origin", "main");
 		await git(other, "merge", "-q", "--no-edit", `origin/ctr/${SLUG}`);
 	});
+
+	test("two branches that both add migration 0001: the merge finishes without the agent, ours move to 0002 and the journal is regenerated", async () => {
+		const D = "apps/api/drizzle";
+		const entry = (idx: number, tag: string) => ({ idx, version: "7", when: 1_700_000_000_000 + idx, tag, breakpoints: true });
+		const snapshot = (id: string, prevId: string, tables: string[]) => JSON.stringify({ id, prevId, version: "7", dialect: "postgresql", tables: Object.fromEntries(tables.map((t) => [t, {}])) }, null, 2);
+		const journal = (tags: string[]) => JSON.stringify({ version: "7", dialect: "postgresql", entries: tags.map((tag, i) => entry(i, tag)) }, null, 2);
+		const files = (dir: string, map: Record<string, string>) => {
+			for (const [path, content] of Object.entries(map)) {
+				mkdirSync(join(dir, path, ".."), { recursive: true });
+				writeFileSync(join(dir, path), content);
+			}
+		};
+		// Both start from 0000.
+		await git(other, "checkout", "-q", "main");
+		await git(other, "pull", "-q", "--ff-only", "origin", "main");
+		files(other, { [`${D}/0000_init.sql`]: "CREATE TABLE a ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init"]), [`${D}/meta/0000_snapshot.json`]: snapshot("s0", "00000000-0000-0000-0000-000000000000", ["a"]) });
+		await git(other, "add", "-A");
+		await git(other, "commit", "-q", "-m", "Add the first migration");
+		await git(other, "push", "-q", "origin", "main");
+		expect((await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR })).result).toBe("merged");
+
+		// Main adds 0001_base_thing; the project adds 0001_our_thing.
+		files(other, { [`${D}/0001_base_thing.sql`]: "CREATE TABLE b ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init", "0001_base_thing"]), [`${D}/meta/0001_snapshot.json`]: snapshot("s1-base", "s0", ["a", "b"]) });
+		await git(other, "add", "-A");
+		await git(other, "commit", "-q", "-m", "Add the base's migration");
+		await git(other, "push", "-q", "origin", "main");
+		files(tree, { [`${D}/0001_our_thing.sql`]: "CREATE TABLE c ();\n", [`${D}/meta/_journal.json`]: journal(["0000_init", "0001_our_thing"]), [`${D}/meta/0001_snapshot.json`]: snapshot("s1-ours", "s0", ["a", "c"]) });
+		await t.call("git.commit", { root, message: "Add our migration", author: AUTHOR });
+		await t.call("git.fetch", { root });
+		// git alone stops on the journal and the snapshot.
+		expect((await t.call("git.conflictPreview", { root, base: BASE })).files.sort()).toEqual([`${D}/meta/0001_snapshot.json`, `${D}/meta/_journal.json`]);
+
+		const update = await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR });
+		expect(update).toMatchObject({ result: "merged", files: [], renumbered: [{ from: `${D}/0001_our_thing.sql`, to: `${D}/0002_our_thing.sql` }] });
+		expect(await status()).toMatchObject({ dirty: 0, operation: null, conflicted: [], behindBase: 0 });
+		expect(await git(tree, "rev-parse", "HEAD^2")).toBe(await git(tree, "rev-parse", BASE));
+		expect(existsSync(join(tree, D, "0001_our_thing.sql"))).toBe(false);
+		expect(readFileSync(join(tree, D, "0001_base_thing.sql"), "utf8")).toBe("CREATE TABLE b ();\n");
+		expect(readFileSync(join(tree, D, "0002_our_thing.sql"), "utf8")).toBe("CREATE TABLE c ();\n");
+		// Base's journal and snapshot as base has them, then ours, chained after base's last snapshot.
+		const merged = JSON.parse(readFileSync(join(tree, D, "meta/_journal.json"), "utf8")) as { entries: { idx: number; tag: string; when: number }[] };
+		expect(merged.entries.map((e) => [e.idx, e.tag])).toEqual([
+			[0, "0000_init"],
+			[1, "0001_base_thing"],
+			[2, "0002_our_thing"],
+		]);
+		expect(merged.entries[2]!.when).toBe(1_700_000_000_001);
+		expect(JSON.parse(readFileSync(join(tree, D, "meta/0001_snapshot.json"), "utf8"))).toMatchObject({ id: "s1-base", prevId: "s0" });
+		expect(JSON.parse(readFileSync(join(tree, D, "meta/0002_snapshot.json"), "utf8"))).toMatchObject({ id: "s1-ours", prevId: "s1-base", tables: { a: {}, c: {} } });
+		expect((await t.call("git.log", { root, limit: 1 })).commits[0]).toMatchObject({ author: "Alex Kim" });
+		// Nothing left to merge.
+		expect((await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR })).result).toBe("up_to_date");
+	});
+
+	test("a real conflict next to the migrations is left to the agent, with the tree as it was", async () => {
+		const before = await status();
+		await pushToMain("config.txt", "colour = green\n", "Green on main");
+		await commitHere("config.txt", "colour = purple\n", "Purple here");
+		const update = await t.call("git.updateFromBase", { root, base: BASE, author: AUTHOR });
+		expect(update).toMatchObject({ result: "conflict", files: ["config.txt"] });
+		expect(update.renumbered).toBeUndefined();
+		expect(await status()).toMatchObject({ dirty: 0, operation: null, conflicted: [] });
+		expect((await status()).head).not.toBe(before.head);
+	});
 });

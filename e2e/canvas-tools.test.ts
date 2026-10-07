@@ -362,7 +362,7 @@ describe("canvas tools", () => {
 			await alex.mouse.click(free.x, free.y, { button: "right" });
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Add note", "Add link…", "Add repository…", "Add group", "Upload files…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
+			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Add note", "Add link…", "Add repository…", "Add group", "Add tree", "Upload files…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
 			await menu.getByRole("menuitem", { name: "Organize…" }).click();
 			const dialog = alex.locator("[data-dialog='organize']");
 			await dialog.getByRole("radio", { name: /By proximity/ }).click();

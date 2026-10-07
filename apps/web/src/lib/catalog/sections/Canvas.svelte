@@ -37,6 +37,8 @@
 		ModeSwitch,
 		NoteAttachment,
 		NoteBlock,
+		TreeBlock,
+		type TreeBlockNode,
 		PresenceCursor,
 		ReferenceCard,
 		ReferencePicker,
@@ -49,6 +51,7 @@
 		ViewSwitch,
 		WebFrame,
 		ZoomControl,
+		linkEdgePath,
 		sourceEdgePath,
 		REPO_PICKER_CONNECT,
 		REPO_PICKER_CREATE,
@@ -392,6 +395,13 @@
 	let miniMode = $state<CanvasMode>("select");
 	let miniNote = $state("Click a block to select it, shift-click to add. A block's badge names the projects that link it.");
 
+	let treeDemo = $state<TreeBlockNode[]>([
+		{ id: "t1", title: "Design", children: [{ id: "t11", title: "Tokens", linked: true, linkLabel: "canvas/tokens.md", children: [] }, { id: "t12", title: "Components", children: [{ id: "t121", title: "Buttons", children: [] }] }] },
+		{ id: "t2", title: "Build", collapsed: true, children: [{ id: "t21", title: "API", children: [] }, { id: "t22", title: "Web", children: [] }] },
+		{ id: "t3", title: "Ship", linked: true, linkLabel: "Launch checklist", children: [{ id: "t31", title: "Docs", children: [] }] },
+	]);
+	const foldDemo = (nodes: TreeBlockNode[], id: string): TreeBlockNode[] => nodes.map((n) => (n.id === id ? { ...n, collapsed: !n.collapsed } : { ...n, children: foldDemo(n.children, id) }));
+
 	const selectedBlocks = $derived(sel);
 	const single = $derived(sel.length === 1 && miniMode === "select" ? sel[0] : null);
 	const edges: CanvasEdge[] = [{ id: "r1-f1", kind: "source", d: sourceEdgePath(rects.r1!, rects.f1!) }];
@@ -408,7 +418,7 @@
 	<BlockActionBar {actions} onaction={(id) => (miniNote = `Action: ${id}`)} />
 {/snippet}
 
-<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis)" surface="canvas">
+<Demo name="BlockFrame" note="positioned wrapper: idle, selected with toolbar + badge (a button: the projects that link the block hang from it) + grips (corners and edges; double-click one to reset), drop target with a plain badge, dimmed, local edit, fixed height, being dragged, pinned (a striped accent border, always), pinned and selected (both borders), done (green: every project that linked it is done; a long title ends in an ellipsis), zoomed out (the title alone)" surface="canvas">
 	<div class="relative h-[300px] w-full">
 		<BlockFrame id="fr1" x={10} y={56} width={200} selected={frameSelected === "fr1"} onpointerdown={() => (frameSelected = "fr1")}>
 			<LinkBlock title="Idle block" url="support.northport.dev/t/4471" />
@@ -467,6 +477,19 @@
 			<LinkBlock title="Pinned and selected" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<span class="absolute bottom-0 left-[10px] font-mono text-[11px] text-fg-4">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
+	</div>
+	<div class="flex w-[300px] flex-none flex-col gap-[6px] self-start" data-far-demo>
+		<span class="font-mono text-[10.5px] text-fg-4">Zoomed out to 40%: the title alone, still readable</span>
+		<div class="relative h-[100px] w-[300px] overflow-hidden">
+			<div class="absolute left-0 top-0 h-[250px] w-[750px] origin-top-left" style="transform:scale(0.4)">
+				<BlockFrame id="far1" x={20} y={20} width={280} height={180} selected={false} zoom={0.4} title="Bulk select in the asset library">
+					<NoteBlock author="Alex" preview={[]} />
+				</BlockFrame>
+				<BlockFrame id="far2" x={360} y={20} width={300} height={180} selected={false} zoom={0.4} title="northport/atlas">
+					<NoteBlock author="Alex" preview={[]} />
+				</BlockFrame>
+			</div>
+		</div>
 	</div>
 </Demo>
 
@@ -868,6 +891,21 @@
 	</div>
 </Demo>
 
+<Demo name="TreeBlock" note="branches coloured per top-level branch, a folded branch with its count, nodes that open what they link to; zoomed out (depth 2: the top two levels); empty" surface="canvas">
+	<div class="h-[260px] w-[320px] self-start">
+		<TreeBlock
+			title="Launch plan"
+			nodes={treeDemo}
+			ontoggle={(id) => (treeDemo = foldDemo(treeDemo, id))}
+			onopen={(id) => (miniNote = `Open: ${id}`)}
+		/>
+	</div>
+	<div class="h-[160px] w-[320px] self-start">
+		<TreeBlock title="Launch plan" nodes={treeDemo} depth={2} />
+	</div>
+	<div class="h-[90px] w-[240px] self-start"><TreeBlock title="Empty" nodes={[]} /></div>
+</Demo>
+
 <Demo name="ChatLogBlock" note="last lines by tone, long text, empty, made taller (lines wrap and scroll)" surface="canvas">
 	<div class="h-[150px] w-[250px] self-start">
 		<ChatLogBlock
@@ -985,11 +1023,17 @@
 	</div>
 </Demo>
 
-<Demo name="EdgeLayer" note="repo → extracted file" surface="canvas">
-	<div class="relative h-[170px] w-full overflow-hidden">
-		<EdgeLayer edges={[{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) }]} />
+<Demo name="EdgeLayer" note="repo → extracted file; a connector with a label (yard-canvas connect)" surface="canvas">
+	<div class="relative h-[300px] w-full overflow-hidden">
+		<EdgeLayer
+			edges={[
+				{ id: "s", kind: "source", d: sourceEdgePath({ x: 20, y: 20, w: 220, h: 60 }, { x: 360, y: 90, w: 220, h: 60 }) },
+				{ id: "l", kind: "link", label: "depends on", ...linkEdgePath({ x: 360, y: 90, w: 220, h: 60 }, { x: 120, y: 210, w: 220, h: 60 }) },
+			]}
+		/>
 		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface-3 p-[10px] font-mono text-[11px] text-fg-3">repo</div>
 		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-accent/30 bg-surface p-[10px] font-mono text-[11px] text-fg-3">file</div>
+		<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-[12px] border border-line-soft bg-surface p-[10px] font-mono text-[11px] text-fg-3">note</div>
 	</div>
 </Demo>
 

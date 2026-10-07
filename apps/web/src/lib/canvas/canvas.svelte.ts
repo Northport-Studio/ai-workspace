@@ -12,8 +12,17 @@ import {
 	blockTitle,
 	deleteBlocks,
 	edgesFor,
+	edgesMap,
 	emptySpot,
 	freeSpot,
+	placeNew,
+	readEdges,
+	readSettings,
+	settingsMap,
+	treeNodes,
+	type CanvasLayout,
+	type Edge,
+	type TreeNode,
 	getBlock,
 	groupBlocks,
 	groupLayout,
@@ -46,7 +55,7 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, docLines, docText, fragmentToMarkdown, fragmentToNode, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
+import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
@@ -309,6 +318,10 @@ export class CanvasState {
 	/** The document is being read from the server again while the one on screen stays up; nothing is editable until it has arrived. */
 	refreshing = $state(false);
 	blocks = $state.raw<Block[]>([]);
+	/** The connectors stored in the document (`edges`), between blocks it has. */
+	connectors = $state.raw<Edge[]>([]);
+	/** How new blocks are placed on this canvas (its `layout` setting). */
+	layout = $state<CanvasLayout>("free");
 
 	selection = $state.raw<ReadonlySet<string>>(new Set());
 	mode = $state<CanvasMode>("select");
@@ -635,7 +648,7 @@ export class CanvasState {
 				}),
 			);
 
-		const undo = new Y.UndoManager([blocksMap(doc)], { trackedOrigins: new Set([this.#origin]), captureTimeout: 400 });
+		const undo = new Y.UndoManager([blocksMap(doc), edgesMap(doc)], { trackedOrigins: new Set([this.#origin]), captureTimeout: 400 });
 		// Every step is named for the toolbar ("Undo move"). A step that is undone keeps its name on the redo stack, and back.
 		const named = ({ stackItem }: { stackItem: Y.UndoManager["undoStack"][number] }) => {
 			if (!undo.undoing && !undo.redoing) {
@@ -664,9 +677,13 @@ export class CanvasState {
 		};
 		const onUpdate = () => this.#schedule();
 		blocksMap(doc).observe(onBlocks);
+		edgesMap(doc).observe(onBlocks);
+		settingsMap(doc).observe(onBlocks);
 		doc.on("update", onUpdate);
 		opened.stop.push(() => {
 			blocksMap(doc).unobserve(onBlocks);
+			edgesMap(doc).unobserve(onBlocks);
+			settingsMap(doc).unobserve(onBlocks);
 			doc.off("update", onUpdate);
 			undo.off("stack-item-added", named);
 			undo.off("stack-item-updated", named);
@@ -737,6 +754,8 @@ export class CanvasState {
 		const archived = archivedIds(all);
 		const blocks = all.filter((block) => !archived.has(block.id) && (this.host.showHidden || !(block.type === "mirror" && block.hidden)));
 		this.blocks = blocks;
+		this.connectors = readEdges(this.doc);
+		this.layout = readSettings(this.doc).layout;
 		const ids = new Set<string>();
 		for (const block of blocks) ids.add(block.id);
 		// Archived notes too: undoing a change to one, or restoring it, needs its text in the history's scope.
@@ -1128,11 +1147,12 @@ export class CanvasState {
 
 	readonly edges = $derived.by((): CanvasEdge[] => {
 		const out: CanvasEdge[] = [];
-		for (const edge of edgesFor(this.blocks)) {
+		for (const edge of edgesFor(this.blocks, this.connectors)) {
 			const from = this.byId.get(edge.from);
 			const to = this.byId.get(edge.to);
 			if (!from || !to) continue;
-			out.push({ id: edge.id, kind: edge.kind, d: sourceEdgePath(this.rectOf(from), this.rectOf(to)) });
+			if (edge.kind === "source") out.push({ id: edge.id, kind: edge.kind, d: sourceEdgePath(this.rectOf(from), this.rectOf(to)) });
+			else out.push({ id: edge.id, kind: edge.kind, label: edge.label, ...linkEdgePath(this.rectOf(from), this.rectOf(to)) });
 		}
 		return out;
 	});
@@ -1942,50 +1962,19 @@ export class CanvasState {
 
 	/**
 	 * Where a new block goes. At `at` when a point was given (a drop, a paste
-	 * under the pointer). Otherwise the place nearest the middle of the view
-	 * (or nearest `near`) that covers the least of what is already there, so
-	 * new blocks do not pile up on each other.
+	 * under the pointer). Otherwise by the canvas's layout: in its order
+	 * (`grid`, `column`, …), or the free place nearest the middle of the view
+	 * (or nearest `near`), so new blocks never pile up on each other.
 	 */
 	#spot(width: number, height: number, at?: Point, near?: Point, without?: ReadonlySet<string>): Point {
 		if (at) return freeSpot(this.blocks, at.x, at.y);
+		// The same search the runner places an agent's blocks with (`placeNew`), with the heights as drawn here.
+		const measure = (block: Block) => this.rectOf(block).h;
+		if (this.layout !== "free" && !near) return placeNew(this.blocks, width, height, this.layout, { measure, without, gap: 20 });
 		const view = this.view;
 		const zoom = this.viewport.zoom;
 		const wanted = near ?? { x: view.x + (view.w - width) / 2, y: view.y + (view.h - height) / 2 - 20 / zoom };
-		// Inside the view and clear of the controls along its top and bottom edges; around `near` when that is where it should go.
-		const area = near
-			? { left: near.x - 600, top: near.y - 400, right: near.x + 600 + width, bottom: near.y + 400 + height }
-			: { left: view.x + 16 / zoom, top: view.y + 60 / zoom, right: view.x + view.w - 16 / zoom, bottom: view.y + view.h - 84 / zoom };
-		// `without`: blocks that are about to leave the canvas (into a new group) take up no room.
-		const taken = this.topLevel.filter((block) => !without?.has(block.id)).map((block) => this.rectOf(block));
-		const gap = 20;
-		const covered = (p: Point) => {
-			let total = 0;
-			for (const rect of taken) {
-				const w = Math.min(p.x + width + gap, rect.x + rect.w) - Math.max(p.x - gap, rect.x);
-				const h = Math.min(p.y + height + gap, rect.y + rect.h) - Math.max(p.y - gap, rect.y);
-				if (w > 0 && h > 0) total += w * h;
-			}
-			return total;
-		};
-		const step = 40;
-		let best: Point | null = null;
-		let bestCovered = Infinity;
-		let bestDistance = Infinity;
-		for (let x = wanted.x - Math.floor((wanted.x - area.left) / step) * step; x + width <= area.right; x += step) {
-			for (let y = wanted.y - Math.floor((wanted.y - area.top) / step) * step; y + height <= area.bottom; y += step) {
-				if (x < area.left || y < area.top) continue;
-				const distance = Math.hypot(x - wanted.x, y - wanted.y);
-				// Cheap test first: only a nearer place can win among the free ones.
-				if (bestCovered === 0 && distance >= bestDistance) continue;
-				const amount = covered({ x, y });
-				if (amount < bestCovered || (amount === bestCovered && distance < bestDistance)) {
-					best = { x, y };
-					bestCovered = amount;
-					bestDistance = distance;
-				}
-			}
-		}
-		return best ? { x: Math.round(best.x), y: Math.round(best.y) } : freeSpot(this.blocks, wanted.x, wanted.y);
+		return placeNew(this.blocks, width, height, "free", { near: wanted, measure, without, gap: 20 });
 	}
 
 	// ── Adding blocks ──────────────────────────────────────────────────────
@@ -2086,6 +2075,16 @@ export class CanvasState {
 	 * view and straight into its name. A group is only a grouping of blocks of this canvas: nothing is offered or
 	 * copied from other workspaces. One undo step.
 	 */
+	/**
+	 * Adds a tree with a first branch to fill in. Its nodes are written by agents (`yard-canvas tree`) or edited as an
+	 * outline file; here a person folds branches and opens what nodes link to.
+	 */
+	addTree(at?: Point): Block | null {
+		const tree = this.#add({ type: "tree", x: 0, y: 0, title: "Tree", nodes: [{ id: newId("blk"), title: "First branch", children: [] }] }, at, "add tree");
+		if (tree) this.select([tree.id]);
+		return tree;
+	}
+
 	addGroup(at?: Point): Block | null {
 		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
 		if (!group) return null;
@@ -2853,6 +2852,34 @@ export class CanvasState {
 	/** The block of a repository that is already on this canvas. */
 	repoBlock(repoId: string): BlockOf<"repo"> | null {
 		return this.topLevel.find((block): block is BlockOf<"repo"> => block.type === "repo" && block.repoId === repoId) ?? null;
+	}
+
+	/** Folds or unfolds a branch of a tree block, for everyone (it is part of the block). */
+	toggleTreeNode(blockId: string, nodeId: string): void {
+		const flip = (nodes: TreeNode[]): TreeNode[] => nodes.map((node) => (node.id === nodeId ? { ...node, collapsed: !node.collapsed } : node.children.length ? { ...node, children: flip(node.children) } : node));
+		this.#edit((doc) => {
+			const block = getBlock(doc, blockId);
+			if (block?.type === "tree") updateBlock(doc, blockId, { nodes: flip(block.nodes) } as Partial<Block>, this.#origin);
+		}, "fold");
+	}
+
+	/** Opens what a tree node links to: a block of this canvas (selected and shown, or its group), a file, or a sheet. */
+	openTreeNode(blockId: string, nodeId: string): void {
+		const block = this.byId.get(blockId);
+		if (block?.type !== "tree") return;
+		const link = treeNodes(block.nodes).find(({ node }) => node.id === nodeId)?.node.link;
+		if (!link) return;
+		if ("sheet" in link) return void this.host.openSheet?.(link.sheet);
+		if ("path" in link) {
+			// A file a block of this canvas shows opens as that block; any other file in Files.
+			const shown = this.topLevel.find((b) => (b.type === "note" ? (b.file ?? `canvas/${b.id}.md`) === link.path : (b.type === "image" || b.type === "file") && b.file === link.path));
+			if (shown) return this.focusBlock(shown.id);
+			return void this.host.openFile?.(link.path);
+		}
+		const target = this.byId.get(link.block);
+		if (!target) return this.host.toast("That block is no longer on this canvas.");
+		const top = ancestorsOf(this.doc, target.id).at(-1) ?? target.id;
+		this.focusBlock(top);
 	}
 
 	/** Selects a block and pans it into view. */

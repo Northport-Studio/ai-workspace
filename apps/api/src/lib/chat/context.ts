@@ -1,4 +1,4 @@
-import { archivedIds, type Block, isContextual, noteFilePath, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { archivedIds, type Block, isContextual, noteFilePath, noteFragmentName, readBlocks, treeNodes } from "@yard/shared/canvas";
 import type { ChatContextRef } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -6,7 +6,10 @@ import type * as Y from "yjs";
 const NOTE_LIMIT = 6000;
 /** A repository the context names that the task has no checkout of (a project made before every context repo was checked out). */
 const MISSING = "not checked out in this task (it is not one of the repositories listed above): say so instead of waiting for it, and do not read ~/workspace/repos";
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR" };
+/** Nodes of a tree block told to the agent; past this many the rest is counted. */
+const TREE_LIMIT = 80;
+
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
@@ -178,6 +181,17 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 			case "container":
 				out.lines.push(`- ${KIND.container} “${title}” — ~/${block.slug}/ (a task in progress; read spec.md there for what it covers)${tag}`);
 				break;
+			case "tree": {
+				// The outline itself, indented as drawn, with what each node links to: short enough to read in full.
+				out.lines.push(`- ${KIND.tree} “${title}”${block.source ? ` — made from ${prefix}${block.source}` : ""}${inside}${tag}`);
+				const nodes = treeNodes(block.nodes);
+				for (const { node, depth } of nodes.slice(0, TREE_LIMIT)) {
+					const link = node.link ? ("block" in node.link ? ` → [block ${node.link.block}]` : "sheet" in node.link ? ` → sheet ${node.link.sheet}` : ` → ${prefix}${node.link.path}`) : "";
+					out.lines.push(`${"  ".repeat(depth + 1)}- ${node.title}${link}`);
+				}
+				if (nodes.length > TREE_LIMIT) out.lines.push(`  - …and ${nodes.length - TREE_LIMIT} more nodes`);
+				break;
+			}
 		}
 	}
 	return out;

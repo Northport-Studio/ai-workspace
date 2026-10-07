@@ -5,7 +5,7 @@
  * untrusted: checked here before any field becomes part of a path or names a
  * block. The runner answers each with `<name>.result.json`.
  */
-import { BlockId, BlockPath, NoteFile } from "@yard/shared/canvas";
+import { BlockId, BlockPath, CanvasLayout, NoteFile } from "@yard/shared/canvas";
 import { z } from "zod";
 
 export const CANVAS_REQUEST_DIR = ".yard/run/canvas";
@@ -41,8 +41,40 @@ const Group = z.object({
 	into: BlockId.optional(),
 });
 
-export const CanvasRequest = z.union([Extract, Size, Group]);
+/** Puts a block at a place on the canvas (taking it out of its group); it moves clear when that would cover another. */
+const Move = z.object({
+	op: z.literal("move"),
+	target: RequestTarget,
+	x: z.number().int().min(-100_000).max(100_000),
+	y: z.number().int().min(-100_000).max(100_000),
+});
+
+/** A connector between two blocks, with an optional label. */
+const Connect = z.object({
+	op: z.literal("connect"),
+	from: RequestTarget,
+	to: RequestTarget,
+	label: z.string().trim().max(80).optional(),
+});
+
+/** Lays the canvas out, and places new blocks that way from now on. `tree` may start from a block (`root`). */
+const Layout = z.object({
+	op: z.literal("layout"),
+	layout: CanvasLayout,
+	root: RequestTarget.optional(),
+});
+
+/** Makes a tree block from an outline or JSON file of this directory, or updates the one made from it before. */
+const Tree = z.object({
+	op: z.literal("tree"),
+	source: BlockPath.refine((p) => p !== "", "a path is required"),
+	title: z.string().trim().min(1).max(200).optional(),
+});
+
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */
-export type CanvasResult = { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true } | { ok: false; error: string };
+export type CanvasResult =
+	| { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; edgeId?: string; connected?: number; layout?: string; nodes?: number }
+	| { ok: false; error: string };

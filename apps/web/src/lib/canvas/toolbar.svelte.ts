@@ -12,7 +12,7 @@ import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "link" | "repo" | "group";
+export type AddKind = "note" | "link" | "repo" | "group" | "tree";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -120,6 +120,7 @@ export class CanvasToolbarState {
 		if (kind === "note") canvas.addNote();
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "group") canvas.addGroup();
+		else if (kind === "tree") canvas.addTree();
 		else this.connectRepo();
 	}
 

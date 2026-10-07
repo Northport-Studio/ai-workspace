@@ -302,6 +302,13 @@
       "when": 1791311378402,
       "tag": "0042_young_landau",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1791340081987,
+      "tag": "0043_striped_king_cobra",
+      "breakpoints": true
     }
   ]
 }

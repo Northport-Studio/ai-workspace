@@ -229,10 +229,20 @@ also has the actions that move the branch:
   merges the base into the branch (Yard never rebases and never
   force-pushes). If that would conflict, the worktree is left exactly as it
   was and the conflicting files are listed.
+- **Migrations numbered twice.** When the branch and its base both added a
+  drizzle migration with the same number (`0042_…sql` on each side), the
+  update does not stop on `meta/_journal.json` and the snapshots: the
+  base keeps its numbers, the branch's migrations move up after the base's
+  highest, and the journal and snapshots are made again (with the
+  repository's `drizzle-kit generate` when it is installed in the
+  worktree, or else by adding the moved entries to the base's journal). The
+  merge is committed without the agent, and the message says what moved.
+  Only when something else conflicts too is the agent asked.
 
 When a pull request conflicts, a card lists the files and offers **Resolve
 with the agent**: Yard fetches the base and asks the agent, in your chat,
-to merge it, read each conflicted file, settle it, run the checks and
+to merge it. The files the request names are read again as it is sent, so
+they are the ones that conflict then. The agent is asked to read each conflicted file, settle it, run the checks and
 commit. Nothing is pushed: when the agent is done, **Push** sends the merge
 and GitHub looks at the pull request again. A merge that stopped half way
 can be handed to the agent the same way, or undone with **Abort the
@@ -243,7 +253,9 @@ one after the other, queue them for merge (see
 [Projects and specs](projects-and-specs.md#merge-queue)).
 
 Pushes, opened and merged pull requests and new conflicts are also
-recorded as lines in the project's chat (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
+recorded as lines in the project's chat. A conflict is said once per base
+commit, in the project's main chat: syncing again or pushing a commit that
+does not fix it says nothing new (see [Chat](chat.md#pushes-and-pull-requests-in-the-chat)).
 
 In an agent's turn and in a project's terminal, `git fetch origin` and `gh`
 (for example `gh pr view`) work with your GitHub connection. The token is

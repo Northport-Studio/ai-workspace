@@ -129,6 +129,15 @@
 	const stepText = $derived(fileStepText ?? (container.status === "done" ? (live ?? "working on your message") : container.plan.length === 0 ? (live ?? "reading the spec") : `step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length} · ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
 	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
 	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
+	/** The base commits blocked criteria were compared against, one per repository, shown beside the criteria count. */
+	const baselines = $derived.by(() => {
+		const seen = new Map<string, { repo: string; branch: string; sha: string; count: number }>();
+		for (const item of container.criteria.open) {
+			const b = item.blocked;
+			if (b && !seen.has(b.repo)) seen.set(b.repo, { repo: b.repo, branch: baseName(b.branch), sha: b.baseSha, count: b.count });
+		}
+		return [...seen.values()];
+	});
 	const showProgress = $derived((container.status === "ready" || container.status === "done") && criteria.total > 0);
 	const showPlan = $derived((container.status === "ready" || container.status === "done") && (filePhases.length > 0 || steps.length > 0));
 
@@ -149,14 +158,20 @@
 	const gitParams = (repo: WorktreeRepo) => ({ path: { ws: container.workspaceId }, query: { scope: "worktree" as const, container: container.slug, repo: repo.slug } });
 	/** The worktrees whose pull request conflicts with its base, with the files (once worked out). */
 	const conflicting = $derived(container.status === "done" ? pr.worktrees.filter((repo) => repo.pr?.state === "open" && repo.pr.mergeable === "conflicting" && !repo.operation) : []);
+	/**
+	 * The files each conflicting worktree's card lists, by `conflictKey`: read again whenever the branch or its base
+	 * moves (a push, a fetch, a merge), not once per repository.
+	 */
 	let conflictFiles = $state.raw<Record<string, string[] | null>>({});
+	const conflictKey = (repo: WorktreeRepo) => `${repo.slug}@${repo.pr?.number ?? ""}:${repo.aheadBase}/${repo.behindBase}/${repo.commits}/${repo.pushed ? 1 : 0}`;
 	$effect(() => {
 		for (const repo of conflicting) {
-			if (untrack(() => repo.slug in conflictFiles)) continue;
-			conflictFiles = { ...untrack(() => conflictFiles), [repo.slug]: null };
+			const key = conflictKey(repo);
+			if (untrack(() => key in conflictFiles)) continue;
+			conflictFiles = { ...untrack(() => conflictFiles), [key]: null };
 			void unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: untrack(() => gitParams(repo)) }))
-				.then((found) => (conflictFiles = { ...conflictFiles, [repo.slug]: found.files }))
-				.catch(() => (conflictFiles = { ...conflictFiles, [repo.slug]: [] }));
+				.then((found) => (conflictFiles = { ...conflictFiles, [key]: found.files }))
+				.catch(() => (conflictFiles = { ...conflictFiles, [key]: [] }));
 		}
 	});
 	const resolvingRepo = $derived(containers.resolving[container.id] ?? null);
@@ -189,7 +204,8 @@
 					return;
 				}
 			}
-			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[repo.slug] ?? []), inProgress)) finishing = null;
+			// The files are read again as the request is written: the base was just fetched.
+			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[conflictKey(repo)] ?? []), inProgress, { workspaceId: container.workspaceId, container: container.slug })) finishing = null;
 		} catch (err) {
 			failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {
@@ -313,8 +329,8 @@
 			{#each conflicting as repo (repo.slug)}
 				<ConflictCard
 					title={`${repo.slug} #${repo.pr!.number} conflicts with ${baseName(repo.base)}`}
-					files={conflictFiles[repo.slug] ?? []}
-					loading={conflictFiles[repo.slug] == null}
+					files={conflictFiles[conflictKey(repo)] ?? []}
+					loading={conflictFiles[conflictKey(repo)] == null}
 					resolving={resolvingRepo === repo.slug}
 					busy={gitBusy === "resolve"}
 					expanded={cardExpanded(`conflict:${repo.slug}`)}
@@ -375,7 +391,7 @@
 				<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 			{/if}
 		{:else}
-			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} ticks={container.criteria.ticks} lastCheck={container.criteria.lastCheck} /></div>{/if}
+			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} {baselines} ticks={container.criteria.ticks} lastCheck={container.criteria.lastCheck} /></div>{/if}
 			{#if showPlan}<div data-plan-card data-plan-source={file ? "file" : "plan"}>{#if file}<PlanCard meta={planMeta} label="PROGRESS" steps={phased ? [] : (filePhases[0]?.steps ?? [])} phases={phased ? filePhases : []} />{:else}<PlanCard meta={planMeta} {steps} />{/if}</div>{/if}
 			{#if container.status === "draft" && container.agentState === "error"}
 				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>

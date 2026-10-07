@@ -2,16 +2,20 @@
  * The canvas data model. One collaborative document per canvas:
  *
  *   doc.getMap("blocks")           blockId → block (a plain JSON-able object)
+ *   doc.getMap("edges")            edgeId → connector between two blocks
+ *   doc.getMap("settings")         per-canvas settings (`layout`)
  *   doc.getXmlFragment("note:<id>")  rich text of note <id>
  *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
  *
  * On the runner each block is a hidden metadata file
- * (`.yard/canvas/<id>.json`) and each note a markdown file
+ * (`.yard/canvas/<id>.json`), the connectors one file
+ * (`.yard/canvas/edges.json`), the settings another
+ * (`.yard/canvas/settings.json`) and each note a markdown file
  * (`canvas/<id>.md`), all under git.
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -180,7 +184,43 @@ export const MirrorBlock = z.object({
 	hidden: z.boolean().optional(),
 });
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock]);
+/** The colours a tree's top-level branches take, in turn (the person colours of the design system). */
+export const TREE_COLORS = ["blue", "orange", "green", "pink", "yellow", "teal"] as const;
+export type TreeColor = (typeof TREE_COLORS)[number];
+
+/** What a node of a tree opens: a block of this canvas, a file of the directory, or a sheet of the workspace. */
+export const TreeLink = z.union([z.object({ block: BlockId }), z.object({ sheet: SheetId }), z.object({ path: BlockPath.refine((p) => p !== "", "a path is required") })]);
+export type TreeLink = z.infer<typeof TreeLink>;
+
+/** Nodes of a tree block, at any depth. Written by browsers and agents: bounded in size and depth by `TreeBlock`. */
+export const TreeNode = z.object({
+	id: BlockId,
+	title: z.string().max(300),
+	/** Overrides the colour its top-level branch has by its place. */
+	color: z.enum(TREE_COLORS).optional().catch(undefined),
+	/** Its children are folded away. */
+	collapsed: z.boolean().optional(),
+	link: TreeLink.optional().catch(undefined),
+	get children() {
+		return z.array(TreeNode).max(200).default([]);
+	},
+});
+export type TreeNode = z.infer<typeof TreeNode>;
+
+/**
+ * A hierarchy drawn as a collapsible outline: a plan, a breakdown, a map of a codebase. Made by people or by an
+ * agent (`yard-canvas tree <outline.md>`, which keeps `source` so running it again updates the same block).
+ */
+export const TreeBlock = z.object({
+	...base,
+	type: z.literal("tree"),
+	title: z.string().max(200).default(""),
+	nodes: z.array(TreeNode).max(200).default([]),
+	/** The outline or JSON file it was made from. */
+	source: BlockPath.optional().catch(undefined),
+});
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -197,6 +237,7 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	chatlog: 300,
 	setup: 300,
 	mirror: 280,
+	tree: 360,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
 
@@ -218,7 +259,33 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	chatlog: { w: 220, h: 96 },
 	setup: { w: 260, h: 160 },
 	mirror: { w: 120, h: 80 },
+	tree: { w: 200, h: 100 },
 };
+
+/**
+ * A connector between two blocks, drawn as a line from one to the other with an optional label. Stored by people
+ * ("Connect") and agents (`yard-canvas connect`); unlike the derived repo → excerpt line, it stays until removed or
+ * until either block is deleted.
+ */
+export const Edge = z.object({
+	id: BlockId,
+	from: BlockId,
+	to: BlockId,
+	label: z.string().trim().max(80).optional().catch(undefined),
+	by: z.string().max(80).optional(),
+	createdAt: z.string().optional(),
+});
+export type Edge = z.infer<typeof Edge>;
+
+/**
+ * How new blocks are placed on a canvas, and what "Organize" lays out: `free` puts each in the nearest free place,
+ * `grid` in rows, `column` one under the other, `radial` in rings around the middle, `tree` as a hierarchy from its
+ * groups or connectors. A canvas setting, so people and the runner place blocks the same way.
+ */
+export const CanvasLayout = z.enum(["free", "grid", "column", "radial", "tree"]);
+export type CanvasLayout = z.infer<typeof CanvasLayout>;
+export const CanvasSettings = z.object({ layout: CanvasLayout.default("free").catch("free") });
+export type CanvasSettings = z.infer<typeof CanvasSettings>;
 
 /** A box no smaller than the block type allows. */
 export function clampSize(type: BlockType, w: number, h: number): { w: number; h: number } {
@@ -283,10 +350,20 @@ export function blockTitle(block: Block): string {
 			return `Chat log · ${block.title}`;
 		case "mirror":
 			return "Shown from another sheet";
+		case "tree":
+			return block.title || block.nodes[0]?.title || "Tree";
 		default:
 			return block.title;
 	}
 }
+
+/** Every node of a tree, depth first, with how deep it is (0 for a top-level branch). */
+export function treeNodes(nodes: readonly TreeNode[], depth = 0): { node: TreeNode; depth: number }[] {
+	return nodes.flatMap((node) => [{ node, depth }, ...treeNodes(node.children, depth + 1)]);
+}
+
+/** How many nodes a tree has, all the way down. */
+export const treeSize = (nodes: readonly TreeNode[]): number => treeNodes(nodes).length;
 
 /**
  * A block as it is understood today. A group placeholder from an older document (a `setup` block of kind

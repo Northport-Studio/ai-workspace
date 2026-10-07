@@ -2,9 +2,60 @@
 import * as Y from "yjs";
 import type { z } from "zod";
 import { newId } from "../ids.ts";
-import { Block, DEFAULT_HEIGHT, DEFAULT_WIDTH, noteFragmentName, upgradeBlock } from "./model.ts";
+import { Block, CanvasSettings, DEFAULT_HEIGHT, DEFAULT_WIDTH, Edge as StoredEdge, noteFragmentName, upgradeBlock, type CanvasLayout, type TreeNode } from "./model.ts";
 
 export const blocksMap = (doc: Y.Doc): Y.Map<Block> => doc.getMap<Block>("blocks");
+/** The connectors of a canvas, by id (see `Edge` in the model). */
+export const edgesMap = (doc: Y.Doc): Y.Map<StoredEdge> => doc.getMap<StoredEdge>("edges");
+/** The canvas's own settings (`CanvasSettings`): one value per key. */
+export const settingsMap = (doc: Y.Doc): Y.Map<unknown> => doc.getMap<unknown>("settings");
+
+/** Connectors that pass validation and join two blocks the document has. */
+export function readEdges(doc: Y.Doc): StoredEdge[] {
+	const blocks = blocksMap(doc);
+	const out: StoredEdge[] = [];
+	for (const value of edgesMap(doc).values()) {
+		const parsed = StoredEdge.safeParse(value);
+		if (parsed.success && blocks.has(parsed.data.from) && blocks.has(parsed.data.to)) out.push(parsed.data);
+	}
+	return out;
+}
+
+/**
+ * Connects two blocks: one connector per pair, whichever way round, so connecting again only changes its label.
+ * Returns the connector, or null when either block is missing or they are the same block.
+ */
+export function connectBlocks(doc: Y.Doc, from: string, to: string, input: { label?: string; by?: string; id?: string } = {}, origin?: unknown): StoredEdge | null {
+	if (from === to || !getBlock(doc, from) || !getBlock(doc, to)) return null;
+	const existing = readEdges(doc).find((e) => (e.from === from && e.to === to) || (e.from === to && e.to === from));
+	const label = input.label?.trim() || undefined;
+	const edge = StoredEdge.parse(existing ? { ...existing, label: input.label === undefined ? existing.label : label } : { id: input.id ?? newId("edg"), from, to, label, by: input.by, createdAt: new Date().toISOString() });
+	doc.transact(() => edgesMap(doc).set(edge.id, edge), origin);
+	return edge;
+}
+
+/** Removes connectors: by id, or every one between two blocks. Returns how many went. */
+export function disconnect(doc: Y.Doc, which: string | { from: string; to: string }, origin?: unknown): number {
+	const map = edgesMap(doc);
+	const ids =
+		typeof which === "string"
+			? map.has(which)
+				? [which]
+				: []
+			: [...map.entries()].filter(([, e]) => (e.from === which.from && e.to === which.to) || (e.from === which.to && e.to === which.from)).map(([id]) => id);
+	if (ids.length) doc.transact(() => ids.forEach((id) => map.delete(id)), origin);
+	return ids.length;
+}
+
+/** The canvas's settings, with defaults for what is not set. */
+export function readSettings(doc: Y.Doc): CanvasSettings {
+	return CanvasSettings.parse(Object.fromEntries(settingsMap(doc).entries()));
+}
+
+/** How new blocks are placed on this canvas. */
+export function setLayout(doc: Y.Doc, layout: CanvasLayout, origin?: unknown): void {
+	if (readSettings(doc).layout !== layout) doc.transact(() => settingsMap(doc).set("layout", layout), origin);
+}
 
 /**
  * Blocks in the document that pass validation; anything malformed is skipped rather than crashing a canvas.
@@ -86,6 +137,9 @@ export function deleteBlocks(doc: Y.Doc, ids: string[], origin?: unknown): strin
 				map.set(block.id, { ...block, links: block.links.filter((l) => !doomed.has(l)) });
 			}
 		}
+		// Connectors go with either of their blocks.
+		const edges = edgesMap(doc);
+		for (const [id, edge] of [...edges.entries()]) if (doomed.has(edge.from) || doomed.has(edge.to)) edges.delete(id);
 	}, origin);
 	return [...doomed];
 }
@@ -215,19 +269,40 @@ export function unlinkFromContainer(doc: Y.Doc, containerBlockId: string, id: st
 	doc.transact(() => blocksMap(doc).set(containerBlockId, { ...container, links: container.links.filter((l) => l !== id) }), origin);
 }
 
-export interface Edge {
+/** A line to draw between two blocks: `source` ties an excerpt to its repo block, `link` is a stored connector. */
+export interface DrawnEdge {
 	id: string;
-	kind: "source";
+	kind: "source" | "link";
 	from: string;
 	to: string;
+	label?: string;
 }
 
-/** Connector lines to draw: a code block is tied to its repo block while both are on the canvas itself. */
-export function edgesFor(blocks: Block[]): Edge[] {
+/**
+ * Connector lines to draw between blocks on the canvas itself: a code block is tied to its repo block, and each stored
+ * connector (`stored`) joins its two blocks. A block inside a group is drawn as its group, so a connector to it ends there.
+ */
+export function edgesFor(blocks: Block[], stored: readonly StoredEdge[] = []): DrawnEdge[] {
+	const all = new Map(blocks.map((b) => [b.id, b]));
 	const visible = new Map(blocks.filter((b) => !b.parent).map((b) => [b.id, b]));
-	const edges: Edge[] = [];
+	const edges: DrawnEdge[] = [];
 	for (const block of visible.values()) {
 		if (block.type === "code" && visible.has(block.repoBlockId)) edges.push({ id: `s:${block.id}`, kind: "source", from: block.repoBlockId, to: block.id });
+	}
+	/** The block itself when it is on the canvas, else the outermost group it sits in. */
+	const shown = (id: string): string | null => {
+		const seen = new Set<string>();
+		let block = all.get(id);
+		while (block?.parent && !seen.has(block.id)) {
+			seen.add(block.id);
+			block = all.get(block.parent);
+		}
+		return block && visible.has(block.id) ? block.id : null;
+	};
+	for (const edge of stored) {
+		const from = shown(edge.from);
+		const to = shown(edge.to);
+		if (from && to && from !== to) edges.push({ id: `l:${edge.id}`, kind: "link", from, to, ...(edge.label ? { label: edge.label } : {}) });
 	}
 	return edges;
 }
@@ -268,11 +343,17 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 }
 
 /** Height to assume for a block that sizes itself to its content. */
-const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 };
+const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220, tree: 240 };
 /** A better guess at the height of a block that sizes itself, where the caller knows one (a note's text). Undefined: use the assumed height. */
 export type MeasureBlock = (b: Block) => number | undefined;
 export function heightOf(b: Block, measure?: MeasureBlock): number {
-	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? (b.type === "code" ? codeHeightFor(b.from, b.to) : undefined) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+	return b.h ?? DEFAULT_HEIGHT[b.type] ?? measure?.(b) ?? (b.type === "code" ? codeHeightFor(b.from, b.to) : b.type === "tree" ? treeHeightFor(b.nodes) : undefined) ?? ASSUMED_HEIGHT[b.type] ?? 160;
+}
+
+/** About how tall a tree block is drawn: its title row and one row per node that is not folded away, up to a scrolling limit. */
+export function treeHeightFor(nodes: readonly TreeNode[]): number {
+	const shown = (list: readonly TreeNode[]): number => list.reduce((n, node) => n + 1 + (node.collapsed ? 0 : shown(node.children)), 0);
+	return Math.min(NOTE_MAX_HEIGHT, 52 + Math.max(1, shown(nodes)) * 26);
 }
 
 /** About how tall a code block is drawn: its header and up to the eight lines of the excerpt it previews. A whole file shows all eight. */
@@ -297,11 +378,12 @@ export function boxOf(b: Block, measure?: MeasureBlock): BlockBox {
 export const PLACE_GAP = 28;
 
 /** Whether `box`, grown by `gap` on every side, touches a block on the canvas itself (not one inside a group), other than those in `without`. */
-export function overlapsAny(box: BlockBox, blocks: Block[], gap = 0, measure?: MeasureBlock, without?: ReadonlySet<string>): boolean {
+export function overlapsAny(box: BlockBox, blocks: readonly Block[], gap = 0, measure?: MeasureBlock, without?: ReadonlySet<string>): boolean {
 	return blocks.some((b) => !b.parent && !without?.has(b.id) && boxesTouch(box, boxOf(b, measure), gap));
 }
 
-const boxesTouch = (a: BlockBox, b: BlockBox, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
+/** Whether two boxes come closer than `gap`. */
+export const boxesTouch = (a: BlockBox, b: BlockBox, gap: number) => a.x < b.x + b.w + gap && a.x + a.w + gap > b.x && a.y < b.y + b.h + gap && a.y + a.h + gap > b.y;
 
 /**
  * The free place nearest `near` for a block of `w`×`h`: the closest position, on a 20 px grid around `near`, whose
@@ -309,7 +391,7 @@ const boxesTouch = (a: BlockBox, b: BlockBox, gap: number) => a.x < b.x + b.w + 
  * block being moved). Searched in square rings outward, up to about 2000 px away; past that, `emptySpot`. The
  * runner's counterpart of the web app's `#spot`, without a viewport.
  */
-export function nearestFreeSpot(blocks: Block[], w: number, h: number, near: { x: number; y: number }, opts: { measure?: MeasureBlock; without?: ReadonlySet<string>; gap?: number } = {}): { x: number; y: number } {
+export function nearestFreeSpot(blocks: readonly Block[], w: number, h: number, near: { x: number; y: number }, opts: { measure?: MeasureBlock; without?: ReadonlySet<string>; gap?: number } = {}): { x: number; y: number } {
 	const gap = opts.gap ?? PLACE_GAP;
 	const others = blocks.filter((b) => !b.parent && !opts.without?.has(b.id));
 	const taken = others.map((b) => boxOf(b, opts.measure));
@@ -389,7 +471,7 @@ export function noteSizeFor(markdown: string): { w: number; h?: number } {
  * just to the right of everything. For blocks nobody positioned by hand
  * (a note an agent wrote, a screenshot, a new container).
  */
-export function emptySpot(blocks: Block[], w = 280, h = 200, measure?: MeasureBlock): { x: number; y: number } {
+export function emptySpot(blocks: readonly Block[], w = 280, h = 200, measure?: MeasureBlock): { x: number; y: number } {
 	const top = blocks.filter((b) => !b.parent);
 	if (top.length === 0) return { x: 60, y: 60 };
 	const hits = (x: number, y: number) => overlapsAny({ x, y, w, h }, top, PLACE_GAP, measure);

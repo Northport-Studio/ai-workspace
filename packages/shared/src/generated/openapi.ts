@@ -32222,6 +32222,10 @@ export interface components {
             head: string | null;
             files: string[];
             base: string;
+            renumbered?: {
+                from: string;
+                to: string;
+            }[];
         };
         GitAbortResult: {
             /** @enum {string} */
@@ -32409,6 +32413,7 @@ export interface components {
             usage: components["schemas"]["ChatUsageNotice"];
             steered?: boolean;
             continued?: boolean;
+            resume?: boolean;
             memory: components["schemas"]["ChatMemoryNotice"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;

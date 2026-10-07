@@ -11,6 +11,7 @@
 	import Note from "./blocks/Note.svelte";
 	import Repo from "./blocks/Repo.svelte";
 	import Setup from "./blocks/Setup.svelte";
+	import Tree from "./blocks/Tree.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import type { Rect } from "./geometry.ts";
 	import { startResize } from "./gestures.ts";
@@ -31,6 +32,12 @@
 	const ACTION_BAR_LIFT = 10;
 
 	const rect = $derived(nested?.rect ?? canvas.rectOf(block));
+	/**
+	 * Zoomed out below 50%, a block shows only its title, a tree its top two levels, and a picture stays a picture (it reads
+	 * from afar better than its name) (`BlockFrame`). Not inside a group's window.
+	 */
+	const zoom = $derived(nested ? 1 : canvas.viewport.zoom);
+	const far = $derived(zoom < 0.5);
 	const selected = $derived(nested ? nested.picked : canvas.selection.has(block.id));
 	const conflict = $derived(canvas.conflictOf(block));
 	const dragging = $derived(nested ? !!nested.dragging : (canvas.drag?.ids.has(block.id) ?? false));
@@ -55,7 +62,10 @@
 	x={rect.x}
 	y={rect.y}
 	width={rect.w}
-	height={canvas.fixedHeight(block)}
+	height={canvas.fixedHeight(block) ?? (far && block.type !== "tree" && block.type !== "image" ? rect.h : undefined)}
+	{zoom}
+	title={canvas.titleOf(block)}
+	farContent={block.type === "tree" || block.type === "image"}
 	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
 	{selected}
 	badge={canvas.badgeFor(block)}
@@ -95,5 +105,7 @@
 		<Setup {canvas} {block} />
 	{:else if block.type === "mirror"}
 		<Mirror {canvas} {block} {selected} />
+	{:else if block.type === "tree"}
+		<Tree {canvas} {block} depth={far ? 2 : undefined} />
 	{/if}
 </BlockFrame>

@@ -149,6 +149,11 @@ export const containerRepo = pgTable(
 		prState: text("pr_state", { enum: ["open", "closed", "merged"] }),
 		/** Whether GitHub can merge the open pull request, as last asked. */
 		prMergeable: text("pr_mergeable", { enum: ["mergeable", "conflicting", "unknown"] }),
+		/**
+		 * The base commit the pull request's conflict was last reported against (`unknown` when GitHub did not say):
+		 * the chat says "has conflicts" once per base commit, not again after every push or sync. Null once it merges.
+		 */
+		conflictBaseSha: text("conflict_base_sha"),
 		/** The open pull request is a draft on GitHub: opened while criteria were open, marked ready once they are not. */
 		prDraft: boolean("pr_draft").notNull().default(false),
 	},
@@ -311,6 +316,11 @@ export interface ChatMessageMeta {
 	agent?: { provider: (typeof PROVIDERS)[number]; model: string | null };
 	/** What kind of turn produced or was asked for by this message. */
 	mode?: TurnMode;
+	/**
+	 * A system line Yard posted when it carried a turn on (interrupted, background ended, processes stopped), or an agent
+	 * reply cut off and carried on by itself: Retry looks past both.
+	 */
+	resume?: boolean;
 	/** A system line about the project's branches: a push, a pull request opened, merged or closed. */
 	git?: ChatGitEvent;
 	/** A system line about the runner's load: the turn waits for it, it started, or the workspace was paused or restarted. */

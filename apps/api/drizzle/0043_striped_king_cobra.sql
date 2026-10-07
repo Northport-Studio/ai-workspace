@@ -1,0 +1,1 @@
+ALTER TABLE "container_repo" ADD COLUMN "conflict_base_sha" text;

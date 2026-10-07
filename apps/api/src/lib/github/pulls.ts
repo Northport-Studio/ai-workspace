@@ -165,9 +165,17 @@ export const toMergeable = (pull: { mergeable?: boolean | null; mergeable_state?
  * push, and answers `unknown` until it has: that is asked again once, after `retryMs`.
  */
 export async function pullMergeable(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<Mergeable> {
-	const ask = async () => toMergeable(await githubRest<{ mergeable?: boolean | null; mergeable_state?: string }>(env, `/repos/${fullName}/pulls/${number}`, { token }));
+	return (await pullMergeability(env, token, fullName, number, retryMs)).mergeable;
+}
+
+/** `pullMergeable`, with the base commit GitHub worked it out against (null when it did not say). */
+export async function pullMergeability(env: Env, token: string, fullName: string, number: number, retryMs = 1500): Promise<{ mergeable: Mergeable; baseSha: string | null }> {
+	const ask = async () => {
+		const p = await githubRest<{ mergeable?: boolean | null; mergeable_state?: string; base?: { sha?: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
+		return { mergeable: toMergeable(p), baseSha: p.base?.sha || null };
+	};
 	const first = await ask();
-	if (first !== "unknown" || retryMs <= 0) return first;
+	if (first.mergeable !== "unknown" || retryMs <= 0) return first;
 	await new Promise((resolve) => setTimeout(resolve, retryMs));
 	return ask();
 }
@@ -181,16 +189,16 @@ export async function mergePull(env: Env, token: string, fullName: string, numbe
 	}
 }
 
-export type PullState = PullDto & { mergeable: Mergeable | null; headSha: string };
+export type PullState = PullDto & { mergeable: Mergeable | null; headSha: string; baseSha: string | null };
 
 /**
  * Everything the merge queue needs to know about a pull request, from one `/pulls/{n}` call: open, merged or closed,
  * whether it can be merged (null once it is not open), and the commit its CI checks run on.
  */
 export async function pullState(env: Env, token: string, fullName: string, number: number): Promise<PullState> {
-	const p = await githubRest<GithubPull & { mergeable?: boolean | null; mergeable_state?: string; head: { sha: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
+	const p = await githubRest<GithubPull & { mergeable?: boolean | null; mergeable_state?: string; head: { sha: string }; base?: { sha?: string } }>(env, `/repos/${fullName}/pulls/${number}`, { token });
 	const pr = toPr(p);
-	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha };
+	return { ...pr, mergeable: pr.state === "open" ? toMergeable(p) : null, headSha: p.head.sha, baseSha: p.base?.sha || null };
 }
 
 /** The commit a pull request's branch points at on GitHub now: what its CI checks run on. */

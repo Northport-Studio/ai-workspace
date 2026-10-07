@@ -4,7 +4,7 @@ import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChat
 import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, notInArray, sql } from "drizzle-orm";
 import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
@@ -42,7 +42,7 @@ const TURN_RECONNECT_MS = 5 * 60_000;
 /** Runners from this version keep a turn running through a dropped link and let a new stream attach to it. */
 const MIN_REATTACH_VERSION = "0.10.0";
 /** How many times in a row Yard carries on a chat's turn by itself after it was cut off. */
-const MAX_AUTO_RESUMES = 2;
+const MAX_AUTO_RESUMES = 3;
 /** At most one rewrite of a turn's "queued for load" line per this long: its place changes with every turn that starts. */
 const LOAD_NOTICE_MS = 3_000;
 /** Memory kills in the same chat this close together are one line, rewritten as more come. */
@@ -118,6 +118,9 @@ export function backgroundEndedText(list: ChatBackgroundProcess[]): string {
 		"Its output is wherever you sent it (the log files you redirected it to, or the files it writes). Yard cannot tell how a process exited, so read that output before you rely on it. Then carry on: complete what is left of the work, without repeating what is already done.",
 	].join("\n");
 }
+
+/** Lines Yard posted when it carried a turn on, from before they were marked `meta.resume`: Retry looks past them too. */
+const RESUME_LINES = ["The agent was interrupted and carries on where it left off.", "The background work ended. The agent picks up its result."];
 
 /** What the agent is told when it carries on a turn that was cut off. */
 const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
@@ -221,6 +224,8 @@ export class ChatEngine {
 	private readonly live = new Map<string, LiveTurn>();
 	/** Turns Yard carried on by itself in a row, by chat: a turn that keeps getting cut off stops being carried on. */
 	private readonly resumes = new Map<string, number>();
+	/** The "Retrying when the runner is back (attempt N of 3)" line of each chat whose turn is being carried on, rewritten in place. */
+	private readonly attemptLines = new Map<string, string>();
 	/** Turns stopped while their runner was away: the runner is told to stop them too when it is back. */
 	private readonly orphans = new Map<string, LiveTurn>();
 	private readonly starting = new Set<string>();
@@ -425,7 +430,8 @@ export class ChatEngine {
 
 	/** A line about the project's branches in each of its open chats that has messages; in its first chat when none has. */
 	async postGitEvent(workspaceId: string, containerId: string, event: ChatGitEvent): Promise<void> {
-		const open = (await this.ofContainer(containerId)).filter((c) => !c.closedAt && c.nextSeq > 1);
+		// A conflict is said once, in the project's main chat: where "Resolve with the agent" and the merge queue work.
+		const open = event.kind === "pr_conflicting" ? [] : (await this.ofContainer(containerId)).filter((c) => !c.closedAt && c.nextSeq > 1);
 		const targets = open.length ? open : [await this.primary(workspaceId, containerId, null)];
 		for (const row of targets) if (!row.closedAt) await this.post(row, { role: "system", text: gitEventText(event), meta: { git: event } });
 	}
@@ -555,6 +561,7 @@ export class ChatEngine {
 			git: meta.git ?? null,
 			...(meta.steered ? { steered: true } : {}),
 			...(meta.continued ? { continued: true } : {}),
+			...(meta.resume ? { resume: true } : {}),
 			createdAt: row.createdAt.toISOString(),
 		};
 	}
@@ -849,8 +856,8 @@ export class ChatEngine {
 		const postUser = async (context: ChatMessageMeta["context"] = []) => {
 			if (posted) return;
 			posted = true;
-			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: "The background work ended. The agent picks up its result.", meta: { mode: item.mode } });
-			else if (item.resumesTurnId) await this.post(row, { role: "system", text: "The agent was interrupted and carries on where it left off.", meta: { mode: item.mode } });
+			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
+			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
 			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
@@ -955,6 +962,9 @@ export class ChatEngine {
 			await postUser();
 			const code = (err as { code?: string }).code;
 			turn.error = { message: err instanceof Error ? err.message : "The agent could not be started.", auth: code === "agent_not_connected" };
+			// The runner went away before the turn got going ("The runner disconnected."): carried on as a cut-off turn is.
+			// A spec draft is not: its project starts the draft again itself (as after a restart, see `recover`).
+			if (code === "runner_offline" && item.mode !== "spec-draft") turn.interrupted = true;
 			if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "turn_start_failed", chatId: row.id, error: String(err) }));
 			this.live.set(row.id, turn);
 			await this.finish(turn, 1);
@@ -1044,7 +1054,7 @@ export class ChatEngine {
 			case "cleanup": {
 				if (!event.stopped.length) return;
 				const n = event.stopped.length;
-				await this.post(turn.chat, { role: "system", text: `Stopped ${n} process${n === 1 ? "" : "es"} left from the previous session: ${event.stopped.map((p) => commandText(p.command)).join(", ")}.`, meta: { mode: turn.mode } });
+				await this.post(turn.chat, { role: "system", text: `Stopped ${n} process${n === 1 ? "" : "es"} left from the previous session: ${event.stopped.map((p) => commandText(p.command)).join(", ")}.`, meta: { mode: turn.mode, resume: true } });
 				return;
 			}
 			case "text.delta":
@@ -1184,11 +1194,23 @@ export class ChatEngine {
 				!!error &&
 				(turn.interrupted || paused) &&
 				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt) }, paused).catch(() => false));
+			// The line that says how carrying it on goes, posted after the reply (or rewritten where it is).
+			let attempt: string | null = null;
+			const keepAttempt = this.attemptLines.has(row.id);
 			if (continues && paused) error = { message: "Paused while the workspace moves to another runner. The agent carries on where it left off once the move is done.", auth: false };
-			else if (continues) error = { message: "The runner lost its connection while the agent was working. It carries on where it left off once the runner is back.", auth: false };
-			else if (!turn.interrupted) this.resumes.delete(row.id);
-			// Cut off and not carried on: Resume (or the runner coming back) continues it.
-			else if (error && !paused) error = { ...error, interrupted: true };
+			else if (continues) {
+				error = { message: "The runner lost its connection while the agent was working. It carries on where it left off once the runner is back.", auth: false };
+				attempt = `The runner lost its connection while the agent was working. Retrying when the runner is back (attempt ${Math.min(this.resumes.get(row.id) ?? 1, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
+			} else if (!turn.interrupted) {
+				const attempts = this.resumes.get(row.id) ?? 0;
+				if (keepAttempt && attempts > 0) attempt = `The runner lost its connection while the agent was working. Carried on (attempt ${Math.min(attempts, MAX_AUTO_RESUMES)} of ${MAX_AUTO_RESUMES}).`;
+				this.resumes.delete(row.id);
+			}
+			// Cut off and not carried on: Resume (or the runner coming back) continues it. The attempts ran out: the chat says so.
+			else if (error && !paused) {
+				error = { ...error, interrupted: true };
+				attempt = `The runner lost its connection again. Yard stopped retrying after ${MAX_AUTO_RESUMES} attempts: Resume carries the turn on, Retry sends the message again.`;
+			}
 			if (turn.agent?.accountId) {
 				await agents.touch(turn.agent.accountId);
 				// Signed out, unless another turn refreshed the tokens while this one ran with the old ones.
@@ -1206,13 +1228,18 @@ export class ChatEngine {
 					...(turn.subagents.length ? { subagents: turn.subagents } : {}),
 					questions,
 					...(actions.length ? { actions } : {}),
-					...(error ? { error } : {}),
+					// Carried on by itself after a disconnect: the attempt line says so, and the error shows once the attempts run out.
+					...(error && !(continues && !paused) ? { error } : {}),
+					...(continues ? { resume: true } : {}),
 					...(cancelled ? { cancelled: true } : {}),
 					...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage }, limitsKey: usageKey(turn.userId, turn.agent) } : {}),
 					mode: turn.mode,
 					turnId: turn.turnId,
 				},
 			});
+			if (attempt) await this.noteAttempt(row, attempt);
+			// Carried on no more (it went through, or the attempts ran out): the next cut-off starts a line of its own.
+			if (!continues) this.attemptLines.delete(row.id);
 			this.live.delete(row.id);
 			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : background.length ? "background" : "idle");
 
@@ -1729,6 +1756,13 @@ export class ChatEngine {
 		return !!item;
 	}
 
+	/** Posts the chat's attempt line, or rewrites the one already there. */
+	private async noteAttempt(row: ChatRow, text: string): Promise<void> {
+		const id = this.attemptLines.get(row.id);
+		if (id && (await this.update(row, id, { text }))) return;
+		this.attemptLines.set(row.id, (await this.post(row, { role: "system", text })).id);
+	}
+
 	// ---- retry -----------------------------------------------------------------------
 
 	/**
@@ -1742,14 +1776,51 @@ export class ChatEngine {
 		if (this.isRunning(row.id)) throw new RequestError(409, "agent_busy", "The agent is already working.");
 		const [failed] = await db.select().from(chatMessage).where(and(eq(chatMessage.chatId, row.id), eq(chatMessage.role, "agent"))).orderBy(desc(chatMessage.seq)).limit(1);
 		if (!failed) throw new RequestError(409, "nothing_to_retry", "There is no turn to retry.");
-		// The message the turn answered: the person's own, or the line that started work on the spec.
+		const isResume = (m: MessageRow | undefined) => !!m && m.role === "system" && (!!m.meta?.resume || RESUME_LINES.includes(m.text));
+		// The line just before the failed reply: a "carries on" line says the failed turn was a continuation.
+		const [before] = await db
+			.select()
+			.from(chatMessage)
+			.where(and(eq(chatMessage.chatId, row.id), lt(chatMessage.seq, failed.seq), sql`(${chatMessage.role} = 'user' OR (${chatMessage.role} = 'system' AND ${chatMessage.meta}->>'mode' IS NOT NULL))`, sql`${chatMessage.meta}->'load' IS NULL`, sql`${chatMessage.meta}->'usage' IS NULL`))
+			.orderBy(desc(chatMessage.seq))
+			.limit(1);
+		// The message the turn answered: the person's own, or the line that started work on the spec. Lines Yard posted when
+		// it carried a turn on are looked past: they were never asked for.
 		const [asked] = await db
 			.select()
 			.from(chatMessage)
-			.where(and(eq(chatMessage.chatId, row.id), lt(chatMessage.seq, failed.seq), sql`(${chatMessage.role} = 'user' OR ${chatMessage.meta}->>'mode' IS NOT NULL)`, sql`${chatMessage.meta}->'load' IS NULL`, sql`${chatMessage.meta}->'usage' IS NULL`))
+			.where(
+				and(
+					eq(chatMessage.chatId, row.id),
+					lt(chatMessage.seq, failed.seq),
+					sql`(${chatMessage.role} = 'user' OR (${chatMessage.role} = 'system' AND ${chatMessage.meta}->>'mode' IS NOT NULL))`,
+					sql`${chatMessage.meta}->'load' IS NULL`,
+					sql`${chatMessage.meta}->'usage' IS NULL`,
+					sql`${chatMessage.meta}->'resume' IS NULL`,
+					notInArray(chatMessage.text, RESUME_LINES),
+				),
+			)
 			.orderBy(desc(chatMessage.seq))
 			.limit(1);
 		const mode = (failed.meta?.mode ?? asked?.meta?.mode ?? "chat") as TurnMode;
+		if (isResume(before)) {
+			// A continuation failed. Nothing asked since the last reply that went through: it is carried on once more, rather
+			// than sending a message the agent already answered.
+			const [ok] = await db
+				.select({ seq: chatMessage.seq })
+				.from(chatMessage)
+				.where(and(eq(chatMessage.chatId, row.id), eq(chatMessage.role, "agent"), lt(chatMessage.seq, failed.seq), sql`${chatMessage.meta}->'error' IS NULL`, sql`${chatMessage.meta}->'cancelled' IS NULL`, sql`${chatMessage.meta}->'resume' IS NULL`))
+				.orderBy(desc(chatMessage.seq))
+				.limit(1);
+			if (!asked || (ok && asked.seq < ok.seq)) {
+				await this.setStatus(row, "idle");
+				await this.queueResume(row, { userId: sender.id, mode, turnId: failed.meta?.turnId ?? failed.id, provider: failed.meta?.agent?.provider, model: failed.meta?.agent?.model ?? null, at: failed.createdAt }, true);
+				const [queued] = await this.queue(row.id);
+				void this.drain(row.id);
+				if (!queued) throw new RequestError(409, "nothing_to_retry", "There is no turn to retry.");
+				return queued;
+			}
+		}
 		const text = asked?.role === "user" ? asked.text : "";
 		if (!text && mode === "chat") throw new RequestError(409, "nothing_to_retry", "There is no message to send again.");
 		const contextBlockIds = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).map((c) => c.id);

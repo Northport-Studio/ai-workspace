@@ -11,7 +11,7 @@ export { default as ContainerBox, type ContainerBoxStatus, type LinkedBlock, typ
 export { default as ContextBox, type ContextBoxItem } from "./canvas/ContextBox.svelte";
 export { default as DropGhost } from "./canvas/DropGhost.svelte";
 export { default as LostViewPill } from "./canvas/LostViewPill.svelte";
-export { default as EdgeLayer, sourceEdgePath, type CanvasEdge, type CanvasRect } from "./canvas/EdgeLayer.svelte";
+export { default as EdgeLayer, linkEdgePath, sourceEdgePath, type CanvasEdge, type CanvasRect } from "./canvas/EdgeLayer.svelte";
 export { default as ExpandShell } from "./canvas/ExpandShell.svelte";
 export { default as FileAttachmentBlock } from "./canvas/FileAttachmentBlock.svelte";
 export { default as FileBlock, type FileBlockPreview } from "./canvas/FileBlock.svelte";
@@ -38,6 +38,7 @@ export { default as RepoBlock, type RepoBlockRow } from "./canvas/RepoBlock.svel
 export { default as RepoRefList, type RepoRefIntent, type RepoRefRow } from "./canvas/RepoRefList.svelte";
 export { default as RepoPicker, REPO_PICKER_CONNECT, REPO_PICKER_CREATE, type RepoPickerItem } from "./canvas/RepoPicker.svelte";
 export { default as RepoTree, type RepoTreeNode } from "./canvas/RepoTree.svelte";
+export { default as TreeBlock, type TreeBlockNode } from "./canvas/TreeBlock.svelte";
 export { default as SelectionBar, type SelectionAction } from "./canvas/SelectionBar.svelte";
 export { default as SetupBlock, type SetupOption } from "./canvas/SetupBlock.svelte";
 export { default as UploadDropzone } from "./canvas/UploadDropzone.svelte";

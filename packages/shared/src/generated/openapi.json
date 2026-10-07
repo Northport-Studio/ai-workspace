@@ -5587,6 +5587,24 @@
 					},
 					"base": {
 						"type": "string"
+					},
+					"renumbered": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"from": {
+									"type": "string"
+								},
+								"to": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"from",
+								"to"
+							]
+						}
 					}
 				},
 				"required": [
@@ -6418,6 +6436,9 @@
 						"type": "boolean"
 					},
 					"continued": {
+						"type": "boolean"
+					},
+					"resume": {
 						"type": "boolean"
 					},
 					"memory": {

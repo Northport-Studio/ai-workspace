@@ -51,6 +51,7 @@ export interface CanvasBinding {
 	blocks(): Block[];
 	/** Adds an empty note in the middle of the view, selected. */
 	addNote(): void;
+	addTree?(): void;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
@@ -809,6 +810,14 @@ export class WorkspaceSession {
 		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
 	}
 
+	/** "New tree": a tree block on the canvas on screen. False when no canvas is (the palette then offers nothing). */
+	addTree(): boolean {
+		const canvas = this.#workspaceCanvas;
+		if (!this.canEdit || !canvas?.addTree) return false;
+		canvas.addTree();
+		return true;
+	}
+
 	/** A context chip was removed in the chat: that block leaves the canvas selection. */
 	deselect(blockId: string): void {
 		const rest = this.selection.filter((block) => block.id !== blockId);
@@ -829,9 +838,11 @@ export class WorkspaceSession {
 	/**
 	 * "Resolve with the agent" for a worktree whose branch conflicts with its base (or has a merge half done): the
 	 * agent gets its instructions as a message in this person's chat of the project, and the chat opens so the work
-	 * can be watched. The base is fetched by the caller first. Resolves to whether the message was sent.
+	 * can be watched. The base is fetched by the caller first. The files that conflict are read again right before the
+	 * message is written (`files` stands in when they cannot be), so it names what conflicts when it is sent.
+	 * Resolves to whether the message was sent.
 	 */
-	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean): Promise<boolean> {
+	async resolveWithAgent(containerId: string, repo: { slug: string; branch: string; base: string }, files: string[], inProgress: boolean, where?: { workspaceId: string; container: string }): Promise<boolean> {
 		const tabs = this.chats.tabs(containerId);
 		if (!tabs.loaded) await tabs.load();
 		if (!tabs.mineId) {
@@ -840,6 +851,7 @@ export class WorkspaceSession {
 		}
 		tabs.select(tabs.mineId);
 		const chat = this.chats.controller(tabs.mineId, containerId);
+		if (where) files = await conflictFilesNow(where.workspaceId, where.container, repo.slug, inProgress).catch(() => files);
 		const sent = await chat.send(buildConflictPrompt({ dir: repo.slug, branch: repo.branch, base: repo.base, files, inProgress }));
 		if (!sent) {
 			this.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
@@ -1079,4 +1091,14 @@ export function useSession(): WorkspaceSession {
 	const session = getContext<(() => WorkspaceSession | null) | undefined>(SESSION)?.();
 	if (!session) throw new Error("useSession() must be called under the workspace layout");
 	return session;
+}
+
+/**
+ * The files of a worktree that conflict now: those of the merge half done in it (`git status`), or else what merging
+ * its base would conflict on. Read when a resolve request is written, never from a list kept since.
+ */
+export async function conflictFilesNow(workspaceId: string, container: string, repo: string, inProgress: boolean): Promise<string[]> {
+	const params = { path: { ws: workspaceId }, query: { scope: "worktree" as const, container, repo } };
+	if (inProgress) return (await unwrap(api.GET("/v1/workspaces/{ws}/git/status", { params }))).conflicted;
+	return (await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params }))).files;
 }

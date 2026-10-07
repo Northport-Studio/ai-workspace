@@ -49,7 +49,8 @@ below (the number in brackets is how those checks refer to it).
 ### Handling blocks on the canvas
 
 - **(118)** Where a dropped file lives. A file block shows its path (under the name, and in the action bar's tooltip). A file dragged from a repository's clone or a project's worktree becomes an extracted-file block linked to that repository, branch and path (as "Extract these lines" makes, with the whole file), not a plain workspace file. Part done: file and image blocks carry their path (the caption's tooltip, and a line under the name when the preview is off); the drag from a clone is still to do
-- **One placement search for people and agents.** Agents' `yard-canvas size` and `group` now keep blocks apart with `nearestFreeSpot` (`packages/shared/src/canvas/ops.ts`); the web app's `#spot` (`apps/web/src/lib/canvas/canvas.svelte.ts`) still has its own search over the view. Make `#spot` call `nearestFreeSpot` with the app's measured heights, keeping its view area. Also open: an agent's note that grows while the canvas is being written out at the same moment (the file is taken in by `mergeFromDisk`, not the poll) is not moved clear of the block below it
+- **Tree blocks, the rest.** Trees are made by agents (`yard-canvas tree`) and folded and followed in the app; editing nodes in the app (rename, add, drag a branch) is still open, as is a tree as a context group's alternative view.
+- **Placement, the rest.** The web app and the runner place new blocks with the same search now (`placeNew` in `packages/shared/src/canvas/layout.ts`, by the canvas's layout). Still open: an agent's note that grows while the canvas is being written out at the same moment (the file is taken in by `mergeFromDisk`, not the poll) is not moved clear of the block below it; connectors drawn by people (only agents connect blocks today, with `yard-canvas connect`), a layout picker in the canvas settings, and connectors in the offline snapshot
 
 ### Other ways to look at a workspace
 
@@ -86,6 +87,12 @@ below (the number in brackets is how those checks refer to it).
 - More output formats (JUnit XML, vitest, jest), and suggesting a test config from `package.json`.
 - A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
+
+### Merge conflicts, the rest
+
+- Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
+- `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
+- Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
 
 ## From the product owner, 2026-10-04
 
@@ -479,7 +486,7 @@ each with the command to run.
 
 ### Round of 2026-10-05 — Resume after the runner went offline, and AI usage in the chat
 
-- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (twice in a row is carried on by itself, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
+- **A real runner on 0.13.1 and a Claude subscription:** start a long project turn, stop the runner for more than five minutes, and start it again. The turn carries on by itself; repeat until the chat shows "The agent stopped with an error" with **Resume** (three times in a row is carried on by itself, counted in one "attempt N of 3" line, then once per reconnect with the workspace's auto-resume on). **Resume** and the spec pane's **Resume →** carry it on without sending the message again. The chat's top row shows the 5-hour and weekly windows from Claude Code's `rate_limit_event` and updates during the turn; check the percentages and reset times against claude.ai's usage page. Covered by the full-stack and browser tests with the scripted agent, and by a `rate_limit_event` captured from Claude Code 2.1.289.
 - **Codex plan limits:** sign in to Codex on a subscription and capture `codex exec --json` output: if it prints `rate_limits` (`primary`/`secondary` windows with `used_percent`, `window_minutes`, `resets_at`), commit the fixture and map it to the `limits` event in `apps/runner/src/agent/adapters/codex.ts`. Not verified yet, so Codex shows tokens only.
 
 ### Round of 2026-10-05 — moves that freeze, then check what arrived
