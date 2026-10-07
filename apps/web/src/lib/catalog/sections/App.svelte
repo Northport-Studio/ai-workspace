@@ -643,11 +643,11 @@
 	</div>
 </Demo>
 
-<Demo name="ChatMessage" note="user, other author, assistant text, markdown (a file name that opens the file), an image from the workspace, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
+<Demo name="ChatMessage" note="user, other author (with their avatar, in their colour), assistant text, markdown (a file name that opens the file), an image from the workspace, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
 	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
-		<ChatMessage role="user" author="Hannah Lee" text="And make sure shift-click selects a range." />
+		<ChatMessage role="user" author="Hannah Lee" authorId="usr_hannah" text="And make sure shift-click selects a range." />
 		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
 		<ChatMessage role="assistant" html={media} />
@@ -934,7 +934,7 @@
 	</div>
 </Demo>
 
-<Demo name="ChatForkConfirm" note="writing into someone else's chat: it starts a chat of your own that quotes theirs as text. Last: {forkEvent}">
+<Demo name="ChatForkConfirm" note="“Start my own chat” on someone else's chat: the message starts a chat of your own that quotes theirs as text. Last: {forkEvent}">
 	<div class="flex w-[340px] flex-col gap-[12px] self-start">
 		<ChatForkConfirm owner="Alex Kim" oncancel={() => (forkEvent = "cancel")} onconfirm={() => (forkEvent = "start")} />
 		<ChatForkConfirm owner="Alex Kim" answering busy oncancel={() => {}} onconfirm={() => {}} />

@@ -696,7 +696,8 @@ describe("canvas tools", () => {
 			await alex.keyboard.press("Escape");
 			// A column, in this order, every tooltip with its keys.
 			const ids = await tools(alex).locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")));
-			expect(ids).toEqual(["add", "note", "upload", "organize", "undo", "redo", "settings"]);
+			// "Show who made what" is there because the seeded canvas has blocks from several people.
+			expect(ids).toEqual(["add", "note", "upload", "organize", "undo", "redo", "owners", "settings"]);
 			expect(await tools(alex).getAttribute("aria-orientation")).toBe("vertical");
 			const first = await boxOf(tool(alex, "add"));
 			const last = await boxOf(tool(alex, "settings"));

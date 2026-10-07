@@ -5,7 +5,7 @@ import { journey, setRole } from "./helpers.ts";
 
 /**
  * Chats are per person: everyone reads everyone's, live; writing into
- * someone else's starts a chat of your own. And the agent keeps working
+ * someone else's carries it on, on your own agent account. And the agent keeps working
  * when nobody has the page open.
  */
 let e2e: E2E;
@@ -118,7 +118,7 @@ describe("chats with several people", () => {
 	);
 
 	test(
-		"each person has a tab; Hannah watches Alex's reply live, and writing into it starts her own chat after she confirms",
+		"each person has a tab; Hannah watches Alex's reply live, carries his chat on in place, and can still start her own from it",
 		journey("chat-people-fork", pages, async () => {
 			alex ??= await openWorkspace("alex");
 			hannah = await openWorkspace("hannah");
@@ -132,9 +132,28 @@ describe("chats with several people", () => {
 			await status(hannah, "idle");
 			expect(await lastAgent(hannah)).toContain("Ready for the next step.");
 
-			// Writing here asks first, at the composer. Cancel keeps the draft and sends nothing.
+			// Writing here carries on Alex's chat itself, on her own agent account. The first time, a line says so.
+			expect(await hannah.locator(`${SIDEBAR} [data-chat-continue-note]`).innerText()).toContain("You're continuing Alex Kim's chat on your own agent account");
+			expect(await hannah.getAttribute(`${SIDEBAR} textarea`, "placeholder")).toBe("Continue Alex Kim's chat…");
+			const alexChatId = await hannah.getAttribute(SIDEBAR, "data-chat-id");
+			await send(hannah, "@@history");
+			await hannah.waitForSelector(`${SIDEBAR} >> text=Hannah continued this chat.`, T);
+			await status(hannah, "idle");
+			// Still Alex's chat: her message is in it, by her name, and her agent got the conversation so far.
+			expect(await hannah.getAttribute(SIDEBAR, "data-chat-id")).toBe(alexChatId);
+			expect(await hannah.locator(`${SIDEBAR}[data-chat-mine]`).count()).toBe(0);
+			expect(await lastAgent(hannah)).toContain("Ready for the next step.");
+			await hannah.locator(`${SIDEBAR} [data-chat-continue-note]`).waitFor({ state: "detached", ...T });
+			// Alex sees it live in his own chat, with who wrote it.
+			await alex.waitForSelector(`${SIDEBAR} [data-chat-author='Hannah Lee']`, T);
+			await alex.waitForSelector(`${SIDEBAR} >> text=Hannah continued this chat.`, T);
+			const state = await e2e.api<ChatState>("alex", `/v1/chats/${alexChatId}`);
+			expect(state.owner?.name).toBe("Alex Kim");
+			expect(state.messages.filter((m) => m.role === "system" && m.text.includes("continued this chat"))).toHaveLength(1);
+
+			// "Start my own chat" is still there: it asks first, then the message goes to a chat of her own.
 			await hannah.fill(`${SIDEBAR} textarea`, "@@say Colours too, then.");
-			await hannah.click(`${SIDEBAR} button:text-is('Send')`);
+			await hannah.click(`${SIDEBAR} [data-chat-start-own] button`);
 			const confirm = hannah.locator(`${SIDEBAR} [data-chat-fork]`);
 			await confirm.waitFor(T);
 			expect(await confirm.innerText()).toContain("This is Alex Kim's chat");
@@ -142,7 +161,7 @@ describe("chats with several people", () => {
 			await confirm.waitFor({ state: "detached", ...T });
 			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("@@say Colours too, then.");
 
-			await hannah.click(`${SIDEBAR} button:text-is('Send')`);
+			await hannah.click(`${SIDEBAR} [data-chat-start-own] button`);
 			await confirm.getByRole("button", { name: "Start my chat" }).click();
 			// Her new chat opens, says where it came from, and her agent answers there.
 			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, { timeout: 30_000 });
@@ -151,9 +170,8 @@ describe("chats with several people", () => {
 			expect(await lastAgent(hannah)).toContain("Colours too, then.");
 			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("");
 
-			// Alex's chat is untouched, and Alex sees Hannah's chat appear as a tab, live.
+			// Alex sees Hannah's chat appear as a tab, live.
 			await tab(alex, "Hannah Lee").waitFor(T);
-			expect(await lastAgent(alex)).toContain("Ready for the next step.");
 			await tab(alex, "Hannah Lee").click();
 			await alex.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 			expect(await lastAgent(alex)).toContain("Colours too, then.");

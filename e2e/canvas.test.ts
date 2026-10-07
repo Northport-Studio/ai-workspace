@@ -162,6 +162,101 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
+		"while one person drags blocks the other sees them move before the drop, and they stay where they were dropped",
+		journey("canvas-live-drag", both, async () => {
+			const start = await posOf(hannah, ids.questions);
+			const from = await grip(byId(alex, ids.questions));
+			await alex.mouse.move(from.x, from.y);
+			await alex.mouse.down();
+			await alex.mouse.move(from.x + 6, from.y + 6, { steps: 2 });
+			await alex.mouse.move(from.x + 140, from.y + 70, { steps: 10 });
+			// Still held: Hannah already sees it on its way.
+			await until("hannah sees the block move during the drag", () => posOf(hannah, ids.questions), (p) => p.x > start.x + 60 && p.y > start.y + 30);
+
+			// Across the drop it only ever moves toward where it was put: it never jumps back to where it started.
+			const frames = hannah.evaluate(
+				(id) =>
+					new Promise<number[]>((resolve) => {
+						const seen: number[] = [];
+						const sample = () => {
+							const el = document.querySelector(`[data-canvas-layer] > [data-bid="${id}"]`) as HTMLElement | null;
+							if (el) seen.push(parseFloat(el.style.left));
+							if (seen.length < 45) requestAnimationFrame(sample);
+							else resolve(seen);
+						};
+						requestAnimationFrame(sample);
+					}),
+				ids.questions,
+			);
+			await alex.mouse.up();
+			const path = await frames;
+			const dropped = await posOf(alex, ids.questions);
+			expect(dropped.x).toBeGreaterThan(start.x + 100);
+			for (let i = 1; i < path.length; i++) expect(path[i]!).toBeGreaterThanOrEqual(path[i - 1]! - 0.01);
+			await until("hannah has it where alex dropped it", () => posOf(hannah, ids.questions), (p) => p.x === dropped.x && p.y === dropped.y);
+
+			// A tab that closes in the middle of a drag leaves the block where it is stored.
+			const other = await openCanvas(e2e, "alex", WIDE);
+			try {
+				// On its label, left of where the dropped note now lies under the repository block.
+				const box = await boxOf(byId(other, ids.questions));
+				const grab = { x: box.x + 60, y: box.y + 14 };
+				await other.mouse.move(grab.x, grab.y);
+				await other.mouse.down();
+				await other.mouse.move(grab.x + 6, grab.y + 6, { steps: 2 });
+				await other.mouse.move(grab.x + 200, grab.y + 40, { steps: 10 });
+				await until("hannah sees the second drag", () => posOf(hannah, ids.questions), (p) => p.x > dropped.x + 80);
+			} finally {
+				await other.close();
+			}
+			await until("the block went back to its stored place", () => posOf(hannah, ids.questions), (p) => p.x === dropped.x && p.y === dropped.y);
+			expect(await posOf(alex, ids.questions)).toEqual(dropped);
+			// Undo puts it back where it started, for the journeys after this one.
+			await alex.keyboard.press("Escape");
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("the block back at the start", () => posOf(page, ids.questions), (p) => p.x === start.x && p.y === start.y);
+		}),
+		60_000,
+	);
+
+	test(
+		"on a canvas several people made, each block shows its maker in their colour, and the toggle hides it",
+		journey("canvas-owners", both, async () => {
+			// The seeded blocks only kept a first name: each is matched to the one member who has it.
+			const dot = (page: Page, id: string) => byId(page, id).locator(":scope > [data-owner]");
+			for (const page of both()) {
+				await until("markers on the seeded blocks", () => dot(page, ids.questions).count(), (n) => n === 1);
+				expect(await dot(page, ids.questions).getAttribute("data-owner")).toBe("Hannah");
+				expect(await dot(page, ids.brief).getAttribute("data-owner")).toBe("Alex");
+			}
+			// The same colour as Alex's cursor on Hannah's screen.
+			await alex.mouse.move(area.x + 700, area.y + 500);
+			const label = hannah.locator("[data-presence-cursor='Alex'] span").last();
+			await label.waitFor({ timeout: 5000 });
+			const background = (el: Element) => getComputedStyle(el).backgroundColor;
+			expect(await dot(hannah, ids.brief).evaluate(background)).toBe(await label.evaluate(background));
+
+			// At rest a dot; hovered, the name and a full outline.
+			expect(await dot(alex, ids.questions).innerText()).toBe("");
+			const box = await boxOf(byId(alex, ids.questions));
+			await alex.mouse.move(box.x + 40, box.y + box.height / 2);
+			await until("the name shows on hover", () => dot(alex, ids.questions).innerText(), (text) => text === "Hannah");
+			const outline = byId(alex, ids.questions).locator(":scope > [data-owner-outline]");
+			await until("the outline is full on hover", () => outline.evaluate((el) => getComputedStyle(el).opacity), (o) => o === "1");
+
+			// "Show who made what" turns every marker off, and on again.
+			await alex.locator("[data-tool='owners']").click();
+			await until("markers hidden", () => alex.locator(`${TOP} > [data-owner]`).count(), (n) => n === 0);
+			expect(await alex.locator("[data-tool='owners']").getAttribute("aria-pressed")).toBe("false");
+			expect(await dot(hannah, ids.questions).count()).toBe(1);
+			await alex.locator("[data-tool='owners']").click();
+			await until("markers back", () => alex.locator(`${TOP} > [data-owner]`).count(), (n) => n > 3);
+			await alex.mouse.move(area.x + 700, area.y + 500);
+		}),
+		60_000,
+	);
+
+	test(
 		"a note dragged by one person moves by the same amount for the other",
 		journey("canvas-drag", both, async () => {
 			const before = await posOf(hannah, ids.questions);
@@ -838,6 +933,46 @@ describe("the workspace canvas, shared by two people", () => {
 			const seen = await shown(hannah, alex, hers);
 			await until("hannah's cursor on alex's screen", () => other.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - seen.x) < 4 && Math.abs(b.y - seen.y) < 4);
 			expect(await other.innerText()).toContain("Hannah");
+
+			// A jump glides over several frames instead of stepping, and comes to rest exactly where the pointer stopped.
+			const frames = hannah.evaluate(
+				() =>
+					new Promise<{ x: number; y: number }[]>((resolve) => {
+						const seen: { x: number; y: number }[] = [];
+						const sample = () => {
+							const box = document.querySelector("[data-presence-cursor='Alex'] svg")?.getBoundingClientRect();
+							if (box) seen.push({ x: box.x, y: box.y });
+							if (seen.length < 60) requestAnimationFrame(sample);
+							else resolve(seen);
+						};
+						requestAnimationFrame(sample);
+					}),
+			);
+			const target = { x: at.x - 260, y: at.y + 140 };
+			await alex.mouse.move(target.x, target.y);
+			const path = await frames;
+			const end = await shown(alex, hannah, target);
+			const start = path[0]!;
+			const between = path.filter((p) => Math.abs(p.x - start.x) > 2 && Math.abs(p.x - end.x) > 2);
+			expect(between.length).toBeGreaterThan(2);
+			await until("alex's cursor at rest", () => cursor.locator("svg").boundingBox(), (b) => !!b && Math.abs(b.x - end.x) < 1 && Math.abs(b.y - end.y) < 1);
+
+			// Panning here moves the remote cursor along with the canvas in the same frame, with no easing.
+			const before = await viewOf(hannah);
+			await hannah.mouse.wheel(0, 120);
+			const panned = await until("hannah panned", () => viewOf(hannah), (v) => v.x !== before.x || v.y !== before.y);
+			const now = await hannah.evaluate(
+				() =>
+					new Promise<{ x: number; y: number }>((resolve) =>
+						requestAnimationFrame(() => {
+							const box = document.querySelector("[data-presence-cursor='Alex'] svg")!.getBoundingClientRect();
+							resolve({ x: box.x, y: box.y });
+						}),
+					),
+			);
+			const expected = toScreen(toCanvas(target, await viewOf(alex)), panned);
+			expect(Math.abs(now.x - expected.x)).toBeLessThan(1);
+			expect(Math.abs(now.y - expected.y)).toBeLessThan(1);
 		}),
 		60_000,
 	);

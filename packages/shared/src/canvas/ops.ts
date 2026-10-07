@@ -25,11 +25,11 @@ export function readEdges(doc: Y.Doc): StoredEdge[] {
  * Connects two blocks: one connector per pair, whichever way round, so connecting again only changes its label.
  * Returns the connector, or null when either block is missing or they are the same block.
  */
-export function connectBlocks(doc: Y.Doc, from: string, to: string, input: { label?: string; by?: string; id?: string } = {}, origin?: unknown): StoredEdge | null {
+export function connectBlocks(doc: Y.Doc, from: string, to: string, input: { label?: string; by?: string; byId?: string; id?: string } = {}, origin?: unknown): StoredEdge | null {
 	if (from === to || !getBlock(doc, from) || !getBlock(doc, to)) return null;
 	const existing = readEdges(doc).find((e) => (e.from === from && e.to === to) || (e.from === to && e.to === from));
 	const label = input.label?.trim() || undefined;
-	const edge = StoredEdge.parse(existing ? { ...existing, label: input.label === undefined ? existing.label : label } : { id: input.id ?? newId("edg"), from, to, label, by: input.by, createdAt: new Date().toISOString() });
+	const edge = StoredEdge.parse(existing ? { ...existing, label: input.label === undefined ? existing.label : label } : { id: input.id ?? newId("edg"), from, to, label, by: input.by, byId: input.byId, createdAt: new Date().toISOString() });
 	doc.transact(() => edgesMap(doc).set(edge.id, edge), origin);
 	return edge;
 }
@@ -197,13 +197,13 @@ export function groupSize(count: number): { w: number; h: number } {
  * be grouped. Blocks keep their own coordinates, so they are not lost if the
  * group is read by an older client.
  */
-export function groupBlocks(doc: Y.Doc, ids: string[], input: { title?: string; by?: string; id?: string; x?: number; y?: number } = {}, origin?: unknown): Block | null {
+export function groupBlocks(doc: Y.Doc, ids: string[], input: { title?: string; by?: string; byId?: string; id?: string; x?: number; y?: number } = {}, origin?: unknown): Block | null {
 	const members = [...new Set(ids)].flatMap((id) => getBlock(doc, id) ?? []).filter((block) => isGroupable(block) && !block.parent);
 	if (members.length === 0) return null;
 	const size = groupSize(members.length);
 	let group!: Block;
 	doc.transact(() => {
-		group = addBlock(doc, { type: "context", id: input.id, title: input.title?.trim() || "Group", by: input.by, x: Math.round(input.x ?? Math.min(...members.map((b) => b.x))), y: Math.round(input.y ?? Math.min(...members.map((b) => b.y))), ...size }, origin);
+		group = addBlock(doc, { type: "context", id: input.id, title: input.title?.trim() || "Group", by: input.by, byId: input.byId, x: Math.round(input.x ?? Math.min(...members.map((b) => b.x))), y: Math.round(input.y ?? Math.min(...members.map((b) => b.y))), ...size }, origin);
 		moveIntoContext(
 			doc,
 			members.map((b) => b.id),

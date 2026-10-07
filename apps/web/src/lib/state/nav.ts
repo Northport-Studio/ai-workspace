@@ -19,6 +19,12 @@ export function withNext(path: string, next: string | null | undefined): string 
 	return safe ? `${path}?next=${encodeURIComponent(safe)}` : path;
 }
 
+/** `url` with `email=<encoded>` added, so a sign-in or signup form can prefill it; `url` as it is without one. */
+export function withEmail(url: string, email: string | null | undefined): string {
+	if (!email) return url;
+	return `${url}${url.includes("?") ? "&" : "?"}email=${encodeURIComponent(email)}`;
+}
+
 /** Message for a failed request; a network failure gets plain words instead of the browser's. */
 export function errorText(err: unknown): string {
 	const e = err as { status?: number; message?: string };

@@ -52,7 +52,7 @@ export async function createInvite(deps: AppDeps, input: NewInvite) {
 			createdBy: input.createdBy.id,
 		})
 		.returning();
-	const url = `${deps.env.PUBLIC_WEB_URL}/invite/${token}`;
+	const url = `${deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}/invite/${token}`;
 	if (input.email) {
 		// Someone who already has an account can manage their email; a stranger only gets this one message.
 		const [account] = await deps.db.select({ id: user.id }).from(user).where(eq(user.email, input.email.toLowerCase()));
