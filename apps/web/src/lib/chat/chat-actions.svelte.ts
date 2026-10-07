@@ -9,7 +9,7 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
-import { openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
+import { openProjectResources, openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
@@ -33,6 +33,8 @@ export interface ChatActionsHost {
 	accounts: AgentAccountsState;
 	/** A project's chat is shown: spec cards only make sense next to the workspace canvas. */
 	inProject(): boolean;
+	/** The slug of the project whose chat is shown, for its own limits ("project-resources"); null in the workspace's. */
+	projectSlug?(): string | null;
 	/**
 	 * Opens "Create spec" filled in with a spec action, leaving the canvas selection as it is; returns how many of its
 	 * blocks the canvas does not have. `source` names the card, so the project created is recorded on it.
@@ -70,7 +72,7 @@ export function connectHref(target: ConnectTarget, orgSlug: string): string | nu
 }
 
 /** The settings tab a configure card opens. */
-export const configureTab = (target: ConfigureAction["target"]): SettingsTab => (target === "workspace-resources" ? "resources" : "runner");
+export const configureTab = (target: ConfigureAction["target"]): SettingsTab => (target === "workspace-runner" ? "runner" : "resources");
 
 /** The button of a connect card, in the words of its target. */
 export function connectLabel(action: ConnectAction): string {
@@ -202,7 +204,8 @@ export class ChatActionsState {
 
 	/** "Open settings" on a configure card: the workspace's settings dialog, on the tab that changes it. */
 	configure(action: ConfigureAction): void {
-		void openSettings(configureTab(action.target));
+		const slug = action.target === "project-resources" ? (this.host.projectSlug?.() ?? null) : null;
+		void (slug ? openProjectResources(slug) : openSettings(configureTab(action.target)));
 	}
 
 	// ── Agents, right from the chat ─────────────────────────────────────

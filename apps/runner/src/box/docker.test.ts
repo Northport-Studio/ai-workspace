@@ -1,8 +1,11 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { effectiveLimits } from "@yard/shared";
 import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath } from "./docker.ts";
+import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
+import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -183,6 +186,209 @@ describe("limits and names", () => {
 	});
 });
 
+describe("box size: /dev/shm, what the box is told, LXCFS", () => {
+	test("/dev/shm, CPUs and memory become docker run arguments, with the environment that tells tools about them; never the socket or --privileged", () => {
+		const limits = effectiveLimits({ cpus: 2, memoryMb: 4096, shmMb: null }, { cpus: null, memoryMb: 8192, shmMb: 2048 });
+		const sized: BoxSpec = { ...spec, id: "ctr-ws_1-menu", kind: "container", container: "menu", limits: { cpus: "2", memory: "8192m", shm: "2048m" }, env: { ...spec.env, ...limitsEnv(limits) } };
+		const args = buildRunArgs(sized, "yard-box:latest");
+		const joined = args.join(" ");
+		expect(joined).toContain("--cpus 2");
+		expect(joined).toContain("--memory 8192m --memory-swap 8192m");
+		expect(joined).toContain("--shm-size 2048m");
+		for (const env of ["YARD_CPUS=2", "YARD_MEMORY_MB=8192", "YARD_SHM_MB=2048", "OMP_NUM_THREADS=2", "UV_THREADPOOL_SIZE=4"]) expect(args[args.indexOf(env) - 1]).toBe("-e");
+		expect(joined).toContain("--cap-drop ALL");
+		expect(joined).toContain("--security-opt no-new-privileges");
+		expect(joined).not.toContain("docker.sock");
+		expect(args).not.toContain("--privileged");
+		// No LXCFS on this machine: /proc is left alone.
+		expect(joined).not.toContain("/proc/");
+		// /dev/shm is part of the box's shape: changing it replaces the box.
+		expect(boxShape(sized)).not.toBe(boxShape({ ...sized, limits: { ...sized.limits, shm: "1024m" } }));
+	});
+
+	test("without a CPU or memory limit only /dev/shm is said; fractions of a core round down to whole threads", () => {
+		expect(limitsEnv(effectiveLimits(null))).toEqual({ YARD_SHM_MB: "1024" });
+		expect(limitsEnv({ cpus: 1.5, memoryMb: null, shmMb: 512 })).toEqual({ YARD_SHM_MB: "512", YARD_CPUS: "1.5", OMP_NUM_THREADS: "1", UV_THREADPOOL_SIZE: "4" });
+	});
+
+	test("with LXCFS on the host, its /proc files are mounted read-only over the box's", () => {
+		const args = buildRunArgs({ ...spec, lxcfs: "/var/lib/lxcfs" }, "yard-box:latest");
+		const mounts = args.flatMap((a, i) => (a === "-v" ? [args[i + 1]!] : []));
+		for (const file of ["cpuinfo", "meminfo", "stat", "loadavg"]) expect(mounts).toContain(`/var/lib/lxcfs/proc/${file}:/proc/${file}:ro`);
+		expect(boxShape({ ...spec, lxcfs: "/var/lib/lxcfs" })).not.toBe(boxShape(spec));
+		const dir = mkdtempSync(join(tmpdir(), "yard-lxcfs-"));
+		try {
+			expect(lxcfsAvailable(dir)).toBe(false);
+			mkdirSync(join(dir, "proc"));
+			expect(lxcfsAvailable(dir)).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("a project's own limits override the workspace's for its box only", () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
+		try {
+			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
+			expect(boxes.setShape("ws_1", { limits: { cpus: 2, memoryMb: 4096, shmMb: null } })).toEqual({ all: true, projects: [] });
+			expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: ["menu"] });
+			const menu = boxes.spec(account as never, "menu");
+			expect(menu.limits).toEqual({ cpus: "8", memory: "16384m", shm: "1024m" });
+			expect(menu.env.YARD_MEMORY_MB).toBe("16384");
+			const other = boxes.spec(account as never, "icons");
+			expect(other.limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
+			expect(boxes.spec(account as never, null).limits).toEqual({ cpus: "2", memory: "4096m", shm: "1024m" });
+			// The same set again changes nothing; taking the override away restarts that box only.
+			expect(boxes.setShape("ws_1", { projects: { menu: { cpus: 8, memoryMb: 16384, shmMb: null } } })).toEqual({ all: false, projects: [] });
+			expect(boxes.setShape("ws_1", { projects: {} })).toEqual({ all: false, projects: ["menu"] });
+			expect(boxes.spec(account as never, "menu").limits.memory).toBe("4096m");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("Docker inside containers: a Sysbox sidecar per workspace", () => {
+	const paths = sidecarPaths("/var/lib/yard", "ws_1");
+	const sidecar = buildSidecarArgs({ workspaceId: "ws_1", gid: 61000, limits: { cpus: "2", memory: "4096m" }, ...paths }, "yard-docker:latest", "inst_1");
+	const flag = (args: string[], name: string) => args.flatMap((a, i) => (a === name ? [args[i + 1]!] : []));
+
+	test("the sidecar runs under sysbox-runc, never privileged, with no added capability and no host socket", () => {
+		expect(flag(sidecar, "--runtime")).toEqual(["sysbox-runc"]);
+		expect(sidecar).not.toContain("--privileged");
+		expect(sidecar.some((a) => a.startsWith("--cap-add"))).toBe(false);
+		expect(sidecar.join(" ")).not.toContain("/var/run/docker.sock");
+		// Only its own /var/lib/docker and the socket directory it shares with the boxes.
+		expect(flag(sidecar, "-v")).toEqual(["/var/lib/yard/docker/ws_1:/var/lib/docker", "/var/lib/yard/run/ws_1/docker:/run/yard/docker"]);
+		expect(flag(sidecar, "--network")).toEqual(["yard-ws-ws_1"]);
+		expect(flag(sidecar, "--network-alias")).toEqual(["docker"]);
+		expect(flag(sidecar, "--label")).toEqual(["yard.kind=docker", "yard.workspace=ws_1", "yard.runner=inst_1"]);
+		expect(flag(sidecar, "-e")).toEqual(["YARD_SOCKET_GID=61000"]);
+		// The workspace's ceilings hold for what its boxes start in it.
+		expect(flag(sidecar, "--memory")).toEqual(["4096m"]);
+		expect(flag(sidecar, "--cpus")).toEqual(["2"]);
+		expect(sidecar.at(-1)).toBe("yard-docker:latest");
+		// Nothing published: dockerd listens on the socket only.
+		expect(sidecar).not.toContain("-p");
+		expect(sidecar.some((a) => a.startsWith("--publish"))).toBe(false);
+	});
+
+	test("a box with Docker gains only the socket mount, the network and DOCKER_HOST, and keeps every restriction", () => {
+		const plain = buildRunArgs(spec, "yard-box:latest");
+		const withDocker = buildRunArgs({ ...spec, docker: { socketDir: paths.socketDir, network: workspaceNetwork("ws_1") } }, "yard-box:latest");
+		const extra = ["-v", "/var/lib/yard/run/ws_1/docker:/run/yard/docker", "--network", "yard-ws-ws_1", "-e", "DOCKER_HOST=unix:///run/yard/docker/docker.sock"];
+		const at = withDocker.findIndex((_, i) => extra.every((a, j) => withDocker[i + j] === a));
+		expect(at).toBeGreaterThan(-1);
+		// Take those six away (and the shape label, which records the change): what is left is the plain box, as it was.
+		const rest = [...withDocker.slice(0, at), ...withDocker.slice(at + extra.length)].map((a) => (a.startsWith("yard.shape=") ? "shape" : a));
+		expect(rest).toEqual(plain.map((a) => (a.startsWith("yard.shape=") ? "shape" : a)));
+		expect(withDocker.join(" ")).toContain("--cap-drop ALL");
+		expect(withDocker.join(" ")).toContain("--security-opt no-new-privileges");
+		expect(withDocker).not.toContain("--privileged");
+		expect(withDocker.join(" ")).not.toContain("/var/run/docker.sock");
+		// Turning it on or off makes a new box.
+		expect(boxShape({ ...spec, docker: { socketDir: paths.socketDir, network: "yard-ws-ws_1" } })).not.toBe(boxShape(spec));
+	});
+
+	test("with the setting off (the default), a box has no DOCKER_HOST, no socket and no workspace network", () => {
+		const args = buildRunArgs(spec, "yard-box:latest");
+		expect(args.join(" ")).not.toContain("DOCKER_HOST");
+		expect(args.join(" ")).not.toContain("docker.sock");
+		expect(args.join(" ")).not.toContain("/run/yard/docker");
+		expect(args).not.toContain("--network");
+	});
+
+	test("the box manager gives a box Docker only when the workspace asked and the runner has Sysbox", () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-boxes-"));
+		try {
+			const boxes = new BoxManager({ dataDir: dir, boxIdleMinutes: 0 }, { name: "docker" } as never);
+			const account = { workspaceId: "ws_1", orgId: "org_1", user: "yws-1", group: "yorg-1", uid: 62000, gid: 61000, home: "/var/lib/yard/home/yws-1" };
+			boxes.sidecars = new DockerSidecars(async () => ({ code: 0, stdout: "", stderr: "" }), dir);
+			expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
+			expect(boxes.setDocker("ws_1", true)).toBe(true);
+			expect(boxes.setDocker("ws_1", true)).toBe(false);
+			// Asked for, but no Sysbox here: still nothing.
+			expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
+			boxes.dockerAvailable = true;
+			const menu = boxes.spec(account as never, "menu");
+			expect(menu.docker).toEqual({ socketDir: join(dir, "run", "ws_1", "docker"), network: "yard-ws-ws_1" });
+			expect(boxes.spec(account as never, null).docker?.network).toBe("yard-ws-ws_1");
+			expect(boxes.setDocker("ws_1", false)).toBe(true);
+			expect(boxes.spec(account as never, "menu").docker).toBeUndefined();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("the sidecar starts with the network first, waits for dockerd, and is removed with its network and data", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-sidecar-"));
+		const calls: string[][] = [];
+		let up = false;
+		const exec = async (argv: string[]) => {
+			calls.push(argv);
+			const line = argv.join(" ");
+			if (line.startsWith("docker network inspect")) return { code: 1, stdout: "", stderr: "no such network" };
+			if (line.startsWith("docker inspect")) return up ? { code: 0, stdout: "true", stderr: "" } : { code: 1, stdout: "", stderr: "no such container" };
+			if (line.startsWith("docker run")) {
+				up = true;
+				return { code: 0, stdout: "abc", stderr: "" };
+			}
+			return { code: 0, stdout: "", stderr: "" };
+		};
+		try {
+			const sidecars = new DockerSidecars(exec, dir, "yard-docker:latest", "inst_1", 1_000);
+			await Promise.all([sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} }), sidecars.ensure({ workspaceId: "ws_1", gid: 61000, limits: {} })]);
+			const lines = calls.map((c) => c.slice(0, 3).join(" "));
+			expect(lines.indexOf("docker network create")).toBeLessThan(lines.indexOf("docker run -d"));
+			// Two boxes starting at once share one start.
+			expect(lines.filter((l) => l === "docker run -d")).toHaveLength(1);
+			expect(calls.some((c) => c.includes("exec") && c.includes(sidecarName("ws_1")) && c.includes("version"))).toBe(true);
+			expect(readdirSync(join(dir, "run", "ws_1"))).toEqual(["docker"]);
+			await sidecars.remove("ws_1");
+			expect(calls.some((c) => c.join(" ") === `docker rm -f ${sidecarName("ws_1")}`)).toBe(true);
+			expect(calls.some((c) => c.join(" ") === `docker network rm ${workspaceNetwork("ws_1")}`)).toBe(true);
+			expect(readdirSync(join(dir, "run", "ws_1"))).toEqual([]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	test("Sysbox is found in docker info's runtimes, nothing else counts", () => {
+		expect(hasSysbox('{"io.containerd.runc.v2":{"path":"runc"},"runc":{"path":"runc"},"sysbox-runc":{"path":"/usr/bin/sysbox-runc"}}')).toBe(true);
+		expect(hasSysbox('{"runc":{"path":"runc"},"nvidia":{"path":"nvidia-container-runtime"}}')).toBe(false);
+		expect(hasSysbox('{"runc":{"path":"/usr/bin/sysbox-runc-wrapper"}}')).toBe(false);
+		expect(hasSysbox("")).toBe(false);
+	});
+});
+
+describe("free reports the box's cgroup limit", () => {
+	const free = join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "free");
+	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
+
+	test("with a memory limit, free -m prints it as the total; without one it is procps' free", () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-cgroup-"));
+		try {
+			writeFileSync(join(dir, "memory.max"), "4294967296\n");
+			writeFileSync(join(dir, "memory.current"), "1073741824\n");
+			writeFileSync(join(dir, "memory.stat"), "anon 805306368\nfile 268435456\nshmem 1048576\ninactive_file 134217728\n");
+			const run = (...args: string[]) => Bun.spawnSync(["sh", free, ...args], { env: { ...process.env, YARD_CGROUP_DIR: dir } });
+			const out = run("-m").stdout.toString();
+			expect(out.split("\n")[1]).toMatch(/^Mem:\s+4096\s+768\s+3072\s+1\s+256\s+3200$/);
+			expect(run("-h").stdout.toString()).toContain("4.0Gi");
+			writeFileSync(join(dir, "memory.max"), "max\n");
+			const host = run("-m");
+			// No limit: the machine's numbers, from procps itself.
+			if (Bun.which("free")) expect(host.stdout.toString().split("\n")[0]).toBe(Bun.spawnSync(["free", "-m"]).stdout.toString().split("\n")[0]!);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+		// Found before /usr/bin/free, in a login shell too.
+		expect(dockerfile).toContain("ln -s /opt/yard/free /opt/yard/bin/free");
+		expect(dockerfile).toMatch(/for tool in [a-z -]*\bfree\b[a-z -]*; do ln -s/);
+	});
+});
+
 describe("docker exec arguments", () => {
 	test("cwd, env and stdin are passed explicitly", () => {
 		const args = buildExecArgs(spec, ["git", "status"], { cwd: "/var/lib/yard/home/yws-1/canvas", env: { A: "1" }, stdin: "x" });
@@ -208,7 +414,7 @@ describe("GPU and display", () => {
 
 describe("the box image", () => {
 	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-	const TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-display"];
+	const TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-display", "free"];
 
 	test("the yard tools are on the PATH of a login shell, which is what a terminal starts", () => {
 		// `bash -l` runs /etc/profile, which replaces the image's PATH with the system default: /usr/local/bin is

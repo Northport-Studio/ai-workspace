@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
-	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, SettingsHeading, TextField } from "@yard/shared/ui";
+	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, SettingsHeading, TextField, Toggle } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -53,6 +53,16 @@
 		// The switcher and `/app` read the org list from the session.
 		await auth.refresh();
 		if (field === "slug" && orgState.org) await goto(`/${orgState.org.slug}/settings/general`, { replaceState: true });
+	}
+
+	let savingFeedback = $state(false);
+	/** Agents report what their environment lacks with `yard feedback` themselves, instead of offering a card. */
+	async function setAgentFeedback(on: boolean) {
+		if (!org || savingFeedback) return;
+		savingFeedback = true;
+		const ok = await orgState.update({ agentFeedback: on });
+		savingFeedback = false;
+		toasts.show(ok ? (on ? "Agents can send feedback to Yard" : "Agents offer feedback cards") : (orgState.error ?? "Could not save"));
 	}
 
 	function openDelete() {
@@ -130,6 +140,13 @@
 				{@render editor("slug")}
 			{:else if orgState.isAdmin}
 				{@render editable("slug", `useyard.app/${org.slug}`)}
+			{/if}
+		</SettingRow>
+
+		<SettingsHeading title="Agents" />
+		<SettingRow label="Let agents send feedback about the environment to Yard" description="When a tool, a library or a limit is missing in their container, agents tell the Yard team themselves, with the runner's details, instead of offering a feedback card. At most 5 per turn." value={orgState.isAdmin ? undefined : org.agentFeedback ? "On" : "Off"}>
+			{#if orgState.isAdmin}
+				<span data-setting-agent-feedback><Toggle checked={org.agentFeedback} label="Let agents send feedback about the environment to Yard" disabled={savingFeedback} onchange={setAgentFeedback} /></span>
 			{/if}
 		</SettingRow>
 

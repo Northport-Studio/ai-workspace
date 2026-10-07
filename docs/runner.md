@@ -683,6 +683,20 @@ A container keeps what it was started with: new limits take effect the next
 time it starts, which the runner arranges by stopping the workspace's idle
 containers when the setting changes.
 
+A project can override each limit for its own container (`PATCH
+/v1/containers/:id` with `limits`, owners only); `workspace.provision` carries
+every project's overrides as `projects`, and only the boxes whose effective
+limits changed are stopped. `/dev/shm` is `--shm-size`: the workspace's or
+project's value, else 1 GB capped at half the memory limit.
+
+A box is told its limits: `YARD_CPUS`, `YARD_MEMORY_MB`, `YARD_SHM_MB`, and
+`OMP_NUM_THREADS` (which GNU `nproc` honours) and `UV_THREADPOOL_SIZE` from
+the CPU limit. The image's `free` (`docker/box/free`, ahead of `/usr/bin` on
+PATH) reports the cgroup's `memory.max` and `memory.current`. When the host
+runs LXCFS (`/var/lib/lxcfs/proc` exists), its `cpuinfo`, `meminfo`, `stat`
+and `loadavg` are bind-mounted read-only over `/proc` in each box; the runner
+does not install LXCFS.
+
 - **Storage is reported, not capped.** A workspace home is a directory on
   the host, mounted into its containers; Docker has no per-directory quota.
   Put the data directory on a filesystem with project quotas (XFS, ext4) if
@@ -716,9 +730,16 @@ Every box can take pictures of what runs in it, with or without a monitor:
 ```sh
 yard-shot url http://localhost:3000 -o uploads/home.png      # a page, in headless Chromium
 yard-shot url http://localhost:3000 --viewport 390x844 --full-page -o uploads/home-phone.png
+yard-shot file .yard/sources/mockup/index.html -o uploads/mockup.png   # a local file, served from its folder
+yard-shot dir build --path /about.html -o uploads/about.png  # a folder (a static build)
 DISPLAY=$(yard-display) ./my-app &                           # anything that opens a window
 yard-shot screen -o uploads/app.png                          # the whole virtual display
 ```
+
+`file` and `dir` serve the folder with a short-lived server on 127.0.0.1
+inside the box (only files under that folder), take the picture and stop it,
+so relative styles, scripts and images load. `url` takes http and https only:
+`file://` is refused.
 
 `yard-shot` prints one line of JSON with the size and any warnings (a blank
 page, content wider than the viewport, console errors). Pictures saved under
@@ -727,6 +748,24 @@ page, content wider than the viewport, console errors). Pictures saved under
 
 `yard-display` starts Xvfb (`:99`, 1920×1080) on first use and prints the
 display name.
+
+## A database in the box
+
+The box image has PostgreSQL (Debian's `postgresql` and `postgresql-client`).
+Hosted `database` apps are not reachable from a box, so tests and migrations
+use a server of the box's own:
+
+```sh
+yard pg start     # initdb on first use, then pg_ctl start; prints DATABASE_URL=postgres://yard@127.0.0.1:<port>/yard
+yard pg url       # the URL again
+yard pg reset     # drop and create the yard database
+yard pg stop
+```
+
+It runs as the box's user (no root), with its data in
+`~/.cache/yard/pg/<box>` (one per project box), listening on 127.0.0.1 only on
+a free port, with no Unix socket. It ends when the box stops; `yard pg start`
+brings it back with its data.
 
 ## Putting repository files on the canvas
 
@@ -948,6 +987,57 @@ runner), `--token`/`--api` (`config.json`: `token`, `apiUrl`, and
 token|mode|api|data-dir`, which shows the same in `yard runner config
 show`.
 
+## Docker inside containers
+
+A workspace can let its boxes use Docker (`docker run`, `docker compose`,
+`docker buildx`) without any box getting the host's Docker. Each workspace
+that turns it on gets a **Docker sidecar**: one container with its own
+`dockerd`, run under the [Sysbox](https://github.com/nestybox/sysbox)
+runtime. Sysbox gives that container a user namespace (its root is an
+unprivileged range of host uids), so dockerd runs in it without
+`--privileged`, without added capabilities and without the host's
+`docker.sock`. Whatever a box starts runs inside the sidecar: it never shows
+up in the host's `docker ps`.
+
+**Install Sysbox** on the runner's machine (Linux; a kernel with ID-mapped
+mounts, 5.12 or newer, or shiftfs): follow Sysbox's own install guide for the
+distribution, then check that Docker lists the runtime:
+
+```sh
+docker info --format '{{json .Runtimes}}'   # lists "sysbox-runc"
+yard runner doctor                          # capabilities.sandboxedDocker: true
+yard runner setup                           # builds yard-docker:latest (Dockerfile.docker)
+```
+
+The runner reports `sandboxedDocker` to Yard. Only then does the Runner tab
+of a workspace show **Docker inside containers** (owners); without Sysbox
+the switch is not there, as **Use GPU** is not without a GPU. There is no
+fallback: no rootless Docker in a box, no privileged box, no host socket.
+Changing the setting restarts the workspace's boxes.
+
+What runs where:
+
+- The sidecar `yard-docker-<workspace>` (image `yard-docker:latest`, label
+  `yard.kind=docker`) starts with the first box of the workspace that needs
+  it and stops with the last one. It has the workspace's CPU and memory
+  limits, which then hold for everything started in it.
+- `dockerd` listens only on `unix:///run/yard/docker/docker.sock`, in
+  `<dataDir>/run/<workspace>/docker`, a directory shared with the
+  workspace's boxes. The socket belongs to the workspace's group, mode 0660.
+  Nothing listens on TCP.
+- Images, containers and volumes live in `<dataDir>/docker/<workspace>`
+  (the sidecar's `/var/lib/docker`), so they survive restarts. There is no
+  quota on it yet; watch the disk.
+- The sidecar and the workspace's boxes share a network `yard-ws-<workspace>`
+  on which the sidecar is `docker`: a port a container publishes is reached
+  from a box at `docker:<port>`.
+- A box with the setting on gains the socket mount, that network and
+  `DOCKER_HOST=unix:///run/yard/docker/docker.sock`, and nothing else: it
+  keeps `--cap-drop ALL`, `no-new-privileges` and its process limit. The box
+  image has the Docker CLI with the compose and buildx plugins.
+- Removing the workspace from the runner removes its sidecar, network and
+  Docker data.
+
 ## Trust model
 
 - **Who can make a runner do things:** only the API, authenticated by the
@@ -960,6 +1050,13 @@ show`.
   ordinary outbound network access.
 - **What a box cannot touch:** other workspaces (different uid, home mode
   0700), the runner's own files, the host's Docker.
+- **The Docker sidecar** (only with "Docker inside containers", on a runner
+  with Sysbox): one per workspace, under `sysbox-runc`, never privileged and
+  without the host's socket. Its root is an unprivileged host uid. It can
+  touch its own `/var/lib/docker` directory and the socket directory it
+  shares with that workspace's boxes, nothing else of the host; what the
+  workspace's boxes start runs inside it. Only that workspace's group can
+  reach its socket.
 - **Inside one workspace** all containers share the workspace uid. People
   with edit access to a workspace can open a terminal in any of its
   containers.

@@ -21,6 +21,8 @@
 		session: WorkspaceSession;
 		/** The tab on screen. */
 		tab: SettingsTab;
+		/** On the Resources tab: the project whose own limits to open (a chat's Resources button). */
+		project?: string | null;
 		/** Another tab was picked. */
 		ontab: (tab: SettingsTab) => void;
 		/** Saved. The slug changes with the name, so the caller may have to move to the new address. */
@@ -31,7 +33,7 @@
 		onclose: () => void;
 	}
 
-	let { session, tab, ontab, onsaved, onarchived, onshare, onclose }: Props = $props();
+	let { session, tab, project = null, ontab, onsaved, onarchived, onshare, onclose }: Props = $props();
 
 	// svelte-ignore state_referenced_locally
 	const settings = new WorkspaceSettings(session);
@@ -66,7 +68,7 @@
 				{:else if tab === "runner"}
 					<RunnerTab {session} {form} runner={settings.runner} onmoved={onsaved} />
 				{:else if tab === "resources"}
-					<ResourcesTab {session} resources={settings.resources} runner={settings.runner} queue={settings.queue} />
+					<ResourcesTab {session} resources={settings.resources} runner={settings.runner} queue={settings.queue} focusProject={project} />
 				{:else if tab === "processes"}
 					<ProcessesTab processes={settings.processes} />
 				{:else if tab === "projects"}

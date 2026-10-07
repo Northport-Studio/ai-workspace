@@ -23,7 +23,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/containers"
 const bySlug = createRoute({ method: "get", path: "/workspaces/{ws}/containers/by-slug/{slug}", tags, summary: "A container by its directory name", request: { params: WsParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const chatLogs = createRoute({ method: "get", path: "/workspaces/{ws}/chat-logs", tags, summary: "What the chat-log blocks show, including for deleted containers", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ logs: z.array(ChatLog) })), ...errorResponses } });
 const get = one("get", "/containers/{id}", "A container, with fresh branch state when its runner is online");
-const update = withBody("patch", "/containers/{id}", "Rename a container", UpdateContainerBody);
+const update = withBody("patch", "/containers/{id}", "Rename a container, or (owners) give its box limits of its own", UpdateContainerBody);
 const retry = one("post", "/containers/{id}/retry", "Retry a container whose creation failed");
 const attachRepos = withBody("post", "/containers/{id}/repos", "Check repositories out in the container (new worktrees, read-only checkouts, or read-only ones made writable)", AttachContainerReposBody);
 const start = withBody("post", "/containers/{id}/start", "Work: the agent implements the spec", StartContainerBody);
@@ -124,8 +124,12 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(update, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit", false);
-		return c.json(await containers.toDto(await containers.rename(row, c.req.valid("json").title)), 200);
+		const body = c.req.valid("json");
+		// Limits are the workspace owners', as the workspace's own are.
+		let { row } = await open(c, c.req.valid("param").id, body.limits ? "own" : "edit", false);
+		if (body.limits) row = await containers.setLimits(row, body.limits);
+		if (body.title !== undefined) row = await containers.rename(row, body.title);
+		return c.json(await containers.toDto(row), 200);
 	});
 
 	v1.openapi(retry, async (c) => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU. */
+	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU and Docker. */
 	import { Banner, ConfirmDialog, Pill, Select, SettingsSection, StatusDot, ToggleRow } from "@yard/shared/ui";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -53,6 +53,21 @@
 		<p class="m-0 rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px] text-fg-4" data-no-gpu>This runner has no GPU.</p>
 	{/if}
 </SettingsSection>
+
+<!-- Shown only where the runner can do it (Sysbox), or while it is on: elsewhere there is nothing to switch. -->
+{#if current?.sandboxedDocker || workspace.useDocker}
+	<SettingsSection title="Docker" description="Each workspace gets a Docker daemon of its own, in a sandboxed container (Sysbox) beside its containers: not the machine's Docker, and never a privileged container.">
+		<span class="contents" data-docker-toggle>
+			<ToggleRow
+				title="Docker inside containers"
+				description="docker and docker compose work in this workspace's containers; published ports are reached at docker:<port>. Changing this restarts them."
+				checked={form.useDocker}
+				disabled={!canManage || !current?.online || (!current?.sandboxedDocker && !form.useDocker)}
+				onchange={(checked) => (form.useDocker = checked)}
+			/>
+		</span>
+	</SettingsSection>
+{/if}
 
 {#if runner.moveTo}
 	<ConfirmDialog

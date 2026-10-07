@@ -1,3 +1,4 @@
+import { effectiveLimits } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import type { StackedSegment } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
@@ -9,6 +10,23 @@ import type { RunnerSettings } from "./runner.svelte.ts";
 export type Usage = components["schemas"]["WorkspaceUsage"];
 export type UsageBox = Usage["boxes"][number];
 export type Limits = components["schemas"]["WorkspaceLimits"];
+export type ProjectLimits = components["schemas"]["ContainerLimits"];
+
+/** One open project's box as the Projects list shows it: what it gets, and which of that is its own. */
+export interface ProjectBox {
+	id: string;
+	slug: string;
+	title: string;
+	own: ProjectLimits;
+	overridden: boolean;
+	/** "2 cores · 8 GB · 1 GB /dev/shm", with "no limit" for what is not capped. */
+	text: string;
+}
+
+/** "2 cores · 8 GB · 1 GB /dev/shm" for what a box gets. */
+export function limitsText(limits: { cpus: number | null; memoryMb: number | null; shmMb: number }): string {
+	return [limits.cpus ? cores(limits.cpus) : "no CPU limit", limits.memoryMb ? bytes(limits.memoryMb * 1024 ** 2) : "no memory limit", `${bytes(limits.shmMb * 1024 ** 2)} /dev/shm`].join(" · ");
+}
 
 /** How often the numbers are read while the tab is open and the window is visible. */
 const POLL_MS = 5000;
@@ -81,6 +99,14 @@ export class ResourcesState {
 	memoryGb = $state<number | null>(null);
 	/** How far a check run (`yard run --memory`) may raise the memory limit, in GB. Null is off. */
 	checkGb = $state<number | null>(null);
+	/** `/dev/shm` of each container, in MB. Null is the default (1 GB, at most half the memory limit). */
+	shmMb = $state<number | null>(null);
+
+	/** The project whose own limits are being edited (its slug), and the draft: cores, memory in GB, `/dev/shm` in MB. */
+	editing = $state<string | null>(null);
+	projectDraft = $state<{ cpus: number | null; memoryGb: number | null; shmMb: number | null }>({ cpus: null, memoryGb: null, shmMb: null });
+	savingProject = $state(false);
+	projectError = $state<string | null>(null);
 	savingLimits = $state(false);
 	limitsError = $state<string | null>(null);
 
@@ -96,6 +122,7 @@ export class ResourcesState {
 		this.cpus = limits?.cpus ?? null;
 		this.memoryGb = mbToGb(limits?.memoryMb ?? null);
 		this.checkGb = mbToGb(limits?.checkMemoryMb ?? null);
+		this.shmMb = limits?.shmMb ?? null;
 	}
 
 	// ── Reading ─────────────────────────────────────────────────────────
@@ -257,20 +284,25 @@ export class ResourcesState {
 	}
 
 	get limitsDraft(): Limits {
-		return { cpus: this.cpus, memoryMb: gbToMb(this.memoryGb), checkMemoryMb: gbToMb(this.checkDraftGb) };
+		return { cpus: this.cpus, memoryMb: gbToMb(this.memoryGb), checkMemoryMb: gbToMb(this.checkDraftGb), shmMb: this.shmMb };
 	}
 
 	get limitsDirty(): boolean {
 		const saved = this.session.workspace?.limits;
 		const draft = this.limitsDraft;
-		return !!saved && (saved.cpus !== draft.cpus || saved.memoryMb !== draft.memoryMb || (saved.checkMemoryMb ?? null) !== draft.checkMemoryMb);
+		return !!saved && (saved.cpus !== draft.cpus || saved.memoryMb !== draft.memoryMb || (saved.checkMemoryMb ?? null) !== draft.checkMemoryMb || (saved.shmMb ?? null) !== draft.shmMb);
 	}
 
 	/** Only the check-run headroom changed: the containers keep running. */
 	get onlyCheckChanged(): boolean {
 		const saved = this.session.workspace?.limits;
 		const draft = this.limitsDraft;
-		return !!saved && saved.cpus === draft.cpus && saved.memoryMb === draft.memoryMb;
+		return !!saved && saved.cpus === draft.cpus && saved.memoryMb === draft.memoryMb && (saved.shmMb ?? null) === draft.shmMb;
+	}
+
+	/** `/dev/shm` the containers get with the draft: the one set, or the default for the memory limit. */
+	get shmEffectiveMb(): number {
+		return effectiveLimits({ cpus: this.cpus, memoryMb: gbToMb(this.memoryGb), shmMb: this.shmMb }).shmMb;
 	}
 
 	resetLimits(): void {
@@ -278,7 +310,48 @@ export class ResourcesState {
 		this.cpus = saved?.cpus ?? null;
 		this.memoryGb = mbToGb(saved?.memoryMb ?? null);
 		this.checkGb = mbToGb(saved?.checkMemoryMb ?? null);
+		this.shmMb = saved?.shmMb ?? null;
 		this.limitsError = null;
+	}
+
+	// ── Projects' own limits ────────────────────────────────────────────
+
+	/** Each open project's box: what it gets (its own limits over the workspace's), in the order of the sidebar. */
+	get projects(): ProjectBox[] {
+		const saved = this.session.workspace?.limits ?? null;
+		return (this.session.containerState?.items ?? []).map((project) => {
+			const own = project.limits ?? { cpus: null, memoryMb: null, shmMb: null };
+			return { id: project.id, slug: project.slug, title: project.title, own, overridden: own.cpus !== null || own.memoryMb !== null || own.shmMb !== null, text: limitsText(effectiveLimits(saved, own)) };
+		});
+	}
+
+	/** Opens one project's own limits (closing another's), with its saved values as the draft. */
+	editProject(slug: string | null): void {
+		this.editing = slug;
+		this.projectError = null;
+		const own = slug ? this.projects.find((project) => project.slug === slug)?.own : null;
+		this.projectDraft = { cpus: own?.cpus ?? null, memoryGb: mbToGb(own?.memoryMb ?? null), shmMb: own?.shmMb ?? null };
+	}
+
+	/** Saves the project's own limits (all null: back to the workspace's). Its box restarts with them. */
+	async saveProject(clear = false): Promise<boolean> {
+		const project = this.projects.find((item) => item.slug === this.editing);
+		const containers = this.session.containerState;
+		if (!project || !containers) return false;
+		this.savingProject = true;
+		this.projectError = null;
+		try {
+			const limits = clear ? { cpus: null, memoryMb: null, shmMb: null } : { cpus: this.projectDraft.cpus, memoryMb: gbToMb(this.projectDraft.memoryGb), shmMb: this.projectDraft.shmMb };
+			if (!(await containers.setLimits(project.id, limits))) {
+				this.projectError = containers.error ?? "The limits could not be saved.";
+				return false;
+			}
+			this.session.toast(clear ? `“${project.title}” uses the workspace's limits · its container restarts` : `Limits for “${project.title}” saved · its container restarts`);
+			this.editing = null;
+			return true;
+		} finally {
+			this.savingProject = false;
+		}
 	}
 
 	/** Saves the limits; the containers restart with them. False with `limitsError` set when the API refuses. */
@@ -291,6 +364,7 @@ export class ResourcesState {
 			this.cpus = saved.limits.cpus;
 			this.memoryGb = mbToGb(saved.limits.memoryMb);
 			this.checkGb = mbToGb(saved.limits.checkMemoryMb ?? null);
+			this.shmMb = saved.limits.shmMb ?? null;
 			this.session.toast(quiet ? "Saved" : saved.limits.cpus === null && saved.limits.memoryMb === null ? "Limits removed · containers are restarting" : "Limits saved · containers are restarting");
 			void this.refresh();
 			return true;

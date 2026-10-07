@@ -1,0 +1,57 @@
+#!/bin/sh
+# `free` for a Yard box. procps' free reads /proc/meminfo, which shows the whole machine: a box with a 4 GB limit on a
+# 64 GB host would say 64 GB. When the box's cgroup has a memory limit, this reports that limit and the cgroup's use
+# instead, in free's own layout. Without a limit (or with flags it does not know) it hands over to /usr/bin/free.
+#
+#   free [-b|-k|-m|-g|-h] [-w] [-t]
+cg="${YARD_CGROUP_DIR:-/sys/fs/cgroup}"
+real=/usr/bin/free
+
+max=$(cat "$cg/memory.max" 2>/dev/null)
+current=$(cat "$cg/memory.current" 2>/dev/null)
+case "$max" in "" | max) exec "$real" "$@" ;; esac
+[ -n "$current" ] || exec "$real" "$@"
+
+unit=1024
+human=0
+total_line=0
+for arg in "$@"; do
+	case "$arg" in
+		-b | --bytes) unit=1 ;;
+		-k | --kibi) unit=1024 ;;
+		-m | --mebi) unit=1048576 ;;
+		-g | --gibi) unit=1073741824 ;;
+		-h | --human) human=1 ;;
+		-t | --total) total_line=1 ;;
+		-w | --wide) ;;
+		*) exec "$real" "$@" ;;
+	esac
+done
+
+stat() { sed -n "s/^$1 //p" "$cg/memory.stat" 2>/dev/null | head -n 1; }
+file=$(stat file)
+shmem=$(stat shmem)
+inactive=$(stat inactive_file)
+file=${file:-0}
+shmem=${shmem:-0}
+inactive=${inactive:-0}
+
+awk -v max="$max" -v cur="$current" -v file="$file" -v shmem="$shmem" -v inactive="$inactive" -v unit="$unit" -v human="$human" -v tl="$total_line" '
+function show(n,   u, i) {
+	if (!human) return sprintf("%d", n / unit);
+	split("B Ki Mi Gi Ti", u, " ");
+	i = 1;
+	while (n >= 1024 && i < 5) { n /= 1024; i++ }
+	return i == 1 ? sprintf("%dB", n) : sprintf("%.1f%s", n, u[i]);
+}
+BEGIN {
+	cache = file > cur ? cur : file;
+	used = cur - cache;
+	free = max - cur; if (free < 0) free = 0;
+	avail = max - used - (file - inactive > 0 ? file - inactive : 0); if (avail < 0) avail = 0; if (avail > max) avail = max;
+	printf "%20s %11s %11s %11s %11s %11s\n", "total", "used", "free", "shared", "buff/cache", "available";
+	printf "%-7s %12s %11s %11s %11s %11s %11s\n", "Mem:", show(max), show(used), show(free), show(shmem), show(cache), show(avail);
+	# Swap is capped together with memory in a Yard box: there is none.
+	printf "%-7s %12s %11s %11s\n", "Swap:", show(0), show(0), show(0);
+	if (tl) printf "%-7s %12s %11s %11s\n", "Total:", show(max), show(used), show(free);
+}'

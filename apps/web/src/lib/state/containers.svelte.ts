@@ -365,6 +365,11 @@ export class ContainersState {
 		return this.#act("rename", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { title } })));
 	}
 
+	/** Gives a project's box limits of its own (owners); each null field is the workspace's. Its box restarts with them. */
+	setLimits(id: string, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<boolean> {
+		return this.#act("limits", id, () => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { limits } })));
+	}
+
 	/** Checks repositories out in a project: new worktrees or read-only checkouts, or read-only ones made writable. */
 	attachRepos(id: string, repos: { repoId: string; mode: "worktree" | "readonly" }[]): Promise<boolean> {
 		return this.#act("attachRepos", id, () => unwrap(api.POST("/v1/containers/{id}/repos", { params: { path: { id } }, body: { repos } })));

@@ -13,7 +13,15 @@ declare module "*/Dockerfile" {
 	const path: string;
 	export default path;
 }
+declare module "*/Dockerfile.docker" {
+	const path: string;
+	export default path;
+}
 declare module "*/Dockerfile.gpu" {
+	const path: string;
+	export default path;
+}
+declare module "*/free" {
 	const path: string;
 	export default path;
 }

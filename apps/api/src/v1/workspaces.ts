@@ -4,7 +4,7 @@ import { CreateWorkspaceBody, Ok, SetShareRoleBody, SetWorkspaceLogoBody, Share,
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
-import { provisionParams } from "../lib/workspaces.ts";
+import { provisionInput } from "../lib/workspaces.ts";
 import { orgMember, repo, runner, user, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { checkLogo, githubOwnerLogo } from "../lib/workspace-logo.ts";
 import type { AppDeps } from "../deps.ts";
@@ -120,8 +120,9 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		const { runnerId, name, limits, historyRemote, ...rest } = c.req.valid("json");
 		const ws = scope.workspace;
 		const values: Partial<typeof workspace.$inferInsert> = { ...rest };
-		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb);
-		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb });
+		const shmMb = limits?.shmMb === undefined ? ws.shmMb : limits.shmMb;
+		const limitsChanged = limits !== undefined && (limits.cpus !== ws.limitCpus || limits.memoryMb !== ws.limitMemoryMb || shmMb !== ws.shmMb);
+		if (limitsChanged) Object.assign(values, { limitCpus: limits!.cpus, limitMemoryMb: limits!.memoryMb, shmMb });
 		if (limits !== undefined) {
 			// What a check run may borrow sits on top of the memory limit: without one there is nothing to raise.
 			const memoryMb = limits.memoryMb;
@@ -183,13 +184,20 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			// The runner restarts this workspace's boxes with or without the GPU, so it has to be there to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
 			if (rest.useGpu && !(links.capabilities(ws.runnerId)?.gpu.length ?? 0)) throw new RequestError(409, "no_gpu", "This workspace's runner has no GPU.");
-			await links.call(ws.runnerId, "workspace.provision", { ...provisionParams(ws), gpu: rest.useGpu }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu, docker: rest.useDocker ?? ws.useDocker }, { timeoutMs: 180_000 });
+		}
+
+		if (rest.useDocker !== undefined && rest.useDocker !== ws.useDocker) {
+			// Like the GPU: the runner restarts the boxes with or without the sidecar's socket, so it has to hear it.
+			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+			if (rest.useDocker && !links.capabilities(ws.runnerId)?.sandboxedDocker) throw new RequestError(409, "no_sandboxed_docker", "This workspace's runner has no Sysbox runtime, so Docker cannot run inside its containers. See the runner docs: Docker inside containers.");
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker }, { timeoutMs: 180_000 });
 		}
 
 		if (limitsChanged) {
 			// Same as the GPU: the runner applies it by restarting the workspace's boxes, so it has to hear it.
 			if (ws.status !== "ready" || !ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
-			await links.call(ws.runnerId, "workspace.provision", { ...provisionParams(ws), gpu: rest.useGpu ?? ws.useGpu, limits: { cpus: limits!.cpus, memoryMb: limits!.memoryMb } }, { timeoutMs: 180_000 });
+			await links.call(ws.runnerId, "workspace.provision", { ...(await provisionInput(db, ws)), gpu: rest.useGpu ?? ws.useGpu, docker: rest.useDocker ?? ws.useDocker, limits: { cpus: limits!.cpus, memoryMb: limits!.memoryMb, shmMb } }, { timeoutMs: 180_000 });
 		}
 
 		// A note about a move that did not happen has been seen once the settings are saved again.

@@ -10,6 +10,7 @@ covers:
   - apps/runner/src/cli/*.ts
   - apps/runner/src/hoster/daemon.ts
   - docker/box/yard.ts
+  - docker/box/yard-shot.ts
 ---
 
 This page lists every `yard` command. To install the CLI and sign in, see
@@ -260,10 +261,18 @@ everything it can do needs edit access to the workspace anyway.
 | `yard tests baseline <repo>` | Take the baseline at the head of the workspace's branch now and list what fails there. Exits non-zero when no baseline could be taken. |
 | `yard tests compare <repo> [--cached] [--for "<criterion>"]` | Run the checkout's tests and sort the failures into new, also failing on main, and fixed; waits up to 30 minutes. Exits non-zero on new failures or a command with no result. `--for` marks that spec criterion blocked by the base branch when only the base's failures remain. |
 | `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the runner has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
+| `yard feedback "<title>" --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the runner's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
+| `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it stops with the box. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is
 always that project. `--json` prints the answer as one line of JSON. A person
 adds new repositories to the workspace in Yard: the box cannot.
+
+Next to `yard`, `yard-shot` takes screenshots: `yard-shot url <url>` (http
+and https only), `yard-shot file <file.html>` and `yard-shot dir <folder>
+[--path /page.html]` (a local file or folder, served on 127.0.0.1 inside the
+box for the picture), and `yard-shot screen` (the virtual display); each
+with `-o <file.png>`.
 
 Agents are asked to tick each criterion with `yard criteria tick` as soon as
 it is verified, and to run the checks that verify it with `yard check`, so

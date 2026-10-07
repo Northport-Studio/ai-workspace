@@ -588,6 +588,9 @@
 							"type": "string"
 						}
 					},
+					"agentFeedback": {
+						"type": "boolean"
+					},
 					"role": {
 						"type": "string",
 						"enum": [
@@ -613,6 +616,7 @@
 					"defaultModel",
 					"defaultEffort",
 					"allowedEmailDomains",
+					"agentFeedback",
 					"role",
 					"memberCount",
 					"createdAt"
@@ -720,6 +724,9 @@
 							"type": "string"
 						},
 						"maxItems": 20
+					},
+					"agentFeedback": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -1315,6 +1322,9 @@
 									"numeric",
 									"off"
 								]
+							},
+							"sandboxedDocker": {
+								"type": "boolean"
 							},
 							"dataDirProblem": {
 								"type": [
@@ -2778,6 +2788,9 @@
 					"useGpu": {
 						"type": "boolean"
 					},
+					"useDocker": {
+						"type": "boolean"
+					},
 					"deleteWorktreesWhenDone": {
 						"type": "boolean"
 					},
@@ -2883,6 +2896,7 @@
 					"defaultModel",
 					"defaultEffort",
 					"useGpu",
+					"useDocker",
 					"deleteWorktreesWhenDone",
 					"autoApproveSpec",
 					"autoPush",
@@ -2951,6 +2965,9 @@
 					"gpu": {
 						"type": "boolean"
 					},
+					"sandboxedDocker": {
+						"type": "boolean"
+					},
 					"personal": {
 						"type": [
 							"object",
@@ -2978,6 +2995,7 @@
 					"load",
 					"lastSeenAt",
 					"gpu",
+					"sandboxedDocker",
 					"personal"
 				]
 			},
@@ -3007,6 +3025,14 @@
 						],
 						"minimum": 256,
 						"maximum": 4194304
+					},
+					"shmMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 64,
+						"maximum": 16384
 					}
 				},
 				"required": [
@@ -3078,6 +3104,9 @@
 						"maxLength": 20
 					},
 					"useGpu": {
+						"type": "boolean"
+					},
+					"useDocker": {
 						"type": "boolean"
 					},
 					"deleteWorktreesWhenDone": {
@@ -6241,7 +6270,8 @@
 											"type": "string",
 											"enum": [
 												"workspace-runner",
-												"workspace-resources"
+												"workspace-resources",
+												"project-resources"
 											]
 										},
 										"label": {
@@ -6443,6 +6473,9 @@
 					},
 					"memory": {
 						"$ref": "#/components/schemas/ChatMemoryNotice"
+					},
+					"resources": {
+						"$ref": "#/components/schemas/ChatResourcesNotice"
 					},
 					"turnUsage": {
 						"$ref": "#/components/schemas/ChatTurnUsage"
@@ -6730,6 +6763,35 @@
 					"command",
 					"limitBytes",
 					"peakBytes"
+				]
+			},
+			"ChatResourcesNotice": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"cpus": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"memoryMb": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"shmMb": {
+						"type": "number"
+					}
+				},
+				"default": null,
+				"required": [
+					"cpus",
+					"memoryMb",
+					"shmMb"
 				]
 			},
 			"ChatTurnUsage": {
@@ -7411,6 +7473,9 @@
 							"$ref": "#/components/schemas/ContainerRepo"
 						}
 					},
+					"limits": {
+						"$ref": "#/components/schemas/ContainerLimits"
+					},
 					"mergeQueue": {
 						"type": [
 							"object",
@@ -7495,6 +7560,7 @@
 					"unstarted",
 					"agent",
 					"repos",
+					"limits",
 					"mergeQueue",
 					"additions",
 					"deletions",
@@ -7918,6 +7984,40 @@
 					"pr"
 				]
 			},
+			"ContainerLimits": {
+				"type": "object",
+				"properties": {
+					"cpus": {
+						"type": [
+							"number",
+							"null"
+						],
+						"minimum": 0.25,
+						"maximum": 256
+					},
+					"memoryMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 256,
+						"maximum": 4194304
+					},
+					"shmMb": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 64,
+						"maximum": 16384
+					}
+				},
+				"required": [
+					"cpus",
+					"memoryMb",
+					"shmMb"
+				]
+			},
 			"MergeQueueState": {
 				"type": "string",
 				"enum": [
@@ -8070,11 +8170,11 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 80
+					},
+					"limits": {
+						"$ref": "#/components/schemas/ContainerLimits"
 					}
-				},
-				"required": [
-					"title"
-				]
+				}
 			},
 			"AttachContainerReposBody": {
 				"type": "object",
@@ -8400,6 +8500,9 @@
 					"closeAfter": {
 						"type": "boolean",
 						"default": true
+					},
+					"force": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -10563,6 +10666,12 @@
 					"runner": {
 						"$ref": "#/components/schemas/FeedbackRunner"
 					},
+					"by": {
+						"type": "string",
+						"enum": [
+							"agent"
+						]
+					},
 					"path": {
 						"type": "string",
 						"maxLength": 300
@@ -11289,6 +11398,9 @@
 									"numeric",
 									"off"
 								]
+							},
+							"sandboxedDocker": {
+								"type": "boolean"
 							},
 							"dataDirProblem": {
 								"type": [
@@ -34599,7 +34711,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Rename a container",
+				"summary": "Rename a container, or (owners) give its box limits of its own",
 				"parameters": [
 					{
 						"schema": {

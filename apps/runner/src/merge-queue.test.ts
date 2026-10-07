@@ -187,7 +187,9 @@ describe("the merge queue", () => {
 		await until(async () => (await state(e.id)) === "merged", 60_000, "merged");
 		expect((await itemOf(e.id))!.attempts).toBe(0);
 		const lines = await chatLines(e);
-		expect(lines.some((t) => t.startsWith("Merge queue: atlas conflicts with the base. Merging the base in."))).toBe(true);
+		// The conflict is said once, by the pull request's own line: the queue does not say it again.
+		expect(lines.filter((t) => /^PR #\d+ in atlas has conflicts with main$/.test(t)).length).toBe(1);
+		expect(lines.some((t) => t.startsWith("Merge queue: atlas conflicts with the base."))).toBe(false);
 		expect(lines.some((t) => t.startsWith("Merge queue: resolving conflicts"))).toBe(false);
 	}, 120_000);
 

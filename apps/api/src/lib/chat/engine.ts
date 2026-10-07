@@ -1,11 +1,11 @@
-import { compareVersions, memoryKillText, newId, RequestError } from "@yard/shared";
+import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, notInArray, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -13,6 +13,7 @@ import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
+import { containerLimitsOf, limitsOf } from "../workspaces.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
 import { buildPrompt, type PromptEnvironment, type PromptRepo, steerMessage } from "./prompt.ts";
 
@@ -203,6 +204,8 @@ interface LiveTurn {
 	steers: Map<string, (ok: boolean) => void>;
 	/** Posting what steers split off: the turn's own message waits for it, so the order stays. */
 	steering: Promise<void>;
+	/** Queue items that went into this turn by a steer. */
+	steeredIds: string[];
 	/** What the turn left running in the box when its CLI exited (`done.background`). */
 	leftRunning: BackgroundProcess[];
 	/** The main agent finished its reply and only the CLI's own background shells still run: the chat reads `background`. */
@@ -227,6 +230,8 @@ export interface TurnEnd {
 	turnId: string;
 	itemId: string | null;
 	resumesTurnId: string | null;
+	/** Queued messages that were steered into this turn (the ids `send` answered for them). */
+	steered: string[];
 	/** Background work still running in the chat after this turn (its own, and what earlier turns left). */
 	background: ChatBackgroundProcess[];
 }
@@ -237,6 +242,8 @@ export interface SendInput extends AgentChoice {
 	/** The sheet the message was sent from; its blocks (and pins) are the context. Null or absent: the workspace canvas. */
 	sheetId?: string | null;
 	attachments?: string[];
+	/** The queue item's id, chosen by the caller: the merge queue records it before the turn can start (and end). */
+	id?: string;
 }
 
 /**
@@ -653,6 +660,7 @@ export class ChatEngine {
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
 			memory: meta.memory ?? null,
+			resources: meta.resources ?? null,
 			turnUsage: meta.turnUsage ?? null,
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
@@ -759,7 +767,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null })
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
@@ -894,6 +902,7 @@ export class ChatEngine {
 	 */
 	private steered(turn: LiveTurn, item: QueueRow): Promise<void> {
 		const row = turn.chat;
+		turn.steeredIds.push(item.id);
 		// Taken from the live turn at once: whatever arrives from now on belongs after the steered message.
 		if (turn.partial) turn.blocks.push(turn.partial);
 		const text = redact(turn.blocks.join("\n\n")).trim();
@@ -944,7 +953,7 @@ export class ChatEngine {
 
 	private async startTurn(row: ChatRow, item: QueueRow): Promise<void> {
 		const { db, links, rooms, agents, githubUsers } = this.deps;
-		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false, started: false, steers: new Map(), steering: Promise.resolve() };
+		const turn: LiveTurn = { turnId: newId("evc"), chat: row, mode: item.mode, userId: item.userId, agent: null, stream: null, runnerId: null, runnerVersion: null, params: null, reconnect: null, interrupted: false, blocks: [], partial: "", text: "", activity: [], subagents: [], toolText: 0, todos: [], queuedPosition: null, queuedReason: null, queuedLoad: null, item, loadNotice: null, holdForUsage: null, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: null }, limits: null, reportedModel: null, startedAt: Date.now(), error: null, cancelled: false, pausedForMove: false, finished: false, leftRunning: [], waitingOnShells: false, started: false, steers: new Map(), steering: Promise.resolve(), steeredIds: [] };
 		const [sender] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, item.userId));
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
@@ -1008,12 +1017,21 @@ export class ChatEngine {
 			const caps = limit ? (links.capabilities(limit.id) ?? limit.capabilities) : null;
 			const gpuOnRunner = (caps?.gpu.length ?? 0) > 0;
 			const access = await workspaceAccess(db, sender.id, ws.id);
+			// The box's size, as the runner makes it: a limit that is not set is the machine's.
+			const size = effectiveLimits(limitsOf(ws), ctr ? containerLimitsOf(ctr) : null);
 			const environment: PromptEnvironment = {
 				runnerKind: runnerKind(limit),
 				driver: caps?.driver ?? "docker",
 				gpu: ws.useGpu && gpuOnRunner,
 				gpuOnRunner,
 				canManageWorkspace: access?.role === "owner",
+				cpus: size.cpus ?? caps?.cpus ?? null,
+				memoryMb: size.memoryMb ?? (caps ? Math.floor(caps.memBytes / 1024 ** 2) : null),
+				shmMb: caps?.driver === "process" ? null : size.shmMb,
+				project: !!ctr,
+				agentFeedback: await this.agentFeedbackOf(ws.orgId),
+				docker: ws.useDocker && !!caps?.sandboxedDocker,
+				dockerOnRunner: !!caps?.sandboxedDocker,
 			};
 
 			const prompt = buildPrompt({
@@ -1626,6 +1644,7 @@ export class ChatEngine {
 
 	/** A box the runner paused under load, or started again: its chats say so. A box a person stopped says nothing. */
 	private async onBoxStatus(runnerId: string, p: { workspaceId: string; container: string | null; running: boolean; paused?: boolean; restarted?: boolean }): Promise<void> {
+		if (p.running && p.container) await this.noteSmallBox(runnerId, p.workspaceId, p.container);
 		const state = !p.running && p.paused ? "paused" : p.running && p.restarted ? "restarted" : null;
 		if (!state) return;
 		const { db } = this.deps;
@@ -1641,6 +1660,41 @@ export class ChatEngine {
 		const rows = await db.select().from(chat).where(and(this.scopeWhere(p.workspaceId, containerId), isNull(chat.closedAt), gt(chat.nextSeq, 1))).orderBy(desc(chat.createdAt)).limit(5);
 		const text = state === "paused" ? "The workspace was paused because the runner was overloaded. It will restart automatically." : "Workspace restarted.";
 		for (const row of rows) await this.post(row, { role: "system", text, meta: { load: { state } } });
+	}
+
+	/** Whether the organization lets its agents send environment feedback themselves (`yard feedback`). */
+	private async agentFeedbackOf(orgId: string): Promise<boolean> {
+		const [row] = await this.deps.db.select({ on: org.agentFeedback }).from(org).where(eq(org.id, orgId));
+		return !!row?.on;
+	}
+
+	/**
+	 * A project's box started with less than heavy checks need (`smallBox`): one line in the project's chat, with the
+	 * Resources button for owners. Said once per project and limit setting (`resourcesWarned`).
+	 */
+	private async noteSmallBox(runnerId: string, workspaceId: string, slug: string): Promise<void> {
+		const { db, links } = this.deps;
+		const [ws] = await db.select().from(workspace).where(eq(workspace.id, workspaceId));
+		if (!ws || ws.runnerId !== runnerId) return;
+		const [ctr] = await db.select().from(container).where(and(eq(container.workspaceId, workspaceId), eq(container.slug, slug), isNull(container.deletedAt)));
+		if (!ctr || ctr.closedAt) return;
+		const limits = effectiveLimits(limitsOf(ws), containerLimitsOf(ctr));
+		const host = links.capabilities(runnerId);
+		const key = `${limits.cpus ?? ""}/${limits.memoryMb ?? ""}/${limits.shmMb}`;
+		if (ctr.resourcesWarned === key) return;
+		// Claimed first: two starts at once say it once.
+		const [claimed] = await db
+			.update(container)
+			.set({ resourcesWarned: key })
+			.where(and(eq(container.id, ctr.id), or(isNull(container.resourcesWarned), ne(container.resourcesWarned, key))))
+			.returning({ id: container.id });
+		if (!claimed) return;
+		const size = smallBox(limits, host && host.driver === "docker" ? host : null);
+		if (!size) return;
+		const row = await this.primary(workspaceId, ctr.id, ctr.createdBy);
+		if (row.closedAt) return;
+		const notice: ChatResourcesNotice = { cpus: limits.cpus ?? (host?.cpus ?? null), memoryMb: limits.memoryMb ?? (host ? Math.floor(host.memBytes / 1024 ** 2) : null), shmMb: limits.shmMb };
+		await this.post(row, { role: "system", text: `This project's box has ${size}. Type checks and browser tests in large repositories may run out of memory or time out.`, meta: { resources: notice } });
 	}
 
 	/** The memory line last posted in each chat, while more kills may still merge into it. */
@@ -1727,8 +1781,8 @@ export class ChatEngine {
 	 * is marked limited, the turn's message waits for it, and the account's other turns still waiting on a runner are
 	 * taken back to wait too. Turns of other accounts carry on.
 	 */
-	private turnRef(turn: LiveTurn): Pick<TurnEnd, "turnId" | "itemId" | "resumesTurnId"> {
-		return { turnId: turn.turnId, itemId: turn.item?.id ?? null, resumesTurnId: turn.item?.resumesTurnId ?? null };
+	private turnRef(turn: LiveTurn): Pick<TurnEnd, "turnId" | "itemId" | "resumesTurnId" | "steered"> {
+		return { turnId: turn.turnId, itemId: turn.item?.id ?? null, resumesTurnId: turn.item?.resumesTurnId ?? null, steered: [...turn.steeredIds] };
 	}
 
 	private async held(turn: LiveTurn, key: string): Promise<void> {

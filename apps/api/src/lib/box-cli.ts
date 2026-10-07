@@ -1,14 +1,18 @@
 import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNull } from "drizzle-orm";
-import { appConfig, container, containerRepo, repo, user, workspaceRepo } from "../db/schema/index.ts";
+import { appConfig, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { storeFeedback } from "./feedback.ts";
 import { repoState } from "./repos.ts";
 import { checkSpec } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
+
+/** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
+export const FEEDBACK_PER_TURN = 5;
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;
@@ -228,6 +232,28 @@ export class BoxCli {
 				const wanted = request.memoryMb ?? allowed;
 				if (wanted > allowed) throw new RequestError(403, "check_memory_too_large", `Check runs in this workspace may use up to ${memorySize(allowed * 1024 * 1024, true)}.`);
 				return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: wanted });
+			}
+			case "feedback": {
+				const [settings] = await db.select({ agentFeedback: org.agentFeedback }).from(org).where(eq(org.id, ws.orgId));
+				if (!settings?.agentFeedback) throw new RequestError(403, "agent_feedback_off", "Sending feedback from the box is off for this organization; offer a feedback card instead.");
+				await this.deps.limiter.check(`box-feedback:${claims.ref}`, { max: FEEDBACK_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, "feedback_limit", `This ${claims.kind} has sent ${FEEDBACK_PER_TURN} feedback items already; offer a feedback card for anything else.`);
+				});
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const project = params.container ? await containers.bySlug(ws.id, params.container) : null;
+				const row = await storeFeedback(this.deps, {
+					user: me,
+					kind: request.area === "environment" ? "bug" : "feature",
+					title: request.title,
+					body: request.details,
+					area: request.area,
+					by: "agent",
+					workspaceId: ws.id,
+					context: { orgId: ws.orgId, workspaceId: ws.id, ...(project ? { containerId: project.id } : {}) },
+				});
+				await this.deps.limiter.record(`box-feedback:${claims.ref}`);
+				return { id: row.id };
 			}
 			case "worktrees.fetch": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot fetch into a worktree.");

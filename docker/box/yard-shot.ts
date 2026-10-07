@@ -4,17 +4,22 @@
  * Screenshots from inside a box.
  *
  *   yard-shot url <url> [--viewport 1440x900] [--full-page] [--wait <ms>] -o <file.png>
+ *   yard-shot file <file.html> [--viewport …] [--full-page] [--wait <ms>] -o <file.png>
+ *   yard-shot dir <folder> [--path /index.html] [--viewport …] [--full-page] [--wait <ms>] -o <file.png>
  *   yard-shot screen -o <file.png>
  *
- * `url` renders the page in headless Chromium. `screen` grabs the virtual
+ * `url` renders the page in headless Chromium (http and https only: never
+ * `file://`). `file` and `dir` serve a local file's folder, or a folder, on
+ * 127.0.0.1 inside the box for as long as the picture takes, so relative
+ * scripts, styles and images load as they would from a server. `screen` grabs the virtual
  * display (start one with `yard-display`). Prints one line of JSON:
  * `{ ok, path, width, height, warnings: [] }`. Warnings name things worth
  * fixing before showing the result to anyone: a blank page, content wider
  * than the viewport, errors in the browser console.
  */
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statfsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve, sep } from "node:path";
 
 const args = process.argv.slice(2);
 const mode = args[0];
@@ -36,14 +41,46 @@ function pngSize(file: string): { width: number; height: number } {
 	return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 }
 
-if ((mode !== "url" && mode !== "screen") || !out) fail("usage: yard-shot url <url> [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | yard-shot screen -o <file.png>");
+if (!["url", "file", "dir", "screen"].includes(mode) || !out)
+	fail("usage: yard-shot url <url> | file <file.html> | dir <folder> [--path /index.html]  [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | yard-shot screen -o <file.png>");
 const target = resolve(out);
 mkdirSync(dirname(target), { recursive: true });
 const warnings: string[] = [];
 
-if (mode === "url") {
-	const url = args[1] ?? "";
-	if (!/^https?:\/\//i.test(url)) fail("the URL must start with http:// or https://");
+/** Chromium wants a big `/dev/shm`; in a box with less than 512 MB it is told to use /tmp instead. */
+function smallShm(): boolean {
+	try {
+		const fs = statfsSync("/dev/shm");
+		return fs.blocks * fs.bsize < 512 * 1024 ** 2;
+	} catch {
+		return true;
+	}
+}
+
+/**
+ * Serves `root` on 127.0.0.1 (a port the kernel picks) for one picture. Only files under `root` are served; a folder
+ * serves its index.html.
+ */
+function serveFolder(root: string) {
+	const base = resolve(root);
+	return Bun.serve({
+		hostname: "127.0.0.1",
+		port: 0,
+		fetch(req) {
+			const path = decodeURIComponent(new URL(req.url).pathname);
+			let file = resolve(base, `.${path}`);
+			if (file !== base && !file.startsWith(base + sep)) return new Response("not found", { status: 404 });
+			if (existsSync(file) && statSync(file).isDirectory()) file = resolve(file, "index.html");
+			// The browser asks for one on its own; a folder without one is not an error in the page.
+			if (!existsSync(file) && path === "/favicon.ico") return new Response(null, { status: 204 });
+			if (!existsSync(file)) return new Response("not found", { status: 404 });
+			return new Response(Bun.file(file));
+		},
+	});
+}
+
+/** Renders `url` in headless Chromium into `target`, with the page's warnings. `ticketed`: ask Yard for a team app's sign-in. */
+async function shoot(url: string, ticketed: boolean, label = url) {
 	const [w, h] = (flag("--viewport") ?? "1440x900").split("x").map(Number);
 	if (!w || !h) fail("--viewport must look like 1440x900");
 
@@ -58,12 +95,12 @@ if (mode === "url") {
 		({ chromium } = createRequire(import.meta.url)(found));
 	}
 	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || process.env.CHROMIUM_PATH || undefined;
-	const browser = await chromium.launch({ headless: true, executablePath, args: ["--disable-dev-shm-usage", "--no-sandbox"] }).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`));
+	const browser = await chromium.launch({ headless: true, executablePath, args: [...(smallShm() ? ["--disable-dev-shm-usage"] : []), "--no-sandbox"] }).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`));
 	try {
 		const page = await browser.newPage({ viewport: { width: w!, height: h! } });
 		// A `team` app of this project needs a Yard sign-in: in a Yard box, `yard app ticket` gives a short-lived one,
 		// sent to that app's host only. Anything else (a public app, a page that is not an app) loads as it is.
-		if (process.env.YARD_BOX_SESSION) {
+		if (ticketed && process.env.YARD_BOX_SESSION) {
 			const asked = Bun.spawnSync(["yard", "app", "ticket", url, "--json"], { stdout: "pipe", stderr: "ignore" });
 			let ticket: string | null = null;
 			try {
@@ -103,9 +140,32 @@ if (mode === "url") {
 		await page.screenshot({ path: target, type: "png", fullPage: args.includes("--full-page") });
 	} catch (err) {
 		await browser.close();
-		fail(`could not capture ${url}: ${(err as Error).message.split("\n")[0]}`);
+		fail(`could not capture ${label}: ${(err as Error).message.split("\n")[0]}`);
 	}
 	await browser.close();
+}
+
+if (mode === "url") {
+	const url = args[1] ?? "";
+	if (!/^https?:\/\//i.test(url)) fail("the URL must start with http:// or https:// (for a local file: yard-shot file <path> or yard-shot dir <folder>)");
+	await shoot(url, true);
+} else if (mode === "file" || mode === "dir") {
+	const given = args[1];
+	if (!given || given.startsWith("-")) fail(`usage: yard-shot ${mode} <${mode === "file" ? "file.html" : "folder"}> -o <file.png>`);
+	const path = resolve(given);
+	if (!existsSync(path)) fail(`${given} does not exist`);
+	const isDir = statSync(path).isDirectory();
+	if (mode === "file" && isDir) fail(`${given} is a folder: yard-shot dir ${given}`);
+	if (mode === "dir" && !isDir) fail(`${given} is a file: yard-shot file ${given}`);
+	const root = mode === "file" ? dirname(path) : path;
+	const page = mode === "file" ? `/${encodeURIComponent(basename(path))}` : (flag("--path") ?? "/");
+	if (!page.startsWith("/")) fail("--path must start with /, e.g. --path /index.html");
+	const server = serveFolder(root);
+	try {
+		await shoot(`http://127.0.0.1:${server.port}${page}`, false, given);
+	} finally {
+		server.stop(true);
+	}
 } else {
 	const display = Bun.spawnSync(["sh", `${import.meta.dir}/yard-display.sh`]);
 	const name = display.stdout.toString().trim();

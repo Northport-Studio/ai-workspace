@@ -32,6 +32,21 @@ export function settingsUrl(current: URL | string, tab: SettingsTab | null): str
 	return `${url.pathname}${url.search}${url.hash}`;
 }
 
+/** On the Resources tab: the project whose own limits are opened (`?settings=resources&project=menu`). */
+export const PROJECT_PARAM = "project";
+
+/** The Resources tab with one project's own limits open. */
+export function projectResourcesUrl(current: URL | string, slug: string): string {
+	const url = new URL(settingsUrl(current, "resources"), "http://local");
+	url.searchParams.set(PROJECT_PARAM, slug);
+	return `${url.pathname}${url.search}${url.hash}`;
+}
+
+/** Opens the Resources tab at a project's own limits. */
+export function openProjectResources(slug: string): Promise<void> {
+	return goto(projectResourcesUrl(location.href, slug), { replace: true, reset: false });
+}
+
 /** Opens the settings dialog of the workspace on screen at a tab (or moves it there). Leaves no step in the browser's history. */
 export function openSettings(tab: SettingsTab = "general"): Promise<void> {
 	return goto(settingsUrl(location.href, tab), { replace: true, reset: false });

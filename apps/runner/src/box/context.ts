@@ -6,10 +6,14 @@ import { join } from "node:path";
 // executable and can build the image anywhere, with no checkout.
 import dockerfile from "../../../../docker/box/Dockerfile" with { type: "file" };
 import dockerfileGpu from "../../../../docker/box/Dockerfile.gpu" with { type: "file" };
+// The workspaces' Docker sidecar (Sysbox): built only on a runner that has the runtime.
+import dockerfileDocker from "../../../../docker/box/Dockerfile.docker" with { type: "file" };
+import dockerd from "../../../../docker/box/yard-dockerd.sh" with { type: "file" };
 import askpass from "../../../../docker/box/askpass.sh" with { type: "file" };
 import display from "../../../../docker/box/yard-display.sh" with { type: "file" };
 import oomHook from "../../../../docker/box/yard-oom.sh" with { type: "file" };
 import procs from "../../../../docker/box/yard-procs.sh" with { type: "file" };
+import freeTool from "../../../../docker/box/free" with { type: "file" };
 import pty from "../../../../docker/box/yard-pty.py" with { type: "file" };
 // @ts-expect-error TypeScript resolves this as a module; Bun embeds it as a file and gives back its path.
 import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
@@ -21,10 +25,13 @@ import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
 const BOX_FILES: Record<string, string> = {
 	Dockerfile: dockerfile,
 	"Dockerfile.gpu": dockerfileGpu,
+	"Dockerfile.docker": dockerfileDocker,
+	"yard-dockerd.sh": dockerd,
 	"askpass.sh": askpass,
 	"yard-display.sh": display,
 	"yard-oom.sh": oomHook,
 	"yard-procs.sh": procs,
+	free: freeTool,
 	"yard-pty.py": pty,
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,

@@ -5,7 +5,7 @@ import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat"
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { projectLinks } from "./chat/context.ts";
-import { and, asc, count, eq, inArray, isNull, isNotNull, desc } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, isNotNull, desc, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
@@ -20,6 +20,7 @@ import { findPull, getPull, markPullReady, mergePull, openPull, pullBody, pullMe
 import { buildNamePrompt, canName, namedBranch, suggestName, uniqueBranch, type NameInput } from "./naming.ts";
 import { notify } from "./notify.ts";
 import { BLOCK_FAILURES } from "./test-baselines.ts";
+import { provisionInput } from "./workspaces.ts";
 import type { WorkspaceRow } from "./workspace-scope.ts";
 
 export type ContainerRow = typeof container.$inferSelect;
@@ -106,6 +107,9 @@ export function countCriteria(spec: string): { done: number; total: number; open
 	}
 	return { done, total, open, openKeys };
 }
+
+/** A criterion left open only because the base branch fails too: recorded by `yard tests compare --for`, or said in its `Open:` reason. */
+export const isBlockedCriterion = (item: OpenCriterion) => !!item.blocked || /blocked by (the )?base branch/i.test(item.reason ?? "");
 
 /** How a criterion blocked by its base branch is named: `blocked by base branch (3 failures on main)`. */
 export const blockedText = (b: { count: number; branch: string }) => `blocked by base branch (${b.count} ${b.count === 1 ? "failure" : "failures"} on ${b.branch})`;
@@ -224,6 +228,7 @@ export class Containers {
 			closedAt: row.closedAt?.toISOString() ?? null,
 			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
+			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			mergeQueue: await this.deps.mergeQueue.placeOf(row),
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
@@ -1220,6 +1225,20 @@ export class Containers {
 			.catch(() => {});
 	}
 
+	/**
+	 * Gives the project's box limits of its own (each null field: the workspace's). The runner hears it at once and
+	 * restarts that box with them, so it has to be online.
+	 */
+	async setLimits(row: ContainerRow, limits: { cpus: number | null; memoryMb: number | null; shmMb: number | null }): Promise<ContainerRow> {
+		if (row.limitCpus === limits.cpus && row.limitMemoryMb === limits.memoryMb && row.shmMb === limits.shmMb) return row;
+		const ws = await this.workspaceOf(row);
+		if (ws.status !== "ready" || !ws.runnerId || !this.deps.links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner is offline, so this cannot be changed right now.");
+		const next = await this.set(row.id, { limitCpus: limits.cpus, limitMemoryMb: limits.memoryMb, shmMb: limits.shmMb });
+		await this.deps.links.call(ws.runnerId, "workspace.provision", await provisionInput(this.deps.db, ws), { timeoutMs: 180_000 });
+		this.announce(next);
+		return next;
+	}
+
 	async rename(row: ContainerRow, title: string): Promise<ContainerRow> {
 		const next = await this.set(row.id, { title });
 		await this.syncBlock(next);
@@ -1657,6 +1676,22 @@ export class Containers {
 		}
 		// Conflicts are noticed, not done by anyone.
 		if (found.conflict.notice) await this.gitEvent(row, { ...event("pr_conflicting"), by: null, onGitHub: false });
+	}
+
+	/**
+	 * Whether the project's chats already say that this pull request has conflicts: the latest line about the
+	 * repository's branch (a push, or a line about this pull request) is that conflict line. A push in between means it is new.
+	 */
+	async conflictSaid(row: ContainerRow, repoSlug: string, number: number): Promise<boolean> {
+		const lines = await this.deps.db
+			.select({ meta: chatMessage.meta })
+			.from(chatMessage)
+			.innerJoin(chat, eq(chat.id, chatMessage.chatId))
+			.where(and(eq(chat.containerId, row.id), eq(chatMessage.role, "system"), sql`${chatMessage.meta}->'git'->>'repo' = ${repoSlug}`))
+			.orderBy(desc(chatMessage.createdAt), desc(chatMessage.seq))
+			.limit(20);
+		const last = lines.map((l) => l.meta.git!).find((g) => g.kind === "pushed" || g.number === number);
+		return last?.kind === "pr_conflicting" && last.number === number;
 	}
 
 	/** A line in the project's chats. Never fails what it reports on. */

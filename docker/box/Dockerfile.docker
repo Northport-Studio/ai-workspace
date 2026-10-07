@@ -1,0 +1,24 @@
+# The Docker sidecar of a workspace (`yard-docker`): one per workspace that turned on "Docker inside containers",
+# run by the runner under the Sysbox runtime (`--runtime sysbox-runc`, never `--privileged`). Sysbox maps its root to
+# an unprivileged range of host uids, so dockerd runs here without touching the host's Docker. The workspace's boxes
+# reach it through a socket in a directory they share (`/run/yard/docker/docker.sock`); nothing listens on TCP.
+#
+#   docker build -t yard-docker:latest -f docker/box/Dockerfile.docker docker/box
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gnupg iptables procps \
+    && install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
+    && chmod a+r /etc/apt/keyrings/docker.asc \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list \
+    && apt-get update && apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY yard-dockerd.sh /usr/local/bin/yard-dockerd
+RUN chmod 755 /usr/local/bin/yard-dockerd
+
+# Images, containers and volumes: a directory under the runner's data directory, kept across restarts.
+VOLUME /var/lib/docker
+ENTRYPOINT ["/usr/local/bin/yard-dockerd"]

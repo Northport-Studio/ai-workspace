@@ -55,6 +55,12 @@ if command -v nvidia-smi >/dev/null && docker info --format '{{json .Runtimes}}'
 	BOX_IMAGE=yard-box:gpu
 fi
 
+# With Sysbox, workspaces can turn on "Docker inside containers": each gets a Docker sidecar from this image.
+if docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q sysbox-runc; then
+	echo "Sysbox found: building the Docker sidecar image…"
+	docker build -t yard-docker:latest -f "$PREFIX/docker/box/Dockerfile.docker" "$PREFIX/docker/box"
+fi
+
 mkdir -p /var/lib/yard
 echo "Enrolling…"
 RUNNER_DATA_DIR=/var/lib/yard RUNNER_POSIX_MODE=host "$BUN" "$PREFIX/apps/runner/src/cli.ts" enroll --api "$API" --token "$TOKEN"

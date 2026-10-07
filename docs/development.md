@@ -165,6 +165,28 @@ the journeys a change maps to directly plus `smoke` when infrastructure
 would pull in everything, and `e2e:step` (`--base HEAD --quick`) checks only
 the uncommitted step. `AGENTS.md` → Tests says what to run when.
 
+### Browser tests in a Yard box
+
+An agent (or a terminal) in a Yard box can run the e2e suite as it is: no
+`playwright install`, no `sudo`.
+
+- **Browser.** The box image has Debian's Chromium and sets
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium`, which the harness
+  uses (`browserPath` in `e2e/harness.ts`). Leave `CHROMIUM_PATH` unset.
+- **Memory and CPU.** The test process holds the API, the runner, an
+  in-memory Postgres and Chromium at once: give the project's box at least
+  8 GB and 4 CPUs (Settings → Resources, or that project's own limits under
+  **Projects**). With less, run one file at a time, or borrow memory for the
+  run: `yard run --memory -- bun run e2e:changed --quick`.
+- **`/dev/shm`.** Chromium keeps its shared memory there. A box gets 1 GB by
+  default (at most half its memory limit); the harness then launches Chromium
+  without `--disable-dev-shm-usage`. Under 512 MB it adds that flag and uses
+  /tmp instead, which is slower but does not crash tabs.
+- **Which tests.** In a work step, `bun run e2e:step` (`--base HEAD --quick`);
+  before finishing, `bun run e2e:changed --quick` once. `bun run build:web`
+  first if `e2e:changed` says the build is stale. `yard tests compare
+  ai-workspace` tells failures this branch caused from those `main` has too.
+
 When a test fails, `test-results/e2e-failures/` gets, per failure,
 `<file>-<test>-<n>.png` (each page), `<file>-<test>-<n>.console.txt` (its
 address, console lines, uncaught errors and failed requests) and

@@ -218,8 +218,12 @@ export const runnerMethods = {
 			workspaceId: z.string(),
 			orgId: z.string(),
 			gpu: z.boolean().optional(),
-			/** Ceilings for each of the workspace's boxes; changing them restarts the boxes. Omitted: left as they are. */
-			limits: z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable() }).optional(),
+			/** "Docker inside containers": the workspace's boxes reach a Docker sidecar of its own (Sysbox). Changing it restarts them. Omitted: left as it is. Since 0.19.0. */
+			docker: z.boolean().optional(),
+			/** Ceilings for each of the workspace's boxes; changing them restarts the boxes. Omitted: left as they are. `shmMb`: `/dev/shm` (null: 1 GB, at most half the memory). */
+			limits: z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable(), shmMb: z.number().nullable().optional() }).optional(),
+			/** Projects whose box has limits of its own, by slug (each null field: the workspace's); the whole set. Changing one restarts that project's box. Omitted: left as they are. Since 0.19.0. */
+			projects: z.record(z.string(), z.object({ cpus: z.number().nullable(), memoryMb: z.number().nullable(), shmMb: z.number().nullable() })).optional(),
 			/** What the boxes call themselves (`hostname`): the workspace's slug. */
 			hostname: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 		}),

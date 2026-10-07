@@ -21212,7 +21212,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a container */
+        /** Rename a container, or (owners) give its box limits of its own */
         patch: {
             parameters: {
                 query?: never;
@@ -31110,6 +31110,7 @@ export interface components {
             defaultModel: string | null;
             defaultEffort: string | null;
             allowedEmailDomains: string[];
+            agentFeedback: boolean;
             /** @enum {string} */
             role: "owner" | "admin" | "member";
             memberCount: number;
@@ -31127,6 +31128,7 @@ export interface components {
             defaultModel?: string | null;
             defaultEffort?: string | null;
             allowedEmailDomains?: string[];
+            agentFeedback?: boolean;
         };
         Member: {
             userId: string;
@@ -31271,6 +31273,7 @@ export interface components {
                 driver: "docker" | "process";
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
+                sandboxedDocker?: boolean;
                 dataDirProblem?: string | null;
             } | null;
             version: string | null;
@@ -31589,6 +31592,7 @@ export interface components {
             defaultModel: string | null;
             defaultEffort: string | null;
             useGpu: boolean;
+            useDocker: boolean;
             deleteWorktreesWhenDone: boolean;
             autoApproveSpec: boolean;
             autoPush: boolean;
@@ -31622,6 +31626,7 @@ export interface components {
             load: "normal" | "high" | "critical" | null;
             lastSeenAt: string | null;
             gpu: boolean;
+            sandboxedDocker: boolean;
             personal: {
                 ownerName: string;
                 othersCanEdit: boolean;
@@ -31631,6 +31636,7 @@ export interface components {
             cpus: number | null;
             memoryMb: number | null;
             checkMemoryMb?: number | null;
+            shmMb?: number | null;
         };
         CreateWorkspaceBody: {
             name: string;
@@ -31647,6 +31653,7 @@ export interface components {
             defaultModel?: string | null;
             defaultEffort?: string | null;
             useGpu?: boolean;
+            useDocker?: boolean;
             deleteWorktreesWhenDone?: boolean;
             autoApproveSpec?: boolean;
             autoPush?: boolean;
@@ -32370,7 +32377,7 @@ export interface components {
                 /** @enum {string} */
                 kind: "configure";
                 /** @enum {string} */
-                target: "workspace-runner" | "workspace-resources";
+                target: "workspace-runner" | "workspace-resources" | "project-resources";
                 label: string;
                 text: string;
             } | {
@@ -32415,6 +32422,7 @@ export interface components {
             continued?: boolean;
             resume?: boolean;
             memory: components["schemas"]["ChatMemoryNotice"];
+            resources?: components["schemas"]["ChatResourcesNotice"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
@@ -32477,6 +32485,12 @@ export interface components {
             limitBytes: number | null;
             peakBytes: number | null;
             count?: number;
+        } | null;
+        /** @default null */
+        ChatResourcesNotice: {
+            cpus: number | null;
+            memoryMb: number | null;
+            shmMb: number;
         } | null;
         ChatTurnUsage: {
             inputTokens: number;
@@ -32625,6 +32639,7 @@ export interface components {
                 effort: string | null;
             };
             repos: components["schemas"]["ContainerRepo"][];
+            limits: components["schemas"]["ContainerLimits"];
             mergeQueue: {
                 state: components["schemas"]["MergeQueueState"];
                 position: number;
@@ -32731,6 +32746,11 @@ export interface components {
                 draft: boolean;
             } | null;
         };
+        ContainerLimits: {
+            cpus: number | null;
+            memoryMb: number | null;
+            shmMb: number | null;
+        };
         /** @enum {string} */
         MergeQueueState: "queued" | "preparing" | "resolving" | "waiting" | "checks" | "merging" | "merged" | "failed" | "removed";
         CreateContainerBody: {
@@ -32773,7 +32793,8 @@ export interface components {
             effort?: string;
         };
         UpdateContainerBody: {
-            title: string;
+            title?: string;
+            limits?: components["schemas"]["ContainerLimits"];
         };
         AttachContainerReposBody: {
             repos: {
@@ -32857,6 +32878,7 @@ export interface components {
             method?: components["schemas"]["MergeMethod"];
             /** @default true */
             closeAfter: boolean;
+            force?: boolean;
         };
         AppEnvList: {
             entries: components["schemas"]["AppEnvEntry"][];
@@ -33383,6 +33405,8 @@ export interface components {
             /** @enum {string} */
             area?: "environment";
             runner?: components["schemas"]["FeedbackRunner"];
+            /** @enum {string} */
+            by?: "agent";
             path?: string;
             orgId?: string;
             workspaceId?: string;
@@ -33564,6 +33588,7 @@ export interface components {
                 driver: "docker" | "process";
                 /** @enum {string} */
                 posixMode: "host" | "numeric" | "off";
+                sandboxedDocker?: boolean;
                 dataDirProblem?: string | null;
             } | null;
             version: string | null;

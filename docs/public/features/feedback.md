@@ -11,6 +11,7 @@ covers:
   - apps/api/src/v1/feedback.ts
   - apps/web/src/routes/(app)/admin/feedback/+page.svelte
   - packages/shared/src/feedback.ts
+  - apps/api/src/lib/feedback.ts
 ---
 
 The Feedback button sends a note straight to the people who run your Yard
@@ -71,8 +72,23 @@ workspace uses it. These details come from Yard, never from what the page
 sends, and only for a workspace you belong to. That is what the Yard team
 needs to add the missing piece, without anyone logging into the machine.
 
+## Agents sending it themselves
+
+An organization can let its agents send environment reports on their own:
+**Settings → General → Let agents send feedback about the environment to
+Yard** (organization admins; off by default). With it on, an agent that
+runs into something its box lacks, or that has had to work around the same
+limit more than once in a project, sends the report itself with `yard
+feedback` instead of offering a card, and says so in one line in its reply.
+
+Such a report is stored as sent by the person whose agent turn it was,
+marked **sent by an agent**, with the same runner details as a card. An
+agent turn can send at most five. With the setting off, `yard feedback` is
+refused and the agent offers the card as before.
+
 ## What happens next
 
 The people who run your Yard see everything sent, with who sent it and
 from which page, and mark each one as seen or done. Reports about the
-environment are labelled **environment** and show the runner's details.
+environment are labelled **environment** and show the runner's details;
+those an agent sent itself are labelled **sent by an agent**.

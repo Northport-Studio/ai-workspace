@@ -31,7 +31,7 @@ export interface Rule {
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
 const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["canvas", "canvas-view", "canvas-tools", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks"] as const;
 /** The agent answering, in a chat or a project. */
@@ -61,6 +61,8 @@ export const RULES: readonly Rule[] = [
 			"deploy/**",
 			"docker-compose*.yml",
 			"**/Dockerfile*",
+			// The Docker sidecar's entrypoint: the test stack runs no sidecar (no Sysbox).
+			"docker/box/yard-dockerd.sh",
 			"apps/api/drizzle.config.ts",
 			"apps/api/src/db/migrate-cli.ts",
 			"scripts/build-runner.ts",
@@ -306,7 +308,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "screenshots in a project",
-		paths: ["apps/web/src/lib/container/ScreenshotPopover.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh"],
+		paths: ["apps/web/src/lib/container/ScreenshotPopover.svelte", "apps/web/src/lib/container/screenshot.svelte.ts", "apps/api/src/v1/screens.ts", "docker/box/yard-shot.ts", "docker/box/yard-display.sh", "docker/box/free"],
 		run: ["screenshot"],
 	},
 	{ why: "taking files into a project", paths: ["apps/web/src/lib/container/TakeFilesDialog.svelte", "apps/web/src/lib/container/take-files.svelte.ts", "apps/web/src/lib/files/take-blocks.ts"], run: ["files", "spec-flow", "groups"] },
@@ -366,11 +368,14 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/chat/**",
 			"apps/api/src/v1/chats.ts",
 			"apps/api/src/v1/feedback.ts",
+			"apps/api/src/lib/feedback.ts",
 			"apps/runner/src/agent/**",
 			"apps/runner/src/agents.ts",
 			"docker/box/fake-agent.ts",
 			// Names a memory kill in an agent's command output; the test runners' bash commands source it.
 			"docker/box/yard-oom.sh",
+			// Agents put things on the canvas with it.
+			"docker/box/yard-canvas.ts",
 		],
 		run: AGENT,
 	},
