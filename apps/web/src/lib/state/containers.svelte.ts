@@ -404,7 +404,8 @@ export class ContainersState {
 		return this.#act("push", id, () => unwrap(api.POST("/v1/containers/{id}/push", { params: { path: { id } } })));
 	}
 
-	openPrs(id: string, input: { title?: string; body?: string } = {}): Promise<boolean> {
+	/** `allowOpenCriteria`: someone confirmed opening them with spec criteria open (as drafts); without it the API refuses with `criteria_open`. */
+	openPrs(id: string, input: { title?: string; body?: string; allowOpenCriteria?: boolean } = {}): Promise<boolean> {
 		return this.#act("prs", id, () => unwrap(api.POST("/v1/containers/{id}/prs", { params: { path: { id } }, body: input })));
 	}
 

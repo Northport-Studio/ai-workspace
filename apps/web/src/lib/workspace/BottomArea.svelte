@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { BottomPanel, GitPanelRow, Icon, ResizeHandle, TerminalFrame } from "@yard/shared/ui";
+	import { BottomPanel, ConfirmDialog, GitPanelRow, Icon, ResizeHandle, TerminalFrame, criteriaSentence } from "@yard/shared/ui";
+	import { openCriteria } from "#lib/state/containers.svelte.ts";
 	import type { PanelKind } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { TerminalList } from "#lib/terminal/list.svelte.ts";
@@ -38,10 +39,18 @@
 	/** A finished container's pushed branch without a pull request can get one from here. */
 	const needsPr = ({ container, repo }: Worktree) => container.status === "done" && repo.pushed && repo.commits > 0 && repo.pr?.state !== "open" && repo.pr?.state !== "merged";
 
-	async function openPr({ container }: Worktree) {
+	/** The worktree whose "Open PR" waits for a confirmation: its project has spec criteria open, so the pull requests would be drafts. */
+	let confirming = $state<Worktree | null>(null);
+
+	async function openPr(worktree: Worktree, confirmed = false) {
 		const containers = session.containerState;
 		if (!containers) return;
-		if (await containers.openPrs(container.id)) session.toast("Pull requests opened");
+		const { container } = worktree;
+		if (!confirmed && openCriteria(container) > 0) {
+			confirming = worktree;
+			return;
+		}
+		if (await containers.openPrs(container.id, confirmed ? { allowOpenCriteria: true } : {})) session.toast(confirmed ? "Draft pull requests opened" : "Pull requests opened");
 		else session.toast(containers.error ?? "The pull request could not be opened.", "error");
 	}
 
@@ -109,3 +118,18 @@
 		{/if}
 	</BottomPanel>
 </div>
+
+{#if confirming}
+	{@const container = confirming.container}
+	<ConfirmDialog
+		title="Open draft pull requests?"
+		body={`${criteriaSentence(container.criteria, container.criteria.open)}. Pull requests open as drafts, with these criteria listed first; Yard marks them ready for review once the criteria are ticked or accepted.`}
+		confirmLabel="Open draft PRs"
+		onconfirm={() => {
+			const row = confirming!;
+			confirming = null;
+			void openPr(row, true);
+		}}
+		oncancel={() => (confirming = null)}
+	/>
+{/if}

@@ -6,6 +6,7 @@ import type { components } from "@yard/shared/client";
 import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
 import { baseName, fileCount, firstStep, gitStep, hasUnpushed, operationName } from "./git-ladder.ts";
 import { queueStatus } from "./merge-queue.ts";
+import { criteriaLabel, openCriteriaCount, type ContainerStatusCriteria } from "@yard/shared/ui/app/container-status.ts";
 
 type ContainerDto = components["schemas"]["Container"];
 type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -87,12 +88,13 @@ const ON_GITHUB = "Push changes: everything committed is already on GitHub.";
  * then commits to push, then a pull request that conflicts, and only then opening and merging pull
  * requests. Work that is not committed is never hidden behind "Merge PRs".
  *
- * `openCriteria`: spec criteria still unticked that nobody accepted (`openCriteria()` of `progress.ts`). While there are
- * any, merging is held back: the merge buttons wait with the reason, and the next step is the banner above the bar
+ * `criteria`: the spec's criteria (`statusCriteria()` of `progress.ts`), or null. While some are still unticked and nobody
+ * accepted them, the bar never says "Done": a head that would reads `10/11 · 1 open` instead. And merging is held back: the merge buttons wait with the reason, and the next step is the banner above the bar
  * (continue working, or accept as is), so the bar has no primary button of its own. Push and Open PRs stay.
  * "Queue for merge" is held back too, since the queue would merge.
  */
-export function doneBar(container: ContainerDto, openCriteria = 0): DoneBar {
+export function doneBar(container: ContainerDto, criteria: ContainerStatusCriteria | null = null): DoneBar {
+	const openCriteria = openCriteriaCount(criteria);
 	const close: DoneAction = { id: "close", label: "Close project" };
 	// In the merge queue, Yard takes the next steps by itself: the bar says where the queue is.
 	const queued = queueStatus(container);
@@ -105,7 +107,7 @@ export function doneBar(container: ContainerDto, openCriteria = 0): DoneBar {
 	if (queued) return { kind: "queued", head: queued.head, text: queued.text, actions: [{ id: "queued", label: queued.button, primary: true, pending: true }, { id: "queue-pause", label: "Pause queue" }, { id: "dequeue", label: "Remove from queue" }, close] };
 	const bar = ladder(container, openCriteria);
 	if (openCriteria === 0) return bar;
-	return { ...bar, actions: bar.actions.map(({ more, ...action }) => {
+	return { ...bar, head: bar.head === "Done" ? criteriaLabel(criteria!) : bar.head, actions: bar.actions.map(({ more, ...action }) => {
 		const kept = more?.filter((option) => option.id !== "queue");
 		return kept?.length ? { ...action, more: kept } : action;
 	}) };

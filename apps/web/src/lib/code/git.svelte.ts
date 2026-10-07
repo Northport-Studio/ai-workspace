@@ -180,7 +180,7 @@ export class WorktreeGit {
 
 	/** Where this worktree is on the ladder (`git-ladder.ts`), from what was just read. */
 	get step(): GitStep {
-		const pr = this.pr ? { number: this.pr.number, url: this.pr.url, state: this.pr.state, mergeable: this.mergeable ?? ("unknown" as const) } : null;
+		const pr = this.pr ? { number: this.pr.number, url: this.pr.url, state: this.pr.state, mergeable: this.mergeable ?? ("unknown" as const), draft: false } : null;
 		return gitStep({ commits: this.commits.length, dirty: this.dirty, pushed: this.pushed, unpushed: this.unpushed, operation: this.operation, worktreeRemoved: false, pr });
 	}
 

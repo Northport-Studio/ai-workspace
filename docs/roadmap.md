@@ -261,6 +261,14 @@ what is still open.
 
 ## Next: in the product
 
+- **Honest done, what is left.** A tick made by editing spec.md by hand (not
+  with `yard criteria tick`) is not stored on the API, so a runner that
+  rebuilds spec.md from an older state still loses it. GitHub's
+  `ready_for_review` / `converted_to_draft` webhooks are not read: a draft
+  marked ready (or turned back) on GitHub shows in Yard after the next pull
+  request sync. A pull request someone marked ready by hand is never turned
+  back into a draft when criteria open again; only its "Open criteria"
+  section comes back.
 - **Organization-wide agent keys** — the same key account, owned by the
   organization and used by members who have none of their own (needs a
   policy for who may spend it).

@@ -8,11 +8,11 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { modelFor } from "@yard/shared/contract";
-	import { Banner, Button, CommentThread, ConfirmDialog, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
+	import { Banner, Button, CommentThread, ConfirmDialog, criteriaSentence, ConflictCard, CriteriaProgress, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, PaperPane, PlanCard, Skeleton, SpecActionBar, SpecSkeleton, Spinner, type PlanPhase, type PlanStep } from "@yard/shared/ui";
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { summarizeProgress } from "@yard/shared";
-	import { activityLine, doneBar, openCriteria, prStage, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -73,6 +73,8 @@
 	let failure = $state.raw<{ text: string; code: string | null } | null>(null);
 	/** The merge waiting for its confirm: merging alone, or merging and then closing the project. */
 	let confirmMerge = $state<"merge" | "merge-close" | null>(null);
+	/** "Open PRs →" with spec criteria open: confirmed first, then they open as drafts. */
+	let confirmPrs = $state(false);
 	/** "Queue for merge" waits for its confirm. */
 	let confirmQueue = $state(false);
 
@@ -145,7 +147,7 @@
 	/** Spec criteria the done project still has open that nobody accepted: until they are worked on or accepted, merging waits. */
 	const openCount = $derived(openCriteria(container));
 	/** What the bar says and offers once the work is done: the next step, whatever state git is in. */
-	const done = $derived(doneBar(container, openCount));
+	const done = $derived(doneBar(container, openCount > 0 ? statusCriteria(container) : null));
 	/** "Continue working": on the open criteria, when there are any. */
 	const continueWork = () => act(() => containers.start(container.id, openCount > 0 ? { focus: "open-criteria" } : {}));
 	/** The button the "More" menu of the done bar hangs from, while it is open. */
@@ -243,6 +245,7 @@
 		else if (action === "resolve" && repo) void resolve(repo);
 		else if (action === "git") ongit(target);
 		else if (action === "push") void act(() => containers.push(container.id), "Pushed to GitHub");
+		else if (action === "prs" && openCount > 0) confirmPrs = true;
 		else if (action === "prs") void act(() => containers.openPrs(container.id), "Pull requests opened");
 		else if (action === "merge" || action === "merge-close") confirmMerge = action;
 		else if (action === "view-prs") ongit();
@@ -340,6 +343,7 @@
 					open={openCount}
 					total={container.criteria.total}
 					items={container.criteria.open}
+					drafts={prs.filter((item) => item.state === "open" && item.draft).length}
 					{busy}
 					continuing={containers.isBusy(container.id, "start")}
 					accepting={containers.isBusy(container.id, "accept")}
@@ -387,7 +391,7 @@
 				<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 			{/if}
 		{:else}
-			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} {baselines} /></div>{/if}
+			{#if showProgress}<div data-criteria={`${criteria.done}/${criteria.total}`}><CriteriaProgress done={criteria.done} total={criteria.total} {baselines} ticks={container.criteria.ticks} lastCheck={container.criteria.lastCheck} /></div>{/if}
 			{#if showPlan}<div data-plan-card data-plan-source={file ? "file" : "plan"}>{#if file}<PlanCard meta={planMeta} label="PROGRESS" steps={phased ? [] : (filePhases[0]?.steps ?? [])} phases={phased ? filePhases : []} />{:else}<PlanCard meta={planMeta} {steps} />{/if}</div>{/if}
 			{#if container.status === "draft" && container.agentState === "error"}
 				<Banner tone="red">The agent stopped before the spec was finished: {container.error ?? "unknown error"}. Write it by hand, or ask the agent again in the chat.</Banner>
@@ -497,6 +501,19 @@
 			confirmQueue = false;
 			void openSettings("general");
 		}}
+	/>
+{/if}
+
+{#if confirmPrs}
+	<ConfirmDialog
+		title="Open draft pull requests?"
+		body={`${criteriaSentence(container.criteria, container.criteria.open)}. Pull requests open as drafts, with these criteria listed first; Yard marks them ready for review once the criteria are ticked or accepted.`}
+		confirmLabel="Open draft PRs"
+		onconfirm={() => {
+			confirmPrs = false;
+			void act(() => containers.openPrs(container.id, { allowOpenCriteria: true }), "Draft pull requests opened");
+		}}
+		oncancel={() => (confirmPrs = false)}
 	/>
 {/if}
 

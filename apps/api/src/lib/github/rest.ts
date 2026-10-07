@@ -68,3 +68,13 @@ async function call<T>(env: Env, path: string, request: GithubRequest): Promise<
 	}
 	return body as T;
 }
+
+/**
+ * Minimal GitHub GraphQL client, for what REST cannot do (taking a pull request out of draft). GitHub answers 200
+ * with `errors` for a query it refused: those are thrown like a REST error.
+ */
+export async function githubGraphql<T>(env: Env, token: string, query: string, variables: Record<string, unknown> = {}): Promise<T> {
+	const result = await githubRest<{ data?: T; errors?: { message: string; type?: string }[] }>(env, "/graphql", { method: "POST", token, body: { query, variables } });
+	if (result.errors?.length) throw new GithubError(result.errors.some((e) => e.type === "NOT_FOUND") ? 404 : 422, result.errors.map((e) => e.message).join("; "), result);
+	return result.data as T;
+}

@@ -32459,6 +32459,7 @@ export interface components {
             url?: string;
             by: string | null;
             onGitHub: boolean;
+            openCriteria?: string;
         } | null;
         ChatLoadNotice: {
             /** @enum {string} */
@@ -32608,6 +32609,8 @@ export interface components {
                 total: number;
                 open: components["schemas"]["OpenCriterion"][];
                 acceptedAt: string | null;
+                ticks: components["schemas"]["CriterionTick"][];
+                lastCheck: components["schemas"]["CheckResult"];
             };
             chatId: string;
             blockId: string | null;
@@ -32682,6 +32685,21 @@ export interface components {
             name: string;
             command?: string;
         };
+        CriterionTick: {
+            text: string;
+            tickedAt: string;
+            commits: components["schemas"]["CommitShas"];
+        };
+        CommitShas: {
+            [key: string]: string;
+        };
+        CheckResult: {
+            command: string;
+            ok: boolean;
+            exitCode: number;
+            at: string;
+            commits: components["schemas"]["CommitShas"];
+        } | null;
         ContainerRepo: {
             repoId: string;
             slug: string;
@@ -32710,6 +32728,7 @@ export interface components {
                 state: "open" | "closed" | "merged";
                 /** @enum {string} */
                 mergeable: "mergeable" | "conflicting" | "unknown";
+                draft: boolean;
             } | null;
         };
         /** @enum {string} */
@@ -32777,6 +32796,7 @@ export interface components {
         ContainerPrsBody: {
             title?: string;
             body?: string;
+            allowOpenCriteria?: boolean;
         };
         ContainerMergeBody: {
             method?: components["schemas"]["MergeMethod"];

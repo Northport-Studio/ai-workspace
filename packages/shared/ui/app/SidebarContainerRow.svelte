@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export { containerStatusInfo, openCriteriaCount, type ContainerAgentState, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
+	export { containerStatusInfo, criteriaLabel, criteriaSentence, openCriteriaCount, type ContainerAgentState, type CriterionRef, type ContainerStatus, type ContainerStatusCriteria, type ContainerStatusInfo } from "./container-status.ts";
 </script>
 
 <script lang="ts">
@@ -16,7 +16,7 @@
 		direct?: boolean;
 		/** What the agent is doing: with the status it decides the label and the dot (running, needs input, stopped with an error). A done project whose agent is at it again reads WORKING · was done. */
 		agentState: ContainerAgentState;
-		/** The spec's criteria: a done project with some still open (and not accepted) reads DONE · N OPEN. */
+		/** The spec's criteria: a done project with some still open (and not accepted) reads N/M · K OPEN. */
 		criteria?: ContainerStatusCriteria | null;
 		/** Tooltip on the status label: why the agent stopped. */
 		statusTitle?: string;
@@ -105,7 +105,7 @@
 	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
 	const phaseText = $derived(phase && phase.total > 0 ? `Phase ${Math.min(phase.current, phase.total)}/${phase.total}` : null);
 	const unit = $derived(progress?.source === "criteria" ? "criteria" : progress?.source === "file" ? "steps" : "tasks");
-	/** The count goes on a line of its own under a DONE · N OPEN label, where there is no caption. */
+	/** The count goes on a line of its own under an N/M · K OPEN label, where there is no caption. */
 	const countBelow = $derived(total > 0 && info.kind === "done_open" && !caption);
 
 	/** What is typed into the rename field. */
@@ -207,7 +207,7 @@
 			<span class="text-red">−{deletions}</span>
 		</span>
 		{#if countBelow}
-			<!-- DONE · N OPEN leaves no room on the line above: the count goes under it, whole. -->
+			<!-- N/M · K OPEN leaves no room on the line above: the count goes under it, whole. -->
 			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px] text-fg-4">
 				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
 				{@render count()}

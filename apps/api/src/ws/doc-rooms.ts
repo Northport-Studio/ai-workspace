@@ -41,6 +41,8 @@ interface Room {
 	/** Updates go to the runner one at a time, in order. */
 	toRunner: Promise<void>;
 	evictTimer: ReturnType<typeof setTimeout> | null;
+	/** The runner rebuilt the document from its files (it had no saved state) when this room loaded it. */
+	rebuilt: boolean;
 }
 
 /**
@@ -61,6 +63,8 @@ export class DocRooms {
 	pending: PendingEdits | null = null;
 	/** Called after any change to an open document, from anyone. */
 	readonly changed: ((docId: string, runnerId: string) => void)[] = [];
+	/** Called for each open document once `resync` brought it and its runner back in step. */
+	readonly resynced: ((docId: string, runnerId: string) => Promise<void>)[] = [];
 
 	constructor(private readonly links: LinkRegistry) {}
 
@@ -81,7 +85,7 @@ export class DocRooms {
 		const loaded = await this.links.call(runnerId, "doc.load", ref);
 		const doc = new Y.Doc();
 		Y.applyUpdate(doc, Buffer.from(loaded.state, "base64"), "runner");
-		const room: Room = { docId, ref, runnerId, doc, awareness: new Awareness(doc), members: new Map(), toRunner: Promise.resolve(), evictTimer: null };
+		const room: Room = { docId, ref, runnerId, doc, awareness: new Awareness(doc), members: new Map(), toRunner: Promise.resolve(), evictTimer: null, rebuilt: !!loaded.fresh };
 		room.awareness.setLocalState(null);
 
 		doc.on("update", (update: Uint8Array, origin: unknown) => {
@@ -163,6 +167,17 @@ export class DocRooms {
 		const room = await this.open(docId, runnerId);
 		if (room.members.size === 0) this.scheduleEviction(room);
 		return read(room.doc);
+	}
+
+	/**
+	 * Whether the runner rebuilt this document from its files (an older spec.md, say) when it was last loaded, and
+	 * nobody took that in yet. Asking takes it in: the next call says false.
+	 */
+	takeRebuilt(docId: string): boolean {
+		const room = this.rooms.get(docId);
+		if (!room?.rebuilt) return false;
+		room.rebuilt = false;
+		return true;
 	}
 
 	/** Waits until every edit of an open document has reached the runner (before the document is archived). */
@@ -277,7 +292,9 @@ export class DocRooms {
 				}
 			} catch (err) {
 				console.error(JSON.stringify({ tag: "doc_resync_failed", docId: room.docId, error: String(err) }));
+				continue;
 			}
+			for (const listener of this.resynced) await listener(room.docId, runnerId).catch((err) => console.error(JSON.stringify({ tag: "doc_resync_listener_failed", docId: room.docId, error: String(err) })));
 		}
 	}
 

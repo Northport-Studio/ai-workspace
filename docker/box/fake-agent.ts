@@ -128,14 +128,14 @@ async function say(text: string) {
 	emit({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] }, session_id: session });
 }
 
-async function useTool(name: string, input: Record<string, unknown>, run: () => string | void = () => {}) {
+async function useTool(name: string, input: Record<string, unknown>, run: () => string | void | Promise<string | void> = () => {}) {
 	const id = `toolu_fake_${++tool}`;
 	emit({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id, name, input }] }, session_id: session });
 	if (delay) await sleep(delay);
 	let content = "ok";
 	let isError = false;
 	try {
-		content = run() ?? "ok";
+		content = (await run()) ?? "ok";
 	} catch (err) {
 		content = String(err);
 		isError = true;
@@ -148,6 +148,41 @@ const write = (path: string, content: string) =>
 		mkdirSync(dirname(path) || ".", { recursive: true });
 		writeFileSync(path, content);
 	});
+
+/** The box's `yard` command: the one beside this file (the box's tools), else the PATH's. Null without a box session. */
+const yardCli: string[] | null = !process.env.YARD_BOX_SESSION || !process.env.YARD_RUN_DIR ? null : existsSync(join(import.meta.dir, "yard.ts")) ? ["bun", join(import.meta.dir, "yard.ts")] : Bun.which("yard") ? ["yard"] : null;
+
+/** Runs `yard <args>`; its exit code and what it printed. */
+async function yard(...args: string[]): Promise<{ code: number; out: string }> {
+	const proc = Bun.spawn([...yardCli!, ...args], { stdout: "pipe", stderr: "pipe" });
+	const out = await new Response(proc.stdout).text();
+	return { code: await proc.exited, out };
+}
+
+/**
+ * Ticks (`["tick", …flags]`) or opens (`["open", "<reason>"]`) the criterion with this text through `yard criteria`,
+ * as a Bash tool use. False when the CLI is not there or it did not work.
+ */
+async function viaCli(text: string, action: string[]): Promise<boolean> {
+	if (!yardCli) return false;
+	const list = await yard("criteria", "--json").catch(() => null);
+	let index: number | undefined;
+	try {
+		index = JSON.parse(list?.out ?? "").data?.items?.find((item: { text: string }) => item.text === text)?.index;
+	} catch {
+		return false;
+	}
+	if (!index) return false;
+	const [verb, ...rest] = action;
+	const argv = ["criteria", verb!, String(index), ...rest];
+	let ok = false;
+	await useTool("Bash", { command: `yard ${argv.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}` }, async () => {
+		const res = await yard(...argv);
+		ok = res.code === 0;
+		return res.out;
+	});
+	return ok;
+}
 
 let todos: string[] = [];
 const plan = (done: number) =>
@@ -445,11 +480,16 @@ if (mode === "implement") {
 			const path = join(dir, "yard-changes.md");
 			await useTool("Edit", { file_path: path }, () => appendFileSync(path, `- ${criteria[c]}\n`));
 		}
-		// Tick the criterion in the spec, as a real agent is told to. One that needs a "manual check" cannot be verified
-		// here: it stays open with the reason under it, as the prompt asks.
-		const current = readFileSync("spec.md", "utf8");
-		const ticked = /manual check/i.test(criteria[c]!) ? `- [ ] ${criteria[c]}\n  - Open: a person has to check this by hand` : `- [x] ${criteria[c]}`;
-		if (!current.includes(ticked)) await useTool("Edit", { file_path: "spec.md" }, () => writeFileSync("spec.md", current.replace(`- [ ] ${criteria[c]}`, ticked)));
+		// Tick the criterion as soon as it is done, as a real agent is told to: with `yard criteria tick`, so Yard keeps the
+		// tick with the worktrees' commits. One that needs a "manual check" cannot be verified here: it stays open with
+		// the reason under it. Without the CLI (or when it fails) the spec is edited by hand, which still counts.
+		const manual = /manual check/i.test(criteria[c]!);
+		const reason = "a person has to check this by hand";
+		if (!(await viaCli(criteria[c]!, manual ? ["open", reason] : ["tick", "--note", "the scripted agent wrote it"]))) {
+			const current = readFileSync("spec.md", "utf8");
+			const ticked = manual ? `- [ ] ${criteria[c]}\n  - Open: ${reason}` : `- [x] ${criteria[c]}`;
+			if (!current.includes(ticked)) await useTool("Edit", { file_path: "spec.md" }, () => writeFileSync("spec.md", current.replace(`- [ ] ${criteria[c]}`, ticked)));
+		}
 		await plan(3 + c);
 		await progress(3 + c, `Done: ${criteria[c]!.slice(0, 60)}`);
 	}

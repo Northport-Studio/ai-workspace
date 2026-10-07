@@ -2,6 +2,11 @@ import type { ChatGitEvent } from "../contract/agent.ts";
 
 /** What a git line in a project's chat says. Stored as the message text, so the chat log and the agent read the same. */
 export function gitEventText(e: ChatGitEvent): string {
+	const line = eventLine(e);
+	return e.openCriteria ? `${line}. ${e.openCriteria}` : line;
+}
+
+function eventLine(e: ChatGitEvent): string {
 	if (e.kind === "pushed") {
 		const n = e.commits ?? 0;
 		const commits = `${n} ${n === 1 ? "commit" : "commits"}`;
