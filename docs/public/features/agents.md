@@ -4,7 +4,7 @@ slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
 section: Features
 order: 7
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -186,7 +186,14 @@ With every message, the agent gets:
 - [pinned blocks](chat.md#context) and the lines you highlighted in a
   repository ([repositories and git](repositories-and-git.md));
 - files you attached;
+- the outside services connected for you, and the tool server each is
+  ([integrations](integrations.md#connected-services-as-agent-tools));
 - the recent conversation and your message.
+
+Its CLI also starts with the MCP servers you and your organization added
+under Agent tools, and one server per connected service with tools (Claude
+Code and Codex; Cursor turns run without them). Their secrets are in the
+turn's environment only.
 
 A project agent also gets the instructions and `spec.md`. Highlights set
 priority, but the agent can still read the whole repository.

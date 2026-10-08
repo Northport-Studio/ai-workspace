@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -314,8 +314,9 @@ until you answer, and the person who started the work is notified.
 
 An agent can also end with an action card:
 
-- **Connect** cards lead to what is missing (an agent, GitHub, storage or a
-  runner) and say "Connected ✓" once it is.
+- **Connect** cards lead to what is missing (an agent, GitHub, storage, a
+  runner, or a service such as Luma under
+  [Integrations](integrations.md)) and say "Connected ✓" once it is.
 - **Suggest this to the Yard team** opens a short form, pre-filled, that
   sends a feature request to the people who run Yard. The same goes for an
   integration Yard does not have yet ("Suggest it"). See

@@ -4,7 +4,7 @@ slug: features/canvas
 description: Add, select, move and arrange blocks on a workspace's canvas, and what happens when the runner goes offline.
 section: Features
 order: 1
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -21,7 +21,9 @@ the same canvas, live, with each other's pointers and selections.
 
 The toolbar sits at the bottom left of the canvas.
 
-- **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**.
+- **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**,
+  and **Generate…** when a service that makes images or video is connected
+  ([integrations](integrations.md#generate-on-the-canvas)).
 - **Upload** picks files from your computer. Images become image blocks,
   everything else becomes a file block. A file can be at most 200 MB.
 - **Organize…** tidies the canvas by type or into islands of nearby blocks,

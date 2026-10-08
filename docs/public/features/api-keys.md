@@ -4,7 +4,7 @@ slug: features/api-keys
 description: Create, rotate and revoke personal and organization API keys, choose their scopes, and approve the yard CLI's sign-in.
 section: Features
 order: 14
-updated: 2026-10-03
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -32,8 +32,9 @@ without a browser. How to use one in a request is in the
   it can do now. Organization admins make them in **Settings → API keys**.
 
 No key, whatever its scopes, can manage API keys, sessions, passwords,
-passkeys or two-step sign-in, sign in to agents, connect GitHub, or
-approve a CLI sign-in.
+passkeys or two-step sign-in, sign in to agents, connect GitHub, connect
+[integrations](integrations.md) or manage MCP servers, start images or
+videos with a connected service, or approve a CLI sign-in.
 
 ## Scopes
 
