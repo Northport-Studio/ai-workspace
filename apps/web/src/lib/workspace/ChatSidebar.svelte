@@ -99,6 +99,7 @@
 
 	onMount(() => void agent.load());
 
+	const org = getOrgState();
 	// The cards under agent replies (suggest it, connect what is missing, create a project), and connecting an agent right here.
 	const actionsState = untrack(
 		() =>
@@ -108,6 +109,7 @@
 				orgSlug: () => session.orgSlug,
 				runnerOnline: () => session.runnerOnline,
 				canManage: () => session.isOwner,
+				orgAdmin: () => org.isAdmin,
 				accounts: agent.accounts,
 				inProject: () => !!session.chatScope,
 				projectSlug: () => (session.chatScope ? (session.containerState?.byId(session.chatScope.containerId)?.slug ?? null) : null),
@@ -128,7 +130,6 @@
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
 	$effect(() => session.onSpecCreated((source, container) => actionsState.markCreated(source, container.id)));
 	const canAct = $derived(workspace.role !== "viewer");
-	const org = getOrgState();
 	// A turn that waits in the runner's queue. An organization's or a person's own runner is theirs to load; an
 	// official one is shared, so only an instance admin starts a turn ahead of its queue or changes its limit.
 	const hostKind = $derived(workspace.runner?.kind ?? null);

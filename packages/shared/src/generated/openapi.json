@@ -2382,6 +2382,9 @@
 					},
 					"unreadable": {
 						"type": "boolean"
+					},
+					"warning": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -2395,7 +2398,8 @@
 			"IntegrationProvider": {
 				"type": "string",
 				"enum": [
-					"mistral"
+					"mistral",
+					"luma"
 				]
 			},
 			"ConnectIntegrationBody": {
@@ -21169,7 +21173,7 @@
 				"tags": [
 					"integrations"
 				],
-				"summary": "Turn a recording into text with Mistral",
+				"summary": "Turn a recording into text with the connected speech-to-text service",
 				"requestBody": {
 					"required": true,
 					"content": {

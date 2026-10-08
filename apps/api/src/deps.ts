@@ -24,7 +24,7 @@ import { RateLimiter } from "./lib/rate-limit.ts";
 import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
 import { RunnerDist } from "./lib/runner-dist.ts";
-import { Integrations } from "./lib/integrations.ts";
+import { createDrivers, Integrations } from "./lib/integrations/index.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -123,7 +123,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		limiter: new RateLimiter(db),
 		secrets,
 		storage: new Storage(db, env, secrets),
-		integrations: new Integrations(env, secrets),
+		integrations: new Integrations(secrets, createDrivers(env)),
 		links,
 		broker: new Broker(),
 		presence: new Presence(),

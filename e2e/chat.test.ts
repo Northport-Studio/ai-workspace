@@ -624,13 +624,14 @@ describe("the workspace chat", () => {
 	);
 
 	test(
-		"a reply that offers to connect storage shows Connected or the way there; an integration Yard lacks turns into a suggestion",
+		"a reply that offers to connect storage shows Connected or the way there; Luma leads to Account → Integrations; an integration Yard lacks turns into a suggestion",
 		journey("chat-connect", pages, async () => {
 			const fence = JSON.stringify([
 				{ kind: "connect", target: "storage", label: "Set up storage" },
 				{ kind: "connect", target: "integration", integration: "luma", label: "Connect Luma" },
+				{ kind: "connect", target: "integration", integration: "figma", label: "Connect Figma" },
 			]);
-			await send(alex, ["@@say Backups need storage, and video needs Luma.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
+			await send(alex, ["@@say Backups need storage, video needs Luma, and frames need Figma.", "@@say ```json chat-actions", `@@say ${fence}`, "@@say ```"].join("\n"));
 			const storage = alex.locator("[data-chat-action-target='storage']").last();
 			await storage.waitFor(T);
 			await status(alex, "idle");
@@ -643,13 +644,21 @@ describe("the workspace chat", () => {
 				expect(await storage.innerText()).not.toContain("Connected");
 			}
 
-			// Luma cannot be connected: "Suggest it" opens the suggestion, prefilled, and Back goes back.
-			const luma = alex.locator("[data-chat-action-target='integration']").last();
-			expect(await luma.innerText()).toContain("Luma cannot be connected yet");
-			await luma.getByRole("button", { name: "Suggest it" }).click();
-			expect(await luma.locator("input").inputValue()).toBe("Connect Luma to Yard");
-			await luma.getByRole("button", { name: "Back" }).click();
-			await luma.getByRole("button", { name: "Suggest it" }).waitFor(T);
+			// Figma cannot be connected: "Suggest it" opens the suggestion, prefilled, and Back goes back.
+			const figma = alex.locator("[data-chat-action-target='integration']").last();
+			expect(await figma.innerText()).toContain("Figma cannot be connected yet");
+			await figma.getByRole("button", { name: "Suggest it" }).click();
+			expect(await figma.locator("input").inputValue()).toBe("Connect Figma to Yard");
+			await figma.getByRole("button", { name: "Back" }).click();
+			await figma.getByRole("button", { name: "Suggest it" }).waitFor(T);
+
+			// Luma can: its card leads to its card under Integrations.
+			const luma = alex.locator("[data-chat-action-target='integration']").nth(-2);
+			await luma.getByRole("button", { name: "Connect Luma →" }).click();
+			await alex.waitForURL(/\/(account|[^/]+\/settings)\/integrations#luma$/, T);
+			await alex.locator("[data-integration='luma']").waitFor(T);
+			await alex.goBack({ waitUntil: "domcontentloaded" });
+			await alex.waitForSelector(`${SIDEBAR} textarea`, T);
 
 			if (!usable) {
 				await storage.getByRole("button", { name: "Set up storage →" }).click();

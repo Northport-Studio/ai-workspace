@@ -741,12 +741,13 @@
 	</div>
 </Demo>
 
-<Demo name="IntegrationCard" note="not connected with the key field; connected (key shown only by its end); a key that can no longer be read; read-only for an org member" column>
+<Demo name="IntegrationCard" note="not connected with the key field; connected (key shown only by its end) with a warning from the service; a key that can no longer be read; read-only for an org member; a service coming soon" column>
 	<div class="flex max-w-[620px] flex-col gap-[10px]">
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral: dictation in the chat and in Create spec, in every browser." uses={["dictation"]} connected={false} draft={integrationKey} keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key from La Plateforme" oninput={(v) => (integrationKey = v)} onconnect={() => {}} ondisconnect={() => {}} />
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…a1b2" connectedLabel="3 days ago" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem="Mistral refused that key. Check it and try again." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral: dictation in the chat and in Create spec, in every browser." capabilities={["dictation"]} docsUrl="https://docs.mistral.ai" connected={false} draft={integrationKey} keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key from La Plateforme" oninput={(v) => (integrationKey = v)} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Luma" description="Images and video with Luma's agents API." capabilities={["images", "image edits", "video", "agent tools"]} connected hint="…a1b2" connectedLabel="3 days ago" warning="Luma accepted the key, but the account has no balance left." draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." capabilities={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem="Mistral refused that key. Check it and try again." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." capabilities={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Figma" description="Frame links as live previews on the canvas, exported for agents." capabilities={[]} soon />
 	</div>
 </Demo>
 

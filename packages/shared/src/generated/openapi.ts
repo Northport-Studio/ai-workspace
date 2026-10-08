@@ -8995,7 +8995,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn a recording into text with Mistral */
+        /** Turn a recording into text with the connected speech-to-text service */
         post: {
             parameters: {
                 query?: never;
@@ -31502,9 +31502,10 @@ export interface components {
             hint: string | null;
             connectedAt: string | null;
             unreadable: boolean;
+            warning?: string;
         };
         /** @enum {string} */
-        IntegrationProvider: "mistral";
+        IntegrationProvider: "mistral" | "luma";
         ConnectIntegrationBody: {
             apiKey: string;
         };

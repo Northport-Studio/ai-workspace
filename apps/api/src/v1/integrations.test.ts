@@ -53,7 +53,7 @@ const audio = Buffer.from("not really opus").toString("base64");
 describe("integrations", () => {
 	test("a key Mistral refuses is not stored; a good one is sealed and shown only by its end", async () => {
 		expect((await member.put("/v1/me/integrations/mistral", { apiKey: "mistral-wrong-key" })).status).toBe(400);
-		expect((await body(await member.get("/v1/me/integrations"))).integrations).toEqual([{ provider: "mistral", connected: false, hint: null, connectedAt: null, unreadable: false }]);
+		expect((await body(await member.get("/v1/me/integrations"))).integrations[0]).toEqual({ provider: "mistral", connected: false, hint: null, connectedAt: null, unreadable: false });
 
 		const connected = await body(await member.put("/v1/me/integrations/mistral", { apiKey: GOOD }));
 		expect(connected).toMatchObject({ provider: "mistral", connected: true, hint: "…1234" });

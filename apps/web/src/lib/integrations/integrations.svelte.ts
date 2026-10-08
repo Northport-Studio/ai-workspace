@@ -4,7 +4,7 @@
  * service first) and forgetting it. Created per page.
  */
 import type { components } from "@yard/shared/client";
-import { INTEGRATIONS, type IntegrationInfo, type IntegrationProvider } from "@yard/shared/contract";
+import { CAPABILITY_LABELS, INTEGRATION_CATEGORIES, INTEGRATIONS, SUGGESTED_INTEGRATIONS, type IntegrationCategory, type IntegrationInfo, type IntegrationProvider, type SuggestedIntegration } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -23,6 +23,8 @@ export class IntegrationsState {
 	drafts = $state<Partial<Record<IntegrationProvider, string>>>({});
 	/** Why the last connect failed, per provider. */
 	problems = $state<Partial<Record<IntegrationProvider, string>>>({});
+	/** What the service said when it took the key (e.g. an empty balance), per provider. */
+	warnings = $state<Partial<Record<IntegrationProvider, string>>>({});
 
 	constructor(private readonly owner: () => IntegrationOwner) {}
 
@@ -34,6 +36,22 @@ export class IntegrationsState {
 	/** Every integration Yard knows, with its state here. */
 	get entries(): { info: IntegrationInfo; state: Integration | null }[] {
 		return INTEGRATIONS.map((info) => ({ info, state: this.list.find((entry) => entry.provider === info.id) ?? null }));
+	}
+
+	/**
+	 * The cards by category, in the catalog's order of categories: the services Yard can connect, then the ones
+	 * suggested for later ("Coming soon").
+	 */
+	get groups(): { category: IntegrationCategory; title: string; entries: { info: IntegrationInfo; state: Integration | null }[]; soon: SuggestedIntegration[] }[] {
+		const entries = this.entries;
+		return (Object.keys(INTEGRATION_CATEGORIES) as IntegrationCategory[])
+			.map((category) => ({
+				category,
+				title: INTEGRATION_CATEGORIES[category],
+				entries: entries.filter((entry) => entry.info.category === category),
+				soon: SUGGESTED_INTEGRATIONS.filter((item) => item.category === category),
+			}))
+			.filter((group) => group.entries.length || group.soon.length);
 	}
 
 	async load(): Promise<void> {
@@ -62,6 +80,7 @@ export class IntegrationsState {
 					? await unwrap(api.PUT("/v1/me/integrations/{provider}", { params: { path: { provider } }, body }))
 					: await unwrap(api.PUT("/v1/orgs/{org}/integrations/{provider}", { params: { path: { org: owner.orgId, provider } }, body }));
 			this.#replace(saved);
+			this.warnings = { ...this.warnings, [provider]: saved.warning };
 			this.drafts = { ...this.drafts, [provider]: "" };
 			toasts.show(`${nameOf(provider)} connected`);
 			return true;
@@ -94,5 +113,8 @@ export class IntegrationsState {
 		this.list = [...this.list.filter((item) => item.provider !== entry.provider), entry];
 	}
 }
+
+/** A service's capabilities in the words its card shows. */
+export const capabilityLabels = (info: IntegrationInfo): string[] => info.capabilities.map((capability) => CAPABILITY_LABELS[capability]);
 
 const nameOf = (provider: IntegrationProvider) => INTEGRATIONS.find((info) => info.id === provider)?.name ?? provider;

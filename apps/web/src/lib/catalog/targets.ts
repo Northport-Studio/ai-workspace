@@ -196,6 +196,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "account", path: "/account", waitFor: "[data-page='account'] input[name='name']", needsStack: true, as: "alex" },
 	{ id: "account-security", path: "/account/security", waitFor: "[data-page='account'] [data-totp]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='account'] [data-passkey-list]" }] },
 	{ id: "account-email", path: "/account/email", waitFor: "[data-account-section='email'] [data-email-category='security'] [role='switch']", needsStack: true, as: "alex" },
+	{ id: "account-integrations", path: "/account/integrations", waitFor: "[data-integrations] [data-integration='luma']", needsStack: true, as: "alex" },
 	{ id: "account-api-keys", path: "/account/api-keys", waitFor: "[data-api-keys='personal']", needsStack: true, as: "alex" },
 	{ id: "account-api-key-new", path: "/account/api-keys", waitFor: "[data-api-keys='personal']", needsStack: true, as: "alex", steps: [{ click: "[data-api-keys] >> text=New key" }, { fill: ["input[name='api-key-name']", "Nightly report {viewport}"] }, { click: "button:has-text('Create key')" }, { waitFor: "[data-api-key-secret]" }] },
 	{ id: "org-settings-api-keys", path: "/:org/settings/api-keys", waitFor: "[data-api-keys='organization']", needsStack: true, as: "alex" },

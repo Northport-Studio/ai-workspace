@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ConnectIntegrationBody, Integration, IntegrationList, IntegrationProvider, Ok, SttStatus, TranscribeBody, Transcription } from "@yard/shared/contract";
+import { ConnectIntegrationBody, INTEGRATIONS, type IntegrationCapability, Integration, IntegrationList, IntegrationProvider, Ok, SttStatus, TranscribeBody, Transcription } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -9,6 +9,11 @@ import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["integrations"];
+/** The names of the services that offer a capability, for error texts ("Mistral", "Luma or …"). */
+export const providersFor = (capability: IntegrationCapability) =>
+	INTEGRATIONS.filter((info) => info.capabilities.includes(capability))
+		.map((info) => info.name)
+		.join(" or ");
 const ProviderParam = z.object({ provider: IntegrationProvider });
 const OrgProviderParam = z.object({ org: z.string(), provider: IntegrationProvider });
 const OrgParam = z.object({ org: z.string() });
@@ -20,7 +25,7 @@ const orgs = createRoute({ method: "get", path: "/orgs/{org}/integrations", tags
 const connectOrg = createRoute({ method: "put", path: "/orgs/{org}/integrations/{provider}", tags, summary: "Connect a service for everyone in the organization (org admins)", request: { params: OrgProviderParam, body: jsonBody(ConnectIntegrationBody) }, responses: { 200: jsonRes(Integration), ...errorResponses } });
 const removeOrg = createRoute({ method: "delete", path: "/orgs/{org}/integrations/{provider}", tags, summary: "Forget the organization's key for a service (org admins)", request: { params: OrgProviderParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const sttStatus = createRoute({ method: "get", path: "/stt/status", tags, summary: "Whether dictation can use server speech to text, with your key or the organization's", request: { query: z.object({ org: z.string().max(100).optional() }) }, responses: { 200: jsonRes(SttStatus), ...errorResponses } });
-const transcribe = createRoute({ method: "post", path: "/stt/transcribe", tags, summary: "Turn a recording into text with Mistral", request: { body: jsonBody(TranscribeBody) }, responses: { 200: jsonRes(Transcription), ...errorResponses } });
+const transcribe = createRoute({ method: "post", path: "/stt/transcribe", tags, summary: "Turn a recording into text with the connected speech-to-text service", request: { body: jsonBody(TranscribeBody) }, responses: { 200: jsonRes(Transcription), ...errorResponses } });
 
 /**
  * Integrations: outside services connected with a person's or an
@@ -73,18 +78,18 @@ export function registerIntegrationRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(sttStatus, async (c) => {
 		const auth = requireAuth(c);
-		const found = await integrations.resolve("mistral", auth.user.id, await orgOf(c, c.req.valid("query").org));
+		const found = await integrations.resolveFor("dictation", auth.user.id, await orgOf(c, c.req.valid("query").org));
 		return c.json({ available: !!found, source: found?.source ?? null }, 200);
 	});
 
 	v1.openapi(transcribe, async (c) => {
 		const auth = requireAuth(c);
 		const body = c.req.valid("json");
-		const found = await integrations.resolve("mistral", auth.user.id, await orgOf(c, body.org));
-		if (!found) throw new RequestError(409, "integration_missing", "Connect Mistral under Account → Integrations to dictate here.");
+		const found = await integrations.resolveFor("dictation", auth.user.id, await orgOf(c, body.org));
+		if (!found) throw new RequestError(409, "integration_missing", `Connect ${providersFor("dictation")} under Account → Integrations to dictate here.`);
 		await limiter.hit(`stt:${auth.user.id}`, LIMITS.transcribe);
 		const audio = Buffer.from(body.audio, "base64");
 		if (audio.length === 0) throw new RequestError(400, "invalid_request", "The recording is empty.");
-		return c.json({ text: await integrations.transcribe(found.key, audio, body.mimeType) }, 200);
+		return c.json({ text: await integrations.transcribe(found, audio, body.mimeType) }, 200);
 	});
 }

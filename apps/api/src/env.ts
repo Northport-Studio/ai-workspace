@@ -65,6 +65,8 @@ const EnvSchema = z.object({
 	GITHUB_WEB_URL: z.string().default("https://github.com"),
 	/** Where Mistral's API is (integrations: speech to text). Tests point it at a stand-in. */
 	MISTRAL_API_URL: z.string().default("https://api.mistral.ai"),
+	/** Where Luma's agents API is (integrations: images and video), with its `/v1`. Tests point it at a stand-in. */
+	LUMA_API_URL: z.string().default("https://agents.lumalabs.ai/v1"),
 	/**
 	 * Several API processes: `postgres` coordinates them through the database (LISTEN/NOTIFY, a process registry,
 	 * advisory locks); `memory` does so inside one process (tests); `off` (default) is one process, as before.
