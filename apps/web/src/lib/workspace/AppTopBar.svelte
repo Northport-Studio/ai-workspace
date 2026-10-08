@@ -1,0 +1,123 @@
+<script lang="ts">
+	/*
+	 * The one top bar of the app (organisation and workspace pages): the logo, the organisation and workspace
+	 * switchers, the menus of the level you are on, then Search, Notifications and the account. The workspace
+	 * adds who is here and Share through `extra`.
+	 */
+	import type { Snippet } from "svelte";
+	import { goto } from "$app/navigation";
+	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, TopNav } from "@yard/shared/ui";
+	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { auth } from "#lib/state/auth.svelte.ts";
+	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import NotificationsMenu from "./NotificationsMenu.svelte";
+	import type { WorkspaceNav } from "./nav.svelte.ts";
+
+	interface Props {
+		nav: WorkspaceNav;
+		orgSlug: string;
+		org: { id: string; name: string; role: string } | null;
+		/** The open workspace; none on organisation pages ("All workspaces"). */
+		workspace?: WorkspaceDto | null;
+		admin: boolean;
+		/** The level's menus. */
+		menus: Snippet;
+		links: { label: string; href: string; count?: number; current?: boolean }[];
+		/** Before Search: who is here and Share, on workspace pages. */
+		extra?: Snippet;
+		onsearch: () => void;
+	}
+
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch }: Props = $props();
+
+	let accountOpen = $state(false);
+	let accountAnchor = $state<HTMLElement | null>(null);
+	const searchKeys = $derived(formatKeys(KEYS.palette));
+
+	async function signOut() {
+		if (await auth.signOut()) await goto("/signin");
+	}
+</script>
+
+<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch}>
+	{#snippet switchers()}
+		<NavMenu
+			id="org"
+			kind="switcher"
+			label={org?.name ?? orgSlug}
+			class={["max-w-[180px]", workspace && "max-sm:hidden"].filter(Boolean).join(" ")}
+			open={nav.menu === "org"}
+			ontoggle={(open) => nav.toggle("org", open)}
+			groups={nav.orgGroups(auth.orgs, org)}
+			actions={nav.orgActions(admin)}
+			description="Organisations hold your workspaces, runners and members. Switch to another one here."
+			searchLabel="Find an organisation"
+			query={nav.queries.org}
+			onquery={(q) => nav.setQuery("org", q)}
+		/>
+		<span class="flex-none text-fg-muted max-sm:hidden" aria-hidden="true">/</span>
+		<NavMenu
+			id="workspace"
+			kind="switcher"
+			label={workspace ? workspace.name : "All workspaces"}
+			count={workspace ? undefined : nav.needsYouCount || undefined}
+			countLabel="projects need you"
+			current={!workspace}
+			class={["max-w-[240px] max-sm:max-w-[150px]", !workspace && "max-sm:hidden"].filter(Boolean).join(" ")}
+			open={nav.menu === "workspace"}
+			ontoggle={(open) => nav.toggle("workspace", open)}
+			groups={nav.workspaceGroups(workspace?.id ?? null, workspace ?? undefined)}
+			actions={nav.workspaceMenuActions(true)}
+			description="A workspace is one board, its repositories and the projects agents work on. Pick one to open it."
+			searchLabel="Find a workspace"
+			query={nav.queries.workspace}
+			onquery={(q) => nav.setQuery("workspace", q)}
+			loading={!nav.workspaces.loaded}
+			empty="No workspaces match."
+			onaction={(action) => action.id === "new" && nav.openNew()}
+		/>
+	{/snippet}
+	{#snippet actions()}
+		{@render extra?.()}
+		<button
+			type="button"
+			class="inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg max-lg:w-10 max-lg:justify-center max-lg:px-0 max-sm:hidden"
+			aria-label="Search"
+			aria-keyshortcuts="Meta+K Control+K"
+			data-tip="Search ({searchKeys})"
+			data-top-search
+			onclick={onsearch}
+		>
+			<Icon name="search" size={16} /><span class="max-lg:hidden">Search</span><kbd class="rounded-control border border-line px-1.5 text-small max-lg:hidden">{searchKeys}</kbd>
+		</button>
+		<NotificationsMenu />
+		{#if auth.user}
+			<button
+				bind:this={accountAnchor}
+				type="button"
+				aria-label="Account"
+				aria-haspopup="menu"
+				aria-expanded={accountOpen}
+				class={["flex size-10 flex-none items-center justify-center rounded-full border-none transition-colors duration-150", accountOpen ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+				data-account-menu
+				onclick={() => (accountOpen = !accountOpen)}
+			>
+				<Avatar name={auth.user.name} seed={auth.user.id} size={28} />
+			</button>
+			{#if accountOpen}
+				<Menu anchor={accountAnchor} placement="bottom-end" width={240} label="Account" onclose={() => (accountOpen = false)}>
+					<div class="flex flex-col px-3 py-2">
+						<span class="truncate font-medium text-fg">{auth.user.name}</span>
+						<span class="truncate text-small text-fg-muted">{auth.user.email}</span>
+					</div>
+					<MenuDivider />
+					<MenuItem onselect={() => goto("/account")}>Account settings</MenuItem>
+					<MenuItem onselect={() => goto("/account/appearance")}>Appearance</MenuItem>
+					{#if admin}<MenuItem onselect={() => goto(`/${orgSlug}/settings`)}>Organisation settings</MenuItem>{/if}
+					<MenuDivider />
+					<MenuItem onselect={signOut}>Sign out</MenuItem>
+				</Menu>
+			{/if}
+		{/if}
+	{/snippet}
+</TopNav>

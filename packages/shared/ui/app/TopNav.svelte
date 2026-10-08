@@ -1,0 +1,72 @@
+<script lang="ts">
+	import type { Snippet } from "svelte";
+	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
+	import Logo from "../Logo.svelte";
+
+	interface Props {
+		/** Where the logo goes: the organisation's home. */
+		homeHref: string;
+		/** Organisation / workspace: two `NavMenu` switchers. */
+		switchers: Snippet;
+		/** The menus of the level you are on (`NavMenu`s): Runners, Hosters, Settings, or Board, Projects, Files. */
+		menus: Snippet;
+		/** The same places as plain links, for the "Menu" panel on a phone. */
+		links: { label: string; href: string; count?: number; current?: boolean }[];
+		/** Search, notifications, the account; on workspace pages also who is here and Share. */
+		actions: Snippet;
+		/** The phone's "Menu" panel is open. */
+		menuOpen: boolean;
+		onmenu: (open: boolean) => void;
+		/** Search, first in the phone's "Menu" panel (the bar has no room for it there). */
+		onsearch?: () => void;
+	}
+
+	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch }: Props = $props();
+	const uid = $props.id();
+</script>
+
+<header class="relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav>
+	<Logo href={homeHref} markOnly size={24} label="Yard home" />
+	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
+		{@render switchers()}
+	</nav>
+	<span class="mx-1 hidden h-6 w-px flex-none bg-line md:block" aria-hidden="true"></span>
+	<nav aria-label="Sections" class="hidden min-w-0 flex-1 items-center gap-0.5 md:flex">
+		{@render menus()}
+	</nav>
+	<div class="flex-1 md:hidden"></div>
+	<button
+		type="button"
+		class={cx("inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg md:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
+		aria-expanded={menuOpen}
+		aria-controls="{uid}-menu"
+		data-top-nav-menu
+		onclick={() => onmenu(!menuOpen)}
+	>
+		<Icon name="menu" size={16} />Menu
+	</button>
+	<div class="flex flex-none items-center gap-1">
+		{@render actions()}
+	</div>
+	{#if menuOpen}
+		<nav id="{uid}-menu" aria-label="Sections" class="absolute inset-x-0 top-full z-50 flex flex-col gap-1 border-b border-line bg-surface p-2 shadow-overlay md:hidden">
+			{#if onsearch}
+				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" onclick={() => (onmenu(false), onsearch())}>
+					<Icon name="search" size={16} class="text-fg-muted" />Search
+				</button>
+			{/if}
+			{#each links as link (link.href)}
+				<a
+					href={link.href}
+					class={cx("flex h-11 items-center gap-2 rounded-control px-3 text-body text-fg no-underline", link.current ? "bg-accent-subtle font-medium" : "hover:bg-surface-hover")}
+					aria-current={link.current ? "page" : undefined}
+					onclick={() => onmenu(false)}
+				>
+					<span class="flex-1">{link.label}</span>
+					{#if link.count !== undefined}<span class="text-small text-fg-muted">{link.count}</span>{/if}
+				</a>
+			{/each}
+		</nav>
+	{/if}
+</header>
