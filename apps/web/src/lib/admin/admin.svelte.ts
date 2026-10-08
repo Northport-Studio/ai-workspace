@@ -43,7 +43,7 @@ export class AdminState {
 	orgs = $state.raw<S["AdminOrg"][] | null>(null);
 	users = $state.raw<AdminUser[] | null>(null);
 	query = $state("");
-	/** Which people are listed: everyone, or only the waitlist. */
+	/** Which people are listed: everyone, or only those waiting for early access. */
 	usersView = $state<"all" | "waiting">("all");
 	runners = $state.raw<AdminRunner[] | null>(null);
 	/** The newest runner build this instance serves, to tell which runners are behind. */
@@ -113,7 +113,7 @@ export class AdminState {
 	async updateUser(id: string, body: { isAdmin?: boolean; disabled?: boolean; approved?: true }): Promise<boolean> {
 		return this.#run(`user:${id}`, async () => {
 			const updated = await unwrap(api.PATCH("/v1/admin/users/{id}", { params: { path: { id } }, body }));
-			// Let in from the waitlist view: they leave it.
+			// Let in to early access view: they leave it.
 			this.users = (this.usersView === "waiting" && updated.approved ? this.users?.filter((u) => u.id !== id) : this.users?.map((u) => (u.id === id ? updated : u))) ?? null;
 		});
 	}

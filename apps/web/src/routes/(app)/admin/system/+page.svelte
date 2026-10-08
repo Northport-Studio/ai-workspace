@@ -7,7 +7,7 @@
 	onMount(() => void admin.loadSystem());
 	const yes = (v: boolean) => (v ? "configured" : "not configured");
 
-	async function setWaitlist(on: boolean) {
+	async function setEarlyAccess(on: boolean) {
 		if (await admin.setSignupRequiresApproval(on)) toasts.show(on ? "New accounts now wait for approval" : "Signup is open");
 		else toasts.show(admin.error ?? "Could not change that", "error");
 	}
@@ -19,8 +19,8 @@
 {:else}
 	{@const s = admin.system}
 	<div class="flex flex-col gap-[10px]" data-admin-system>
-		<SettingRow label="Waitlist" description="New accounts wait until an admin approves them under People → Waiting. People who accept an organization invite get in straight away. Off: anyone who signs up is in.">
-			<Toggle checked={s.signupRequiresApproval} label="New accounts wait for approval" disabled={admin.busy !== null} onchange={setWaitlist} />
+		<SettingRow label="Early access" description="New accounts wait until an admin approves them under People → Waiting. People who accept an organization invite get in straight away. Off: anyone who signs up is in.">
+			<Toggle checked={s.signupRequiresApproval} label="New accounts wait for approval" disabled={admin.busy !== null} onchange={setEarlyAccess} />
 		</SettingRow>
 		<SettingRow label="Version" description="The API's build." value={s.version} />
 		<SettingRow label="Database" description="Migrations applied." value={String(s.migrations)} />

@@ -9,7 +9,7 @@ import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 import { adminTestEmail, approvedEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isInstanceAdmin, requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
-import { isPendingApproval, setSignupRequiresApproval, signupRequiresApproval } from "../lib/waitlist.ts";
+import { isPendingApproval, setSignupRequiresApproval, signupRequiresApproval } from "../lib/early-access.ts";
 import { API_VERSION } from "../version.ts";
 
 const tags = ["admin"];
@@ -24,9 +24,9 @@ const users = createRoute({
 	method: "get",
 	path: "/admin/users",
 	tags,
-	summary: "People on this instance; `status=waiting` lists the waitlist (instance admins)",
+	summary: "People on this instance; `status=waiting` lists who waits for early access (instance admins)",
 	request: { query: z.object({ q: z.string().max(100).optional(), status: z.enum(["waiting"]).optional() }) }, responses: { 200: jsonRes(z.object({ users: z.array(AdminUser) })), ...errorResponses } });
-const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tags, summary: "Make someone an admin or not (the owner), disable or enable them, let them in from the waitlist (instance admins)", request: { params: IdParam, body: jsonBody(UpdateAdminUserBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
+const updateUser = createRoute({ method: "patch", path: "/admin/users/{id}", tags, summary: "Make someone an admin or not (the owner), disable or enable them, let them in to early access (instance admins)", request: { params: IdParam, body: jsonBody(UpdateAdminUserBody) }, responses: { 200: jsonRes(AdminUser), ...errorResponses } });
 const endSessions = createRoute({ method: "delete", path: "/admin/users/{id}/sessions", tags, summary: "Sign someone out everywhere and revoke their API keys (instance admins)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const runners = createRoute({ method: "get", path: "/admin/runners", tags, summary: "Every runner, official and organizations' (instance admins)", responses: { 200: jsonRes(z.object({ runners: z.array(AdminRunner) })), ...errorResponses } });
 const usage = createRoute({ method: "get", path: "/admin/usage/ai", tags, summary: "Agent turns, tokens and cost (instance admins)", request: { query: z.object({ groupBy: AiUsageGroup.default("org"), days: z.coerce.number().int().min(1).max(365).default(30) }) }, responses: { 200: jsonRes(z.object({ rows: z.array(AiUsageRow) })), ...errorResponses } });
@@ -37,7 +37,7 @@ const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id
 const emails = createRoute({ method: "get", path: "/admin/email", tags, summary: "Recent emails and failures (instance admins)", responses: { 200: jsonRes(z.object({ transport: z.string(), delivers: z.boolean(), emails: z.array(EmailEventDto) })), ...errorResponses } });
 const testEmail = createRoute({ method: "post", path: "/admin/email/test", tags, summary: "Send a test email to yourself (instance admins)", responses: { 200: jsonRes(EmailEventDto.nullable()), ...errorResponses } });
 const auditLog = createRoute({ method: "get", path: "/admin/audit", tags, summary: "What instance admins did (instance admins)", responses: { 200: jsonRes(z.object({ events: z.array(AuditEventDto) })), ...errorResponses } });
-const updateSignup = createRoute({ method: "put", path: "/admin/settings/signup", tags, summary: "Turn the waitlist on or off: whether new accounts wait for an admin (instance admins)", request: { body: jsonBody(UpdateAdminSignupBody) }, responses: { 200: jsonRes(UpdateAdminSignupBody), ...errorResponses } });
+const updateSignup = createRoute({ method: "put", path: "/admin/settings/signup", tags, summary: "Turn early access on or off: whether new accounts wait for an admin (instance admins)", request: { body: jsonBody(UpdateAdminSignupBody) }, responses: { 200: jsonRes(UpdateAdminSignupBody), ...errorResponses } });
 const system = createRoute({ method: "get", path: "/admin/system", tags, summary: "Version and which settings are configured (instance admins)", responses: { 200: jsonRes(AdminSystem), ...errorResponses } });
 
 /**
@@ -56,7 +56,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		return { id: row.id, name: row.name, email: row.email, isAdmin: row.isAdmin, isOwner: row.isOwner, disabled: !!row.disabledAt, approved: !isPendingApproval(row), sessions: s?.n ?? 0, orgs: o?.n ?? 0, createdAt: row.createdAt.toISOString() };
 	};
 
-	// The first person on a fresh instance claims it before anyone could let them in, so the claim is open to the waitlist.
+	// The first person on a fresh instance claims it before anyone could let them in, so the claim is open to accounts waiting for early access.
 	v1.openapi(claimState, async (c) => {
 		const auth = requireAuth(c, { allowPending: true });
 		return c.json({ open: !(await hasAdmin(deps)), method: claimMethod(env), isAdmin: isInstanceAdmin(auth), isOwner: auth.user.isOwner }, 200);
@@ -154,7 +154,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			await db.update(apiKey).set({ revokedAt: new Date() }).where(and(eq(apiKey.userId, id), isNull(apiKey.revokedAt)));
 		}
 		await audit(deps, c, { actorId: auth.user.id, action: "user.updated", targetKind: "user", targetId: id, payload: body });
-		// Let in from the waitlist: their next request already passes, and they hear it by email (required mail, no opt-out).
+		// Let in to early access: their next request already passes, and they hear it by email (required mail, no opt-out).
 		if (body.approved && !row.approvedAt && !updated!.disabledAt) await deps.mailer.send({ to: updated!.email, kind: "notify", ...approvedEmail(deps) });
 		return c.json(await toAdminUser(updated!), 200);
 	});

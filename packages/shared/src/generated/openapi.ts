@@ -14143,7 +14143,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ways to sign in besides a password */
+        /** Ways to sign in besides a password, and whether sign-up asks for early access */
         get: {
             parameters: {
                 query?: never;
@@ -30114,7 +30114,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** People on this instance; `status=waiting` lists the waitlist (instance admins) */
+        /** People on this instance; `status=waiting` lists who waits for early access (instance admins) */
         get: {
             parameters: {
                 query?: {
@@ -30215,7 +30215,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Make someone an admin or not (the owner), disable or enable them, let them in from the waitlist (instance admins) */
+        /** Make someone an admin or not (the owner), disable or enable them, let them in to early access (instance admins) */
         patch: {
             parameters: {
                 query?: never;
@@ -30964,7 +30964,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Turn the waitlist on or off: whether new accounts wait for an admin (instance admins) */
+        /** Turn early access on or off: whether new accounts wait for an admin (instance admins) */
         put: {
             parameters: {
                 query?: never;
@@ -32042,6 +32042,7 @@ export interface components {
         };
         AuthProviders: {
             github: boolean;
+            earlyAccess: boolean;
         };
         GithubSigninBody: {
             next?: string;

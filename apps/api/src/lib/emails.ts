@@ -67,16 +67,16 @@ export function inviteEmail(deps: Deps, input: { inviter: string; orgName: strin
 	};
 }
 
-/** An admin let the account in from the waitlist. Required mail: the person asked for access, so no opt-out applies. */
+/** An admin let the account in to early access. Required mail: the person asked for access, so no opt-out applies. */
 export const approvedEmail = (deps: Deps) => ({
-	subject: "You're in: your Yard account is ready",
+	subject: "You're in: your Yard early access is ready",
 	...renderEmail({
 		baseUrl: base(deps),
-		preheader: "Your Yard account was approved.",
+		preheader: "You have early access to Yard.",
 		heading: "You're in",
-		paragraphs: ["An administrator let your account in from the waitlist. Sign in to create your organization and your first workspace."],
+		paragraphs: ["An administrator gave your account early access. Sign in to create your organization and your first workspace. Yard is in early access, so expect things to change quickly."],
 		action: { label: "Open Yard", url: `${base(deps)}/app` },
-		footer: accountFooter(deps, "You got this because you joined the Yard waitlist with this address."),
+		footer: accountFooter(deps, "You got this because you asked for early access to Yard with this address."),
 	}),
 });
 

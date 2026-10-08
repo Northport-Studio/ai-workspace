@@ -27,7 +27,7 @@ async function claimAdmin(): Promise<void> {
 	}
 }
 
-describe("the waitlist", () => {
+describe("early access", () => {
 	test("sign up → waiting screen → an admin approves → the app opens", async () => {
 		await claimAdmin();
 		await e2e.api("alex", "/v1/admin/settings/signup", { method: "PUT", json: { requiresApproval: true } });
@@ -36,36 +36,36 @@ describe("the waitlist", () => {
 		const admin = await e2e.open("alex", "/admin/users");
 		try {
 			await page.fill("form[data-page='signup'] input[name='name']", "Riley Chen");
-			await page.fill("form[data-page='signup'] input[name='email']", "riley@waitlist.dev");
+			await page.fill("form[data-page='signup'] input[name='email']", "riley@early.dev");
 			await page.fill("form[data-page='signup'] input[name='password']", PASSWORD);
 			await page.click("form[data-page='signup'] button[type='submit']");
 			await page.waitForURL(/\/verify/);
-			const code = (await lastEmail("riley@waitlist.dev"))?.text.match(/\b(\d{6})\b/)?.[1];
+			const code = (await lastEmail("riley@early.dev"))?.text.match(/\b(\d{6})\b/)?.[1];
 			await page.locator("form[data-page='verify'] input").first().click();
 			await page.keyboard.type(code!);
 
-			// Verified, but waiting: the app sends them to the waitlist screen, and the API refuses everything else.
-			await page.waitForURL(/\/waitlist/);
-			await page.waitForSelector("[data-page='waitlist']");
-			expect(await page.locator("h1").innerText()).toBe("You're on the waitlist");
+			// Verified, but waiting: the app sends them to the early access screen, and the API refuses everything else.
+			await page.waitForURL(/\/early-access/);
+			await page.waitForSelector("[data-page='early-access']");
+			expect(await page.locator("h1").innerText()).toBe("You're on the early access list");
 			await page.goto(`${e2e.baseUrl}/setup`);
-			await page.waitForURL(/\/waitlist/);
+			await page.waitForURL(/\/early-access/);
 			const refused = await page.context().request.get(`${e2e.apiUrl}/v1/me/api-keys`, { headers: { origin: e2e.baseUrl } });
 			expect(refused.status()).toBe(403);
 			expect(((await refused.json()) as { code: string }).code).toBe("pending_approval");
 
 			// The admin finds them under Waiting and approves.
 			await admin.getByRole("tab", { name: "Waiting" }).click();
-			const row = admin.locator("[data-admin-user='riley@waitlist.dev']");
+			const row = admin.locator("[data-admin-user='riley@early.dev']");
 			await row.getByRole("button", { name: "Approve" }).click();
 			await row.waitFor({ state: "detached" });
-			expect((await lastEmail("riley@waitlist.dev"))?.subject).toContain("You're in");
+			expect((await lastEmail("riley@early.dev"))?.subject).toContain("You're in");
 
 			// Same session: checking again opens the app.
 			await page.getByRole("button", { name: "Check again" }).click();
 			await page.waitForURL(/\/setup/);
 		} catch (err) {
-			await snapshotFailure("waitlist", [page, admin]);
+			await snapshotFailure("early-access", [page, admin]);
 			throw err;
 		}
 	}, 120_000);

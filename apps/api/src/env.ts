@@ -36,7 +36,7 @@ const EnvSchema = z.object({
 	 */
 	IGNORE_INITIAL_ADMIN: optional,
 	/**
-	 * Whether new accounts wait for an instance admin's approval (the waitlist) until an admin changes it on
+	 * Whether new accounts wait for an instance admin's approval (early access) until an admin changes it on
 	 * /admin/system, which then wins. On for the hosted instance; off by default, so a self-run instance and the tests
 	 * keep open signup.
 	 */

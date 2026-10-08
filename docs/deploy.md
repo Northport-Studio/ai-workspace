@@ -123,7 +123,7 @@ a secret environment variable. It wins over the file.
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
 | `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
-| `SIGNUP_REQUIRES_APPROVAL` | no | `1`: the waitlist is on until an admin changes it on `/admin/system` (see [The waitlist](#the-waitlist)); default off, open signup |
+| `SIGNUP_REQUIRES_APPROVAL` | no | `1`: early access is on until an admin changes it on `/admin/system` (see [Early access](#early-access)); default off, open signup |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
 
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
@@ -148,11 +148,13 @@ is the admin, and the API warns at boot while that is possible.
 `IGNORE_INITIAL_ADMIN=force` allows it anywhere; use it only on a trusted
 network.
 
-## The waitlist
+## Early access
 
-With the waitlist on, a new account (email or GitHub sign-up) is created and
-verified as usual, but waits: it reaches only its own account settings and a
-"You're on the waitlist" screen, and every other API call (organizations,
+With early access on, the sign-up form says **Request early access** (except
+for someone coming from an organization invite), and a new account (email or
+GitHub sign-up) is created and verified as usual, but waits: it reaches only
+its own account settings and a "You're on the early access list" screen
+(`/early-access`), and every other API call (organizations,
 workspaces, API keys, the CLI, runners) answers `403 pending_approval`. An
 instance admin lets people in under **People → Waiting** on `/admin/users`
 (**Approve**): the change is in the audit log, the person gets a "You're in"
@@ -161,10 +163,10 @@ email, and their open session works at once.
 - Someone who accepts an organization invite is let in by accepting it.
 - Instance admins and the owner are always in, so the first person can still
   claim a fresh instance.
-- Everyone who had an account before the waitlist existed was approved by the
+- Everyone who had an account before early access existed was approved by the
   migration that added it.
 
-The setting is `signup.requiresApproval`, toggled under **Waitlist** on
+The setting is `signup.requiresApproval`, toggled under **Early access** on
 `/admin/system`. Until an admin sets it, `SIGNUP_REQUIRES_APPROVAL` decides
 (off by default). Turning it off lets new sign-ups straight in; people
 already waiting stay waiting until approved.

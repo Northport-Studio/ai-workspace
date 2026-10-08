@@ -24,8 +24,8 @@ open. For the runner's own trust model see [runner.md](runner.md#trust-model).
 | Runner ↔ workspace files | The runner itself (usually root) reads and writes canvas files in homes the workspace user controls. It does so only through `apps/runner/src/fs/safe.ts`: jailed paths, writes to a fresh `O_EXCL | O_NOFOLLOW` file renamed into place, reads of regular files only. Block ids and file paths in canvas documents are validated by the schema before they become file names. |
 | API ↔ bucket | The API holds the keys and builds every object key. Browsers and runners only ever get short-lived signed URLs for one object. |
 
-Accounts on the waitlist (`signup.requiresApproval`, see
-[deploy.md](deploy.md#the-waitlist)) are refused by `requireAuth` with
+Accounts waiting for early access (`signup.requiresApproval`, see
+[deploy.md](deploy.md#early-access)) are refused by `requireAuth` with
 `403 pending_approval` on every route except their own account, whether the
 request carries a session or an API key; the check reads the user row on each
 request, so approval needs no new sign-in.

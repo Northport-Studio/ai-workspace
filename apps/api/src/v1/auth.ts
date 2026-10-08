@@ -15,7 +15,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp, requireAuth } from "../middleware/auth.ts";
 import { factorCounts, startSecondStep } from "./two-factor.ts";
-import { approvalForNewAccount } from "../lib/waitlist.ts";
+import { approvalForNewAccount } from "../lib/early-access.ts";
 
 const CODE_TTL_MS = 15 * 60_000;
 const MAX_CODE_ATTEMPTS = 5;

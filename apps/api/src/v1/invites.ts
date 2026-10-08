@@ -168,7 +168,7 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 			if (!claimed) throw new RequestError(404, "invite_not_found", "This invite is no longer valid.");
 			await db.insert(orgMember).values({ orgId: found.org.id, userId: auth.user.id, role: found.invite.role }).onConflictDoNothing();
 		}
-		// Someone a team invited skips the waitlist: the organization vouches for them.
+		// Someone a team invited skips the early-access queue: the organization vouches for them.
 		if (!auth.user.approvedAt) await db.update(user).set({ approvedAt: new Date() }).where(and(eq(user.id, auth.user.id), isNull(user.approvedAt)));
 		for (const hook of deps.inviteAccepted) await hook({ invite: found.invite, userId: auth.user.id });
 		return c.json({ org: { id: found.org.id, slug: found.org.slug, name: found.org.name }, workspaceId: found.invite.workspaceId }, 200);

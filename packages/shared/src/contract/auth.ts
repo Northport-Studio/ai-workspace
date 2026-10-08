@@ -22,7 +22,7 @@ export const User = z
 		name: z.string(),
 		emailVerified: z.boolean(),
 		isAdmin: z.boolean(),
-		/** On the waitlist: an instance admin has not let the account in yet, so it reaches only itself (`pending_approval`). */
+		/** Waiting for early access: an instance admin has not let the account in yet, so it reaches only itself (`pending_approval`). */
 		pendingApproval: z.boolean(),
 		/** What protects sign-in beyond the password. */
 		twoFactor: z.object({ totp: z.boolean(), email: z.boolean(), passkeys: z.number().int(), recoveryCodesLeft: z.number().int(), preferred: PrimaryFactor.nullable() }),
@@ -63,7 +63,13 @@ export const SignInBody = z.object({ email: Email, password: z.string().min(1).m
 export const VerifyBody = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code") }).meta({ id: "VerifyBody" });
 export const ChangePasswordBody = z.object({ current: z.string().min(1).max(200), next: Password }).meta({ id: "ChangePasswordBody" });
 export const UpdateProfileBody = z.object({ name: z.string().trim().min(1).max(80) }).meta({ id: "UpdateProfileBody" });
-export const AuthProviders = z.object({ github: z.boolean() }).meta({ id: "AuthProviders" });
+export const AuthProviders = z
+	.object({
+		github: z.boolean(),
+		/** New accounts wait for an admin (`signup.requiresApproval`), so sign-up asks for early access. */
+		earlyAccess: z.boolean(),
+	})
+	.meta({ id: "AuthProviders" });
 export const GithubSigninBody = z.object({ next: z.string().max(300).optional() }).meta({ id: "GithubSigninBody" });
 /** What GitHub told us about someone signing up through it; the form starts from this. */
 export const GithubSignupPending = z.object({ login: z.string(), name: z.string().nullable(), email: z.string().nullable() }).meta({ id: "GithubSignupPending" });

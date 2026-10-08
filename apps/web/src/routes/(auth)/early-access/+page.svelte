@@ -13,7 +13,7 @@
 		if (auth.user && !auth.user.pendingApproval) {
 			toasts.show("You're in");
 			await goto("/app");
-		} else toasts.show("Still on the waitlist");
+		} else toasts.show("Still waiting for access");
 	}
 
 	async function signOut() {
@@ -24,12 +24,12 @@
 	}
 </script>
 
-<svelte:head><title>You're on the waitlist · Yard</title></svelte:head>
+<svelte:head><title>Early access requested · Yard</title></svelte:head>
 
-<div class="flex flex-col gap-[8px]" data-page="waitlist">
-	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">You're on the waitlist</h1>
+<div class="flex flex-col gap-[8px]" data-page="early-access">
+	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">You're on the early access list</h1>
 	<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-		Thanks for signing up. We let people in a few at a time; we'll email <span class="break-all text-fg">{auth.user?.email}</span> as soon as your account is ready.
+		Thanks for signing up. Yard is in early access and we let people in a few at a time. We'll email <span class="break-all text-fg">{auth.user?.email}</span> as soon as your account is ready.
 	</p>
 	<p class="m-0 text-[14px] leading-[1.5] text-fg-3">Has a team invited you? Open their invite link: an invite gets you in straight away.</p>
 </div>

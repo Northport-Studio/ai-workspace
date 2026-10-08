@@ -4363,10 +4363,14 @@
 				"properties": {
 					"github": {
 						"type": "boolean"
+					},
+					"earlyAccess": {
+						"type": "boolean"
 					}
 				},
 				"required": [
-					"github"
+					"github",
+					"earlyAccess"
 				]
 			},
 			"GithubSigninBody": {
@@ -26661,7 +26665,7 @@
 				"tags": [
 					"auth"
 				],
-				"summary": "Ways to sign in besides a password",
+				"summary": "Ways to sign in besides a password, and whether sign-up asks for early access",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -44294,7 +44298,7 @@
 				"tags": [
 					"admin"
 				],
-				"summary": "People on this instance; `status=waiting` lists the waitlist (instance admins)",
+				"summary": "People on this instance; `status=waiting` lists who waits for early access (instance admins)",
 				"parameters": [
 					{
 						"schema": {
@@ -44407,7 +44411,7 @@
 				"tags": [
 					"admin"
 				],
-				"summary": "Make someone an admin or not (the owner), disable or enable them, let them in from the waitlist (instance admins)",
+				"summary": "Make someone an admin or not (the owner), disable or enable them, let them in to early access (instance admins)",
 				"parameters": [
 					{
 						"schema": {
@@ -45214,7 +45218,7 @@
 				"tags": [
 					"admin"
 				],
-				"summary": "Turn the waitlist on or off: whether new accounts wait for an admin (instance admins)",
+				"summary": "Turn early access on or off: whether new accounts wait for an admin (instance admins)",
 				"requestBody": {
 					"required": true,
 					"content": {

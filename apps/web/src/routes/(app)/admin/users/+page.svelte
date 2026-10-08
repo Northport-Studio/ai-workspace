@@ -24,7 +24,7 @@
 	}
 </script>
 
-<SettingsHeading first title="People" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts on the waitlist, until you let them in." />
+<SettingsHeading first title="People" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts that asked for early access, until you let them in." />
 <div class="flex flex-wrap items-end gap-[10px]">
 	<Segmented
 		items={[
@@ -41,7 +41,7 @@
 	<Skeleton width={240} />
 {:else if admin.users.length === 0}
 	{#if admin.usersView === "waiting" && !admin.query.trim()}
-		<EmptyState title="Nobody is waiting">New accounts show up here while the waitlist is on (System).</EmptyState>
+		<EmptyState title="Nobody is waiting">New accounts show up here while early access is on (System).</EmptyState>
 	{:else}
 		<EmptyState title="Nobody matches">Try part of an email address.</EmptyState>
 	{/if}

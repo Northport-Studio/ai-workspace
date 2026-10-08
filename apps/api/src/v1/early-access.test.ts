@@ -1,5 +1,5 @@
 /**
- * The waitlist: with `signup.requiresApproval` on, a new account reaches only itself (`pending_approval`) until an
+ * Early access: with `signup.requiresApproval` on, a new account reaches only itself (`pending_approval`) until an
  * instance admin lets it in, or it accepts an organization invite. Off, signup is open as before.
  */
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
@@ -26,9 +26,11 @@ async function claimAdmin(who: TestUser): Promise<void> {
 
 const codeOf = async (res: Response) => ((await res.json()) as { code: string }).code;
 
-describe("the waitlist", () => {
+describe("early access", () => {
 	test("a new account is held back with pending_approval until an admin approves it; approval is audited, mailed and takes effect at once", async () => {
 		t = await createTestApp({ SIGNUP_REQUIRES_APPROVAL: "1" });
+		// The sign-up form asks for early access.
+		expect(await body(await t.app.request("/v1/auth/providers"))).toMatchObject({ earlyAccess: true });
 		const alex = await t.signUp("alex@northport.dev");
 		// The first person can still claim a fresh instance, and an admin is always in.
 		await claimAdmin(alex);
@@ -107,6 +109,7 @@ describe("the waitlist", () => {
 
 		// The stored setting wins over the environment's default.
 		expect((await alex.put("/v1/admin/settings/signup", { requiresApproval: false })).status).toBe(200);
+		expect(await body(await t.app.request("/v1/auth/providers"))).toMatchObject({ earlyAccess: false });
 		const kim = await t.signUp("kim@elsewhere.dev");
 		expect((await kim.post("/v1/orgs", { name: "Kim" })).status).toBe(200);
 	});

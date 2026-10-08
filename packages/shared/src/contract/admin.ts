@@ -39,7 +39,7 @@ export const AdminUser = z
 		/** The instance owner: always an admin, manages the other admins. */
 		isOwner: z.boolean(),
 		disabled: z.boolean(),
-		/** Let in from the waitlist (or never held back); false while the account waits for an admin. */
+		/** Let in to early access (or never held back); false while the account waits for an admin. */
 		approved: z.boolean(),
 		sessions: z.number().int(),
 		orgs: z.number().int(),
@@ -51,7 +51,7 @@ export const UpdateAdminUserBody = z
 	.object({
 		isAdmin: z.boolean().optional(),
 		disabled: z.boolean().optional(),
-		/** Let someone in from the waitlist. Approval is not taken back; disable the account instead. */
+		/** Let someone in to early access. Approval is not taken back; disable the account instead. */
 		approved: z.literal(true).optional(),
 	})
 	.meta({ id: "UpdateAdminUserBody" });
@@ -80,7 +80,7 @@ export const AdminSystem = z
 		githubApp: z.boolean(),
 		masterKey: z.enum(["env", "file"]),
 		directTickets: z.boolean(),
-		/** The waitlist: new accounts wait for an admin's approval (`signup.requiresApproval`). */
+		/** Early access: new accounts wait for an admin's approval (`signup.requiresApproval`). */
 		signupRequiresApproval: z.boolean(),
 	})
 	.meta({ id: "AdminSystem" });

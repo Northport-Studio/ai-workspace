@@ -21,10 +21,10 @@ open the link in their invitation instead: after you confirm your address
 you join their organization straight away. When the invitation was sent to
 one address, the signup form fills it in for you.
 
-New accounts may start on a **waitlist**: after you confirm your address
-you see "You're on the waitlist" until an administrator lets you in, and
-you get a "You're in" email when they do. An invitation skips the
-waitlist.
+Yard may be in **early access**: the sign-up form then says **Request
+early access**, and after you confirm your address you see "You're on the
+early access list" until an administrator lets you in. You get a "You're
+in" email when they do. An invitation skips the wait.
 
 ## Set up your organization
 
