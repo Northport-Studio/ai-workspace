@@ -1012,7 +1012,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{
 				fill: [
 					"[data-sidebar='right'] textarea >> nth=-1",
-					'@@say Yard cannot make videos yet, and backups need storage.\n@@say ```json chat-actions\n@@say [{"kind":"feedback","title":"Generate videos with Luma","summary":"A teaser video made from the canvas sketches."},{"kind":"connect","target":"storage","label":"Set up storage"},{"kind":"connect","target":"integration","integration":"luma","label":"Connect Luma"}]\n@@say ```',
+					'@@say Yard cannot embed Figma frames yet, and backups need storage.\n@@say ```json chat-actions\n@@say [{"kind":"feedback","title":"Embed Figma frames","summary":"Live Figma frames next to the canvas sketches."},{"kind":"connect","target":"storage","label":"Set up storage"},{"kind":"connect","target":"integration","integration":"figma","label":"Connect Figma"}]\n@@say ```',
 				],
 			},
 			// The composer's field and Send are the last ones: a reply's suggestion form has its own (the mobile capture finds the desktop's).

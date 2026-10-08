@@ -1,3 +1,4 @@
+import { CAPABILITY_LABELS, INTEGRATIONS, type IntegrationCapability } from "@yard/shared/contract";
 import type { BuiltContext } from "./context.ts";
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -43,6 +44,8 @@ export interface PromptInput {
 	environment?: PromptEnvironment;
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
 	background?: { command: string; startedAt: string }[];
+	/** Outside services connected for the sender, and the MCP server each reaches the agent as (null: none in this turn). */
+	services?: { name: string; capabilities: IntegrationCapability[]; server: string | null }[];
 }
 
 /** The box a turn runs in, as far as it matters for what the agent may do when something is missing. */
@@ -156,7 +159,7 @@ const ACTIONS = `If you are asked for something you cannot do here — a capabil
 \`\`\`
 
 - "feedback" lets the person send the request to the people who build Yard: a short "title" naming the capability and a "summary" of what they wanted and why.
-- "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "luma" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups.
+- "connect" offers to connect what is missing: { "kind": "connect", "target": "agent" | "github" | "storage" | "runner" | "integration", "label": "Connect GitHub", "integration": "<service id>" (only for "integration") }. Use it when the missing piece is a connection the person can make, e.g. GitHub for a private repository, storage for backups, or a service from "Connected services" below.
 Offer at most two actions, and only when they help.`;
 
 /**
@@ -316,6 +319,22 @@ function contextSection(context: BuiltContext, attachments: string[], whole: str
 	return parts.join("\n\n");
 }
 
+/**
+ * The outside services connected for the sender: what each can do and the MCP server it is, never a key. The ones Yard
+ * can connect are named with their ids, so a request none of them covers gets a connect card for the right one.
+ */
+export function servicesSection(services: PromptInput["services"]): string {
+	const words = (caps: IntegrationCapability[]) => caps.map((c) => CAPABILITY_LABELS[c]).join(", ");
+	const connected = services ?? [];
+	const lines = connected.map((s) => `- ${s.name} (${words(s.capabilities)})${s.server ? `: its own MCP server \`${s.server}\` (tools named \`mcp__${s.server}__…\` in Claude Code). What it makes is saved under uploads/${s.server}/ and placed on this canvas by itself; say what you made rather than placing it again.` : ": connected, but not as a tool server in this turn."}`);
+	const offer = INTEGRATIONS.map((info) => `${info.name} (\`${info.id}\`: ${words(info.capabilities)})`).join(", ");
+	return `# Connected services
+
+${connected.length ? `Connected for this person:\n\n${lines.join("\n")}` : "No outside service is connected for this person."}
+
+Yard can connect ${offer}. When a request needs one of these and it is not connected (no tool server for it above), do not imitate it: say so and offer its connect card, e.g. \`{ "kind": "connect", "target": "integration", "integration": "<id>", "label": "Connect <name>" }\`, which opens Account → Integrations.`;
+}
+
 /** The background work still running, so a turn sent meanwhile can check on it rather than start it again. */
 function backgroundSection(background: PromptInput["background"], now = Date.now()): string {
 	if (!background?.length) return "";
@@ -412,7 +431,8 @@ export function buildPrompt(input: PromptInput): string {
 	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
+	const services = servicesSection(input.services);
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, services, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, services, environment, SPEC_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

@@ -18,8 +18,11 @@ export interface McpLaunch {
 	passEnv: string[];
 }
 
-/** The launches, the variables to add to the turn's environment, and the values to keep out of every log. */
-export function prepareMcp(servers: readonly ResolvedMcp[] | undefined): { launches: McpLaunch[]; env: Record<string, string>; secrets: string[] } {
+/**
+ * The launches, the variables to add to the turn's environment, and the values to keep out of every log. `yard-mcp`
+ * (the bridge for connected services) is started from the runner's tools directory, where every driver has it.
+ */
+export function prepareMcp(servers: readonly ResolvedMcp[] | undefined, toolsDir?: string): { launches: McpLaunch[]; env: Record<string, string>; secrets: string[] } {
 	const env: Record<string, string> = {};
 	const secrets: string[] = [];
 	const launches = (servers ?? []).map((server, i): McpLaunch => {
@@ -32,12 +35,13 @@ export function prepareMcp(servers: readonly ResolvedMcp[] | undefined): { launc
 					return [name, variable];
 				}),
 			);
+		const bridge = toolsDir && server.transport === "stdio" && server.command === "yard-mcp";
 		return {
 			name: server.name,
 			transport: server.transport,
 			url: server.url,
-			command: server.command,
-			args: server.args ?? [],
+			command: bridge ? "bun" : server.command,
+			args: bridge ? [`${toolsDir}/yard-mcp.ts`, ...(server.args ?? [])] : (server.args ?? []),
 			headers: hold("H", server.headers ?? {}),
 			env: hold("E", server.env ?? {}),
 			passEnv: server.passEnv ?? [],

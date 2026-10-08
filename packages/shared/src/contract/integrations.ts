@@ -298,3 +298,4 @@ export const McpTestResult = z
 		error: z.string().nullable(),
 	})
 	.meta({ id: "McpTestResult" });
+export type McpTestResult = z.infer<typeof McpTestResult>;

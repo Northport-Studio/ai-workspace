@@ -1,6 +1,9 @@
 import { RequestError } from "@yard/shared";
 import Luma from "luma-agents";
-import type { DriverFactory, DriverJobInput, DriverJobPoll } from "./provider.ts";
+import { z } from "zod";
+import { JobInputPath } from "@yard/shared/contract";
+import type { DriverFactory, DriverJobInput, DriverJobPoll, IntegrationTool } from "./provider.ts";
+import { answerJob } from "./provider.ts";
 
 /** Image models: `uni-1` is the default tier, `uni-1-max` the higher-quality one. */
 const IMAGE_MODELS = ["uni-1", "uni-1-max"];
@@ -115,8 +118,84 @@ export const luma: DriverFactory = (env) => {
 
 			pollEveryMs: (type) => (type.startsWith("video") ? 15_000 : 5_000),
 		},
+
+		tools: TOOLS,
 	};
 };
+
+const WAIT = "Wait for the result (default true). The result is placed on this canvas either way; without waiting, follow it with job_status.";
+const Ratio = (ratios: string[]) => z.enum(ratios as [string, ...string[]]).optional();
+
+/** Luma's tools for agents, served as the `luma` MCP server. Every result lands on the canvas of the agent's box. */
+const TOOLS: IntegrationTool[] = [
+	{
+		name: "generate_image",
+		description: "Generate an image from a prompt with Luma (uni-1). It is saved under uploads/luma/ and placed on this canvas as an image block. Takes about 30 to 60 seconds.",
+		costly: true,
+		args: z.object({
+			prompt: z.string().min(1).max(6000).describe("What to make."),
+			aspect_ratio: Ratio(IMAGE_RATIOS).describe("Aspect ratio, default 1:1."),
+			model: z.enum(IMAGE_MODELS as [string, ...string[]]).optional().describe("uni-1 (default) or uni-1-max (higher quality, costs more)."),
+			refs: z.array(JobInputPath).max(9).optional().describe("Reference images: paths under uploads/ of this directory."),
+			wait: z.boolean().optional().describe(WAIT),
+		}),
+		async run(ctx, a) {
+			const job = await ctx.startJob({ type: "image", prompt: a.prompt as string, aspectRatio: a.aspect_ratio as string | undefined, model: a.model as string | undefined, refs: a.refs as string[] | undefined });
+			return answerJob(ctx, job, a.wait !== false, "job_status");
+		},
+	},
+	{
+		name: "edit_image",
+		description: "Edit an image of this directory with a prompt (Luma image_edit). The edited image is placed on this canvas next to the others.",
+		costly: true,
+		args: z.object({
+			path: JobInputPath.describe("The image to edit: a path under uploads/."),
+			prompt: z.string().min(1).max(6000).describe("What to change."),
+			model: z.enum(IMAGE_MODELS as [string, ...string[]]).optional(),
+			wait: z.boolean().optional().describe(WAIT),
+		}),
+		async run(ctx, a) {
+			const job = await ctx.startJob({ type: "image_edit", prompt: a.prompt as string, source: a.path as string, model: a.model as string | undefined });
+			return answerJob(ctx, job, a.wait !== false, "job_status");
+		},
+	},
+	{
+		name: "generate_video",
+		description: "Generate a video with Luma (ray-3.2, no audio), optionally from a start and an end frame. Saved under uploads/luma/ and placed on this canvas as a playable file block. Can take over 10 minutes: pass wait false and check job_status later.",
+		costly: true,
+		args: z.object({
+			prompt: z.string().min(1).max(6000),
+			start_frame: JobInputPath.optional().describe("An image under uploads/ the video starts from."),
+			end_frame: JobInputPath.optional().describe("An image under uploads/ the video ends on."),
+			duration: z.union([z.literal(5), z.literal(10)]).optional().describe("Seconds, 5 (default) or 10."),
+			resolution: z.enum(["540p", "720p", "1080p"]).optional(),
+			aspect_ratio: Ratio(VIDEO_RATIOS),
+			loop: z.boolean().optional(),
+			wait: z.boolean().optional().describe(WAIT),
+		}),
+		async run(ctx, a) {
+			const job = await ctx.startJob({
+				type: "video",
+				prompt: a.prompt as string,
+				startFrame: a.start_frame as string | undefined,
+				endFrame: a.end_frame as string | undefined,
+				durationS: a.duration as 5 | 10 | undefined,
+				resolution: a.resolution as "540p" | "720p" | "1080p" | undefined,
+				aspectRatio: a.aspect_ratio as string | undefined,
+				loop: a.loop as boolean | undefined,
+			});
+			return answerJob(ctx, job, a.wait !== false, "job_status");
+		},
+	},
+	{
+		name: "job_status",
+		description: "Where a Luma job stands: queued, running, placing, done (with its files and canvas blocks) or failed (with why).",
+		args: z.object({ job_id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), wait: z.boolean().optional().describe("Wait for it to finish.") }),
+		async run(ctx, a) {
+			return answerJob(ctx, await ctx.waitJob(a.job_id as string, 0), a.wait === true, "job_status");
+		},
+	},
+];
 
 /** Luma's error body is `{ detail }`. */
 function detailOf(error: unknown): string | undefined {

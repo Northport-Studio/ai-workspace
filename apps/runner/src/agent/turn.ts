@@ -340,7 +340,7 @@ export class TurnRunner {
 				if (params.apiKey) redact(params.apiKey);
 				if (params.boxSession) redact(params.boxSession);
 				// MCP servers: their secrets go into this process's environment only, and never into a log line.
-				const mcp = prepareMcp(params.mcp?.servers);
+				const mcp = prepareMcp(params.mcp?.servers, this.deps.driver.toolsDir);
 				for (const secret of mcp.secrets) redact(secret);
 				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir, tools: params.tools, mcp: mcp.launches };
 				// Every process the turn starts inherits both tags: what it leaves running is found by them (`background.ts`).

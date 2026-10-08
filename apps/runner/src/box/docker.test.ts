@@ -414,7 +414,7 @@ describe("GPU and display", () => {
 
 describe("the box image", () => {
 	const dockerfile = readFileSync(join(import.meta.dir, "..", "..", "..", "..", "docker", "box", "Dockerfile"), "utf8");
-	const TOOLS = ["yard", "yard-canvas", "yard-shot", "yard-display", "free"];
+	const TOOLS = ["yard", "yard-mcp", "yard-canvas", "yard-shot", "yard-display", "free"];
 
 	test("the yard tools are on the PATH of a login shell, which is what a terminal starts", () => {
 		// `bash -l` runs /etc/profile, which replaces the image's PATH with the system default: /usr/local/bin is

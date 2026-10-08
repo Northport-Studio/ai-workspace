@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { type Block, docIds, readBlocks } from "@yard/shared/canvas";
-import type { IntegrationJob } from "@yard/shared/contract";
+import type { AgentAccount, AgentLoginState, Chat, IntegrationJob } from "@yard/shared/contract";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 
@@ -65,14 +65,18 @@ beforeAll(async () => {
 			return new Response("?", { status: 404 });
 		},
 	});
-	stack = await bootStack({ LUMA_API_URL: `http://127.0.0.1:${luma.port}/v1` });
+	stack = await bootStack({ LUMA_API_URL: `http://127.0.0.1:${luma.port}/v1`, YARD_ENABLE_FAKE_AGENT: "1" });
 	alex = await stack.signUp("alex@northport.dev", "Alex Kim");
 	const orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	runner = await stack.startRunner(alex, orgId, "northport-01");
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Studio", runnerId: runner.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	home = runner.test.runner.account(wsId).home;
-	await alex.json("/v1/me/integrations/luma", { method: "PUT", json: { apiKey: KEY } });
+	const account = await alex.json<AgentAccount>("/v1/agent-accounts", { json: { provider: "fake" } });
+	await alex.json<AgentLoginState>(`/v1/agent-accounts/${account.id}/login`, { json: {} });
+	await until(async () => (await alex.json<AgentLoginState>(`/v1/agent-accounts/${account.id}/login`)).phase === "awaiting_code", 10_000, "the sign-in");
+	await alex.json(`/v1/agent-accounts/${account.id}/login/code`, { json: { code: "letmein" } });
+	await until(async () => (await alex.json<{ accounts: AgentAccount[] }>("/v1/agent-accounts")).accounts[0]?.status === "active", 10_000, "the agent");
 });
 afterAll(async () => {
 	luma.stop(true);
@@ -83,19 +87,55 @@ const blocks = () => stack.api.deps.rooms.read(docIds.workspace(wsId), runner.ru
 const start = (json: Record<string, unknown>) => alex.request(`/v1/workspaces/${wsId}/integrations/luma/jobs`, { method: "POST", json });
 const finish = (id: string) => stack.api.deps.integrationJobs.wait(wsId, id, 20_000);
 
+async function turn(text: string): Promise<string> {
+	const chat = await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`);
+	await alex.request(`/v1/chats/${chat.id}/messages`, { json: { text: `@@signedin\n${text}` } });
+	await until(async () => {
+		const c = await alex.json<Chat>(`/v1/chats/${chat.id}`);
+		return c.status !== "running" && c.queue.length === 0 && !c.live;
+	}, 40_000, "the turn to end");
+	return (await alex.json<Chat>(`/v1/chats/${chat.id}`)).messages.filter((m) => m.role === "agent").at(-1)!.text;
+}
+
+describe("Luma as an agent's MCP server", () => {
+	test("not connected: the turn has no luma server", async () => {
+		expect(await turn("@@mcp")).toContain("MCP tools: none");
+	}, 60_000);
+
+	test("connected: luma's tools are listed, and generate_image places an image block on the canvas", async () => {
+		await alex.json("/v1/me/integrations/luma", { method: "PUT", json: { apiKey: KEY } });
+		const tools = await turn("@@mcp");
+		for (const tool of ["generate_image", "edit_image", "generate_video", "job_status"]) expect(tools).toContain(`mcp__luma__${tool}`);
+
+		const before = generations.size;
+		const said = await turn('@@mcpcall luma generate_image {"prompt":"a red chair","aspect_ratio":"1:1"}');
+		expect(said).toContain('"state": "done"');
+		expect(generations.get(`gen-${before + 1}`)!.body).toMatchObject({ type: "image", prompt: "a red chair", aspect_ratio: "1:1" });
+		const job = JSON.parse(said.slice(said.indexOf("{"))) as { jobId: string; files: string[]; blockIds: string[] };
+		expect(job.files).toEqual([`uploads/luma/${job.jobId}-1.png`]);
+		expect((await blocks()).find((b) => b.id === job.blockIds[0])).toMatchObject({ type: "image", source: { provider: "luma", prompt: "a red chair" } });
+
+		// Arguments are checked against the tool's schema before anything starts.
+		expect(await turn('@@mcpcall luma generate_image {"prompt":"x","refs":["../secret.png"]}')).toContain("error: ");
+		expect(generations.size).toBe(before + 1);
+	}, 90_000);
+});
+
 describe("Luma onto the canvas", () => {
 	test("an image with a reference: uploaded from the box, a placeholder while it runs, the image in its place", async () => {
 		mkdirSync(join(home, "uploads"), { recursive: true });
 		writeFileSync(join(home, "uploads", "chair.png"), PNG);
+		const gen = `gen-${generations.size + 1}`;
+		const file = `file-${uploads.size + 1}`;
 		const res = await start({ type: "image", prompt: "A red chair, studio light", refs: ["uploads/chair.png"], aspectRatio: "1:1" });
 		expect(res.status).toBe(201);
 		const job = (await res.json()) as IntegrationJob;
 		expect(job).toMatchObject({ provider: "luma", state: "running", error: null });
 
 		// The reference went from the box to the presigned address, byte for byte; Luma was told its file id and who asked.
-		expect(uploads.get("file-1")).toEqual(PNG);
-		const sent = generations.get("gen-1")!.body;
-		expect(sent).toMatchObject({ type: "image", model: "uni-1", prompt: "A red chair, studio light", aspect_ratio: "1:1", image_ref: [{ file_id: "file-1" }] });
+		expect(uploads.get(file)).toEqual(PNG);
+		const sent = generations.get(gen)!.body;
+		expect(sent).toMatchObject({ type: "image", model: "uni-1", prompt: "A red chair, studio light", aspect_ratio: "1:1", image_ref: [{ file_id: file }] });
 		expect(sent.user_id).toBe(alex.id);
 		expect(requests.filter((r) => r.path.startsWith("PUT /put/")).every((r) => r.auth === null)).toBe(true);
 
@@ -115,8 +155,9 @@ describe("Luma onto the canvas", () => {
 	}, 30_000);
 
 	test("a video becomes a file block with its type; a moderated prompt leaves the reason on the placeholder", async () => {
+		const gen = `gen-${generations.size + 1}`;
 		const video = (await (await start({ type: "video", prompt: "The chair spins", durationS: 5, resolution: "720p" })).json()) as IntegrationJob;
-		expect(generations.get("gen-2")!.body).toMatchObject({ type: "video", model: "ray-3.2", video: { duration: "5s", resolution: "720p" } });
+		expect(generations.get(gen)!.body).toMatchObject({ type: "video", model: "ray-3.2", video: { duration: "5s", resolution: "720p" } });
 		const played = await finish(video.id);
 		expect(played.files).toEqual([`uploads/luma/${video.id}-1.mp4`]);
 		expect((await blocks()).find((b) => b.id === played.blockIds[0])).toMatchObject({ type: "file", mime: "video/mp4", file: played.files[0] });

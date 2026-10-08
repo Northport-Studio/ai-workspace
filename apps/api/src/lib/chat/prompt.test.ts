@@ -3,7 +3,7 @@ import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
-import { buildPrompt } from "./prompt.ts";
+import { buildPrompt, servicesSection } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -313,5 +313,26 @@ describe("prompts", () => {
 		expect(prompt({})).toContain("this runner cannot provide it");
 		// Direct mode has no boxes to talk about.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, driver: "process" } })).not.toContain("Docker works here");
+	});
+});
+
+describe("connected services in the prompt", () => {
+	test("a connected service is named with its capabilities and its MCP server, never a key", () => {
+		const text = servicesSection([{ name: "Luma", capabilities: ["generate.image", "edit.image", "generate.video", "agent.tools"], server: "luma" }]);
+		expect(text).toContain("# Connected services");
+		expect(text).toContain("- Luma (images, image edits, video, agent tools): its own MCP server `luma` (tools named `mcp__luma__…` in Claude Code).");
+		expect(text).toContain("uploads/luma/");
+		expect(text).not.toMatch(/key/i);
+	});
+
+	test("with nothing connected, the agent is told what Yard can connect and to offer its card", () => {
+		const text = servicesSection([]);
+		expect(text).toContain("No outside service is connected for this person.");
+		expect(text).toContain("Luma (`luma`: images, image edits, video, agent tools)");
+		expect(text).toContain('{ "kind": "connect", "target": "integration", "integration": "<id>", "label": "Connect <name>" }');
+	});
+
+	test("a service without a tool server in this turn (an agent that takes none) is said to be connected only", () => {
+		expect(servicesSection([{ name: "Luma", capabilities: ["generate.image"], server: null }])).toContain("- Luma (images): connected, but not as a tool server in this turn.");
 	});
 });
