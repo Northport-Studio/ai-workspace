@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -20,6 +20,11 @@ code Yard emails you. If someone invited you,
 open the link in their invitation instead: after you confirm your address
 you join their organization straight away. When the invitation was sent to
 one address, the signup form fills it in for you.
+
+New accounts may start on a **waitlist**: after you confirm your address
+you see "You're on the waitlist" until an administrator lets you in, and
+you get a "You're in" email when they do. An invitation skips the
+waitlist.
 
 ## Set up your organization
 

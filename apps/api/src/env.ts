@@ -35,6 +35,12 @@ const EnvSchema = z.object({
 	 * /admin is the admin, without the console code. `force`: anywhere. For development and trusted networks only.
 	 */
 	IGNORE_INITIAL_ADMIN: optional,
+	/**
+	 * Whether new accounts wait for an instance admin's approval (the waitlist) until an admin changes it on
+	 * /admin/system, which then wins. On for the hosted instance; off by default, so a self-run instance and the tests
+	 * keep open signup.
+	 */
+	SIGNUP_REQUIRES_APPROVAL: bool(false),
 	/** `console` (logged, not delivered), `smtp`, `resend` or `postmark`. */
 	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console"),
 	/** The sender, e.g. `Yard <yard@example.com>`. Required for every transport but `console`. */

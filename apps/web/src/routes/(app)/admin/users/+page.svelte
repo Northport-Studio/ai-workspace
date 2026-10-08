@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, EmptyState, Pill, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { Button, EmptyState, Pill, Segmented, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -18,18 +18,33 @@
 	/** Other admins are the owner's to manage. */
 	const canManage = (u: AdminUser) => isOwner || !u.isAdmin || u.id === auth.user?.id;
 
-	async function toggle(u: AdminUser, body: { isAdmin?: boolean; disabled?: boolean }, done: string) {
+	async function toggle(u: AdminUser, body: { isAdmin?: boolean; disabled?: boolean; approved?: true }, done: string) {
 		if (await admin.updateUser(u.id, body)) toasts.show(done);
 		else toasts.show(admin.error ?? "Could not change that", "error");
 	}
 </script>
 
-<SettingsHeading first title="People" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in." />
-<TextField size="sm" label="Search" placeholder="Search by name or email" value={admin.query} oninput={search} />
+<SettingsHeading first title="People" description="Everyone with an account. Only the owner makes and removes admins. Disabling someone signs them out and stops them signing in. Waiting: new accounts on the waitlist, until you let them in." />
+<div class="flex flex-wrap items-end gap-[10px]">
+	<Segmented
+		items={[
+			{ value: "all", label: "Everyone" },
+			{ value: "waiting", label: "Waiting" },
+		]}
+		value={admin.usersView}
+		onchange={(v) => admin.showUsers(v as "all" | "waiting")}
+		label="Show"
+	/>
+	<div class="min-w-[200px] flex-1"><TextField size="sm" label="Search" placeholder="Search by name or email" value={admin.query} oninput={search} /></div>
+</div>
 {#if !admin.users}
 	<Skeleton width={240} />
 {:else if admin.users.length === 0}
-	<EmptyState title="Nobody matches">Try part of an email address.</EmptyState>
+	{#if admin.usersView === "waiting" && !admin.query.trim()}
+		<EmptyState title="Nobody is waiting">New accounts show up here while the waitlist is on (System).</EmptyState>
+	{:else}
+		<EmptyState title="Nobody matches">Try part of an email address.</EmptyState>
+	{/if}
 {:else}
 	<div class="flex flex-col gap-[6px]" data-admin-users>
 		{#each admin.users as u (u.id)}
@@ -38,8 +53,12 @@
 					{#snippet leading()}
 						{#if u.isOwner}<Pill tone="accent">owner</Pill>{:else if u.isAdmin}<Pill tone="accent">admin</Pill>{/if}
 						{#if u.disabled}<Pill tone="red">disabled</Pill>{/if}
+						{#if !u.approved}<Pill tone="amber">waiting</Pill>{/if}
 					{/snippet}
 					{#snippet actions()}
+						{#if !u.approved && !u.disabled}
+							<Button size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { approved: true }, `${u.name} is in: we emailed them`)}>Approve</Button>
+						{/if}
 						{#if isOwner && !u.isOwner}
 							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
 						{/if}

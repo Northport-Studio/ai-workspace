@@ -22,6 +22,8 @@ export const User = z
 		name: z.string(),
 		emailVerified: z.boolean(),
 		isAdmin: z.boolean(),
+		/** On the waitlist: an instance admin has not let the account in yet, so it reaches only itself (`pending_approval`). */
+		pendingApproval: z.boolean(),
 		/** What protects sign-in beyond the password. */
 		twoFactor: z.object({ totp: z.boolean(), email: z.boolean(), passkeys: z.number().int(), recoveryCodesLeft: z.number().int(), preferred: PrimaryFactor.nullable() }),
 		createdAt: z.string(),

@@ -39,13 +39,22 @@ export const AdminUser = z
 		/** The instance owner: always an admin, manages the other admins. */
 		isOwner: z.boolean(),
 		disabled: z.boolean(),
+		/** Let in from the waitlist (or never held back); false while the account waits for an admin. */
+		approved: z.boolean(),
 		sessions: z.number().int(),
 		orgs: z.number().int(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "AdminUser" });
 
-export const UpdateAdminUserBody = z.object({ isAdmin: z.boolean().optional(), disabled: z.boolean().optional() }).meta({ id: "UpdateAdminUserBody" });
+export const UpdateAdminUserBody = z
+	.object({
+		isAdmin: z.boolean().optional(),
+		disabled: z.boolean().optional(),
+		/** Let someone in from the waitlist. Approval is not taken back; disable the account instead. */
+		approved: z.literal(true).optional(),
+	})
+	.meta({ id: "UpdateAdminUserBody" });
 
 export const AdminRunner = Runner.extend({ org: z.object({ id: z.string(), name: z.string() }).nullable() }).meta({ id: "AdminRunner" });
 
@@ -71,5 +80,9 @@ export const AdminSystem = z
 		githubApp: z.boolean(),
 		masterKey: z.enum(["env", "file"]),
 		directTickets: z.boolean(),
+		/** The waitlist: new accounts wait for an admin's approval (`signup.requiresApproval`). */
+		signupRequiresApproval: z.boolean(),
 	})
 	.meta({ id: "AdminSystem" });
+
+export const UpdateAdminSignupBody = z.object({ requiresApproval: z.boolean() }).meta({ id: "UpdateAdminSignupBody" });

@@ -134,6 +134,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/admin/email/test": { policy: "instance.admin" },
 	"GET /v1/admin/audit": { policy: "instance.admin" },
 	"GET /v1/admin/system": { policy: "instance.admin" },
+	"PUT /v1/admin/settings/signup": { policy: "instance.admin", body: { requiresApproval: false } },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
 	"POST /v1/admin/runners/{id}/update": { policy: "instance.admin" },

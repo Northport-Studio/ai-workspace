@@ -31,6 +31,11 @@ export const user = pgTable("user", {
 	emailConflicts: boolean("email_conflicts").notNull().default(false),
 	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */
 	disabledAt: ts("disabled_at"),
+	/**
+	 * Let in by an instance admin, an accepted invite, or signing up while the waitlist (`signup.requiresApproval`)
+	 * was off. Until then the account reaches only itself: every other route answers `pending_approval`.
+	 */
+	approvedAt: ts("approved_at"),
 	createdAt: createdAt(),
 });
 

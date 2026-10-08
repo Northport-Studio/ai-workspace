@@ -5,6 +5,7 @@ import type { AppEnv } from "../app.ts";
 import { resolveSessionToken, SESSION_COOKIE, type AuthContext } from "../auth/session.ts";
 import type { AppDeps } from "../deps.ts";
 import { keyAuth, keyRefusal, resolveApiKey, touchApiKey } from "../lib/api-keys.ts";
+import { isPendingApproval, pendingApproval } from "../lib/waitlist.ts";
 
 /** The `yard_…` key in `Authorization: Bearer`, if the request carries one. */
 export const bearerKey = (header: string | undefined | null): string | undefined => header?.match(/^Bearer\s+(yard_\S+)$/i)?.[1];
@@ -34,11 +35,16 @@ export function sessionLoader(deps: AppDeps): MiddlewareHandler<AppEnv> {
 	};
 }
 
-/** The signed-in user, or 401. Unverified accounts are refused unless the route allows them. */
-export function requireAuth(c: Context<AppEnv>, options: { allowUnverified?: boolean } = {}): AuthContext {
+/**
+ * The signed-in user, or 401. Unverified accounts are refused unless the route allows them, and so are accounts on the
+ * waitlist (`pending_approval`). A route that lets an unverified person in is about their own account, so it lets a
+ * waiting one in too; `allowPending` does that for the account routes that need a verified email.
+ */
+export function requireAuth(c: Context<AppEnv>, options: { allowUnverified?: boolean; allowPending?: boolean } = {}): AuthContext {
 	const auth = c.get("auth");
 	if (!auth) throw new RequestError(401, "unauthorized", "Sign in to continue.");
 	if (!auth.user.emailVerifiedAt && !options.allowUnverified) throw new RequestError(403, "email_unverified", "Verify your email to continue.");
+	if (!options.allowUnverified && !options.allowPending && isPendingApproval(auth.user)) throw pendingApproval();
 	return auth;
 }
 
