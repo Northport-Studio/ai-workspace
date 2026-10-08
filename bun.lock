@@ -20,6 +20,7 @@
         "drizzle-orm": "^0.45.3",
         "hono": "^4.13.12",
         "lib0": "^0.2.119",
+        "luma-agents": "0.1.2",
         "nodemailer": "^6",
         "postgres": "^3.4.9",
         "y-protocols": "^1.0.7",
@@ -512,6 +513,8 @@
     "linkifyjs": ["linkifyjs@4.3.3", "", {}, "sha512-P8aEP5U/D1/IlTY2OeYsErdwh9bGuLE30NcXtKEjgdHcahveQoQwM2yZNsioQHsWFz0P7KKudisbrzCgR0sDHg=="],
 
     "locate-character": ["locate-character@3.0.0", "", {}, "sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA=="],
+
+    "luma-agents": ["luma-agents@0.1.2", "", {}, "sha512-xCBtRWK9Zs/8+x8ri+iKZF+O+6aWbJFbHjIcMCWlamzBHSJI63hK/+bmUwGEA+2az8Rus2LPd87bZzdUG8sUtQ=="],
 
     "magic-string": ["magic-string@0.30.21", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="],
 

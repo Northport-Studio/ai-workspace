@@ -40,6 +40,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.storageMoves.resume();
 	if (env.NODE_ENV !== "test") deps.retention.start((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
+	if (env.NODE_ENV !== "test") deps.integrationJobs.start();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
 	deps.wsRoutes.push(runnerLinkRoute(deps), hosterLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
@@ -84,6 +85,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
+			deps.integrationJobs.stop();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);

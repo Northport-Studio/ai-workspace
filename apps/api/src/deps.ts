@@ -25,6 +25,7 @@ import { Repos } from "./lib/repos.ts";
 import { Retention } from "./lib/retention.ts";
 import { RunnerDist } from "./lib/runner-dist.ts";
 import { createDrivers, Integrations } from "./lib/integrations/index.ts";
+import { IntegrationJobs } from "./lib/integrations/jobs.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -49,6 +50,7 @@ export interface AppDeps {
 	storage: Storage;
 	/** Keys people and organizations connected for outside services (Mistral, …). */
 	integrations: Integrations;
+	integrationJobs: IntegrationJobs;
 	/** Connected runners and the RPC plumbing to them. */
 	links: LinkRegistry;
 	/** Which machine each runner is pinned to, and connections held for an admin's decision. */
@@ -144,6 +146,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		mergeQueue: null as never,
 		conflicts: null as never,
 		retention: null as never,
+		integrationJobs: null as never,
 		runnerDist: new RunnerDist(env.RUNNER_DIST_DIR),
 		repoUnmountGuards: [],
 		apps: null as never,
@@ -187,6 +190,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		});
 	}
 	deps.mailer.record = async (entry) => void (await db.insert(emailEvent).values(entry));
+	deps.integrationJobs = new IntegrationJobs(deps);
 	deps.devices = new RunnerDevices(deps);
 	deps.direct = new DirectTickets(deps);
 	deps.storageMoves = new StorageMigrations(deps);

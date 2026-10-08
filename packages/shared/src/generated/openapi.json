@@ -2471,6 +2471,257 @@
 					"audio"
 				]
 			},
+			"IntegrationJob": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"provider": {
+						"$ref": "#/components/schemas/IntegrationProvider"
+					},
+					"type": {
+						"$ref": "#/components/schemas/IntegrationJobType"
+					},
+					"state": {
+						"$ref": "#/components/schemas/IntegrationJobState"
+					},
+					"prompt": {
+						"type": "string"
+					},
+					"options": {
+						"type": "object",
+						"properties": {
+							"model": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9._-]{1,60}$"
+							},
+							"aspectRatio": {
+								"type": "string",
+								"pattern": "^\\d{1,2}:\\d{1,2}$"
+							},
+							"resolution": {
+								"type": "string",
+								"enum": [
+									"360p",
+									"540p",
+									"720p",
+									"1080p"
+								]
+							},
+							"durationS": {
+								"anyOf": [
+									{
+										"type": "number",
+										"enum": [
+											5
+										]
+									},
+									{
+										"type": "number",
+										"enum": [
+											10
+										]
+									}
+								]
+							},
+							"loop": {
+								"type": "boolean"
+							},
+							"refs": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 400
+								},
+								"maxItems": 9
+							},
+							"source": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"startFrame": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"endFrame": {
+								"type": "string",
+								"maxLength": 400
+							}
+						}
+					},
+					"container": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sheet": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"blockIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"provider",
+					"type",
+					"state",
+					"prompt",
+					"options",
+					"container",
+					"sheet",
+					"files",
+					"blockIds",
+					"error",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"IntegrationJobType": {
+				"type": "string",
+				"enum": [
+					"image",
+					"image_edit",
+					"video",
+					"video_edit",
+					"video_reframe"
+				]
+			},
+			"IntegrationJobState": {
+				"type": "string",
+				"enum": [
+					"queued",
+					"running",
+					"placing",
+					"done",
+					"failed"
+				]
+			},
+			"StartIntegrationJobBody": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"$ref": "#/components/schemas/IntegrationJobType"
+					},
+					"prompt": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 6000
+					},
+					"model": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9._-]{1,60}$"
+					},
+					"aspectRatio": {
+						"type": "string",
+						"pattern": "^\\d{1,2}:\\d{1,2}$"
+					},
+					"resolution": {
+						"type": "string",
+						"enum": [
+							"360p",
+							"540p",
+							"720p",
+							"1080p"
+						]
+					},
+					"durationS": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									5
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									10
+								]
+							}
+						]
+					},
+					"loop": {
+						"type": "boolean"
+					},
+					"refs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 400
+						},
+						"maxItems": 9
+					},
+					"source": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"startFrame": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"endFrame": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"container": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"sheet": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"near": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_-]{1,64}$"
+					}
+				},
+				"required": [
+					"type",
+					"prompt"
+				]
+			},
+			"IntegrationJobList": {
+				"type": "object",
+				"properties": {
+					"jobs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IntegrationJob"
+						}
+					}
+				},
+				"required": [
+					"jobs"
+				]
+			},
 			"StorageBucket": {
 				"type": "object",
 				"properties": {
@@ -21191,6 +21442,302 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Transcription"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/integrations/{provider}/jobs": {
+			"post": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Generate an image or a video with a connected service; the result is placed on the canvas",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"$ref": "#/components/schemas/IntegrationProvider"
+						},
+						"required": true,
+						"name": "provider",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StartIntegrationJobBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IntegrationJob"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/integration-jobs/{id}": {
+			"get": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "One generation job",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IntegrationJob"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/integration-jobs": {
+			"get": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "The workspace's recent generation jobs",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IntegrationJobList"
 								}
 							}
 						}

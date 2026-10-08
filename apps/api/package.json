@@ -19,6 +19,7 @@
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.12",
     "lib0": "^0.2.119",
+    "luma-agents": "^0.1.2",
     "nodemailer": "^6",
     "postgres": "^3.4.9",
     "y-protocols": "^1.0.7",

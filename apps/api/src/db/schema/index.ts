@@ -16,3 +16,4 @@ export * from "./cluster.ts";
 export * from "./preference.ts";
 export * from "./apps.ts";
 export * from "./tests.ts";
+export * from "./integrations.ts";

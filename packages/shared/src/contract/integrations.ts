@@ -144,3 +144,79 @@ export const TranscribeBody = z
 	.meta({ id: "TranscribeBody" });
 
 export const Transcription = z.object({ text: z.string() }).meta({ id: "Transcription" });
+
+// ── Generation jobs ───────────────────────────────────────────────────
+
+/** What a media service is asked to make. Edits start from an image or video of the canvas (`source`). */
+export const IntegrationJobType = z.enum(["image", "image_edit", "video", "video_edit", "video_reframe"]).meta({ id: "IntegrationJobType" });
+export type IntegrationJobType = z.infer<typeof IntegrationJobType>;
+
+/** The capability a job type needs from its provider. */
+export const JOB_CAPABILITY: Record<IntegrationJobType, IntegrationCapability> = {
+	image: "generate.image",
+	image_edit: "edit.image",
+	video: "generate.video",
+	video_edit: "edit.video",
+	video_reframe: "edit.video",
+};
+
+export const IntegrationJobState = z.enum(["queued", "running", "placing", "done", "failed"]).meta({ id: "IntegrationJobState" });
+export type IntegrationJobState = z.infer<typeof IntegrationJobState>;
+
+/** A file of the canvas's directory a job reads (a reference image, a start frame): relative, under `uploads/`, never `..`. */
+export const JobInputPath = z
+	.string()
+	.max(400)
+	.refine((p) => p.startsWith("uploads/") && !p.includes("\\") && !p.includes("\0") && p.split("/").every((part) => part !== "" && part !== "." && part !== ".."), "must be a file under uploads/");
+
+/** What to make, in Yard's words; each provider's driver maps it to its own API and refuses what it cannot do. */
+export const IntegrationJobInput = z.object({
+	type: IntegrationJobType,
+	prompt: z.string().trim().min(1).max(6000),
+	/** The provider's model id; its default when left out. */
+	model: z.string().regex(/^[A-Za-z0-9._-]{1,60}$/).optional(),
+	aspectRatio: z.string().regex(/^\d{1,2}:\d{1,2}$/).optional(),
+	resolution: z.enum(["360p", "540p", "720p", "1080p"]).optional(),
+	durationS: z.union([z.literal(5), z.literal(10)]).optional(),
+	loop: z.boolean().optional(),
+	/** Reference images. */
+	refs: z.array(JobInputPath).max(9).optional(),
+	/** The image or video an edit starts from. */
+	source: JobInputPath.optional(),
+	startFrame: JobInputPath.optional(),
+	endFrame: JobInputPath.optional(),
+});
+export type IntegrationJobInput = z.infer<typeof IntegrationJobInput>;
+
+export const StartIntegrationJobBody = IntegrationJobInput.extend({
+	/** The project whose canvas gets the result (its slug); the workspace canvas when left out. */
+	container: z.string().max(100).optional(),
+	/** A sheet of the workspace canvas, by id. */
+	sheet: z.string().max(100).optional(),
+	/** A block the result is placed next to. */
+	near: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+}).meta({ id: "StartIntegrationJobBody" });
+export type StartIntegrationJobBody = z.infer<typeof StartIntegrationJobBody>;
+
+export const IntegrationJob = z
+	.object({
+		id: z.string(),
+		provider: IntegrationProvider,
+		type: IntegrationJobType,
+		state: IntegrationJobState,
+		prompt: z.string(),
+		options: IntegrationJobInput.omit({ type: true, prompt: true }),
+		container: z.string().nullable(),
+		sheet: z.string().nullable(),
+		/** Where the results were saved, in the canvas's directory. */
+		files: z.array(z.string()),
+		/** The canvas blocks: the placeholder while it runs, then the results. */
+		blockIds: z.array(z.string()),
+		error: z.string().nullable(),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "IntegrationJob" });
+export type IntegrationJob = z.infer<typeof IntegrationJob>;
+
+export const IntegrationJobList = z.object({ jobs: z.array(IntegrationJob) }).meta({ id: "IntegrationJobList" });

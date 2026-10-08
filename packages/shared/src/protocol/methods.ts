@@ -409,6 +409,36 @@ export const runnerMethods = {
 		}),
 	),
 
+	/**
+	 * A generation of an outside service onto a canvas (`apps/api/src/lib/integrations/jobs.ts`). Without files it adds
+	 * a placeholder (or, with `error`, marks the placeholder failed). With files, the runner downloads each link inside
+	 * the box to `uploads/<provider>/<jobId>-<n>.<ext>` and puts an image or file block in the placeholder's place.
+	 */
+	"integration.place": defineMethod(
+		DocRef.extend({
+			jobId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+			provider: z.string().regex(/^[a-z0-9-]{1,40}$/),
+			/** Shown on the blocks: the provider's name and the prompt. */
+			source: z.object({ name: z.string().max(80), prompt: z.string().max(6000) }),
+			files: z.array(z.object({ url: z.string().url().max(8000), mime: z.string().max(100) })).max(9),
+			near: z.string().max(64).optional(),
+			placeholder: z.string().max(64).optional(),
+			error: z.string().max(400).optional(),
+			by: z.string().max(200).optional(),
+		}),
+		z.object({ files: z.array(z.string()), blockIds: z.array(z.string()) }),
+	),
+	/** Size and type of files of a canvas's directory that a job reads, before their upload is prepared. */
+	"integration.inspect": defineMethod(
+		DocRef.extend({ paths: z.array(z.string().max(400)).min(1).max(12) }),
+		z.object({ files: z.array(z.object({ path: z.string(), bytes: z.number().int(), mime: z.string() })) }),
+	),
+	/** PUTs one file of a canvas's directory to a presigned address, from inside the box: neither the key nor the file passes through the API. */
+	"integration.upload": defineMethod(
+		DocRef.extend({ path: z.string().max(400), uploadUrl: z.string().url().max(8000), headers: z.record(z.string().max(100), z.string().max(400)).default({}) }),
+		z.object({ bytes: z.number().int() }),
+	),
+
 	/** Creates a container: its directory, history repo, worktrees and box. */
 	"container.create": defineMethod(
 		z.object({

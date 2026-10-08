@@ -124,6 +124,9 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/orgs/*/storage" },
 	{ writes: true, path: "/v1/me/integrations" },
 	{ writes: true, path: "/v1/orgs/*/integrations" },
+	// They spend a connected service's balance, or use its key on someone's behalf.
+	{ path: "/v1/workspaces/*/integrations" },
+	{ path: "/v1/workspaces/*/integration-jobs" },
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/orgs/*/hosters" },
 	{ writes: true, path: "/v1/admin/hosters" },
