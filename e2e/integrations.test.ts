@@ -58,7 +58,7 @@ describe("Luma", () => {
 			// Luma was asked, and the result takes the placeholder's place for both of them, with its caption.
 			await until("Luma was asked", () => e2e.stack.luma.generations.length, (n) => n === before + 1, 15_000);
 			expect(e2e.stack.luma.generations.at(-1)).toMatchObject({ type: "image", model: "uni-1", prompt: PROMPT, aspect_ratio: "1:1" });
-			for (const page of pages()) {
+			for (const page of [alex, hannah!]) {
 				const image = page.locator(`${TOP}:has([data-source-caption]) img`).first();
 				await image.waitFor(T);
 				await until("the picture loaded", () => image.evaluate((el) => (el as HTMLImageElement).naturalWidth), (w) => w > 0, 15_000);
