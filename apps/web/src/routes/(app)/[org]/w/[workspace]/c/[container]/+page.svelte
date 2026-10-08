@@ -319,7 +319,8 @@
 				</nav>
 				<div class="flex flex-none items-center gap-2">
 					{#if canEdit}<span><IconButton label="More" variant="outline" onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>{/if}
-					{#if next}<span class="contents" data-project-next><Button variant="primary" loading={busyStart} onclick={next.run}>{next.label}</Button></span>{/if}
+					{#if next}<span class="contents" data-project-next><!-- The Spec and Git tabs carry the same step in their own bar: there the header's is secondary, so a view has one primary. -->
+						<Button variant={tab === "spec" || tab === "git" ? "secondary" : "primary"} loading={busyStart} onclick={next.run}>{next.label}</Button></span>{/if}
 				</div>
 			</div>
 			<p class="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fg-muted" data-project-meta>

@@ -23,7 +23,8 @@ export interface CaptureTarget {
 	/** `shiftClick` clicks with Shift held (adds a block to the canvas selection); `press` presses a key or a chord (`Control+g`). */
 	/** `ctrlClick` clicks with Control held (adds a project to the sidebar selection). */
 	/** `rightClick` presses the secondary button (a context menu). */
-	steps?: { click?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already). */
+	steps?: { click?: string; clickIfPresent?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
@@ -32,6 +33,11 @@ export interface CaptureTarget {
 	 */
 	/** `query`: the request's query must contain it (`""`: the request has no query at all). */
 	mocks?: { path: string; query?: string; method?: "GET" | "POST" | "PUT" | "DELETE"; status?: number; body: unknown }[];
+	/**
+	 * A screenshot for the marketing page: `capture --marketing` takes it at 1440 × 900 in both themes, as the window
+	 * shows it (not the full page), into `apps/web/static/marketing/<name>-<theme>.png`.
+	 */
+	marketing?: string;
 }
 
 export const VIEWPORTS = [
@@ -87,6 +93,30 @@ function closedWithoutRepo(title: string): Steps {
 }
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
+	// ── Marketing screenshots (`--marketing`) ──────────────────────
+	{
+		id: "marketing-board",
+		marketing: "board",
+		path: "/:org/w/:workspace",
+		waitFor: "[data-chat-window='open']",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { shiftClick: "[data-canvas-layer] > [data-bid]:has-text('Support thread')" }],
+	},
+	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", only: "desktop" },
+	// Start work, and let the scripted agent finish: its plan, ticks and commits fill the Progress and Git tabs.
+	{
+		id: "marketing-progress",
+		marketing: "progress",
+		path: "/:org/w/:workspace/c/:container?tab=progress",
+		waitFor: "[data-view='container'][data-container-status='done'] [data-progress-phase]",
+		needsStack: true,
+		as: "alex",
+		only: "desktop",
+		steps: [{ waitFor: "[data-project-next] button" }, { clickIfPresent: "[data-project-next] button:text-is('Start work')" }],
+	},
+	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
 	{ id: "design-system", path: "/design-system", waitFor: "[data-component='Button']" },
 	{ id: "design-system-primitives", path: "/design-system?section=primitives", waitFor: "[data-component='Button']" },
 	{ id: "design-system-controls", path: "/design-system?section=controls", waitFor: "main" },
@@ -101,7 +131,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-conflicts", path: "/design-system?section=conflicts", waitFor: "[data-component='ConflictHunk'] [data-conflict-hunk]" },
 
 	// Marketing and auth: static pages that need no API.
-	{ id: "home", path: "/", waitFor: "[data-bid='scene-container']" },
+	{ id: "home", path: "/", waitFor: "#hero" },
 	{ id: "privacy", path: "/privacy", waitFor: "article h1" },
 	{ id: "docs", path: "/docs", waitFor: "article h1" },
 	{ id: "docs-page", path: "/docs/features/canvas", waitFor: "article h1" },

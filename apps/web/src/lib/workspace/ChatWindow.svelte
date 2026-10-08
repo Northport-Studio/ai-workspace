@@ -86,7 +86,8 @@
 			if (!windowEl || !target || windowEl.contains(target) || layout.chat !== "open" || !(target instanceof HTMLElement)) return;
 			const a = target.getBoundingClientRect();
 			const b = windowEl.getBoundingClientRect();
-			const covered = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+			// Entirely under the window (what WCAG 2.2 Focus Not Obscured forbids); a large element only partly behind it is still seen.
+			const covered = a.width > 0 && a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
 			if (covered) layout.setChat("minimised");
 		};
 		document.addEventListener("focusin", onFocus);

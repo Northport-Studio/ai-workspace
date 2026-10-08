@@ -3,6 +3,7 @@
 	import Seo from "#lib/marketing/Seo.svelte";
 	import type { Snippet } from "svelte";
 	import DemoHost from "./DemoHost.svelte";
+	import "./prose.css";
 	import { docHref, updatedDate, type DocHeading, type DocPage } from "./docs.ts";
 
 	interface Props {
@@ -175,136 +176,6 @@
 	.toc li {
 		font-size: 0.875rem;
 		line-height: 1.25rem;
-	}
-	:global(.prose h2) {
-		margin: 48px 0 12px;
-		font-size: 1.5rem;
-		line-height: 2rem;
-		font-weight: 700;
-		scroll-margin-top: 88px;
-	}
-	:global(.prose h3) {
-		margin: 32px 0 8px;
-		font-size: 1.25rem;
-		line-height: 1.75rem;
-		font-weight: 700;
-		scroll-margin-top: 88px;
-	}
-	:global(.prose p) {
-		margin: 0 0 16px;
-	}
-	:global(.prose ul),
-	:global(.prose ol) {
-		margin: 0 0 16px;
-		padding-left: 24px;
-	}
-	:global(.prose ul) {
-		list-style: disc;
-	}
-	:global(.prose ol) {
-		list-style: decimal;
-	}
-	:global(.prose li) {
-		margin-bottom: 8px;
-	}
-	:global(.prose a) {
-		color: var(--accent-text);
-		text-decoration: underline;
-		text-underline-offset: 3px;
-	}
-	:global(.prose code) {
-		font-family: var(--font-mono);
-		font-size: 0.875em;
-	}
-	:global(.prose :not(pre) > code) {
-		border: 1px solid var(--line);
-		border-radius: var(--radius-control);
-		background: var(--bg-subtle);
-		padding: 1px 5px;
-	}
-	:global(.prose .code-block) {
-		margin: 0 0 20px;
-		overflow: hidden;
-		border: 1px solid var(--line);
-		border-radius: var(--radius-panel);
-		background: var(--bg-subtle);
-	}
-	:global(.prose .code-head) {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		border-bottom: 1px solid var(--line);
-		padding: 4px 6px 4px 16px;
-		font-size: 0.875rem;
-		line-height: 1.25rem;
-		color: var(--text-muted);
-	}
-	:global(.prose .code-head .copy) {
-		min-height: 32px;
-		border: 1px solid transparent;
-		border-radius: var(--radius-control);
-		background: transparent;
-		padding: 0 10px;
-		font-size: 0.875rem;
-		font-weight: 500;
-		color: var(--text);
-		cursor: pointer;
-	}
-	:global(.prose .code-head .copy:hover) {
-		background: var(--surface-hover);
-	}
-	:global(.prose pre) {
-		margin: 0;
-		overflow-x: auto;
-		padding: 14px 16px;
-		font-size: 0.875rem;
-		line-height: 1.5rem;
-		color: var(--text);
-	}
-	:global(.prose strong) {
-		font-weight: 700;
-	}
-	:global(.prose blockquote.admonition) {
-		margin: 0 0 20px;
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-panel);
-		background: var(--surface);
-		padding: 14px 18px;
-	}
-	:global(.prose blockquote.admonition.warning) {
-		border-color: var(--warn);
-		background: var(--warn-bg);
-	}
-	:global(.prose blockquote.admonition > p:first-child > strong:first-child) {
-		display: block;
-	}
-	:global(.prose blockquote p:last-child) {
-		margin-bottom: 0;
-	}
-	:global(.prose table) {
-		display: block;
-		margin: 0 0 20px;
-		max-width: 100%;
-		overflow-x: auto;
-		border-collapse: collapse;
-		font-size: 1rem;
-		line-height: 1.5rem;
-	}
-	:global(.prose th),
-	:global(.prose td) {
-		border-bottom: 1px solid var(--line);
-		padding: 10px 16px 10px 0;
-		text-align: left;
-		vertical-align: top;
-	}
-	:global(.prose th) {
-		font-weight: 700;
-	}
-	:global(.prose hr) {
-		margin: 40px 0;
-		border: 0;
-		border-top: 1px solid var(--line);
 	}
 	:global(.demo) {
 		margin: 8px 0 24px;

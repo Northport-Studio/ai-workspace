@@ -53,8 +53,11 @@
 		color: var(--text-muted);
 	}
 
-	/* Focus is always visible: a 2px ring in the accent, 2px away. Never removed. */
-	:focus-visible {
+	/*
+	 * Focus is always visible: a 2px ring in the accent, 2px away. Never removed. A container focused by script and
+	 * not in the tab order (`tabindex="-1"`: the board, a dialog's body) draws none of its own.
+	 */
+	:focus-visible:not([tabindex="-1"]) {
 		outline: 2px solid var(--focus) !important;
 		outline-offset: 2px;
 	}

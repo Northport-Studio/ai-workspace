@@ -42,8 +42,10 @@ const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
 /** `light` or `dark`; both without it. */
 const themeFilter = opt("theme");
-const withStack = args.includes("--stack");
-const targets = CAPTURE_TARGETS.filter((t) => (withStack || !t.needsStack) && (args.includes("--all") || !wanted || wanted.has(t.id)));
+/** `--marketing`: only the marketing page's screenshots, written to apps/web/static/marketing/ (needs the stack). */
+const marketing = args.includes("--marketing");
+const withStack = args.includes("--stack") || marketing;
+const targets = CAPTURE_TARGETS.filter((t) => (marketing ? !!t.marketing : !t.marketing) && (withStack || !t.needsStack) && (marketing || args.includes("--all") || !wanted || wanted.has(t.id)));
 if (only && targets.length === 0) {
 	console.error(`unknown target "${only}". Known: ${CAPTURE_TARGETS.map((t) => t.id).join(", ")}`);
 	process.exit(1);
@@ -70,6 +72,7 @@ if (withStack) {
 const fixture = withStack && targets.some((t) => t.steps?.some((step) => step.fill?.[1].includes("{fixture}"))) ? servePreviewFixture() : undefined;
 
 mkdirSync(outDir, { recursive: true });
+if (marketing) mkdirSync(join(root, "apps", "web", "static", "marketing"), { recursive: true });
 const browser = await chromium.launch({
 	executablePath: process.env.CHROMIUM_PATH || undefined,
 	args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"],
@@ -115,6 +118,7 @@ for (const target of targets) {
 		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 		for (const step of target.steps ?? []) {
 			if (step.click) await page.click(step.click.replace("{viewport}", viewport.id));
+			if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
 			if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", viewport.id), { modifiers: ["Shift"] });
 			if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", viewport.id), { modifiers: ["Control"] });
 			if (step.rightClick) await page.click(step.rightClick, { button: "right" });
@@ -124,11 +128,16 @@ for (const target of targets) {
 			if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", viewport.id), { timeout: 15_000 });
 			if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 		}
-		await page.waitForSelector(target.waitFor, { timeout: 15_000 });
+		await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
 		await page.evaluate(() => document.fonts.ready);
 		const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		const file = `${target.id}.${viewport.id}.${theme}.png`;
-		await page.screenshot({ path: join(outDir, file), fullPage: true });
+		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing });
+		// Marketing shots go where the site serves them from; the page itself drops the mouse first.
+		if (target.marketing) {
+			await page.mouse.move(0, 0);
+			await page.screenshot({ path: join(root, "apps", "web", "static", "marketing", `${target.marketing}-${theme}.png`) });
+		}
 		if (args.includes("--split")) {
 			const dir = join(outDir, `${target.id}.${viewport.id}.${theme}`);
 			mkdirSync(dir, { recursive: true });

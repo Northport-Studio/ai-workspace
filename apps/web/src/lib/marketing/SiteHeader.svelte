@@ -13,5 +13,5 @@
 
 <svelte:window bind:scrollY />
 
-<!-- The sticky bar of the public pages. Mount it outside the 1180px column: its background spans the window. -->
+<!-- The bar of the public pages. Mount it outside the page column: its border spans the window. -->
 <MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : ACCESS_CTA.href} startLabel={ACCESS_CTA.navLabel} {signedIn} scrolled={scrollY > 0} />

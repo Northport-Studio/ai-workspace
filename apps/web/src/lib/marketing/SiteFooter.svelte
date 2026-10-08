@@ -1,13 +1,32 @@
 <script lang="ts">
+	import { appearance, type Theme } from "#lib/state/appearance.svelte.ts";
 	import { FOOTER_LINKS } from "./content.ts";
+
+	const THEMES: { value: Theme; label: string }[] = [
+		{ value: "system", label: "System" },
+		{ value: "light", label: "Light" },
+		{ value: "dark", label: "Dark" },
+	];
 </script>
 
-<footer class="flex flex-wrap items-center gap-x-[16px] gap-y-[8px] border-t border-line pb-[40px] pt-[28px] text-small text-fg-muted">
+<footer class="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pb-10 pt-7 text-body text-fg-muted">
 	<span>© 2026 Yard</span>
-	<div class="flex-1"></div>
-	<nav aria-label="Footer" class="flex flex-wrap gap-x-[16px] gap-y-[8px]">
+	<nav aria-label="Footer" class="flex flex-wrap gap-x-1 gap-y-2">
 		{#each FOOTER_LINKS as link (link.href)}
-			<a href={link.href} class="text-fg-muted hover:text-fg">{link.label}</a>
+			<a href={link.href} class="flex h-10 items-center rounded-control px-2 text-fg no-underline hover:bg-surface-hover">{link.label}</a>
 		{/each}
 	</nav>
+	<div class="flex-1"></div>
+	<fieldset class="m-0 flex items-center gap-2 border-none p-0" data-theme-switch>
+		<legend class="sr-only">Theme</legend>
+		<span aria-hidden="true">Theme</span>
+		<span class="flex rounded-control border border-line-strong p-0.5">
+			{#each THEMES as theme (theme.value)}
+				<label class="flex h-8 cursor-pointer items-center rounded-control px-2.5 text-small font-medium has-[:checked]:bg-surface-active has-[:checked]:text-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus">
+					<input type="radio" name="site-theme" value={theme.value} checked={appearance.theme === theme.value} onchange={() => appearance.setTheme(theme.value)} class="sr-only" />
+					{theme.label}
+				</label>
+			{/each}
+		</span>
+	</fieldset>
 </footer>

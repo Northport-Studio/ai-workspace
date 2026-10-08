@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, Icon, PresenceCursor } from "@yard/shared/ui";
-	import { ACCESS_CTA, CLOSING, DEMO_VIDEO, FAQ, FAQ_HEADING, HERO, HOW, PROBLEM, SITE, TRUST } from "#lib/marketing/content.ts";
-	import ProductScene from "#lib/marketing/ProductScene.svelte";
+	import { Button, Icon } from "@yard/shared/ui";
+	import { ACCESS_CTA, CLOSING, FAQ, FAQ_HEADING, HERO, HOW, SITE, TRUST } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
+	import Shot from "#lib/marketing/Shot.svelte";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
-	import { videoSource } from "#lib/marketing/video.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 
 	// What search engines are told this page is: the product, who makes it, and the questions it answers.
@@ -26,8 +25,6 @@
 		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 	];
 
-	const video = videoSource(DEMO_VIDEO.url);
-
 	// Prerendered signed out; the session is only looked up in the browser.
 	let signedIn = $state(false);
 	onMount(async () => {
@@ -38,142 +35,77 @@
 
 <Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
-<!--
-	One visual idea, taken from the product: the video is framed the way Yard draws a block you have selected for the
-	agent (the accent ring and corner grips), with a teammate's cursor on it. No decoration that is not in the app.
--->
-<div class="min-h-screen overflow-x-clip bg-bg text-fg">
+<!-- One column, plain words and the real product: no gradients, no fake cursor, no step numbers. -->
+<div class="min-h-screen bg-bg text-fg">
 	<SiteHeader {signedIn} />
-	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
-		<main>
-			<section class="flex flex-col gap-[22px] pb-[40px] pt-[40px] md:grid md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:items-end md:gap-[48px] md:pb-[56px] md:pt-[80px]">
-				<h1 class="m-0 text-balance text-display font-semibold leading-none">{HERO.headline}</h1>
-				<div class="flex flex-col gap-[22px] md:pb-[6px]">
-					<p class="m-0 text-pretty text-body text-fg-muted md:text-body">{HERO.lead}</p>
-					<div class="flex flex-wrap gap-[10px]">
-						<Button variant="primary" size="lg" href={ACCESS_CTA.href}>{ACCESS_CTA.label}</Button>
-						<Button variant="secondary" size="lg" href={HERO.secondary.href}><Icon name="play" size={13} />{HERO.secondary.label}</Button>
-					</div>
-					<p class="m-0 text-small text-fg-muted">{HERO.note}</p>
+	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
+		<main class="text-reading">
+			<section class="flex flex-col gap-6 pb-10 pt-12 md:pt-20" aria-labelledby="hero">
+				<h1 id="hero" class="m-0 max-w-[22ch] text-h1 font-bold md:text-display">{HERO.headline}</h1>
+				<p class="m-0 max-w-[60ch] text-reading text-fg-muted">{HERO.lead}</p>
+				<div class="flex flex-wrap gap-3">
+					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
+					<Button variant="secondary" size="lg" href={HERO.secondary.href}>{HERO.secondary.label}</Button>
 				</div>
+				<p class="m-0 text-body text-fg-muted">{HERO.note}</p>
 			</section>
 
-			<section id="demo" aria-label={DEMO_VIDEO.caption} class="scroll-mt-[92px] pb-[16px] pt-[8px]">
-				<figure class="selected-block relative m-0 rounded-panel" data-demo-video>
-					<div class="relative overflow-hidden rounded-panel bg-surface">
-						{#if video.kind === "file"}
-							<!-- svelte-ignore a11y_media_has_caption (the track is there once DEMO_VIDEO.captions is set) -->
-							<video class="block aspect-video h-full w-full" controls preload="none" poster={DEMO_VIDEO.poster || undefined} src={video.src} aria-label={DEMO_VIDEO.caption}>
-								{#if DEMO_VIDEO.captions}<track kind="captions" src={DEMO_VIDEO.captions} srclang="en" label="English" default />{/if}
-							</video>
-						{:else if video.kind === "embed"}
-							<iframe class="block aspect-video w-full border-0" src={video.src} title={DEMO_VIDEO.caption} loading="lazy" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>
-						{:else}
-							<!-- No video yet: the product scene stands in, under a flat scrim, with the placeholder in its lower left. -->
-							<div class="relative" role="img" aria-label={DEMO_VIDEO.sceneLabel}>
-								<div aria-hidden="true"><ProductScene /></div>
-								<div class="absolute inset-0 bg-bg"></div>
-								<div class="absolute bottom-[14px] left-[14px] flex items-center gap-[12px] rounded-panel border border-line bg-bg p-[8px] pr-[16px] md:bottom-[24px] md:left-[24px]">
-									<span class="flex size-[36px] items-center justify-center rounded-panel bg-fg text-bg md:size-[44px]"><Icon name="play" size={16} /></span>
-									<span class="flex flex-col">
-										<span class="text-small font-medium text-fg md:text-small">{DEMO_VIDEO.placeholder}</span>
-										<span class="hidden text-small text-fg-muted sm:block">{DEMO_VIDEO.caption}</span>
-									</span>
-								</div>
-							</div>
-						{/if}
-					</div>
-					{#each ["-left-[5px] -top-[5px]", "-right-[5px] -top-[5px]", "-bottom-[5px] -left-[5px]", "-bottom-[5px] -right-[5px]"] as pos (pos)}
-						<span class={["pointer-events-none absolute size-[10px] rounded-control border border-accent bg-fg", pos]} aria-hidden="true"></span>
-					{/each}
-					<div class="pointer-events-none absolute right-[18%] top-[-14px] hidden md:block"><PresenceCursor x={0} y={0} name="Henrik" colorClass="bg-avatar-4" /></div>
-				</figure>
-			</section>
+			<figure class="m-0 pb-16" data-bid="scene-container">
+				<Shot name={HERO.shot.name} alt={HERO.shot.alt} eager />
+			</figure>
 
-			<section id="how" class="flex scroll-mt-[92px] flex-col gap-[28px] pb-[48px] pt-[48px] md:gap-[40px] md:pt-[64px]">
-				<div class="flex flex-col gap-[8px]">
-					<h2 class="m-0 text-balance text-h1 font-semibold leading-none">{HOW.heading}</h2>
-					<p class="m-0 text-body text-fg-muted">{HOW.lead}</p>
-				</div>
-				<ol class="m-0 grid list-none gap-x-[28px] gap-y-[28px] p-0 sm:grid-cols-2 lg:grid-cols-4">
-					{#each HOW.steps as step, i (step.title)}
-						<li class="flex flex-col gap-[10px] border-t border-line-strong pt-[18px]">
-							<span class="font-mono text-small text-fg-muted">{String(i + 1).padStart(2, "0")}</span>
-							<h3 class="m-0 text-body font-semibold">{step.title}</h3>
-							<p class="m-0 text-small text-fg-muted">{step.body}</p>
-						</li>
-					{/each}
-				</ol>
-			</section>
-
-			<section id="problem" class="flex scroll-mt-[92px] flex-col gap-[28px] border-t border-line pb-[56px] pt-[48px] md:gap-[40px] md:pb-[96px] md:pt-[72px]">
-				<h2 class="m-0 max-w-[820px] text-balance text-display font-semibold leading-none">{PROBLEM.heading}</h2>
-				<div class="grid gap-[32px] md:grid-cols-2 md:gap-0">
-					{#each [PROBLEM.today, PROBLEM.yard] as side, s (side.label)}
-						<div class={["flex flex-col gap-[16px]", s === 0 ? "md:pr-[40px]" : "border-l-2 border-accent pl-[20px] md:pl-[40px]"]}>
-							<h3 class={["m-0 text-small font-semibold", s === 0 ? "text-fg-muted" : "text-fg"]}>{side.label}</h3>
-							<ul class="m-0 flex list-none flex-col gap-[14px] p-0">
-								{#each side.lines as line (line)}
-									<li class={["text-body", s === 0 ? "text-fg-muted" : "text-fg"]}>{line}</li>
-								{/each}
-							</ul>
+			<section id="how" class="flex scroll-mt-6 flex-col gap-14 border-t border-line py-16" aria-labelledby="how-heading">
+				<h2 id="how-heading" class="m-0 text-h2 font-bold">{HOW.heading}</h2>
+				{#each HOW.steps as step, i (step.title)}
+					<div class="grid items-center gap-6 md:grid-cols-2 md:gap-12">
+						<div class={["flex flex-col gap-3", i % 2 === 1 && "md:order-2"]}>
+							<h3 class="m-0 text-h3 font-bold">{step.title}</h3>
+							<p class="m-0 text-reading text-fg-muted">{step.body}</p>
 						</div>
-					{/each}
-				</div>
+						<Shot name={step.shot.name} alt={step.shot.alt} />
+					</div>
+				{/each}
 			</section>
 
-			<section id="security" class="flex scroll-mt-[92px] flex-col gap-[28px] border-t border-line pb-[56px] pt-[48px] md:gap-[40px] md:pb-[96px] md:pt-[72px]">
-				<div class="flex max-w-[640px] flex-col gap-[8px]">
-					<h2 class="m-0 text-balance text-h1 font-semibold leading-none">{TRUST.heading}</h2>
-					<p class="m-0 text-body text-fg-muted">{TRUST.lead}</p>
+			<section id="security" class="flex scroll-mt-6 flex-col gap-6 border-t border-line py-16" aria-labelledby="security-heading">
+				<div class="flex flex-col gap-2">
+					<h2 id="security-heading" class="m-0 text-h2 font-bold">{TRUST.heading}</h2>
+					<p class="m-0 text-reading text-fg-muted">{TRUST.lead}</p>
 				</div>
-				<dl class="m-0 grid gap-x-[48px] md:grid-cols-2">
+				<dl class="m-0 grid gap-x-12 gap-y-8 md:grid-cols-2">
 					{#each TRUST.items as item (item.title)}
-						<div class="flex flex-col gap-[8px] border-t border-line-strong py-[22px]">
-							<dt class="text-body font-semibold">{item.title}</dt>
-							<dd class="m-0 flex flex-col gap-[8px]">
-								<span class="max-w-[520px] text-small text-fg-muted">{item.body}</span>
-								{#if item.link}<a href={item.link.href} class="text-small text-fg underline decoration-line-strong underline-offset-[3px] hover:decoration-fg-muted">{item.link.label} →</a>{/if}
+						<div class="flex flex-col gap-2">
+							<dt class="text-h3 font-bold">{item.title}</dt>
+							<dd class="m-0 text-reading text-fg-muted">
+								{item.body}
+								{#if item.link}<a href={item.link.href} class="mt-1 block text-accent-text underline underline-offset-4">{item.link.label}</a>{/if}
 							</dd>
 						</div>
 					{/each}
 				</dl>
 			</section>
 
-			<section id="faq" class="grid scroll-mt-[92px] gap-[24px] border-t border-line pb-[56px] pt-[48px] md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-[48px] md:pb-[96px] md:pt-[72px]">
-				<h2 class="m-0 text-h1 font-semibold leading-none">{FAQ_HEADING}</h2>
-				<div class="flex flex-col">
+			<section id="faq" class="flex scroll-mt-6 flex-col gap-6 border-t border-line py-16" aria-labelledby="faq-heading">
+				<h2 id="faq-heading" class="m-0 text-h2 font-bold">{FAQ_HEADING}</h2>
+				<div class="flex flex-col border-t border-line">
 					{#each FAQ as item (item.q)}
-						<details class="faq group border-b border-line">
-							<summary class="flex cursor-pointer list-none items-center justify-between gap-[16px] py-[18px] text-body font-medium text-fg">
-								{item.q}
-								<Icon name="plus" size={14} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-45" />
+						<details class="group border-b border-line">
+							<summary class="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3 text-reading font-bold [&::-webkit-details-marker]:hidden">
+								<span class="flex-1">{item.q}</span>
+								<Icon name="chevron-down" size={20} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-180" />
 							</summary>
-							<p class="m-0 max-w-[680px] pb-[20px] text-small text-fg-muted">{item.a}</p>
+							<p class="m-0 max-w-[68ch] pb-5 text-reading text-fg-muted">{item.a}</p>
 						</details>
 					{/each}
 				</div>
 			</section>
 
-			<section id="join" class="flex scroll-mt-[92px] flex-col gap-[22px] border-t border-line pb-[72px] pt-[56px] md:flex-row md:items-end md:justify-between md:gap-[48px] md:pb-[112px] md:pt-[88px]">
-				<div class="flex max-w-[720px] flex-col gap-[14px]">
-					<h2 class="m-0 text-balance text-display font-semibold leading-none">{CLOSING.heading}</h2>
-					<p class="m-0 max-w-[520px] text-body text-fg-muted">{CLOSING.lead}</p>
-				</div>
-				<div class="flex-none"><Button variant="primary" size="lg" href={ACCESS_CTA.href}>{ACCESS_CTA.label}</Button></div>
+			<section class="flex flex-col items-start gap-4 border-t border-line py-16" aria-labelledby="closing">
+				<h2 id="closing" class="m-0 max-w-[30ch] text-h2 font-bold">{CLOSING.heading}</h2>
+				<p class="m-0 text-reading text-fg-muted">{CLOSING.lead}</p>
+				{#if !signedIn}<Button variant="secondary" size="lg" href={ACCESS_CTA.href}>{ACCESS_CTA.label}</Button>{/if}
 			</section>
 		</main>
-
 		<SiteFooter />
 	</div>
 </div>
-
-<style>
-	/* The selection ring of a canvas block (BlockFrame's --shadow-selected), without its drop shadow. */
-	.selected-block {
-		box-shadow: 0 0 0 2px var(--accent);
-	}
-	.faq summary::-webkit-details-marker {
-		display: none;
-	}
-</style>
