@@ -6,6 +6,7 @@ import { ensureDir } from "../fs/ops.ts";
 import { dataDirProblem } from "../data-dir-mount.ts";
 import { RpcError } from "../rpc.ts";
 import { type BoxDriver, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, runInBox } from "./driver.ts";
+import { DOCKER_HOST, DOCKER_SOCKET_DIR } from "./docker-sidecar.ts";
 import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
 
 export const containerName = (id: string) => `yard-${id}`;
@@ -69,7 +70,11 @@ export function toBoxPath(spec: Pick<BoxSpec, "user" | "home"> & Partial<Pick<Bo
  * paths are translated for the box instead (`buildExecArgs`).
  */
 /** The settings a box is created with and keeps for life: when they change, a stopped box is replaced instead of started again. */
-export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay">) => [spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? ""].join("/");
+export const boxShape = (spec: Pick<BoxSpec, "gpu" | "limits" | "hostname" | "hostDisplay" | "lxcfs" | "docker">) =>
+	[spec.gpu ? "gpu" : "", spec.limits.memory ?? "", spec.limits.cpus ?? "", spec.hostname ?? "", spec.hostDisplay ?? "", spec.limits.shm ?? "", spec.lxcfs ? "lxcfs" : "", spec.docker ? "docker" : ""].join("/");
+
+/** The files LXCFS fakes for a container: `/proc` then reports the box's CPUs, memory and load, not the machine's. */
+export const LXCFS_PROC_FILES = ["cpuinfo", "meminfo", "stat", "loadavg"] as const;
 
 /**
  * Whether `docker run` failed because the daemon found a directory where the runner wrote `etc/passwd` or `etc/group`.
@@ -141,7 +146,14 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string): stri
 	// instead of pushing the whole machine into swap.
 	if (spec.limits.memory) args.push("--memory", spec.limits.memory, "--memory-swap", spec.limits.memory);
 	if (spec.limits.cpus) args.push("--cpus", spec.limits.cpus);
+	// Docker's 64 MB `/dev/shm` makes Chromium and parallel test runners crash or fall back to slow paths.
+	if (spec.limits.shm) args.push("--shm-size", spec.limits.shm);
+	// With LXCFS on the host, `/proc` in the box reports the box's limits (`free`, `top`, `nproc` in older tools).
+	if (spec.lxcfs) for (const file of LXCFS_PROC_FILES) args.push("-v", `${join(spec.lxcfs, "proc", file)}:/proc/${file}:ro`);
 	if (spec.gpu) args.push("--gpus", "all", "-e", "NVIDIA_DRIVER_CAPABILITIES=all");
+	// Docker inside containers: the workspace sidecar's socket and network, and nothing else. The box keeps every
+	// restriction above; what it starts runs in the sidecar, never on this host's Docker.
+	if (spec.docker) args.push("-v", `${spec.docker.socketDir}:${DOCKER_SOCKET_DIR}`, "--network", spec.docker.network, "-e", `DOCKER_HOST=${DOCKER_HOST}`);
 	// Opt-in on desktop runners: windows opened in the box appear on the machine's own screen. Windows has no X11 socket.
 	if (spec.hostDisplay && !windows) args.push("-v", "/tmp/.X11-unix:/tmp/.X11-unix", "-e", `DISPLAY=${spec.hostDisplay}`);
 	for (const [key, value] of Object.entries(spec.env)) args.push("-e", `${key}=${value}`);

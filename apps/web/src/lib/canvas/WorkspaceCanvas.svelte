@@ -314,6 +314,7 @@
 	data-canvas
 	data-sync={canvas.sync}
 	data-mode={canvas.mode}
+	data-detail={canvas.viewport.zoom < 0.5 ? "titles" : undefined}
 	data-canvas-offline={offline ? "" : undefined}
 	data-expanded={canvas.expanded ? (overlay ? "overlay" : "full") : undefined}
 	class="relative flex h-full w-full overflow-hidden bg-bg text-fg outline-none"

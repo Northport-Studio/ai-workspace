@@ -276,4 +276,42 @@ describe("prompts", () => {
 		expect(noGpu).toContain("a workspace owner or admin can");
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, gpu: true } })).toContain("A GPU is attached to this box.");
 	});
+
+	test("the box's CPUs, memory and /dev/shm are stated, with heavy checks one at a time under 8 GB", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "# Bulk select\n\n- [ ] Works" };
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true, project: true };
+		const small = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, cpus: 2, memoryMb: 4096, shmMb: 1024 } });
+		expect(small).toContain("This box has 2 CPUs, 4 GB of memory and 1 GB of /dev/shm.");
+		expect(small).toContain("run heavy checks (type checks, test suites, builds, browser tests) one at a time");
+		expect(small).toContain('"project-resources"');
+		const big = buildPrompt({ ...base, container, mode: "implement", context: none, history: [], message: "", environment: { ...env, cpus: 8, memoryMb: 16384, shmMb: 2048 } });
+		expect(big).toContain("This box has 8 CPUs, 16 GB of memory and 2 GB of /dev/shm.");
+		expect(big).not.toContain("one at a time, never several");
+		// A workspace turn has no project limits to offer.
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, project: false, cpus: 8, memoryMb: 16384, shmMb: 1024 } })).not.toContain('"project-resources"');
+	});
+	test("environment gaps go through yard feedback when the organization allows it, else a card; repeated workarounds are reported too", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const card = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: env });
+		expect(card).toContain('{ "kind": "feedback", "area": "environment"');
+		expect(card).not.toContain("yard feedback");
+		expect(card).toContain("work around the same limit of this environment more than once");
+		const own = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, agentFeedback: true } });
+		expect(own).toContain('`yard feedback "<title>" --details');
+		expect(own).toContain("Say so in one line in your reply");
+		expect(own).toContain("work around the same limit of this environment more than once");
+	});
+	test("Docker: works through the workspace's daemon when on; offered as a setting, never installed, when off", () => {
+		const env = { runnerKind: "org" as const, driver: "docker" as const, gpu: false, gpuOnRunner: false, canManageWorkspace: true };
+		const prompt = (extra: object) => buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, ...extra } });
+		const on = prompt({ docker: true, dockerOnRunner: true });
+		expect(on).toContain("Docker works here");
+		expect(on).toContain("`docker:<port>`");
+		const off = prompt({ docker: false, dockerOnRunner: true });
+		expect(off).toContain('"Docker inside containers"');
+		expect(off).toContain('"configure" card for "workspace-runner"');
+		expect(prompt({})).toContain("this runner cannot provide it");
+		// Direct mode has no boxes to talk about.
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, driver: "process" } })).not.toContain("Docker works here");
+	});
 });

@@ -73,6 +73,7 @@
 	badgeLabel={canvas.badgeTitle(block)}
 	onbadge={nested ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && block.type !== "mirror" && canvas.projectsOf(block.id).length > 0 ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
 	pinned={!!block.pinned && !canvas.host.container}
+	owner={nested ? undefined : (canvas.ownerOf(block) ?? undefined)}
 	{dragging}
 	resizable={!nested && canvas.canResize(block)}
 	ondblclick={dblclick}

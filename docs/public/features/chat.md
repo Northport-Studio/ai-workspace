@@ -4,7 +4,7 @@ slug: features/chat
 description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
 section: Features
 order: 8
-updated: 2026-10-06
+updated: 2026-10-07
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -58,11 +58,17 @@ live.
 The workspace opens on your own chat. A project opens on yours if you have
 written there, otherwise on the one that was active last.
 
-If you write in someone else's chat, Yard asks first: "This is …'s chat".
-Choose **Start my chat** and your message goes to a new chat of your own,
-on your agent account. Their messages so far are passed to it as text, so
-it knows the context; their agent session is not shared. Viewers can read
-chats but not write in them.
+Anyone who can edit the workspace can write in someone else's chat and keep
+going there. Your turns run on your own agent account, in a new session:
+their agent session is not shared, so the chat says "… continued this chat"
+when it changes hands, and your agent gets the chat's messages so far as
+context instead. Each message shows who wrote it. Retry and Resume are for
+whoever sent the message; only the chat's owner can close or clear it.
+
+To take the conversation somewhere of your own instead, write your message
+and choose **Start my own chat from this one** in the chat's top row (or
+`/fork`). Yard asks first, then your message goes to a new chat of yours
+that quotes theirs as text. Viewers can read chats but not write in them.
 
 ## Several conversations, and clearing one
 

@@ -14,8 +14,8 @@
 	let { owner, answering = false, busy = false, oncancel, onconfirm }: Props = $props();
 </script>
 
-<!-- Shown over the composer when someone writes into another person's chat. Each chat runs on its owner's agent
-     account, so the message goes to a new chat of the writer's own, which quotes this one as text. -->
+<!-- Shown over the composer when someone chooses "Start my own chat" on another person's chat: the message goes to a
+     new chat of the writer's own, which quotes this one as text, instead of carrying this one on. -->
 <div role="alertdialog" aria-labelledby="chat-fork-title" aria-describedby="chat-fork-text" class="relative flex flex-col gap-[10px] rounded-[12px] border border-accent/35 bg-surface-3 p-[12px] shadow-popover" data-chat-fork>
 	<div class="flex flex-col gap-[4px]">
 		<span id="chat-fork-title" class="text-[12.5px] font-semibold leading-[1.45] text-fg">This is {owner}'s chat</span>

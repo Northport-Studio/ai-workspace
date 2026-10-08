@@ -35,6 +35,8 @@ export interface PromptInput {
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
 	history: { who: string; text: string }[];
+	/** The sender carries on a chat someone else wrote in last: this turn starts a new agent session, with only the log. */
+	handover?: boolean;
 	sender: string;
 	message: string;
 	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
@@ -54,9 +56,57 @@ export interface PromptEnvironment {
 	gpuOnRunner: boolean;
 	/** The sender may change the workspace's runner and GPU settings. */
 	canManageWorkspace: boolean;
+	/** What the box may use: CPU cores, memory and `/dev/shm` in MB (a limit, or else the machine's). Null: not known. */
+	cpus?: number | null;
+	memoryMb?: number | null;
+	shmMb?: number | null;
+	/** The turn runs in a project's box (its limits can be set for the project alone). */
+	project?: boolean;
+	/** The organization lets agents send environment feedback themselves (`yard feedback`) instead of offering a card. */
+	agentFeedback?: boolean;
+	/** "Docker inside containers" is on: `docker` reaches the workspace's sandboxed daemon. */
+	docker?: boolean;
+	/** The runner could give the workspace Docker (it has Sysbox), but the setting is off. */
+	dockerOnRunner?: boolean;
 }
 
 const STANDARD_BOX: PromptEnvironment = { runnerKind: "official", driver: "docker", gpu: false, gpuOnRunner: false, canManageWorkspace: false };
+
+/** Below this much memory the agent runs heavy checks one at a time. */
+const HEAVY_CHECKS_MB = 8192;
+
+/** "This box has 4 CPUs, 8 GB of memory and 1 GB of /dev/shm." and what that means for running checks. */
+function sizeLine(env: PromptEnvironment): string {
+	const gb = (mb: number) => (mb >= 1024 ? `${Number((mb / 1024).toFixed(1))} GB` : `${mb} MB`);
+	const parts = [
+		env.cpus ? `${Number(env.cpus.toFixed(2))} ${env.cpus === 1 ? "CPU" : "CPUs"}` : null,
+		env.memoryMb ? `${gb(env.memoryMb)} of memory` : null,
+		env.shmMb ? `${gb(env.shmMb)} of /dev/shm` : null,
+	].filter((p): p is string => !!p);
+	if (!parts.length) return "";
+	const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+	const tools = env.driver === "docker" ? " `$YARD_CPUS` and `$YARD_MEMORY_MB` say the same (when a limit is set); `nproc` and `free` follow them." : "";
+	const heavy = env.memoryMb && env.memoryMb < HEAVY_CHECKS_MB ? " With less than 8 GB, run heavy checks (type checks, test suites, builds, browser tests) one at a time, never several in parallel." : "";
+	return ` This box has ${list}.${tools}${heavy}`;
+}
+
+/** What the box says about Docker: there through the workspace's sandboxed daemon, or how to get it. Never installed by hand. */
+function dockerLine(env: PromptEnvironment): string {
+	if (env.driver !== "docker") return "";
+	if (env.docker)
+		return " Docker works here: `docker`, `docker compose` and `docker buildx` talk to this workspace's own sandboxed Docker daemon (`DOCKER_HOST` is set), not the machine's. Ports that containers publish are reached at `docker:<port>`, not `localhost`.";
+	const who = env.canManageWorkspace ? "" : " A workspace owner can turn it on.";
+	return env.dockerOnRunner
+		? ` There is no Docker in this box. The runner supports it: it can be turned on in the workspace's Runner settings ("Docker inside containers"), which restarts the boxes; offer a "configure" card for "workspace-runner" instead of trying to install or start Docker.${who}`
+		: ' There is no Docker in this box, and this runner cannot provide it (it needs the Sysbox runtime). Do not try to install or start Docker; for a database use `yard pg`. If Docker is needed, offer a "configure" card for "workspace-runner" (another runner may have it).';
+}
+
+/** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
+function feedbackStep(env: PromptEnvironment): string {
+	if (env.agentFeedback && env.driver === "docker")
+		return `3. Otherwise, report it to the Yard team yourself, so they can add it (for example to the box image): \`yard feedback "<title>" --details "<what is missing, the command that failed and its error>" --area environment\`. Yard adds the runner's details itself. Say so in one line in your reply ("Reported to Yard: …"); do not also offer a feedback card for it. If \`yard feedback\` is refused, offer the card below instead: { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }.`;
+	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.`;
+}
 
 /** How the agent keeps `.yard/progress.md`: what the sidebar and the spec page show, and what a later turn (or another agent) resumes from. */
 const PROGRESS = `# Progress file
@@ -122,17 +172,19 @@ function environmentSection(env: PromptEnvironment = STANDARD_BOX): string {
 			: `No GPU is attached to this box, and the runner it runs on has none. The workspace can be moved to another runner (one with a GPU) in the workspace's Runner settings.${who}`;
 	const box =
 		env.driver === "docker"
-			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep and the agent CLIs. The display is a virtual one (Xvfb), not a screen."
+			? "You run in a Debian (bookworm) box as the workspace's own user: there is no root and no `sudo`, and `apt-get install` does not work. Its tool set is fixed: git, git-lfs, gh, Python 3 with pip and venv, build-essential, Node 22 with npm and npx, Bun, Chromium, ImageMagick, jq, ripgrep, PostgreSQL and the agent CLIs. The display is a virtual one (Xvfb), not a screen. For a database, \`yard pg start\` runs a Postgres server of this box's own and prints its \`DATABASE_URL\` (\`yard pg url\` prints it again, \`yard pg reset\` empties it, \`yard pg stop\` stops it); use that instead of looking for a hosted database or Docker."
 			: "This runner runs agents directly on its machine, without a box, as the workspace's own user: there is no root and no `sudo`, and the installed tools are whatever that machine has.";
 	return `# When the environment cannot do something
 
-${box} ${gpu}
+${box}${sizeLine(env)} ${gpu}${dockerLine(env)}
 
 When a command fails because something is missing here (a system package, a library, a GPU, a device, root), do not give up silently and do not invent a workaround that hides it. Go down this list and stop at the first step that works:
 
 1. Fix it in user space when that is clean: a Python venv (\`python3 -m venv .venv\`; Debian refuses \`pip install --user\` outside one), \`npx\`/\`bunx\`, a static binary in \`~/.local/bin\` (call it by its path; it is not on PATH). Keep what you install in the task directory or under \`~/.local\`, and say what you installed.
-2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources", "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU and memory limits of the boxes, e.g. when a build is killed for lack of memory).
-3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the runner's details itself.
+2. Otherwise, when a Yard setting would help, say so in a sentence and offer it as a "configure" card: { "kind": "configure", "target": "workspace-runner" | "workspace-resources"${env.project ? ' | "project-resources"' : ""}, "label": "Turn on the GPU", "text": "One sentence on what to change." }. "workspace-runner" opens the Runner tab (move the workspace to another runner, use the runner's GPU); "workspace-resources" the Resources tab (the CPU, memory and /dev/shm limits of the boxes, e.g. when a build is killed for lack of memory)${env.project ? '; "project-resources" this project\'s own limits there, when only this project needs more' : ""}.
+${feedbackStep(env)}
+
+Report a gap also when you have had to work around the same limit of this environment more than once in this project (for example, you ran checks one at a time because of memory, or skipped browser tests), not only when a command fails outright: say what you worked around and how often.
 
 Put these in the same chat-actions block as above. Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use \`sudo\`, or to switch the runner to direct mode.`;
 }
@@ -164,6 +216,7 @@ const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers 
 const TOOLS = `# Seeing your work
 
 - \`yard-shot url <url> -o <file.png>\` renders a page in a headless browser (\`--viewport 390x844\` for a phone, \`--full-page\` for the whole page). It prints warnings for a blank page, content wider than the viewport, and console errors: fix those before you call something done.
+- \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
 - Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
@@ -224,6 +277,7 @@ When you are asked to bring a worktree up to date or to resolve conflicts:
 - In a merge, \`HEAD\` is this project's branch and \`MERGE_HEAD\` is the base. For every conflicted file (\`git diff --name-only --diff-filter=U\`) read the whole file, not only the markers, and keep what both sides wanted. When they cannot both hold, keep what the base does and re-apply this branch's change on top.
 - Never take one side wholesale (\`git checkout --ours .\`, \`--theirs .\`, \`-X ours\`): that throws work away silently.
 - Generated files (lockfiles, generated clients, snapshots, migration journals) are regenerated with the repository's own command after the sources are resolved, not merged by hand.
+- Numbered migrations both sides added (Drizzle's \`NNNN_*.sql\` plus \`meta/_journal.json\` and snapshots): keep the base's migrations and journal, delete this branch's generated migration, and regenerate it with the repository's command (e.g. \`bun run db:generate\`), so it gets the next number.
 - No conflict marker may remain. Run the repository's fast checks (type check, unit tests, linters) and the tests for the files that conflicted, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
 - If you cannot settle a file with confidence, stop with the merge in place and ask; do not guess and do not abort work a person has not seen.`;
 
@@ -270,9 +324,13 @@ function backgroundSection(background: PromptInput["background"], now = Date.now
 	return `# Background work still running\n\nAn earlier turn in this chat left these commands running in the box. Yard follows them and starts a turn for you when the last one ends. You can check on them (their output files, \`ps\`); do not start them again, and do not stop them unless the message asks you to.\n\n${lines.join("\n")}`;
 }
 
-function historySection(history: PromptInput["history"]): string {
+/** Said before the conversation when the chat changed hands: the earlier turns ran in a session this one does not have. */
+const HANDOVER =
+	"The earlier turns of this chat were run by another person's agent session, not by you. You start fresh: you do not remember anything beyond the conversation quoted below, so read it for what was asked and done, and check the files rather than assume what that session did.";
+
+function historySection(history: PromptInput["history"], handover = false): string {
 	if (!history.length) return "";
-	return `<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
+	return `${handover ? `${HANDOVER}\n\n` : ""}<conversation>\nEarlier in this chat (oldest first):\n\n${history.map((h) => `${h.who}:\n${quote(h.text)}`).join("\n\n")}\n</conversation>`;
 }
 
 function workspaceLayout(input: PromptInput): string {
@@ -352,7 +410,7 @@ export function buildPrompt(input: PromptInput): string {
 			: "Nothing was selected, so only the pinned blocks are listed. The canvas has more: open canvas/ or run `yard-canvas list` when the message is about something else on it.";
 	const noContext = !input.container && input.sheet ? `Nothing was selected and nothing is pinned on sheet “${input.sheet.name}”, so no block of it is given as context. Open ${input.sheet.dir}canvas/ or run \`yard-canvas list\` in ${input.sheet.dir} when the message is about something on it.` : NO_CONTEXT;
 	const context = contextSection(input.context, input.attachments, whole, noContext);
-	const history = [historySection(input.history), backgroundSection(input.background)].filter(Boolean).join("\n\n");
+	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
 	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
 

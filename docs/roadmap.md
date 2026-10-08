@@ -148,12 +148,15 @@ and workspace logos and read-only repositories were done in that round.
 - **One health status in the canvas footer** — replaces "API … ms ·
   runner … ms": one indicator whose card has tabs (runner, latencies,
   more). Same as "One health indicator…" (126).
-- **Live cursors** — every session's cursor on the canvas while it moves
-  and for a moment after, as the homepage shows, also two sessions of the
-  same person.
-- **Dragging seen by others** — while a block is dragged, others see it
-  dimmed and locked (read-only, "being moved") and a ghost where it goes;
-  Esc cancels the drag.
+- **Live cursors** — cursors now glide and others see blocks move during a
+  drag. Still open: showing a cursor for a moment after it leaves, and two
+  sessions of the same person (the list filters out your own user id).
+- **Dragging seen by others** — moves are live and eased now. Still open:
+  the dragged block dimmed and locked for others ("being moved"), live
+  resizing and connector drawing, and Esc cancelling the drag.
+- **Who made what** — blocks show their maker's colour once two people made
+  blocks (`byId`). Still open: per-block edit history ("last edited by"),
+  and more than six person colours.
 - **No page zoom in the app** — pinch and browser zoom must not scale the
   app's chrome (the canvas has its own zoom).
 
@@ -475,6 +478,17 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure
+
+- **The merge queue with a real agent.** Queue two projects that change the same line, answer nothing, and let a real agent (Claude Code, Codex) resolve the second one: its item never reads "asked a question" unless that turn's own reply has a `chat-questions` block, also when an earlier question in the project's chat was left unanswered. The chat has one "PR #N … has conflicts" line per head commit, not one per GitHub recheck. Covered by `apps/api/src/lib/merge-queue.test.ts` with stubs, and the full-stack `merge-queue.test.ts` with the scripted agent. The conflict prompt gained a paragraph on numbered migrations; the captured CLI samples were not refreshed for it (no signed-in CLI where this was built).
+- **Open criteria on real GitHub.** Open a pull request from a project with two of five criteria open (one marked `Open: blocked by base branch`): its description ends with **Open criteria** listing both, the blocked one marked; tick one in the spec and the section shows one within a refresh. The push line in the chat ends "· 2 of 5 criteria open". Covered by unit tests of `withOpenCriteria` and `gitEventText`, not against GitHub itself.
+- **Box limits on a real runner.** In a project box with a 2-CPU, 4 GB limit: `nproc` prints 2, `free -m` shows 4096 total, `df -h /dev/shm` shows the set size, and the project's chat has one "This project's box has 4 GB memory, 2 CPUs and …" line, not repeated after a restart. A project override (Settings → Resources → Projects) restarts only that project's box. On a host with LXCFS, `/proc/meminfo` shows the limit too. Covered by `docker.test.ts`, `box-limits.test.ts` and `container-limits.test.ts`; `free` and LXCFS were not run in a real box here.
+- **Postgres and local screenshots in the real box image.** Rebuild the box image and, in a project box: `yard pg start` prints a `DATABASE_URL` that `psql` opens and `bun run db:migrate` applies to; `yard pg reset` empties it; a box restart and `yard pg start` keep the data. `yard-shot file` and `yard-shot dir` were run here against Chromium and Postgres 18 binaries outside the image, not in a rebuilt box. Run `bun run e2e:changed --quick` in a box with 8 GB to confirm the `/dev/shm` launch path.
+- **`yard feedback` with a real agent.** In an organization with **Let agents send feedback about the environment to Yard** on, ask an agent for something its box lacks (a GPU on a runner without one): it runs `yard feedback`, says so in one line, and the admin inbox shows the item as **sent by an agent** with the runner's details. With the setting off it offers the card. Covered by `box-feedback.test.ts` and `prompt.test.ts`, not with a real agent CLI.
+- **A canvas map by a real agent.** Ask an agent to map a repository on the canvas: it writes a note per part, connects them with labelled arrows and lays them out with `yard-canvas layout tree`; the arrows draw with heads and labels, nothing overlaps, and below 50% zoom only titles show. Covered by `store.test.ts`, `layout.test.ts` and `e2e/canvas-connectors.test.ts`, with a scripted agent. Connectors are stored in the canvas's `edges` map.
+- **Docker inside containers on a Sysbox runner.** No runner with Sysbox was available where this was built, so the sidecar has run only against stubbed `docker` calls. On a Linux runner with Sysbox: `yard runner doctor` shows `sandboxedDocker: true`; `yard runner setup` builds `yard-docker:latest`; turn on **Docker inside containers** and in a project's terminal `docker run --rm hello-world` and a two-service `docker compose up` work, a published port answers at `docker:<port>`, and the host's `docker ps` shows only `yard-docker-<workspace>` and the boxes. Check the socket's group on the host (ID-mapped mounts) matches the workspace's gid. Covered by `docker.test.ts` (run args, lifecycle with a stub), `capabilities.test.ts` and `workspace-docker.test.ts`.
+- **Docker sidecar, the rest.** A disk quota for `<dataDir>/docker/<workspace>`, a "Docker" line in Settings → Resources with its size, and `docker system prune` from the UI.
 
 ### Round of 2026-10-06 — memory kills named, check runs borrow memory, node_modules kept
 

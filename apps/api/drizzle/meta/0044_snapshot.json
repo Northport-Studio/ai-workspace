@@ -1,5 +1,5 @@
 {
-  "id": "113c0426-9a70-42e1-b074-26f3791a6ac4",
+  "id": "a4a63b9e-e2a4-4fa7-9e5f-72b39cd3817d",
   "prevId": "1be3ca4f-57f3-4eb6-9c4c-844faecea639",
   "version": "7",
   "dialect": "postgresql",
@@ -569,6 +569,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "agent_feedback": {
+          "name": "agent_feedback",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "created_by": {
           "name": "created_by",
@@ -1978,6 +1985,13 @@
           "notNull": true,
           "default": false
         },
+        "use_docker": {
+          "name": "use_docker",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "delete_worktrees_when_done": {
           "name": "delete_worktrees_when_done",
           "type": "boolean",
@@ -2046,6 +2060,12 @@
         },
         "check_memory_mb": {
           "name": "check_memory_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "shm_mb": {
+          "name": "shm_mb",
           "type": "integer",
           "primaryKey": false,
           "notNull": false
@@ -3699,18 +3719,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "status_request": {
-          "name": "status_request",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status_request_turn_id": {
-          "name": "status_request_turn_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "block_id": {
           "name": "block_id",
           "type": "text",
@@ -3770,6 +3778,30 @@
         },
         "started_by": {
           "name": "started_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "limit_cpus": {
+          "name": "limit_cpus",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "limit_memory_mb": {
+          "name": "limit_memory_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "shm_mb": {
+          "name": "shm_mb",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resources_warned": {
+          "name": "resources_warned",
           "type": "text",
           "primaryKey": false,
           "notNull": false

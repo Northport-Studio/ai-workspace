@@ -4,7 +4,7 @@ slug: features/sharing-and-roles
 description: Organization and workspace roles, the Share dialog, organization-wide access, invites and allowed email domains.
 section: Features
 order: 12
-updated: 2026-10-05
+updated: 2026-10-07
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/canvas/SheetAccessDialog.svelte
@@ -47,6 +47,11 @@ Admins invite people from **Settings → Members → Invite people**:
 
 A new link is shown once, so copy it before you close it. Pending invites
 can be revoked.
+
+Someone new who opens an invite creates their account from it, confirms
+their address with the emailed code and lands in the organization, without
+setting up one of their own. An invite sent to one address fills that
+address in on the signup and sign-in forms.
 
 ## Allowed email domains
 

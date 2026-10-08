@@ -210,6 +210,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 
 	// The workspace canvas: needs the seeded "Asset library" workspace on a live runner.
 	{ id: "workspace-canvas", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex" },
+	// Zoomed out below 50%: every block shows only its title.
+	{ id: "workspace-canvas-titles", path: "/:org/w/:workspace", waitFor: "[data-bid]", needsStack: true, as: "alex", steps: [{ click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { click: "[aria-label='Zoom out']" }, { waitFor: "[data-canvas][data-detail='titles'] [data-far-title]" }] },
 	{
 		id: "workspace-canvas-selected",
 		path: "/:org/w/:workspace",
@@ -1197,6 +1199,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// "Queue for merge": the order, the merge method, "Close projects after merging", and whether the queue waits for CI.
 	{ id: "workspace-merge-queue-confirm", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [...QUEUE_PICK, { click: "[data-queue-selected]" }] },
 	{ id: "workspace-merge-queue-confirm", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show sidebar']" }, ...QUEUE_PICK, { click: "[data-queue-selected]" }] },
+	// A project's own limits, as a chat's Resources button opens them: /dev/shm beside CPU and memory, and the Projects list with the override open.
+	{ id: "workspace-settings-resources-project", path: "/:org/w/:workspace?settings=resources&project=:container", waitFor: "[data-dialog='workspace-settings'] [data-project-limits-form]", needsStack: true, as: "alex" },
 ];
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */

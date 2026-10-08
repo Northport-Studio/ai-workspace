@@ -57,6 +57,8 @@ const base = {
 	parent: BlockId.optional(),
 	/** Display name of whoever created it. */
 	by: z.string().optional(),
+	/** User id of the person who created it; unset for blocks an agent made, and for blocks made before it was kept. */
+	byId: z.string().max(64).optional().catch(undefined),
 	createdAt: z.string().optional(),
 	/** Container canvases: the workspace block this one was linked from. */
 	origin: BlockId.optional(),
@@ -273,6 +275,8 @@ export const Edge = z.object({
 	to: BlockId,
 	label: z.string().trim().max(80).optional().catch(undefined),
 	by: z.string().max(80).optional(),
+	/** User id of the person who drew it; unset for agents. */
+	byId: z.string().max(64).optional().catch(undefined),
 	createdAt: z.string().optional(),
 });
 export type Edge = z.infer<typeof Edge>;

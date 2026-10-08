@@ -410,13 +410,15 @@ export class WorktreeGit {
 	}
 
 	/** The files merging the base in would conflict on. Read from the worktree as it is: nothing is changed. */
-	async loadConflicts(): Promise<void> {
+	async loadConflicts(): Promise<string[]> {
 		this.conflicts = { files: this.conflicts?.files ?? [], loading: true };
 		try {
 			const found = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: this.#params }));
 			this.conflicts = { files: found.files, loading: false };
+			return found.files;
 		} catch {
 			this.conflicts = { files: [], loading: false };
+			return [];
 		}
 	}
 

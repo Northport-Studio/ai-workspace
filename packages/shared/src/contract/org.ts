@@ -31,6 +31,8 @@ export const Org = z
 		defaultEffort: z.string().nullable(),
 		/** Only addresses at these domains may join through invites and invite links. Empty: anyone invited. */
 		allowedEmailDomains: z.array(z.string()),
+		/** Agents may send feedback about their environment to Yard themselves (`yard feedback`); off by default. */
+		agentFeedback: z.boolean(),
 		role: OrgRole,
 		memberCount: z.number().int(),
 		createdAt: z.string(),
@@ -49,6 +51,7 @@ export const UpdateOrgBody = z
 		defaultModel: z.string().max(80).nullable(),
 		defaultEffort: z.string().max(20).nullable(),
 		allowedEmailDomains: z.array(EmailDomain).max(20),
+		agentFeedback: z.boolean(),
 	})
 	.partial()
 	.meta({ id: "UpdateOrgBody" });

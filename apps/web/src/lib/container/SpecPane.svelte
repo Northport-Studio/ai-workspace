@@ -19,6 +19,7 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { api, unwrap } from "#lib/api.ts";
 	import { baseName, operationName } from "./git-ladder.ts";
+	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import QueueMergeDialog from "#lib/workspace/QueueMergeDialog.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
 
@@ -193,19 +194,29 @@
 		failure = null;
 		const inProgress = !!repo.operation;
 		try {
-			if (!inProgress) {
+			const fetch = async () => {
 				try {
 					await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: gitParams(repo) }));
+					return true;
 				} catch (err) {
 					const code = (err as { code?: string }).code ?? null;
 					// A dropped connection says "Failed to fetch", which reads like git's own words: say what happened.
 					const why = code === "network" ? "the connection to Yard dropped (the fetch may have taken too long). Try again." : ((err as Error).message ?? "the request failed");
 					failure = { text: `Could not fetch ${baseName(repo.base)}: ${why}`, code };
-					return;
+					return false;
 				}
-			}
-			// The files are read again as the request is written: the base was just fetched.
-			if (await session.resolveWithAgent(container.id, repo, inProgress ? repo.conflicted : (conflictFiles[conflictKey(repo)] ?? []), inProgress, { workspaceId: container.workspaceId, container: container.slug })) finishing = null;
+			};
+			// The files are read again after the fetch: it may have moved the base.
+			const conflicts = async () => {
+				const found = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: gitParams(repo) }))
+					.then((result) => result.files)
+					.catch(() => conflictFiles[conflictKey(repo)] ?? []);
+				conflictFiles = { ...conflictFiles, [conflictKey(repo)]: found };
+				return found;
+			};
+			const files = await filesToResolve({ inProgress, conflicted: repo.conflicted, fetch, conflicts });
+			if (!files) return;
+			if (await session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })) finishing = null;
 		} catch (err) {
 			failure = { text: `Could not start the agent: ${(err as Error).message ?? "the request failed"}`, code: (err as { code?: string }).code ?? null };
 		} finally {

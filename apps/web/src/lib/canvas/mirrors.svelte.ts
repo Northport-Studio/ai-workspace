@@ -100,14 +100,14 @@ export class MirrorSources {
 	 * Puts a mirror of `source` on another sheet, in a free spot there, the size it has here. The sheet's document is
 	 * opened just for this when no mirror here follows it already. Resolves to the new mirror's id.
 	 */
-	async show(target: CanvasSheet, source: { doc: string; block: string }, size: { w: number; h?: number }, by: string): Promise<string> {
+	async show(target: CanvasSheet, source: { doc: string; block: string }, size: { w: number; h?: number }, author: { by: string; byId: string }): Promise<string> {
 		const followed = this.#sources.get(target.docId);
 		const doc = followed?.doc ?? new Y.Doc();
 		const provider = followed?.provider ?? new DocProvider(this.socket, target.docId, doc);
 		try {
 			await provider.whenSynced(15_000);
 			const spot = emptySpot(readBlocks(doc), size.w ?? DEFAULT_WIDTH.mirror, size.h ?? 200);
-			const block = addBlock(doc, { type: "mirror", x: spot.x, y: spot.y, w: size.w, h: size.h, source, by });
+			const block = addBlock(doc, { type: "mirror", x: spot.x, y: spot.y, w: size.w, h: size.h, source, ...author });
 			return block.id;
 		} finally {
 			// The update is on its way the moment it is made: the document opened for it can go.

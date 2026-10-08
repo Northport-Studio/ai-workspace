@@ -1,8 +1,8 @@
 import { type LoadLevel, RequestError, slugify, type WorkspaceRole } from "@yard/shared";
 import { docIds, parseDocId } from "@yard/shared/canvas";
 import type { Workspace } from "@yard/shared/contract";
-import { and, count, desc, eq, gte, inArray, ne, or } from "drizzle-orm";
-import { boxOomKill, docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { boxOomKill, container, docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
@@ -43,12 +43,29 @@ export function manifestDiff(source: string[], target: string[], limit = 50): st
 
 const RESERVED = new Set(["settings", "runners", "new"]);
 
-export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb });
+export const limitsOf = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "shmMb">) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb });
 /** The limits as people see and set them: the runner's ceilings, and what check runs may borrow on top. */
-export const limitsDto = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "checkMemoryMb">) => ({ ...limitsOf(row), checkMemoryMb: row.checkMemoryMb });
+export const limitsDto = (row: Pick<WorkspaceRow, "limitCpus" | "limitMemoryMb" | "checkMemoryMb" | "shmMb">) => ({ ...limitsOf(row), checkMemoryMb: row.checkMemoryMb });
 
-/** What a runner is told about a workspace: who it is for, whether it gets the GPU, its ceilings, and what its boxes call themselves. */
-export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
+/** What a runner is told about a workspace: who it is for, whether it gets the GPU and Docker, its ceilings, and what its boxes call themselves. */
+export const provisionParams = (row: WorkspaceRow) => ({ workspaceId: row.id, orgId: row.orgId, gpu: row.useGpu, docker: row.useDocker, limits: limitsOf(row), hostname: row.slug.slice(0, 63) });
+
+/** A project's own limits for its box, as the contract shows them (null fields: the workspace's). */
+export const containerLimitsOf = (row: { limitCpus: number | null; limitMemoryMb: number | null; shmMb: number | null }) => ({ cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb });
+
+/** The open projects of a workspace whose box has limits of its own, by slug: what `workspace.provision` sends as `projects`. */
+export async function projectLimits(db: AppDeps["db"], workspaceId: string): Promise<Record<string, { cpus: number | null; memoryMb: number | null; shmMb: number | null }>> {
+	const rows = await db
+		.select({ slug: container.slug, limitCpus: container.limitCpus, limitMemoryMb: container.limitMemoryMb, shmMb: container.shmMb })
+		.from(container)
+		.where(and(eq(container.workspaceId, workspaceId), isNull(container.deletedAt), or(isNotNull(container.limitCpus), isNotNull(container.limitMemoryMb), isNotNull(container.shmMb))));
+	return Object.fromEntries(rows.map((r) => [r.slug, containerLimitsOf(r)]));
+}
+
+/** `provisionParams` with the projects' own limits, read from the database. */
+export async function provisionInput(db: AppDeps["db"], row: WorkspaceRow) {
+	return { ...provisionParams(row), projects: await projectLimits(db, row.id) };
+}
 
 /** Everything about workspaces that is not an HTTP handler: DTOs, provisioning, and what runner events mean. */
 export class Workspaces {
@@ -94,6 +111,7 @@ export class Workspaces {
 						load: links.load(r.id, row.id)?.level ?? null,
 						lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
 						gpu: (caps?.gpu.length ?? 0) > 0,
+						sandboxedDocker: !!caps?.sandboxedDocker,
 						personal: r.scope === "personal" ? { ownerName: owner?.name ?? "", othersCanEdit: r.othersCanEdit } : null,
 					}
 				: null,
@@ -103,6 +121,7 @@ export class Workspaces {
 			defaultModel: row.defaultModel,
 			defaultEffort: row.defaultEffort,
 			useGpu: row.useGpu,
+			useDocker: row.useDocker,
 			deleteWorktreesWhenDone: row.deleteWorktreesWhenDone,
 			autoApproveSpec: row.autoApproveSpec,
 			autoPush: row.autoPush,
@@ -231,7 +250,7 @@ export class Workspaces {
 		const { links } = this.deps;
 		if (!row.runnerId) return;
 		try {
-			const account = await links.call(row.runnerId, "workspace.provision", provisionParams(row), { timeoutMs: 180_000 });
+			const account = await links.call(row.runnerId, "workspace.provision", await provisionInput(this.deps.db, row), { timeoutMs: 180_000 });
 			if (options.restore) {
 				await links.call(row.runnerId, "workspace.restore", { workspaceId: row.id }, { timeoutMs: 15 * 60_000 });
 				// Files are back; clones, worktrees and container boxes are made again around them.
@@ -315,7 +334,7 @@ export class Workspaces {
 			frozen = await this.freeze(sourceId, row.id, true);
 			for (;; attempt++) {
 				try {
-					await links.call(target.id, "workspace.provision", { ...provisionParams(row), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0 }, { timeoutMs: 180_000 });
+					await links.call(target.id, "workspace.provision", { ...(await provisionInput(this.deps.db, row)), gpu: row.useGpu && (links.capabilities(target.id)?.gpu.length ?? 0) > 0, docker: row.useDocker && !!links.capabilities(target.id)?.sandboxedDocker }, { timeoutMs: 180_000 });
 					await this.copy(row.id, sourceId, target.id);
 					await this.verify(row.id, sourceId, target.id);
 					break;
@@ -545,7 +564,7 @@ export class Workspaces {
 		try {
 			const local = await links.call(row.runnerId!, "workspace.unarchive", { workspaceId: row.id, orgId: row.orgId }, { timeoutMs: 10 * 60_000 });
 			if (local.restored) {
-				await links.call(row.runnerId!, "workspace.provision", provisionParams(row), { timeoutMs: 180_000 });
+				await links.call(row.runnerId!, "workspace.provision", await provisionInput(this.deps.db, row), { timeoutMs: 180_000 });
 				await this.deps.containers.rehydrate(row, actorId);
 			} else if ((await storage.resolve({ orgId: row.orgId, workspaceId: row.id })) && row.lastSyncedAt) {
 				await this.provision(row, { restore: true, restoredBy: actorId });

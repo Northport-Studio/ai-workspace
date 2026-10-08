@@ -181,8 +181,8 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(send, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		// One person per chat: their agent account runs it. Someone else's is written into by forking it.
-		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Start your own from it to write here.");
+		// Anyone who may edit writes in any open chat. Each turn runs on its sender's own agent account, in a session of
+		// its own: no session is shared, and someone carrying on another's chat gets its messages as context.
 		if (row.closedAt) throw new RequestError(409, "chat_closed", "This chat was closed. Write in another one.");
 		requireLive(scope, (id) => links.isOnline(id));
 		const body = c.req.valid("json");
@@ -269,19 +269,18 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(retry, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Start your own from it to write here.");
 		requireLive(scope, (id) => links.isOnline(id));
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		// Only whoever sent the failed message retries it (`not_your_message`): it runs on their agent account.
 		return c.json(await chats.retry(row, scope.auth.user), 200);
 	});
 
 	v1.openapi(resume, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		// The continuation runs on the chat owner's agent account, like a retry.
-		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "This is someone else's chat. Only they can resume it.");
 		if (scope.workspace.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
-		return c.json({ queue: await chats.resumeInterrupted(row) }, 200);
+		// The continuation runs on the account the cut-off turn ran on: only its sender resumes it (`not_your_message`).
+		return c.json({ queue: await chats.resumeInterrupted(row, scope.auth.user.id) }, 200);
 	});
 
 	v1.openapi(usage, async (c) => {
@@ -291,9 +290,9 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(resumeUsage, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		// Held messages run on the chat owner's account: theirs to resume.
-		if (row.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_chat", "Only the person whose agent account it is can resume it.");
-		const key = await chats.heldKey(row.id);
-		return c.json({ chats: key ? await chats.resumeUsage(key) : 0 }, 200);
+		// Held messages run on their sender's account: theirs to resume.
+		const held = await chats.heldKey(row.id);
+		if (held && held.userId !== scope.auth.user.id) throw new RequestError(409, "not_your_message", "Only the person whose agent account it is can resume it.");
+		return c.json({ chats: held ? await chats.resumeUsage(held.key) : 0 }, 200);
 	});
 }

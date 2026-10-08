@@ -86,6 +86,19 @@ describe("invites and roles", () => {
 		expect((await late.post(`/v1/invites/${inviteToken(open.url)}/accept`)).status).toBe(404);
 	});
 
+	test("invite links have one slash before /invite when the web URL ends in one", async () => {
+		const slashed = await createTestApp({ PUBLIC_WEB_URL: "https://yard.example/" });
+		try {
+			const alex = await slashed.signUp("alex@northport.dev", "Alex Kim");
+			const org = await body(await alex.post("/v1/orgs", { name: "Northport" }));
+			const created = await body(await alex.post(`/v1/orgs/${org.id}/invites`, { email: "noor@northport.dev", role: "member" }));
+			expect(created.url).toStartWith("https://yard.example/invite/");
+			expect(slashed.lastEmail("noor@northport.dev")).not.toContain("//invite");
+		} finally {
+			await slashed.close();
+		}
+	});
+
 	test("members cannot invite, change roles or remove people", async () => {
 		const members = (await body(await owner.get(`/v1/orgs/${orgId}/members`))).members as { userId: string; email: string; role: string }[];
 		const hannahId = members.find((m) => m.email === "hannah@northport.dev")!.userId;

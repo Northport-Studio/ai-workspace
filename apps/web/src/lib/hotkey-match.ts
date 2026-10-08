@@ -19,6 +19,7 @@ export const KEYS = {
 	undo: "Mod+Z",
 	redo: "Mod+Shift+Z",
 	settings: "Shift+S",
+	owners: "Shift+W",
 	shortcuts: "?",
 	// By the physical key: Shift+1 is "!" on one layout and something else on the next.
 	fit: "Shift+Digit1",

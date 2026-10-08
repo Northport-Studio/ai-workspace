@@ -110,6 +110,25 @@ on as a linked, read-only code block rather than a copy, a note opens sized
 for what it holds (wide when it has pictures or tables), and an agent can
 gather what belongs together into a titled group, one per topic.
 
+## How big an agent's container is
+
+Each container gets the CPU cores, memory and `/dev/shm` (shared memory, which
+browsers and parallel test runners use) set in **Settings → Resources**. The
+workspace's limits apply to every container; under **Projects**, an owner can
+give one project's container more (or less) of each, and that container
+restarts to apply it. `/dev/shm` defaults to 1 GB, at most half the memory
+limit.
+
+Inside the container, `nproc` and `free` report the container's limits, not
+the whole machine's, and `YARD_CPUS` and `YARD_MEMORY_MB` say them plainly.
+The agent is told the same in its instructions, and runs heavy checks one at
+a time when there is less than 8 GB.
+
+When a project's container starts with less than 8 GB of memory, under 4 CPUs
+or under 512 MB of `/dev/shm`, the project's chat gets one line saying so,
+with a **Resources** link for workspace owners to that project's limits. It
+is said again only after the limits change.
+
 ## When a command runs out of memory
 
 A workspace can cap how much memory each of its containers may use
@@ -121,7 +140,7 @@ it. Yard says so by name instead of leaving a bare `Killed`:
   ``yard: `bun run check` was killed: the box hit its 4 GB memory limit (peak 4.0 GB). Run the tests in smaller batches or one file at a time.``
 - In the project's chat, as a line with the command, the limit and the
   peak, and, for workspace owners, a **Raise memory limit** link to the
-  limit. Several kills within a few seconds are one line. The agent reads
+  limit (in a project's chat, to that project's own limits). Several kills within a few seconds are one line. The agent reads
   this line in its next turn too.
 - When the agent program itself is ended for memory, its turn's error says
   so, with the limit and the peak. When it was stopped any other way, the

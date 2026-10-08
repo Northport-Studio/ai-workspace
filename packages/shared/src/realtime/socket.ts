@@ -333,7 +333,7 @@ export class HubSocket {
 		if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(encodeBinaryFrame(kind, docId, payload));
 	}
 
-	sendPresence(presence: { workspaceId: string; view: string; cursor?: { x: number; y: number } | null; selection?: string[] }): void {
+	sendPresence(presence: { workspaceId: string; view: string; cursor?: { x: number; y: number } | null; selection?: string[]; drag?: { ids: string[]; dx: number; dy: number } | null }): void {
 		this.sendJson({ type: "presence", ...presence });
 	}
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Resources: what the containers use right now, where the disk goes, and the limits each container gets. */
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { Banner, Button, EmptyState, LimitField, Meter, SettingsSection, Sparkline, StackedBar, StatTile, UsageRow, type LimitPreset } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -17,11 +17,27 @@
 		runner: RunnerSettings;
 		/** This workspace's agent turns on its runner. */
 		queue?: RunnerQueueState | null;
+		/** A project whose own limits to open and scroll to (from a chat's Resources button). */
+		focusProject?: string | null;
 	}
 
-	let { session, resources, runner, queue = null }: Props = $props();
+	let { session, resources, runner, queue = null, focusProject = null }: Props = $props();
 
-	$effect(() => untrack(() => void queue?.load()));
+	let projectsList = $state<HTMLElement | null>(null);
+	/** The project scrolled to already: once per request, not again whenever the list changes. */
+	let shown: string | null = null;
+	// Asked for a project's own limits: once its row is there, it opens (owners) and comes into view.
+	$effect(() => {
+		const slug = focusProject;
+		const listed = !!slug && resources.projects.some((project) => project.slug === slug);
+		if (!slug || !listed || !projectsList || shown === slug) return;
+		shown = slug;
+		untrack(() => {
+			if (session.isOwner && resources.editing !== slug) resources.editProject(slug);
+			// After the opened form is drawn; at once, the dialog has only just opened.
+			void tick().then(() => projectsList?.querySelector<HTMLElement>(`[data-project-limits="${CSS.escape(slug)}"]`)?.scrollIntoView({ block: "center" }));
+		});
+	});
 
 	async function retryAll() {
 		const result = await queue?.retryAll();
@@ -58,6 +74,9 @@
 			.filter(Boolean)
 			.join(" "),
 	);
+	// `/dev/shm`: the default follows the memory limit; Chromium and parallel test runners want 1 GB or more.
+	const SHM_PRESETS: LimitPreset[] = [{ value: null, label: "Default" }, ...[256, 512, 1024, 2048, 4096].map((n) => ({ value: n, label: n >= 1024 ? `${n / 1024} GB` : `${n} MB` }))];
+	const shmHint = $derived(`Shared memory for browsers and test runners. Default: ${bytes(resources.shmEffectiveMb * 1024 ** 2)} (1 GB, at most half the memory limit). Under 512 MB, browser tests may crash.`);
 	// What a check run may borrow: off, or a size above the memory limit.
 	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
@@ -151,6 +170,9 @@
 				onchange={(value) => (resources.checkGb = value)}
 			/>
 		</div>
+		<div data-limit-shm>
+			<LimitField label="/dev/shm" unit="MB" step={64} min={64} max={16384} value={resources.shmMb} emptyLabel="Default" presets={SHM_PRESETS} hint={shmHint} disabled={!resources.canLimit} onchange={(value) => (resources.shmMb = value)} />
+		</div>
 		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5" data-limits-note>
 			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
 			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}
@@ -164,6 +186,39 @@
 		{/if}
 	</div>
 </SettingsSection>
+
+{#if resources.projects.length}
+	<SettingsSection title="Projects" description="What each project's container gets: the workspace's limits above, or its own where a project needs more (or less). A project's container restarts to apply it.">
+		<div class="flex min-w-0 flex-col divide-y divide-line rounded-[10px] border border-line" data-projects-limits bind:this={projectsList}>
+			{#each resources.projects as project (project.id)}
+				<div class="flex min-w-0 flex-col gap-[10px] px-[12px] py-[10px]" data-project-limits={project.slug} data-overridden={project.overridden || undefined}>
+					<div class="flex min-w-0 items-center gap-[8px]">
+						<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
+							<span class="truncate text-[12.5px] text-fg">{project.title}</span>
+							<span class="truncate font-mono text-[11px] text-fg-4">{project.text} · {project.overridden ? "its own" : "the workspace's"}</span>
+						</div>
+						{#if session.isOwner && resources.editing !== project.slug}
+							<Button variant="ghost" size="sm" disabled={!resources.live} onclick={() => resources.editProject(project.slug)}>{project.overridden ? "Change" : "Override"}</Button>
+						{/if}
+					</div>
+					{#if resources.editing === project.slug}
+						<div class="flex min-w-0 flex-col gap-[12px]" data-project-limits-form>
+							<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.projectDraft.cpus} emptyLabel="Workspace's" presets={CPU_PRESETS.map((preset) => (preset.value === null ? { ...preset, label: "Workspace's" } : preset))} disabled={resources.savingProject} onchange={(value) => (resources.projectDraft = { ...resources.projectDraft, cpus: value })} />
+							<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.projectDraft.memoryGb} emptyLabel="Workspace's" presets={MEMORY_PRESETS.map((preset) => (preset.value === null ? { ...preset, label: "Workspace's" } : preset))} disabled={resources.savingProject} onchange={(value) => (resources.projectDraft = { ...resources.projectDraft, memoryGb: value })} />
+							<LimitField label="/dev/shm" unit="MB" step={64} min={64} max={16384} value={resources.projectDraft.shmMb} emptyLabel="Workspace's" presets={SHM_PRESETS.map((preset) => (preset.value === null ? { ...preset, label: "Workspace's" } : preset))} disabled={resources.savingProject} onchange={(value) => (resources.projectDraft = { ...resources.projectDraft, shmMb: value })} />
+							{#if resources.projectError}<Banner tone="red">{resources.projectError}</Banner>{/if}
+							<div class="flex flex-wrap items-center justify-end gap-[8px]">
+								<Button variant="ghost" size="sm" disabled={resources.savingProject} onclick={() => resources.editProject(null)}>Cancel</Button>
+								{#if project.overridden}<Button variant="ghost" size="sm" disabled={resources.savingProject || !resources.live} onclick={() => resources.saveProject(true)}>Use the workspace's</Button>{/if}
+								<Button variant="soft" size="sm" disabled={!resources.live} loading={resources.savingProject} onclick={() => resources.saveProject()}>Apply to this project</Button>
+							</div>
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</div>
+	</SettingsSection>
+{/if}
 
 {#if queue}
 	<SettingsSection title="Agent queue" description="This workspace's agent turns on its runner: running, waiting for a slot or for the runner's load, waiting for an account's AI usage, or failed. The runner's admins set when turns wait.">

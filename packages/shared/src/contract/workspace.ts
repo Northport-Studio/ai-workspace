@@ -13,6 +13,8 @@ export const WorkspaceLimits = z
 		 * runner has room: at least `memoryMb`, and only with a memory limit. Null: off. Left out of an update: unchanged.
 		 */
 		checkMemoryMb: z.number().int().min(256).max(4_194_304).nullable().optional(),
+		/** Size of each container's `/dev/shm` in MB (Chromium and test runners use it). Null: 1 GB, at most half the memory limit. Left out of an update: unchanged. */
+		shmMb: z.number().int().min(64).max(16_384).nullable().optional(),
 	})
 	.meta({ id: "WorkspaceLimits" });
 export type WorkspaceLimits = z.infer<typeof WorkspaceLimits>;
@@ -31,6 +33,8 @@ export const WorkspaceRunner = z
 		/** When it last connected or went away: while it is offline, since when (ISO time). */
 		lastSeenAt: z.string().nullable(),
 		gpu: z.boolean(),
+		/** Its Docker has the Sysbox runtime: "Docker inside containers" can be turned on. */
+		sandboxedDocker: z.boolean(),
 		personal: z.object({ ownerName: z.string(), othersCanEdit: z.boolean() }).nullable(),
 	})
 	.meta({ id: "WorkspaceRunner" });
@@ -52,6 +56,8 @@ export const Workspace = z
 		defaultModel: z.string().nullable(),
 		defaultEffort: z.string().nullable(),
 		useGpu: z.boolean(),
+		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
+		useDocker: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		/** A project's finished spec is worked on at once, without anyone pressing Work. */
 		autoApproveSpec: z.boolean(),
@@ -118,6 +124,8 @@ export const UpdateWorkspaceBody = z
 		defaultModel: z.string().max(80).nullable(),
 		defaultEffort: z.string().max(20).nullable(),
 		useGpu: z.boolean(),
+		/** "Docker inside containers": `docker` and `docker compose` work in the boxes, through a sandboxed daemon of this workspace's own. Needs a runner with Sysbox (`sandboxedDocker`). */
+		useDocker: z.boolean(),
 		deleteWorktreesWhenDone: z.boolean(),
 		autoApproveSpec: z.boolean(),
 		autoPush: z.boolean(),

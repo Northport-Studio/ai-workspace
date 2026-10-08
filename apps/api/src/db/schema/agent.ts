@@ -1,8 +1,8 @@
 import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
@@ -105,6 +105,12 @@ export const container = pgTable(
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** The project's own limits for its box, over the workspace's (`limitCpus`…). Null: the workspace's. */
+		limitCpus: real("limit_cpus"),
+		limitMemoryMb: integer("limit_memory_mb"),
+		shmMb: integer("shm_mb"),
+		/** The limits the "this box is small" line was last posted for (`cpus/memoryMb/shmMb`): said once per setting. */
+		resourcesWarned: text("resources_warned"),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
@@ -337,8 +343,11 @@ export interface ChatMessageMeta {
 	steered?: boolean;
 	/** An agent message that is the reply so far of a turn that goes on (a message was steered into it). */
 	continued?: boolean;
+	/** A system line saying someone other than whoever wrote last carried the chat on, on their own agent account. */
+	handover?: { userId: string };
 	/** A system line saying the kernel ended a command in the box for memory. Told to the agent in the next turn's history. */
 	memory?: ChatMemoryNotice;
+	resources?: ChatResourcesNotice;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";

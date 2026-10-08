@@ -14,7 +14,7 @@
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import { closeSettings, openSettings, parseSettingsTab, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
+	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
 	import ChatSidebar from "#lib/workspace/ChatSidebar.svelte";
@@ -372,6 +372,7 @@
 				<SettingsDialog
 					{session}
 					tab={settingsTab}
+					project={page.url.searchParams.get(PROJECT_PARAM)}
 					ontab={(tab) => openSettings(tab)}
 					onsaved={saved}
 					onarchived={archived}

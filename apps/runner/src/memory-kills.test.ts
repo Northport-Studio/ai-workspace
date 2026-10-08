@@ -134,7 +134,7 @@ describe("check runs borrow memory (yard run --memory)", () => {
 		const below = await alex.request(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024, checkMemoryMb: 512 } } });
 		expect([below.status, ((await below.json()) as { code: string }).code]).toEqual([400, "check_memory_below_limit"]);
 		const saved = await alex.json<{ limits: unknown }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: 1024, checkMemoryMb: 3072 } } });
-		expect(saved.limits).toEqual({ cpus: null, memoryMb: 1024, checkMemoryMb: 3072 });
+		expect(saved.limits).toEqual({ cpus: null, memoryMb: 1024, shmMb: null, checkMemoryMb: 3072 });
 		// A changed limit applies from the box's next start.
 		await runner.test.call("workspace.stopBoxes", { workspaceId: wsId, force: true });
 
@@ -151,6 +151,6 @@ describe("check runs borrow memory (yard run --memory)", () => {
 
 		// Taking the memory limit away takes the setting with it.
 		const cleared = await alex.json<{ limits: unknown }>(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { limits: { cpus: null, memoryMb: null } } });
-		expect(cleared.limits).toEqual({ cpus: null, memoryMb: null, checkMemoryMb: null });
+		expect(cleared.limits).toEqual({ cpus: null, memoryMb: null, shmMb: null, checkMemoryMb: null });
 	}, 60_000);
 });
