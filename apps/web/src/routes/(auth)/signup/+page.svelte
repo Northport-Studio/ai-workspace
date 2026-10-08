@@ -30,8 +30,10 @@
 
 <svelte:head><title>{earlyAccess ? "Request early access" : "Create an account"} · Yard</title></svelte:head>
 
-<div class="flex flex-col gap-[8px]" data-early-access={earlyAccess ? "" : undefined}>
-	{#if earlyAccess}
+<div class="flex min-h-[64px] flex-col gap-[8px]" data-early-access={earlyAccess ? "" : undefined}>
+	{#if !auth.providersLoaded && !fromInvite}
+		<!-- Until the API says whether this is early access, show neither heading. -->
+	{:else if earlyAccess}
 		<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Request early access</h1>
 		<p class="m-0 text-[14px] leading-[1.5] text-fg-3">Yard is in early access. Create your account and confirm your email; we let people in a few at a time and email you when you're in.</p>
 	{:else}

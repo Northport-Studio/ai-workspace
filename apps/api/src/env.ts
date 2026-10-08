@@ -37,10 +37,13 @@ const EnvSchema = z.object({
 	IGNORE_INITIAL_ADMIN: optional,
 	/**
 	 * Whether new accounts wait for an instance admin's approval (early access) until an admin changes it on
-	 * /admin/system, which then wins. On for the hosted instance; off by default, so a self-run instance and the tests
-	 * keep open signup.
+	 * /admin/system, which then wins. Unset: on in production, so a deployed instance starts in early access; off in
+	 * development and the tests, which keep open signup.
 	 */
-	SIGNUP_REQUIRES_APPROVAL: bool(false),
+	SIGNUP_REQUIRES_APPROVAL: z
+		.string()
+		.optional()
+		.transform((v) => (v == null || v === "" ? undefined : v === "1" || v.toLowerCase() === "true")),
 	/** `console` (logged, not delivered), `smtp`, `resend` or `postmark`. */
 	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console"),
 	/** The sender, e.g. `Yard <yard@example.com>`. Required for every transport but `console`. */
@@ -85,10 +88,11 @@ const EnvSchema = z.object({
 	YARD_TEST_ENDPOINTS: bool(false),
 });
 
-export type Env = z.infer<typeof EnvSchema>;
+export type Env = Omit<z.infer<typeof EnvSchema>, "SIGNUP_REQUIRES_APPROVAL"> & { SIGNUP_REQUIRES_APPROVAL: boolean };
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
-	const env = EnvSchema.parse(source);
+	const parsed = EnvSchema.parse(source);
+	const env = { ...parsed, SIGNUP_REQUIRES_APPROVAL: parsed.SIGNUP_REQUIRES_APPROVAL ?? parsed.NODE_ENV === "production" };
 	if (env.NODE_ENV === "production") {
 		if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required in production");
 		if (env.YARD_ENABLE_FAKE_AGENT || env.YARD_TEST_ENDPOINTS) {

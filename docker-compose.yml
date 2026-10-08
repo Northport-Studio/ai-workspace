@@ -52,6 +52,8 @@ services:
       WEB_ORIGINS: ${PUBLIC_WEB_URL}
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
       TRUST_PROXY: "true"
+      # Early access (new accounts wait for an admin): on unless set to 0; /admin/system overrides it.
+      SIGNUP_REQUIRES_APPROVAL: ${SIGNUP_REQUIRES_APPROVAL:-}
       # The key that seals stored secrets, base64 (head -c 32 /dev/urandom | base64).
       # Back it up: losing or changing it makes every stored sign-in and token unreadable.
       MASTER_KEY: ${MASTER_KEY:?set MASTER_KEY}

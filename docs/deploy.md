@@ -123,7 +123,7 @@ a secret environment variable. It wins over the file.
 | `TRUST_PROXY` | behind a proxy | use `X-Forwarded-For` for rate limits |
 | `S3_*` | no | the bucket for account content (avatars, org images); not used for workspace files |
 | `GITHUB_APP_*` | no | see [github-app.md](github-app.md); without it people connect with personal tokens |
-| `SIGNUP_REQUIRES_APPROVAL` | no | `1`: early access is on until an admin changes it on `/admin/system` (see [Early access](#early-access)); default off, open signup |
+| `SIGNUP_REQUIRES_APPROVAL` | no | `1`: early access is on until an admin changes it on `/admin/system` (see [Early access](#early-access)); unset: on in production, off in development and tests; `0` for open signup |
 | `RUNNER_DIST_DIR` | no | compiled runner archives to serve; `dist/runner` in a checkout, `/app/dist/runner` in the image |
 
 `YARD_ENABLE_FAKE_AGENT` and `YARD_TEST_ENDPOINTS` are test switches; the
@@ -168,7 +168,7 @@ email, and their open session works at once.
 
 The setting is `signup.requiresApproval`, toggled under **Early access** on
 `/admin/system`. Until an admin sets it, `SIGNUP_REQUIRES_APPROVAL` decides
-(off by default). Turning it off lets new sign-ups straight in; people
+(unset, it is on in production). Turning it off lets new sign-ups straight in; people
 already waiting stay waiting until approved.
 
 ## Email

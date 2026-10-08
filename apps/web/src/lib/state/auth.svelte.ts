@@ -49,6 +49,8 @@ class AuthState {
 	githubSignIn = $state(false);
 	/** New accounts wait for an admin, so sign-up asks for early access. */
 	earlyAccess = $state(false);
+	/** `/v1/auth/providers` has answered (or failed), so `earlyAccess` can be trusted. */
+	providersLoaded = $state(false);
 
 	#pending: Promise<void> | null = null;
 
@@ -175,6 +177,8 @@ class AuthState {
 			this.earlyAccess = providers.earlyAccess;
 		} catch {
 			this.githubSignIn = false;
+		} finally {
+			this.providersLoaded = true;
 		}
 	}
 
