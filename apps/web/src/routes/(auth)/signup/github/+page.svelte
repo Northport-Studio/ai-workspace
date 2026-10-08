@@ -19,6 +19,7 @@
 	auth.clearError();
 
 	onMount(async () => {
+		void auth.loadProviders();
 		pending = ticket ? await auth.githubSignup(ticket) : null;
 		if (!pending) {
 			expired = true;
@@ -42,7 +43,7 @@
 	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Finish signing up</h1>
 	<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
 		{#if pending}
-			Signed in to GitHub as <span class="font-semibold text-fg">@{pending.login}</span>. Confirm your email and choose a password — you can still sign in with them if you disconnect GitHub.
+			Signed in to GitHub as <span class="font-semibold text-fg">@{pending.login}</span>. Confirm your email and choose a password — you can still sign in with them if you disconnect GitHub.{#if auth.earlyAccess && !next?.startsWith("/invite/")} Yard is in early access: we'll email you when your account is let in.{/if}
 		{:else if expired}
 			Sign in with GitHub again to start over.
 		{:else}

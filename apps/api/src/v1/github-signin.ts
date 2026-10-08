@@ -17,10 +17,11 @@ import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp } from "../middleware/auth.ts";
 import { issueVerificationCode } from "./auth.ts";
 import { startSecondStep } from "./two-factor.ts";
+import { approvalForNewAccount, signupRequiresApproval } from "../lib/early-access.ts";
 
 const tags = ["auth"];
 
-const providers = createRoute({ method: "get", path: "/auth/providers", tags, summary: "Ways to sign in besides a password", responses: { 200: jsonRes(AuthProviders) } });
+const providers = createRoute({ method: "get", path: "/auth/providers", tags, summary: "Ways to sign in besides a password, and whether sign-up asks for early access", responses: { 200: jsonRes(AuthProviders) } });
 const signinUrl = createRoute({ method: "post", path: "/auth/github/url", tags, summary: "Where to send the browser to sign in with GitHub", request: { body: jsonBody(GithubSigninBody) }, responses: { 200: jsonRes(InstallUrl), ...errorResponses } });
 const pendingSignup = createRoute({ method: "get", path: "/auth/github/signup", tags, summary: "What GitHub said about someone signing up through it", request: { query: z.object({ ticket: z.string() }) }, responses: { 200: jsonRes(GithubSignupPending), ...errorResponses } });
 const completeSignup = createRoute({ method: "post", path: "/auth/github/signup", tags, summary: "Create an account from a GitHub sign-in", request: { body: jsonBody(GithubSignupBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
@@ -64,7 +65,7 @@ export function registerGithubSigninRoutes(v1: App, deps: AppDeps): void {
 	const ghWeb = env.GITHUB_WEB_URL.replace(/\/$/, "");
 	const enabled = () => github.configured && !!env.GITHUB_APP_CLIENT_ID;
 
-	v1.openapi(providers, (c) => c.json({ github: enabled() }, 200));
+	v1.openapi(providers, async (c) => c.json({ github: enabled(), earlyAccess: await signupRequiresApproval(deps) }, 200));
 
 	v1.openapi(signinUrl, async (c) => {
 		await limiter.hit(`signin:ip:${clientIp(c)}`, LIMITS.signinIp);
@@ -94,7 +95,7 @@ export function registerGithubSigninRoutes(v1: App, deps: AppDeps): void {
 		if (await githubUsers.userIdForGithub(pending.profile.githubId)) throw new RequestError(409, "github_account_taken", "That GitHub account is already linked to another Yard account.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps) })
 			.returning();
 		try {
 			await githubUsers.link(created!.id, pending.tokens, pending.profile);

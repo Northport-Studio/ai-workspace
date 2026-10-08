@@ -3,6 +3,7 @@ import type { Invite, Member, Org, PrimaryFactor, User } from "@yard/shared/cont
 import type { UserRow } from "../auth/session.ts";
 import type { orgInvite } from "../db/schema/index.ts";
 import type { OrgRow } from "./scope.ts";
+import { isPendingApproval } from "./early-access.ts";
 
 /** The stored default when it is still set up, else the first method that is (app, passkey, email). */
 export function preferredFactor(available: PrimaryFactor[], stored: PrimaryFactor | null): PrimaryFactor | null {
@@ -23,6 +24,7 @@ export const toUser = (row: UserRow, factors: { passkeys: number; recoveryCodesL
 		name: row.name,
 		emailVerified: !!row.emailVerifiedAt,
 		isAdmin: row.isAdmin,
+		pendingApproval: isPendingApproval(row),
 		twoFactor: { totp: row.totpEnabled, email, ...factors, preferred: preferredFactor(available, row.twoFactorPreferred) },
 		createdAt: row.createdAt.toISOString(),
 	};

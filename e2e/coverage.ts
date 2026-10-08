@@ -184,7 +184,12 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/account/email/**", "apps/web/src/routes/(auth)/email/**", "apps/web/src/lib/state/email-preferences.svelte.ts", "apps/api/src/lib/email-layout.ts", "apps/api/src/lib/email-preferences.ts", "apps/api/src/lib/emails.ts", "apps/api/scripts/email-preview.ts"],
 		run: ["email"],
 	},
-	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org"] },
+	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org", "early-access"] },
+	{
+		why: "early access: approval gate, waiting screen, approving under People",
+		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts"],
+		run: ["early-access", "smoke"],
+	},
 
 	// --- account, organization, runners ----------------------------------------------------------------------------
 	{

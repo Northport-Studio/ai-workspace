@@ -118,14 +118,14 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	// ---- authenticator app ----------------------------------------------------------------
 
 	v1.openapi(totpSetup, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		const secret = newTotpSecret();
 		await secrets.put("user", auth.user.id, TOTP_PENDING, secret);
 		return c.json({ secret, otpauthUrl: otpauthUrl(secret, auth.user.email) }, 200);
 	});
 
 	v1.openapi(totpEnable, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		await limiter.hit(`totp:${auth.user.id}`, LIMITS.signin);
 		const secret = await secrets.get("user", auth.user.id, TOTP_PENDING);
 		if (!secret) throw new RequestError(409, "totp_not_started", "Start adding the authenticator app again.");
@@ -139,7 +139,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(totpDisable, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		await limiter.hit(`totp:${auth.user.id}`, LIMITS.signin);
 		const secret = await secrets.get("user", auth.user.id, TOTP);
 		if (!auth.user.totpEnabled || !secret) return c.json({ ok: true as const }, 200);
@@ -198,7 +198,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(emailSetup, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		if (!auth.user.emailVerifiedAt) throw new RequestError(409, "email_unverified", "Verify your email first.");
 		await limiter.hit(`resend:${auth.user.id}`, LIMITS.resend);
 		const code = newEmailCode();
@@ -208,7 +208,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(emailEnable, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		await limiter.hit(`totp:${auth.user.id}`, LIMITS.signin);
 		const setup = await secrets.getJson<{ hash: string; expiresAt: number }>("user", auth.user.id, EMAIL_PENDING);
 		if (!setup || setup.expiresAt < Date.now()) throw new RequestError(409, "email_factor_not_started", "That code has expired. Send a new one.");
@@ -219,7 +219,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(emailDisable, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		const key = `signin:email:${auth.user.email}`;
 		await limiter.check(key, LIMITS.signin);
 		if (!(await verifyPassword(c.req.valid("json").password, auth.user.passwordHash))) {
@@ -231,7 +231,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(preferred, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		const { method } = c.req.valid("json");
 		if (!((await secondFactors(deps, auth.user)) ?? []).includes(method)) throw new RequestError(409, "factor_not_enabled", "Set that method up first.");
 		const [row] = await db.update(user).set({ twoFactorPreferred: method }).where(eq(user.id, auth.user.id)).returning();
@@ -241,13 +241,13 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	// ---- passkeys -------------------------------------------------------------------------
 
 	v1.openapi(passkeys, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		const rows = await db.select().from(passkey).where(eq(passkey.userId, auth.user.id)).orderBy(passkey.createdAt);
 		return c.json({ passkeys: rows.map(toPasskey) }, 200);
 	});
 
 	v1.openapi(registerOptions, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		const existing = await db.select({ credentialId: passkey.credentialId, transports: passkey.transports }).from(passkey).where(eq(passkey.userId, auth.user.id));
 		const options = await generateRegistrationOptions({
 			rpName: "Yard",
@@ -264,7 +264,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(register, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		const body = c.req.valid("json");
 		const expectedChallenge = await secrets.get("user", auth.user.id, "passkey:challenge");
 		if (!expectedChallenge) throw new RequestError(409, "passkey_not_started", "Start adding the passkey again.");
@@ -285,7 +285,7 @@ export function registerTwoFactorRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(removePasskey, async (c) => {
-		const auth = requireAuth(c);
+		const auth = requireAuth(c, { allowPending: true });
 		await db.delete(passkey).where(and(eq(passkey.id, c.req.valid("param").id), eq(passkey.userId, auth.user.id)));
 		return c.json({ ok: true as const }, 200);
 	});

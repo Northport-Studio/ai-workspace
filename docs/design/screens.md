@@ -9,12 +9,33 @@ app says **project**, and so does this page; component names keep
 
 ## Home — `reference/yard-home.dc.html`
 
-- Top bar: logo mark (15px ring) + "Yard", nav links, Sign in, **Get started**.
-- Hero: caps pill, 72px headline, 19px lead, two CTAs (light primary, outline).
-- Product frame: 16px-radius bordered frame with a screenshot of the canvas.
-- "How it works": caps eyebrow, 40px heading, four numbered cards.
-- Three-column feature row, footer.
-- Components: `Button`, `Logo`, `MarketingCard`.
+A short pitch built around the demo video, in this order (copy in
+`apps/web/src/lib/marketing/content.ts`). No caps eyebrows, pills or status
+dots. Every visual comes from the product itself: no gradients, glows, grid
+or grain backdrops, flat `bg-deep` throughout. The one motif is the canvas's
+selection: the video is framed like a selected block.
+
+- Top bar: logo mark (15px ring) + "Yard", nav links (Demo, How it works,
+  Security, FAQ, Docs), Sign in, **Early access**.
+- Hero, two columns on desktop (one on phones): solid headline (up to 72px)
+  on the left; lead, two CTAs (light primary "Join early access →",
+  outline "▷ Watch the demo") and a plain early-access line on the right.
+- `#demo` — the video with the canvas's selection ring (2px accent), its
+  four corner grips and a teammate's presence cursor. Until `DEMO_VIDEO.url`
+  is set, the canvas scene (`ProductScene`) stands in under a flat scrim,
+  with a "Demo video coming soon" card in its lower left.
+- `#how` — the four steps the video walks through: 36px heading, a lead,
+  four columns (two on tablets, one on phones), each with a top rule, a mono
+  `01`–`04`, a title and a body.
+- `#problem` — 48px statement, then two columns: "Today" (muted text) and
+  "With Yard" (a 2px accent rule on its left).
+- `#security` — six trust claims as a two-column definition list, each with
+  a top rule, title, body and an underlined link to its docs page.
+- `#faq` — heading left, accordion of `<details>` right (a plus turns into
+  ×).
+- `#join` — closing line and note on the left, the button on the right, above
+  the footer.
+- Components: `Button`, `Icon`, `Logo`, `MarketingNav`.
 
 ## Auth — `reference/yard-auth.dc.html`
 
@@ -22,6 +43,13 @@ app says **project**, and so does this page; component names keep
   controls with 10px radius. The prototype shows OAuth and magic-link buttons;
   the app uses the same layout with email + password fields (see coding notes).
 - **Verify email**: same column, 6-digit code field.
+- **Sign up during early access**: the same form titled and submitted as
+  **Join early access**, with a line that we let people in a few at a
+  time (not when coming from an organization invite).
+- **Early access** (`/early-access`): same column; "You're on the early
+  access list", the address the "You're in" email goes to, a note that an
+  invite skips the wait, a full-width **Check again**, then Account settings
+  and Sign out.
 - **Set up your org** (5 steps): left step list (22px numbered dots, active row
   tinted), right card with step content and a Back / Continue footer.
   1. Organization: name + URL slug with `useyard.app/` prefix.

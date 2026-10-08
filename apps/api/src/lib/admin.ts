@@ -71,7 +71,7 @@ export class AdminClaims {
 		// Only while there is still no admin: two people racing cannot both win.
 		const won = await db
 			.update(user)
-			.set({ isAdmin: true, isOwner: true })
+			.set({ isAdmin: true, isOwner: true, approvedAt: sql`coalesce(${user.approvedAt}, now())` })
 			.where(and(eq(user.id, userId), sql`NOT EXISTS (SELECT 1 FROM ${user} u WHERE u.is_admin)`))
 			.returning({ id: user.id });
 		if (!won.length) throw new RequestError(409, "claim_closed", "Someone else became admin first.");

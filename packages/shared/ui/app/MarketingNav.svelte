@@ -13,6 +13,8 @@
 		signInHref: string;
 		/** Target of Get started, or of Open app when signed in. */
 		startHref: string;
+		/** The start button's label while signed out. */
+		startLabel?: string;
 		/** Replaces Sign in / Get started with a single Open app button. */
 		signedIn?: boolean;
 		homeHref?: string;
@@ -20,7 +22,7 @@
 		scrolled?: boolean;
 	}
 
-	let { links, signInHref, startHref, signedIn = false, homeHref = "/", scrolled = false }: Props = $props();
+	let { links, signInHref, startHref, startLabel = "Get started", signedIn = false, homeHref = "/", scrolled = false }: Props = $props();
 </script>
 
 <!--
@@ -43,7 +45,7 @@
 		<a href={signInHref} class="text-[13.5px] text-fg-2 transition-colors duration-100 hover:text-fg">Sign in</a>
 	{/if}
 	<a href={startHref} class="rounded-[9px] bg-accent px-[15px] py-[9px] text-[13.5px] font-semibold text-white transition-[filter] duration-100 hover:brightness-110">
-		{signedIn ? "Open app" : "Get started"}
+		{signedIn ? "Open app" : startLabel}
 	</a>
 </nav>
 </header>

@@ -128,6 +128,7 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/orgs/*/hosters" },
 	{ writes: true, path: "/v1/admin/hosters" },
 	{ writes: true, path: "/v1/admin/users" },
+	{ writes: true, path: "/v1/admin/settings" },
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
 ];
 
