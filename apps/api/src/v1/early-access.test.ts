@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { auditEvent, user } from "../db/schema/index.ts";
-import { loadEnv } from "../env.ts";
+import { setSignupRequiresApproval } from "../lib/early-access.ts";
 import { createTestApp, body, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -28,16 +28,9 @@ async function claimAdmin(who: TestUser): Promise<void> {
 const codeOf = async (res: Response) => ((await res.json()) as { code: string }).code;
 
 describe("early access", () => {
-	test("is on by default in production and off in development, unless SIGNUP_REQUIRES_APPROVAL says otherwise", () => {
-		const prod = { NODE_ENV: "production", DATABASE_URL: "postgres://localhost/yard" };
-		expect(loadEnv(prod).SIGNUP_REQUIRES_APPROVAL).toBe(true);
-		expect(loadEnv({ ...prod, SIGNUP_REQUIRES_APPROVAL: "0" }).SIGNUP_REQUIRES_APPROVAL).toBe(false);
-		expect(loadEnv({ NODE_ENV: "development" }).SIGNUP_REQUIRES_APPROVAL).toBe(false);
-		expect(loadEnv({ NODE_ENV: "test", SIGNUP_REQUIRES_APPROVAL: "1" }).SIGNUP_REQUIRES_APPROVAL).toBe(true);
-	});
-
 	test("a new account is held back with pending_approval until an admin approves it; approval is audited, mailed and takes effect at once", async () => {
-		t = await createTestApp({ SIGNUP_REQUIRES_APPROVAL: "1" });
+		t = await createTestApp();
+		await setSignupRequiresApproval(t.deps, true);
 		// The sign-up form asks for early access.
 		expect(await body(await t.app.request("/v1/auth/providers"))).toMatchObject({ earlyAccess: true });
 		const alex = await t.signUp("alex@northport.dev");
@@ -75,7 +68,8 @@ describe("early access", () => {
 	});
 
 	test("an API key of a waiting account gets nowhere either", async () => {
-		t = await createTestApp({ SIGNUP_REQUIRES_APPROVAL: "1" });
+		t = await createTestApp();
+		await setSignupRequiresApproval(t.deps, true);
 		const sam = await t.signUp("sam@elsewhere.dev");
 		// Keys cannot be made while waiting, so give the account one directly, as if it was made before.
 		await t.deps.db.update(user).set({ approvedAt: new Date() }).where(eq(user.id, sam.id));
@@ -87,7 +81,8 @@ describe("early access", () => {
 	});
 
 	test("accepting an organization invite lets the account in", async () => {
-		t = await createTestApp({ SIGNUP_REQUIRES_APPROVAL: "1" });
+		t = await createTestApp();
+		await setSignupRequiresApproval(t.deps, true);
 		const alex = await t.signUp("alex@northport.dev");
 		await claimAdmin(alex);
 		const org = await body(await alex.post("/v1/orgs", { name: "Northport" }));
@@ -116,7 +111,7 @@ describe("early access", () => {
 		// Only admins change it.
 		expect((await sam.put("/v1/admin/settings/signup", { requiresApproval: false })).status).toBe(403);
 
-		// The stored setting wins over the environment's default.
+		// Turning it off opens signup again.
 		expect((await alex.put("/v1/admin/settings/signup", { requiresApproval: false })).status).toBe(200);
 		expect(await body(await t.app.request("/v1/auth/providers"))).toMatchObject({ earlyAccess: false });
 		const kim = await t.signUp("kim@elsewhere.dev");

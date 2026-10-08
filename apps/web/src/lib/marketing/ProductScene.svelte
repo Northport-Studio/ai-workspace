@@ -37,7 +37,7 @@
 <div class="scene relative overflow-hidden rounded-[10px] bg-bg" style="aspect-ratio:16/8.5" aria-hidden="true" inert>
 	<div class="scene-stage canvas-dots pointer-events-none absolute left-0 top-0 origin-top-left select-none" style="width:{W}px;height:{H}px">
 		<BlockFrame id="scene-note" x={70} y={60} width={310} selected>
-			<NoteBlock author="Alex" preview={NOTE} />
+			<NoteBlock author="Henrik" preview={NOTE} />
 		</BlockFrame>
 		<BlockFrame id="scene-link" x={430} y={52} width={236} selected={false}>
 			<LinkBlock
@@ -70,7 +70,7 @@
 				selected={false}
 			/>
 		</BlockFrame>
-		<PresenceCursor x={600} y={330} name="Maya" colorClass="bg-avatar-2" />
+		<PresenceCursor x={600} y={330} name="Andrew" colorClass="bg-avatar-2" />
 		<PresenceCursor x={330} y={250} name="Sam" colorClass="bg-avatar-3" />
 	</div>
 </div>

@@ -18,7 +18,7 @@ selection: the video is framed like a selected block.
 - Top bar: logo mark (15px ring) + "Yard", nav links (Demo, How it works,
   Security, FAQ, Docs), Sign in, **Early access**.
 - Hero, two columns on desktop (one on phones): solid headline (up to 72px)
-  on the left; lead, two CTAs (light primary "Request early access →",
+  on the left; lead, two CTAs (light primary "Join early access →",
   outline "▷ Watch the demo") and a plain early-access line on the right.
 - `#demo` — the video with the canvas's selection ring (2px accent), its
   four corner grips and a teammate's presence cursor. Until `DEMO_VIDEO.url`
@@ -44,7 +44,7 @@ selection: the video is framed like a selected block.
   the app uses the same layout with email + password fields (see coding notes).
 - **Verify email**: same column, 6-digit code field.
 - **Sign up during early access**: the same form titled and submitted as
-  **Request early access**, with a line that we let people in a few at a
+  **Join early access**, with a line that we let people in a few at a
   time (not when coming from an organization invite).
 - **Early access** (`/early-access`): same column; "You're on the early
   access list", the address the "You're in" email goes to, a note that an

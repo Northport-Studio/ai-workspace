@@ -86,7 +86,7 @@
 					{#each ["-left-[5px] -top-[5px]", "-right-[5px] -top-[5px]", "-bottom-[5px] -left-[5px]", "-bottom-[5px] -right-[5px]"] as pos (pos)}
 						<span class={["pointer-events-none absolute size-[10px] rounded-[3px] border border-accent bg-fg", pos]} aria-hidden="true"></span>
 					{/each}
-					<div class="pointer-events-none absolute right-[18%] top-[-14px] hidden md:block"><PresenceCursor x={0} y={0} name="Priya" colorClass="bg-avatar-4" /></div>
+					<div class="pointer-events-none absolute right-[18%] top-[-14px] hidden md:block"><PresenceCursor x={0} y={0} name="Henrik" colorClass="bg-avatar-4" /></div>
 				</figure>
 			</section>
 

@@ -37,7 +37,7 @@ describe("early access", () => {
 		try {
 			// The form says what signing up means while early access is on.
 			await page.waitForSelector("[data-early-access]");
-			expect(await page.locator("h1").innerText()).toBe("Request early access");
+			expect(await page.locator("h1").innerText()).toBe("Join early access");
 			await page.fill("form[data-page='signup'] input[name='name']", "Riley Chen");
 			await page.fill("form[data-page='signup'] input[name='email']", "riley@early.dev");
 			await page.fill("form[data-page='signup'] input[name='password']", PASSWORD);

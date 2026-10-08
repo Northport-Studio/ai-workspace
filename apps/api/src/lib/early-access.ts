@@ -7,10 +7,10 @@ import type { AppDeps } from "../deps.ts";
 /** The `setting` key that turns early access on or off for the instance. */
 export const REQUIRES_APPROVAL_KEY = "signup.requiresApproval";
 
-/** Whether a new account waits for an admin: the instance setting, else `SIGNUP_REQUIRES_APPROVAL`. */
-export async function signupRequiresApproval(deps: Pick<AppDeps, "db" | "env">): Promise<boolean> {
+/** Whether a new account waits for an admin: the instance setting on /admin/system, off until an admin turns it on. */
+export async function signupRequiresApproval(deps: Pick<AppDeps, "db">): Promise<boolean> {
 	const [row] = await deps.db.select({ value: setting.value }).from(setting).where(eq(setting.key, REQUIRES_APPROVAL_KEY));
-	return typeof row?.value === "boolean" ? row.value : deps.env.SIGNUP_REQUIRES_APPROVAL;
+	return typeof row?.value === "boolean" ? row.value : false;
 }
 
 export async function setSignupRequiresApproval(deps: Pick<AppDeps, "db">, on: boolean): Promise<void> {
@@ -21,7 +21,7 @@ export async function setSignupRequiresApproval(deps: Pick<AppDeps, "db">, on: b
 }
 
 /** `approvedAt` for an account created now: null (waiting) while early access is on. */
-export async function approvalForNewAccount(deps: Pick<AppDeps, "db" | "env">): Promise<Date | null> {
+export async function approvalForNewAccount(deps: Pick<AppDeps, "db">): Promise<Date | null> {
 	return (await signupRequiresApproval(deps)) ? null : new Date();
 }
 

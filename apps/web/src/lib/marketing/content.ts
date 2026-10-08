@@ -22,7 +22,7 @@ export const NAV_LINKS: NavLink[] = [
 ];
 
 /** The call to action everywhere on the page. Yard is in early access: an admin lets each new account in. */
-export const ACCESS_CTA = { label: "Request early access →", navLabel: "Early access", href: "/signup" };
+export const ACCESS_CTA = { label: "Join early access →", navLabel: "Early access", href: "/signup" };
 
 export const HERO = {
 	headline: "Plan it together. Agents build it in isolated containers.",
@@ -165,7 +165,7 @@ export const FAQ = [
 	},
 	{
 		q: "How do I get access?",
-		a: "Request early access with your email. We let new accounts in a few at a time and email you when you're in. Teammates invited to an existing organization get in straight away.",
+		a: "Join early access with your email. We let new accounts in a few at a time and email you when you're in. Teammates invited to an existing organization get in straight away.",
 	},
 	{
 		q: "What does early access mean?",
@@ -175,7 +175,7 @@ export const FAQ = [
 
 export const CLOSING = {
 	heading: "Hand your next task to an agent, with the context it needs.",
-	lead: "Yard is in early access. Request it now and we'll email you when you're in.",
+	lead: "Yard is in early access. Join now and we'll email you when you're in.",
 };
 
 export const FOOTER_LINKS: NavLink[] = [

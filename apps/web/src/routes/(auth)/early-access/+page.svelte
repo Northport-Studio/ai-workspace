@@ -24,7 +24,7 @@
 	}
 </script>
 
-<svelte:head><title>Early access requested · Yard</title></svelte:head>
+<svelte:head><title>Early access · Yard</title></svelte:head>
 
 <div class="flex flex-col gap-[8px]" data-page="early-access">
 	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">You're on the early access list</h1>
