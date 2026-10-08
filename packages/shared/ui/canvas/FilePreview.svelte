@@ -65,16 +65,16 @@
 </script>
 
 {#snippet message(textLine: string, retry = false)}
-	<div class="flex h-full min-h-[64px] flex-col items-center justify-center gap-[6px] px-[12px] py-[10px] text-center text-[11.5px] leading-[1.45] text-fg-4" data-file-preview-message>
+	<div class="flex h-full min-h-[64px] flex-col items-center justify-center gap-[6px] px-[12px] py-[10px] text-center text-small text-fg-muted" data-file-preview-message>
 		<span>{textLine}</span>
 		{#if retry && onretry && !offline}
-			<button type="button" data-nodrag class="rounded-[6px] border border-line-3 bg-transparent px-[8px] py-[2px] text-[11px] text-fg-2 hover:bg-hover-3" onclick={onretry}>Try again</button>
+			<button type="button" data-nodrag class="rounded-control border border-line-strong bg-transparent px-[8px] py-[2px] text-small text-fg hover:bg-surface-active" onclick={onretry}>Try again</button>
 		{/if}
 	</div>
 {/snippet}
 
 <div
-	class={cx("relative flex min-w-0 flex-col overflow-hidden", area, kind !== "audio" && !full && "rounded-[7px] bg-bg-deep", full && "bg-input")}
+	class={cx("relative flex min-w-0 flex-col overflow-hidden", area, kind !== "audio" && !full && "rounded-control bg-bg", full && "bg-bg")}
 	data-file-preview={kind}
 	data-preview-state={textual ? (text?.status ?? "idle") : src ? "ready" : "idle"}
 >
@@ -87,16 +87,16 @@
 	{:else if kind === "video"}
 		{#if src}
 			<!-- svelte-ignore a11y_media_has_caption -->
-			<video {src} controls preload="metadata" playsinline data-nodrag class="h-full w-full bg-bg-deep object-contain" aria-label={name}></video>
+			<video {src} controls preload="metadata" playsinline data-nodrag class="h-full w-full bg-bg object-contain" aria-label={name}></video>
 		{:else}
-			<div class="placeholder-stripes grid h-full w-full place-items-center text-fg-5"><Icon name="play" size={18} /></div>
+			<div class="placeholder-stripes grid h-full w-full place-items-center text-fg-muted"><Icon name="play" size={18} /></div>
 		{/if}
 	{:else if kind === "audio"}
 		<div class={cx("flex items-center", full ? "h-full justify-center p-[24px]" : "")}>
 			{#if src}
 				<audio {src} controls preload="metadata" data-nodrag class={cx("h-[36px] w-full", full && "max-w-[520px]")} aria-label={name}></audio>
 			{:else}
-				<div class="placeholder-stripes h-[36px] w-full rounded-[18px]"></div>
+				<div class="placeholder-stripes h-[36px] w-full rounded-panel"></div>
 			{/if}
 		</div>
 	{:else if kind === "pdf"}
@@ -106,12 +106,12 @@
 		{:else if failed}
 			{@render message(reason, true)}
 		{:else}
-			<div class="placeholder-stripes grid h-full w-full place-items-center text-fg-5"><Icon name="file" size={18} /></div>
+			<div class="placeholder-stripes grid h-full w-full place-items-center text-fg-muted"><Icon name="file" size={18} /></div>
 		{/if}
 	{:else if textual}
 		{#if !text || text.status === "loading"}
 			<div class="flex flex-col gap-[7px] px-[11px] py-[10px]" aria-label="Loading the preview" role="status">
-				{#each [82, 64, 90, 48, 70] as width, i (i)}<span class="h-[7px] animate-pulse rounded-[3px] bg-line-2" style="width:{width}%"></span>{/each}
+				{#each [82, 64, 90, 48, 70] as width, i (i)}<span class="h-[7px] rounded-control bg-line-strong" style="width:{width}%"></span>{/each}
 			</div>
 		{:else if text.status === "binary"}
 			{@render message("Binary file: no text to show.")}
@@ -120,36 +120,36 @@
 		{:else}
 			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
 				{#if kind === "markdown"}
-					<div class={cx("file-md break-words text-fg-2", full ? "mx-auto max-w-[760px] px-[28px] py-[24px] text-[14px] leading-[1.6]" : "px-[11px] py-[9px] text-[11.5px] leading-[1.5]")}>
+					<div class={cx("file-md break-words text-fg", full ? "mx-auto max-w-[760px] px-[28px] py-[24px] text-small" : "px-[11px] py-[9px] text-small")}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, only workspace images -->
 						{@html text.html ?? ""}
 					</div>
 				{:else if kind === "code" && text.lines}
-					<div class={cx("hljs-host w-max min-w-full font-mono text-fg-3", full ? "py-[12px] text-[12.5px] leading-[1.75]" : "py-[8px] text-[10.5px] leading-[1.65]")}>
+					<div class={cx("hljs-host w-max min-w-full font-mono text-fg-muted", full ? "py-[12px] text-small" : "py-[8px] text-small")}>
 						{#each text.lines as line, i (i)}
 							<div class={cx("flex", full ? "gap-[14px] px-[14px]" : "gap-[10px] px-[10px]")}>
-								<span class="flex-none select-none text-right text-fg-6" style="width:{numberWidth}">{i + 1}</span>
+								<span class="flex-none select-none text-right text-fg-muted" style="width:{numberWidth}">{i + 1}</span>
 								<!-- eslint-disable-next-line svelte/no-at-html-tags -- highlight.js output of escaped text -->
 								<span class="whitespace-pre">{@html line || " "}</span>
 							</div>
 						{/each}
 					</div>
 				{:else}
-					<pre class={cx("m-0 whitespace-pre-wrap break-words font-mono text-fg-3", full ? "px-[20px] py-[16px] text-[12.5px] leading-[1.7]" : "px-[11px] py-[9px] text-[10.5px] leading-[1.6]")}>{text.text}</pre>
+					<pre class={cx("m-0 whitespace-pre-wrap break-words font-mono text-fg-muted", full ? "px-[20px] py-[16px] text-small" : "px-[11px] py-[9px] text-small")}>{text.text}</pre>
 				{/if}
 				{#if text.truncated && full}
-					<div class="px-[20px] pb-[16px] font-mono text-[11px] text-fg-5" data-file-preview-truncated>… truncated: only the first {limit} are shown. Download the file for the rest.</div>
+					<div class="px-[20px] pb-[16px] font-mono text-small text-fg-muted" data-file-preview-truncated>… truncated: only the first {limit} are shown. Download the file for the rest.</div>
 				{/if}
 			</div>
 			{#if !full && !scroll}
 				<!-- Cut off at the bottom of the block: it fades rather than ends mid-line. -->
-				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-gradient-to-b from-transparent to-bg-deep"></div>
+				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-gradient-to-b from-transparent to-bg"></div>
 			{/if}
 			{#if text.truncated && !full}
-				<span class="absolute bottom-[4px] right-[8px] font-mono text-[9.5px] text-fg-5" data-file-preview-truncated>… truncated</span>
+				<span class="absolute bottom-[4px] right-[8px] font-mono text-small text-fg-muted" data-file-preview-truncated>… truncated</span>
 			{/if}
 			{#if text.error && !text.refreshing}
-				<span class={cx("absolute right-[8px] top-[6px] rounded-[4px] bg-surface-3/90 px-[5px] py-[1px] font-mono text-[9.5px]", "text-fg-4")} title={reason}>last copy</span>
+				<span class={cx("absolute right-[8px] top-[6px] rounded-control bg-surface px-[5px] py-[1px] font-mono text-small", "text-fg-muted")} title={reason}>last copy</span>
 			{/if}
 		{/if}
 	{/if}
@@ -178,7 +178,7 @@
 		margin: 0;
 		font-weight: 600;
 		line-height: 1.3;
-		color: var(--color-fg);
+		color: var(--text);
 	}
 
 	.file-md :global(h1) {
@@ -195,20 +195,20 @@
 
 	.file-md :global(strong) {
 		font-weight: 600;
-		color: var(--color-fg);
+		color: var(--text);
 	}
 
 	.file-md :global(code) {
 		font-family: var(--font-mono);
 		font-size: 0.92em;
-		background: var(--color-hover-2);
-		border-radius: 4px;
+		background: var(--surface-hover);
+		border-radius: var(--radius-control);
 		padding: 1px 4px;
 	}
 
 	.file-md :global(pre) {
-		background: var(--color-surface-3);
-		border-radius: 7px;
+		background: var(--surface);
+		border-radius: var(--radius-control);
 		padding: 8px 10px;
 		overflow: hidden;
 	}
@@ -233,22 +233,22 @@
 	}
 
 	.file-md :global(li::marker) {
-		color: var(--color-fg-5);
+		color: var(--text-muted);
 	}
 
 	.file-md :global(blockquote) {
-		border-left: 2px solid var(--color-line-3);
+		border-left: 2px solid var(--line-strong);
 		padding-left: 0.8em;
-		color: var(--color-fg-3);
+		color: var(--text-muted);
 	}
 
 	.file-md :global(hr) {
 		border: 0;
-		border-top: 1px solid var(--color-line-soft);
+		border-top: 1px solid var(--line);
 	}
 
 	.file-md :global(a) {
-		color: var(--color-accent-link);
+		color: var(--accent-text);
 		text-decoration: underline;
 	}
 
@@ -270,7 +270,7 @@
 		display: block;
 		max-width: 100%;
 		height: auto;
-		border-radius: 8px;
+		border-radius: var(--radius-panel);
 	}
 
 	/* A wide table scrolls inside its own box. */
@@ -285,7 +285,7 @@
 
 	.file-md :global(th),
 	.file-md :global(td) {
-		border: 1px solid var(--color-line-soft);
+		border: 1px solid var(--line);
 		padding: 2px 6px;
 		text-align: left;
 	}

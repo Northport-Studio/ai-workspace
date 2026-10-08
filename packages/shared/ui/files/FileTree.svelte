@@ -58,7 +58,7 @@
 
 	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
 
-	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red", C: "bg-red-solid" };
+	const BADGES = { A: "bg-ok", M: "bg-warn", D: "bg-danger", C: "bg-danger" };
 	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
 
 	const ROOM = {
@@ -117,14 +117,14 @@
 
 	const action = $derived(
 		cx(
-			"grid h-[20px] min-w-[20px] flex-none place-items-center rounded-[5px] border px-[4px] font-sans text-[12px] leading-none",
-			paper ? "border-paper-line-3 bg-paper-white text-ink-3 hover:bg-paper" : "border-line-3 bg-surface-3 text-fg-2 hover:bg-hover-3",
+			"grid h-[20px] min-w-[20px] flex-none place-items-center rounded-control border px-[4px] font-sans text-small leading-none",
+			paper ? "border-line-strong bg-surface text-fg-muted hover:bg-surface" : "border-line-strong bg-surface text-fg hover:bg-surface-active",
 		),
 	);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="flex min-w-0 flex-col font-mono text-[12px]" role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class="flex min-w-0 flex-col font-mono text-small" role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
 		{@const current = (!node.dir && node.path === selected) || !!selection?.has(node.path)}
 		<div class="group relative flex min-w-0" data-file-row={node.path} data-dir={node.dir ? "true" : undefined}>
@@ -137,14 +137,14 @@
 				tabindex={node.path === tabStop ? 0 : -1}
 				data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
 				class={cx(
-					"flex min-w-0 flex-1 items-center gap-[6px] rounded-[6px] border-none py-[5px] pr-[8px] text-left leading-[1.5] outline-none",
+					"flex min-w-0 flex-1 items-center gap-[6px] rounded-control border-none py-[5px] pr-[8px] text-left outline-none",
 					// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
 					onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
 					// Room for the buttons that lie over the end of the row while it is pointed at.
 					onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
 					paper
-						? cx(current ? "bg-paper-selected" : "bg-transparent hover:bg-paper-fill/60 focus-visible:bg-paper-fill/60", node.dir ? "text-ink-5" : "text-ink")
-						: cx(current ? "bg-accent/16" : "bg-transparent hover:bg-white/4 focus-visible:bg-white/8", node.dir ? "text-fg-3" : "text-fg-2"),
+						? cx(current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover", node.dir ? "text-fg-muted" : "text-fg")
+						: cx(current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover", node.dir ? "text-fg-muted" : "text-fg"),
 				)}
 				style="padding-left:{8 + node.depth * 14}px"
 				title={node.path}
@@ -159,10 +159,10 @@
 				{/if}
 				<span class="min-w-0 flex-1 truncate">{node.name}</span>
 				{#if node.onCanvas}
-					<span class={cx("h-[5px] w-[5px] flex-none rounded-full", paper ? "bg-paper-check" : "bg-accent")} title="On the canvas"></span>
+					<span class={cx("h-[5px] w-[5px] flex-none rounded-full", paper ? "bg-line-strong" : "bg-accent")} title="On the canvas"></span>
 				{/if}
 				{#if node.badge}
-					<span class={cx("flex-none rounded-[4px] px-[5px] py-[1px] font-mono text-[9px] font-semibold text-white", BADGES[node.badge])} title={BADGE_LABELS[node.badge]}>{node.badge}</span>
+					<span class={cx("flex-none rounded-control px-[5px] py-[1px] font-mono text-small font-semibold text-fg", BADGES[node.badge])} title={BADGE_LABELS[node.badge]}>{node.badge}</span>
 				{/if}
 			</button>
 			{#if (onadd && !node.dir) || onmenu}

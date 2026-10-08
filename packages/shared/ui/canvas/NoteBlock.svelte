@@ -78,14 +78,14 @@
 
 {#snippet text(line: NotePreviewLine)}
 	{#if line.kind === "rule"}
-		<hr class="my-[4px] w-full border-0 border-t border-paper-line" data-note-rule />
+		<hr class="my-[4px] w-full border-0 border-t border-line" data-note-rule />
 	{:else if line.kind === "code"}
-		<pre class="m-0 min-w-0 flex-1 overflow-hidden rounded-[7px] bg-paper-panel px-[9px] py-[6px] font-mono text-[11.5px] leading-[1.6] whitespace-pre-wrap break-words text-fg" data-note-code>{line.text}</pre>
+		<pre class="m-0 min-w-0 flex-1 overflow-hidden rounded-control bg-bg-subtle px-[9px] py-[6px] font-mono text-small whitespace-pre-wrap break-words text-fg" data-note-code>{line.text}</pre>
 	{:else}
 		<span
 			class={cx(
 				"min-w-0 flex-1 whitespace-pre-wrap break-words",
-				line.kind === "h" ? "text-[15.5px] font-semibold leading-[1.35] text-ink" : line.kind === "quote" ? "text-[13px] leading-[1.55] text-ink-4" : "text-[13px] leading-[1.55] text-ink-2",
+				line.kind === "h" ? "text-body font-semibold text-fg" : line.kind === "quote" ? "text-small text-fg-muted" : "text-small text-fg",
 			)}
 		>
 			{line.text}
@@ -95,8 +95,8 @@
 
 <!-- `h-full`: in a block that was given a height the text takes the room under the label and scrolls. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="paper flex h-full flex-col gap-[5px] rounded-[12px] bg-paper px-[14px] py-[12px] leading-[normal] text-ink" {onpointerdown} {ondblclick}>
-	<span class="flex-none font-mono text-[10px] font-medium tracking-[.06em] text-ink-5">NOTE · {author.toUpperCase()}</span>
+<div class="paper flex h-full flex-col gap-[5px] rounded-panel bg-surface px-[14px] py-[12px] text-fg" {onpointerdown} {ondblclick}>
+	<span class="flex-none font-mono text-small font-medium text-fg-muted">NOTE · {author.toUpperCase()}</span>
 	<!-- The body reaches the card's edges: the editor's block handles sit in that padding and must not be clipped. -->
 	<div
 		bind:this={body}
@@ -116,25 +116,25 @@
 							{#each group.lines as line, i (i)}
 								<div class="flex items-start gap-[7px]" role={line.kind === "li" || line.kind === "ol" || line.kind === "todo" ? "listitem" : undefined} style={line.depth ? `padding-left:${line.depth * INDENT_PX}px` : undefined}>
 									{#if line.kind === "ol"}
-										<span class="flex-none text-right text-[13px] leading-[1.55] text-ink-5 tabular-nums" style="min-width:{digits}ch" data-note-number>{line.number ?? 1}.</span>
+										<span class="flex-none text-right text-small text-fg-muted tabular-nums" style="min-width:{digits}ch" data-note-number>{line.number ?? 1}.</span>
 									{:else if line.kind === "todo"}
-										<span class="flex-none text-[13px] leading-[1.55] text-ink-5" role="img" aria-label={line.done ? "Done" : "To do"}>
+										<span class="flex-none text-small text-fg-muted" role="img" aria-label={line.done ? "Done" : "To do"}>
 											{line.done ? "☑" : "☐"}
 										</span>
 									{:else if line.kind === "li"}
-										<span class="flex-none text-[13px] leading-[1.55] text-ink-5">•</span>
+										<span class="flex-none text-small text-fg-muted">•</span>
 									{:else}
 										<!-- Text that continues the item above: under its text, without a mark of its own. -->
-										<span class="flex-none text-[13px] leading-[1.55] text-transparent" aria-hidden="true">•</span>
+										<span class="flex-none text-small text-transparent" aria-hidden="true">•</span>
 									{/if}
 									{@render text(line)}
 								</div>
 							{/each}
 						</div>
 					{:else if group.kind === "quote"}
-						<div class="flex flex-col gap-[5px] border-l-[3px] border-paper-line-3 pl-[10px]" data-note-quote>
+						<div class="flex flex-col gap-[5px] border-l-[3px] border-line-strong pl-[10px]" data-note-quote>
 							{#each group.lines as line, i (i)}
-								<span class="min-w-0 whitespace-pre-wrap break-words text-[13px] leading-[1.55] text-ink-4">{line.text}</span>
+								<span class="min-w-0 whitespace-pre-wrap break-words text-small text-fg-muted">{line.text}</span>
 							{/each}
 						</div>
 					{:else if group.kind === "table"}
@@ -158,7 +158,7 @@
 			</div>
 		{/if}
 		{#if clipped}
-			<span class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-linear-to-t from-paper to-transparent"></span>
+			<span class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-linear-to-t from-surface to-transparent"></span>
 		{/if}
 	</div>
 </div>

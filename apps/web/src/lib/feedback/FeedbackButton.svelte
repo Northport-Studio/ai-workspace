@@ -14,7 +14,7 @@
 <!-- The header's Feedback button and its dialog. -->
 <span class="flex flex-none" data-feedback-button>
 	{#if variant === "row"}
-		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-3" onclick={() => feedback.show(where)}><Icon name="feedback" size={14} />Feedback</Button>
+		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-muted" onclick={() => feedback.show(where)}><Icon name="feedback" size={14} />Feedback</Button>
 	{:else}
 		<IconButton label="Send feedback" active={feedback.open} onclick={() => feedback.show(where)}>
 			<Icon name="feedback" size={15} />

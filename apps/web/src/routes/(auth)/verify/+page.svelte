@@ -47,8 +47,8 @@
 <svelte:head><title>Check your email · Yard</title></svelte:head>
 
 <div class="flex flex-col gap-[8px]">
-	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Check your email</h1>
-	<p class="m-0 text-[14px] leading-[1.5] text-fg-3">We sent a 6-digit code to <span class="break-all text-fg">{auth.user?.email}</span>.</p>
+	<h1 class="m-0 text-h2 font-semibold">Check your email</h1>
+	<p class="m-0 text-small text-fg-muted">We sent a 6-digit code to <span class="break-all text-fg">{auth.user?.email}</span>.</p>
 </div>
 
 <form
@@ -61,9 +61,9 @@
 	}}
 >
 	<CodeInput value={code} error={auth.error} oninput={(v) => (code = v)} oncomplete={verify} />
-	<Button type="submit" full loading={pending === "verify"} disabled={code.length !== 6 || auth.busy} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Verify email</Button>
+	<Button variant="primary" type="submit" full loading={pending === "verify"} disabled={code.length !== 6 || auth.busy} class="rounded-panel! p-[12px]! text-small!!">Verify email</Button>
 </form>
 
 <div class="flex flex-wrap items-center justify-between gap-[8px]">
-	<Button variant="outline" size="sm" loading={pending === "resend"} disabled={auth.busy} onclick={resend}>Resend code</Button>
+	<Button variant="secondary" size="sm" loading={pending === "resend"} disabled={auth.busy} onclick={resend}>Resend code</Button>
 </div>

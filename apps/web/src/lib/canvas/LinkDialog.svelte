@@ -48,6 +48,6 @@
 	</DialogBody>
 	<DialogFooter>
 		<Button variant="ghost" size="sm" onclick={close}>Cancel</Button>
-		<Button size="sm" onclick={submit}>Add link</Button>
+		<Button variant="primary" size="sm" onclick={submit}>Add link</Button>
 	</DialogFooter>
 </Modal>

@@ -54,11 +54,11 @@
 <div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] px-[2px] py-[10px]" data-agent-auth={auth}>
 	<div class="flex min-w-[150px] flex-1 flex-col gap-[3px]">
 		<div class="flex min-w-0 items-center gap-[8px]">
-			<span class="min-w-0 truncate text-[14px] font-medium text-fg">{agentName}</span>
+			<span class="min-w-0 truncate text-small font-medium text-fg">{agentName}</span>
 			{#if active && status === "active"}<Badge tone="accent">ACTIVE</Badge>{/if}
 		</div>
-		{#if showLabel}<span class="truncate text-[12px] text-fg-4">{label}</span>{/if}
-		{#if byKey && status === "expired"}<span class="text-[12px] leading-[1.4] text-amber" role="status">The provider rejected this key.</span>{/if}
+		{#if showLabel}<span class="truncate text-small text-fg-muted">{label}</span>{/if}
+		{#if byKey && status === "expired"}<span class="text-small text-warn-text" role="status">The provider rejected this key.</span>{/if}
 	</div>
 	{#if pinned}
 		<span class="max-w-[220px] truncate" title={`Runs only in ${pinnedTo.join(", ")}`} data-agent-pinned>
@@ -68,15 +68,15 @@
 	<Pill tone={info.tone}>{info.text}</Pill>
 	<div class="ml-auto flex flex-none items-center gap-[4px]">
 		{#if byKey}
-			{#if onreplace}<Button variant={status === "expired" ? "soft" : "ghost"} size="xs" disabled={busy} onclick={() => onreplace()}>Replace key</Button>{/if}
+			{#if onreplace}<Button variant={status === "expired" ? "secondary" : "ghost"} size="sm" disabled={busy} onclick={() => onreplace()}>Replace key</Button>{/if}
 		{:else if onsignin}
-			<Button variant={status === "active" ? "ghost" : "soft"} size="xs" disabled={busy} onclick={() => onsignin()}>{status === "pending" ? "Sign in" : "Sign in again"}</Button>
+			<Button variant={status === "active" ? "ghost" : "secondary"} size="sm" disabled={busy} onclick={() => onsignin()}>{status === "pending" ? "Sign in" : "Sign in again"}</Button>
 		{/if}
 		{#if onuse && status === "active" && !active && !pinned}
-			<Button variant="ghost" size="xs" disabled={busy} onclick={() => onuse()}>Use this</Button>
+			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onuse()}>Use this</Button>
 		{/if}
 		{#if onremove}
-			<Button variant="ghost" size="xs" disabled={busy} onclick={() => onremove()}>Remove</Button>
+			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onremove()}>Remove</Button>
 		{/if}
 	</div>
 </div>

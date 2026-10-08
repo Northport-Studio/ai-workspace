@@ -49,27 +49,27 @@
 	});
 </script>
 
-<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 px-[15px] py-[13px]" data-integration={name.toLowerCase()} data-connected={connected ? "true" : "false"}>
+<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-surface px-[15px] py-[13px]" data-integration={name.toLowerCase()} data-connected={connected ? "true" : "false"}>
 	<div class="flex flex-wrap items-start gap-x-[12px] gap-y-[8px]">
-		<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-[9px] bg-hover-2 text-[15px] font-semibold text-fg-2" aria-hidden="true">{name.slice(0, 1)}</span>
+		<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-panel bg-surface-hover text-body font-semibold text-fg" aria-hidden="true">{name.slice(0, 1)}</span>
 		<div class="flex min-w-[180px] flex-1 flex-col gap-[3px]">
 			<div class="flex flex-wrap items-center gap-[8px]">
-				<span class="text-[14px] font-medium text-fg">{name}</span>
+				<span class="text-small font-medium text-fg">{name}</span>
 				{#if unreadable}<Pill tone="amber">connect again</Pill>{:else if connected}<Pill tone="green">connected</Pill>{/if}
 				{#each uses as use (use)}<Pill>{use}</Pill>{/each}
 			</div>
-			<span class="text-[12.5px] leading-[1.5] text-fg-3">{description}</span>
+			<span class="text-small text-fg-muted">{description}</span>
 			{#if connected && !unreadable}
-				<span class="font-mono text-[11.5px] text-fg-4">key {hint ?? ""}{connectedLabel ? ` · connected ${connectedLabel}` : ""}</span>
+				<span class="font-mono text-small text-fg-muted">key {hint ?? ""}{connectedLabel ? ` · connected ${connectedLabel}` : ""}</span>
 			{:else if unreadable}
-				<span class="text-[12px] leading-[1.45] text-amber">The stored key cannot be read any more (the server's master key changed). Connect it again.</span>
+				<span class="text-small text-warn-text">The stored key cannot be read any more (the server's master key changed). Connect it again.</span>
 			{/if}
-			{#if !editable && readOnlyText}<span class="text-[12px] leading-[1.45] text-fg-4">{readOnlyText}</span>{/if}
+			{#if !editable && readOnlyText}<span class="text-small text-fg-muted">{readOnlyText}</span>{/if}
 		</div>
 		{#if editable && connected && !unreadable}
 			<div class="flex flex-wrap items-center gap-[8px]">
-				{#if !replacing}<Button variant="outline" size="sm" disabled={busy} onclick={() => (replacing = true)}>Replace key</Button>{/if}
-				<Button variant="danger-outline" size="sm" disabled={busy} onclick={ondisconnect}>Disconnect</Button>
+				{#if !replacing}<Button variant="secondary" size="sm" disabled={busy} onclick={() => (replacing = true)}>Replace key</Button>{/if}
+				<Button variant="danger" size="sm" disabled={busy} onclick={ondisconnect}>Disconnect</Button>
 			</div>
 		{/if}
 	</div>
@@ -90,7 +90,7 @@
 					onenter={() => draft.trim() && onconnect()}
 				/>
 			</div>
-			<Button size="sm" loading={busy} disabled={!draft.trim()} onclick={onconnect}>{connected ? "Save key" : "Connect"}</Button>
+			<Button variant="primary" size="sm" loading={busy} disabled={!draft.trim()} onclick={onconnect}>{connected ? "Save key" : "Connect"}</Button>
 			{#if replacing}<Button variant="ghost" size="sm" disabled={busy} onclick={() => (replacing = false)}>Cancel</Button>{/if}
 		</div>
 	{/if}

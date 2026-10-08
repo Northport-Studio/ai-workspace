@@ -36,7 +36,7 @@
 	role="radiogroup"
 	aria-label="Cursor mode"
 	tabindex="-1"
-	class={cx("flex gap-[2px] rounded-[10px] border border-line-soft bg-surface-3 p-[3px] leading-[normal]", klass)}
+	class={cx("flex gap-[2px] rounded-panel border border-line bg-surface p-[3px]", klass)}
 	onkeydown={keydown}
 >
 	{#each MODES as item (item.id)}
@@ -48,12 +48,12 @@
 			data-mode={item.id}
 			title="{item.label} ({item.key})"
 			class={cx(
-				"flex items-center gap-[7px] rounded-[7px] border-none px-[10px] py-[6px] text-[12px]",
-				mode === item.id ? "bg-hover-3 text-fg" : "bg-transparent text-fg-3 hover:text-fg",
+				"flex items-center gap-[7px] rounded-control border-none px-[10px] py-[6px] text-small",
+				mode === item.id ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg",
 			)}
 			onclick={() => onchange(item.id)}
 		>
-			<Icon name={item.icon} size={14} class="flex-none" />{item.label}<span class="font-mono text-[10px] text-fg-6">{item.key}</span>
+			<Icon name={item.icon} size={14} class="flex-none" />{item.label}<span class="font-mono text-small text-fg-muted">{item.key}</span>
 		</button>
 	{/each}
 </div>

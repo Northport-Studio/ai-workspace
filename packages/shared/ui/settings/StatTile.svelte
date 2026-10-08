@@ -20,12 +20,12 @@
 	let { label, value, detail, stale = false, trend, children }: Props = $props();
 </script>
 
-<div class="flex min-w-0 flex-col gap-[6px] rounded-[10px] border border-line bg-surface px-[12px] py-[10px]" data-stat={label} data-stale={stale || undefined}>
-	<span class="text-[11.5px] text-fg-4">{label}</span>
+<div class="flex min-w-0 flex-col gap-[6px] rounded-panel border border-line bg-surface px-[12px] py-[10px]" data-stat={label} data-stale={stale || undefined}>
+	<span class="text-small text-fg-muted">{label}</span>
 	<div class="flex min-w-0 items-end justify-between gap-[8px]">
-		<span class={cx("flex-none whitespace-nowrap text-[19px] font-semibold leading-[1.15] tracking-[-0.01em]", stale ? "text-fg-5" : "text-fg")}>{value}</span>
+		<span class={cx("flex-none whitespace-nowrap text-reading font-semibold leading-none", stale ? "text-fg-muted" : "text-fg")}>{value}</span>
 		{#if trend}{@render trend()}{/if}
 	</div>
-	{#if detail}<span class="font-mono text-[10.5px] leading-[1.4] text-fg-5">{detail}</span>{/if}
+	{#if detail}<span class="font-mono text-small text-fg-muted">{detail}</span>{/if}
 	{#if children}{@render children()}{/if}
 </div>

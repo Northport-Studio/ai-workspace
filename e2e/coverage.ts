@@ -68,6 +68,7 @@ export const RULES: readonly Rule[] = [
 			"scripts/build-runner.ts",
 			"scripts/check-docs.ts",
 			"scripts/check-catalog.ts",
+			"scripts/check-tokens.ts",
 			"scripts/dev.ts",
 			"scripts/lib/archive.ts",
 			"packages/shared/scripts/**",
@@ -406,7 +407,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "the hotkey table (canvas tools, view tabs) and the account's appearance settings (sidebars, files view, canvas)",
-		paths: ["apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/state/preferences.svelte.ts"],
+		paths: ["apps/web/src/lib/hotkeys.svelte.ts", "apps/web/src/lib/hotkey-match.ts", "apps/web/src/lib/state/preferences.svelte.ts", "apps/web/src/lib/state/appearance.svelte.ts"],
 		run: WORKSPACE,
 	},
 	{ why: "where a canvas opens: the view it was left at, or fitted", paths: ["apps/web/src/lib/canvas/viewport-memory.ts"], run: ["canvas-view"] },

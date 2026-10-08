@@ -303,7 +303,7 @@
 							{#snippet heading()}
 								<span class="flex min-w-0 max-w-full flex-wrap items-center gap-[8px]">
 									{@render projectBar()}
-									<span class="flex-none rounded-[10px] border border-line-soft bg-surface-3 p-[3px]" data-spec-overlay-toggle>
+									<span class="flex-none rounded-panel border border-line bg-surface p-[3px]" data-spec-overlay-toggle>
 										<IconButton label={specOverlay ? "Hide spec.md" : "spec.md over the canvas"} size={28} variant="bare" active={specOverlay} onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={14} /></IconButton>
 									</span>
 								</span>
@@ -319,20 +319,20 @@
 					{/key}
 					{#if specOverlay}
 						<!-- Over the canvas, never beside it: the canvas keeps its size. It ends above the zoom controls in the corner below it. -->
-						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-[12px] border border-line-2 bg-surface-2 shadow-popover" bind:clientWidth={specOverlayWidth} data-spec-overlay>
+						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" bind:clientWidth={specOverlayWidth} data-spec-overlay>
 							{@render specPane(true)}
 						</div>
 					{/if}
 				{:else}
 					<div class="canvas-dots relative grid h-full place-items-center bg-bg p-[24px]">
 						<div class="absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] flex flex-wrap items-center gap-[8px]">{@render viewTabs()}{@render projectBar()}</div>
-						<div class="flex max-w-[320px] items-center gap-[10px] text-[12.5px] text-fg-4"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>
+						<div class="flex max-w-[320px] items-center gap-[10px] text-small text-fg-muted"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>
 					</div>
 				{/if}
 			</div>
 		{:else}
 			<!-- The other views start with the row the canvas has over it. -->
-			<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line bg-surface-2 py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))]" data-view-bar>
+			<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line bg-surface py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))]" data-view-bar>
 				{@render viewTabs()}
 				{@render projectBar()}
 				{#if tab === "files" && roots.length > 1}
@@ -360,7 +360,7 @@
 							{#if !session.runnerOnline}
 								<Banner tone="amber">The runner is offline. Worktrees can be read again when it is back.</Banner>
 							{:else if container.status === "creating" && !openable}
-								<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Setting up the worktrees…</div>
+								<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Setting up the worktrees…</div>
 							{:else}
 								<GitView workspaceId={container.workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!canEdit} {toast} {addable} {attaching} onattach={(repoId, mode) => void attachRepo(repoId, mode)} resolving={session.containerState?.resolving[container.id] ?? null} onresolve={({ repo, files, inProgress }) => session.resolveWithAgent(container.id, repo, files, inProgress, { workspaceId: container.workspaceId, container: container.slug })} />
 							{/if}
@@ -373,35 +373,35 @@
 		<!-- Closed is a state, not an error: everything is kept, and one button brings it back. -->
 		<div class="grid h-full place-items-center overflow-auto p-[24px]">
 			<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-container-state="closed">
-				<span class="rounded-full bg-hover px-[9px] py-[3px] font-mono text-[10.5px] tracking-[.05em] text-fg-3">CLOSED{closed.closedAt ? ` · ${relativeTime(closed.closedAt).toUpperCase()}` : ""}</span>
-				<h1 class="m-0 text-[20px] font-semibold">{closed.title}</h1>
-				<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">This project is closed. Its spec, canvas, chat and files are archived in the workspace, and nothing was deleted. Reopening brings it back to the canvas and the sidebar and checks its worktrees out again.</p>
+				<span class="rounded-full bg-surface-hover px-[9px] py-[3px] font-mono text-small text-fg-muted">CLOSED{closed.closedAt ? ` · ${relativeTime(closed.closedAt).toUpperCase()}` : ""}</span>
+				<h1 class="m-0 text-h3 font-semibold">{closed.title}</h1>
+				<p class="m-0 text-small text-fg-muted">This project is closed. Its spec, canvas, chat and files are archived in the workspace, and nothing was deleted. Reopening brings it back to the canvas and the sidebar and checks its worktrees out again.</p>
 				<div class="flex flex-wrap items-center justify-center gap-[8px] pt-[4px]">
 					{#if canEdit}
-						<Button size="sm" loading={containers.isBusy(closed.id, "reopen")} onclick={() => void reopen()}>Reopen project</Button>
+						<Button variant="primary" size="sm" loading={containers.isBusy(closed.id, "reopen")} onclick={() => void reopen()}>Reopen project</Button>
 					{/if}
-					<Button variant="outline" size="sm" href={base}>Back to the workspace</Button>
+					<Button variant="secondary" size="sm" href={base}>Back to the workspace</Button>
 				</div>
 				{#if canEdit}
-					<button type="button" class="border-none bg-transparent p-0 text-[12px] text-fg-4 underline decoration-line-3 underline-offset-2 hover:text-red-text" disabled={containers.isBusy(closed.id)} onclick={() => session.deleteContainer(closed.id, closed.slug)}>Delete forever…</button>
+					<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-danger-text" disabled={containers.isBusy(closed.id)} onclick={() => session.deleteContainer(closed.id, closed.slug)}>Delete forever…</button>
 				{:else}
-					<p class="m-0 text-[12px] text-fg-4">{session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}</p>
+					<p class="m-0 text-small text-fg-muted">{session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}</p>
 				{/if}
 			</div>
 		</div>
 	{:else if missing}
 		<div class="grid h-full place-items-center p-[24px]">
 			<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-container-state="missing">
-				<h1 class="m-0 text-[20px] font-semibold">Project not found</h1>
-				<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">This project does not exist (it may have been deleted).</p>
-				<Button variant="outline" size="sm" href={base}>Back to the workspace</Button>
+				<h1 class="m-0 text-h3 font-semibold">Project not found</h1>
+				<p class="m-0 text-small text-fg-muted">This project does not exist (it may have been deleted).</p>
+				<Button variant="secondary" size="sm" href={base}>Back to the workspace</Button>
 			</div>
 		</div>
 	{:else if lookupError}
 		<div class="grid h-full place-items-center p-[24px]">
 			<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center">
-				<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">{lookupError}</p>
-				<Button variant="outline" size="sm" href={base}>Back to the workspace</Button>
+				<p class="m-0 text-small text-fg-muted">{lookupError}</p>
+				<Button variant="secondary" size="sm" href={base}>Back to the workspace</Button>
 			</div>
 		</div>
 	{:else}

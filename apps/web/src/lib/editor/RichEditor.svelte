@@ -531,7 +531,7 @@
 		atPanel?.querySelectorAll("[role='option']")[index]?.scrollIntoView({ block: "nearest" });
 	});
 
-	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--color-accent)");
+	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--accent)");
 
 	function refresh(instance: Editor) {
 		empty = instance.isEmpty;
@@ -1298,7 +1298,7 @@
 		}
 	}
 
-	const BUTTON = "rounded-[6px] border-none px-[8px] py-[4px] text-[12px] leading-[normal] text-fg hover:bg-hover-3";
+	const BUTTON = "rounded-control border-none px-[8px] py-[4px] text-small text-fg hover:bg-surface-active";
 </script>
 
 <!-- The editor writes its own classes onto the mount node, so everything reactive sits on the wrapper. -->
@@ -1322,7 +1322,7 @@
 >
 	<div bind:this={mount} class={compact ? "paper-doc compact min-h-[1.55em] break-words outline-none" : "paper-doc min-h-[1.65em] break-words outline-none"}></div>
 	{#if placeholder && empty}
-		<span class={cx("pointer-events-none absolute top-0 text-ink-5", compact ? "text-[13px] leading-[1.55]" : "text-[14px] leading-[1.65]")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
+		<span class={cx("pointer-events-none absolute top-0 text-fg-muted", compact ? "text-small" : "text-small")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
 	{/if}
 
 	{#if showBlocks && handle}
@@ -1334,7 +1334,7 @@
 				data-block-add
 				aria-label="Add a block below"
 				title="Add a block below"
-				class="absolute z-[2] grid cursor-pointer place-items-center rounded-[4px] border-none bg-transparent p-0 text-ink-5 hover:bg-paper-fill hover:text-ink-3"
+				class="absolute z-[2] grid cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg-muted"
 				style="left:{handle.left - gripSize.w - 2}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
 				onpointerdown={(event) => event.preventDefault()}
 				onclick={addBelow}
@@ -1354,11 +1354,11 @@
 			aria-expanded={menuOpen}
 			title="Drag to move · Click for options"
 			class={cx(
-				"absolute z-[2] grid touch-none place-items-center rounded-[4px] border-none p-0 hover:bg-paper-fill hover:text-ink-3",
+				"absolute z-[2] grid touch-none place-items-center rounded-control border-none p-0 hover:bg-surface-hover hover:text-fg-muted",
 				ghost ? "cursor-grabbing" : "cursor-grab",
 				// A finger needs more to land on than a pointer does; the extra reaches away from the text.
 				touch && "before:absolute before:-inset-y-[8px] before:-left-[12px] before:right-0 before:content-['']",
-				menuOpen || ghost ? "bg-paper-fill text-ink-3" : "bg-transparent text-ink-5",
+				menuOpen || ghost ? "bg-surface-hover text-fg-muted" : "bg-transparent text-fg-muted",
 			)}
 			style="left:{handle.left}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
 			onpointerdown={gripDown}
@@ -1378,9 +1378,9 @@
 	{#if uploads.length}
 		<div class="mt-[6px] flex flex-col gap-[4px]" data-note-uploads>
 			{#each uploads as upload (upload.id)}
-				<div class="flex items-center gap-[8px] rounded-[7px] bg-paper-fill px-[8px] py-[5px] font-mono text-[10.5px] leading-[normal] text-ink-4" role="status">
+				<div class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] font-mono text-small text-fg-muted" role="status">
 					<span class="min-w-0 flex-1 truncate">Uploading {upload.name}</span>
-					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-paper-line-3"><span class="block h-full rounded-full bg-accent" style="width:{Math.round(upload.progress * 100)}%"></span></span>
+					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-line-strong"><span class="block h-full rounded-full bg-accent" style="width:{Math.round(upload.progress * 100)}%"></span></span>
 				</div>
 			{/each}
 		</div>
@@ -1425,7 +1425,7 @@
 		data-nodrag="1"
 		data-slash-menu
 		bind:this={slashPanel}
-		class="fixed z-[60] flex max-h-[min(392px,calc(100vh-24px))] w-[208px] flex-col overflow-y-auto rounded-[10px] border border-line-3 bg-surface-4 p-[5px] text-fg shadow-menu"
+		class="fixed z-[60] flex max-h-[min(392px,calc(100vh-24px))] w-[208px] flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay"
 		style="left:{Math.max(8, Math.min(slash.left, window.innerWidth - 216))}px;{slash.top + 400 > window.innerHeight && slash.top > 420 ? `bottom:${window.innerHeight - slash.top + 28}px` : `top:${slash.top + 6}px`}"
 		onmousedown={(event) => event.preventDefault()}
 	>
@@ -1435,10 +1435,10 @@
 				role="option"
 				aria-selected={i === slashIndex}
 				tabindex="-1"
-				class={cx("flex items-center gap-[9px] rounded-[7px] border-none p-[7px] text-left text-[13px] text-fg hover:bg-hover-3", i === slashIndex ? "bg-hover-3" : "bg-transparent")}
+				class={cx("flex items-center gap-[9px] rounded-control border-none p-[7px] text-left text-small text-fg hover:bg-surface-active", i === slashIndex ? "bg-surface-active" : "bg-transparent")}
 				onclick={() => chooseSlash(option)}
 			>
-				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-[5px] bg-hover-3 text-fg-3", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-[10.5px]" : "text-[14px] leading-none")} aria-hidden="true">{option.glyph}</span>
+				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-control bg-surface-active text-fg-muted", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
 				<span class="min-w-0 flex-1 truncate">{option.label}</span>
 			</button>
 		{/each}
@@ -1477,7 +1477,7 @@
 		bind:this={atPanel}
 		data-nodrag="1"
 		data-reference-menu="any"
-		class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-hidden rounded-[12px] border border-line-2 bg-surface-3 text-fg shadow-popover"
+		class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay"
 		style="left:{Math.max(8, Math.min(at.left, window.innerWidth - 308))}px;{at.top + 300 > window.innerHeight && at.top > 320 ? `bottom:${window.innerHeight - at.top + 28}px` : `top:${at.top + 6}px`}"
 		role="presentation"
 		onmousedown={(event) => event.preventDefault()}
@@ -1501,10 +1501,10 @@
 	<div
 		use:portal
 		data-block-ghost="carried"
-		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-[8px] border border-paper-line-3 bg-paper px-[10px] py-[6px] text-[12.5px] leading-[normal] text-ink shadow-bar"
+		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
 		style="left:{drags.carried.x + 12}px;top:{drags.carried.y + 10}px"
 	>
-		<Icon name={drags.carried.icon} size={12} class="flex-none text-ink-4" />
+		<Icon name={drags.carried.icon} size={12} class="flex-none text-fg-muted" />
 		<span class="min-w-0 truncate">{drags.carried.text}</span>
 	</div>
 {/if}
@@ -1513,7 +1513,7 @@
 	<div
 		use:portal
 		data-block-ghost
-		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-[8px] border border-paper-line-3 bg-paper px-[10px] py-[6px] text-[12.5px] leading-[normal] text-ink shadow-bar"
+		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
 		style="left:{ghost.x + 12}px;top:{ghost.y + 10}px"
 	>
 		{ghost.label}
@@ -1529,7 +1529,7 @@
 		aria-label="Text formatting"
 		tabindex="-1"
 		data-nodrag="1"
-		class="fixed z-[60] flex -translate-x-1/2 -translate-y-full items-center gap-[2px] whitespace-nowrap rounded-[9px] border border-line-3 bg-surface-4 p-[3px] shadow-bar"
+		class="fixed z-[60] flex -translate-x-1/2 -translate-y-full items-center gap-[2px] whitespace-nowrap rounded-panel border border-line-strong bg-surface p-[3px] shadow-overlay"
 		style="left:{bubble.left}px;top:{bubble.top - 8}px"
 		onmousedown={(event) => {
 			if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
@@ -1542,7 +1542,7 @@
 				value={linkValue}
 				placeholder="Paste or type a link"
 				aria-label="Link address"
-				class="w-[220px] rounded-[6px] border border-line-2 bg-input px-[8px] py-[4px] text-[12px] text-fg outline-none focus:border-accent/70"
+				class="w-[220px] rounded-control border border-line-strong bg-bg px-[8px] py-[4px] text-small text-fg outline-none focus:border-accent"
 				oninput={(event) => (linkValue = event.currentTarget.value)}
 				onkeydown={linkKey}
 				onblur={() => {
@@ -1550,12 +1550,12 @@
 					if (editor) refresh(editor);
 				}}
 			/>
-			<button type="button" class={cx(BUTTON, "bg-hover-3")} onclick={applyLink}>Add</button>
+			<button type="button" class={cx(BUTTON, "bg-surface-active")} onclick={applyLink}>Add</button>
 		{:else}
-			<button type="button" aria-pressed={marks.bold} class={cx(BUTTON, "font-semibold", marks.bold ? "bg-hover-3" : "bg-transparent")} onclick={() => toggle("bold")}>Bold</button>
-			<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-hover-3" : "bg-transparent")} onclick={() => toggle("italic")}>Italic</button>
-			<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-hover-3" : "bg-transparent")} onclick={() => toggle("code")}>Code</button>
-			<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-hover-3" : "bg-transparent")} onclick={linkPressed}>{marks.link ? "Unlink" : "Link"}</button>
+			<button type="button" aria-pressed={marks.bold} class={cx(BUTTON, "font-semibold", marks.bold ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("bold")}>Bold</button>
+			<button type="button" aria-pressed={marks.italic} class={cx(BUTTON, "italic", marks.italic ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("italic")}>Italic</button>
+			<button type="button" aria-pressed={marks.code} class={cx(BUTTON, "font-mono", marks.code ? "bg-surface-active" : "bg-transparent")} onclick={() => toggle("code")}>Code</button>
+			<button type="button" aria-pressed={marks.link} class={cx(BUTTON, marks.link ? "bg-surface-active" : "bg-transparent")} onclick={linkPressed}>{marks.link ? "Unlink" : "Link"}</button>
 		{/if}
 	</div>
 {/if}
@@ -1565,7 +1565,7 @@
 	:global(.collab-caret) {
 		position: relative;
 		margin-inline: -1px;
-		border-left: 2px solid var(--caret, var(--color-accent));
+		border-left: 2px solid var(--caret, var(--accent));
 		pointer-events: none;
 		word-break: normal;
 	}
@@ -1575,10 +1575,10 @@
 		left: -2px;
 		bottom: 100%;
 		padding: 0 4px;
-		border-radius: 4px 4px 4px 0;
-		background: var(--caret, var(--color-accent));
-		color: var(--color-on-light);
-		font: 600 10px/1.5 var(--font-sans);
+		border-radius: var(--radius-control) 4px 4px 0;
+		background: var(--caret, var(--accent));
+		color: var(--bg);
+		font: 600 0.875rem/1.25rem var(--font-sans);
 		white-space: nowrap;
 		user-select: none;
 	}
@@ -1611,9 +1611,9 @@
 
 	/* The block whose options are open is picked out; one being dragged fades where it still stands. */
 	:global(.paper-doc .block-active) {
-		border-radius: 3px;
-		background: var(--color-paper-selected);
-		box-shadow: 0 0 0 3px var(--color-paper-selected);
+		border-radius: var(--radius-control);
+		background: var(--accent-subtle);
+		box-shadow: 0 0 0 3px var(--accent-subtle);
 	}
 
 	:global(.paper-doc .block-dragging) {
@@ -1622,8 +1622,8 @@
 
 	/* An attachment or a divider that is selected as a whole. */
 	:global(.paper-doc .ProseMirror-selectednode) {
-		border-radius: 8px;
-		outline: 2px solid var(--color-accent);
+		border-radius: var(--radius-panel);
+		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
 
@@ -1633,11 +1633,11 @@
 	}
 
 	:global(.paper-doc .note-mention.ProseMirror-selectednode) {
-		border-radius: 5px;
+		border-radius: var(--radius-control);
 		outline-offset: 1px;
 	}
 
 	:global(.collab-selection) {
-		background: color-mix(in srgb, var(--caret, var(--color-accent)) 28%, transparent);
+		background: color-mix(in srgb, var(--caret, var(--accent)) 28%, transparent);
 	}
 </style>

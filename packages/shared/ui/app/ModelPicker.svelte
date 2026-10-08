@@ -62,11 +62,11 @@
 		{#each agents as a, i (a.id)}
 			<div role="radiogroup" aria-label="{a.label} models" class={cx("flex flex-col", i > 0 && "mt-[4px] border-t border-line pt-[4px]")}>
 				<div class="flex items-center gap-[8px] px-[8px] pb-[4px] pt-[6px]">
-					<span class="font-mono text-[10px] font-medium uppercase tracking-[.06em] text-fg-4">{a.label}</span>
+					<span class="font-mono text-small font-medium text-fg-muted">{a.label}</span>
 					<span class="flex-1"></span>
 					{#if !a.connected}
-						<span class="text-[11px] text-fg-5">not connected</span>
-						<button type="button" onclick={() => onconnect(a.id)} class="border-none bg-transparent p-0 text-[11.5px] text-accent-link hover:text-accent-link-hover">Connect</button>
+						<span class="text-small text-fg-muted">not connected</span>
+						<button type="button" onclick={() => onconnect(a.id)} class="border-none bg-transparent p-0 text-small text-accent-text hover:text-accent-hover">Connect</button>
 					{/if}
 				</div>
 				{#each a.models as m (m.id)}
@@ -79,13 +79,13 @@
 						disabled={!a.connected}
 						onclick={() => onselect(a.id, m.id)}
 						class={cx(
-							"flex items-center gap-[8px] rounded-[7px] border-none bg-transparent px-[8px] py-[7px] text-left text-[12.5px] transition-colors duration-100",
-							a.connected ? "text-fg hover:bg-hover-3" : "text-fg-3 opacity-50",
-							selected && "bg-accent/12",
+							"flex items-center gap-[8px] rounded-control border-none bg-transparent px-[8px] py-[7px] text-left text-small transition-colors duration-100",
+							a.connected ? "text-fg hover:bg-surface-active" : "text-fg-muted opacity-50",
+							selected && "bg-accent-subtle",
 						)}
 					>
 						<span class="min-w-0 flex-1 truncate">{m.label}</span>
-						{#if m.hint}<span class="flex-none text-[11px] text-fg-5">{m.hint}</span>{/if}
+						{#if m.hint}<span class="flex-none text-small text-fg-muted">{m.hint}</span>{/if}
 						<span class="w-[12px] flex-none text-center text-accent-text" aria-hidden="true">{selected ? "✓" : ""}</span>
 					</button>
 				{/each}
@@ -95,8 +95,8 @@
 	<!-- Agents without effort levels (Cursor) have no such row. -->
 	{#if efforts.length > 0}
 		<div class="flex items-center gap-[10px] border-t border-line px-[13px] py-[9px]">
-			<span id="{uid}-effort" class="flex-1 text-[12px] text-fg-3">Effort</span>
-			<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-effort" onkeydown={effortKeydown} class="flex gap-[2px] rounded-[7px] bg-input p-[2px]">
+			<span id="{uid}-effort" class="flex-1 text-small text-fg-muted">Effort</span>
+			<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-effort" onkeydown={effortKeydown} class="flex gap-[2px] rounded-control bg-bg p-[2px]">
 				{#each efforts as e, i (e)}
 					<button
 						type="button"
@@ -105,8 +105,8 @@
 						tabindex={e === effort || (!efforts.includes(effort) && i === 0) ? 0 : -1}
 						onclick={() => oneffort(e)}
 						class={cx(
-							"rounded-[5px] border-none px-[9px] py-[4px] text-[11.5px] capitalize transition-colors duration-100",
-							e === effort ? "bg-hover-2 text-fg" : "bg-transparent text-fg-4 hover:text-fg",
+							"rounded-control border-none px-[9px] py-[4px] text-small capitalize transition-colors duration-100",
+							e === effort ? "bg-surface-hover text-fg" : "bg-transparent text-fg-muted hover:text-fg",
 						)}
 					>
 						{e}

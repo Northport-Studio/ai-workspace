@@ -29,17 +29,17 @@
 		alt={title}
 		title={title}
 		draggable="false"
-		class={cx("block max-w-full select-none rounded-[8px] bg-paper-fill", compact ? "max-h-[200px]" : "max-h-[460px]")}
+		class={cx("block max-w-full select-none rounded-panel bg-surface-hover", compact ? "max-h-[200px]" : "max-h-[460px]")}
 		onerror={() => (failed = src ?? null)}
 	/>
 {:else}
-	<div class={cx("flex items-center rounded-[9px] border border-paper-line-3 bg-paper-white leading-[normal]", compact ? "gap-[8px] px-[8px] py-[6px]" : "gap-[10px] px-[10px] py-[8px]")}>
-		<span class={cx("grid flex-none place-items-center rounded-[6px] bg-paper-fill text-ink-4", compact ? "h-[24px] w-[24px]" : "h-[28px] w-[28px]")}>
+	<div class={cx("flex items-center rounded-panel border border-line-strong bg-surface", compact ? "gap-[8px] px-[8px] py-[6px]" : "gap-[10px] px-[10px] py-[8px]")}>
+		<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-[24px] w-[24px]" : "h-[28px] w-[28px]")}>
 			<Icon name={kind} size={compact ? 13 : 15} />
 		</span>
 		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class={cx("truncate font-medium text-ink", compact ? "text-[12.5px]" : "text-[13.5px]")}>{title}</span>
-			{#if meta}<span class="truncate font-mono text-[10.5px] text-ink-5">{meta}</span>{/if}
+			<span class={cx("truncate font-medium text-fg", compact ? "text-small" : "text-small")}>{title}</span>
+			{#if meta}<span class="truncate font-mono text-small text-fg-muted">{meta}</span>{/if}
 		</span>
 	</div>
 {/if}

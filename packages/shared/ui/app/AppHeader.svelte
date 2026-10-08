@@ -45,30 +45,30 @@
 	}: Props = $props();
 </script>
 
-<header class="flex h-[51px] flex-none items-center gap-[8px] whitespace-nowrap border-b border-line-faint bg-header px-[10px] text-fg min-[700px]:gap-[12px] min-[700px]:px-[14px]">
+<header class="flex h-[51px] flex-none items-center gap-[8px] whitespace-nowrap border-b border-line bg-bg px-[10px] text-fg min-[700px]:gap-[12px] min-[700px]:px-[14px]">
 	{#if homeHref}<Logo href={homeHref} markOnly size={20} label="Yard home" />{/if}
 	<!-- Organization / workspace. On a phone both stay, with their names cut short. -->
 	<nav aria-label="Workspace" class="flex min-w-[64px] items-center gap-[8px]">
 		{#if orgSwitcher}
 			{@render orgSwitcher()}
 		{:else}
-			<a href={orgHref} class="hidden flex-none font-mono text-[11.5px] text-fg-4 hover:text-fg-2 min-[700px]:inline">{orgName}</a>
+			<a href={orgHref} class="hidden flex-none font-mono text-small text-fg-muted hover:text-fg min-[700px]:inline">{orgName}</a>
 		{/if}
-		<span class={["flex-none font-mono text-[11.5px] text-fg-7", !orgSwitcher && "hidden min-[700px]:inline"]} aria-hidden="true">/</span>
+		<span class={["flex-none font-mono text-small text-fg-muted", !orgSwitcher && "hidden min-[700px]:inline"]} aria-hidden="true">/</span>
 		{#if workspaceSwitcher}
 			{@render workspaceSwitcher()}
 		{:else}
-			<span class="min-w-[40px] truncate text-[14px] font-semibold" title={workspaceName}>{workspaceName}</span>
+			<span class="min-w-[40px] truncate text-small font-semibold" title={workspaceName}>{workspaceName}</span>
 		{/if}
 	</nav>
-	<span class="hidden flex-none items-center gap-[6px] rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] font-medium text-fg-3 min-[700px]:inline-flex">
+	<span class="hidden flex-none items-center gap-[6px] rounded-control bg-surface-hover px-[7px] py-[3px] font-mono text-small font-medium text-fg-muted min-[700px]:inline-flex">
 		runner · {runnerName}
 		<StatusDot tone={runnerOnline ? "green" : "red"} size={6} label={runnerOnline ? "online" : "offline"} />
 	</span>
 	{#if containerTitle}
 		<!-- On a phone the project toolbar below already names it; the header keeps room for its buttons. -->
-		<span class="hidden flex-none text-fg-7 min-[560px]:inline">/</span>
-		<span class="hidden max-w-[220px] min-w-[40px] truncate text-[13px] text-accent-text min-[560px]:inline" title={containerTitle}>{containerTitle}</span>
+		<span class="hidden flex-none text-fg-muted min-[560px]:inline">/</span>
+		<span class="hidden max-w-[220px] min-w-[40px] truncate text-small text-accent-text min-[560px]:inline" title={containerTitle}>{containerTitle}</span>
 	{/if}
 	<div class="flex min-w-0 flex-1 items-center justify-center gap-[6px] overflow-hidden">
 		{@render center?.()}
@@ -78,9 +78,9 @@
 	<button
 		type="button"
 		onclick={onshare}
-		class="flex-none rounded-[7px] border border-line-2 bg-transparent px-[10px] py-[6px] text-[12px] text-fg transition-colors duration-100 hover:bg-white/4"
+		class="flex-none rounded-control border border-line-strong bg-transparent px-[10px] py-[6px] text-small text-fg transition-colors duration-100 hover:bg-surface-hover"
 	>
 		Share
 	</button>
-	<IconButton label="Workspace settings" onclick={onsettings}><span class="font-sans text-[14px] leading-[16px]">⚙</span></IconButton>
+	<IconButton label="Workspace settings" onclick={onsettings}><span class="font-sans text-small">⚙</span></IconButton>
 </header>

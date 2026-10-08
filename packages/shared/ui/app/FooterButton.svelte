@@ -14,7 +14,7 @@
 
 	let { label, active = false, tone = "default", dot, onclick }: Props = $props();
 
-	const DOTS = { accent: "bg-accent", green: "bg-green", red: "bg-red", amber: "bg-amber", muted: "bg-fg-7" };
+	const DOTS = { accent: "bg-accent", green: "bg-ok", red: "bg-danger", amber: "bg-warn", muted: "bg-fg-muted" };
 </script>
 
 <button
@@ -22,9 +22,9 @@
 	{onclick}
 	aria-pressed={active}
 	class={cx(
-		"flex flex-none items-center gap-[7px] whitespace-nowrap rounded-[6px] border-none py-[4px] font-mono text-[11px] transition-colors duration-100",
+		"flex flex-none items-center gap-[7px] whitespace-nowrap rounded-control border-none py-[4px] font-mono text-small transition-colors duration-100",
 		dot ? "px-[8px]" : "px-[9px]",
-		tone === "amber" ? "bg-amber-tint/12 text-amber hover:bg-amber-tint/18" : active ? "bg-hover text-fg-2" : "bg-transparent text-fg-2 hover:bg-white/4",
+		tone === "amber" ? "bg-warn-bg text-warn-text hover:bg-warn-bg" : active ? "bg-surface-hover text-fg" : "bg-transparent text-fg hover:bg-surface-hover",
 	)}
 >
 	{#if dot}<span class={cx("h-[7px] w-[7px] flex-none rounded-full", DOTS[dot])}></span>{/if}

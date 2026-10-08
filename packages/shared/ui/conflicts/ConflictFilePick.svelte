@@ -42,21 +42,21 @@
 <div class="flex flex-col gap-[14px]" data-conflict-file={kind}>
 	<div class={cx("grid gap-[12px]", cards.length === 3 ? "grid-cols-1 min-[700px]:grid-cols-3" : "grid-cols-1 min-[700px]:grid-cols-2")}>
 		{#each cards as card (card.key)}
-			<figure class={cx("m-0 flex min-w-0 flex-col overflow-hidden rounded-[10px] border", card.key === "base" ? "border-line" : "border-line-2")} data-conflict-version={card.key}>
-				<figcaption class="flex items-baseline gap-[8px] border-b border-line bg-surface-2 px-[10px] py-[7px]">
-					<span class="font-mono text-[10px] font-semibold tracking-[.04em] text-fg-5">{card.tag}</span>
-					<span class="min-w-0 flex-1 truncate text-[12px] text-fg-2">{card.version.label}</span>
-					{#if card.version.size}<span class="flex-none font-mono text-[10.5px] text-fg-5">{card.version.size}</span>{/if}
+			<figure class={cx("m-0 flex min-w-0 flex-col overflow-hidden rounded-panel border", card.key === "base" ? "border-line" : "border-line-strong")} data-conflict-version={card.key}>
+				<figcaption class="flex items-baseline gap-[8px] border-b border-line bg-surface px-[10px] py-[7px]">
+					<span class="font-mono text-small font-semibold text-fg-muted">{card.tag}</span>
+					<span class="min-w-0 flex-1 truncate text-small text-fg">{card.version.label}</span>
+					{#if card.version.size}<span class="flex-none font-mono text-small text-fg-muted">{card.version.size}</span>{/if}
 				</figcaption>
 				{#if kind === "image"}
-					<div class="grid min-h-[160px] flex-1 place-items-center bg-paper-panel p-[10px]">
-						<img src={card.version.url} alt="{card.tag.toLowerCase()} version of {name}" class={cx("max-h-[320px] max-w-full rounded-[4px] object-contain", card.key === "base" && "opacity-80")} />
+					<div class="grid min-h-[160px] flex-1 place-items-center bg-bg-subtle p-[10px]">
+						<img src={card.version.url} alt="{card.tag.toLowerCase()} version of {name}" class={cx("max-h-[320px] max-w-full rounded-control object-contain", card.key === "base" && "opacity-80")} />
 					</div>
 				{:else}
-					<a href={card.version.url} download={name} class="flex items-center gap-[10px] px-[12px] py-[16px] text-[12.5px] text-fg-2 no-underline hover:bg-white/4">
+					<a href={card.version.url} download={name} class="flex items-center gap-[10px] px-[12px] py-[16px] text-small text-fg no-underline hover:bg-surface-hover">
 						<Icon name="file" size={16} />
 						<span class="min-w-0 flex-1 truncate">{name}</span>
-						<span class="text-[11.5px] text-accent-link">Download</span>
+						<span class="text-small text-accent-text">Download</span>
 					</a>
 				{/if}
 			</figure>
@@ -64,10 +64,10 @@
 	</div>
 	{#if canResolve}
 		<div class="flex flex-wrap items-center gap-[8px]" role="group" aria-label="Settle the conflict">
-			<Button size="sm" variant="outline" disabled={busy} onclick={() => onpick("ours")}>Keep current</Button>
-			<Button size="sm" variant="outline" disabled={busy} onclick={() => onpick("theirs")}>Keep incoming</Button>
+			<Button size="sm" variant="secondary" disabled={busy} onclick={() => onpick("ours")}>Keep current</Button>
+			<Button size="sm" variant="secondary" disabled={busy} onclick={() => onpick("theirs")}>Keep incoming</Button>
 			<Button size="sm" variant="ghost" disabled={busy} onclick={() => onpick("both")}>Keep both</Button>
-			<span class="text-[11.5px] text-fg-4">Keep both puts the incoming version beside the current one, under a second name.</span>
+			<span class="text-small text-fg-muted">Keep both puts the incoming version beside the current one, under a second name.</span>
 		</div>
 	{/if}
 </div>

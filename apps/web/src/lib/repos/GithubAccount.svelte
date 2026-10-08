@@ -96,16 +96,16 @@
 	{#snippet actions()}
 		{#if renew}
 			{#if github.configured && me?.kind !== "pat"}
-				<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Reconnect</Button>
+				<Button variant="primary" size="sm" loading={github.busy === "connect"} onclick={connect}>Reconnect</Button>
 			{:else if !tokenOpen}
-				<Button size="sm" onclick={() => (tokenOpen = true)}>Reconnect</Button>
+				<Button variant="primary" size="sm" onclick={() => (tokenOpen = true)}>Reconnect</Button>
 			{/if}
 			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if me?.connected}
 			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if github.configured}
-			<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
-			{#if !tokenOpen}<Button variant="outline" size="sm" onclick={() => (tokenOpen = true)}>Use a token instead</Button>{/if}
+			<Button variant="primary" size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
+			{#if !tokenOpen}<Button variant="secondary" size="sm" onclick={() => (tokenOpen = true)}>Use a token instead</Button>{/if}
 		{/if}
 	{/snippet}
 	{#if showToken}
@@ -124,10 +124,10 @@
 					oninput={(v) => ((token = v), (tokenError = null))}
 					onenter={saveToken}
 				/>
-				<Button size="sm" class="h-[38px]" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
+				<Button variant="primary" size="sm" class="h-[38px]" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
 				{#if github.configured || renew}<Button variant="ghost" size="sm" class="h-[38px]" onclick={() => ((tokenOpen = false), (token = ""), (tokenError = null))}>Cancel</Button>{/if}
 			</div>
-			<span class="text-[12px] leading-[1.5] text-fg-5">A fine-grained or classic token that can read and write the repositories' contents and pull requests. It is stored encrypted and used only for your own actions.</span>
+			<span class="text-small text-fg-muted">A fine-grained or classic token that can read and write the repositories' contents and pull requests. It is stored encrypted and used only for your own actions.</span>
 		</div>
 	{/if}
 </ConnectionCard>

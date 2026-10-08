@@ -9,24 +9,24 @@
 </script>
 
 <DemoFrame title="From spec to pull request" said={demo.said} onreset={() => demo.reset()}>
-	<div class="paper flex flex-col gap-[12px] rounded-[10px] bg-paper p-[16px] text-ink">
+	<div class="paper flex flex-col gap-[12px] rounded-panel bg-surface p-[16px] text-fg">
 		<div class="flex flex-wrap items-center gap-[10px]">
-			<span class="min-w-0 flex-1 font-mono text-[11px] font-medium tracking-[.05em] text-ink-3">spec.md · Bulk select in the asset library</span>
+			<span class="min-w-0 flex-1 font-mono text-small font-medium text-fg-muted">spec.md · Bulk select in the asset library</span>
 			<CriteriaProgress done={demo.criteriaDone} total={CRITERIA.length} />
 		</div>
-		<div class="flex flex-col gap-[6px] text-[13.5px] leading-[1.5]">
+		<div class="flex flex-col gap-[6px] text-small">
 			<span class="font-semibold">Goal</span>
-			<span class="text-ink-2">People delete assets one at a time today. Let them pick many and act once.</span>
+			<span class="text-fg">People delete assets one at a time today. Let them pick many and act once.</span>
 			<span class="mt-[6px] font-semibold">Acceptance criteria</span>
 			{#each CRITERIA as criterion, i (criterion)}
-				<span class="flex gap-[8px] text-ink-2"><span class="font-mono {i < demo.criteriaDone ? 'text-paper-green' : 'text-ink-4'}" aria-hidden="true">{i < demo.criteriaDone ? "☑" : "☐"}</span>{criterion}</span>
+				<span class="flex gap-[8px] text-fg"><span class="font-mono {i < demo.criteriaDone ? 'text-ok-text' : 'text-fg-muted'}" aria-hidden="true">{i < demo.criteriaDone ? "☑" : "☐"}</span>{criterion}</span>
 			{/each}
 		</div>
 		{#if demo.road !== "draft" && demo.road !== "closed"}
 			<PlanCard meta="CLAUDE OPUS · HIGH" steps={demo.steps} />
 		{/if}
 		{#if demo.road === "closed"}
-			<p class="m-0 rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-[12.5px] text-fg-2"><b class="text-white">Closed</b> · archived with its chat and files. Reopen it any time from the sidebar.</p>
+			<p class="m-0 rounded-panel bg-bg-subtle px-[14px] py-[12px] text-small text-fg"><b class="text-fg">Closed</b> · archived with its chat and files. Reopen it any time from the sidebar.</p>
 		{:else}
 			<SpecActionBar
 				state={demo.state}

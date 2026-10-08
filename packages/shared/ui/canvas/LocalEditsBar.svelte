@@ -18,13 +18,13 @@
 
 <div
 	data-nodrag="1"
-	class={cx("flex items-center gap-[8px] rounded-[10px] border border-amber-tint/35 bg-surface-3 py-[6px] pl-[12px] pr-[6px] leading-[normal] shadow-card", klass)}
+	class={cx("flex items-center gap-[8px] rounded-panel border border-warn bg-surface py-[6px] pl-[12px] pr-[6px]", klass)}
 >
-	<span class="text-[12px] text-amber">{count} block(s) edited only in this project</span>
+	<span class="text-small text-warn-text">{count} block(s) edited only in this project</span>
 	<button
 		type="button"
 		disabled={busy}
-		class="rounded-[7px] border-none bg-transparent px-[10px] py-[6px] text-[12px] text-fg-3 hover:text-fg disabled:opacity-55"
+		class="rounded-control border-none bg-transparent px-[10px] py-[6px] text-small text-fg-muted hover:text-fg disabled:opacity-55"
 		onclick={() => ondiscard()}
 	>
 		Discard
@@ -32,7 +32,7 @@
 	<button
 		type="button"
 		disabled={busy}
-		class="inline-flex items-center gap-[7px] whitespace-nowrap rounded-[7px] border-none bg-amber-solid px-[11px] py-[6px] text-[12px] font-semibold text-on-light hover:brightness-105 disabled:opacity-55"
+		class="inline-flex items-center gap-[7px] whitespace-nowrap rounded-control border-none bg-warn px-[11px] py-[6px] text-small font-semibold text-bg hover:brightness-105 disabled:opacity-55"
 		onclick={() => onsync()}
 	>
 		{#if busy}<Spinner size={10} tone="current" />{/if}Sync to workspace

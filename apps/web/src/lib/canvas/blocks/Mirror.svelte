@@ -54,22 +54,22 @@
 		{:else if code}
 			<Code {canvas} block={code} />
 		{:else}
-			<div class="flex h-full flex-col gap-[4px] rounded-[10px] border border-line-soft bg-surface-3 px-[12px] py-[10px]">
-				<span class="font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">{KIND[source.type] ?? source.type.toUpperCase()}</span>
-				<span class="truncate text-[13px] font-medium text-fg">{blockTitle(source)}</span>
+			<div class="flex h-full flex-col gap-[4px] rounded-panel border border-line bg-surface px-[12px] py-[10px]">
+				<span class="font-mono text-small font-medium text-fg-muted">{KIND[source.type] ?? source.type.toUpperCase()}</span>
+				<span class="truncate text-small font-medium text-fg">{blockTitle(source)}</span>
 			</div>
 		{/if}
 	{:else}
 		<!-- Nothing of the source is shown here, not its title: the person may not open its sheet, or it is gone. -->
-		<div class="flex h-full min-h-[64px] flex-col items-start justify-center gap-[3px] rounded-[10px] border border-dashed border-line bg-surface-2 px-[12px] py-[10px]" role="note">
+		<div class="flex h-full min-h-[64px] flex-col items-start justify-center gap-[3px] rounded-panel border border-dashed border-line bg-surface px-[12px] py-[10px]" role="note">
 			{#if view.status === "no-access"}
-				<span class="text-[12.5px] font-medium text-fg-2" data-mirror-placeholder="no-access">No access</span>
-				<span class="text-[11.5px] leading-[1.4] text-fg-4">This block is on a sheet you cannot open.</span>
+				<span class="text-small font-medium text-fg" data-mirror-placeholder="no-access">No access</span>
+				<span class="text-small text-fg-muted">This block is on a sheet you cannot open.</span>
 			{:else if view.status === "removed"}
-				<span class="text-[12.5px] font-medium text-fg-2" data-mirror-placeholder="removed">Removed</span>
-				<span class="text-[11.5px] leading-[1.4] text-fg-4">The original was deleted on its sheet. You can delete this one too.</span>
+				<span class="text-small font-medium text-fg" data-mirror-placeholder="removed">Removed</span>
+				<span class="text-small text-fg-muted">The original was deleted on its sheet. You can delete this one too.</span>
 			{:else}
-				<span class="text-[12px] text-fg-4" data-mirror-placeholder="loading">Loading…</span>
+				<span class="text-small text-fg-muted" data-mirror-placeholder="loading">Loading…</span>
 			{/if}
 		</div>
 	{/if}

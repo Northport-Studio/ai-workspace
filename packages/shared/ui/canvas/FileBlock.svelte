@@ -35,10 +35,10 @@
 </script>
 
 <!-- In a block with a height of its own the code takes the room between the path and the source line, and scrolls. -->
-<div class="flex h-full flex-col overflow-hidden rounded-[12px] border border-accent/30 bg-surface leading-[normal]" data-file-view={preview ? view : undefined}>
-	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint px-[11px] py-[8px]">
+<div class="flex h-full flex-col overflow-hidden rounded-panel border border-accent bg-surface" data-file-view={preview ? view : undefined}>
+	<div class="flex flex-none items-center gap-[8px] border-b border-line px-[11px] py-[8px]">
 		<Badge tone="muted" size="xs">FILE · RO</Badge>
-		<span class="flex min-w-0 flex-1 font-mono text-[11.5px]">
+		<span class="flex min-w-0 flex-1 font-mono text-small">
 			<span class="truncate">{path}</span>
 			{#if range}<span class="flex-none text-accent-text">{range}</span>{/if}
 		</span>
@@ -51,9 +51,9 @@
 	{:else if rendered?.kind === "json"}
 		<JsonTree value={rendered.value} class={fill ? "flex-1" : "max-h-[260px]"} />
 	{:else}
-		<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-[11px] py-[8px] font-mono text-[11px] leading-[1.7] text-fg-3">
+		<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-[11px] py-[8px] font-mono text-small text-fg-muted">
 			{#if html !== undefined}{@html html}{:else}{lines.join("\n")}{/if}
 		</div>
 	{/if}
-	<div class="flex-none truncate px-[11px] pb-[8px] font-mono text-[10px] text-fg-6">from {repo}</div>
+	<div class="flex-none truncate px-[11px] pb-[8px] font-mono text-small text-fg-muted">from {repo}</div>
 </div>

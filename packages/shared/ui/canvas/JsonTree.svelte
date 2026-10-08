@@ -80,7 +80,7 @@
 
 {#snippet label(key: string | null, index: boolean)}
 	{#if key !== null}
-		{#if index}<span class="text-fg-6">{key}</span>{:else}<span class="hljs-attr">{key}</span>{/if}<span class="hljs-punctuation mr-[0.6ch]">:</span>
+		{#if index}<span class="text-fg-muted">{key}</span>{:else}<span class="hljs-attr">{key}</span>{/if}<span class="hljs-punctuation mr-[0.6ch]">:</span>
 	{/if}
 {/snippet}
 
@@ -95,22 +95,22 @@
 			<button
 				type="button"
 				data-nodrag
-				class="flex w-full items-baseline gap-[3px] rounded-[4px] border-none bg-transparent p-0 text-left font-mono text-inherit hover:bg-hover-2"
+				class="flex w-full items-baseline gap-[3px] rounded-control border-none bg-transparent p-0 text-left font-mono text-inherit hover:bg-surface-hover"
 				aria-expanded={open}
 				onclick={() => toggled.set(path, !open)}
 			>
-				<Icon name={open ? "chevron-down" : "chevron-right"} size={10} class="flex-none self-center text-fg-5" />
+				<Icon name={open ? "chevron-down" : "chevron-right"} size={10} class="flex-none self-center text-fg-muted" />
 				<span class="min-w-0 truncate">
-					{@render label(key, index)}<span class="hljs-punctuation">{array ? "[" : "{"}</span>{#if !open}<span class="text-fg-6"> {count(v)} </span><span class="hljs-punctuation">{array ? "]" : "}"}</span>{/if}
+					{@render label(key, index)}<span class="hljs-punctuation">{array ? "[" : "{"}</span>{#if !open}<span class="text-fg-muted"> {count(v)} </span><span class="hljs-punctuation">{array ? "]" : "}"}</span>{/if}
 				</span>
 			</button>
 			{#if open}
-				<div class="ml-[4px] border-l border-line-faint pl-[11px]">
+				<div class="ml-[4px] border-l border-line pl-[11px]">
 					{#each kept.slice(0, limit) as [k, child] (k)}
 						{@render node(child, k, array, path + SEP + k, level + 1)}
 					{/each}
 					{#if kept.length > limit}
-						<button type="button" data-nodrag class="rounded-[4px] border-none bg-transparent p-0 font-mono text-fg-4 underline hover:text-fg" onclick={() => shown.set(path, limit + PAGE)}>
+						<button type="button" data-nodrag class="rounded-control border-none bg-transparent p-0 font-mono text-fg-muted underline hover:text-fg" onclick={() => shown.set(path, limit + PAGE)}>
 							Show {Math.min(PAGE, kept.length - limit)} more of {kept.length - limit}
 						</button>
 					{/if}
@@ -123,9 +123,9 @@
 	{/if}
 {/snippet}
 
-<div class={cx("flex min-h-0 flex-col leading-[normal]", klass)} data-json-tree>
-	<div class="flex flex-none items-center gap-[6px] border-b border-line-faint px-[9px] py-[5px]">
-		<label class="flex min-w-0 flex-1 items-center gap-[5px] text-fg-5">
+<div class={cx("flex min-h-0 flex-col", klass)} data-json-tree>
+	<div class="flex flex-none items-center gap-[6px] border-b border-line px-[9px] py-[5px]">
+		<label class="flex min-w-0 flex-1 items-center gap-[5px] text-fg-muted">
 			<Icon name="search" size={11} class="flex-none" />
 			<input
 				type="text"
@@ -133,15 +133,15 @@
 				placeholder="Filter"
 				aria-label="Filter keys and values"
 				spellcheck="false"
-				class="min-w-0 flex-1 border-none bg-transparent p-0 font-mono text-[10.5px] text-fg-2 outline-none placeholder:text-fg-6"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 font-mono text-small text-fg outline-none placeholder:text-fg-muted"
 			/>
 		</label>
-		<button type="button" data-nodrag class="flex-none rounded-[5px] border-none bg-transparent px-[5px] py-[2px] text-[10.5px] text-fg-3 hover:bg-hover-3 hover:text-fg" onclick={() => setFold("all")}>Expand all</button>
-		<button type="button" data-nodrag class="flex-none rounded-[5px] border-none bg-transparent px-[5px] py-[2px] text-[10.5px] text-fg-3 hover:bg-hover-3 hover:text-fg" onclick={() => setFold("none")}>Collapse all</button>
+		<button type="button" data-nodrag class="flex-none rounded-control border-none bg-transparent px-[5px] py-[2px] text-small text-fg-muted hover:bg-surface-active hover:text-fg" onclick={() => setFold("all")}>Expand all</button>
+		<button type="button" data-nodrag class="flex-none rounded-control border-none bg-transparent px-[5px] py-[2px] text-small text-fg-muted hover:bg-surface-active hover:text-fg" onclick={() => setFold("none")}>Collapse all</button>
 	</div>
-	<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain px-[9px] py-[7px] font-mono text-[11px] leading-[1.7] text-fg-3" data-json-body>
+	<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain px-[9px] py-[7px] font-mono text-small text-fg-muted" data-json-body>
 		{#if matches && !matches.has("")}
-			<span class="text-fg-5">Nothing matches “{query.trim()}”.</span>
+			<span class="text-fg-muted">Nothing matches “{query.trim()}”.</span>
 		{:else}
 			{@render node(value, null, false, "", 0)}
 		{/if}

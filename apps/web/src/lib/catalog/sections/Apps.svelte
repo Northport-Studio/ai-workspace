@@ -14,7 +14,7 @@
 	const envDirty = $derived(JSON.stringify(env) !== JSON.stringify(DEMO_ENV.entries));
 </script>
 
-{#if event}<p class="m-0 font-mono text-[11.5px] text-fg-4" data-catalog-event>last: {event}</p>{/if}
+{#if event}<p class="m-0 font-mono text-small text-fg-muted" data-catalog-event>last: {event}</p>{/if}
 
 <Demo name="AppRow" note="running with a team URL and a public one; building; a database; failed; not on this branch; a project app; a viewer's row" surface="paper" column>
 	<div class="flex max-w-[720px] flex-col gap-[10px]">
@@ -30,10 +30,10 @@
 
 <Demo name="LogView" note="a build and the first requests, live; reading the backlog; failed to read" surface="paper" column>
 	<div class="grid gap-[12px] lg:grid-cols-[2fr_1fr]">
-		<LogView class="h-[300px] rounded-[10px]" title="atlas/web" lines={logLines} live oncopy={say("copy logs")} onclear={() => (logLines = [])} onclose={say("close logs")} />
+		<LogView class="h-[300px] rounded-panel" title="atlas/web" lines={logLines} live oncopy={say("copy logs")} onclear={() => (logLines = [])} onclose={say("close logs")} />
 		<div class="flex flex-col gap-[12px]">
-			<LogView class="h-[144px] rounded-[10px]" title="atlas/api" lines={[]} loading />
-			<LogView class="h-[144px] rounded-[10px]" title="atlas/db" lines={[]} error="The hoster is offline." />
+			<LogView class="h-[144px] rounded-panel" title="atlas/api" lines={[]} loading />
+			<LogView class="h-[144px] rounded-panel" title="atlas/db" lines={[]} error="The hoster is offline." />
 		</div>
 	</div>
 </Demo>
@@ -41,7 +41,7 @@
 <Demo name="DbTableView" note="tables, a page of rows (with NULLs), the read-only query box; a refused query" surface="paper" column>
 	<div class="flex flex-col gap-[12px]">
 		<DbTableView
-			class="h-[380px] overflow-hidden rounded-[10px] border border-paper-line-2"
+			class="h-[380px] overflow-hidden rounded-panel border border-line"
 			tables={DEMO_TABLES.tables}
 			selected={table}
 			rows={table ? DEMO_ROWS : { columns: ["count"], rows: [["128"]], truncated: false }}
@@ -53,7 +53,7 @@
 			onquerychange={(sql) => (query = sql)}
 			onrun={() => (table = null)}
 		/>
-		<DbTableView class="h-[240px] overflow-hidden rounded-[10px] border border-paper-line-2" tables={DEMO_TABLES.tables} selected={null} rows={null} error="Refused: the query writes (drop). Queries are read only." query="drop table users" onselect={() => {}} onpage={() => {}} onquerychange={() => {}} onrun={() => {}} />
+		<DbTableView class="h-[240px] overflow-hidden rounded-panel border border-line" tables={DEMO_TABLES.tables} selected={null} rows={null} error="Refused: the query writes (drop). Queries are read only." query="drop table users" onselect={() => {}} onpage={() => {}} onquerychange={() => {}} onrun={() => {}} />
 	</div>
 </Demo>
 

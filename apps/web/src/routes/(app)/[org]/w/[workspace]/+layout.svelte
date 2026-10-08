@@ -216,9 +216,9 @@
 		{:else if !workspace || !layout}
 			<div class="grid h-full place-items-center p-[24px]">
 				<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="missing">
-					<h1 class="m-0 text-[20px] font-semibold">Workspace not available</h1>
-					<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
-					<Button variant="outline" size="sm" href="/{orgSlug}">Back to workspaces</Button>
+					<h1 class="m-0 text-h3 font-semibold">Workspace not available</h1>
+					<p class="m-0 text-small text-fg-muted">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
+					<Button variant="secondary" size="sm" href="/{orgSlug}">Back to workspaces</Button>
 				</div>
 			</div>
 		{:else if workspace.status === "archived"}
@@ -295,7 +295,7 @@
 			<div class="relative flex min-h-0 flex-1">
 				{#if leftOpen}
 					<div
-						class={["flex min-h-0 flex-none", (overlay.current || leftFloats) && "absolute inset-y-0 left-0 z-30 shadow-popover"]}
+						class={["flex min-h-0 flex-none", (overlay.current || leftFloats) && "absolute inset-y-0 left-0 z-30 shadow-overlay"]}
 						role="presentation"
 						data-sidebar-frame="left"
 						data-floating={leftFloats ? "true" : undefined}
@@ -327,16 +327,16 @@
 							<div class="grid h-full place-items-center p-[24px]">
 								<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="provisioning">
 									<Spinner size={18} />
-									<p class="m-0 text-[14px] text-fg-2">Setting up the workspace on <span class="font-mono text-[13px]">{workspace.runner?.name ?? "its runner"}</span>…</p>
-									<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4">The canvas opens as soon as it is ready.</p>
+									<p class="m-0 text-small text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span>…</p>
+									<p class="m-0 text-small text-fg-muted">The canvas opens as soon as it is ready.</p>
 								</div>
 							</div>
 						{:else if workspace.status === "error"}
 							<div class="grid h-full place-items-center p-[24px]">
 								<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-workspace-state="error">
-									<h1 class="m-0 text-[20px] font-semibold">This workspace could not be set up</h1>
-									<p class="m-0 break-words text-[13.5px] leading-[1.5] text-fg-3">{workspace.error ?? "The runner reported a failure while creating it."}</p>
-									{#if session.isOwner}<Button size="sm" loading={session.retrying} onclick={() => session!.retry()}>Retry</Button>{/if}
+									<h1 class="m-0 text-h3 font-semibold">This workspace could not be set up</h1>
+									<p class="m-0 break-words text-small text-fg-muted">{workspace.error ?? "The runner reported a failure while creating it."}</p>
+									{#if session.isOwner}<Button variant="primary" size="sm" loading={session.retrying} onclick={() => session!.retry()}>Retry</Button>{/if}
 								</div>
 							</div>
 						{:else}
@@ -352,7 +352,7 @@
 
 				{#if rightOpen}
 					<div
-						class={["flex min-h-0 flex-none", (overlay.current || rightFloats) && "absolute inset-y-0 right-0 z-30 shadow-popover"]}
+						class={["flex min-h-0 flex-none", (overlay.current || rightFloats) && "absolute inset-y-0 right-0 z-30 shadow-overlay"]}
 						role="presentation"
 						data-sidebar-frame="right"
 						data-floating={rightFloats ? "true" : undefined}

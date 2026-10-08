@@ -26,18 +26,18 @@
 
 	let { tabs, value, label = "Views", onselect, class: klass = "" }: Props = $props();
 
-	const ITEM = "flex items-center rounded-[7px] border-none px-[10px] py-[6px] text-[12px] leading-[normal] no-underline transition-colors duration-100";
+	const ITEM = "flex items-center rounded-control border-none px-[10px] py-[6px] text-small no-underline transition-colors duration-100";
 </script>
 
 <!-- The same surface as the cursor picker it sits beside at the top left of the canvas. -->
-<nav aria-label={label} class={cx("flex flex-none gap-[2px] rounded-[10px] border border-line-soft bg-surface-3 p-[3px]", klass)} data-view-tabs>
+<nav aria-label={label} class={cx("flex flex-none gap-[2px] rounded-panel border border-line bg-surface p-[3px]", klass)} data-view-tabs>
 	{#each tabs as tab (tab.id)}
 		{@const current = tab.id === value}
 		{@const title = tab.key ? `${tab.label} (${tab.key})` : tab.label}
 		{#if tab.href}
-			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cx(ITEM, current ? "bg-hover-3 text-fg" : "bg-transparent text-fg-3 hover:text-fg")} onclick={() => onselect?.(tab.id)}>{tab.label}</a>
+			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cx(ITEM, current ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg")} onclick={() => onselect?.(tab.id)}>{tab.label}</a>
 		{:else}
-			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cx(ITEM, current ? "bg-hover-3 text-fg" : "bg-transparent text-fg-3 hover:text-fg")} onclick={() => onselect?.(tab.id)}>{tab.label}</button>
+			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cx(ITEM, current ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg")} onclick={() => onselect?.(tab.id)}>{tab.label}</button>
 		{/if}
 	{/each}
 </nav>

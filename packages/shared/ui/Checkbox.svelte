@@ -24,17 +24,17 @@
 	style="width:{size}px;height:{size}px"
 	class={cx(
 		// The size is the inside of the box; the 1.5px border sits around it, as in the design.
-		"box-content inline-grid flex-none place-items-center rounded-[4px] border-[1.5px] p-0 leading-none",
+		"box-content inline-grid flex-none place-items-center rounded-control border-[1.5px] p-0 leading-none",
 		// The tick is the paper's own colour on the green, so it reads on a light and on a dark sheet.
-		tone === "accent" ? "text-white" : "text-paper",
-		size >= 16 ? "text-[10px]" : size >= 15 ? "text-[9.5px]" : "text-[9px]",
+		tone === "accent" ? "text-fg" : "text-bg",
+		size >= 16 ? "text-small" : size >= 15 ? "text-small" : "text-small",
 		tone === "accent"
 			? checked
 				? "border-accent bg-accent"
-				: "border-line-check bg-transparent"
+				: "border-line-strong bg-transparent"
 			: checked
-				? "border-paper-green bg-paper-green"
-				: "border-paper-check bg-transparent",
+				? "border-ok bg-ok"
+				: "border-line-strong bg-transparent",
 		disabled && "opacity-50",
 	)}
 >

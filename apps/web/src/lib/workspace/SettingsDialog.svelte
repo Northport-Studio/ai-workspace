@@ -56,9 +56,9 @@
 
 <Modal width={880} height={620} sheet label="Workspace settings" onclose={() => !form.saving && onclose()}>
 	<div class="relative flex min-h-0 flex-1 flex-col" data-dialog="workspace-settings" data-settings-tab={tab}>
-		<div class="flex flex-none flex-col gap-[2px] border-b border-line-dim py-[14px] pl-[20px] pr-[56px]">
-			<h2 class="m-0 text-[17px] font-semibold">Workspace settings</h2>
-			<p class="m-0 truncate text-[12.5px] text-fg-4">{workspace.name}</p>
+		<div class="flex flex-none flex-col gap-[2px] border-b border-line py-[14px] pl-[20px] pr-[56px]">
+			<h2 class="m-0 text-body font-semibold">Workspace settings</h2>
+			<p class="m-0 truncate text-small text-fg-muted">{workspace.name}</p>
 		</div>
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
 			<TabRail {items} value={tab} label="Settings" onchange={(value) => ontab(value as SettingsTab)} />
@@ -82,10 +82,10 @@
 			</div>
 		</div>
 		<DialogFooter justify="between">
-			<span class="min-w-0 truncate text-[11.5px] text-fg-5" data-settings-unsaved>
+			<span class="min-w-0 truncate text-small text-fg-muted" data-settings-unsaved>
 				{#if form.dirty}Unsaved changes{:else if settings.resources.limitsDirty}Limits changed, not applied yet{/if}
 			</span>
-			<Button variant="light" size="sm" class="!px-[14px]" loading={form.saving} onclick={save}>{form.dirty ? "Save" : "Done"}</Button>
+			<Button variant="primary" size="sm" class="!px-[14px]" loading={form.saving} onclick={save}>{form.dirty ? "Save" : "Done"}</Button>
 		</DialogFooter>
 		<!-- Last in the document, so the dialog opens with the tabs focused, not this. -->
 		<div class="absolute right-[14px] top-[14px]"><IconButton label="Close settings" variant="bare" onclick={() => !form.saving && onclose()}><Icon name="close" size={14} /></IconButton></div>

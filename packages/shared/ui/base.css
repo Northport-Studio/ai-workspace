@@ -7,18 +7,30 @@
 	body {
 		margin: 0;
 		height: 100%;
-		background: var(--color-bg);
-		color: var(--color-fg);
+		background: var(--bg);
+		color: var(--text);
 		font-family: var(--font-sans);
-		/* The design sets no line height unless it says so: text boxes are as tall as the font. */
-		line-height: normal;
+		/* App text is 16px; nothing is smaller than 14px. */
+		font-size: 1rem;
+		line-height: 1.5rem;
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
 	}
 
+	html {
+		-webkit-text-size-adjust: 100%;
+	}
+
 	a {
-		color: var(--color-accent-text);
+		color: var(--accent-text);
 		text-decoration: none;
+	}
+
+	code,
+	kbd,
+	samp,
+	pre {
+		font-family: var(--font-mono);
 	}
 
 	button,
@@ -38,33 +50,43 @@
 
 	input::placeholder,
 	textarea::placeholder {
-		color: var(--color-fg-5);
+		color: var(--text-muted);
 	}
 
+	/* Focus is always visible: a 2px ring in the accent, 2px away. Never removed. */
 	:focus-visible {
-		outline: 2px solid var(--color-accent);
+		outline: 2px solid var(--focus) !important;
 		outline-offset: 2px;
 	}
 
+	/* Text fields draw the ring on their edge, so it does not cover the text around them. */
 	input:focus-visible,
 	textarea:focus-visible,
+	select:focus-visible,
 	[contenteditable]:focus-visible {
-		outline: none;
+		outline-offset: 0;
+	}
+
+	/* Motion is off when asked: no transitions, no animations, no smooth scrolling. */
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation: none !important;
+			transition: none !important;
+			scroll-behavior: auto !important;
+		}
 	}
 
 	/* Thin scrollbars that sit on dark and paper surfaces alike */
 	* {
 		scrollbar-width: thin;
-		scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-	}
-
-	.paper * {
-		scrollbar-color: var(--color-paper-scroll) transparent;
+		scrollbar-color: var(--line-strong) transparent;
 	}
 
 	/* Selected text on a document, light or dark. */
 	.paper ::selection {
-		background: color-mix(in srgb, var(--color-accent) 32%, transparent);
+		background: color-mix(in srgb, var(--accent) 32%, transparent);
 	}
 }
 
@@ -79,12 +101,12 @@
 		gap: 4px;
 		max-width: 100%;
 		padding: 0 6px;
-		border: 1px solid var(--color-line-2);
-		border-radius: 5px;
-		background: var(--color-hover);
-		color: var(--color-fg-2) !important;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--surface-hover);
+		color: var(--text) !important;
 		font-family: var(--font-mono);
-		font-size: 0.86em;
+		font-size: 0.875em;
 		line-height: 1.55;
 		text-decoration: none !important;
 		vertical-align: baseline;
@@ -94,29 +116,29 @@
 			background 100ms;
 	}
 	.gh-pill:hover {
-		border-color: var(--color-line-3);
-		background: var(--color-hover-2);
-		color: var(--color-fg) !important;
+		border-color: var(--line-strong);
+		background: var(--surface-hover);
+		color: var(--text) !important;
 	}
 	.gh-pill > svg {
 		flex: none;
-		color: var(--color-fg-4);
+		color: var(--text-muted);
 	}
 	.gh-pill > .gh-pill-text {
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.gh-pill[data-gh-state="open"] > svg {
-		color: var(--color-green);
+		color: var(--ok-text);
 	}
 	.gh-pill[data-gh-state="merged"] > svg {
-		color: var(--color-accent-text);
+		color: var(--accent-text);
 	}
 	.gh-pill[data-gh-state="closed"] > svg {
-		color: var(--color-red);
+		color: var(--danger-text);
 	}
 	.gh-pill[data-gh-state="draft"] > svg {
-		color: var(--color-fg-5);
+		color: var(--text-muted);
 	}
 	/* In an editor the chip is a decoration around the link's text: the glyph comes from `--gh-icon`, the link inside keeps the chip's look. */
 	.gh-pill-editor::before {
@@ -125,7 +147,7 @@
 		flex: none;
 		width: 11px;
 		height: 11px;
-		background: var(--color-fg-4);
+		background: var(--text-muted);
 		mask: var(--gh-icon) center / contain no-repeat;
 	}
 	.gh-pill-editor a {
@@ -133,28 +155,25 @@
 		text-decoration: none !important;
 	}
 
-	/* Dotted canvas background; offset follows the pan position */
+	/* Dot grid of the board; offset follows the pan position. The dots are the grid, not decoration. */
 	.canvas-dots {
-		background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+		background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); /* tokens-allow: the board's dot grid */
 		background-size: 20px 20px;
 	}
 
 	.canvas-dots-inner {
-		background-image: radial-gradient(var(--canvas-dot-inner) 1px, transparent 1px);
+		background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); /* tokens-allow: the board's dot grid */
 		background-size: 14px 14px;
 	}
 
+	/* An empty media box: a flat subtle fill. */
 	.placeholder-stripes {
-		background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 6px, transparent 6px 12px);
+		background: var(--bg-subtle);
 	}
 
-	/* A striped ring (a pinned block's frame): the stripes fill the box and the mask keeps only its 3px border. */
+	/* A pinned block's frame: a solid 2px line. */
 	.pinned-ring {
-		padding: 3px;
-		background: var(--pinned-stripes);
-		mask:
-			linear-gradient(black, black) content-box exclude,
-			linear-gradient(black, black);
+		border: 2px solid var(--line-strong);
 	}
 
 	/* Rich-text documents on paper: notes and spec */
@@ -163,9 +182,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		color: var(--color-ink-2);
-		font-size: 14px;
-		line-height: 1.65;
+		color: var(--text);
+		font-size: 1rem;
+		line-height: 1.6;
 	}
 
 	.paper-doc > * {
@@ -174,25 +193,25 @@
 
 	.paper-doc h1 {
 		margin: 4px 0;
-		font-size: 26px;
-		font-weight: 600;
+		font-size: 1.5rem;
+		font-weight: 700;
 		line-height: 1.2;
-		color: var(--color-ink);
+		color: var(--text);
 	}
 
 	.paper-doc h2 {
 		margin: 12px 0 0;
-		font-size: 16.5px;
-		font-weight: 600;
-		line-height: normal;
-		color: var(--color-ink);
+		font-size: 1.25rem;
+		font-weight: 700;
+		line-height: 1.4;
+		color: var(--text);
 	}
 
 	.paper-doc h3 {
 		margin: 10px 0 0;
-		font-size: 14.5px;
-		font-weight: 600;
-		color: var(--color-ink);
+		font-size: 1.125rem;
+		font-weight: 700;
+		color: var(--text);
 	}
 
 	.paper-doc p {
@@ -214,7 +233,7 @@
 	}
 
 	.paper-doc li::marker {
-		color: var(--color-ink-5);
+		color: var(--text-muted);
 	}
 
 	/* Each list item is a row of its own in the design, spaced like paragraphs. */
@@ -227,17 +246,17 @@
 	.paper-doc code {
 		font-family: var(--font-mono);
 		font-size: 0.9em;
-		background: var(--color-paper-fill);
-		border-radius: 4px;
+		background: var(--surface-hover);
+		border-radius: var(--radius-control);
 		padding: 1px 4px;
 	}
 
 	.paper-doc pre {
-		background: var(--color-paper-panel);
-		color: var(--color-fg);
-		border-radius: 9px;
+		background: var(--bg-subtle);
+		color: var(--text);
+		border-radius: var(--radius-panel);
 		padding: 10px 12px;
-		font: 12.5px/1.7 var(--font-mono);
+		font: 0.875rem/1.5 var(--font-mono);
 		overflow: auto;
 	}
 
@@ -249,18 +268,18 @@
 	.paper-doc blockquote {
 		margin: 0;
 		padding-left: 12px;
-		border-left: 3px solid var(--color-paper-line-3);
-		color: var(--color-ink-4);
+		border-left: 3px solid var(--line-strong);
+		color: var(--text-muted);
 	}
 
 	.paper-doc a {
-		color: var(--color-paper-accent);
+		color: var(--accent-text);
 		text-decoration: underline;
 	}
 
 	.paper-doc hr {
 		border: none;
-		border-top: 1px solid var(--color-paper-line);
+		border-top: 1px solid var(--line);
 	}
 
 	/* Tables (GFM pipe tables): hairlines on paper, the header row filled. A wide one scrolls inside its own box. */
@@ -280,15 +299,15 @@
 		position: relative;
 		min-width: 3em;
 		padding: 5px 9px;
-		border: 1px solid var(--color-paper-line);
+		border: 1px solid var(--line);
 		text-align: left;
 		vertical-align: top;
 		overflow-wrap: anywhere;
 	}
 
 	.paper-doc th {
-		background: var(--color-paper-fill);
-		color: var(--color-ink);
+		background: var(--surface-hover);
+		color: var(--text);
 		font-weight: 600;
 	}
 
@@ -297,7 +316,7 @@
 		content: "";
 		position: absolute;
 		inset: 0;
-		background: var(--color-paper-accent);
+		background: var(--accent);
 		opacity: 0.12;
 		pointer-events: none;
 	}
@@ -331,8 +350,8 @@
 		width: 14px;
 		height: 14px;
 		margin: 0;
-		border-radius: 4px;
-		border: 1.5px solid var(--color-paper-check);
+		border-radius: var(--radius-control);
+		border: 1.5px solid var(--line-strong);
 		background: transparent;
 		display: grid;
 		place-items: center;
@@ -340,22 +359,25 @@
 	}
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked {
-		background: var(--color-paper-green);
-		border-color: var(--color-paper-green);
+		background: var(--accent);
+		border-color: var(--accent);
 	}
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
-		content: "✓";
-		color: var(--color-paper);
-		font-size: 9px;
-		line-height: 1;
+		content: "";
+		width: 8px;
+		height: 5px;
+		margin-top: -2px;
+		border: solid var(--accent-contrast);
+		border-width: 0 0 2px 2px;
+		transform: rotate(-45deg);
 	}
 
 	/* Compact variant used by note blocks on the canvas */
 	.paper-doc.compact {
 		gap: 5px;
-		font-size: 13px;
-		line-height: 1.55;
+		font-size: 0.875rem;
+		line-height: 1.5;
 	}
 
 	.paper-doc.compact ul[data-type="taskList"] > li {
@@ -363,7 +385,7 @@
 	}
 
 	.paper-doc.compact table {
-		font-size: 12px;
+		font-size: 0.875rem;
 		line-height: 1.45;
 	}
 
@@ -375,13 +397,13 @@
 	.paper-doc.compact h1,
 	.paper-doc.compact h2 {
 		margin: 0;
-		font-size: 15.5px;
+		font-size: 1rem;
 		line-height: 1.35;
 	}
 
 	.paper-doc.compact h3 {
 		margin: 0;
-		font-size: 13.5px;
+		font-size: 0.875rem;
 	}
 
 	.paper-doc.compact li + li,
@@ -405,7 +427,7 @@
 
 	.paper-doc.compact :is(h1, h2, h3),
 	.expand-note .paper-doc :is(h1, h2, h3) {
-		color: var(--color-ink-2);
+		color: var(--text);
 	}
 
 	.paper-doc.compact ul:not([data-type="taskList"]),
@@ -425,11 +447,11 @@
 	.expand-note .paper-doc ul:not([data-type="taskList"]) > li::before {
 		content: "•";
 		flex: none;
-		color: var(--color-ink-5);
+		color: var(--text-muted);
 	}
 
 	.expand-note .paper-doc ul:not([data-type="taskList"]) > li::before {
-		font-size: 15px;
+		font-size: 1rem;
 		line-height: 1.6;
 	}
 
@@ -457,12 +479,12 @@
 		border: none;
 		border-radius: 0;
 		background: transparent;
-		color: var(--color-ink-5);
+		color: var(--text-muted);
 		font: inherit;
 	}
 
 	.expand-note .paper-doc ul[data-type="taskList"] input[type="checkbox"] {
-		font-size: 15px;
+		font-size: 1rem;
 		line-height: 1.6;
 	}
 
@@ -488,7 +510,7 @@
 	/* Highlighted code (highlight.js token classes) */
 	.hljs-host .hljs-comment,
 	.hljs-host .hljs-quote {
-		color: var(--color-fg-6);
+		color: var(--code-comment);
 		font-style: italic;
 	}
 
@@ -496,38 +518,50 @@
 	.hljs-host .hljs-selector-tag,
 	.hljs-host .hljs-literal,
 	.hljs-host .hljs-built_in {
-		color: var(--color-accent-text);
+		color: var(--code-keyword);
 	}
 
 	.hljs-host .hljs-string,
 	.hljs-host .hljs-attr,
 	.hljs-host .hljs-template-string {
-		color: var(--color-green);
+		color: var(--code-string);
 	}
 
 	.hljs-host .hljs-number,
 	.hljs-host .hljs-symbol,
 	.hljs-host .hljs-variable {
-		color: var(--color-amber);
+		color: var(--code-number);
 	}
 
 	.hljs-host .hljs-title,
 	.hljs-host .hljs-function,
 	.hljs-host .hljs-class,
 	.hljs-host .hljs-type {
-		color: var(--color-fg);
+		color: var(--code-title);
 	}
 
 	.hljs-host .hljs-tag,
 	.hljs-host .hljs-name,
 	.hljs-host .hljs-deletion {
-		color: var(--color-red-text);
+		color: var(--code-tag);
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		* {
-			animation-duration: 0.01ms !important;
-			transition-duration: 0.01ms !important;
-		}
+}
+
+@layer components {
+	/* The page's one tooltip (tooltips.ts): the name of an icon-only control, on hover and on keyboard focus. */
+	.yard-tooltip {
+		position: fixed;
+		z-index: 90;
+		max-width: 280px;
+		padding: 4px 8px;
+		border-radius: var(--radius-control);
+		background: var(--text);
+		color: var(--bg);
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+		font-weight: 500;
+		pointer-events: none;
+		box-shadow: var(--overlay-shadow);
 	}
 }

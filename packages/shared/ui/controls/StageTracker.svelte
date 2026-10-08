@@ -17,11 +17,11 @@
 			<span
 				class={cx(
 					"h-[8px] w-[8px] rounded-full ring-[1.5px]",
-					i < current ? "bg-accent ring-transparent" : i === current ? "bg-fg ring-accent/60" : "bg-transparent ring-line-check",
+					i < current ? "bg-accent ring-transparent" : i === current ? "bg-fg ring-accent" : "bg-transparent ring-line-strong",
 				)}
 			></span>
-			<span class={cx("whitespace-nowrap text-[11.5px]", i === current ? "text-fg" : i < current ? "text-fg-3" : "text-fg-6")}>{stage}</span>
-			{#if i < stages.length - 1}<span class={cx("h-px w-[16px]", i < current ? "bg-accent" : "bg-line-2")}></span>{/if}
+			<span class={cx("whitespace-nowrap text-small", i === current ? "text-fg" : i < current ? "text-fg-muted" : "text-fg-muted")}>{stage}</span>
+			{#if i < stages.length - 1}<span class={cx("h-px w-[16px]", i < current ? "bg-accent" : "bg-line-strong")}></span>{/if}
 		</li>
 	{/each}
 </ol>

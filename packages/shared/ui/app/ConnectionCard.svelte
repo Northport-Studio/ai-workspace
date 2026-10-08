@@ -34,30 +34,30 @@
 	const title = $derived(name || login || service);
 </script>
 
-<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 px-[15px] py-[13px]" aria-busy={loading || undefined}>
+<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface px-[15px] py-[13px]" aria-busy={loading || undefined}>
 	<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 		{#if loading}
-			<span class="h-[34px] w-[34px] flex-none rounded-full bg-hover-2" aria-hidden="true"></span>
+			<span class="h-[34px] w-[34px] flex-none rounded-full bg-surface-hover" aria-hidden="true"></span>
 			<div class="flex min-w-[160px] flex-1 flex-col gap-[7px]" aria-hidden="true">
-				<span class="h-[11px] w-[120px] rounded-[4px] bg-hover-2"></span>
-				<span class="h-[10px] w-[180px] max-w-full rounded-[4px] bg-hover"></span>
+				<span class="h-[11px] w-[120px] rounded-control bg-surface-hover"></span>
+				<span class="h-[10px] w-[180px] max-w-full rounded-control bg-surface-hover"></span>
 			</div>
 		{:else if connected}
 			<Avatar name={title} seed={login ?? title} size={34} letters={1} />
 			<div class="flex min-w-[160px] flex-1 flex-col gap-[3px]">
 				<div class="flex min-w-0 items-center gap-[8px]">
-					<span class="min-w-0 truncate text-[14px] font-medium text-fg">{title}</span>
+					<span class="min-w-0 truncate text-small font-medium text-fg">{title}</span>
 					{#if kind}<Pill>{kind}</Pill>{/if}
 					{#if warning}<Pill tone="amber">needs renewal</Pill>{/if}
 				</div>
-				{#if login}<span class="truncate font-mono text-[12px] text-fg-4">@{login}</span>{/if}
-				{#if warning}<span class="text-[12px] leading-[1.45] text-amber" data-connection-warning>{warning}</span>{/if}
+				{#if login}<span class="truncate font-mono text-small text-fg-muted">@{login}</span>{/if}
+				{#if warning}<span class="text-small text-warn-text" data-connection-warning>{warning}</span>{/if}
 			</div>
 		{:else}
-			<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-hover-2 text-fg-4"><Icon name={icon} size={17} /></span>
+			<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-surface-hover text-fg-muted"><Icon name={icon} size={17} /></span>
 			<div class="flex min-w-[160px] flex-1 flex-col gap-[3px]">
-				<span class="text-[14px] font-medium text-fg">{service} is not connected</span>
-				{#if hint}<span class="text-[12px] leading-[1.45] text-fg-4">{hint}</span>{/if}
+				<span class="text-small font-medium text-fg">{service} is not connected</span>
+				{#if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 			</div>
 		{/if}
 		{#if actions && !loading}<div class="flex flex-wrap items-center gap-[8px]">{@render actions()}</div>{/if}

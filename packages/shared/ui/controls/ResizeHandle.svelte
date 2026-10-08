@@ -70,9 +70,9 @@
 	style={horizontal ? `width:${size}px` : `height:${size}px`}
 	class={cx(
 		"box-content flex-none touch-none select-none transition-colors duration-100 focus-visible:outline-none",
-		strong ? "border-line hover:bg-accent/40 focus-visible:bg-accent/40" : "border-line-faint hover:bg-accent/35 focus-visible:bg-accent/35",
+		strong ? "border-line hover:bg-accent-subtle focus-visible:bg-accent-subtle" : "border-line hover:bg-accent-subtle focus-visible:bg-accent-subtle",
 		horizontal ? "cursor-col-resize self-stretch" : "w-full cursor-row-resize",
 		horizontal ? (side === "left" ? "border-l" : "border-r") : side === "left" ? "border-t" : "border-b",
-		dragging ? (strong ? "bg-accent/40" : "bg-accent/35") : strong ? "bg-white/5" : "bg-white/4",
+		dragging ? (strong ? "bg-accent-subtle" : "bg-accent-subtle") : strong ? "bg-surface-hover" : "bg-surface-hover",
 	)}
 ></div>

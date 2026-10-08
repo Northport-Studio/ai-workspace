@@ -25,11 +25,11 @@
 		<DialogBody class="gap-[16px] pb-[20px] pt-[10px]">
 			{#each groups as group (group.group)}
 				<section class="flex flex-col gap-[2px]">
-					<h3 class="m-0 pb-[4px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">{group.group.toUpperCase()}</h3>
+					<h3 class="m-0 pb-[4px] font-mono text-small font-medium text-fg-muted">{group.group.toUpperCase()}</h3>
 					{#each group.items as item (item.label + item.keys)}
-						<div class="flex items-center justify-between gap-[16px] border-b border-line-soft py-[6px] last:border-b-0" data-shortcut={item.keys}>
-							<span class="text-[12.5px] text-fg-2">{item.label}</span>
-							<kbd class="flex-none rounded-[5px] border border-line-soft bg-surface-3 px-[6px] py-[2px] font-mono text-[11px] text-fg">{item.keys}</kbd>
+						<div class="flex items-center justify-between gap-[16px] border-b border-line py-[6px] last:border-b-0" data-shortcut={item.keys}>
+							<span class="text-small text-fg">{item.label}</span>
+							<kbd class="flex-none rounded-control border border-line bg-surface px-[6px] py-[2px] font-mono text-small text-fg">{item.keys}</kbd>
 						</div>
 					{/each}
 				</section>

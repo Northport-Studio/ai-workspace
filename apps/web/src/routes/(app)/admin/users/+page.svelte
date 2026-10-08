@@ -57,16 +57,16 @@
 					{/snippet}
 					{#snippet actions()}
 						{#if !u.approved && !u.disabled}
-							<Button size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { approved: true }, `${u.name} is in: we emailed them`)}>Approve</Button>
+							<Button variant="primary" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { approved: true }, `${u.name} is in: we emailed them`)}>Approve</Button>
 						{/if}
 						{#if isOwner && !u.isOwner}
-							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
+							<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => toggle(u, { isAdmin: !u.isAdmin }, u.isAdmin ? `${u.name} is no longer an admin` : `${u.name} is an admin`)}>{u.isAdmin ? "Remove admin" : "Make admin"}</Button>
 						{/if}
 						{#if u.sessions > 0 && canManage(u)}
-							<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={async () => (await admin.signOut(u.id)) && toasts.show(`${u.name} was signed out everywhere`)}>Sign out</Button>
+							<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={async () => (await admin.signOut(u.id)) && toasts.show(`${u.name} was signed out everywhere`)}>Sign out</Button>
 						{/if}
 						{#if !u.isOwner && u.id !== auth.user?.id && canManage(u)}
-							<Button variant="ghost" size="xs" class={u.disabled ? "" : "text-red-text"} disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
+							<Button variant="ghost" size="sm" class={u.disabled ? "" : "text-danger-text"} disabled={admin.busy !== null} onclick={() => toggle(u, { disabled: !u.disabled }, u.disabled ? `${u.name} can sign in again` : `${u.name} is disabled`)}>{u.disabled ? "Enable" : "Disable"}</Button>
 						{/if}
 					{/snippet}
 				</SettingsListRow>

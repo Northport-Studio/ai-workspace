@@ -31,14 +31,14 @@
 {:else if admin.usage.length === 0}
 	<EmptyState title="No agent turns in this period">Pick a longer period, or another grouping.</EmptyState>
 {:else}
-	<div class="overflow-x-auto rounded-[10px] border border-line" data-admin-usage>
-		<table class="w-full border-collapse text-[12.5px]">
-			<thead class="bg-surface-2 text-left text-fg-4">
+	<div class="overflow-x-auto rounded-panel border border-line" data-admin-usage>
+		<table class="w-full border-collapse text-small">
+			<thead class="bg-surface text-left text-fg-muted">
 				<tr><th class="px-[12px] py-[8px] font-medium">{GROUPS.find((g) => g.value === admin.usageGroup)?.label}</th><th class="px-[12px] py-[8px] text-right font-medium">Turns</th><th class="px-[12px] py-[8px] text-right font-medium">Errors</th><th class="px-[12px] py-[8px] text-right font-medium">Tokens in</th><th class="px-[12px] py-[8px] text-right font-medium">Tokens out</th><th class="px-[12px] py-[8px] text-right font-medium" title="Read from and written to the provider's prompt cache">Cache read / write</th><th class="px-[12px] py-[8px] text-right font-medium">Cost</th></tr>
 			</thead>
 			<tbody>
 				{#each admin.usage as row (row.key)}
-					<tr class="border-t border-line text-fg-2">
+					<tr class="border-t border-line text-fg">
 						<td class="max-w-[260px] truncate px-[12px] py-[8px] text-fg">{row.label}</td>
 						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{n(row.turns)}</td>
 						<td class="px-[12px] py-[8px] text-right font-mono tabular-nums">{n(row.errors)}</td>

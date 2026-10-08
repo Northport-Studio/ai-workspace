@@ -50,14 +50,14 @@
 
 <div
 	class={cx(
-		"pointer-events-auto flex max-w-full flex-wrap items-center justify-end gap-x-[8px] gap-y-[5px] rounded-[12px] border bg-surface-3 py-[5px] pl-[14px] pr-[5px] leading-[normal] shadow-toolbar",
-		count > 0 ? "border-accent/50" : "border-line-soft",
+		"pointer-events-auto flex max-w-full flex-wrap items-center justify-end gap-x-[8px] gap-y-[5px] rounded-panel border bg-surface py-[5px] pl-[14px] pr-[5px] shadow-overlay",
+		count > 0 ? "border-accent" : "border-line",
 		klass,
 	)}
 >
 	<div class="mr-auto flex min-w-0 flex-col gap-[2px] pr-[2px]">
-		<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{head}</span>
-		<span class="max-w-[280px] truncate text-[12px] text-fg-2">{summary}</span>
+		<span class="font-mono text-small font-medium text-fg-muted">{head}</span>
+		<span class="max-w-[280px] truncate text-small text-fg">{summary}</span>
 	</div>
 	{#each actions as action (action.id)}
 		<button
@@ -68,10 +68,10 @@
 			aria-haspopup={action.menu ? "menu" : undefined}
 			aria-expanded={action.menu ? (action.expanded ?? false) : undefined}
 			class={cx(
-				"flex items-center gap-[6px] whitespace-nowrap rounded-[8px] border border-line-3 px-[11px] py-[8px] text-[12.5px] text-fg hover:bg-hover-3 disabled:opacity-55 disabled:hover:bg-transparent",
-				action.expanded ? "bg-hover-3" : "bg-transparent",
+				"flex items-center gap-[6px] whitespace-nowrap rounded-panel border border-line-strong px-[11px] py-[8px] text-small text-fg hover:bg-surface-active disabled:opacity-55 disabled:hover:bg-transparent",
+				action.expanded ? "bg-surface-active" : "bg-transparent",
 				// The caret is decoration: generated, so it is not part of the button's text.
-				action.menu && "after:text-[9px] after:text-fg-4 after:content-['▾']",
+				action.menu && "after:text-small after:text-fg-muted after:content-['▾']",
 			)}
 			onclick={(event) => onaction?.(action.id, event.currentTarget)}
 		>
@@ -83,10 +83,10 @@
 			type="button"
 			{disabled}
 			title="Group the selected blocks ({groupKeys})"
-			class="flex items-center gap-[6px] whitespace-nowrap rounded-[8px] border border-line-3 bg-transparent px-[11px] py-[8px] text-[12.5px] text-fg hover:bg-hover-3 disabled:opacity-55 disabled:hover:bg-transparent"
+			class="flex items-center gap-[6px] whitespace-nowrap rounded-panel border border-line-strong bg-transparent px-[11px] py-[8px] text-small text-fg hover:bg-surface-active disabled:opacity-55 disabled:hover:bg-transparent"
 			onclick={() => ongroup()}
 		>
-			Group <kbd class="hidden font-mono text-[10px] text-fg-4 sm:inline">{groupKeys}</kbd>
+			Group <kbd class="hidden font-mono text-small text-fg-muted sm:inline">{groupKeys}</kbd>
 		</button>
 	{/if}
 	{#if spec && onstart}
@@ -94,7 +94,7 @@
 			type="button"
 			{disabled}
 			title="New project that starts working right away, without a spec"
-			class="whitespace-nowrap rounded-[8px] border border-line-3 bg-transparent px-[11px] py-[8px] text-[12.5px] text-fg hover:bg-hover-3 disabled:opacity-55 disabled:hover:bg-transparent"
+			class="whitespace-nowrap rounded-panel border border-line-strong bg-transparent px-[11px] py-[8px] text-small text-fg hover:bg-surface-active disabled:opacity-55 disabled:hover:bg-transparent"
 			onclick={() => onstart()}
 		>
 			Work →
@@ -104,7 +104,7 @@
 	<button
 		type="button"
 		{disabled}
-		class="whitespace-nowrap rounded-[8px] border-none bg-accent px-[14px] py-[9px] text-[12.5px] font-semibold text-white hover:brightness-110 disabled:opacity-55 disabled:hover:brightness-100"
+		class="whitespace-nowrap rounded-panel border-none bg-accent px-[14px] py-[9px] text-small font-semibold text-accent-contrast hover:brightness-110 disabled:opacity-55 disabled:hover:brightness-100"
 		onclick={() => oncreate()}
 	>
 		Create spec →

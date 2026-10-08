@@ -91,24 +91,24 @@
 {#if user}
 	<div class="contents" data-account-section="security">
 		<SettingsHeading first title="Password" description="Changing your password signs out your other devices." />
-		<form class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]" onsubmit={changePassword}>
+		<form class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" onsubmit={changePassword}>
 			<TextField label="Current password" type="password" name="current-password" autocomplete="current-password" value={current} oninput={(v) => (current = v)} />
 			<TextField label="New password" type="password" name="new-password" autocomplete="new-password" hint="At least 10 characters" value={next} oninput={(v) => (next = v)} />
-			{#if tried && auth.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{auth.error}</p>{/if}
+			{#if tried && auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
 			<div class="flex justify-end">
-				<Button type="submit" size="sm" loading={changing && auth.busy} disabled={!current || !next}>Change password</Button>
+				<Button variant="primary" type="submit" size="sm" loading={changing && auth.busy} disabled={!current || !next}>Change password</Button>
 			</div>
 		</form>
 
 		<SettingsHeading title="Two-step sign-in" description="Optional. After your password, Yard also asks for a code from an authenticator app or for one of your passkeys. A code sent to your email works as a backup for either." />
-		<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
+		<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
 			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-					<span class="flex items-center gap-[8px] text-[14px] font-medium">
+					<span class="flex items-center gap-[8px] text-small font-medium">
 						Authenticator app
 						{#if security.totpOn}<Pill tone="green">on</Pill>{/if}
 					</span>
-					<span class="text-[12px] leading-[1.5] text-fg-4">
+					<span class="text-small text-fg-muted">
 						{#if security.totpOn}
 							Sign-in asks for a 6-digit code from the app. {security.recoveryLeft} {security.recoveryLeft === 1 ? "recovery code" : "recovery codes"} left.
 						{:else}
@@ -117,9 +117,9 @@
 					</span>
 				</div>
 				{#if security.totpOn}
-					<Button variant="outline" size="sm" onclick={() => security.openDisable()}>Turn off</Button>
+					<Button variant="secondary" size="sm" onclick={() => security.openDisable()}>Turn off</Button>
 				{:else if !security.setup}
-					<Button size="sm" loading={security.busy === "setup"} onclick={() => security.startSetup()}>Set up</Button>
+					<Button variant="primary" size="sm" loading={security.busy === "setup"} onclick={() => security.startSetup()}>Set up</Button>
 				{/if}
 			</div>
 
@@ -128,13 +128,13 @@
 				<div class="flex flex-col gap-[16px] border-t border-line pt-[14px] min-[620px]:flex-row" data-totp-setup>
 					<QrCode modules={setup.qr} label="QR code to add Yard to an authenticator app" size={176} />
 					<div class="flex min-w-0 flex-1 flex-col gap-[12px]">
-						<ol class="m-0 flex list-decimal flex-col gap-[6px] pl-[18px] text-[12.5px] leading-[1.5] text-fg-3">
+						<ol class="m-0 flex list-decimal flex-col gap-[6px] pl-[18px] text-small text-fg-muted">
 							<li>Scan the code with your authenticator app.</li>
 							<li>
 								Cannot scan it? Add an account by hand with this key:
 								<span class="mt-[4px] flex flex-wrap items-center gap-[6px]">
-									<code class="select-all break-all rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[12px] text-fg-2" data-totp-secret>{groupSecret(setup.secret)}</code>
-									<Button variant="ghost" size="xs" onclick={copySecret}>Copy</Button>
+									<code class="select-all break-all rounded-control bg-bg px-[8px] py-[4px] font-mono text-small text-fg" data-totp-secret>{groupSecret(setup.secret)}</code>
+									<Button variant="ghost" size="sm" onclick={copySecret}>Copy</Button>
 								</span>
 							</li>
 							<li>Enter the 6-digit code the app shows.</li>
@@ -148,7 +148,7 @@
 						>
 							<CodeInput label="Code from the authenticator app" value={security.code} error={security.errorFor("totp")} disabled={security.busy === "enable"} oninput={(v) => (security.code = v)} oncomplete={enable} />
 							<div class="flex flex-wrap gap-[8px]">
-								<Button type="submit" size="sm" loading={security.busy === "enable"} disabled={security.code.length !== 6}>Turn on</Button>
+								<Button variant="primary" type="submit" size="sm" loading={security.busy === "enable"} disabled={security.code.length !== 6}>Turn on</Button>
 								<Button variant="ghost" size="sm" disabled={security.busy === "enable"} onclick={() => security.cancelSetup()}>Cancel</Button>
 							</div>
 						</form>
@@ -163,30 +163,30 @@
 			{/if}
 		</div>
 
-		<div class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]">
+		<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]">
 			<div class="flex flex-col gap-[14px]" data-email-factor={security.emailOn ? "on" : security.emailSetup ? "setup" : "off"}>
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-						<span class="flex items-center gap-[8px] text-[14px] font-medium">
+						<span class="flex items-center gap-[8px] text-small font-medium">
 							Email code backup
 							{#if security.emailOn}<Pill tone="green">on</Pill>{/if}
 						</span>
-						<span class="text-[12px] leading-[1.5] text-fg-4">
+						<span class="text-small text-fg-muted">
 							{#if !security.emailVerified}
 								Verify your email first.
 							{:else if !security.emailOn}
 								Off. Sign-in asks only for your passkey or authenticator app, with no way back in by email.
 							{:else if security.hasSecondStep}
-								If your passkey or phone is not at hand, sign-in can send a 6-digit code to <span class="break-all text-fg-3">{user.email}</span> instead.
+								If your passkey or phone is not at hand, sign-in can send a 6-digit code to <span class="break-all text-fg-muted">{user.email}</span> instead.
 							{:else}
-								Once you add a passkey or an authenticator app, sign-in can also send a 6-digit code to <span class="break-all text-fg-3">{user.email}</span>, so a lost device does not lock you out.
+								Once you add a passkey or an authenticator app, sign-in can also send a 6-digit code to <span class="break-all text-fg-muted">{user.email}</span>, so a lost device does not lock you out.
 							{/if}
 						</span>
 					</div>
 					{#if security.emailOn}
-						<Button variant="outline" size="sm" onclick={() => security.openEmailDisable()}>Turn off</Button>
+						<Button variant="secondary" size="sm" onclick={() => security.openEmailDisable()}>Turn off</Button>
 					{:else if !security.emailSetup}
-						<Button size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Turn on</Button>
+						<Button variant="primary" size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Turn on</Button>
 					{/if}
 				</div>
 
@@ -201,7 +201,7 @@
 					>
 						<CodeInput label="Code from the email we just sent" value={security.emailCode} error={security.errorFor("email")} disabled={security.busy === "email-enable"} oninput={(v) => (security.emailCode = v)} oncomplete={enableEmail} />
 						<div class="flex flex-wrap gap-[8px]">
-							<Button type="submit" size="sm" loading={security.busy === "email-enable"} disabled={security.emailCode.length !== 6}>Turn on</Button>
+							<Button variant="primary" type="submit" size="sm" loading={security.busy === "email-enable"} disabled={security.emailCode.length !== 6}>Turn on</Button>
 							<Button variant="ghost" size="sm" loading={security.busy === "email-setup"} disabled={security.busy === "email-enable"} onclick={() => security.startEmailSetup()}>Send a new code</Button>
 							<Button variant="ghost" size="sm" disabled={security.busy === "email-enable"} onclick={() => security.cancelEmailSetup()}>Cancel</Button>
 						</div>
@@ -214,8 +214,8 @@
 			{#if security.methods.length >= 2}
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px] border-t border-line pt-[14px]" data-preferred-factor={security.preferred}>
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-						<span class="text-[14px] font-medium">Default method</span>
-						<span class="text-[12px] leading-[1.5] text-fg-4">What sign-in asks for first. The others stay available as other ways to sign in.</span>
+						<span class="text-small font-medium">Default method</span>
+						<span class="text-small text-fg-muted">What sign-in asks for first. The others stay available as other ways to sign in.</span>
 					</div>
 					<Select size="sm" label="Default method" hideLabel value={security.preferred ?? ""} options={security.methods} disabled={security.busy !== null} onchange={choosePreferred} />
 				</div>
@@ -226,7 +226,7 @@
 		<SettingsHeading title="Passkeys" description="Sign in with your fingerprint, face or a security key instead of typing your password. A passkey stays on your device; Yard only keeps a public key.">
 			{#snippet aside()}
 				{#if security.supported && !security.naming}
-					<Button variant="outline" size="sm" disabled={security.busy !== null} onclick={() => security.startNaming()}>Add a passkey</Button>
+					<Button variant="secondary" size="sm" disabled={security.busy !== null} onclick={() => security.startNaming()}>Add a passkey</Button>
 				{/if}
 			{/snippet}
 		</SettingsHeading>
@@ -235,7 +235,7 @@
 		{/if}
 		{#if security.naming}
 			<form
-				class="flex flex-col gap-[10px] rounded-[12px] border border-line bg-surface-2 p-[14px]"
+				class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface p-[14px]"
 				data-passkey-new
 				onsubmit={(event) => {
 					event.preventDefault();
@@ -246,28 +246,28 @@
 					<TextField class="min-w-[200px] flex-1" size="sm" label="Name it after the device" name="passkey-name" autocomplete="off" autofocus value={security.passkeyName} oninput={(v) => (security.passkeyName = v)} />
 				</div>
 				<div class="flex flex-wrap items-center gap-[8px]">
-					<Button type="submit" size="sm" loading={security.busy === "passkey"} disabled={!security.passkeyName.trim()}>Create passkey</Button>
+					<Button variant="primary" type="submit" size="sm" loading={security.busy === "passkey"} disabled={!security.passkeyName.trim()}>Create passkey</Button>
 					<Button variant="ghost" size="sm" disabled={security.busy === "passkey"} onclick={() => security.cancelNaming()}>Cancel</Button>
-					<span class="min-w-[180px] flex-1 text-[12px] text-fg-5">Your browser asks you to confirm with your device.</span>
+					<span class="min-w-[180px] flex-1 text-small text-fg-muted">Your browser asks you to confirm with your device.</span>
 				</div>
 			</form>
 		{/if}
 		{#if security.errorFor("passkeys")}<Banner tone="red">{security.errorFor("passkeys")}</Banner>{/if}
 		{#if !security.passkeysLoaded}
-			<div class="flex flex-col gap-[9px] rounded-[12px] border border-line bg-surface-2 px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
+			<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
 				<Skeleton width={130} />
 				<Skeleton width={200} />
 			</div>
 		{:else if security.passkeys.length === 0}
 			<div data-passkey-list>
-				<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="No passkeys yet">Add one on each device you sign in from.</EmptyState>
+				<EmptyState class="rounded-panel! p-[16px]! text-small!" title="No passkeys yet">Add one on each device you sign in from.</EmptyState>
 			</div>
 		{:else}
 			<div class="flex flex-col gap-[6px]" data-passkey-list>
 				{#each security.passkeys as passkey (passkey.id)}
 					<div data-passkey={passkey.name}>
 						<SettingsListRow title={passkey.name} meta="Added {relativeTime(passkey.createdAt)} · {used(passkey.lastUsedAt)}" busy={security.busy === `remove:${passkey.id}`}>
-							{#snippet actions()}<Button variant="ghost" size="xs" disabled={security.busy !== null} onclick={() => (security.removing = passkey)}>Remove</Button>{/snippet}
+							{#snippet actions()}<Button variant="ghost" size="sm" disabled={security.busy !== null} onclick={() => (security.removing = passkey)}>Remove</Button>{/snippet}
 						</SettingsListRow>
 					</div>
 				{/each}

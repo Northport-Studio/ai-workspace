@@ -39,6 +39,9 @@ export const VIEWPORTS = [
 	{ id: "mobile", width: 390, height: 844 },
 ] as const;
 
+/** Every target is captured in both themes; the browser's colour scheme picks one, as a visitor's system would. */
+export const THEMES = ["light", "dark"] as const;
+
 type Steps = NonNullable<CaptureTarget["steps"]>;
 type Mocks = NonNullable<CaptureTarget["mocks"]>;
 

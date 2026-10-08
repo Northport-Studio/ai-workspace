@@ -98,7 +98,7 @@
 
 	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
 	const needsInput = $derived(info.kind === "needs_input");
-	const TONES = { accent: "text-accent-text", amber: "text-amber", green: "text-green", red: "text-red", muted: "text-fg-3" };
+	const TONES = { accent: "text-accent-text", amber: "text-warn-text", green: "text-ok-text", red: "text-danger-text", muted: "text-fg-muted" };
 
 	const total = $derived(progress ? Math.max(0, progress.total) : 0);
 	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
@@ -150,7 +150,7 @@
 </script>
 
 {#snippet count()}
-	<span class="min-w-0 truncate text-fg-3" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} ${unit} done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
+	<span class="min-w-0 truncate text-fg-muted" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} ${unit} done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : ` · ${percent}%`}</span>
 {/snippet}
 
 <!-- The row is one button; its quick actions lie over the row's top-right corner (a button cannot hold another). -->
@@ -161,15 +161,15 @@
 		aria-current={active ? "page" : undefined}
 		data-selected={selected || undefined}
 		class={cx(
-			"flex w-full flex-col gap-[7px] rounded-[9px] border p-[10px] text-left text-fg transition-colors duration-100",
-			dropActive ? "border-accent bg-accent/18" : selected ? "border-accent bg-accent/10" : active ? "border-accent/40 bg-accent/13" : "border-line-dim bg-transparent hover:bg-white/4",
+			"flex w-full flex-col gap-[7px] rounded-panel border p-[10px] text-left text-fg transition-colors duration-100",
+			dropActive ? "border-accent bg-accent-subtle" : selected ? "border-accent bg-accent-subtle" : active ? "border-accent bg-accent-subtle" : "border-line bg-transparent hover:bg-surface-hover",
 			// The canvas marks the row itself (`data-project-drop-over`) while blocks are dragged over it.
-			"group-data-[project-drop-over]:border-accent group-data-[project-drop-over]:bg-accent/18",
+			"group-data-[project-drop-over]:border-accent group-data-[project-drop-over]:bg-accent-subtle",
 		)}
 	>
 		<span class="flex items-center gap-[7px]">
 			{#if selected}
-				<span class="grid size-[13px] flex-none place-items-center rounded-[4px] bg-accent text-[9px] leading-none text-white" aria-hidden="true" data-row-selected>✓</span>
+				<span class="grid size-[13px] flex-none place-items-center rounded-control bg-accent text-small leading-none text-accent-contrast" aria-hidden="true" data-row-selected>✓</span>
 			{/if}
 			{#if needsInput}
 				<StatusDot tone="amber" size={7} halo label="agent needs input" />
@@ -182,63 +182,63 @@
 			{/if}
 			<!-- The title makes room for the actions only while they show. -->
 			<span
-				class={cx("min-w-0 flex-1 truncate text-[12.5px] font-medium", actions.length > 0 && "group-focus-within:pr-[var(--row-actions)] group-hover:pr-[var(--row-actions)] [@media(hover:none)]:pr-[var(--row-actions)]")}
+				class={cx("min-w-0 flex-1 truncate text-small font-medium", actions.length > 0 && "group-focus-within:pr-[var(--row-actions)] group-hover:pr-[var(--row-actions)] [@media(hover:none)]:pr-[var(--row-actions)]")}
 				{title}>{title}</span
 			>
 		</span>
 		{#if total > 0}
-			<span class="block h-[3px] overflow-hidden rounded-[2px] bg-line-soft" aria-hidden="true" data-progress-bar data-blocked={blocked || undefined}>
-				<span class={cx("block h-full rounded-[2px] transition-[width] duration-300", blocked ? "bg-amber" : percent === 100 ? "bg-green" : info.kind === "done_open" ? "bg-amber" : "bg-accent")} style="width:{percent}%"></span>
+			<span class="block h-[3px] overflow-hidden rounded-control bg-line" aria-hidden="true" data-progress-bar data-blocked={blocked || undefined}>
+				<span class={cx("block h-full rounded-control transition-[width] duration-300", blocked ? "bg-warn" : percent === 100 ? "bg-ok" : info.kind === "done_open" ? "bg-warn" : "bg-accent")} style="width:{percent}%"></span>
 			</span>
 		{:else}
 			<span class="flex gap-[2px]" aria-hidden="true">
 				{#each [1, 2, 3] as i (i)}
-					<span class={cx("h-[3px] flex-1 rounded-[2px]", i < info.stageIndex ? "bg-accent" : i === info.stageIndex ? "bg-fg" : "bg-line-soft")}></span>
+					<span class={cx("h-[3px] flex-1 rounded-control", i < info.stageIndex ? "bg-accent" : i === info.stageIndex ? "bg-fg" : "bg-line")}></span>
 				{/each}
 			</span>
 		{/if}
-		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-[10.5px] text-fg-4">
+		<span class="flex items-center gap-[8px] whitespace-nowrap font-mono text-small text-fg-muted">
 			<span class={TONES[info.tone]} title={statusTitle} data-status-label>{info.label}</span>
-			{#if status === "done" && info.kind === "working"}<span class="text-fg-5">was done</span>{/if}
+			{#if status === "done" && info.kind === "working"}<span class="text-fg-muted">was done</span>{/if}
 			<!-- In the background the label is long and the caption says what runs: the count would only be cut off. -->
 			{#if total > 0 && !countBelow && info.kind !== "background"}{@render count()}{/if}
 			<span class="flex-1"></span>
-			<span class="text-green">+{additions}</span>
-			<span class="text-red">−{deletions}</span>
+			<span class="text-ok-text">+{additions}</span>
+			<span class="text-danger-text">−{deletions}</span>
 		</span>
 		{#if countBelow}
 			<!-- N/M · K OPEN leaves no room on the line above: the count goes under it, whole. -->
-			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px] text-fg-4">
-				<span class="flex-none text-fg-6" aria-hidden="true">↳</span>
+			<span class="-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-small text-fg-muted">
+				<span class="flex-none text-fg-muted" aria-hidden="true">↳</span>
 				{@render count()}
 			</span>
 		{/if}
 		{#if queue}
-			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-[10.5px]", TONES[queue.tone])} title="Merge queue" data-merge-queue={queue.label}>
+			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] font-mono text-small", TONES[queue.tone])} title="Merge queue" data-merge-queue={queue.label}>
 				<Icon name="pull-request" size={11} class="flex-none" />
 				<span class="min-w-0 truncate">merge queue · {queue.label}</span>
 			</span>
 		{/if}
 		{#if caption}
-			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] text-[11px]", blocked ? "text-amber" : "text-fg-4")} data-progress-caption data-blocked={blocked || undefined}>
-				<span class={cx("flex-none", blocked ? "text-amber" : "text-fg-6")} aria-hidden="true">{blocked ? "!" : "↳"}</span>
-				<span class="min-w-0 truncate" title={phase?.title ? `${phaseText}: ${phase.title} · ${caption}` : caption}>{#if phaseText}<span class={blocked ? undefined : "text-fg-3"} data-progress-phase>{phaseText}</span>{" · "}{/if}{caption}</span>
+			<span class={cx("-mt-[2px] flex min-w-0 items-center gap-[6px] text-small", blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined}>
+				<span class={cx("flex-none", blocked ? "text-warn-text" : "text-fg-muted")} aria-hidden="true">{blocked ? "!" : "↳"}</span>
+				<span class="min-w-0 truncate" title={phase?.title ? `${phaseText}: ${phase.title} · ${caption}` : caption}>{#if phaseText}<span class={blocked ? undefined : "text-fg-muted"} data-progress-phase>{phaseText}</span>{" · "}{/if}{caption}</span>
 			</span>
 		{/if}
 	</button>
 	{#if renaming}
 		<!-- Over the title: a button cannot hold an input. -->
-		<div class="absolute inset-x-[7px] top-[5px] z-10 flex flex-col gap-[4px] rounded-[7px] border border-accent/50 bg-surface-2 p-[4px] shadow-lg" data-row-rename>
+		<div class="absolute inset-x-[7px] top-[5px] z-10 flex flex-col gap-[4px] rounded-control border border-accent bg-surface p-[4px] shadow-overlay" data-row-rename>
 			<input
 				aria-label="Project title"
 				maxlength="80"
-				class="w-full min-w-0 rounded-[4px] border-none bg-input px-[6px] py-[4px] text-[12.5px] font-medium text-fg outline-none"
+				class="w-full min-w-0 rounded-control border-none bg-bg px-[6px] py-[4px] text-small font-medium text-fg outline-none"
 				oninput={(e) => (draft = e.currentTarget.value)}
 				onblur={finishRename}
 				onkeydown={renameKey}
 				{@attach startRename}
 			/>
-			{#if renameHint}<span class="px-[4px] pb-[2px] text-[10.5px] leading-[1.4] text-fg-4">{renameHint}</span>{/if}
+			{#if renameHint}<span class="px-[4px] pb-[2px] text-small text-fg-muted">{renameHint}</span>{/if}
 		</div>
 	{/if}
 	{#if actions.length > 0 && !renaming}
@@ -255,8 +255,8 @@
 					disabled={busy && !action.menu}
 					data-row-action={action.id}
 					class={cx(
-						"grid size-[22px] place-items-center rounded-[6px] border-none bg-transparent text-fg-4 transition-colors duration-100 hover:bg-white/8 disabled:opacity-45",
-						action.danger ? "hover:text-red-text" : "hover:text-fg",
+						"grid size-[22px] place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:bg-surface-hover disabled:opacity-45",
+						action.danger ? "hover:text-danger-text" : "hover:text-fg",
 					)}
 					onclick={(event) => action.run(event.currentTarget)}
 				>

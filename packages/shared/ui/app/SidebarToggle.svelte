@@ -37,9 +37,9 @@
 	data-count={count > 0 ? count : undefined}
 	onclick={() => onclick()}
 	class={cx(
-		"relative inline-grid flex-none place-items-center rounded-[7px] text-fg-3 transition-colors duration-100 hover:text-fg",
+		"relative inline-grid flex-none place-items-center rounded-control text-fg-muted transition-colors duration-100 hover:text-fg",
 		// Floating it looks like the canvas controls it sits beside: the same surface and border, no shadow to fall on a page below.
-		floating ? "size-[30px] border border-line-soft bg-surface-3 hover:bg-hover-2" : "size-[26px] border-none bg-transparent hover:bg-white/6",
+		floating ? "size-[30px] border border-line bg-surface hover:bg-surface-hover" : "size-[26px] border-none bg-transparent hover:bg-surface-hover",
 		klass,
 	)}
 >
@@ -48,8 +48,8 @@
 		<!-- The ring in the surface's colour lifts the number off the button's border. -->
 		<span
 			class={cx(
-				"absolute right-[-6px] top-[-6px] grid h-[15px] min-w-[15px] place-items-center rounded-full px-[3.5px] font-mono text-[9.5px] font-semibold leading-none ring-2 ring-surface-3",
-				activity === "waiting" ? "bg-amber text-bg-deep" : activity === "running" ? "animate-pulse bg-accent text-bg-deep" : "bg-hover-3 text-fg-2",
+				"absolute right-[-6px] top-[-6px] grid h-[15px] min-w-[15px] place-items-center rounded-full px-[3.5px] font-mono text-small font-semibold leading-none ring-2 ring-surface",
+				activity === "waiting" ? "bg-warn text-bg" : activity === "running" ? "bg-accent text-bg" : "bg-surface-active text-fg",
 			)}
 			data-sidebar-count
 			aria-hidden="true"
@@ -58,8 +58,8 @@
 		</span>
 		{#if countLabel}<span id={uid} class="sr-only">{countLabel}</span>{/if}
 	{:else if activity}
-		<span class="absolute right-[-3px] top-[-3px] grid size-[9px] place-items-center rounded-full bg-surface-3" aria-hidden="true">
-			<span class={cx("size-[7px] rounded-full", activity === "waiting" ? "bg-amber" : "animate-pulse bg-accent")}></span>
+		<span class="absolute right-[-3px] top-[-3px] grid size-[9px] place-items-center rounded-full bg-surface" aria-hidden="true">
+			<span class={cx("size-[7px] rounded-full", activity === "waiting" ? "bg-warn" : "bg-accent")}></span>
 		</span>
 	{/if}
 </button>

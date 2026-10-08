@@ -17,20 +17,20 @@
 {#snippet row(step: string, i: number)}
 	<span
 		class={cx(
-			"flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full font-mono text-[11px] font-semibold ring-1",
-			i < current ? "bg-accent text-white ring-transparent" : i === current ? "bg-fg text-on-light ring-transparent" : "bg-transparent text-fg-4 ring-white/20",
+			"flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full font-mono text-small font-semibold ring-1",
+			i < current ? "bg-accent text-accent-contrast ring-transparent" : i === current ? "bg-fg text-bg ring-transparent" : "bg-transparent text-fg-muted ring-white",
 		)}
 	>
 		{i < current ? "✓" : i + 1}
 	</span>
-	<span class={cx("text-[13.5px]", i === current ? "text-fg" : i < current ? "text-fg-2" : "text-fg-4")}>{step}</span>
+	<span class={cx("text-small", i === current ? "text-fg" : i < current ? "text-fg" : "text-fg-muted")}>{step}</span>
 {/snippet}
 
 <div class="flex flex-col gap-[4px]">
-	{#if heading}<span class="mb-[10px] font-mono text-[10.5px] font-medium tracking-[.08em] text-fg-4">{heading}</span>{/if}
+	{#if heading}<span class="mb-[10px] font-mono text-small font-medium text-fg-muted">{heading}</span>{/if}
 	<ol class="m-0 flex list-none flex-col gap-[4px] p-0">
 		{#each steps as step, i (i)}
-			{@const shape = cx("flex w-full items-center gap-[11px] rounded-[9px] px-[10px] py-[9px] text-left", i === current && "bg-accent/12")}
+			{@const shape = cx("flex w-full items-center gap-[11px] rounded-panel px-[10px] py-[9px] text-left", i === current && "bg-accent-subtle")}
 			<li aria-current={i === current ? "step" : undefined}>
 				{#if onselect && i <= current}
 					<button type="button" class={shape} onclick={() => onselect(i)}>{@render row(step, i)}</button>

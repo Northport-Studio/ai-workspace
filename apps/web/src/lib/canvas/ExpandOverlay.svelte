@@ -47,15 +47,15 @@
 			{#if block.type === "image"}
 				<ZoomButtons zoom={canvas.expandZoom} onzoomin={() => canvas.zoomExpanded(0.25)} onzoomout={() => canvas.zoomExpanded(-0.25)} />
 			{:else if block.type === "repo"}
-				<span class={["hidden text-[12px] text-fg-4", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes · Extract any file as its own read-only block</span>
+				<span class={["hidden text-small text-fg-muted", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes · Extract any file as its own read-only block</span>
 			{:else if block.type === "context"}
 				<ZoomButtons zoom={groupView.viewport.zoom} onzoomin={() => groupView.zoomIn()} onzoomout={() => groupView.zoomOut()} />
-				<Button variant="outline" size="xs" onclick={() => groupView.fit(canvas.groupLayout(block.id))}>Fit</Button>
+				<Button variant="secondary" size="sm" onclick={() => groupView.fit(canvas.groupLayout(block.id))}>Fit</Button>
 			{/if}
 		{/snippet}
 
 		{#if block.type === "note"}
-			<div class="paper min-h-0 flex-1 overflow-auto bg-paper text-ink">
+			<div class="paper min-h-0 flex-1 overflow-auto bg-surface text-fg">
 				<!-- The left padding is the margin the block handles (and the "+") sit in. -->
 				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-[8px] py-[30px] pl-[48px] pr-[20px] sm:pr-[48px]">
 					{#if fragment}
@@ -74,11 +74,11 @@
 					{#if !canvas.readOnly}
 						<div class="mt-[8px] flex flex-wrap gap-[6px]">
 							{#each APPEND as item (item.kind)}
-								<button type="button" class="rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[5px] text-[12px] text-ink-3 hover:border-paper-check" onclick={() => editor?.append(item.kind)}>
+								<button type="button" class="rounded-control border border-line-strong bg-surface px-[10px] py-[5px] text-small text-fg-muted hover:border-line-strong" onclick={() => editor?.append(item.kind)}>
 									+ {item.label}
 								</button>
 							{/each}
-							<button type="button" class="rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[5px] text-[12px] text-ink-3 hover:border-paper-check" onclick={() => editor?.attach()}>+ Image or file</button>
+							<button type="button" class="rounded-control border border-line-strong bg-surface px-[10px] py-[5px] text-small text-fg-muted hover:border-line-strong" onclick={() => editor?.attach()}>+ Image or file</button>
 						</div>
 					{/if}
 				</div>
@@ -88,23 +88,23 @@
 		{:else if block.type === "link" && block.view === "web"}
 			{@const frame = canvas.frameOf(block)}
 			<!-- The page, larger: its address in a bar above it, to open in a tab of its own or load again. -->
-			<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface-2 px-[12px] py-[8px]" data-web-urlbar>
-				<span class="min-w-0 flex-1 truncate rounded-[7px] border border-line-2 bg-input px-[10px] py-[5px] font-mono text-[12px] text-fg-3" title={block.url}>{block.url}</span>
+			<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface px-[12px] py-[8px]" data-web-urlbar>
+				<span class="min-w-0 flex-1 truncate rounded-control border border-line-strong bg-bg px-[10px] py-[5px] font-mono text-small text-fg-muted" title={block.url}>{block.url}</span>
 				{#if frame.src}
-					<Button variant="outline" size="xs" onclick={() => canvas.frameReload++}>Reload</Button>
+					<Button variant="secondary" size="sm" onclick={() => canvas.frameReload++}>Reload</Button>
 				{/if}
-				<Button variant="soft" size="xs" onclick={() => canvas.openLink(block.url)}>Open ↗</Button>
+				<Button variant="secondary" size="sm" onclick={() => canvas.openLink(block.url)}>Open ↗</Button>
 			</div>
 			<div class="min-h-0 flex-1">
 				<WebFrame src={frame.src} notice={frame.notice} title={block.title} interactive reload={canvas.frameReload} onopen={() => canvas.openLink(block.url)} />
 			</div>
 		{:else if block.type === "link"}
-			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-input p-[24px] text-center">
-				{#if block.site}<span class="max-w-[560px] truncate text-[12.5px] text-fg-3">{block.site}</span>{/if}
-				<span class="max-w-[560px] break-words text-[20px] font-semibold">{block.title}</span>
-				{#if block.description}<span class="max-w-[560px] break-words text-[13.5px] leading-[1.5] text-fg-3">{block.description}</span>{/if}
-				<span class="max-w-[560px] break-all font-mono text-[12.5px] text-fg-4">{block.url}</span>
-				<Button variant="soft" size="sm" onclick={() => canvas.openLink(block.url)}>Open link ↗</Button>
+			<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-bg p-[24px] text-center">
+				{#if block.site}<span class="max-w-[560px] truncate text-small text-fg-muted">{block.site}</span>{/if}
+				<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
+				{#if block.description}<span class="max-w-[560px] break-words text-small text-fg-muted">{block.description}</span>{/if}
+				<span class="max-w-[560px] break-all font-mono text-small text-fg-muted">{block.url}</span>
+				<Button variant="secondary" size="sm" onclick={() => canvas.openLink(block.url)}>Open link ↗</Button>
 			</div>
 		{:else if block.type === "file"}
 			<!-- Keyed by the block: its object is replaced on every document change, the preview must stay. -->
@@ -137,18 +137,18 @@
 <style>
 	/* The expanded note reads as a page: larger type than the same text on the canvas. */
 	:global(.expand-note .paper-doc) {
-		font-size: 16px;
+		font-size: 1rem;
 		line-height: 1.65;
 	}
 
 	:global(.expand-note .paper-doc h1),
 	:global(.expand-note .paper-doc h2) {
-		font-size: 24px;
+		font-size: 1.5rem;
 		line-height: 1.3;
 	}
 
 	:global(.expand-note .paper-doc h3) {
-		font-size: 18px;
+		font-size: 1.125rem;
 	}
 
 	/* A note is rows of text: headings sit as close to their neighbours as paragraphs do. */

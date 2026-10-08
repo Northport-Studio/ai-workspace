@@ -171,10 +171,10 @@
 							{/if}
 							{#if member.userId === me}
 								<span title={isLastOwner(member) ? "Transfer ownership before leaving" : undefined} class="inline-flex">
-									<Button variant="ghost" size="xs" disabled={isLastOwner(member)} onclick={() => (removing = member)}>Leave</Button>
+									<Button variant="ghost" size="sm" disabled={isLastOwner(member)} onclick={() => (removing = member)}>Leave</Button>
 								</span>
 							{:else if canRemove(member)}
-								<Button variant="ghost" size="xs" onclick={() => (removing = member)}>Remove</Button>
+								<Button variant="ghost" size="sm" onclick={() => (removing = member)}>Remove</Button>
 							{/if}
 						</div>
 					{/if}
@@ -199,11 +199,11 @@
 						oninput={(v) => ((inviteEmail = v), (inviteError = null))}
 					/>
 					<Select class="flex-none [&>button]:h-[45px]" placeholder="Role" value={inviteRole} options={INVITE_ROLES} onchange={(v) => (inviteRole = v as InviteRole)} />
-					<Button type="submit" class="h-[45px] flex-none" loading={inviting === "email"} disabled={!inviteEmail.trim() || inviting !== null}>Invite</Button>
+					<Button variant="primary" type="submit" class="h-[45px] flex-none" loading={inviting === "email"} disabled={!inviteEmail.trim() || inviting !== null}>Invite</Button>
 				</form>
 				<div class="flex flex-wrap items-center gap-[10px]">
-					<Button variant="outline" size="sm" loading={inviting === "link"} disabled={inviting !== null} onclick={createLink}>Copy invite link</Button>
-					<span class="text-[12px] text-fg-5">Creates a link that lets anyone join as {inviteRole === "admin" ? "an Admin" : "a Member"}.</span>
+					<Button variant="secondary" size="sm" loading={inviting === "link"} disabled={inviting !== null} onclick={createLink}>Copy invite link</Button>
+					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {inviteRole === "admin" ? "an Admin" : "a Member"}.</span>
 				</div>
 				{#if createdUrl}
 					<OneTimeLink url={createdUrl} ondismiss={() => (createdUrl = null)} />
@@ -216,8 +216,8 @@
 			/>
 			<SettingsPanel data-allowed-domains>
 				<div class="flex flex-col gap-[3px]">
-					<span class="text-[14px] font-medium">Allowed email domains</span>
-					<span class="text-[12px] leading-[1.5] text-fg-4">
+					<span class="text-small font-medium">Allowed email domains</span>
+					<span class="text-small text-fg-muted">
 						{domains.length === 0
 							? "Anyone you invite can join, whatever their address."
 							: `Only addresses at ${domains.map((d) => `@${d}`).join(", ")} can accept an invite or use an invite link.`}
@@ -243,13 +243,13 @@
 			{#if orgState.invites.length > 0}
 				<SettingsPanel variant="list" as="ul">
 					{#each orgState.invites as inv, i (inv.id)}
-						<li class={["flex items-center gap-[10px] py-[8px]", i > 0 && "border-t border-line-dim"]}>
+						<li class={["flex items-center gap-[10px] py-[8px]", i > 0 && "border-t border-line"]}>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="truncate text-[13px]">{inv.email ?? "Invite link"}</span>
-								<span class="text-[11.5px] text-fg-4">Expires {expiry.format(new Date(inv.expiresAt))}</span>
+								<span class="truncate text-small">{inv.email ?? "Invite link"}</span>
+								<span class="text-small text-fg-muted">Expires {expiry.format(new Date(inv.expiresAt))}</span>
 							</span>
 							<Pill>{ROLE_LABEL[inv.role]}</Pill>
-							<Button variant="ghost" size="xs" onclick={() => revoke(inv.id)}>Revoke</Button>
+							<Button variant="ghost" size="sm" onclick={() => revoke(inv.id)}>Revoke</Button>
 						</li>
 					{/each}
 				</SettingsPanel>

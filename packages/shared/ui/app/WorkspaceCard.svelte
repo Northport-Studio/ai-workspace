@@ -36,14 +36,14 @@
 <a
 	{href}
 	class={cx(
-		"flex flex-col gap-[12px] rounded-[14px] border bg-surface-2 p-[18px] text-fg transition-colors duration-100 hover:border-accent/45",
-		state === "error" ? "border-red-tint/30" : "border-line",
+		"flex flex-col gap-[12px] rounded-panel border bg-surface p-[18px] text-fg transition-colors duration-100 hover:border-accent",
+		state === "error" ? "border-danger" : "border-line",
 		!runnerOnline && state === "ready" && "opacity-75",
 	)}
 >
 	<span class="flex items-center gap-[8px]">
 		<Avatar name={title} {seed} src={logo} size={24} square />
-		<span class="min-w-0 flex-1 truncate text-[15.5px] font-semibold" {title}>{title}</span>
+		<span class="min-w-0 flex-1 truncate text-body font-semibold" {title}>{title}</span>
 		{#if state === "provisioning"}
 			<Pill tone="accent">setting up</Pill>
 		{:else if state === "error"}
@@ -54,17 +54,17 @@
 			<Pill tone={runnerOnline ? "green" : "amber"}>{runnerOnline ? "online" : "read-only"}</Pill>
 		{/if}
 	</span>
-	<span class="truncate font-mono text-[11.5px] text-fg-4">runner · {runner}</span>
-	<span class="flex flex-wrap gap-x-[14px] gap-y-[2px] text-[12.5px] text-fg-3">
+	<span class="truncate font-mono text-small text-fg-muted">runner · {runner}</span>
+	<span class="flex flex-wrap gap-x-[14px] gap-y-[2px] text-small text-fg-muted">
 		<span>{plural(blocks, "block")}</span>
 		<span>{plural(repos, "repo")}</span>
 		<span class={agentWorking && containers > 0 ? "text-accent-text" : ""}>{containerText}</span>
 	</span>
 	{#if state === "provisioning"}
-		<span class="flex items-center gap-[7px] text-[11.5px] text-accent-text" role="status"><Spinner size={10} /><span class="min-w-0 truncate">{updated}</span></span>
+		<span class="flex items-center gap-[7px] text-small text-accent-text" role="status"><Spinner size={10} /><span class="min-w-0 truncate">{updated}</span></span>
 	{:else if state === "error"}
-		<span class="line-clamp-2 break-words text-[11.5px] text-red-text" role="alert">{updated}</span>
+		<span class="line-clamp-2 break-words text-small text-danger-text" role="alert">{updated}</span>
 	{:else}
-		<span class="text-[11.5px] text-fg-5">{updated}</span>
+		<span class="text-small text-fg-muted">{updated}</span>
 	{/if}
 </a>

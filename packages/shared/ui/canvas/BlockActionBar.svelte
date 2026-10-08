@@ -39,7 +39,7 @@
 	role="toolbar"
 	aria-label="Block actions"
 	data-nodrag="1"
-	class="flex gap-[2px] whitespace-nowrap rounded-[9px] border border-line-3 bg-surface-4 p-[3px] leading-[normal] shadow-bar"
+	class="flex gap-[2px] whitespace-nowrap rounded-panel border border-line-strong bg-surface p-[3px] shadow-overlay"
 >
 	{#each quick as action (action.id)}
 		<button
@@ -50,12 +50,12 @@
 			aria-haspopup={action.menu ? "menu" : undefined}
 			aria-expanded={action.menu ? (action.expanded ?? false) : undefined}
 			class={cx(
-				"flex items-center gap-[5px] rounded-[6px] border-none py-[5px] text-[11.5px] hover:bg-hover-3",
+				"flex items-center gap-[5px] rounded-control border-none py-[5px] text-small hover:bg-surface-active",
 				action.icon ? "px-[7px]" : "px-[9px]",
 				// The caret is decoration: generated, so it is not part of the button's text.
-				action.menu && "after:text-[9px] after:text-fg-4 after:content-['▾']",
-				action.expanded ? "bg-hover-3" : "bg-transparent",
-				action.tone === "danger" ? "text-red-text" : "text-fg",
+				action.menu && "after:text-small after:text-fg-muted after:content-['▾']",
+				action.expanded ? "bg-surface-active" : "bg-transparent",
+				action.tone === "danger" ? "text-danger-text" : "text-fg",
 			)}
 			onclick={(event) => onaction(action.id, event.currentTarget)}
 		>
@@ -70,7 +70,7 @@
 			aria-label="More actions"
 			aria-haspopup="menu"
 			aria-expanded={moreOpen}
-			class={cx("flex items-center rounded-[6px] border-none px-[7px] py-[5px] text-fg hover:bg-hover-3", moreOpen ? "bg-hover-3" : "bg-transparent")}
+			class={cx("flex items-center rounded-control border-none px-[7px] py-[5px] text-fg hover:bg-surface-active", moreOpen ? "bg-surface-active" : "bg-transparent")}
 			onclick={(event) => onaction("more", event.currentTarget)}
 		>
 			<Icon name="dots" size={14} />

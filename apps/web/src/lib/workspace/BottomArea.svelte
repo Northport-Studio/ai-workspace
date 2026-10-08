@@ -54,7 +54,7 @@
 		else session.toast(containers.error ?? "The pull request could not be opened.", "error");
 	}
 
-	const TAB = "flex-none whitespace-nowrap rounded-[6px] border-none px-[10px] py-[4px] font-mono text-[11.5px] transition-colors duration-100";
+	const TAB = "flex-none whitespace-nowrap rounded-control border-none px-[10px] py-[4px] font-mono text-small transition-colors duration-100";
 </script>
 
 <!-- The design has no strip above the panel: the handle lies over its top edge and shows on hover or focus. -->
@@ -70,16 +70,16 @@
 				{#if panel === "terminal"}
 					{#each list.tabs as tab (tab.key)}
 						{@const active = current?.key === tab.key}
-						<span class={["flex flex-none items-center rounded-[6px] transition-colors duration-100", active ? "bg-hover-2 text-fg" : "text-fg-4 hover:text-fg"]}>
+						<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]}>
 							<button type="button" role="tab" aria-selected={active} class={[TAB, "bg-transparent text-inherit", list.tabs.length > 1 && "pr-[4px]"]} onclick={() => (list.active = tab.key)}>{tab.title}</button>
 							{#if list.tabs.length > 1}
-								<button type="button" aria-label="Close {tab.title}" title="Close terminal" class="grid size-[18px] flex-none place-items-center rounded-[4px] border-none bg-transparent text-inherit opacity-60 hover:opacity-100 mr-[3px]" onclick={() => void list.close(tab.key)}><Icon name="close" size={9} /></button>
+								<button type="button" aria-label="Close {tab.title}" title="Close terminal" class="grid size-[18px] flex-none place-items-center rounded-control border-none bg-transparent text-inherit opacity-60 hover:opacity-100 mr-[3px]" onclick={() => void list.close(tab.key)}><Icon name="close" size={9} /></button>
 							{/if}
 						</span>
 					{/each}
-					<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-[22px] flex-none place-items-center rounded-[6px] border-none bg-transparent text-fg-4 transition-colors duration-100 hover:text-fg disabled:opacity-50" onclick={() => void addTerminal()}><Icon name="plus" size={11} /></button>
+					<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-[22px] flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:text-fg disabled:opacity-50" onclick={() => void addTerminal()}><Icon name="plus" size={11} /></button>
 				{:else}
-					<button type="button" role="tab" aria-selected="true" class={[TAB, "bg-hover-2 text-fg"]}>Worktrees</button>
+					<button type="button" role="tab" aria-selected="true" class={[TAB, "bg-surface-hover text-fg"]}>Worktrees</button>
 				{/if}
 			</div>
 		{/snippet}
@@ -112,7 +112,7 @@
 						onaction={() => (needsPr(row) ? void openPr(row) : session.openContainer(container.id, container.slug, "git"))}
 					/>
 				{:else}
-					<span class="text-[12px] text-fg-4">No project worktrees yet.</span>
+					<span class="text-small text-fg-muted">No project worktrees yet.</span>
 				{/each}
 			</div>
 		{/if}

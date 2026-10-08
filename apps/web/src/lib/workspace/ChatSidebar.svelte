@@ -392,9 +392,9 @@
 </script>
 
 <aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
-	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint py-[7px] pl-[12px] pr-[10px]" data-chat-header>
-		<span class="text-[12.5px] font-semibold">Chat</span>
-		<span class="min-w-0 truncate rounded-[5px] bg-hover px-[7px] py-[2px] font-mono text-[10.5px] text-fg-3" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
+	<div class="flex flex-none items-center gap-[8px] border-b border-line py-[7px] pl-[12px] pr-[10px]" data-chat-header>
+		<span class="text-small font-semibold">Chat</span>
+		<span class="min-w-0 truncate rounded-control bg-surface-hover px-[7px] py-[2px] font-mono text-small text-fg-muted" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
 		<span class="flex-1"></span>
 		{#if chat?.usage}
 			{@const usage = chat.usage}
@@ -428,8 +428,8 @@
 	{/if}
 
 	{#if !chat}
-		<div class="flex flex-1 items-center justify-center text-fg-4" data-chat-loading>
-			{#if tabs.error}<span class="px-[16px] text-center text-[12px]">{tabs.error}</span>{:else}<Spinner size={12} />{/if}
+		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
+			{#if tabs.error}<span class="px-[16px] text-center text-small">{tabs.error}</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. -->
@@ -455,7 +455,7 @@
 	{/if}
 
 	{#if chat}
-	<div class="flex flex-none flex-col gap-[8px] border-t border-line-faint p-[12px]">
+	<div class="flex flex-none flex-col gap-[8px] border-t border-line p-[12px]">
 		{#if chat.forkAsk}
 			{@const ask = chat.forkAsk}
 			<ChatForkConfirm owner={ask.owner} answering={ask.kind === "answer"} busy={chat.forking} oncancel={() => chat.cancelFork()} onconfirm={() => void chat.confirmFork()} />
@@ -464,17 +464,17 @@
 			<Banner tone="red">
 				{chat.problem.message}
 				{#snippet action()}
-					<button type="button" aria-label="Dismiss" class="border-none bg-transparent px-[6px] py-[2px] text-[13px] text-inherit hover:text-fg" onclick={() => chat.dismissProblem()}>×</button>
+					<button type="button" aria-label="Dismiss" class="border-none bg-transparent px-[6px] py-[2px] text-small text-inherit hover:text-fg" onclick={() => chat.dismissProblem()}>×</button>
 				{/snippet}
 			</Banner>
 		{/if}
 		{#if blocked}
-			<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-blocked>{blocked}</p>
+			<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
 		{:else if continuing && !continueNoteSeen && !chat.forkAsk}
 			{@const owner = chat.owner?.name ?? "them"}
-			<p class="m-0 flex items-start gap-[6px] text-[11.5px] leading-[1.45] text-fg-4" role="note" data-chat-continue-note>
+			<p class="m-0 flex items-start gap-[6px] text-small text-fg-muted" role="note" data-chat-continue-note>
 				<span class="min-w-0 flex-1">You're continuing {owner}'s chat on your own agent account. The agent sees the messages, not {owner}'s session.</span>
-				<button type="button" aria-label="Got it" class="flex-none border-none bg-transparent p-0 text-[12px] leading-[1.2] text-fg-4 hover:text-fg" onclick={dismissContinueNote}>×</button>
+				<button type="button" aria-label="Got it" class="flex-none border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={dismissContinueNote}>×</button>
 			</p>
 		{/if}
 		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : noneText} pinned={session.pinned.length} onremove={removeChip} />

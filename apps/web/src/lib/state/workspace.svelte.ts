@@ -862,7 +862,7 @@ export class WorkspaceSession {
 		return true;
 	}
 
-	/** "Ask AI" on blocks: the chat opens with the question started. */
+	/** "Ask the agent" on blocks: the chat opens with the question started. */
 	askAbout(blockIds: string[]): void {
 		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
 		this.layout.setRightOpen(true);

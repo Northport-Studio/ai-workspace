@@ -21,7 +21,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
-import { CAPTURE_TARGETS, VIEWPORTS } from "../src/lib/catalog/targets.ts";
+import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
 import type { Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
@@ -40,6 +40,8 @@ const outDir = opt("out") ?? join(root, "test-results", "screenshots", runId);
 const only = opt("target");
 const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
+/** `light` or `dark`; both without it. */
+const themeFilter = opt("theme");
 const withStack = args.includes("--stack");
 const targets = CAPTURE_TARGETS.filter((t) => (withStack || !t.needsStack) && (args.includes("--all") || !wanted || wanted.has(t.id)));
 if (only && targets.length === 0) {
@@ -76,6 +78,7 @@ const browser = await chromium.launch({
 interface Shot {
 	target: string;
 	viewport: string;
+	theme: string;
 	file: string;
 	consoleErrors: string[];
 	overflowPx: number;
@@ -84,8 +87,9 @@ const shots: Shot[] = [];
 
 for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
-		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id)) continue;
-		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+	for (const theme of THEMES) {
+		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
+		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
 			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
@@ -123,18 +127,19 @@ for (const target of targets) {
 		await page.waitForSelector(target.waitFor, { timeout: 15_000 });
 		await page.evaluate(() => document.fonts.ready);
 		const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		const file = `${target.id}.${viewport.id}.png`;
+		const file = `${target.id}.${viewport.id}.${theme}.png`;
 		await page.screenshot({ path: join(outDir, file), fullPage: true });
 		if (args.includes("--split")) {
-			const dir = join(outDir, `${target.id}.${viewport.id}`);
+			const dir = join(outDir, `${target.id}.${viewport.id}.${theme}`);
 			mkdirSync(dir, { recursive: true });
 			for (const el of await page.locator("[data-component]").all()) {
 				const name = await el.getAttribute("data-component");
 				await el.screenshot({ path: join(dir, `${name}.png`) });
 			}
 		}
-		shots.push({ target: target.id, viewport: viewport.id, file, consoleErrors, overflowPx });
+		shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors, overflowPx });
 		await context.close();
+	}
 	}
 }
 

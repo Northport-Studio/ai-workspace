@@ -18,8 +18,8 @@
 	const uid = $props.id();
 </script>
 
-<div role="group" aria-labelledby="{uid}-label" class={cx("flex flex-col gap-[7px] text-[12.5px] text-fg-3", klass)}>
+<div role="group" aria-labelledby="{uid}-label" class={cx("flex flex-col gap-[7px] text-small text-fg-muted", klass)}>
 	{#if htmlFor}<label id="{uid}-label" for={htmlFor}>{label}</label>{:else}<span id="{uid}-label">{label}</span>{/if}
 	{@render children()}
-	{#if error}<span class="text-[11.5px] text-red-text" role="alert">{error}</span>{:else if hint}<span class="text-[11.5px] text-fg-5">{hint}</span>{/if}
+	{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{:else if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 </div>

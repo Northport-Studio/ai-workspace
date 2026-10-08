@@ -28,31 +28,31 @@
 
 	let { role, text = "", html, time, tone = "muted", author, authorId, streaming = false, href, linkLabel }: Props = $props();
 
-	const TONES: Record<ChatLogTone, string> = { muted: "text-fg-4", accent: "text-accent-text", green: "text-green", red: "text-red" };
+	const TONES: Record<ChatLogTone, string> = { muted: "text-fg-muted", accent: "text-accent-text", green: "text-ok-text", red: "text-danger-text" };
 </script>
 
 {#if role === "user"}
 	<div class="flex flex-col items-end gap-[3px]">
 		{#if author}
-			<span class="flex items-center gap-[5px] pr-[2px] text-[10.5px] text-fg-4" data-chat-author={author}>
+			<span class="flex items-center gap-[5px] pr-[2px] text-small text-fg-muted" data-chat-author={author}>
 				{#if authorId}<Avatar name={author} seed={authorId} size={14} />{/if}{author}
 			</span>
 		{/if}
-		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-[10px_10px_3px_10px] bg-hover-2 px-[11px] py-[9px] text-[12.5px] leading-[1.5] text-fg">{text}</div>
+		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-[11px] py-[9px] text-small text-fg">{text}</div>
 	</div>
 {:else if role === "log"}
-	<div class="flex gap-[8px] font-mono text-[11px] text-fg-5">
+	<div class="flex gap-[8px] font-mono text-small text-fg-muted">
 		{#if time}<span class="flex-none">{time}</span>{/if}
 		<span class="min-w-0 break-words {TONES[tone]}">{text}</span>
-		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-link underline-offset-2 transition-colors duration-100 hover:text-accent-link-hover hover:underline">{linkLabel ?? "open"}</a>{/if}
+		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline-offset-2 transition-colors duration-100 hover:text-accent-hover hover:underline">{linkLabel ?? "open"}</a>{/if}
 	</div>
 {:else if html !== undefined}
-	<div class="chat-md min-w-0 break-words text-[12.5px] leading-[1.55] text-fg-2" class:streaming>
+	<div class="chat-md min-w-0 break-words text-small text-fg" class:streaming>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by the caller -->
 		{@html html}
 	</div>
 {:else}
-	<div class="chat-text min-w-0 whitespace-pre-wrap break-words text-[12.5px] leading-[1.55] text-fg-2" class:streaming>{text}</div>
+	<div class="chat-text min-w-0 whitespace-pre-wrap break-words text-small text-fg" class:streaming>{text}</div>
 {/if}
 
 <style>
@@ -66,8 +66,8 @@
 		height: 13px;
 		margin-left: 2px;
 		vertical-align: -2px;
-		border-radius: 1px;
-		background: var(--color-accent);
+		border-radius: var(--radius-control);
+		background: var(--accent);
 		animation: chat-caret 1s steps(2, start) infinite;
 	}
 
@@ -91,30 +91,30 @@
 	.chat-md :global(h3),
 	.chat-md :global(h4) {
 		margin: 0;
-		font-size: 13px;
+		font-size: 0.875rem;
 		font-weight: 600;
-		color: var(--color-fg);
+		color: var(--text);
 	}
 
 	.chat-md :global(strong) {
 		font-weight: 600;
-		color: var(--color-fg);
+		color: var(--text);
 	}
 
 	.chat-md :global(code) {
 		font-family: var(--font-mono);
-		font-size: 11.5px;
-		background: var(--color-hover-2);
-		border-radius: 4px;
+		font-size: 0.875rem;
+		background: var(--surface-hover);
+		border-radius: var(--radius-control);
 		padding: 1px 4px;
 	}
 
 	.chat-md :global(pre) {
 		margin: 0;
-		background: var(--color-bg-deep);
-		border-radius: 8px;
+		background: var(--bg);
+		border-radius: var(--radius-panel);
 		padding: 10px 12px;
-		font: 11.5px/1.6 var(--font-mono);
+		font: 0.875rem/1.25rem var(--font-mono);
 		overflow: auto;
 	}
 
@@ -143,16 +143,16 @@
 	}
 
 	.chat-md :global(li::marker) {
-		color: var(--color-fg-5);
+		color: var(--text-muted);
 	}
 
 	.chat-md :global(a) {
-		color: var(--color-accent-link);
+		color: var(--accent-text);
 		text-decoration: underline;
 	}
 
 	.chat-md :global(a:hover) {
-		color: var(--color-accent-link-hover);
+		color: var(--accent-hover);
 	}
 
 	/* A file name that opens the file: it keeps looking like code, in the link colour. */
@@ -161,20 +161,20 @@
 	}
 
 	.chat-md :global(a[data-file-link] code) {
-		color: var(--color-accent-link);
+		color: var(--accent-text);
 		transition: color 100ms;
 	}
 
 	.chat-md :global(a[data-file-link]:hover code) {
-		color: var(--color-accent-link-hover);
+		color: var(--accent-hover);
 		text-decoration: underline;
 	}
 
 	.chat-md :global(blockquote) {
 		margin: 0;
 		padding-left: 10px;
-		border-left: 2px solid var(--color-line-3);
-		color: var(--color-fg-3);
+		border-left: 2px solid var(--line-strong);
+		color: var(--text-muted);
 	}
 
 	/* Media from the workspace: as wide as the column at most, a picture never taller than a screenful of chat. */
@@ -184,8 +184,8 @@
 		max-width: 100%;
 		max-height: 360px;
 		height: auto;
-		border-radius: 8px;
-		border: 1px solid var(--color-line-soft);
+		border-radius: var(--radius-panel);
+		border: 1px solid var(--line);
 	}
 
 	.chat-md :global(audio) {
@@ -209,27 +209,27 @@
 		width: max-content;
 		max-width: 48em;
 		border-collapse: collapse;
-		font-size: 12px;
+		font-size: 0.875rem;
 		line-height: 1.45;
 	}
 
 	.chat-md :global(:is(th, td)) {
 		min-width: 2em;
 		padding: 3px 7px;
-		border: 1px solid var(--color-line);
+		border: 1px solid var(--line);
 		text-align: left;
 		vertical-align: top;
 		overflow-wrap: break-word;
 	}
 
 	.chat-md :global(th) {
-		background: var(--color-hover-2);
-		color: var(--color-fg);
+		background: var(--surface-hover);
+		color: var(--text);
 		font-weight: 600;
 	}
 
 	.chat-md :global(hr) {
 		border: none;
-		border-top: 1px solid var(--color-line);
+		border-top: 1px solid var(--line);
 	}
 </style>

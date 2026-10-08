@@ -28,8 +28,8 @@
 	{disabled}
 	onclick={() => onselect()}
 	class={cx(
-		"flex w-full items-center gap-[12px] rounded-[10px] border-[1.5px] px-[12px] py-[11px] text-left text-fg transition-colors duration-100",
-		selected ? "border-accent bg-accent/8" : "border-line-soft bg-input",
+		"flex w-full items-center gap-[12px] rounded-panel border-[1.5px] px-[12px] py-[11px] text-left text-fg transition-colors duration-100",
+		selected ? "border-accent bg-accent-subtle" : "border-line bg-bg",
 		disabled && "opacity-50",
 	)}
 >
@@ -38,14 +38,14 @@
 	{:else if leading === "radio"}
 		<span
 			class={cx(
-				"box-content h-[14px] w-[14px] flex-none rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--color-surface)]",
-				selected ? "border-accent bg-accent" : "border-line-check bg-transparent",
+				"box-content h-[14px] w-[14px] flex-none rounded-full border-[1.5px] shadow-[inset_0_0_0_3px_var(--surface)]",
+				selected ? "border-accent bg-accent" : "border-line-strong bg-transparent",
 			)}
 		></span>
 	{/if}
 	<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-		<span class={mono ? "font-mono text-[13px] font-semibold" : "text-[14px] font-medium"}>{title}</span>
-		{#if description}<span class={cx("text-fg-4", mono ? "text-[11.5px]" : "text-[12px]")}>{description}</span>{/if}
+		<span class={mono ? "font-mono text-small font-semibold" : "text-small font-medium"}>{title}</span>
+		{#if description}<span class={cx("text-fg-muted", mono ? "text-small" : "text-small")}>{description}</span>{/if}
 	</span>
 	{#if trailing}{@render trailing()}{/if}
 </button>

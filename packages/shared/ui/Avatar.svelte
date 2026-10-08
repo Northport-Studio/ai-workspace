@@ -48,7 +48,7 @@
 		alt={name}
 		title={name}
 		onerror={() => (broken = src)}
-		class={cx("inline-block flex-none bg-surface-3 object-cover", square ? "" : "rounded-full", ring && "box-content border-2 border-header", klass)}
+		class={cx("inline-block flex-none bg-surface object-cover", square ? "" : "rounded-full", ring && "box-content border-2 border-bg", klass)}
 		style="width:{size}px;height:{size}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"
 	/>
 {:else}
@@ -56,9 +56,9 @@
 	title={name}
 	class={cx(
 		"inline-grid flex-none place-items-center font-bold leading-none",
-		accent ? "bg-accent text-white" : cx(avatarColor(seed ?? name), "text-on-light"),
+		accent ? "bg-accent text-accent-contrast" : cx(avatarColor(seed ?? name), "text-bg"),
 		square ? "" : "rounded-full",
-		ring && "box-content border-2 border-header",
+		ring && "box-content border-2 border-bg",
 		klass,
 	)}
 	style="width:{size}px;height:{size}px;font-size:{Math.max(9, Math.round(size * 0.4))}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"

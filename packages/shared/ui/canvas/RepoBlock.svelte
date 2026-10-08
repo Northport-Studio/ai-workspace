@@ -58,16 +58,16 @@
 	let { name, branch, highlights, worktrees, syncing = false, syncLabel = "cloning…", error = null, errorDetail = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", locked = false, baseline = null, onexplore }: Props = $props();
 </script>
 
-<div class="relative flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
-	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint px-[12px] py-[10px]">
+<div class="relative flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex flex-none items-center gap-[8px] border-b border-line px-[12px] py-[10px]">
 		<Badge class="px-[5px]!">REPO</Badge>
-		<span class="min-w-0 flex-1 truncate font-mono text-[12.5px]">{name}</span>
-		{#if locked}<span class="flex flex-none items-center gap-[4px] font-mono text-[10px] text-amber" title="Read-only in this workspace: projects only read it" data-repo-locked><Icon name="lock" size={11} />read-only</span>{/if}
+		<span class="min-w-0 flex-1 truncate font-mono text-small">{name}</span>
+		{#if locked}<span class="flex flex-none items-center gap-[4px] font-mono text-small text-warn-text" title="Read-only in this workspace: projects only read it" data-repo-locked><Icon name="lock" size={11} />read-only</span>{/if}
 	</div>
-	<div class="flex flex-none flex-col gap-[4px] px-[12px] py-[9px] font-mono text-[11px] text-fg-4">
+	<div class="flex flex-none flex-col gap-[4px] px-[12px] py-[9px] font-mono text-small text-fg-muted">
 		{#if error}
-			<span class="break-words text-red-text" role="status" data-repo-error>{error}</span>
-			{#if errorDetail}<span class="text-fg-5" data-repo-error-detail>{errorDetail}</span>{/if}
+			<span class="break-words text-danger-text" role="status" data-repo-error>{error}</span>
+			{#if errorDetail}<span class="text-fg-muted" data-repo-error-detail>{errorDetail}</span>{/if}
 		{:else if syncing}
 			<span class="flex items-center gap-[7px]" role="status" data-repo-syncing><Spinner size={10} />{syncLabel}</span>
 		{:else if switching}
@@ -85,10 +85,10 @@
 						aria-label="Branch: {branch}"
 						title={branchDisabled ? "The branch cannot be changed while the canvas is read-only" : "Choose the branch the workspace reads"}
 						class={cx(
-							"-ml-[5px] flex max-w-full items-center gap-[4px] rounded-[5px] border border-line-3 px-[5px] py-[1px] font-mono text-[11px] text-fg-2 hover:bg-hover-3 disabled:border-transparent disabled:text-fg-4 disabled:hover:bg-transparent",
-							branchOpen ? "bg-hover-3" : "bg-transparent",
+							"-ml-[5px] flex max-w-full items-center gap-[4px] rounded-control border border-line-strong px-[5px] py-[1px] font-mono text-small text-fg hover:bg-surface-active disabled:border-transparent disabled:text-fg-muted disabled:hover:bg-transparent",
+							branchOpen ? "bg-surface-active" : "bg-transparent",
 							// The caret is decoration: generated, so it is not part of the block's text.
-							!branchDisabled && "after:flex-none after:text-[8px] after:text-fg-4 after:content-['▾']",
+							!branchDisabled && "after:flex-none after:text-small after:text-fg-muted after:content-['▾']",
 						)}
 						onclick={(event) => onbranch(event.currentTarget)}
 					>
@@ -102,20 +102,20 @@
 		{/if}
 		<span>{highlights} highlight(s) · {worktrees} project worktree(s)</span>
 		{#if baseline}
-			<span class={cx("flex min-w-0 items-center gap-[6px]", baseline.tone === "warn" ? "text-amber" : "text-fg-4")} title={baseline.text} data-repo-baseline={baseline.tone}>
+			<span class={cx("flex min-w-0 items-center gap-[6px]", baseline.tone === "warn" ? "text-warn-text" : "text-fg-muted")} title={baseline.text} data-repo-baseline={baseline.tone}>
 				{#if baseline.tone === "busy"}<Spinner size={10} />{/if}<span class="min-w-0 truncate">{baseline.text}</span>
 			</span>
 		{/if}
 	</div>
 	{#if rows}
-		<div class="mx-[8px] mb-[9px] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-[8px] border border-line-dim bg-input px-[6px] py-[5px] font-mono text-[11.5px] leading-[1.75]">
+		<div class="mx-[8px] mb-[9px] flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-panel border border-line bg-bg px-[6px] py-[5px] font-mono text-small">
 			{#each rows as row (row.path)}
-				<span class={cx("flex flex-none items-center gap-[6px]", row.dir ? "text-fg-3" : "text-fg-2")}>
-					<span class={cx("w-[12px] flex-none text-center font-sans text-[11px]", row.highlighted ? "text-star" : "text-fg-7")} aria-hidden="true">{row.highlighted ? "★" : row.dir ? "▸" : "·"}</span>
+				<span class={cx("flex flex-none items-center gap-[6px]", row.dir ? "text-fg-muted" : "text-fg")}>
+					<span class={cx("w-[12px] flex-none text-center font-sans text-small", row.highlighted ? "text-warn-text" : "text-fg-muted")} aria-hidden="true">{row.highlighted ? "★" : row.dir ? "▸" : "·"}</span>
 					<span class="min-w-0 flex-1 truncate">{row.name}{row.dir ? "/" : ""}</span>
 				</span>
 			{:else}
-				<span class="px-[4px] text-[11px] text-fg-5">{rowsNote ?? "No files"}</span>
+				<span class="px-[4px] text-small text-fg-muted">{rowsNote ?? "No files"}</span>
 			{/each}
 		</div>
 	{/if}
@@ -124,7 +124,7 @@
 		<button
 			type="button"
 			aria-disabled={syncing}
-			class={cx("rounded-[6px] border border-line-3 bg-transparent px-[9px] py-[5px] text-[11.5px] text-fg", syncing ? "cursor-grab opacity-50" : "hover:bg-hover-3")}
+			class={cx("rounded-control border border-line-strong bg-transparent px-[9px] py-[5px] text-small text-fg", syncing ? "cursor-grab opacity-50" : "hover:bg-surface-active")}
 			onclick={() => {
 				if (!syncing) onexplore();
 			}}

@@ -41,11 +41,11 @@
 		{#if agents.error && !agents.loaded}
 			<Banner tone="red">
 				{agents.error}
-				{#snippet action()}<Button variant="outline" size="xs" onclick={() => agents.load()}>Try again</Button>{/snippet}
+				{#snippet action()}<Button variant="secondary" size="sm" onclick={() => agents.load()}>Try again</Button>{/snippet}
 			</Banner>
 		{:else if !agents.loaded}
 			{#each { length: 3 }, i (i)}
-				<div class="flex flex-col gap-[9px] rounded-[12px] border border-line bg-surface-2 px-[17px] py-[15px]" aria-busy="true" aria-label="Loading">
+				<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[17px] py-[15px]" aria-busy="true" aria-label="Loading">
 					<Skeleton width={i === 1 ? 80 : 120} />
 					<Skeleton width={i === 1 ? 260 : 220} />
 				</div>
@@ -70,23 +70,23 @@
 						<CardRow title={agent.name} description={LOGIN_HINT[agent.login]}>
 							<span class="flex flex-wrap gap-[5px]">
 								{#each agent.models as model (model.id)}
-									<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">{model.name}{#if model.id === agent.defaultModel}<span class="text-fg-4"> · default</span>{/if}</span>
+									<span class="rounded-control bg-bg px-[8px] py-[4px] font-mono text-small text-fg">{model.name}{#if model.id === agent.defaultModel}<span class="text-fg-muted"> · default</span>{/if}</span>
 								{/each}
 							</span>
 							{#snippet trailing()}
 								{#if account}
 									<Pill tone="green" class="max-w-[220px] overflow-hidden text-ellipsis">Signed in as {account.label}</Pill>
-									<Button variant="ghost" size="xs" href="/account#agents">Manage</Button>
+									<Button variant="ghost" size="sm" href="/account#agents">Manage</Button>
 								{:else}
 									<Pill>Not connected</Pill>
-									<Button variant="soft" size="xs" href="/account#agents">Connect</Button>
+									<Button variant="secondary" size="sm" href="/account#agents">Connect</Button>
 								{/if}
 							{/snippet}
 						</CardRow>
 					</li>
 				{/each}
 			</ul>
-			<p class="m-0 text-[12px] leading-[1.5] text-fg-5">This is your own status. Teammates connect their own accounts.</p>
+			<p class="m-0 text-small text-fg-muted">This is your own status. Teammates connect their own accounts.</p>
 		{/if}
 	</div>
 {/if}

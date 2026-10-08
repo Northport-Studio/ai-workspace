@@ -18,15 +18,15 @@
 </script>
 
 <div class="flex flex-col gap-[6px]">
-	<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{label}</span>
+	<span class="font-mono text-small font-medium text-fg-muted">{label}</span>
 	<div class="flex flex-wrap gap-[5px]">
 		{#each chips as chip (chip.id)}
-			<span class="flex min-w-0 items-center gap-[6px] rounded-[5px] bg-accent/16 py-[3px] pr-[4px] pl-[8px] font-mono text-[11px] text-accent-text">
+			<span class="flex min-w-0 items-center gap-[6px] rounded-control bg-accent-subtle py-[3px] pr-[4px] pl-[8px] font-mono text-small text-accent-text">
 				<span class="truncate">{chip.label}</span>
-				<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg" aria-label="Remove {chip.label}" onclick={() => onremove(chip.id)}>×</button>
+				<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-small text-inherit hover:text-fg" aria-label="Remove {chip.label}" onclick={() => onremove(chip.id)}>×</button>
 			</span>
 		{:else}
-			<span class="text-[12px] text-fg-4">{emptyText}</span>
+			<span class="text-small text-fg-muted">{emptyText}</span>
 		{/each}
 	</div>
 </div>

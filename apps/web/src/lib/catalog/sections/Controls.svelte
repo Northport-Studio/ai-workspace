@@ -178,11 +178,11 @@
 		aria-haspopup="menu"
 		aria-expanded={orgMenu}
 		onclick={() => (orgMenu = !orgMenu)}
-		class="flex w-[220px] items-center gap-[10px] rounded-[9px] p-[8px] text-left text-fg {orgMenu ? 'bg-hover' : ''}"
+		class="flex w-[220px] items-center gap-[10px] rounded-panel p-[8px] text-left text-fg {orgMenu ? 'bg-surface-hover' : ''}"
 	>
 		<Avatar name={ORGS.find((o) => o.id === org)!.name} square accent={org === "northport"} letters={1} />
-		<span class="flex-1 text-[14px] font-semibold">{ORGS.find((o) => o.id === org)!.name}</span>
-		<span class="text-[11px] text-fg-4">▾</span>
+		<span class="flex-1 text-small font-semibold">{ORGS.find((o) => o.id === org)!.name}</span>
+		<span class="text-small text-fg-muted">▾</span>
 	</button>
 	{#if orgMenu}
 		<Menu anchor={orgButton} width={220} label="Organizations" onclose={() => (orgMenu = false)}>
@@ -199,13 +199,13 @@
 </Demo>
 
 <Demo name="MenuItem" note="default, checked, danger, disabled, leading snippet">
-	<div role="menu" aria-label="Block actions" class="flex w-[220px] flex-col rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu">
+	<div role="menu" aria-label="Block actions" class="flex w-[220px] flex-col rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
 		<MenuItem onselect={() => toast({ text: "Opened project" })}>Open project</MenuItem>
 		<MenuItem onselect={() => toast({ text: "Terminal opened" })}>Terminal</MenuItem>
 		<MenuItem disabled onselect={() => {}}>Open PRs (nothing pushed)</MenuItem>
 		<MenuItem tone="danger" onselect={() => (confirm = "delete")}>Delete…</MenuItem>
 	</div>
-	<div role="menu" aria-label="Organizations" class="flex w-[220px] flex-col rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu">
+	<div role="menu" aria-label="Organizations" class="flex w-[220px] flex-col rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
 		<MenuItem checked onselect={() => {}}>
 			{#snippet leading()}<Avatar name="Northport" square accent letters={1} size={20} />{/snippet}
 			Northport
@@ -218,7 +218,7 @@
 </Demo>
 
 <Demo name="MenuDivider">
-	<div role="menu" aria-label="Account" class="flex w-[220px] flex-col rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu">
+	<div role="menu" aria-label="Account" class="flex w-[220px] flex-col rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
 		<MenuItem onselect={() => {}}>Account settings</MenuItem>
 		<MenuItem onselect={() => {}}>Agent accounts</MenuItem>
 		<MenuDivider />
@@ -231,7 +231,7 @@
 		bind:this={historyButton}
 		type="button"
 		onclick={() => (popover = popover === "history" ? null : "history")}
-		class="flex items-center gap-[7px] rounded-[6px] px-[8px] py-[4px] font-mono text-[11px] text-fg-2"
+		class="flex items-center gap-[7px] rounded-control px-[8px] py-[4px] font-mono text-small text-fg"
 	>
 		<StatusDot tone="accent" size={7} />a91f2c · main ▾
 	</button>
@@ -239,30 +239,30 @@
 		bind:this={saveButton}
 		type="button"
 		onclick={() => (popover = popover === "save" ? null : "save")}
-		class="rounded-[6px] bg-amber-tint/12 px-[9px] py-[4px] font-mono text-[11px] text-amber"
+		class="rounded-control bg-warn-bg px-[9px] py-[4px] font-mono text-small text-warn-text"
 	>
 		● 3 unsaved
 	</button>
 	{#if popover === "history"}
 		<Popover anchor={historyButton} width={380} padding={8} maxHeight={320} label="Workspace history" onclose={() => (popover = null)}>
-			<div class="px-[8px] pb-[8px] pt-[4px] font-mono text-[10px] font-medium text-fg-4">WORKSPACE HISTORY</div>
+			<div class="px-[8px] pb-[8px] pt-[4px] font-mono text-small font-medium text-fg-muted">WORKSPACE HISTORY</div>
 			{#each HISTORY as commit (commit.hash)}
-				<div class="flex items-center gap-[8px] rounded-[7px] px-[8px] py-[5px] {commit.head ? 'bg-accent/10' : ''}">
-					<span class="font-mono text-[11px] text-accent-text">{commit.hash}</span>
-					<span class="min-w-0 flex-1 truncate text-[12px] text-fg-2">{commit.message}</span>
-					{#if !commit.head}<Button variant="outline" size="xs" onclick={() => (popover = null)}>Revert</Button>{/if}
+				<div class="flex items-center gap-[8px] rounded-control px-[8px] py-[5px] {commit.head ? 'bg-accent-subtle' : ''}">
+					<span class="font-mono text-small text-accent-text">{commit.hash}</span>
+					<span class="min-w-0 flex-1 truncate text-small text-fg">{commit.message}</span>
+					{#if !commit.head}<Button variant="secondary" size="sm" onclick={() => (popover = null)}>Revert</Button>{/if}
 				</div>
 			{/each}
 		</Popover>
 	{:else if popover === "save"}
 		<Popover anchor={saveButton} width={340} label="Save to history" onclose={() => (popover = null)}>
 			<div class="flex flex-col gap-[8px]">
-				<span class="font-mono text-[10px] font-medium text-fg-4">SAVE TO HISTORY · 3 CHANGE(S)</span>
-				<span class="text-[11.5px] leading-[1.45] text-fg-3">Moved Bulk select sketch · Edited Support thread · Added northport/atlas</span>
+				<span class="font-mono text-small font-medium text-fg-muted">SAVE TO HISTORY · 3 CHANGE(S)</span>
+				<span class="text-small text-fg-muted">Moved Bulk select sketch · Edited Support thread · Added northport/atlas</span>
 				<TextField size="sm" placeholder="Describe this change (optional)" value={saveMessage} oninput={(v) => (saveMessage = v)} onenter={() => (popover = null)} />
 				<div class="flex items-center justify-between">
-					<span class="text-[11px] text-fg-5">Autosaves 20s after you stop editing</span>
-					<Button size="xs" onclick={() => (popover = null)}>Save</Button>
+					<span class="text-small text-fg-muted">Autosaves 20s after you stop editing</span>
+					<Button variant="primary" size="sm" onclick={() => (popover = null)}>Save</Button>
 				</div>
 			</div>
 		</Popover>
@@ -272,7 +272,7 @@
 <Demo name="Tooltip" note="400 ms hover, immediately on keyboard focus">
 	<Tooltip text="Toggle sidebar"><IconButton label="Toggle sidebar">[</IconButton></Tooltip>
 	<Tooltip text="Workspace settings" placement="bottom"><IconButton label="Workspace settings">⚙</IconButton></Tooltip>
-	<Tooltip text="Locks spec.md and creates the worktrees"><Button size="sm">Work →</Button></Tooltip>
+	<Tooltip text="Locks spec.md and creates the worktrees"><Button variant="primary" size="sm">Work →</Button></Tooltip>
 	<Tooltip text="runner · northport-gpu-01" placement="bottom-start"><Pill tone="green">online</Pill></Tooltip>
 </Demo>
 
@@ -311,24 +311,24 @@
 		onchange={(v) => (terminalTab = v)}
 	>
 		{#snippet trailing()}
-			<button type="button" aria-label="Close panel" class="text-[14px] text-fg-4 hover:text-fg">×</button>
+			<button type="button" aria-label="Close panel" class="text-small text-fg-muted hover:text-fg">×</button>
 		{/snippet}
 	</TabBar>
 	<TabBar items={[{ value: "worktrees", label: "Worktrees" }]} value="worktrees" onchange={() => {}} />
 </Demo>
 
 <Demo name="Toaster" note="bottom center; the page removes a toast after 2.6 s">
-	<Button variant="outline" size="sm" onclick={() => toast({ text: "Saved to history" })}>Show toast</Button>
-	<Button variant="outline" size="sm" onclick={() => toast({ text: "Deleted Support thread", action: { label: "Undo" } })}>With action</Button>
-	<Button variant="outline" size="sm" onclick={() => toast({ text: "Runner northport-gpu-01 is offline. Changes were not saved.", tone: "error" })}>Error</Button>
+	<Button variant="secondary" size="sm" onclick={() => toast({ text: "Saved to history" })}>Show toast</Button>
+	<Button variant="secondary" size="sm" onclick={() => toast({ text: "Deleted Support thread", action: { label: "Undo" } })}>With action</Button>
+	<Button variant="secondary" size="sm" onclick={() => toast({ text: "Runner northport-gpu-01 is offline. Changes were not saved.", tone: "error" })}>Error</Button>
 	<Toaster {toasts} ondismiss={dismiss} onaction={(id) => dismiss(id)} />
 </Demo>
 
 <Demo name="ConfirmDialog" note="accent, danger and busy; with choices under the body (the merge queue's confirm)">
-	<Button variant="outline" size="sm" onclick={() => (confirm = "move")}>Move into group</Button>
-	<Button variant="danger-outline" size="sm" onclick={() => (confirm = "delete")}>Delete project…</Button>
-	<Button variant="outline" size="sm" onclick={() => (confirm = "busy")}>Busy</Button>
-	<Button variant="outline" size="sm" onclick={() => (confirm = "choices")}>With choices</Button>
+	<Button variant="secondary" size="sm" onclick={() => (confirm = "move")}>Move into group</Button>
+	<Button variant="danger" size="sm" onclick={() => (confirm = "delete")}>Delete project…</Button>
+	<Button variant="secondary" size="sm" onclick={() => (confirm = "busy")}>Busy</Button>
+	<Button variant="secondary" size="sm" onclick={() => (confirm = "choices")}>With choices</Button>
 	{#if confirm === "choices"}
 		<ConfirmDialog title="Queue 2 projects for merge?" body="Yard merges their pull requests one project at a time, in this order." confirmLabel="Queue for merge" onconfirm={() => (confirm = null)} oncancel={() => (confirm = null)}>
 			<Segmented items={[{ value: "squash", label: "Squash" }, { value: "merge", label: "Merge commit" }]} value={confirmSquash ? "squash" : "merge"} label="Merge method" onchange={(value) => (confirmSquash = value === "squash")} />
@@ -355,50 +355,50 @@
 </Demo>
 
 <Demo name="DialogHeader" note="title with and without a description" column>
-	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
+	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface">
 		<DialogHeader title="Create spec" description="Starts a new project with its own worktrees and spec.md. Linked blocks stay on the workspace canvas." />
 	</div>
-	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
+	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface">
 		<DialogHeader title="Workspace settings" />
 	</div>
 </Demo>
 
 <Demo name="DialogBody" note="header + body + footer assembled as in Workspace settings" column>
-	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
+	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface">
 		<DialogHeader title="Workspace settings" />
 		<DialogBody>
 			<TextField label="Name" size="sm" value="Asset library" />
 			<Select label="Runner" full value={runner} options={RUNNER_OPTIONS} onchange={(v) => (runner = v)} />
-			<div class="flex items-center gap-[12px] rounded-[9px] bg-input px-[12px] py-[10px]">
+			<div class="flex items-center gap-[12px] rounded-panel bg-bg px-[12px] py-[10px]">
 				<div class="flex flex-1 flex-col gap-[2px]">
-					<span class="text-[13px]">Delete project worktrees when done</span>
-					<span class="text-[11.5px] text-fg-5">Branches stay on the remote; files stay in storage for the org retention period</span>
+					<span class="text-small">Delete project worktrees when done</span>
+					<span class="text-small text-fg-muted">Branches stay on the remote; files stay in storage for the org retention period</span>
 				</div>
 				<Toggle checked={autoDelete} label="Delete project worktrees when done" onchange={(v) => (autoDelete = v)} />
 			</div>
 		</DialogBody>
-		<DialogFooter><Button variant="light" size="sm">Save</Button></DialogFooter>
+		<DialogFooter><Button variant="primary" size="sm">Save</Button></DialogFooter>
 	</div>
 </Demo>
 
 <Demo name="DialogFooter" note="justify end and between" column>
-	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
+	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface">
 		<DialogFooter>
 			<Button variant="ghost" size="sm">Cancel</Button>
-			<Button size="sm">Create project</Button>
+			<Button variant="primary" size="sm">Create project</Button>
 		</DialogFooter>
 	</div>
-	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2">
+	<div class="flex max-w-[520px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface">
 		<DialogFooter justify="between">
-			<Button variant="outline" size="sm">Copy link</Button>
-			<Button variant="light" size="sm">Done</Button>
+			<Button variant="secondary" size="sm">Copy link</Button>
+			<Button variant="primary" size="sm">Done</Button>
 		</DialogFooter>
 	</div>
 </Demo>
 
 <Demo name="ResizeHandle" note="drag, or focus and use the arrow keys (16px steps)" column>
-	<div class="flex h-[120px] overflow-hidden rounded-[10px] border border-line bg-bg">
-		<div class="flex-none bg-bg-deep p-[10px] font-mono text-[11px] text-fg-4" style="width:{sidebar}px">sidebar · {sidebar}px</div>
+	<div class="flex h-[120px] overflow-hidden rounded-panel border border-line bg-bg">
+		<div class="flex-none bg-bg p-[10px] font-mono text-small text-fg-muted" style="width:{sidebar}px">sidebar · {sidebar}px</div>
 		<ResizeHandle
 			direction="horizontal"
 			side="right"
@@ -406,26 +406,26 @@
 			ondragstart={() => (sidebarStart = sidebar)}
 			ondrag={(d) => (sidebar = Math.min(520, Math.max(180, sidebarStart + d)))}
 		/>
-		<div class="min-w-0 flex-1 p-[10px] font-mono text-[11px] text-fg-5">canvas</div>
+		<div class="min-w-0 flex-1 p-[10px] font-mono text-small text-fg-muted">canvas</div>
 	</div>
-	<div class="flex h-[90px] flex-col overflow-hidden rounded-[10px] border border-line bg-bg">
-		<div class="flex-1 p-[10px] font-mono text-[11px] text-fg-5">canvas</div>
+	<div class="flex h-[90px] flex-col overflow-hidden rounded-panel border border-line bg-bg">
+		<div class="flex-1 p-[10px] font-mono text-small text-fg-muted">canvas</div>
 		<ResizeHandle direction="vertical" side="left" size={6} label="Resize bottom panel" ondrag={() => {}} />
-		<div class="h-[34px] flex-none bg-bg-deep p-[10px] font-mono text-[11px] text-fg-4">vertical handle, border on top</div>
+		<div class="h-[34px] flex-none bg-bg p-[10px] font-mono text-small text-fg-muted">vertical handle, border on top</div>
 	</div>
 </Demo>
 
 <Demo name="SplitPane" note="the parent owns the size; min / max clamp it" column>
-	<div class="h-[150px] overflow-hidden rounded-[10px] border border-line bg-bg">
+	<div class="h-[150px] overflow-hidden rounded-panel border border-line bg-bg">
 		<SplitPane direction="horizontal" fixed="second" size={spec} min={180} max={420} label="Resize spec pane" onresize={(v) => (spec = v)}>
-			{#snippet first()}<div class="canvas-dots h-full p-[10px] font-mono text-[10px] text-fg-4">PROJECT CANVAS</div>{/snippet}
-			{#snippet second()}<div class="h-full bg-paper p-[12px] text-[12px] text-ink-3">spec.md · {spec}px (180–420)</div>{/snippet}
+			{#snippet first()}<div class="canvas-dots h-full p-[10px] font-mono text-small text-fg-muted">PROJECT CANVAS</div>{/snippet}
+			{#snippet second()}<div class="h-full bg-surface p-[12px] text-small text-fg-muted">spec.md · {spec}px (180–420)</div>{/snippet}
 		</SplitPane>
 	</div>
-	<div class="h-[170px] overflow-hidden rounded-[10px] border border-line bg-bg">
+	<div class="h-[170px] overflow-hidden rounded-panel border border-line bg-bg">
 		<SplitPane direction="vertical" fixed="second" size={panel} min={50} max={130} label="Resize terminal" onresize={(v) => (panel = v)}>
-			{#snippet first()}<div class="canvas-dots h-full p-[10px] font-mono text-[10px] text-fg-4">CANVAS</div>{/snippet}
-			{#snippet second()}<div class="h-full bg-bg-deep p-[10px] font-mono text-[11px] text-fg-4">terminal · {panel}px (50–130)</div>{/snippet}
+			{#snippet first()}<div class="canvas-dots h-full p-[10px] font-mono text-small text-fg-muted">CANVAS</div>{/snippet}
+			{#snippet second()}<div class="h-full bg-bg p-[10px] font-mono text-small text-fg-muted">terminal · {panel}px (50–130)</div>{/snippet}
 		</SplitPane>
 	</div>
 </Demo>
@@ -436,7 +436,7 @@
 	{/each}
 	<div class="flex items-center gap-[10px]">
 		<StageTracker stages={STAGES} current={stage} />
-		<Button variant="outline" size="xs" onclick={() => (stage = (stage + 1) % 4)}>Advance</Button>
+		<Button variant="secondary" size="sm" onclick={() => (stage = (stage + 1) % 4)}>Advance</Button>
 	</div>
 </Demo>
 
@@ -447,7 +447,7 @@
 	<div class="w-[300px]">
 		<EmptyState title="No runners yet">
 			Register a runner to host workspace files, containers and terminals.
-			{#snippet action()}<Button variant="outline" size="xs">+ Register runner</Button>{/snippet}
+			{#snippet action()}<Button variant="secondary" size="sm">+ Register runner</Button>{/snippet}
 		</EmptyState>
 	</div>
 	<div class="w-[340px]">
@@ -460,14 +460,14 @@
 	<Banner tone="amber">
 		2 block(s) edited only in this project
 		{#snippet action()}
-			<Button variant="ghost" size="xs">Discard</Button>
-			<Button variant="amber" size="xs">Sync to workspace</Button>
+			<Button variant="ghost" size="sm">Discard</Button>
+			<Button variant="primary" size="sm">Sync to workspace</Button>
 		{/snippet}
 	</Banner>
 	<Banner tone="amber">Runner yard-server-01 is offline. Marketing site is read-only from persistent storage until it reconnects.</Banner>
 	<Banner tone="red">
 		Could not push ctr/bulk-select-asset-grid to northport/atlas: the GitHub App lost write access.
-		{#snippet action()}<Button variant="danger-outline" size="xs">Retry</Button>{/snippet}
+		{#snippet action()}<Button variant="danger" size="sm">Retry</Button>{/snippet}
 	</Banner>
 </Demo>
 
@@ -484,7 +484,7 @@
 	<div role="radiogroup" aria-label="Default model" class="flex max-w-[560px] flex-col gap-[6px]">
 		{#each MODEL_ROWS as m (m.id)}
 			<OptionRow title={m.title} selected={defaultModel === m.id} onselect={() => (defaultModel = m.id)}>
-				{#snippet trailing()}<span class="text-[12px] text-fg-4">{m.note}</span>{/snippet}
+				{#snippet trailing()}<span class="text-small text-fg-muted">{m.note}</span>{/snippet}
 			</OptionRow>
 		{/each}
 	</div>
@@ -508,16 +508,16 @@
 	<div class="w-[240px]">
 		<StepList steps={STEPS} current={0} />
 	</div>
-	<Button variant="outline" size="xs" onclick={() => (step = Math.min(4, step + 1))}>Continue</Button>
+	<Button variant="secondary" size="sm" onclick={() => (step = Math.min(4, step + 1))}>Continue</Button>
 </Demo>
 
 <Demo name="SettingRow" note="value chip, trailing control, a picked value with Remove and the empty state that picks one (the workspace's history remote), danger" surface="deep" column>
 	<SettingRow label="Organization name" description="Shown across workspaces" value="Northport" />
 	<SettingRow label="History remote" description="Commits go to the branch yard/asset-library" value="northport/yard-history">
-		<Button variant="outline" size="xs">Remove</Button>
+		<Button variant="secondary" size="sm">Remove</Button>
 	</SettingRow>
 	<SettingRow label="History remote" description="No repository chosen: history stays in Yard only">
-		<Button variant="outline" size="xs">Choose repository</Button>
+		<Button variant="secondary" size="sm">Choose repository</Button>
 	</SettingRow>
 	<SettingRow label="Keep deleted projects and archived workspaces for" description="Runtime is removed right away; files stay in the bucket until this runs out.">
 		<Select value={retention} options={RETENTION} onchange={(v) => (retention = v)} />
@@ -526,7 +526,7 @@
 		<Toggle checked={autoDelete} label="Delete project worktrees when done" onchange={(v) => (autoDelete = v)} />
 	</SettingRow>
 	<SettingRow tone="danger" label="Archive workspace" description="Stops the runtime; files are kept for the retention period">
-		<Button variant="danger-outline" size="xs">Archive</Button>
+		<Button variant="danger" size="sm">Archive</Button>
 	</SettingRow>
 </Demo>
 
@@ -545,7 +545,7 @@
 </Demo>
 
 <Demo name="ProgressBar" note="paper (spec criteria) and dark" column>
-	<div class="flex max-w-[420px] flex-col gap-[12px] rounded-[8px] bg-paper p-[14px]">
+	<div class="flex max-w-[420px] flex-col gap-[12px] rounded-panel bg-surface p-[14px]">
 		<ProgressBar value={0} label="0 / 5 criteria" />
 		<ProgressBar value={0.6} label="3 / 5 criteria" />
 		<ProgressBar value={1} label="5 / 5 criteria" />
@@ -560,21 +560,21 @@
 	{#each [0, 1, 2, 3, 4] as current (current)}
 		<div class="flex w-[226px] items-center gap-[10px]">
 			<div class="flex-1"><SegmentBar total={3} {current} /></div>
-			<span class="w-[70px] font-mono text-[10.5px] text-fg-4">{["creating", "draft", "working", "done", "all done"][current]}</span>
+			<span class="w-[70px] font-mono text-small text-fg-muted">{["creating", "draft", "working", "done", "all done"][current]}</span>
 		</div>
 	{/each}
 </Demo>
 
 <Demo name="Kbd" note="mono key hint">
-	<span class="flex items-center gap-[7px] text-[12px] text-fg-3">Select <Kbd>V</Kbd></span>
-	<span class="flex items-center gap-[7px] text-[12px] text-fg-3">Hand <Kbd>H</Kbd></span>
-	<span class="flex items-center gap-[7px] text-[12px] text-fg-3">Select all <Kbd>⌘A</Kbd></span>
-	<span class="flex items-center gap-[7px] text-[12px] text-fg-3">Clear <Kbd>Esc</Kbd></span>
+	<span class="flex items-center gap-[7px] text-small text-fg-muted">Select <Kbd>V</Kbd></span>
+	<span class="flex items-center gap-[7px] text-small text-fg-muted">Hand <Kbd>H</Kbd></span>
+	<span class="flex items-center gap-[7px] text-small text-fg-muted">Select all <Kbd>⌘A</Kbd></span>
+	<span class="flex items-center gap-[7px] text-small text-fg-muted">Clear <Kbd>Esc</Kbd></span>
 </Demo>
 
 <Demo name="Skeleton" note="paper while spec.md is being written; dark elsewhere">
-	<div class="flex w-[320px] flex-col gap-[10px] rounded-[8px] bg-paper p-[16px] text-ink">
-		<span class="text-[20px] font-semibold">Writing spec.md…</span>
+	<div class="flex w-[320px] flex-col gap-[10px] rounded-panel bg-surface p-[16px] text-fg">
+		<span class="text-h3 font-semibold">Writing spec.md…</span>
 		<Skeleton tone="paper" width="90%" />
 		<Skeleton tone="paper" width="70%" />
 	</div>
@@ -587,9 +587,9 @@
 
 <Demo name="Divider" note="plain rule and the auth “or” divider" column>
 	<div class="flex max-w-[380px] flex-col gap-[18px]">
-		<Button variant="light" full>Continue with GitHub</Button>
+		<Button variant="primary" full>Continue with GitHub</Button>
 		<Divider label="or" />
-		<Button full>Email me a sign-in link</Button>
+		<Button variant="primary" full>Email me a sign-in link</Button>
 		<Divider />
 	</div>
 </Demo>
@@ -598,7 +598,7 @@
 	<div class="flex flex-wrap items-start gap-[28px]">
 		<div class="flex flex-col gap-[8px]">
 			<CodeInput value={code} oninput={(v) => ((code = v), (verified = ""))} oncomplete={(v) => (verified = v)} />
-			<span class="font-mono text-[11px] text-fg-5">{verified ? `oncomplete("${verified}")` : `value "${code}"`}</span>
+			<span class="font-mono text-small text-fg-muted">{verified ? `oncomplete("${verified}")` : `value "${code}"`}</span>
 		</div>
 		<CodeInput value="" oninput={() => {}} />
 		<CodeInput value="190442" error="That code has expired. Request a new one." oninput={() => {}} />

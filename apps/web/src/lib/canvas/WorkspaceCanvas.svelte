@@ -347,7 +347,7 @@
 		{#each canvas.people as person (person.key)}
 			{#each person.outlines as outline (outline.id)}
 				<span
-					class="pointer-events-none absolute z-[4] rounded-[14px] border-2"
+					class="pointer-events-none absolute z-[4] rounded-panel border-2"
 					style="left:{outline.x - 4}px;top:{outline.y - 4}px;width:{outline.w + 8}px;height:{outline.h + 8}px;border-color:{person.tint}"
 					aria-hidden="true"
 				></span>
@@ -373,7 +373,7 @@
 				{#if heading}<div class="pointer-events-auto flex min-w-0 max-w-full">{@render heading()}</div>{/if}
 			</div>
 			{#if status}
-				<div class="flex items-center gap-[7px] rounded-[8px] border border-line-soft bg-surface-3 px-[9px] py-[6px] font-mono text-[10.5px] text-fg-3" role="status" data-canvas-status={status.tone}>
+				<div class="flex items-center gap-[7px] rounded-panel border border-line bg-surface px-[9px] py-[6px] font-mono text-small text-fg-muted" role="status" data-canvas-status={status.tone}>
 					{#if status.tone === "busy"}<Spinner size={9} />{/if}{status.text}
 				</div>
 			{/if}
@@ -394,7 +394,7 @@
 		{/if}
 
 		{#if linkTarget}
-			<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-[9px] border border-accent bg-surface-4 px-[11px] py-[8px] text-[12px] leading-[1.4] text-fg shadow-toolbar" role="status" data-project-drop-hint>
+			<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-panel border border-accent bg-surface px-[11px] py-[8px] text-small text-fg shadow-overlay" role="status" data-project-drop-hint>
 				Release to link {canvas.drag?.ids.size === 1 ? "it" : `${canvas.drag?.ids.size ?? 0} blocks`} into <b class="font-semibold">{linkTarget.title}</b>
 			</div>
 		{/if}
@@ -464,9 +464,9 @@
 
 {#if toolbar.addOpen && toolbar.anchor}
 	<Menu anchor={toolbar.anchor} placement="right-start" width={220} label="Add" onclose={() => (toolbar.addOpen = false)}>
-		<MenuItem onselect={() => toolbar.add("note")}><span class="flex w-full justify-between gap-[12px]" data-add="note">Note<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.addNote)}</kbd></span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("note")}><span class="flex w-full justify-between gap-[12px]" data-add="note">Note<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(KEYS.addNote)}</kbd></span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("link")}><span data-add="link">Link</span></MenuItem>
-		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("group")}><span data-add="group">Group</span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("tree")}><span data-add="tree">Tree</span></MenuItem>
 	</Menu>
@@ -502,9 +502,9 @@
 					onreply={() => void canvas.comments.startThread({ kind: "block", blockId: open.blockId }, `new:${open.blockId}`)}
 				/>
 			{:else if threads.length === 0}
-				<span class="text-[12.5px] text-fg-4">No comments on this block.</span>
+				<span class="text-small text-fg-muted">No comments on this block.</span>
 			{/if}
-			{#if canvas.comments.error}<span class="text-[12px] text-red-text" role="alert">{canvas.comments.error}</span>{/if}
+			{#if canvas.comments.error}<span class="text-small text-danger-text" role="alert">{canvas.comments.error}</span>{/if}
 		</div>
 	</Popover>
 {/if}
@@ -533,8 +533,8 @@
 		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>
 		<MenuDivider />
-		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-[10.5px] text-fg-4">{UNDO_KEYS}</kbd></span></MenuItem>
-		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-[10.5px] text-fg-4">{REDO_KEYS}</kbd></span></MenuItem>
+		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-small text-fg-muted">{UNDO_KEYS}</kbd></span></MenuItem>
+		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-small text-fg-muted">{REDO_KEYS}</kbd></span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.topLevel.length === 0} onselect={() => canvas.selectAll()}><span data-canvas-command="select-all">Select all</span></MenuItem>
 		<MenuItem onselect={() => canvas.fit()}><span data-canvas-command="fit">Fit to screen</span></MenuItem>
@@ -645,7 +645,7 @@
 {#if canvas.sheetMenu}
 	{@const count = canvas.sheetMenu?.ids.length ?? 0}
 	<Menu anchor={canvas.sheetMenu?.anchor ?? null} placement="bottom-start" width={236} label="Show on sheet" onclose={() => (canvas.sheetMenu = null)}>
-		<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">SHOW {count === 1 ? "IT" : `${count} BLOCKS`} ON</span>
+		<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-small font-medium text-fg-muted">SHOW {count === 1 ? "IT" : `${count} BLOCKS`} ON</span>
 		{#each canvas.otherSheets as sheet (sheet.docId)}
 			<MenuItem onselect={() => void canvas.showOnSheet(sheet, canvas.sheetMenu?.ids ?? [])}><span class="block truncate" data-show-on-sheet={sheet.id ?? "first"}>{sheet.name}</span></MenuItem>
 		{/each}
@@ -657,24 +657,24 @@
 		{#if menu.from === "badge"}
 			<!-- From the badge: where the block went. Each project opens; a done one also links its pull requests. -->
 			{#if choices.active.length}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">IN PROJECTS</span>
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-small font-medium text-fg-muted">IN PROJECTS</span>
 				{#each choices.active as project (project.id)}
 					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
 						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
 							<span class="min-w-0 flex-1 truncate">{project.title}</span>
-							<span class="shrink-0 text-[11.5px] text-fg-4" data-project-status>{project.statusLabel}</span>
+							<span class="shrink-0 text-small text-fg-muted" data-project-status>{project.statusLabel}</span>
 						</span>
 					</MenuItem>
 				{/each}
 			{/if}
 			{#if choices.done.length}
 				{#if choices.active.length}<MenuDivider />{/if}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">DONE IN</span>
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-small font-medium text-fg-muted">DONE IN</span>
 				{#each choices.done as project (project.id)}
 					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
 						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
 							<span class="min-w-0 flex-1 truncate">{project.title}</span>
-							<span class="shrink-0 text-[11.5px] text-green" data-project-status>{project.statusLabel}</span>
+							<span class="shrink-0 text-small text-ok-text" data-project-status>{project.statusLabel}</span>
 						</span>
 					</MenuItem>
 					{#each project.prs as pr (pr.url)}
@@ -683,7 +683,7 @@
 							href={pr.url}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="flex items-center gap-[9px] rounded-[7px] py-[6px] pl-[20px] pr-[8px] text-[12px] text-accent-link outline-none hover:bg-hover-3 focus-visible:bg-hover-3"
+							class="flex items-center gap-[9px] rounded-control py-[6px] pl-[20px] pr-[8px] text-small text-accent-text outline-none hover:bg-surface-active focus-visible:bg-surface-active"
 							data-project-pr={pr.number}
 						>
 							<span class="min-w-0 flex-1 truncate">PR #{pr.number} · {pr.state}</span>
@@ -703,17 +703,17 @@
 				{/each}
 			{/if}
 		{:else if canvas.projects.every((project) => project.closed)}
-			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” or “Work →” starts one from the blocks you select.</span>
+			<span class="px-[8px] py-[7px] text-small text-fg-muted" data-project-menu-empty>No project yet. “Create spec →” or “Work →” starts one from the blocks you select.</span>
 		{:else}
 			{#if choices.link.length}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINK {menuWhat.toUpperCase()} INTO</span>
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-small font-medium text-fg-muted">LINK {menuWhat.toUpperCase()} INTO</span>
 				{#each choices.link as project (project.id)}
 					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.linkTo(project.id, menu.ids)}><span class="block truncate" data-project-link={project.id}>{project.title}</span></MenuItem>
 				{/each}
 			{/if}
 			{#if choices.unlink.length}
 				{#if choices.link.length}<MenuDivider />{/if}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINKED INTO</span>
+				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-small font-medium text-fg-muted">LINKED INTO</span>
 				{#each choices.unlink as project (project.id)}
 					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.unlinkFrom(project.id, menu.ids)}><span class="block truncate" data-project-unlink={project.id}>Unlink from {project.title}</span></MenuItem>
 				{/each}

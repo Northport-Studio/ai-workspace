@@ -209,7 +209,7 @@
 
 <div class="flex flex-col gap-[6px]">
 	{#if busy}
-		<div class="flex items-center gap-[6px] text-[11.5px] text-fg-3" data-composer-busy>
+		<div class="flex items-center gap-[6px] text-small text-fg-muted" data-composer-busy>
 			<Badge size="xs" tone="amber">{busy}</Badge>
 			<span class="min-w-0 truncate">Your message waits until the runner's load comes down.</span>
 		</div>
@@ -217,29 +217,29 @@
 	{#if queued.length > 0}
 		<div class="flex flex-col gap-[4px]" aria-label="Queued messages">
 			<div class="flex items-center justify-between gap-[6px]">
-				<span class="font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">QUEUED · {queued.length}</span>
+				<span class="font-mono text-small font-medium text-fg-muted">QUEUED · {queued.length}</span>
 				{#if onclearqueued && removable > 1}
-					<button type="button" onclick={onclearqueued} class="flex-none rounded-[4px] border-none bg-transparent px-[4px] py-0 text-[11px] text-fg-4 transition-colors duration-100 hover:text-fg">Clear all</button>
+					<button type="button" onclick={onclearqueued} class="flex-none rounded-control border-none bg-transparent px-[4px] py-0 text-small text-fg-muted transition-colors duration-100 hover:text-fg">Clear all</button>
 				{/if}
 			</div>
 			{#each queued as message (message.id)}
-				<div class={cx("flex items-center gap-[6px] rounded-[6px] bg-hover py-[4px] pl-[8px] pr-[4px] text-[11.5px] text-fg-3", message.steering && "opacity-60")} data-queued-message>
+				<div class={cx("flex items-center gap-[6px] rounded-control bg-surface-hover py-[4px] pl-[8px] pr-[4px] text-small text-fg-muted", message.steering && "opacity-60")} data-queued-message>
 					<span class="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
 					{#if message.steering}
-						<span class="flex-none text-[11px] text-fg-4">Steering…</span>
+						<span class="flex-none text-small text-fg-muted">Steering…</span>
 					{:else if onsteerqueued && message.steerable !== false}
 						<button
 							type="button"
 							aria-label="Send now without stopping"
 							title="Push into the running turn: the agent reads it at its next step"
 							onclick={() => onsteerqueued(message.id)}
-							class="flex flex-none items-center gap-[3px] rounded-[4px] border-none bg-transparent px-[4px] py-[1px] text-[11px] text-fg-4 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+							class="flex flex-none items-center gap-[3px] rounded-control border-none bg-transparent px-[4px] py-[1px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
 						>
 							<Icon name="steer" size={12} /><span class="max-sm:hidden">Steer</span>
 						</button>
 					{/if}
 					{#if onremovequeued && message.removable !== false && !message.steering}
-						<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="flex-none border-none bg-transparent px-[4px] py-0 text-[12px] text-fg-4 hover:text-fg">×</button>
+						<button type="button" aria-label="Remove queued message" onclick={() => onremovequeued(message.id)} class="flex-none border-none bg-transparent px-[4px] py-0 text-small text-fg-muted hover:text-fg">×</button>
 					{/if}
 				</div>
 			{/each}
@@ -254,8 +254,8 @@
 		ondragleave={dragleave}
 		ondrop={drop}
 		class={cx(
-			"relative flex flex-col rounded-[10px] border transition-colors duration-100",
-			dragDepth > 0 ? "border-dashed border-accent bg-accent/8" : "border-line-2 bg-surface-3 focus-within:border-line-check",
+			"relative flex flex-col rounded-panel border transition-colors duration-100",
+			dragDepth > 0 ? "border-dashed border-accent bg-accent-subtle" : "border-line-strong bg-surface focus-within:border-line-strong",
 			disabled && "opacity-60",
 		)}
 	>
@@ -286,17 +286,17 @@
 			}}
 			onkeydown={keydown}
 			onpaste={paste}
-			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-[10px] pb-[4px] pt-[10px] text-[12.5px] leading-[1.5] text-fg outline-none placeholder:text-fg-4"
+			class="box-border w-full resize-none overflow-y-auto border-none bg-transparent px-[10px] pb-[4px] pt-[10px] text-small text-fg outline-none placeholder:text-fg-muted"
 		></textarea>
 
 		{#if attachments.length > 0}
 			<ul class="m-0 flex list-none flex-wrap gap-[5px] px-[10px] pb-[2px] pt-[4px]">
 				{#each attachments as file (file.id)}
 					{@const uploading = file.progress !== undefined && file.progress < 1}
-					<li class="relative flex max-w-full items-center gap-[4px] overflow-hidden rounded-[5px] bg-hover py-[3px] pl-[8px] pr-[4px] font-mono text-[11px] text-fg-2">
+					<li class="relative flex max-w-full items-center gap-[4px] overflow-hidden rounded-control bg-surface-hover py-[3px] pl-[8px] pr-[4px] font-mono text-small text-fg">
 						<Icon name="paperclip" size={11} class="flex-none" /><span class="min-w-0 truncate" title={file.name}>{file.name}</span>
-						{#if uploading}<span class="flex-none text-fg-5">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
-						<button type="button" aria-label="Remove {file.name}" onclick={() => onremoveattachment(file.id)} class="flex-none border-none bg-transparent px-[3px] py-0 text-fg-4 hover:text-fg">×</button>
+						{#if uploading}<span class="flex-none text-fg-muted">{Math.round((file.progress ?? 0) * 100)}%</span>{/if}
+						<button type="button" aria-label="Remove {file.name}" onclick={() => onremoveattachment(file.id)} class="flex-none border-none bg-transparent px-[3px] py-0 text-fg-muted hover:text-fg">×</button>
 						{#if uploading}
 							<span
 								class="absolute bottom-0 left-0 h-[2px] bg-accent transition-[width] duration-150"
@@ -321,7 +321,7 @@
 				title="Choose model"
 				data-composer-model
 				onclick={(e) => onpickmodel(e.currentTarget)}
-				class="min-w-0 truncate rounded-[6px] border border-line-soft bg-transparent px-[8px] py-[4px] text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+				class="min-w-0 truncate rounded-control border border-line bg-transparent px-[8px] py-[4px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
 			>
 				{modelLabel}
 			</button>
@@ -332,7 +332,7 @@
 				title="Attach files"
 				data-composer-attach
 				onclick={() => picker?.click()}
-				class="flex-none rounded-[6px] border-none bg-transparent px-[6px] py-[4px] text-[12px] leading-none text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+				class="flex-none rounded-control border-none bg-transparent px-[6px] py-[4px] text-small leading-none text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
 			>
 				<Icon name="paperclip" size={14} />
 			</button>
@@ -346,7 +346,7 @@
 						onclick={onsteer}
 						aria-label="Steer"
 						title="Push into the running turn: the agent reads it at its next step (⌘/Ctrl+Enter)"
-						class="flex flex-none items-center gap-[5px] rounded-[7px] border border-line-2 bg-transparent px-[11px] py-[6px] text-[12.5px] font-semibold leading-[normal] text-fg-2 transition-colors duration-100 hover:bg-white/4 hover:text-fg max-sm:px-[9px]"
+						class="flex flex-none items-center gap-[5px] rounded-control border border-line-strong bg-transparent px-[11px] py-[6px] text-small font-semibold text-fg transition-colors duration-100 hover:bg-surface-hover hover:text-fg max-sm:px-[9px]"
 					>
 						<Icon name="steer" size={13} class="sm:hidden" /><span class="max-sm:hidden">Steer</span>
 					</button>
@@ -357,7 +357,7 @@
 						onclick={onsend}
 						aria-label="Queue"
 						title="Queue this message to send when the turn ends"
-						class="flex flex-none items-center gap-[5px] rounded-[7px] border-none bg-accent px-[13px] py-[7px] text-[12.5px] font-semibold leading-[normal] text-white transition-[filter] duration-100 hover:brightness-110 max-sm:px-[10px]"
+						class="flex flex-none items-center gap-[5px] rounded-control border-none bg-accent px-[13px] py-[7px] text-small font-semibold text-accent-contrast transition-[filter] duration-100 hover:brightness-110 max-sm:px-[10px]"
 					>
 						<Icon name="send" size={13} class="sm:hidden" /><span class="max-sm:hidden">Queue</span>
 					</button>
@@ -365,7 +365,7 @@
 				<button
 					type="button"
 					onclick={onstop}
-					class="flex-none rounded-[7px] border border-red-tint/40 bg-transparent px-[12px] py-[6px] text-[12.5px] font-semibold leading-[normal] text-red-soft transition-colors duration-100 hover:bg-red-tint/10"
+					class="flex-none rounded-control border border-danger bg-transparent px-[12px] py-[6px] text-small font-semibold text-danger-text transition-colors duration-100 hover:bg-danger-bg"
 				>
 					Stop
 				</button>
@@ -374,7 +374,7 @@
 					type="button"
 					disabled={!canSend}
 					onclick={onsend}
-					class="flex-none rounded-[7px] border-none bg-accent px-[13px] py-[7px] text-[12.5px] font-semibold leading-[normal] text-white transition-[filter] duration-100 enabled:hover:brightness-110"
+					class="flex-none rounded-control border-none bg-accent px-[13px] py-[7px] text-small font-semibold text-accent-contrast transition-[filter] duration-100 enabled:hover:brightness-110"
 				>
 					Send
 				</button>

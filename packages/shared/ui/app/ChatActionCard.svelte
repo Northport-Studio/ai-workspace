@@ -94,34 +94,34 @@
 	}: Props = $props();
 
 	const done = $derived(state === "sent" || state === "connected" || state === "created");
-	const dot = $derived(done ? "bg-green" : state === "form" ? "bg-accent" : "bg-amber");
+	const dot = $derived(done ? "bg-ok" : state === "form" ? "bg-accent" : "bg-warn");
 	const canSend = $derived(formTitle.trim().length > 0 && !sending);
 </script>
 
 <div
-	class={cx("flex flex-col gap-[10px] rounded-[12px] border bg-surface-3 p-[12px]", done ? "border-line" : "border-accent/35")}
+	class={cx("flex flex-col gap-[10px] rounded-panel border bg-surface p-[12px]", done ? "border-line" : "border-accent")}
 	data-chat-action-state={state}
 >
 	<div class="flex flex-col gap-[3px]">
-		<span class="flex items-center gap-[7px] font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">
+		<span class="flex items-center gap-[7px] font-mono text-small font-medium text-fg-muted">
 			<span class={cx("h-[6px] w-[6px] flex-none rounded-full", dot)} aria-hidden="true"></span>{eyebrow}
 		</span>
-		<span class="break-words text-[12.5px] font-semibold leading-[1.45] text-fg">{title}</span>
-		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-[12px] leading-[1.5] text-fg-3">{text}</span>{/if}
+		<span class="break-words text-small font-semibold text-fg">{title}</span>
+		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-small text-fg-muted">{text}</span>{/if}
 		{#if items.length > 0 && state !== "sent"}
 			<div class="mt-[4px] flex flex-wrap gap-[5px]" data-chat-action-items>
 				{#each items as item (item.id)}
 					{#if onitem && !item.missing}
 						<button
 							type="button"
-							class="max-w-[200px] truncate rounded-[5px] border-none bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3 hover:bg-hover-3 hover:text-fg"
+							class="max-w-[200px] truncate rounded-control border-none bg-surface-hover px-[7px] py-[3px] font-mono text-small text-fg-muted hover:bg-surface-active hover:text-fg"
 							title={`Show "${item.label}" on the canvas`}
 							data-chat-action-item={item.id}
 							onclick={() => onitem(item.id)}>{item.label}</button
 						>
 					{:else}
 						<span
-							class={cx("max-w-[200px] truncate rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px]", item.missing ? "text-fg-4 line-through" : "text-fg-3")}
+							class={cx("max-w-[200px] truncate rounded-control bg-surface-hover px-[7px] py-[3px] font-mono text-small", item.missing ? "text-fg-muted line-through" : "text-fg-muted")}
 							title={item.missing ? "Not on the workspace canvas any more" : undefined}
 							data-chat-action-item={item.id}
 							data-missing={item.missing ? "" : undefined}>{item.label}</span
@@ -135,22 +135,22 @@
 	{#if state === "form"}
 		<div class="flex flex-col gap-[8px]">
 			<TextField size="sm" inset label="What it should do" value={formTitle} disabled={sending} oninput={(value) => onformtitle?.(value)} onenter={() => canSend && onsend?.()} />
-			<TextArea label="Details" rows={3} value={formBody} disabled={sending} placeholder="Anything that helps: what you were trying to do, and why." class="!p-[9px] !text-[12.5px]" oninput={(value) => onformbody?.(value)} />
-			{#if error}<span class="text-[11.5px] leading-[1.45] text-red-text" role="alert">{error}</span>{/if}
+			<TextArea label="Details" rows={3} value={formBody} disabled={sending} placeholder="Anything that helps: what you were trying to do, and why." class="!p-[9px] !text-small" oninput={(value) => onformbody?.(value)} />
+			{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{/if}
 		</div>
 		<div class="flex flex-wrap items-center justify-end gap-[8px]">
-			{#if oncancel}<Button variant="ghost" size="xs" disabled={sending} onclick={() => oncancel()}>Back</Button>{/if}
-			<Button size="xs" class="!px-[12px]" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
+			{#if oncancel}<Button variant="ghost" size="sm" disabled={sending} onclick={() => oncancel()}>Back</Button>{/if}
+			<Button variant="primary" size="sm" class="!px-[12px]" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
 		</div>
 	{:else if state === "sent"}
-		<span class="flex items-center gap-[7px] text-[12px] text-fg-2" role="status"><span class="text-green" aria-hidden="true">✓</span>{sentText}</span>
+		<span class="flex items-center gap-[7px] text-small text-fg" role="status"><span class="text-ok-text" aria-hidden="true">✓</span>{sentText}</span>
 	{:else}
 		{#if state === "connected"}
-			<span class="flex items-center gap-[7px] text-[12px] font-medium text-green" role="status">{connectedText}</span>
+			<span class="flex items-center gap-[7px] text-small font-medium text-ok-text" role="status">{connectedText}</span>
 		{:else if state === "created"}
-			<span class="flex items-start gap-[7px] break-words text-[12px] leading-[1.45] text-fg-2" role="status" data-chat-action-created><span class="text-green" aria-hidden="true">✓</span><span class="min-w-0">{createdText}</span></span>
+			<span class="flex items-start gap-[7px] break-words text-small text-fg" role="status" data-chat-action-created><span class="text-ok-text" aria-hidden="true">✓</span><span class="min-w-0">{createdText}</span></span>
 		{/if}
-		{#if error}<span class="text-[11.5px] leading-[1.45] text-red-text" role="alert" data-chat-action-error>{error}</span>{/if}
+		{#if error}<span class="text-small text-danger-text" role="alert" data-chat-action-error>{error}</span>{/if}
 		{#if actions.length > 0}
 			<div class="flex flex-wrap items-center justify-end gap-[8px]">
 				{#each actions as action (action.id)}
@@ -161,9 +161,9 @@
 						aria-haspopup={action.menu ? "menu" : undefined}
 						data-chat-action={action.id}
 						class={cx(
-							"inline-flex items-center gap-[6px] whitespace-nowrap rounded-[7px] px-[11px] py-[6px] text-[12px] transition-[filter,background-color] duration-100 disabled:opacity-55",
-							action.primary ? "border-none bg-accent font-semibold text-white hover:brightness-110" : "border border-line-3 bg-transparent text-fg hover:bg-hover-3",
-							action.menu && "after:text-[9px] after:text-fg-4 after:content-['▾']",
+							"inline-flex items-center gap-[6px] whitespace-nowrap rounded-control px-[11px] py-[6px] text-small transition-[filter,background-color] duration-100 disabled:opacity-55",
+							action.primary ? "border-none bg-accent font-semibold text-accent-contrast hover:brightness-110" : "border border-line-strong bg-transparent text-fg hover:bg-surface-active",
+							action.menu && "after:text-small after:text-fg-muted after:content-['▾']",
 						)}
 						onclick={(event) => onaction?.(action.id, event.currentTarget)}
 					>

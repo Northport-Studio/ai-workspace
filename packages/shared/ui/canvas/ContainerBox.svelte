@@ -16,7 +16,7 @@
 	const TILE_KIND: Record<LinkedBlockKind, BlockTileItem["kind"]> = { note: "note", image: "image", link: "link", file: "file", repo: "repo", context: "group", chatlog: "file" };
 
 	/** The exact tint the design uses for each tone of the status pill (the Pill's own where there is none). */
-	const TINT: Partial<Record<PillTone, string>> = { amber: "bg-amber-tint/16!", green: "bg-green-tint/14!" };
+	const TINT: Partial<Record<PillTone, string>> = { amber: "bg-warn-bg!", green: "bg-ok-bg!" };
 </script>
 
 <script lang="ts">
@@ -75,37 +75,37 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class={cx(
-		"box-border flex h-full flex-col overflow-hidden rounded-[14px] border-[1.5px] border-solid bg-surface/92 leading-[normal] transition-colors duration-100",
-		selected ? "border-accent" : "border-accent/45",
+		"box-border flex h-full flex-col overflow-hidden rounded-panel border-[1.5px] border-solid bg-surface transition-colors duration-100",
+		selected ? "border-accent" : "border-accent",
 	)}
 	ondblclick={() => onopen?.()}
 >
-	<div class="flex flex-wrap items-center gap-[8px] border-b border-line bg-surface-3 px-[11px] py-[9px]">
+	<div class="flex flex-wrap items-center gap-[8px] border-b border-line bg-surface px-[11px] py-[9px]">
 		<Badge tone="accent-solid">PROJECT</Badge>
-		<span class="min-w-[100px] flex-1 truncate text-[13px] font-semibold">{title}</span>
-		<Pill tone={info.tone} round class={info.kind === "working" || info.kind === "background" ? "bg-accent/20!" : (TINT[info.tone] ?? "")}>{info.label}</Pill>
+		<span class="min-w-[100px] flex-1 truncate text-small font-semibold">{title}</span>
+		<Pill tone={info.tone} round class={info.kind === "working" || info.kind === "background" ? "bg-accent-subtle!" : (TINT[info.tone] ?? "")}>{info.label}</Pill>
 		{#if agentText}
-			<span class="flex items-center gap-[5px] font-mono text-[10.5px] text-accent-text">
+			<span class="flex items-center gap-[5px] font-mono text-small text-accent-text">
 				<StatusDot tone="accent" size={6} />{agentText}
 			</span>
 		{/if}
-		<span class="font-mono text-[10.5px]">
-			<span class="text-green">+{additions}</span>
-			<span class="text-red">−{deletions}</span>
+		<span class="font-mono text-small">
+			<span class="text-ok-text">+{additions}</span>
+			<span class="text-danger-text">−{deletions}</span>
 		</span>
-		<span class="font-mono text-[10.5px] text-fg-4">{worktrees} worktree(s)</span>
+		<span class="font-mono text-small text-fg-muted">{worktrees} worktree(s)</span>
 	</div>
 	<div class="canvas-dots-inner flex min-h-0 flex-1 flex-col gap-[6px] overflow-y-auto overscroll-contain p-[10px]">
-		<span class="flex-none font-mono text-[9px] tracking-[.05em] text-fg-4">LINKED FROM THE WORKSPACE · {count(tiles.length)}</span>
+		<span class="flex-none font-mono text-small text-fg-muted">LINKED FROM THE WORKSPACE · {count(tiles.length)}</span>
 		<div class="grid flex-none auto-rows-max grid-cols-[repeat(auto-fill,minmax(116px,1fr))] content-start gap-[7px]">
 			{#each tiles as item (item.id)}
 				<BlockTile {item} />
 			{:else}
-				<span class="col-span-full py-[4px] text-[11px] text-fg-5">Nothing linked yet.</span>
+				<span class="col-span-full py-[4px] text-small text-fg-muted">Nothing linked yet.</span>
 			{/each}
 		</div>
 	</div>
-	<div class="flex gap-[8px] border-t border-line-dim px-[11px] py-[7px] text-[11px] text-fg-4">
+	<div class="flex gap-[8px] border-t border-line px-[11px] py-[7px] text-small text-fg-muted">
 		<span class="min-w-0 flex-1 truncate">{specLine}</span>
 	</div>
 </div>

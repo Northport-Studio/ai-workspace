@@ -60,17 +60,17 @@
 <svg class="pointer-events-none absolute inset-0 h-full w-full overflow-visible" style="z-index:{z}" aria-hidden="true">
 	<defs>
 		<marker id="edge-link-end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-			<path d="M0 0.5 L7.5 4 L0 7.5 z" class="fill-fg-3" />
+			<path d="M0 0.5 L7.5 4 L0 7.5 z" class="fill-fg-muted" />
 		</marker>
 	</defs>
 	{#each edges as edge (edge.id)}
 		{#if edge.kind === "link"}
-			<path d={edge.d} fill="none" stroke-width="1.6" class="stroke-fg-3" marker-end="url(#edge-link-end)" data-edge="link" />
+			<path d={edge.d} fill="none" stroke-width="1.6" class="stroke-fg-muted" marker-end="url(#edge-link-end)" data-edge="link" />
 			{#if edge.label && edge.mid}
-				<text x={edge.mid.x} y={edge.mid.y} dy="-6" text-anchor="middle" class="fill-fg-2 font-sans text-[11px] [paint-order:stroke] stroke-bg stroke-[4px]" data-edge-label>{edge.label}</text>
+				<text x={edge.mid.x} y={edge.mid.y} dy="-6" text-anchor="middle" class="fill-fg font-sans text-small [paint-order:stroke] stroke-bg stroke-[4px]" data-edge-label>{edge.label}</text>
 			{/if}
 		{:else}
-			<path d={edge.d} fill="none" stroke-width="1.6" class="stroke-accent/55" />
+			<path d={edge.d} fill="none" stroke-width="1.6" class="stroke-accent" />
 		{/if}
 	{/each}
 </svg>

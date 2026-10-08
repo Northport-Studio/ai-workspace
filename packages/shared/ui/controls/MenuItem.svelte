@@ -23,8 +23,8 @@
 	{disabled}
 	onclick={() => onselect()}
 	class={cx(
-		"flex items-center gap-[9px] rounded-[7px] p-[8px] text-left text-[13px] outline-none hover:bg-hover-3 focus-visible:bg-hover-3",
-		tone === "danger" ? "text-red-text" : "text-fg",
+		"flex items-center gap-[9px] rounded-control p-[8px] text-left text-small outline-none hover:bg-surface-active focus-visible:bg-surface-active",
+		tone === "danger" ? "text-danger-text" : "text-fg",
 		disabled && "opacity-50",
 	)}
 >

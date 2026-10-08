@@ -41,14 +41,14 @@
 </script>
 
 <!-- The repository placeholder older canvases still hold (the Repo menu of the toolbar replaced it). A block like any other: it moves by its label row and by anything that is not a field. -->
-<div class="flex h-full flex-col gap-[8px] rounded-[12px] border-[1.5px] border-dashed border-accent/55 bg-surface-3 p-[12px] leading-[normal]">
+<div class="flex h-full flex-col gap-[8px] rounded-panel border-[1.5px] border-dashed border-accent bg-surface p-[12px]">
 	<div class="flex flex-none items-center gap-[8px]">
 		<Badge class="px-[5px]!">REPO</Badge>
-		<span class="min-w-0 flex-1 text-[13px] font-semibold">{title}</span>
-		<button type="button" aria-label="Cancel" class="border-none bg-transparent px-[6px] py-[1px] font-sans text-[13.33px] text-fg-4 hover:text-fg" onclick={() => oncancel()}>×</button>
+		<span class="min-w-0 flex-1 text-small font-semibold">{title}</span>
+		<button type="button" aria-label="Cancel" class="border-none bg-transparent px-[6px] py-[1px] font-sans text-small text-fg-muted hover:text-fg" onclick={() => oncancel()}>×</button>
 	</div>
 	{#if loading}
-		<span class="flex min-h-0 flex-1 items-start gap-[8px] px-[2px] py-[6px] text-[11px] text-fg-4"><Spinner size={10} />Loading…</span>
+		<span class="flex min-h-0 flex-1 items-start gap-[8px] px-[2px] py-[6px] text-small text-fg-muted"><Spinner size={10} />Loading…</span>
 	{:else}
 		<!-- Not `disabled` while busy: a disabled button swallows the press, and the block must still move by it. -->
 		<div class={["flex min-h-0 flex-1 flex-col gap-[8px] overflow-y-auto overscroll-contain transition-opacity duration-100", locked && "opacity-55"]} aria-busy={busy}>
@@ -56,24 +56,24 @@
 				<button
 					type="button"
 					aria-disabled={locked}
-					class={["flex flex-none flex-col gap-[2px] rounded-[8px] border border-line bg-surface px-[10px] py-[8px] text-left text-fg", locked ? "cursor-grab" : "hover:border-accent/50"]}
+					class={["flex flex-none flex-col gap-[2px] rounded-panel border border-line bg-surface px-[10px] py-[8px] text-left text-fg", locked ? "cursor-grab" : "hover:border-accent"]}
 					onclick={() => {
 						if (!locked) onpick(option.id);
 					}}
 				>
-					<span class="break-words font-mono text-[12.5px]">{option.label}</span>
-					<span class="text-[11px] text-fg-4">{option.description}</span>
+					<span class="break-words font-mono text-small">{option.label}</span>
+					<span class="text-small text-fg-muted">{option.description}</span>
 				</button>
 			{:else}
-				{#if emptyText}<span class="px-[2px] py-[6px] text-[11px] text-fg-4">{emptyText}</span>{/if}
+				{#if emptyText}<span class="px-[2px] py-[6px] text-small text-fg-muted">{emptyText}</span>{/if}
 			{/each}
 		</div>
 	{/if}
 	{#if busy}
-		<span class="flex flex-none items-center gap-[8px] px-[2px] text-[11px] text-fg-3" role="status"><Spinner size={10} />{busyText}</span>
+		<span class="flex flex-none items-center gap-[8px] px-[2px] text-small text-fg-muted" role="status"><Spinner size={10} />{busyText}</span>
 	{:else if error}
 		<!-- It stays: a pick that failed must not look like one that was never made. -->
-		<span class="flex-none break-words rounded-[7px] border border-red/40 bg-[color-mix(in_srgb,var(--color-red-tint)_10%,transparent)] px-[9px] py-[7px] text-[11.5px] leading-[1.45] text-red-text" role="alert" data-setup-error>{error}</span>
+		<span class="flex-none break-words rounded-control border border-danger bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-[9px] py-[7px] text-small text-danger-text" role="alert" data-setup-error>{error}</span>
 	{/if}
 	<div class="flex flex-none gap-[6px]">
 		<input
@@ -81,7 +81,7 @@
 			placeholder={newPlaceholder}
 			aria-label={newPlaceholder}
 			disabled={locked}
-			class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-input px-[9px] py-[7px] text-[12px] text-fg outline-none placeholder:text-fg-4 focus:border-accent/70"
+			class="min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-[9px] py-[7px] text-small text-fg outline-none placeholder:text-fg-muted focus:border-accent"
 			oninput={(e) => onnewinput(e.currentTarget.value)}
 			onkeydown={(e) => {
 				if (e.key === "Enter" && !locked) oncreate();
@@ -90,7 +90,7 @@
 		<button
 			type="button"
 			aria-disabled={locked}
-			class={["whitespace-nowrap rounded-[7px] border-none bg-accent px-[10px] py-[7px] text-[11.5px] font-semibold text-white", locked ? "cursor-grab opacity-55" : "hover:brightness-110"]}
+			class={["whitespace-nowrap rounded-control border-none bg-accent px-[10px] py-[7px] text-small font-semibold text-accent-contrast", locked ? "cursor-grab opacity-55" : "hover:brightness-110"]}
 			onclick={() => {
 				if (!locked) oncreate();
 			}}

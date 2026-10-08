@@ -80,30 +80,30 @@
 			{/each}
 		</div>
 		{#if children.length === 0}
-			<span class="pointer-events-none absolute inset-0 flex items-center justify-center p-[24px] text-center text-[12.5px] text-fg-4">Nothing in this group yet. Drag blocks here from the canvas.</span>
+			<span class="pointer-events-none absolute inset-0 flex items-center justify-center p-[24px] text-center text-small text-fg-muted">Nothing in this group yet. Drag blocks here from the canvas.</span>
 		{/if}
-		<span class={cx("pointer-events-none absolute bottom-[10px] left-[12px] right-[12px] truncate text-[11px]", dropActive ? "text-accent-text" : "text-fg-4")}>
+		<span class={cx("pointer-events-none absolute bottom-[10px] left-[12px] right-[12px] truncate text-small", dropActive ? "text-accent-text" : "text-fg-muted")}>
 			{dropActive ? `Release to move it into ${group.title}` : canvas.readOnly ? "Read-only while the runner is offline" : "Drag blocks in from the canvas · drag one out of the window to take it out"}
 		</span>
 	</div>
 
 	{#if picked}
 		<!-- The picked block, larger: a note to write in, a picture, what a group inside holds. -->
-		<div class="flex max-h-[45%] min-h-0 flex-none flex-col border-t border-line bg-surface-2 sm:max-h-none sm:w-[340px] sm:border-l sm:border-t-0" data-group-picked={picked.id}>
-			<div class="flex flex-none items-center gap-[10px] border-b border-line-dim px-[12px] py-[10px]">
+		<div class="flex max-h-[45%] min-h-0 flex-none flex-col border-t border-line bg-surface sm:max-h-none sm:w-[340px] sm:border-l sm:border-t-0" data-group-picked={picked.id}>
+			<div class="flex flex-none items-center gap-[10px] border-b border-line px-[12px] py-[10px]">
 				<Badge tone="muted" size="xs">{KIND[picked.type] ?? picked.type.toUpperCase()}</Badge>
 				{#if pickedBadge}<span class="flex flex-none" title={canvas.badgeTitle(picked)} data-picked-badge><Badge tone="accent-solid" size="xs">{pickedBadge}</Badge></span>{/if}
 				<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-					<span class="truncate text-[13px] font-medium">{canvas.titleOf(picked)}</span>
-					{#if preview(picked)}<span class="truncate text-[11.5px] text-fg-4">{preview(picked)}</span>{/if}
+					<span class="truncate text-small font-medium">{canvas.titleOf(picked)}</span>
+					{#if preview(picked)}<span class="truncate text-small text-fg-muted">{preview(picked)}</span>{/if}
 				</span>
 				{#if !canvas.readOnly}
-					<Button variant="outline" size="xs" onclick={() => canvas.moveOut(picked.id)}>Move out to canvas</Button>
+					<Button variant="secondary" size="sm" onclick={() => canvas.moveOut(picked.id)}>Move out to canvas</Button>
 				{/if}
 			</div>
 			<div class="min-h-0 flex-1 overflow-auto">
 				{#if picked.type === "note" && pickedFragment}
-					<div class="paper min-h-full bg-paper py-[14px] pl-[26px] pr-[16px] text-ink">
+					<div class="paper min-h-full bg-surface py-[14px] pl-[26px] pr-[16px] text-fg">
 						<RichEditor
 							fragment={pickedFragment}
 							provider={canvas.provider}
@@ -120,17 +120,17 @@
 					<!-- A group inside the group: what it holds, one line each. Opening it goes one level in. -->
 					<div class="flex flex-col gap-[4px] px-[12px] py-[10px]" data-nested-group={picked.id}>
 						{#each canvas.childrenOf(picked.id) as inner (inner.id)}
-							<span class="flex min-w-0 items-center gap-[8px] text-[12px] text-fg-2">
+							<span class="flex min-w-0 items-center gap-[8px] text-small text-fg">
 								<Badge tone="muted" size="xs">{KIND[inner.type] ?? inner.type.toUpperCase()}</Badge>
 								<span class="min-w-0 flex-1 truncate">{canvas.titleOf(inner)}</span>
 							</span>
 						{:else}
-							<span class="text-[12px] text-fg-4">Nothing in this group yet.</span>
+							<span class="text-small text-fg-muted">Nothing in this group yet.</span>
 						{/each}
-						<div class="mt-[4px]"><Button variant="outline" size="xs" onclick={() => canvas.expand(picked.id)}>Open this group</Button></div>
+						<div class="mt-[4px]"><Button variant="secondary" size="sm" onclick={() => canvas.expand(picked.id)}>Open this group</Button></div>
 					</div>
 				{:else}
-					<div class="px-[12px] py-[10px]"><Button variant="outline" size="xs" onclick={() => canvas.expand(picked.id)}>Open</Button></div>
+					<div class="px-[12px] py-[10px]"><Button variant="secondary" size="sm" onclick={() => canvas.expand(picked.id)}>Open</Button></div>
 				{/if}
 			</div>
 		</div>

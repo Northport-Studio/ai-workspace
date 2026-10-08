@@ -1531,7 +1531,7 @@ export class CanvasState {
 		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink", overflow: true }] : [];
 		const edit = !this.readOnly;
 		const expand = (label = "Expand"): BlockAction => ({ id: "expand", label, icon: "expand" });
-		const ask: BlockAction = { id: "ask", label: "Ask AI", icon: "sparkle" };
+		const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "chat" };
 		// Destructive, so never one click away in the bar: it is the last entry of the "…" menu, and it asks first.
 		const del: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete…", tone: "danger", overflow: true }];
 		// On the workspace canvas a block goes into a project from here (there is no frame to drop it on); on a project's canvas a block made there goes back.

@@ -95,9 +95,9 @@
 <style>
 	.op {
 		margin: 0 0 18px;
-		border: 1px solid var(--color-line);
-		border-radius: 12px;
-		background: var(--color-surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-panel);
+		background: var(--surface);
 		padding: 14px 16px 4px;
 		scroll-margin-top: 92px;
 	}
@@ -113,46 +113,45 @@
 	}
 	.path {
 		overflow-wrap: anywhere;
-		font-size: 13.5px;
+		font-size: 0.875rem;
 	}
 	.method {
 		flex: none;
-		border-radius: 5px;
+		border-radius: var(--radius-control);
 		padding: 2px 7px;
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 0.875rem;
 		font-weight: 600;
-		letter-spacing: 0.04em;
 	}
 	.method.get {
-		background: var(--color-green-tint);
-		color: var(--color-green);
+		background: var(--ok-bg);
+		color: var(--ok-text);
 	}
 	.method.post {
-		background: var(--color-surface-3);
-		color: var(--color-accent-text);
+		background: var(--surface);
+		color: var(--accent-text);
 	}
 	.method.patch {
-		background: var(--color-amber-tint);
-		color: var(--color-amber);
+		background: var(--warn-bg);
+		color: var(--warn-text);
 	}
 	.method.delete {
-		background: var(--color-red-tint);
-		color: var(--color-red-text);
+		background: var(--danger-bg);
+		color: var(--danger-text);
 	}
 	.label {
 		margin: 10px 0 4px !important;
-		font-size: 12.5px !important;
+		font-size: 0.875rem !important;
 		font-weight: 600;
-		color: var(--color-fg) !important;
+		color: var(--text) !important;
 	}
 	.errors {
-		font-size: 12.5px !important;
-		color: var(--color-fg-4) !important;
+		font-size: 0.875rem !important;
+		color: var(--text-muted) !important;
 	}
 	.optional {
-		font-size: 11.5px;
-		color: var(--color-fg-5);
+		font-size: 0.875rem;
+		color: var(--text-muted);
 	}
 	.api :global(table td:first-child) {
 		white-space: nowrap;

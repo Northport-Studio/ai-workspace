@@ -127,7 +127,7 @@
 	let field = $state<HTMLTextAreaElement>();
 	let dragging = $state(false);
 
-	const TOOL = "rounded-[5px] border-none bg-transparent px-[8px] py-[4px] text-[12px] font-semibold text-fg-3 transition-colors duration-100 hover:bg-hover-2 hover:text-fg";
+	const TOOL = "rounded-control border-none bg-transparent px-[8px] py-[4px] text-small font-semibold text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg";
 
 	async function format(kind: FormatKind) {
 		if (!field) return;
@@ -163,14 +163,14 @@
 </script>
 
 <div
-	class={cx("relative flex flex-col rounded-[11px] border bg-input transition-colors duration-100 focus-within:border-accent/70", dragging ? "border-accent/45" : "border-line-3")}
+	class={cx("relative flex flex-col rounded-panel border bg-bg transition-colors duration-100 focus-within:border-accent", dragging ? "border-accent" : "border-line-strong")}
 	role="group"
 	aria-label="Instructions"
 	ondragover={dragover}
 	ondragleave={() => (dragging = false)}
 	ondrop={drop}
 >
-	<div class="flex gap-[2px] border-b border-line-faint px-[6px] py-[5px]" role="toolbar" aria-label="Formatting">
+	<div class="flex gap-[2px] border-b border-line px-[6px] py-[5px]" role="toolbar" aria-label="Formatting">
 		<button type="button" class={TOOL} aria-label="Bold" title="Bold" onclick={() => format("bold")}>B</button>
 		<button type="button" class={cx(TOOL, "italic")} aria-label="Italic" title="Italic" onclick={() => format("italic")}>I</button>
 		<button type="button" class={TOOL} onclick={() => format("list")}>• List</button>
@@ -193,7 +193,7 @@
 		aria-autocomplete={commands.length || files.length ? "list" : undefined}
 		aria-controls={items.length > 0 ? listId : undefined}
 		aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
-		class="box-border w-full resize-none border-none bg-transparent p-[11px] text-[13.5px] leading-[1.6] text-fg outline-none placeholder:text-fg-4"
+		class="box-border w-full resize-none border-none bg-transparent p-[11px] text-small text-fg outline-none placeholder:text-fg-muted"
 		oninput={(e) => {
 			dismissed = false;
 			caret = e.currentTarget.selectionStart;
@@ -212,12 +212,12 @@
 	{#if attachments.length}
 		<div class="flex flex-wrap gap-[5px] px-[10px] pb-[10px]">
 			{#each attachments as attachment (attachment.id)}
-				<span class="flex items-center gap-[6px] rounded-[5px] bg-hover py-[3px] pr-[4px] pl-[8px] font-mono text-[11px] text-fg-2">
+				<span class="flex items-center gap-[6px] rounded-control bg-surface-hover py-[3px] pr-[4px] pl-[8px] font-mono text-small text-fg">
 					<span class="max-w-[220px] truncate">📎 {attachment.name}</span>
 					{#if attachment.progress !== undefined && attachment.progress < 1}
-						<span class="text-fg-5">{Math.round(attachment.progress * 100)}%</span>
+						<span class="text-fg-muted">{Math.round(attachment.progress * 100)}%</span>
 					{/if}
-					<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg" aria-label="Remove {attachment.name}" onclick={() => onremoveattachment(attachment.id)}>×</button>
+					<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-small text-inherit hover:text-fg" aria-label="Remove {attachment.name}" onclick={() => onremoveattachment(attachment.id)}>×</button>
 				</span>
 			{/each}
 		</div>

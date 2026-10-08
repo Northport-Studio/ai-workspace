@@ -7,9 +7,9 @@
 
 	const TONES: Record<ChatLogLine["tone"], string> = {
 		user: "text-fg",
-		muted: "text-fg-3",
+		muted: "text-fg-muted",
 		accent: "text-accent-text",
-		green: "text-green",
+		green: "text-ok-text",
 	};
 </script>
 
@@ -31,17 +31,17 @@
 	let { title, count, lines, wrap = false }: Props = $props();
 </script>
 
-<div class="flex h-full flex-col overflow-hidden rounded-[12px] border border-accent/35 bg-surface leading-[normal]">
-	<div class="flex flex-none items-center gap-[8px] border-b border-line-faint px-[11px] py-[8px]">
+<div class="flex h-full flex-col overflow-hidden rounded-panel border border-accent bg-surface">
+	<div class="flex flex-none items-center gap-[8px] border-b border-line px-[11px] py-[8px]">
 		<Badge size="xs">CHAT LOG</Badge>
-		<span class="min-w-0 flex-1 truncate text-[12px] font-medium">{title}</span>
-		<span class="flex-none font-mono text-[10px] text-fg-4">{count} msgs</span>
+		<span class="min-w-0 flex-1 truncate text-small font-medium">{title}</span>
+		<span class="flex-none font-mono text-small text-fg-muted">{count} msgs</span>
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto overscroll-contain px-[11px] py-[8px]">
 		{#each lines as line, i (i)}
-			<span class={cx("flex-none font-mono text-[11px] leading-[1.45]", wrap ? "whitespace-pre-wrap break-words" : "truncate", TONES[line.tone])}>{line.text}</span>
+			<span class={cx("flex-none font-mono text-small", wrap ? "whitespace-pre-wrap break-words" : "truncate", TONES[line.tone])}>{line.text}</span>
 		{:else}
-			<span class="font-mono text-[11px] leading-[1.45] text-fg-4">No messages yet</span>
+			<span class="font-mono text-small text-fg-muted">No messages yet</span>
 		{/each}
 	</div>
 </div>

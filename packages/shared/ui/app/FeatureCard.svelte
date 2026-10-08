@@ -9,8 +9,8 @@
 	let { eyebrow, title, body }: Props = $props();
 </script>
 
-<div class="flex flex-col gap-[10px] rounded-[14px] border border-line bg-surface-2 p-[22px]">
-	<span class="font-mono text-[12px] font-semibold text-accent-text">{eyebrow}</span>
-	<span class="text-[17px] font-semibold text-fg">{title}</span>
-	<span class="text-[13.5px] leading-[1.55] text-fg-3">{body}</span>
+<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface p-[22px]">
+	<span class="font-mono text-small font-semibold text-accent-text">{eyebrow}</span>
+	<span class="text-body font-semibold text-fg">{title}</span>
+	<span class="text-small text-fg-muted">{body}</span>
 </div>

@@ -49,27 +49,27 @@
 	let { base, ahead, behind, changed, upstreamBehind = 0, pr = null, primary = null, status, statusTone = "accent", busy = null, readonly = false, onprimary, onfetch, onpull, onupdate, onpush }: Props = $props();
 
 	const MERGEABLE: Record<GitBarMergeable, { label: (base: string) => string; tone: string }> = {
-		mergeable: { label: () => "can be merged", tone: "text-green" },
-		conflicting: { label: (base) => `conflicts with ${base}`, tone: "text-amber" },
-		unknown: { label: () => "checking…", tone: "text-fg-4" },
+		mergeable: { label: () => "can be merged", tone: "text-ok-text" },
+		conflicting: { label: (base) => `conflicts with ${base}`, tone: "text-warn-text" },
+		unknown: { label: () => "checking…", tone: "text-fg-muted" },
 	};
 	const mergeable = $derived(pr?.state === "open" && pr.mergeable ? { label: MERGEABLE[pr.mergeable].label(base), tone: MERGEABLE[pr.mergeable].tone } : null);
 
-	const BTN = "flex flex-none items-center gap-[6px] rounded-[6px] border border-line-2 bg-transparent px-[9px] py-[3px] text-[11px] font-medium text-fg-2 transition-colors duration-100 hover:bg-white/6 hover:text-fg disabled:opacity-50";
-	const COUNT = "flex-none whitespace-nowrap font-mono text-[11px]";
+	const BTN = "flex flex-none items-center gap-[6px] rounded-control border border-line-strong bg-transparent px-[9px] py-[3px] text-small font-medium text-fg transition-colors duration-100 hover:bg-surface-hover hover:text-fg disabled:opacity-50";
+	const COUNT = "flex-none whitespace-nowrap font-mono text-small";
 </script>
 
 <!-- One worktree's git state and what can be done about it: counts on the left, then the state, then the actions. -->
-<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] border-b border-line bg-paper-panel px-[12px] py-[7px] text-fg" data-git-actions>
-	<span class={cx(COUNT, ahead > 0 ? "text-fg-2" : "text-fg-5")} title={`${ahead} commit(s) on this branch that ${base} does not have`} data-git-ahead={ahead}>↑ {ahead}</span>
-	<span class={cx(COUNT, behind > 0 ? "text-amber" : "text-fg-5")} title={`${behind} commit(s) on ${base} that this branch does not have (as last fetched)`} data-git-behind={behind}>↓ {behind}</span>
-	<span class={cx(COUNT, changed > 0 ? "text-fg-2" : "text-fg-5")} title="Uncommitted files" data-git-changed={changed}>{changed} changed</span>
+<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] border-b border-line bg-bg-subtle px-[12px] py-[7px] text-fg" data-git-actions>
+	<span class={cx(COUNT, ahead > 0 ? "text-fg" : "text-fg-muted")} title={`${ahead} commit(s) on this branch that ${base} does not have`} data-git-ahead={ahead}>↑ {ahead}</span>
+	<span class={cx(COUNT, behind > 0 ? "text-warn-text" : "text-fg-muted")} title={`${behind} commit(s) on ${base} that this branch does not have (as last fetched)`} data-git-behind={behind}>↓ {behind}</span>
+	<span class={cx(COUNT, changed > 0 ? "text-fg" : "text-fg-muted")} title="Uncommitted files" data-git-changed={changed}>{changed} changed</span>
 	{#if pr}
-		<a href={pr.url} target="_blank" rel="noopener noreferrer" class="flex-none whitespace-nowrap font-mono text-[11px] text-fg-3 underline decoration-line-2 underline-offset-2 hover:text-fg" data-git-pr={pr.state}>#{pr.number} · {pr.state} ↗</a>
-		{#if mergeable}<span class={cx("flex-none whitespace-nowrap font-mono text-[11px]", mergeable.tone)} data-git-mergeable={pr.mergeable}>{mergeable.label}</span>{/if}
+		<a href={pr.url} target="_blank" rel="noopener noreferrer" class="flex-none whitespace-nowrap font-mono text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg" data-git-pr={pr.state}>#{pr.number} · {pr.state} ↗</a>
+		{#if mergeable}<span class={cx("flex-none whitespace-nowrap font-mono text-small", mergeable.tone)} data-git-mergeable={pr.mergeable}>{mergeable.label}</span>{/if}
 	{/if}
 	{#if status}
-		<span class={cx("flex min-w-0 items-center gap-[6px] text-[11.5px]", statusTone === "amber" ? "text-amber" : "text-accent-text")} role="status" data-git-status>
+		<span class={cx("flex min-w-0 items-center gap-[6px] text-small", statusTone === "amber" ? "text-warn-text" : "text-accent-text")} role="status" data-git-status>
 			{#if statusTone === "accent"}<Spinner size={8} />{/if}<span class="min-w-0 truncate">{status}</span>
 		</span>
 	{/if}
@@ -91,7 +91,7 @@
 			<button
 				type="button"
 				disabled={busy !== null || primary.disabled}
-				class="flex flex-none items-center gap-[6px] rounded-[6px] border-none bg-accent-strong px-[10px] py-[4px] text-[11px] font-semibold text-white transition-[filter] duration-100 hover:brightness-110 disabled:opacity-55"
+				class="flex flex-none items-center gap-[6px] rounded-control border-none bg-accent-hover px-[10px] py-[4px] text-small font-semibold text-accent-contrast transition-[filter] duration-100 hover:brightness-110 disabled:opacity-55"
 				data-git-action="primary"
 				onclick={() => onprimary?.()}
 			>

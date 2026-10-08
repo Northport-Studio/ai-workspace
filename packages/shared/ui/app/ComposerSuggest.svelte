@@ -22,7 +22,7 @@
 	{id}
 	role="listbox"
 	aria-label={items[0]?.kind === "command" ? "Commands" : "Files"}
-	class={cx("absolute left-0 right-0 z-20 flex max-h-[240px] flex-col overflow-y-auto rounded-[9px] border border-line-2 bg-surface-3 p-[4px] shadow-popover", placement === "above" ? "bottom-full mb-[6px]" : "top-full mt-[6px]")}
+	class={cx("absolute left-0 right-0 z-20 flex max-h-[240px] flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[4px] shadow-overlay", placement === "above" ? "bottom-full mb-[6px]" : "top-full mt-[6px]")}
 	data-composer-suggest={items[0]?.kind}
 >
 	{#each items as item, i (item.kind === "command" ? `c:${item.command.name}` : `f:${item.path}`)}
@@ -33,17 +33,17 @@
 			id="{id}-{i}"
 			aria-selected={i === active}
 			tabindex="-1"
-			class={cx("flex min-w-0 items-baseline gap-[8px] rounded-[6px] border-none px-[8px] py-[5px] text-left", i === active ? "bg-accent/16 text-fg" : "bg-transparent text-fg-2 hover:bg-white/4")}
+			class={cx("flex min-w-0 items-baseline gap-[8px] rounded-control border-none px-[8px] py-[5px] text-left", i === active ? "bg-accent-subtle text-fg" : "bg-transparent text-fg hover:bg-surface-hover")}
 			onmousedown={(e) => e.preventDefault()}
 			onmouseenter={() => onhover(i)}
 			onclick={() => onpick(item)}
 		>
 			{#if item.kind === "command"}
-				<span class="flex-none font-mono text-[12px]">/{item.command.name}{#if item.command.args}<span class="text-fg-5"> {item.command.args}</span>{/if}</span>
-				{#if item.command.summary}<span class="min-w-0 truncate text-[11.5px] text-fg-4">{item.command.summary}</span>{/if}
+				<span class="flex-none font-mono text-small">/{item.command.name}{#if item.command.args}<span class="text-fg-muted"> {item.command.args}</span>{/if}</span>
+				{#if item.command.summary}<span class="min-w-0 truncate text-small text-fg-muted">{item.command.summary}</span>{/if}
 			{:else}
-				<span class="flex-none font-mono text-[12px]">{item.path.split("/").pop()}</span>
-				<span class="min-w-0 truncate font-mono text-[11px] text-fg-5" title={item.path}>{item.path}</span>
+				<span class="flex-none font-mono text-small">{item.path.split("/").pop()}</span>
+				<span class="min-w-0 truncate font-mono text-small text-fg-muted" title={item.path}>{item.path}</span>
 			{/if}
 		</button>
 	{/each}

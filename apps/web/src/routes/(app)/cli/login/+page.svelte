@@ -14,9 +14,9 @@
 
 <AuthShell>
 	<div class="flex flex-col gap-[8px]" data-page="cli-login">
-		<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">Sign in the yard CLI</h1>
-		<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-			A terminal asked to act as <span class="break-all text-fg">{auth.user?.email}</span>. Only confirm if you just ran <code class="font-mono text-[13px] text-fg">yard login</code> and it shows this code.
+		<h1 class="m-0 text-h2 font-semibold">Sign in the yard CLI</h1>
+		<p class="m-0 text-small text-fg-muted">
+			A terminal asked to act as <span class="break-all text-fg">{auth.user?.email}</span>. Only confirm if you just ran <code class="font-mono text-small text-fg">yard login</code> and it shows this code.
 		</p>
 	</div>
 
@@ -26,17 +26,17 @@
 		<Banner tone="red">{login.error ?? "No sign-in is waiting for this code. Run yard login again."}</Banner>
 	{:else}
 		{@const request = login.request}
-		<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 p-[16px]">
+		<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-surface p-[16px]">
 			<div class="flex items-center justify-between gap-[12px]">
-				<span class="text-[12.5px] text-fg-4">Code</span>
-				<span class="font-mono text-[20px] tracking-[.12em] text-fg" data-cli-code>{request.code}</span>
+				<span class="text-small text-fg-muted">Code</span>
+				<span class="font-mono text-h3 text-fg" data-cli-code>{request.code}</span>
 			</div>
 			<div class="flex items-center justify-between gap-[12px]">
-				<span class="text-[12.5px] text-fg-4">Computer</span>
-				<span class="truncate text-[13.5px] text-fg">{request.hostname}</span>
+				<span class="text-small text-fg-muted">Computer</span>
+				<span class="truncate text-small text-fg">{request.hostname}</span>
 			</div>
 			<div class="flex flex-wrap items-center justify-between gap-[8px]">
-				<span class="text-[12.5px] text-fg-4">May</span>
+				<span class="text-small text-fg-muted">May</span>
 				<span class="flex flex-wrap justify-end gap-[6px]">
 					{#each request.scopes as scope (scope)}<Pill>{SCOPE_INFO[scope].label}</Pill>{/each}
 				</span>
@@ -45,7 +45,7 @@
 		{#if request.status === "pending"}
 			{#if login.error}<Banner tone="red">{login.error}</Banner>{/if}
 			<div class="flex flex-col gap-[8px]">
-				<Button full loading={login.busy === "approve"} disabled={login.busy !== null} onclick={() => void login.answer("approve")} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Confirm and sign in</Button>
+				<Button variant="primary" full loading={login.busy === "approve"} disabled={login.busy !== null} onclick={() => void login.answer("approve")} class="rounded-panel! p-[12px]! text-small!!">Confirm and sign in</Button>
 				<Button full variant="ghost" loading={login.busy === "deny"} disabled={login.busy !== null} onclick={() => void login.answer("deny")}>This was not me</Button>
 			</div>
 		{:else if request.status === "approved"}

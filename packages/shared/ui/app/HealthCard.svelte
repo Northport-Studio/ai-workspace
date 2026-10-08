@@ -48,7 +48,7 @@
 		{ value: "runner", label: "Runner" },
 		{ value: "storage", label: "Storage" },
 	];
-	const TEXT = { green: "text-fg-2", amber: "text-amber", red: "text-red-text", muted: "text-fg-5" };
+	const TEXT = { green: "text-fg", amber: "text-warn-text", red: "text-danger-text", muted: "text-fg-muted" };
 </script>
 
 <script lang="ts">
@@ -104,27 +104,27 @@
 
 {#snippet row(label: string, value: string, tone: HealthTone, dot = false)}
 	<div class="flex items-center justify-between gap-[12px]">
-		<span class="text-fg-4">{label}</span>
+		<span class="text-fg-muted">{label}</span>
 		<span class={cx("flex min-w-0 items-center gap-[6px] text-right", TEXT[tone])}>{#if dot}<StatusDot {tone} size={7} />{/if}<span class="truncate">{value}</span></span>
 	</div>
 {/snippet}
 
-<div class="flex flex-col font-mono text-[11.5px] leading-[normal]" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
+<div class="flex flex-col font-mono text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
 	<TabBar items={TABS} value={tab} label="Health" onchange={(value) => ontab(value as HealthTab)} />
 	<div class="flex min-h-[112px] flex-col gap-[9px] px-[12px] py-[11px]" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
 		{#if tab === "connection"}
 			{@render row("This browser → API", apiMs === null ? "no reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
 			{@render row("API → runner", runnerMs === null ? "unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
 			<div class="flex items-center justify-between gap-[12px]">
-				<span class="text-fg-4">Last reply</span>
+				<span class="text-fg-muted">Last reply</span>
 				{#if replyAge === "fresh"}
 					<span class={TEXT[lastReply ? "green" : "muted"]}>{lastReply ?? "none yet"}</span>
 				{:else}
 					<span class={TEXT[replyTone]} data-footer-stale>last reply {lastReply}</span>
 				{/if}
 			</div>
-			<div class="flex items-end justify-between gap-[12px] border-t border-line-dim pt-[9px]">
-				<span class="text-fg-4">Recent round trips</span>
+			<div class="flex items-end justify-between gap-[12px] border-t border-line pt-[9px]">
+				<span class="text-fg-muted">Recent round trips</span>
 				<Sparkline points={trips} label="API round trips of the last pings" format={roundTripText} width={132} height={30} stale={replyAge !== "fresh"} />
 			</div>
 		{:else if tab === "runner"}
@@ -138,7 +138,7 @@
 			{/if}
 			{#if host && runner === "online"}
 				<!-- The whole machine, not this workspace alone: what is left for everything that runs on it. -->
-				<div class="flex flex-col gap-[7px] border-t border-line-dim pt-[9px]" data-health-host>
+				<div class="flex flex-col gap-[7px] border-t border-line pt-[9px]" data-health-host>
 					{#if host.cpuPercent !== null}
 						<Meter label="CPU" showLabel value={host.cpuPercent / 100} text={`${Math.round(host.cpuPercent)}%${host.load1 === null ? "" : ` · load ${host.load1.toFixed(1)}`}`} stale={lag !== null} />
 					{/if}
@@ -157,8 +157,8 @@
 			{/if}
 			{#if worstBox && runner === "online"}
 				<!-- What this workspace may use, set in Settings → Resources: its busiest box against it. -->
-				<div class="flex flex-col gap-[7px] border-t border-line-dim pt-[9px]" data-health-limits>
-					<span class="text-[10px] text-fg-5">This workspace{worstBox.container ? ` · ${worstBox.container}` : ""}</span>
+				<div class="flex flex-col gap-[7px] border-t border-line pt-[9px]" data-health-limits>
+					<span class="text-small text-fg-muted">This workspace{worstBox.container ? ` · ${worstBox.container}` : ""}</span>
 					{#if worstBox.cpuLimit && worstBox.cpuPercent !== null}
 						<Meter label="CPU" showLabel value={worstBox.cpuPercent / (worstBox.cpuLimit * 100)} text={`${cores(worstBox.cpuPercent / 100)} / ${cores(worstBox.cpuLimit)} cores`} stale={lag !== null} />
 					{/if}
@@ -167,7 +167,7 @@
 					{/if}
 				</div>
 			{/if}
-			<p class="m-0 font-sans text-[12px] leading-[1.45] text-fg-4">
+			<p class="m-0 font-sans text-small text-fg-muted">
 				{#if runner === "offline"}
 					Nothing can be changed until the runner is back. What you see is the last synced copy.
 				{:else if runner === "none"}
@@ -176,7 +176,7 @@
 					Editing is paused until the connection answers again.
 				{:else if source === "limits" || source === "both"}
 					This workspace is using nearly all the CPU or memory it is allowed. Raise its limits in
-					{#if onlimits}<button type="button" class="cursor-pointer border-none bg-transparent p-0 font-sans text-[12px] text-accent-link underline-offset-2 hover:text-accent-link-hover hover:underline" data-health-limits-link onclick={onlimits}>Settings → Resources</button>{:else}Settings → Resources{/if}, or stop what is running.
+					{#if onlimits}<button type="button" class="cursor-pointer border-none bg-transparent p-0 font-sans text-small text-accent-text underline-offset-2 hover:text-accent-hover hover:underline" data-health-limits-link onclick={onlimits}>Settings → Resources</button>{:else}Settings → Resources{/if}, or stop what is running.
 				{:else if source === "machine"}
 					The runner's machine is busy. Agents, terminals and builds may be slower until it frees up.
 				{:else}
@@ -186,7 +186,7 @@
 		{:else}
 			{@render row("Storage", persisted ? "persisted" : "not synced yet", persisted ? "green" : "muted", true)}
 			{@render row("Last sync", lastSync ?? "never", lastSync ? "green" : "muted")}
-			<p class="m-0 font-sans text-[12px] leading-[1.45] text-fg-4">
+			<p class="m-0 font-sans text-small text-fg-muted">
 				{persisted ? "A copy of the workspace is kept in storage and updated as it changes." : "The first copy is written to storage once the workspace has something to save."}
 			</p>
 		{/if}

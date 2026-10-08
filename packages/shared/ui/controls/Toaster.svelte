@@ -25,14 +25,14 @@
 	{#each toasts as toast (toast.id)}
 		<div
 			role={toast.tone === "error" ? "alert" : "status"}
-			class="pointer-events-auto flex max-w-[min(520px,calc(100vw-32px))] items-center gap-[10px] rounded-[9px] bg-fg px-[14px] py-[9px] text-[12.5px] font-medium text-on-light shadow-toast"
+			class="pointer-events-auto flex max-w-[min(520px,calc(100vw-32px))] items-center gap-[10px] rounded-panel bg-fg px-[14px] py-[9px] text-small font-medium text-bg shadow-overlay"
 		>
-			{#if toast.tone === "error"}<span class="h-[7px] w-[7px] flex-none rounded-full bg-red-solid" aria-hidden="true"></span>{/if}
+			{#if toast.tone === "error"}<span class="h-[7px] w-[7px] flex-none rounded-full bg-danger" aria-hidden="true"></span>{/if}
 			<span class="min-w-0">{toast.text}</span>
 			{#if toast.action}
-				<button type="button" class="flex-none font-semibold text-accent-strong hover:underline" onclick={() => onaction?.(toast.id)}>{toast.action.label}</button>
+				<button type="button" class="flex-none font-semibold text-accent-text hover:underline" onclick={() => onaction?.(toast.id)}>{toast.action.label}</button>
 			{/if}
-			<button type="button" aria-label="Dismiss" class="-mr-[6px] flex-none px-[4px] leading-none text-on-light/50 hover:text-on-light" onclick={() => ondismiss(toast.id)}>×</button>
+			<button type="button" aria-label="Dismiss" class="-mr-[6px] flex-none px-[4px] leading-none text-bg hover:text-bg" onclick={() => ondismiss(toast.id)}>×</button>
 		</div>
 	{/each}
 </div>

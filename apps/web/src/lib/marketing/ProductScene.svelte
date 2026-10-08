@@ -22,7 +22,8 @@
 
 	// A wireframe drawn as an image: picture content, so its colours are not design tokens.
 	const SKETCH = `data:image/svg+xml,${encodeURIComponent(
-		`<svg xmlns='http://www.w3.org/2000/svg' width='230' height='130'><rect width='230' height='130' fill='#fbfaf8'/><rect x='14' y='14' width='84' height='10' rx='3' fill='#1b1a20'/><g fill='#ece9e4'><rect x='14' y='36' width='44' height='34' rx='5'/><rect x='66' y='36' width='44' height='34' rx='5'/><rect x='118' y='36' width='44' height='34' rx='5'/><rect x='170' y='36' width='44' height='34' rx='5'/></g><g fill='none' stroke='#7c5cf0' stroke-width='2'><rect x='14' y='36' width='44' height='34' rx='5'/><rect x='66' y='36' width='44' height='34' rx='5'/></g><rect x='52' y='88' width='126' height='26' rx='8' fill='#1b1a20'/><rect x='62' y='97' width='30' height='8' rx='3' fill='#fbfaf8'/><rect x='100' y='97' width='24' height='8' rx='3' fill='#9a97a3'/><rect x='132' y='97' width='36' height='8' rx='3' fill='#7c5cf0'/></svg>`,
+		// tokens-allow: the pixels of a sample image, not interface colour
+		`<svg xmlns='http://www.w3.org/2000/svg' width='230' height='130'><rect width='230' height='130' fill='#fbfaf8'/><rect x='14' y='14' width='84' height='10' rx='3' fill='#1b1a20'/><g fill='#ece9e4'><rect x='14' y='36' width='44' height='34' rx='5'/><rect x='66' y='36' width='44' height='34' rx='5'/><rect x='118' y='36' width='44' height='34' rx='5'/><rect x='170' y='36' width='44' height='34' rx='5'/></g><g fill='none' stroke='#c2410c' stroke-width='2'><rect x='14' y='36' width='44' height='34' rx='5'/><rect x='66' y='36' width='44' height='34' rx='5'/></g><rect x='52' y='88' width='126' height='26' rx='8' fill='#1b1a20'/><rect x='62' y='97' width='30' height='8' rx='3' fill='#fbfaf8'/><rect x='100' y='97' width='24' height='8' rx='3' fill='#9a97a3'/><rect x='132' y='97' width='36' height='8' rx='3' fill='#c2410c'/></svg>`,
 	)}`;
 </script>
 
@@ -34,7 +35,7 @@
 	A still of the workspace canvas made from the real canvas components.
 	Decorative: hidden from assistive tech, inert, and scaled as one picture.
 -->
-<div class="scene relative overflow-hidden rounded-[10px] bg-bg" style="aspect-ratio:16/8.5" aria-hidden="true" inert>
+<div class="scene relative overflow-hidden rounded-panel bg-bg" style="aspect-ratio:16/8.5" aria-hidden="true" inert>
 	<div class="scene-stage canvas-dots pointer-events-none absolute left-0 top-0 origin-top-left select-none" style="width:{W}px;height:{H}px">
 		<BlockFrame id="scene-note" x={70} y={60} width={310} selected>
 			<NoteBlock author="Henrik" preview={NOTE} />

@@ -28,31 +28,31 @@
 </script>
 
 <div class="flex flex-col gap-[8px]" data-runner-queue>
-	<div class="flex flex-wrap items-center gap-[8px] text-[12px] text-fg-3">
+	<div class="flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
 		{#if queue?.host}
 			<Badge size="xs" tone={queue.host.state === "ok" ? "muted" : "amber"}>{queue.host.state === "ok" ? "Load normal" : queue.host.state === "pressured" ? "Runner busy" : "Load critical"}</Badge>
-			<span class="font-mono text-[11px]">CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}% · memory {queue.host.memPercent ?? "?"}% · {count("running")} running · {count("queued")} queued</span>
+			<span class="font-mono text-small">CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}% · memory {queue.host.memPercent ?? "?"}% · {count("running")} running · {count("queued")} queued</span>
 		{:else if queue}
 			<span>The runner does not report its load (offline, or older than 0.12.0).</span>
 		{/if}
 		<span class="flex-1"></span>
-		<Button variant="ghost" size="xs" disabled={loading} onclick={onrefresh}>{loading ? "Loading…" : "Refresh"}</Button>
+		<Button variant="ghost" size="sm" disabled={loading} onclick={onrefresh}>{loading ? "Loading…" : "Refresh"}</Button>
 		{#if onretryall}
-			<span data-runner-retry-all><Button variant="soft" size="xs" loading={retrying} disabled={!failed} onclick={onretryall}>Retry all failed{failed ? ` (${failed})` : ""}</Button></span>
+			<span data-runner-retry-all><Button variant="secondary" size="sm" loading={retrying} disabled={!failed} onclick={onretryall}>Retry all failed{failed ? ` (${failed})` : ""}</Button></span>
 		{/if}
 	</div>
 	{#if error}<Banner tone="red">{error}</Banner>{/if}
 	{#if !queue && loading}
-		<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />Loading the queue…</div>
+		<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />Loading the queue…</div>
 	{:else if queue && queue.entries.length === 0}
-		<p class="m-0 text-[12px] text-fg-4">Nothing runs, waits or failed.</p>
+		<p class="m-0 text-small text-fg-muted">Nothing runs, waits or failed.</p>
 	{:else if queue}
 		<ul class="m-0 flex max-h-[280px] list-none flex-col gap-[4px] overflow-auto p-0">
 			{#each queue.entries as e, i (`${e.chatId ?? e.container?.id}:${i}`)}
-				<li class="flex items-baseline gap-[8px] rounded-[6px] bg-hover px-[8px] py-[5px] text-[12px]" data-queue-entry={e.state}>
+				<li class="flex items-baseline gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] text-small" data-queue-entry={e.state}>
 					<Badge size="xs" tone={TONE[e.state]}>{STATE[e.state]}</Badge>
-					<span class="min-w-0 flex-1 truncate text-fg-2" title={`${e.workspace.name} · ${e.container?.title ?? "Workspace chat"}`}>{e.container?.title ?? "Workspace chat"} <span class="text-fg-4">· {e.workspace.name}{e.owner ? ` · ${e.owner.name}` : ""}</span></span>
-					<span class="max-w-[45%] flex-none truncate font-mono text-[11px] text-fg-4" title={detail(e)}>{detail(e)}</span>
+					<span class="min-w-0 flex-1 truncate text-fg" title={`${e.workspace.name} · ${e.container?.title ?? "Workspace chat"}`}>{e.container?.title ?? "Workspace chat"} <span class="text-fg-muted">· {e.workspace.name}{e.owner ? ` · ${e.owner.name}` : ""}</span></span>
+					<span class="max-w-[45%] flex-none truncate font-mono text-small text-fg-muted" title={detail(e)}>{detail(e)}</span>
 				</li>
 			{/each}
 		</ul>

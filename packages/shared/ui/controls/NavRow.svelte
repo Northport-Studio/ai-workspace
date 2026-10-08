@@ -15,15 +15,15 @@
 
 	const classes = $derived(
 		cx(
-			"flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[8px] text-left text-[13.5px] transition-colors duration-100",
-			active ? "bg-hover text-fg" : "text-fg-3 hover:text-fg",
+			"flex w-full items-center gap-[10px] rounded-panel px-[10px] py-[8px] text-left text-small transition-colors duration-100",
+			active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg",
 		),
 	);
 </script>
 
 {#snippet content()}
 	<span class="min-w-0 flex-1 truncate">{label}</span>
-	{#if count !== undefined && count !== ""}<span class="font-mono text-[11px] text-fg-6">{count}</span>{/if}
+	{#if count !== undefined && count !== ""}<span class="font-mono text-small text-fg-muted">{count}</span>{/if}
 {/snippet}
 
 {#if href}

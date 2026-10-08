@@ -204,7 +204,7 @@
 	let truncated = $state(true);
 
 	// Code and image
-	const code = ["export function BulkActionBar({ count, onUndo }) {", "  if (!count) return null", "  return (", '    <Bar role="toolbar">', "      <span>{count} selected</span>", "      <Button onClick={onUndo}>Undo</Button>", "    </Bar>", "  )", "}"].join("\n");
+	const code = ["export function BulkActionBar({ count, onUndo }) {", "  if (!count) return null", "  return (", '    <Bar role="toolbar">', "      <span>{count} selected</span>", "      <Button variant="primary" onClick={onUndo}>Undo</Button>", "    </Bar>", "  )", "}"].join("\n");
 	const codeHtml =
 		'<span class="hljs-keyword">export function</span> <span class="hljs-title">useAssetSelection</span>(ids) {\n  <span class="hljs-comment">// shift-click selects the range between the anchor and the target</span>\n  <span class="hljs-keyword">const</span> range = useShiftRange(ids)\n  <span class="hljs-keyword">return</span> { range, size: <span class="hljs-number">0</span>, label: <span class="hljs-string">"assets"</span> }\n}';
 	let zoom = $state(1);
@@ -273,13 +273,13 @@
 
 <Demo name="PaperPane" note="spec pane composed in the draft, working and done states; done with a criterion open; done with a merge conflict and criteria open (the cards start collapsed, the footer takes at most half the pane); plus creating" surface="canvas">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-[14px]">
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			{@render specDoc()}
 			{#snippet footer()}
 				<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={2} total={3} />
 			<PlanCard meta="CLAUDE OPUS · HIGH" steps={planWorking} />
 			{@render specDoc()}
@@ -287,7 +287,7 @@
 				<SpecActionBar state="working" stepText="step 3/6 · Selection state + shift-range" onstop={() => (lastAction = "stop")} />
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={3} total={3} />
 			<PlanCard meta="CLAUDE OPUS · HIGH" steps={planDone} />
 			{@render specDoc()}
@@ -306,7 +306,7 @@
 				/>
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/share-links/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/share-links/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={9} total={10} />
 			{@render specDoc()}
 			{#snippet footer()}
@@ -316,7 +316,7 @@
 				</div>
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/asset-grid/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/asset-grid/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={7} total={13} />
 			{@render specDoc()}
 			{#snippet footer()}
@@ -327,7 +327,7 @@
 				</div>
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/billing-banner-copy/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/billing-banner-copy/spec.md" class="h-[520px] rounded-panel">
 			<SpecSkeleton />
 		</PaperPane>
 	</div>
@@ -368,7 +368,7 @@
 </Demo>
 
 <Demo name="PaperFileTree" note="A / M / D badges, collapsible worktree, selected file" surface="paper">
-	<div class="flex h-[240px] w-full overflow-hidden rounded-[8px] border border-paper-line bg-paper-white">
+	<div class="flex h-[240px] w-full overflow-hidden rounded-panel border border-line bg-surface">
 		<PaperFileTree nodes={tree} selected={file} onselect={(p) => (file = p)} ontoggle={(p) => p === "atlas/" && (treeOpen = !treeOpen)} />
 		<div class="flex min-w-0 flex-1 flex-col">
 			<FilePathBar path="~/bulk-select/{file}" note={file === "spec.md" ? "edits sync to spec view" : "worktree file · saved on edit"} />
@@ -381,7 +381,7 @@
 	<FilePathBar path="~/bulk-select/atlas/apps/web/src/assets/AssetGrid.tsx" note="worktree file · saved on edit" />
 	<FilePathBar path="~/bulk-select/atlas/apps/web/src/assets/useAssetSelection.ts" note="unsaved" dirty>
 		{#snippet actions()}
-			<button type="button" class="rounded-[6px] border-none bg-accent-strong px-[10px] py-[3px] font-sans text-[11px] font-semibold text-white" onclick={() => (lastAction = "save")}>Save</button>
+			<button type="button" class="rounded-control border-none bg-accent-hover px-[10px] py-[3px] font-sans text-small font-semibold text-accent-contrast" onclick={() => (lastAction = "save")}>Save</button>
 		{/snippet}
 	</FilePathBar>
 </Demo>
@@ -401,7 +401,7 @@
 </Demo>
 
 <Demo name="GitActionBar" note="per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base; with a primary step · conflicting · checking · resolving · a merge half done · read-only; last action: {lastAction}" surface="paper" column>
-	<div class="overflow-hidden rounded-[11px] border border-paper-line-2">
+	<div class="overflow-hidden rounded-panel border border-line">
 		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "mergeable" }} primary={{ label: "Merge" }} onprimary={() => (lastAction = "merge")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} />
 		<GitActionBar base="main" ahead={3} behind={4} changed={2} upstreamBehind={1} primary={{ label: "Commit" }} onprimary={() => (lastAction = "commit")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} onpush={() => (lastAction = "push")} />
 		<GitActionBar base="main" ahead={3} behind={2} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "conflicting" }} primary={{ label: "Resolve conflicts" }} onprimary={() => (lastAction = "resolve")} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
@@ -423,9 +423,9 @@
 </Demo>
 
 <Demo name="CriterionNote" note="beside an unticked criterion in the spec pane: the agent's Open: reason · blocked by base branch, open and closed · after the base moved with a conflict" surface="paper" column>
-	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> The e2e covers a run with one open criterion<CriterionNote reason="the browser tests cannot run in this container" /></p>
-	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> bun run check passes<CriterionNote reason="blocked by base branch" blocked={BLOCKED} expanded={noteOpen} ontoggle={() => (noteOpen = !noteOpen)} /></p>
-	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
+	<p class="m-0 text-small text-fg"><span aria-hidden="true">☐</span> The e2e covers a run with one open criterion<CriterionNote reason="the browser tests cannot run in this container" /></p>
+	<p class="m-0 text-small text-fg"><span aria-hidden="true">☐</span> bun run check passes<CriterionNote reason="blocked by base branch" blocked={BLOCKED} expanded={noteOpen} ontoggle={() => (noteOpen = !noteOpen)} /></p>
+	<p class="m-0 text-small text-fg"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
 </Demo>
 
 <Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one, saying pull requests stay drafts (or that its draft is marked ready once they are ticked or accepted) · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
@@ -437,7 +437,7 @@
 </Demo>
 
 <Demo name="GitOperationDialog" note="a merge or rebase left half done: resolve with the agent, or abort; last action: {lastAction}">
-	<Button variant="outline" size="sm" onclick={() => (operationOpen = true)}>Open the dialog</Button>
+	<Button variant="secondary" size="sm" onclick={() => (operationOpen = true)}>Open the dialog</Button>
 	{#if operationOpen}
 		<GitOperationDialog repo="atlas" operation="merge" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => { lastAction = "resolve with the agent"; operationOpen = false; }} onabort={() => { lastAction = "abort the merge"; operationOpen = false; }} onclose={() => (operationOpen = false)} />
 	{/if}
@@ -458,10 +458,10 @@
 </Demo>
 
 <Demo name="CommitList" note="uncommitted row, all changes, commits; empty">
-	<div class="w-[280px] rounded-[10px] bg-surface p-[6px]">
+	<div class="w-[280px] rounded-panel bg-surface p-[6px]">
 		<CommitList {commits} selected={commitSel} dirtyCount={3} onselect={(v) => (commitSel = v)} />
 	</div>
-	<div class="w-[280px] self-start rounded-[10px] bg-surface p-[6px]">
+	<div class="w-[280px] self-start rounded-panel bg-surface p-[6px]">
 		<CommitList commits={[]} selected="all" dirtyCount={0} onselect={() => {}} />
 	</div>
 </Demo>
@@ -479,12 +479,12 @@
 </Demo>
 
 <Demo name="CodeView" note="plain text; highlighted html with line numbers" column>
-	<div class="flex max-h-[220px] rounded-[10px] border border-line bg-surface-2"><CodeView text={code} /></div>
-	<div class="flex max-h-[220px] rounded-[10px] border border-line bg-surface-2"><CodeView html={codeHtml} numbers /></div>
+	<div class="flex max-h-[220px] rounded-panel border border-line bg-surface"><CodeView text={code} /></div>
+	<div class="flex max-h-[220px] rounded-panel border border-line bg-surface"><CodeView html={codeHtml} numbers /></div>
 </Demo>
 
 <Demo name="ImageViewer" note="placeholder when there is no src; scaled by zoom">
-	<div class="flex h-[300px] w-full overflow-hidden rounded-[10px] border border-line">
+	<div class="flex h-[300px] w-full overflow-hidden rounded-panel border border-line">
 		<ImageViewer name="bulk-select-sketch.png" {zoom} />
 	</div>
 </Demo>
@@ -527,7 +527,7 @@
 <Demo name="ShareAccessRow" column>
 	<div class="max-w-[480px]">
 		<ShareAccessRow label="Anyone in Northport">
-			<select value={access} onchange={(e) => (access = e.currentTarget.value)} aria-label="Access for anyone in Northport" class="rounded-[6px] border border-line-2 bg-surface-2 px-[8px] py-[5px] text-[12px] text-fg-2">
+			<select value={access} onchange={(e) => (access = e.currentTarget.value)} aria-label="Access for anyone in Northport" class="rounded-control border border-line-strong bg-surface px-[8px] py-[5px] text-small text-fg">
 				<option value="view">Can view</option>
 				<option value="edit">Can edit</option>
 				<option value="none">No access</option>
@@ -552,17 +552,17 @@
 
 <Demo name="TerminalFrame" note="body; starting; offline with Reconnect; a short notice after copying; attached straight to the runner (direct)" surface="deep">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[12px]">
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim">
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line">
 			<TerminalFrame>
-				<div class="whitespace-pre-wrap text-fg-4">~/bulk-select $ git status</div>
+				<div class="whitespace-pre-wrap text-fg-muted">~/bulk-select $ git status</div>
 				<div class="whitespace-pre-wrap">On branch ctr/bulk-select</div>
 				<div class="whitespace-pre-wrap">nothing to commit, working tree clean</div>
-				<div><span class="text-accent">~/bulk-select $</span></div>
+				<div><span class="text-accent-text">~/bulk-select $</span></div>
 			</TerminalFrame>
 		</div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame message="Starting shell…" /></div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame notice="Copied"><span class="text-fg-4">$ bun test</span></TerminalFrame></div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame message="Runner offline" onreconnect={() => (lastAction = "reconnect")} /></div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame direct><span class="text-fg-4">~ $ tail -f build.log</span></TerminalFrame></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame message="Starting shell…" /></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame notice="Copied"><span class="text-fg-muted">$ bun test</span></TerminalFrame></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame message="Runner offline" onreconnect={() => (lastAction = "reconnect")} /></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame direct><span class="text-fg-muted">~ $ tail -f build.log</span></TerminalFrame></div>
 	</div>
 </Demo>

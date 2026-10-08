@@ -17,10 +17,10 @@
 </script>
 
 <!-- A thing a page lists as a card (an archived workspace, an agent) with what can be done to it. Same shape as a runner row. -->
-<div class={cx("flex flex-wrap items-center gap-[16px] rounded-[12px] border border-line bg-surface-2 px-[17px] py-[15px]", klass)}>
+<div class={cx("flex flex-wrap items-center gap-[16px] rounded-panel border border-line bg-surface px-[17px] py-[15px]", klass)}>
 	<div class="flex min-w-[180px] flex-1 flex-col gap-[4px]">
-		<span class="truncate text-[14px] font-medium text-fg" {title}>{title}</span>
-		{#if description}<span class="text-[12px] leading-[1.5] text-fg-4">{description}</span>{/if}
+		<span class="truncate text-small font-medium text-fg" {title}>{title}</span>
+		{#if description}<span class="text-small text-fg-muted">{description}</span>{/if}
 		{@render children?.()}
 	</div>
 	{#if trailing}<div class="flex flex-none flex-wrap items-center gap-[8px]">{@render trailing()}</div>{/if}

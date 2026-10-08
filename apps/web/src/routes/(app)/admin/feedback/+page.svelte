@@ -28,26 +28,26 @@
 {:else}
 	<div class="flex flex-col gap-[8px]" data-admin-feedback={admin.feedbackView}>
 		{#each admin.feedback as f (f.id)}
-			<article class="flex flex-col gap-[6px] rounded-[10px] border border-line bg-surface-2 px-[14px] py-[12px]" data-feedback={f.status} data-feedback-archived={f.archivedAt ? "" : undefined}>
+			<article class="flex flex-col gap-[6px] rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-feedback={f.status} data-feedback-archived={f.archivedAt ? "" : undefined}>
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<Pill tone={TONE[f.status]}>{f.status}</Pill>
 					{#if f.context?.area === "environment"}<Pill tone="amber">environment</Pill>{/if}
 					{#if f.context?.by === "agent"}<span class="contents" data-feedback-by-agent><Pill tone="accent">sent by an agent</Pill></span>{/if}
-					<span class="text-[11.5px] text-fg-5">{KIND[f.kind] ?? f.kind} · {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"} · {relativeTime(f.createdAt)}{f.context?.path ? ` · from ${f.context.path}` : ""}{f.archivedAt ? ` · archived ${relativeTime(f.archivedAt)}` : ""}</span>
+					<span class="text-small text-fg-muted">{KIND[f.kind] ?? f.kind} · {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"} · {relativeTime(f.createdAt)}{f.context?.path ? ` · from ${f.context.path}` : ""}{f.archivedAt ? ` · archived ${relativeTime(f.archivedAt)}` : ""}</span>
 				</div>
-				<span class="text-[14px] font-medium text-fg">{f.title}</span>
-				{#if f.body}<p class="m-0 whitespace-pre-wrap text-[13px] leading-[1.55] text-fg-3">{f.body}</p>{/if}
+				<span class="text-small font-medium text-fg">{f.title}</span>
+				{#if f.body}<p class="m-0 whitespace-pre-wrap text-small text-fg-muted">{f.body}</p>{/if}
 				{#if f.context?.appVersion || f.context?.viewport}
-					<span class="font-mono text-[11px] text-fg-5">{f.context?.appVersion ? `app ${f.context.appVersion}` : ""}{f.context?.viewport ? ` · ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
+					<span class="font-mono text-small text-fg-muted">{f.context?.appVersion ? `app ${f.context.appVersion}` : ""}{f.context?.viewport ? ` · ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
 				{/if}
 				{#if f.context?.runner}
-					<span class="font-mono text-[11px] text-fg-5" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>
+					<span class="font-mono text-small text-fg-muted" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>
 				{/if}
 				<div class="flex flex-wrap gap-[6px]">
 					{#each ["new", "seen", "done"] as const as status (status)}
-						{#if status !== f.status}<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => void admin.setFeedbackStatus(f.id, status)}>Mark {status}</Button>{/if}
+						{#if status !== f.status}<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => void admin.setFeedbackStatus(f.id, status)}>Mark {status}</Button>{/if}
 					{/each}
-					<Button variant="ghost" size="xs" disabled={admin.busy !== null} onclick={() => void admin.setFeedbackArchived(f.id, !f.archivedAt)}>{f.archivedAt ? "Unarchive" : "Archive"}</Button>
+					<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => void admin.setFeedbackArchived(f.id, !f.archivedAt)}>{f.archivedAt ? "Unarchive" : "Archive"}</Button>
 				</div>
 			</article>
 		{/each}

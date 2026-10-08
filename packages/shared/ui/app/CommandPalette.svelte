@@ -101,11 +101,11 @@
 		aria-modal="true"
 		aria-label="Command palette"
 		tabindex="-1"
-		class="flex h-fit max-h-[min(520px,calc(100dvh_-_24px))] w-full max-w-[600px] flex-col overflow-hidden rounded-[14px] border border-line-2 bg-surface-2 text-fg shadow-dialog outline-none"
+		class="flex h-fit max-h-[min(520px,calc(100dvh_-_24px))] w-full max-w-[600px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay outline-none"
 		onclick={(event) => event.stopPropagation()}
 		onkeydown={keydown}
 	>
-		<label class="flex flex-none items-center gap-[10px] border-b border-line px-[14px] py-[12px] text-fg-4">
+		<label class="flex flex-none items-center gap-[10px] border-b border-line px-[14px] py-[12px] text-fg-muted">
 			<Icon name="search" size={15} class="flex-none" />
 			<input
 				bind:this={input}
@@ -121,14 +121,14 @@
 				autocomplete="off"
 				spellcheck="false"
 				{placeholder}
-				class="min-w-0 flex-1 border-none bg-transparent p-0 text-[14.5px] text-fg outline-none placeholder:text-fg-5"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
 			/>
 		</label>
 		<div bind:this={list} id={`${id}-list`} role="listbox" aria-label="Commands" class="flex min-h-0 flex-1 flex-col overflow-y-auto p-[6px]">
 			{#each sections as section, s (section.section)}
 				{@const offset = sections.slice(0, s).reduce((sum, before) => sum + before.items.length, 0)}
 				<div role="group" aria-label={section.section} class="flex flex-col" data-palette-section={section.section}>
-					<div class="px-[10px] pb-[4px] pt-[8px] font-mono text-[10px] font-medium uppercase tracking-[.06em] text-fg-5" aria-hidden="true">{section.section}</div>
+					<div class="px-[10px] pb-[4px] pt-[8px] font-mono text-small font-medium text-fg-muted" aria-hidden="true">{section.section}</div>
 					{#each section.items as item, i (item.id)}
 						{@const index = offset + i}
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -139,19 +139,19 @@
 							aria-selected={index === selected}
 							data-palette-item={item.id}
 							onclick={() => onpick(index)}
-							class={["flex min-w-0 cursor-pointer items-center gap-[10px] rounded-[8px] px-[10px] py-[8px] text-[13px]", index === selected ? "bg-accent/13 text-fg" : "text-fg-2 hover:bg-hover-3"]}
+							class={["flex min-w-0 cursor-pointer items-center gap-[10px] rounded-panel px-[10px] py-[8px] text-small", index === selected ? "bg-accent-subtle text-fg" : "text-fg hover:bg-surface-active"]}
 						>
 							<span class="min-w-0 flex-1 truncate" title={item.title}>{item.title}</span>
-							{#if item.hint}<span class="max-w-[40%] flex-none truncate font-mono text-[10.5px] text-fg-5">{item.hint}</span>{/if}
+							{#if item.hint}<span class="max-w-[40%] flex-none truncate font-mono text-small text-fg-muted">{item.hint}</span>{/if}
 							{#if item.shortcut}<Kbd>{item.shortcut}</Kbd>{/if}
 						</div>
 					{/each}
 				</div>
 			{:else}
-				<div class="px-[10px] py-[14px] text-[13px] text-fg-4">{query.trim() ? `Nothing matches “${query.trim()}”.` : "Type to search."}</div>
+				<div class="px-[10px] py-[14px] text-small text-fg-muted">{query.trim() ? `Nothing matches “${query.trim()}”.` : "Type to search."}</div>
 			{/each}
 		</div>
-		<div class="hidden flex-none items-center gap-[14px] border-t border-line px-[14px] py-[8px] font-mono text-[10.5px] text-fg-5 min-[640px]:flex">
+		<div class="hidden flex-none items-center gap-[14px] border-t border-line px-[14px] py-[8px] font-mono text-small text-fg-muted min-[640px]:flex">
 			<span><Kbd>↑↓</Kbd> move</span>
 			<span><Kbd>↵</Kbd> open</span>
 			<span><Kbd>Esc</Kbd> close</span>

@@ -17,20 +17,20 @@
 	let { tone = "accent", size = "sm", class: klass = "", children }: Props = $props();
 
 	const TONES: Record<BadgeTone, string> = {
-		accent: "bg-hover-3 text-accent-text",
-		"accent-solid": "bg-accent text-white",
-		"accent-light": "bg-accent-text text-on-light",
-		muted: "bg-hover-2 text-fg-3",
-		amber: "bg-amber-solid text-on-light",
-		"paper-green": "bg-paper-green text-paper",
-		"paper-amber": "bg-paper-amber text-paper",
+		accent: "bg-surface-active text-accent-text",
+		"accent-solid": "bg-accent text-accent-contrast",
+		"accent-light": "bg-accent-text text-bg",
+		muted: "bg-surface-hover text-fg-muted",
+		amber: "bg-warn text-bg",
+		"paper-green": "bg-ok text-bg",
+		"paper-amber": "bg-warn text-bg",
 	};
 </script>
 
 <span
 	class={cx(
-		"inline-flex flex-none items-center whitespace-nowrap rounded-[4px] font-mono font-semibold",
-		size === "xs" ? "px-[5px] py-[2px] text-[9px]" : "px-[6px] py-[3px] text-[9.5px]",
+		"inline-flex flex-none items-center whitespace-nowrap rounded-control font-mono font-semibold",
+		size === "xs" ? "px-[5px] py-[2px] text-small" : "px-[6px] py-[3px] text-small",
 		TONES[tone],
 		klass,
 	)}

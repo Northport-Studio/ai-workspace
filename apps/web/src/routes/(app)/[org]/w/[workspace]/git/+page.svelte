@@ -27,20 +27,20 @@
 			{#if !shell.runnerOnline}
 				<Banner tone="amber">The runner is offline. Worktrees can be read again when it is back.</Banner>
 			{:else if !sources.loaded}
-				<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Loading worktrees…</div>
+				<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Loading worktrees…</div>
 			{:else if sources.error && containers.length === 0}
 				<Banner tone="red">{sources.error}</Banner>
 			{:else}
 				{#each containers as container (container.id)}
 					<section class="flex flex-col gap-[8px]" data-git-container={container.slug}>
 						<div class="flex items-baseline gap-[8px]">
-							<h2 class="m-0 min-w-0 truncate text-[13.5px] font-semibold text-ink">{container.title}</h2>
-							<span class="flex-none font-mono text-[11px] text-ink-5">~/{container.slug}</span>
+							<h2 class="m-0 min-w-0 truncate text-small font-semibold text-fg">{container.title}</h2>
+							<span class="flex-none font-mono text-small text-fg-muted">~/{container.slug}</span>
 						</div>
 						<GitView {workspaceId} container={{ slug: container.slug, title: container.title }} repos={container.repos} readOnly={!shell.canEdit} toast={(text, tone) => shell.toast(text, tone)} />
 					</section>
 				{:else}
-					<EmptyState class="border-paper-line-3 text-ink-4">No project worktrees yet.</EmptyState>
+					<EmptyState class="border-line-strong text-fg-muted">No project worktrees yet.</EmptyState>
 				{/each}
 			{/if}
 		</div>

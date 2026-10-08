@@ -18,17 +18,17 @@
 	let { repo, container, branch, additions, deletions, actionLabel, actionDisabled = false, onaction }: Props = $props();
 </script>
 
-<div class="flex items-center gap-[10px] rounded-[7px] bg-surface-2 px-[10px] py-[7px] font-mono text-[12px]">
-	<span class="min-w-0 flex-1 truncate text-fg-2" title="{repo} · {container}">{repo} · {container}</span>
-	<span class="min-w-0 truncate text-fg-4">{branch}</span>
-	<span class="flex-none text-green">+{additions}</span>
-	<span class="flex-none text-red">−{deletions}</span>
+<div class="flex items-center gap-[10px] rounded-control bg-surface px-[10px] py-[7px] font-mono text-small">
+	<span class="min-w-0 flex-1 truncate text-fg" title="{repo} · {container}">{repo} · {container}</span>
+	<span class="min-w-0 truncate text-fg-muted">{branch}</span>
+	<span class="flex-none text-ok-text">+{additions}</span>
+	<span class="flex-none text-danger-text">−{deletions}</span>
 	<button
 		type="button"
 		disabled={actionDisabled}
 		onclick={onaction}
 		class={cx(
-			"flex-none rounded-[5px] border border-line-3 bg-transparent px-[9px] py-[3px] font-sans text-[11px] text-fg transition-colors duration-100 hover:bg-white/4",
+			"flex-none rounded-control border border-line-strong bg-transparent px-[9px] py-[3px] font-sans text-small text-fg transition-colors duration-100 hover:bg-surface-hover",
 			actionDisabled && "opacity-50",
 		)}
 	>

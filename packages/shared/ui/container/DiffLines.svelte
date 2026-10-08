@@ -25,16 +25,16 @@
 	let { lines, numbers = false, maxHeight, wrap = false }: Props = $props();
 
 	const ROWS = {
-		add: "bg-green-tint/10 text-fg",
-		del: "bg-red-tint/10 text-fg",
-		ctx: "text-fg-4",
-		hunk: "text-fg-5",
+		add: "bg-ok-bg text-fg",
+		del: "bg-danger-bg text-fg",
+		ctx: "text-fg-muted",
+		hunk: "text-fg-muted",
 	};
 	const SIGNS = { add: "+", del: "-", ctx: " ", hunk: " " };
-	const GUTTER = "w-[32px] flex-none select-none text-right text-fg-7";
+	const GUTTER = "w-[32px] flex-none select-none text-right text-fg-muted";
 </script>
 
-<div class="hljs-host overflow-auto bg-paper-panel py-[8px] font-mono text-[12px] leading-[1.75]" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
+<div class="hljs-host overflow-auto bg-bg-subtle py-[8px] font-mono text-small" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
 	<div class={wrap ? "min-w-0" : "min-w-max"}>
 		{#each lines as line, i (i)}
 			<div class={cx("flex gap-[10px] px-[12px]", ROWS[line.type])}>

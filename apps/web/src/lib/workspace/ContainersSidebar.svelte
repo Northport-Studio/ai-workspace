@@ -191,11 +191,11 @@
 	}
 </script>
 
-<aside aria-label="Workspace and projects" class="box-border flex min-h-0 flex-none flex-col gap-[6px] overflow-y-auto overflow-x-hidden bg-bg-deep px-[10px] pt-[10px]" style="width:{width}" data-sidebar="left">
+<aside aria-label="Workspace and projects" class="box-border flex min-h-0 flex-none flex-col gap-[6px] overflow-y-auto overflow-x-hidden bg-bg px-[10px] pt-[10px]" style="width:{width}" data-sidebar="left">
 	<!-- The button is where "Show sidebar" appears once this is hidden, so one spot toggles it. -->
 	<div class="flex flex-none items-center gap-[8px] pb-[2px]">
 		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
-		<span class="min-w-0 flex-1 truncate font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
+		<span class="min-w-0 flex-1 truncate font-mono text-small font-medium text-fg-muted">WORKSPACE</span>
 		{#if onpin}<SidebarPin side="left" {pinned} onclick={onpin} />{/if}
 	</div>
 	<div class="flex flex-none flex-col" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} running={workspaceAgents.running} activity={workspaceAgents.activity} onselect={onworkspace} /></div>
@@ -208,7 +208,7 @@
 					{#snippet trailing()}
 						{#if canEdit}
 							<!-- Whatever stage the open project is at: a new one can always be started here. -->
-							<button type="button" aria-label="New project" title="New project: Create spec from the selected blocks, or from instructions alone" class="-mr-[4px] rounded-[4px] border-none bg-transparent px-[4px] py-[2px] font-mono text-[10px] font-medium tracking-[.06em] text-accent-text transition-colors duration-100 hover:bg-hover hover:text-fg" data-new-project onclick={newProject}>+ NEW</button>
+							<button type="button" aria-label="New project" title="New project: Create spec from the selected blocks, or from instructions alone" class="-mr-[4px] rounded-control border-none bg-transparent px-[4px] py-[2px] font-mono text-small font-medium text-accent-text transition-colors duration-100 hover:bg-surface-hover hover:text-fg" data-new-project onclick={newProject}>+ NEW</button>
 						{/if}
 					{/snippet}
 				</SidebarSectionLabel>
@@ -252,17 +252,17 @@
 							/>
 						</div>
 					{:else}
-						<div class="mx-[6px] my-[4px] flex-none rounded-[8px] border border-dashed border-line-2 p-[11px] text-[12px] leading-[1.5] text-fg-4">"Create spec" on the canvas starts a project for a task. Select blocks first to use only those as context.</div>
+						<div class="mx-[6px] my-[4px] flex-none rounded-panel border border-dashed border-line-strong p-[11px] text-small text-fg-muted">"Create spec" on the canvas starts a project for a task. Select blocks first to use only those as context.</div>
 					{/each}
 				</div>
 				{#if inQueue.length > 0}
 					<!-- The workspace's merge queue at a glance, with the switch that stops it (and lets it carry on). -->
-					<div class="mb-[6px] flex flex-none items-center gap-[8px] rounded-[9px] border px-[10px] py-[6px] {queuePaused ? 'border-amber/40 bg-surface-2' : 'border-line-2 bg-surface'}" data-merge-queue-strip={queuePaused ? "paused" : "running"}>
-						<span class="min-w-0 flex-1 truncate font-mono text-[11px] {queuePaused ? 'text-amber' : 'text-fg-3'}">{queuePaused ? "Merge queue paused" : `Merge queue · ${inQueue.length}`}</span>
+					<div class="mb-[6px] flex flex-none items-center gap-[8px] rounded-panel border px-[10px] py-[6px] {queuePaused ? 'border-warn bg-surface' : 'border-line-strong bg-surface'}" data-merge-queue-strip={queuePaused ? "paused" : "running"}>
+						<span class="min-w-0 flex-1 truncate font-mono text-small {queuePaused ? 'text-warn-text' : 'text-fg-muted'}">{queuePaused ? "Merge queue paused" : `Merge queue · ${inQueue.length}`}</span>
 						{#if canEdit}
 							<button
 								type="button"
-								class="-mr-[4px] rounded-[5px] border-none bg-transparent px-[6px] py-[2px] text-[11.5px] text-fg-3 hover:bg-hover hover:text-fg disabled:opacity-45"
+								class="-mr-[4px] rounded-control border-none bg-transparent px-[6px] py-[2px] text-small text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-45"
 								disabled={!!projects?.busy?.startsWith("queue-")}
 								data-merge-queue-toggle
 								onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button
@@ -273,18 +273,18 @@
 				{#if picked.length > 0}
 					{@const notDone = picked.filter((container) => container.status !== "done").length}
 					<!-- What can be done with the selected rows: for now, queue them for merge. -->
-					<div class="mb-[8px] flex flex-none flex-col gap-[7px] rounded-[9px] border border-accent/40 bg-surface-2 px-[10px] py-[8px]" data-selection-bar={picked.length}>
+					<div class="mb-[8px] flex flex-none flex-col gap-[7px] rounded-panel border border-accent bg-surface px-[10px] py-[8px]" data-selection-bar={picked.length}>
 						<div class="flex items-center gap-[8px]">
-							<span class="min-w-0 flex-1 truncate font-mono text-[11px] text-fg-2">{picked.length} selected</span>
-							<button type="button" class="-mr-[4px] rounded-[5px] border-none bg-transparent px-[6px] py-[2px] text-[11.5px] text-fg-4 hover:bg-hover hover:text-fg" data-selection-clear onclick={() => selection.clear()}>Clear</button>
+							<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{picked.length} selected</span>
+							<button type="button" class="-mr-[4px] rounded-control border-none bg-transparent px-[6px] py-[2px] text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-selection-clear onclick={() => selection.clear()}>Clear</button>
 						</div>
 						{#if notDone > 0}
-							<span class="text-[11px] leading-[1.4] text-fg-4" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
+							<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
 						{/if}
 						{#if canEdit}
 							<button
 								type="button"
-								class="w-full rounded-[6px] border-none bg-fg px-[9px] py-[6px] text-[12px] font-semibold text-bg hover:brightness-95 disabled:opacity-45"
+								class="w-full rounded-control border-none bg-fg px-[9px] py-[6px] text-small font-semibold text-bg hover:brightness-95 disabled:opacity-45"
 								disabled={pickedDone.length === 0 || !!projects?.busy?.startsWith("queue:")}
 								data-queue-selected
 								onclick={() => askQueue(pickedDone, picked.length - pickedDone.length)}>Queue {pickedDone.length || ""} for merge</button
@@ -317,7 +317,7 @@
 							</div>
 						{/each}
 						<!-- Sizes, "Delete all" and the rest live in the workspace settings. -->
-						<button type="button" class="mx-[6px] flex-none self-start rounded-[5px] border-none bg-transparent px-[4px] py-[2px] font-mono text-[10px] text-fg-5 transition-colors duration-100 hover:text-fg-2" data-closed-manage onclick={() => openSettings("projects")}>Manage…</button>
+						<button type="button" class="mx-[6px] flex-none self-start rounded-control border-none bg-transparent px-[4px] py-[2px] font-mono text-small text-fg-muted transition-colors duration-100 hover:text-fg" data-closed-manage onclick={() => openSettings("projects")}>Manage…</button>
 					</div>
 				{/if}
 			</div>
@@ -332,7 +332,7 @@
 		{#if above && isOpen(id)}
 			<ResizeHandle direction="vertical" side="left" label={`Resize ${LABELS[above]} and ${LABELS[id]}`} ondragstart={() => sections.startResize(above, id, heights())} ondrag={(delta) => sections.resize(delta)} ondragend={() => sections.endResize()} />
 		{:else}
-			<div class="border-t border-line-faint"></div>
+			<div class="border-t border-line"></div>
 		{/if}
 	</div>
 {/snippet}

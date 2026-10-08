@@ -98,11 +98,11 @@
 	<div class="grid min-h-screen place-items-center bg-bg p-[24px] text-fg" data-page="org-not-found">
 		<div class="flex max-w-[380px] flex-col items-center gap-[14px] text-center">
 			<Logo href="/" />
-			<h1 class="m-0 mt-[10px] text-[28px] font-semibold tracking-[-.02em]">Organization not found</h1>
-			<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-				There is no organization at <span class="break-all font-mono text-[13px] text-fg-2">useyard.app/{slug}</span>, or you are not a member of it.
+			<h1 class="m-0 mt-[10px] text-h2 font-semibold">Organization not found</h1>
+			<p class="m-0 text-small text-fg-muted">
+				There is no organization at <span class="break-all font-mono text-small text-fg">useyard.app/{slug}</span>, or you are not a member of it.
 			</p>
-			<Button variant="outline" href="/app">Go to your organizations</Button>
+			<Button variant="secondary" href="/app">Go to your organizations</Button>
 		</div>
 	</div>
 {:else}
@@ -110,7 +110,7 @@
 		{#if inWorkspace}
 			<!-- The workspace frame covers the window. -->
 		{:else if narrow.current}
-			<header class="sticky top-0 z-20 flex flex-none flex-col gap-[6px] border-b border-line-faint bg-bg-deep px-[10px] pb-[8px] pt-[8px]">
+			<header class="sticky top-0 z-20 flex flex-none flex-col gap-[6px] border-b border-line bg-bg px-[10px] pb-[8px] pt-[8px]">
 				<div class="flex items-center gap-[8px]">
 					<Logo href={base} markOnly size={20} label="Yard home" />
 					<div class="min-w-0 max-w-[240px] flex-1">{@render switcher()}</div>
@@ -123,7 +123,7 @@
 							aria-label="Account menu"
 							aria-haspopup="menu"
 							aria-expanded={userMenuOpen}
-							class={["flex-none rounded-full border-none p-[4px] transition-colors duration-100", userMenuOpen ? "bg-hover" : "bg-transparent hover:bg-white/4"]}
+							class={["flex-none rounded-full border-none p-[4px] transition-colors duration-100", userMenuOpen ? "bg-surface-hover" : "bg-transparent hover:bg-surface-hover"]}
 							onclick={() => (userMenuOpen = !userMenuOpen)}
 						>
 							<Avatar name={auth.user.name} seed={auth.user.id} size={26} />
@@ -138,7 +138,7 @@
 				</nav>
 			</header>
 		{:else}
-			<aside class="flex w-[240px] flex-none flex-col gap-[4px] border-r border-line-faint bg-bg-deep px-[10px] py-[14px]">
+			<aside class="flex w-[240px] flex-none flex-col gap-[4px] border-r border-line bg-bg px-[10px] py-[14px]">
 				<div class="flex items-center gap-[6px] pl-[6px]">
 					<Logo href={base} markOnly size={20} label="Yard home" />
 					<div class="min-w-0 flex-1">{@render switcher()}</div>
@@ -167,7 +167,7 @@
 				{:else if org.error}
 					<Banner tone="red">
 						{org.error}
-						{#snippet action()}<Button variant="outline" size="xs" onclick={() => org.load(slug)}>Try again</Button>{/snippet}
+						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => org.load(slug)}>Try again</Button>{/snippet}
 					</Banner>
 				{:else}
 					<div class="flex justify-center py-[80px]"><Spinner size={18} /></div>

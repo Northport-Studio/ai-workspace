@@ -241,7 +241,7 @@
 					type="button"
 					disabled={chat.loadingOlder}
 					onclick={older}
-					class="self-center rounded-[6px] border border-line-soft bg-transparent px-[9px] py-[3px] text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+					class="self-center rounded-control border border-line bg-transparent px-[9px] py-[3px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
 					data-chat-older
 				>
 					{chat.loadingOlder ? "Loading…" : "Load earlier"}
@@ -251,11 +251,11 @@
 			{/if}
 
 			{#if chat.loading}
-				<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />Loading the conversation…</div>
+				<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />Loading the conversation…</div>
 			{:else if chat.error && chat.messages.length === 0}
 				<Banner tone="red">
 					{chat.error}
-					{#snippet action()}<Button size="xs" variant="outline" onclick={() => chat.load()}>Retry</Button>{/snippet}
+					{#snippet action()}<Button size="sm" variant="secondary" onclick={() => chat.load()}>Retry</Button>{/snippet}
 				</Banner>
 			{/if}
 
@@ -284,12 +284,12 @@
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
 						{#if message.memory && memoryHref}
-							<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
+							<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
 						{:else if message.resources && memoryHref}
-							<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
+							<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
 						{/if}
 						{#if message.usage?.held && chat.mine}
-							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
+							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 						{/if}
 					</div>
 				{:else}
@@ -298,7 +298,7 @@
 						<div class="group/reply relative" data-chat-message="agent">
 							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
 							{#if used}
-								<span class="pointer-events-none absolute -bottom-[11px] right-0 font-mono text-[10px] text-fg-5 opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
+								<span class="pointer-events-none absolute -bottom-[11px] right-0 font-mono text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
 							{/if}
 						</div>
 					{/if}
@@ -322,16 +322,16 @@
 						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone="red">
 								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
-								<span class="mt-[2px] block break-words font-mono text-[11px] opacity-80">{message.error.message}</span>
+								<span class="mt-[2px] block break-words font-mono text-small opacity-80">{message.error.message}</span>
 								{#if resumable}
-									<span class="mt-[4px] block text-[11px] opacity-80" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
+									<span class="mt-[4px] block text-small opacity-80" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}
 								{#snippet action()}
-									{#if message.error?.auth}<Button size="xs" variant="outline" href="/account#agents">Sign in again</Button>
+									{#if message.error?.auth}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>
 									{:else if resumable}
-										<span data-chat-retry><Button size="xs" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
-										<span data-chat-resume-turn><Button size="xs" variant="primary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>
-									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="xs" variant="outline" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
+										<span data-chat-retry><Button size="sm" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
+										<span data-chat-resume-turn><Button size="sm" variant="primary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>
+									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 								{/snippet}
 							</Banner>
 						</div>
@@ -374,10 +374,10 @@
 							{#if live.queuedReason === "load"}<Badge size="xs" tone="amber">Runner busy</Badge>{/if}
 							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner{live.queuedReason === 'load' && loadText ? ` · ${loadText}` : ''}" />
 							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
-								<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
+								<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
 							{#if limitHref}
-								<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
+								<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 							{/if}
 						</div>
 						{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
@@ -385,8 +385,8 @@
 								<Banner tone="amber">
 									The runner is overloaded{loadText ? ` (${loadText})` : ""}. Starting now may slow down other workspaces. Start anyway?
 									{#snippet action()}
-										<Button size="xs" variant="ghost" onclick={() => (chat.confirmingStart = false)}>Keep waiting</Button>
-										<span data-chat-start-confirm><Button size="xs" variant="outline" loading={chat.startingNow} onclick={() => void chat.startNow(true)}>Start anyway</Button></span>
+										<Button size="sm" variant="ghost" onclick={() => (chat.confirmingStart = false)}>Keep waiting</Button>
+										<span data-chat-start-confirm><Button size="sm" variant="secondary" loading={chat.startingNow} onclick={() => void chat.startNow(true)}>Start anyway</Button></span>
 									{/snippet}
 								</Banner>
 							</div>
@@ -396,10 +396,10 @@
 						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if live.todos.length > 0}
-						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-[11px]" aria-label="The agent's plan">
+						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-small" aria-label="The agent's plan">
 							{#each live.todos as todo, i (i)}
-								<li class="flex items-baseline gap-[7px] {todo.status === 'completed' ? 'text-fg-5' : todo.status === 'in_progress' ? 'text-fg-2' : 'text-fg-4'}">
-									<span class="w-[10px] flex-none text-center {todo.status === 'completed' ? 'text-green' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-fg-6'}" aria-hidden="true"
+								<li class="flex items-baseline gap-[7px] {todo.status === 'completed' ? 'text-fg-muted' : todo.status === 'in_progress' ? 'text-fg' : 'text-fg-muted'}">
+									<span class="w-[10px] flex-none text-center {todo.status === 'completed' ? 'text-ok-text' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-fg-muted'}" aria-hidden="true"
 										>{todo.status === "completed" ? "✓" : todo.status === "in_progress" ? "→" : "•"}</span
 									>
 									<span class="min-w-0 break-words">{todo.text}</span>
@@ -415,7 +415,7 @@
 					{#if live.activity.length > 0}
 						<div data-chat-activity="live"><ChatActivity steps={mainSteps(live.activity, live.subagents)} running open={!!expanded.live} ontoggle={() => toggle("live")} onopen={openSubagent} /></div>
 					{:else if !live.text && live.queuedPosition === null}
-						<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
+						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />{chat.stopping ? "Stopping…" : "Working…"}</div>
 					{/if}
 				</div>
 			{/if}
@@ -428,7 +428,7 @@
 		<button
 			type="button"
 			onclick={jump}
-			class="absolute bottom-[10px] left-1/2 -translate-x-1/2 rounded-full border border-line-2 bg-surface-4 px-[11px] py-[5px] text-[11.5px] text-fg shadow-menu transition-colors duration-100 hover:bg-hover-2"
+			class="absolute bottom-[10px] left-1/2 -translate-x-1/2 rounded-full border border-line-strong bg-surface px-[11px] py-[5px] text-small text-fg shadow-overlay transition-colors duration-100 hover:bg-surface-hover"
 			data-chat-new
 		>
 			New messages ↓

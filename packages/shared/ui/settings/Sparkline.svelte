@@ -41,21 +41,21 @@
 	}
 </script>
 
-<span class={["relative inline-flex flex-none", stale ? "text-fg-7" : "text-accent"]} style="width:{width}px;height:{height}px" data-sparkline={label}>
+<span class={["relative inline-flex flex-none", stale ? "text-fg-muted" : "text-accent-text"]} style="width:{width}px;height:{height}px" data-sparkline={label}>
 	<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={`${label}${last ? `: ${format(last.value)} now` : ""}`} class="overflow-visible" onpointermove={move} onpointerleave={() => (hover = null)}>
-		<line x1={PAD} y1={height - PAD + 0.5} x2={width - PAD} y2={height - PAD + 0.5} class="stroke-line-soft" stroke-width="1" />
+		<line x1={PAD} y1={height - PAD + 0.5} x2={width - PAD} y2={height - PAD + 0.5} class="stroke-line" stroke-width="1" />
 		{#if coords.length > 1}
 			<path d={area} fill="currentColor" opacity="0.1" />
 			<path d={line} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
 		{/if}
 		{#if shown}
 			<line x1={shown.x} y1={PAD} x2={shown.x} y2={height - PAD} class="stroke-line-strong" stroke-width="1" />
-			<circle cx={shown.x} cy={shown.y} r="4" fill="currentColor" class="stroke-surface-2" stroke-width="2" />
+			<circle cx={shown.x} cy={shown.y} r="4" fill="currentColor" class="stroke-surface" stroke-width="2" />
 		{:else if last}
-			<circle cx={last.x} cy={last.y} r="4" fill="currentColor" class="stroke-surface-2" stroke-width="2" />
+			<circle cx={last.x} cy={last.y} r="4" fill="currentColor" class="stroke-surface" stroke-width="2" />
 		{/if}
 	</svg>
 	{#if shown}
-		<span class="pointer-events-none absolute bottom-full z-10 mb-[2px] -translate-x-1/2 whitespace-nowrap rounded-[5px] border border-line-2 bg-surface-4 px-[6px] py-[2px] font-mono text-[10px] text-fg shadow-menu" style="left:{shown.x}px">{format(shown.value)}</span>
+		<span class="pointer-events-none absolute bottom-full z-10 mb-[2px] -translate-x-1/2 whitespace-nowrap rounded-control border border-line-strong bg-surface px-[6px] py-[2px] font-mono text-small text-fg shadow-overlay" style="left:{shown.x}px">{format(shown.value)}</span>
 	{/if}
 </span>

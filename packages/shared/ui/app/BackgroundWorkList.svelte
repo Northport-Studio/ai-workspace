@@ -57,25 +57,25 @@
 
 <section class="flex flex-col gap-[3px]" aria-label={title ?? "Background work"} data-background-list>
 	{#if title}
-		<h3 class="m-0 px-[6px] font-mono text-[10.5px] font-medium tracking-[0.04em] text-fg-4 uppercase">{title}</h3>
+		<h3 class="m-0 px-[6px] font-mono text-small font-medium text-fg-muted">{title}</h3>
 	{/if}
 	<ul class="m-0 flex list-none flex-col gap-[2px] p-0">
 		{#each processes as row (row.id)}
 			{@const halting = stopping.includes(row.id)}
-			<li class="flex min-w-0 items-center gap-[6px] rounded-[7px] pr-[4px] transition-colors duration-100 hover:bg-white/4" data-background-process={row.id} data-background-state={row.state}>
+			<li class="flex min-w-0 items-center gap-[6px] rounded-control pr-[4px] transition-colors duration-100 hover:bg-surface-hover" data-background-process={row.id} data-background-state={row.state}>
 				<span class="flex min-w-0 flex-1 items-start gap-[8px] px-[6px] py-[5px]">
 					<span class="flex h-[17px] w-[10px] flex-none items-center justify-center">
 						{#if row.state === "running"}<Spinner size={10} />{:else}<StatusDot tone={row.state === "stopped" ? "muted" : "green"} size={7} />{/if}
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-						<span class="min-w-0 truncate font-mono text-[11.5px] leading-[17px] text-fg-2" title={row.command} data-background-command>{row.command}</span>
-						<span class={cx("font-mono text-[10.5px] tabular-nums", row.state === "running" ? "text-accent-text" : "text-fg-5")} data-background-duration>{halting ? "stopping…" : backgroundStateText(row, now)}</span>
+						<span class="min-w-0 truncate font-mono text-small text-fg" title={row.command} data-background-command>{row.command}</span>
+						<span class={cx("font-mono text-small tabular-nums", row.state === "running" ? "text-accent-text" : "text-fg-muted")} data-background-duration>{halting ? "stopping…" : backgroundStateText(row, now)}</span>
 					</span>
 				</span>
 				{#if onstop && row.state === "running"}
 					<button
 						type="button"
-						class="flex flex-none cursor-pointer items-center gap-[4px] rounded-[5px] border border-line-soft bg-transparent px-[6px] py-[2px] font-mono text-[10.5px] text-fg-3 transition-colors duration-100 hover:border-line-2 hover:text-fg disabled:cursor-default disabled:opacity-60"
+						class="flex flex-none cursor-pointer items-center gap-[4px] rounded-control border border-line bg-transparent px-[6px] py-[2px] font-mono text-small text-fg-muted transition-colors duration-100 hover:border-line-strong hover:text-fg disabled:cursor-default disabled:opacity-60"
 						disabled={halting}
 						title="Stop this process only; the others go on"
 						aria-label="Stop {row.command}"
@@ -87,6 +87,6 @@
 		{/each}
 	</ul>
 	{#if note}
-		<p class="m-0 px-[6px] text-[11px] leading-[1.45] text-fg-5" data-background-note>{note}</p>
+		<p class="m-0 px-[6px] text-small text-fg-muted" data-background-note>{note}</p>
 	{/if}
 </section>

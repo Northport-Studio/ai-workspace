@@ -13,9 +13,9 @@
 	const gutter = $derived(Array.from({ length: lineCount }, (_, i) => i + 1).join("\n"));
 </script>
 
-<div class="hljs-host flex min-h-0 flex-1 items-start overflow-auto px-[22px] py-[18px] font-mono text-[13px] leading-[1.8] text-fg-2">
+<div class="hljs-host flex min-h-0 flex-1 items-start overflow-auto px-[22px] py-[18px] font-mono text-small text-fg">
 	{#if numbers}
-		<pre class="m-0 mr-[18px] flex-none select-none text-right font-[inherit] text-fg-8" aria-hidden="true">{gutter}</pre>
+		<pre class="m-0 mr-[18px] flex-none select-none text-right font-[inherit] text-fg-muted" aria-hidden="true">{gutter}</pre>
 	{/if}
 	<pre class="m-0 flex-none font-[inherit]">{#if html !== undefined}{@html html}{:else}{text}{/if}</pre>
 </div>

@@ -110,7 +110,7 @@
 			oninput={(v) => (draft = v)}
 			onkeydown={(event) => event.key === "Escape" && cancel()}
 		/>
-		<Button type="submit" size="sm" loading={saving}>Save</Button>
+		<Button variant="primary" type="submit" size="sm" loading={saving}>Save</Button>
 		<Button variant="ghost" size="sm" disabled={saving} onclick={cancel}>Cancel</Button>
 	</form>
 {/snippet}
@@ -118,8 +118,8 @@
 <!-- The value chip and its Edit button stay together when the row wraps on a narrow screen. -->
 {#snippet editable(field: "name" | "slug", value: string)}
 	<div class="flex min-w-0 items-center gap-[10px]">
-		<span class="min-w-0 truncate rounded-[6px] bg-input px-[9px] py-[5px] font-mono text-[12px] text-fg-2">{value}</span>
-		<Button variant="outline" size="xs" onclick={() => edit(field)}>Edit</Button>
+		<span class="min-w-0 truncate rounded-control bg-bg px-[9px] py-[5px] font-mono text-small text-fg">{value}</span>
+		<Button variant="secondary" size="sm" onclick={() => edit(field)}>Edit</Button>
 	</div>
 {/snippet}
 
@@ -151,13 +151,13 @@
 		</SettingRow>
 
 		{#if !orgState.isAdmin}
-			<p class="m-0 text-[12px] text-fg-5">Only admins can change these settings.</p>
+			<p class="m-0 text-small text-fg-muted">Only admins can change these settings.</p>
 		{/if}
 
 		{#if org.role === "owner"}
 			<SettingsHeading title="Danger zone" />
 			<SettingRow tone="danger" label="Delete organization" description="Removes the organization, its workspaces and its members. This cannot be undone.">
-				<Button variant="danger-outline" size="xs" onclick={openDelete}>Delete…</Button>
+				<Button variant="danger" size="sm" onclick={openDelete}>Delete…</Button>
 			</SettingRow>
 		{/if}
 	</div>
@@ -174,7 +174,7 @@
 			>
 				<DialogHeader title="Delete {org.name}?" />
 				<DialogBody>
-					<p class="m-0 text-[13px] leading-[1.55] text-fg-2">
+					<p class="m-0 text-small text-fg">
 						This removes the organization with its workspaces, members and pending invites for everyone. It cannot be undone.
 					</p>
 					<TextField label="Type {org.name} to confirm" name="confirm-name" autocomplete="off" error={deleteError} value={deleteText} oninput={(v) => (deleteText = v)} />

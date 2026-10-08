@@ -87,7 +87,7 @@
 </script>
 
 <SettingsHeading first title="Runners" description="Every runner: the official ones this instance offers to all organizations, and each organization's own.">
-	{#snippet aside()}<Button variant="outline" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official runner</Button>{/snippet}
+	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (created = null), (name = ""))}>Register official runner</Button>{/snippet}
 </SettingsHeading>
 {#if !admin.runners}
 	<Skeleton width={240} />
@@ -107,9 +107,9 @@
 				problem={runner.capabilities?.dataDirProblem ?? undefined}
 			>
 				{#snippet trailing()}
-					<Button variant="ghost" size="xs" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once · {runner.load.cpuThreshold}% load</Button>
+					<Button variant="ghost" size="sm" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once · {runner.load.cpuThreshold}% load</Button>
 					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
-						<Button size="xs" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
+						<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
 					{/if}
 				{/snippet}
 			</RunnerRow>
@@ -147,7 +147,7 @@
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="ghost" size="sm" onclick={() => (limitId = null)}>Cancel</Button>
-			<Button size="sm" loading={admin.busy === `limit:${limitRunner.id}`} disabled={limitValue === undefined || limitValue === limitRunner.agentConcurrency} onclick={() => limitRunner && saveLimit(limitRunner)}>Save limit</Button>
+			<Button variant="primary" size="sm" loading={admin.busy === `limit:${limitRunner.id}`} disabled={limitValue === undefined || limitValue === limitRunner.agentConcurrency} onclick={() => limitRunner && saveLimit(limitRunner)}>Save limit</Button>
 		</DialogFooter>
 	</Modal>
 {/if}
@@ -165,16 +165,16 @@
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="ghost" size="sm" onclick={() => (registering = false)}>Cancel</Button>
-				<Button size="sm" loading={admin.busy === "register"} disabled={name.trim().length < 3} onclick={register}>Register</Button>
+				<Button variant="primary" size="sm" loading={admin.busy === "register"} disabled={name.trim().length < 3} onclick={register}>Register</Button>
 			</DialogFooter>
 		{:else}
 			<DialogHeader title="Start {created.name}" description="Run this on the machine. The token is shown only now." />
 			<DialogBody>
-				<code class="block select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{created.command}</code>
+				<code class="block select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{created.command}</code>
 			</DialogBody>
 			<DialogFooter>
-				<Button variant="soft" size="sm" onclick={async () => created && (await copyText(created.command)) && toasts.show("Command copied")}>Copy command</Button>
-				<Button variant="light" size="sm" onclick={() => (registering = false)}>Done</Button>
+				<Button variant="secondary" size="sm" onclick={async () => created && (await copyText(created.command)) && toasts.show("Command copied")}>Copy command</Button>
+				<Button variant="primary" size="sm" onclick={() => (registering = false)}>Done</Button>
 			</DialogFooter>
 		{/if}
 	</Modal>

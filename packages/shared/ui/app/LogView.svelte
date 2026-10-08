@@ -37,7 +37,7 @@
 	let following = $state(true);
 
 	const STREAM: Record<LogLine["stream"], string> = {
-		build: "text-fg-4",
+		build: "text-fg-muted",
 		run: "text-fg",
 		system: "text-accent-text",
 	};
@@ -63,32 +63,32 @@
 	});
 </script>
 
-<div class={cx("flex min-h-0 flex-col overflow-hidden bg-paper-panel text-fg", klass)} data-log-view data-log-lines={lines.length}>
+<div class={cx("flex min-h-0 flex-col overflow-hidden bg-bg-subtle text-fg", klass)} data-log-view data-log-lines={lines.length}>
 	<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line px-[12px] py-[7px]">
-		{#if title}<span class="min-w-0 truncate font-mono text-[12px] font-semibold">{title}</span>{/if}
-		{#if live}<span class="flex items-center gap-[5px] font-mono text-[10.5px] text-green"><span class="size-[6px] rounded-full bg-green"></span>live</span>{/if}
+		{#if title}<span class="min-w-0 truncate font-mono text-small font-semibold">{title}</span>{/if}
+		{#if live}<span class="flex items-center gap-[5px] font-mono text-small text-ok-text"><span class="size-[6px] rounded-full bg-ok"></span>live</span>{/if}
 		<span class="flex-1"></span>
 		{#if !following && lines.length}
-			<Button variant="ghost" size="xs" onclick={() => ((following = true), void toEnd())}>Jump to latest</Button>
+			<Button variant="ghost" size="sm" onclick={() => ((following = true), void toEnd())}>Jump to latest</Button>
 		{/if}
-		{#if oncopy}<Button variant="ghost" size="xs" disabled={!lines.length} onclick={() => oncopy()}>Copy</Button>{/if}
-		{#if onclear}<Button variant="ghost" size="xs" disabled={!lines.length} onclick={() => onclear()}>Clear</Button>{/if}
-		{#if onclose}<Button variant="ghost" size="xs" onclick={() => onclose()}>Close</Button>{/if}
+		{#if oncopy}<Button variant="ghost" size="sm" disabled={!lines.length} onclick={() => oncopy()}>Copy</Button>{/if}
+		{#if onclear}<Button variant="ghost" size="sm" disabled={!lines.length} onclick={() => onclear()}>Clear</Button>{/if}
+		{#if onclose}<Button variant="ghost" size="sm" onclick={() => onclose()}>Close</Button>{/if}
 	</div>
-	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-[11.5px] leading-[1.55]" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
+	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-small" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
 		{#if error}
-			<p class="m-0 px-[12px] py-[6px] text-red">{error}</p>
+			<p class="m-0 px-[12px] py-[6px] text-danger-text">{error}</p>
 		{/if}
 		{#each lines as line (line.seq)}
-			<div class={cx("flex gap-[10px] px-[12px] hover:bg-white/4", STREAM[line.stream])} data-stream={line.stream}>
-				<span class="flex-none select-none text-fg-5">{time(line.t)}</span>
+			<div class={cx("flex gap-[10px] px-[12px] hover:bg-surface-hover", STREAM[line.stream])} data-stream={line.stream}>
+				<span class="flex-none select-none text-fg-muted">{time(line.t)}</span>
 				<span class="min-w-0 whitespace-pre-wrap break-words">{line.text}</span>
 			</div>
 		{:else}
 			{#if loading}
-				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-fg-5"><Spinner size={9} />Reading the log…</div>
+				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-fg-muted"><Spinner size={9} />Reading the log…</div>
 			{:else if !error}
-				<p class="m-0 px-[12px] py-[6px] text-fg-5">No log lines yet.</p>
+				<p class="m-0 px-[12px] py-[6px] text-fg-muted">No log lines yet.</p>
 			{/if}
 		{/each}
 	</div>

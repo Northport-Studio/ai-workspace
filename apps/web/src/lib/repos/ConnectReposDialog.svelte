@@ -60,14 +60,14 @@
 		{#if github.error && !github.status}
 			<Banner tone="red">
 				{github.error}
-				{#snippet action()}<Button variant="outline" size="xs" onclick={() => github.load()}>Try again</Button>{/snippet}
+				{#snippet action()}<Button variant="secondary" size="sm" onclick={() => github.load()}>Try again</Button>{/snippet}
 			</Banner>
 		{:else if needsApp}
 			<div data-connect-install>
 				<Banner tone="info">
 					{isAdmin ? "Install the GitHub App on the account that owns your repositories to choose which ones Yard can see." : "The GitHub App is not installed for this organization yet. Ask an admin to install it."}
 					{#snippet action()}
-						{#if isAdmin}<Button size="xs" loading={github.busy === "install"} onclick={install}>Install GitHub App</Button>{/if}
+						{#if isAdmin}<Button variant="primary" size="sm" loading={github.busy === "install"} onclick={install}>Install GitHub App</Button>{/if}
 					{/snippet}
 				</Banner>
 			</div>
@@ -78,7 +78,7 @@
 		<AddRepoPanel {github} {repos} onreconnect={reconnect} />
 	</DialogBody>
 	<DialogFooter justify="between">
-		<span class="text-[12px] text-fg-4">{connected === 0 ? "Nothing connected yet" : `${connected} connected`}</span>
-		<Button size="sm" onclick={onclose}>Done</Button>
+		<span class="text-small text-fg-muted">{connected === 0 ? "Nothing connected yet" : `${connected} connected`}</span>
+		<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
 	</DialogFooter>
 </Modal>

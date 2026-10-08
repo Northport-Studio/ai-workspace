@@ -105,7 +105,7 @@
 	});
 </script>
 
-<span class={cx("flex-col gap-[6px] text-[12.5px] text-fg-3", full ? "flex w-full" : "inline-flex", klass)}>
+<span class={cx("flex-col gap-[6px] text-small text-fg-muted", full ? "flex w-full" : "inline-flex", klass)}>
 	{#if label && !hideLabel}<span id="{uid}-label">{label}</span>{/if}
 	<button
 		bind:this={trigger}
@@ -122,14 +122,14 @@
 		onkeydown={keydown}
 		class={cx(
 			// Line heights and the gap before the arrow give the box the size of the design's native selects (30px and 39px tall).
-			"flex items-center justify-between gap-[16px] border bg-input text-left transition-colors duration-100",
-			size === "sm" ? "rounded-[6px] border-line-2 px-[8px] py-[5px] text-[12px] leading-[18px] text-fg-2" : "rounded-[8px] border-line-3 px-[10px] py-[9px] text-[13px] leading-[19px] text-fg",
-			open && "border-accent/70",
+			"flex items-center justify-between gap-[16px] border bg-bg text-left transition-colors duration-100",
+			size === "sm" ? "rounded-control border-line-strong px-[8px] py-[5px] text-small text-fg" : "rounded-panel border-line-strong px-[10px] py-[9px] text-small text-fg",
+			open && "border-accent",
 			disabled && "opacity-60",
 		)}
 	>
-		<span id="{uid}-value" class={cx("min-w-0 truncate", !selected && "text-fg-5")}>{selected ? selected.label : placeholder}</span>
-		<span class="flex-none text-[11px] text-fg-4" aria-hidden="true">▾</span>
+		<span id="{uid}-value" class={cx("min-w-0 truncate", !selected && "text-fg-muted")}>{selected ? selected.label : placeholder}</span>
+		<span class="flex-none text-small text-fg-muted" aria-hidden="true">▾</span>
 	</button>
 </span>
 
@@ -144,7 +144,7 @@
 		aria-labelledby={label && !hideLabel ? `${uid}-label` : undefined}
 		aria-label={label ? (hideLabel ? label : undefined) : placeholder}
 		onmousedown={(e) => e.preventDefault()}
-		class="z-[60] flex max-h-[280px] flex-col overflow-auto rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu"
+		class="z-[60] flex max-h-[280px] flex-col overflow-auto rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay"
 	>
 		{#each options as option, i (option.value)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -157,14 +157,14 @@
 				onclick={() => pick(i)}
 				onpointermove={() => !option.disabled && (active = i)}
 				class={cx(
-					"flex items-center gap-[9px] whitespace-nowrap rounded-[7px] text-fg",
-					size === "sm" ? "px-[8px] py-[6px] text-[12px]" : "p-[8px] text-[13px]",
+					"flex items-center gap-[9px] whitespace-nowrap rounded-control text-fg",
+					size === "sm" ? "px-[8px] py-[6px] text-small" : "p-[8px] text-small",
 					option.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
-					i === active && "bg-hover-3",
+					i === active && "bg-surface-active",
 				)}
 			>
 				<span class="flex-1">{option.label}</span>
-				{#if option.hint}<span class="text-[11.5px] text-fg-4">{option.hint}</span>{/if}
+				{#if option.hint}<span class="text-small text-fg-muted">{option.hint}</span>{/if}
 				<span class="w-[10px] flex-none text-accent-text" aria-hidden="true">{option.value === value ? "✓" : ""}</span>
 			</div>
 		{/each}

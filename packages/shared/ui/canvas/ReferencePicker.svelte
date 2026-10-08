@@ -84,7 +84,7 @@
 <div class="flex flex-col text-fg" data-reference-picker>
 	{#if search}
 		<label class="flex items-center gap-[8px] border-b border-line px-[11px] py-[9px]">
-			<Icon name="search" size={13} class="flex-none text-fg-4" />
+			<Icon name="search" size={13} class="flex-none text-fg-muted" />
 			<input
 				use:focusOnMount
 				type="text"
@@ -98,7 +98,7 @@
 				spellcheck="false"
 				value={query}
 				{placeholder}
-				class="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-fg outline-none placeholder:text-fg-5"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
 				oninput={(event) => onquery(event.currentTarget.value)}
 				onkeydown={searchKey}
 			/>
@@ -110,7 +110,7 @@
 		{#each items as item, i (item.id)}
 			{@const active = item.id === activeId}
 			{#if item.group && item.group !== items[i - 1]?.group}
-				<span class={cx("px-[8px] pb-[3px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-5", i === 0 ? "pt-[4px]" : "pt-[9px]")}>{item.group.toUpperCase()}</span>
+				<span class={cx("px-[8px] pb-[3px] font-mono text-small font-medium text-fg-muted", i === 0 ? "pt-[4px]" : "pt-[9px]")}>{item.group.toUpperCase()}</span>
 			{/if}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
 			<div
@@ -121,7 +121,7 @@
 				aria-selected={active}
 				aria-disabled={busyId !== null}
 				data-reference-option={item.title}
-				class={cx("flex cursor-pointer items-center gap-[8px] rounded-[7px] px-[8px] py-[7px] text-[13px]", active ? "bg-hover-3" : "bg-transparent", busyId !== null && busyId !== item.id && "opacity-50")}
+				class={cx("flex cursor-pointer items-center gap-[8px] rounded-control px-[8px] py-[7px] text-small", active ? "bg-surface-active" : "bg-transparent", busyId !== null && busyId !== item.id && "opacity-50")}
 				onpointermove={() => {
 					if (!active) onactive(item.id);
 				}}
@@ -129,12 +129,12 @@
 					if (!busyId) onpick(item.id);
 				}}
 			>
-				<Icon name={ICON[item.kind]} size={13} class="flex-none text-fg-4" />
+				<Icon name={ICON[item.kind]} size={13} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate">{item.title}</span>
-				{#if busyId === item.id}<Spinner size={11} />{:else if item.meta}<span class="max-w-[45%] flex-none truncate font-mono text-[10px] text-fg-5">{item.meta}</span>{/if}
+				{#if busyId === item.id}<Spinner size={11} />{:else if item.meta}<span class="max-w-[45%] flex-none truncate font-mono text-small text-fg-muted">{item.meta}</span>{/if}
 			</div>
 		{:else}
-			<span class="px-[8px] py-[10px] text-[12px] leading-[1.4] text-fg-4">{#if loading}Loading…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else}{empty}{/if}</span>
+			<span class="px-[8px] py-[10px] text-small text-fg-muted">{#if loading}Loading…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else}{empty}{/if}</span>
 		{/each}
 	</div>
 </div>

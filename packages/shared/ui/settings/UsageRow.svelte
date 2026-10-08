@@ -33,12 +33,12 @@
 </script>
 
 <!-- One container's live numbers: who it is, whether it runs, then CPU and memory against what it may use. -->
-<div class="flex min-w-0 flex-col gap-[7px] rounded-[9px] bg-input px-[12px] py-[10px]" data-usage-row={name} data-running={running}>
+<div class="flex min-w-0 flex-col gap-[7px] rounded-panel bg-bg px-[12px] py-[10px]" data-usage-row={name} data-running={running}>
 	<div class="flex min-w-0 items-center gap-[8px]">
 		<StatusDot tone={stale || !running ? "muted" : "green"} size={7} />
-		<span class={cx("min-w-0 flex-1 truncate text-[13px]", stale ? "text-fg-4" : "text-fg")} title={name}>{name}</span>
-		{#if kind}<span class="flex-none font-mono text-[10px] text-fg-5">{kind}</span>{/if}
-		<span class={cx("flex-none font-mono text-[10.5px]", running && !stale ? "text-green" : "text-fg-5")}>{running ? "running" : "stopped"}</span>
+		<span class={cx("min-w-0 flex-1 truncate text-small", stale ? "text-fg-muted" : "text-fg")} title={name}>{name}</span>
+		{#if kind}<span class="flex-none font-mono text-small text-fg-muted">{kind}</span>{/if}
+		<span class={cx("flex-none font-mono text-small", running && !stale ? "text-ok-text" : "text-fg-muted")}>{running ? "running" : "stopped"}</span>
 	</div>
 	{#if running}
 		<div class="grid min-w-0 gap-x-[18px] gap-y-[5px] sm:grid-cols-2">
@@ -47,11 +47,11 @@
 		</div>
 	{/if}
 	{#if (running && (network || processes !== null || peak)) || kills > 0}
-		<div class="flex flex-wrap gap-x-[14px] gap-y-[2px] font-mono text-[10.5px] text-fg-5">
+		<div class="flex flex-wrap gap-x-[14px] gap-y-[2px] font-mono text-small text-fg-muted">
 			{#if running && peak}<span data-usage-peak>peak {peak}</span>{/if}
 			{#if running && network}<span data-usage-network>{network}</span>{/if}
 			{#if running && processes !== null}<span>{processes} {processes === 1 ? "process" : "processes"}</span>{/if}
-			{#if kills > 0}<span class="text-red" data-usage-kills>{kills} memory {kills === 1 ? "kill" : "kills"} in 24 h</span>{/if}
+			{#if kills > 0}<span class="text-danger-text" data-usage-kills>{kills} memory {kills === 1 ? "kill" : "kills"} in 24 h</span>{/if}
 		</div>
 	{/if}
 </div>

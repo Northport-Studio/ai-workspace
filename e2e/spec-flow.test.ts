@@ -1130,7 +1130,7 @@ describe("the other ways a project can go", () => {
 			await note(hannah, "Open questions").first().click({ position: { x: 120, y: 10 } });
 			const actions = hannah.locator("[aria-label='Block actions']");
 			await actions.waitFor(T);
-			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(actions)).toEqual(["Expand", "Ask the agent"]);
 			expect(await hannah.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
 			// A badge still follows the block to its projects, but its menu neither links, unlinks nor archives.

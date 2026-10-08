@@ -18,15 +18,15 @@
 
 <div class="flex min-h-0 flex-1 flex-col" data-file-expanded={shown}>
 	{#if shown === "other"}
-		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-input p-[24px] text-center">
-			<span class="max-w-[560px] break-words text-[20px] font-semibold">{block.title}</span>
-			<span class="font-mono text-[12.5px] text-fg-4">{formatBytes(block.size)}{block.mime ? ` · ${block.mime}` : ""}</span>
-			<span class="max-w-[420px] text-[12.5px] leading-[1.5] text-fg-4">There is no preview for this kind of file.</span>
-			<Button variant="soft" size="sm" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>
+		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-[12px] overflow-auto bg-bg p-[24px] text-center">
+			<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
+			<span class="font-mono text-small text-fg-muted">{formatBytes(block.size)}{block.mime ? ` · ${block.mime}` : ""}</span>
+			<span class="max-w-[420px] text-small text-fg-muted">There is no preview for this kind of file.</span>
+			<Button variant="secondary" size="sm" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>
 		</div>
 	{:else}
 		<FilePreview kind={shown} name={block.title} mode="full" src={preview.src} text={preview.text} offline={canvas.offline} onretry={() => preview.retry()} />
-		<div class="flex flex-none items-center gap-[10px] border-t border-line-soft bg-surface px-[14px] py-[8px] font-mono text-[11.5px] text-fg-4">
+		<div class="flex flex-none items-center gap-[10px] border-t border-line bg-surface px-[14px] py-[8px] font-mono text-small text-fg-muted">
 			<span class="min-w-0 flex-1 truncate">{block.file}{block.size !== undefined ? ` · ${formatBytes(block.size)}` : ""}</span>
 			<Button variant="ghost" size="sm" disabled={!block.file || block.uploading} onclick={() => canvas.download(block)}>Download</Button>
 		</div>

@@ -40,8 +40,8 @@
 					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Pill tone={TONE[info.tone]} round>{info.label}</Pill></span>{/snippet}
 					{#snippet actions()}
 						{#if projects.canEdit}
-							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
-							<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
+							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
+							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
 						{/if}
 					{/snippet}
 				</SettingsListRow>
@@ -54,7 +54,7 @@
 
 <SettingsSection title={`Closed projects · ${projects.closed.length}`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened. Deleting one removes it for good.">
 	{#snippet aside()}
-		{#if archived !== null && projects.closed.length > 0}<span class="font-mono text-[11px] text-fg-3" data-closed-size>{bytes(archived)} on disk</span>{/if}
+		{#if archived !== null && projects.closed.length > 0}<span class="font-mono text-small text-fg-muted" data-closed-size>{bytes(archived)} on disk</span>{/if}
 	{/snippet}
 	<div class="flex min-w-0 flex-col gap-[6px]" data-closed-projects data-count={projects.closed.length}>
 		{#each projects.closed as container (container.id)}
@@ -62,8 +62,8 @@
 				<SettingsListRow title={container.title} meta={`closed ${relativeTime(container.closedAt)}`} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet actions()}
 						{#if projects.canEdit}
-							<Button variant="outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
-							<Button variant="danger-outline" size="xs" disabled={projects.isBusy(container.id)} onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</Button>
+							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
+							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</Button>
 						{/if}
 					{/snippet}
 				</SettingsListRow>
@@ -73,12 +73,12 @@
 		{/each}
 	</div>
 	{#if session.isOwner && projects.closed.length > 0}
-		<div class="flex flex-wrap items-center gap-[12px] rounded-[9px] border border-red-tint/30 px-[12px] py-[10px]" data-purge>
+		<div class="flex flex-wrap items-center gap-[12px] rounded-panel border border-danger px-[12px] py-[10px]" data-purge>
 			<div class="flex min-w-0 flex-1 basis-[200px] flex-col gap-[2px]">
-				<span class="text-[13px] text-red-text">Delete all closed projects</span>
-				<span class="text-[11.5px] text-fg-5">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the runner to be online."}</span>
+				<span class="text-small text-danger-text">Delete all closed projects</span>
+				<span class="text-small text-fg-muted">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the runner to be online."}</span>
 			</div>
-			<Button variant="danger-outline" size="sm" disabled={!projects.canPurge} onclick={() => ((typed = ""), (projects.purgeError = null), (projects.confirmingPurge = true))}>Delete all…</Button>
+			<Button variant="danger" size="sm" disabled={!projects.canPurge} onclick={() => ((typed = ""), (projects.purgeError = null), (projects.confirmingPurge = true))}>Delete all…</Button>
 		</div>
 	{/if}
 </SettingsSection>
@@ -87,8 +87,8 @@
 	{@const count = projects.closed.length}
 	<Modal width={460} label="Delete all closed projects?" onclose={() => !projects.purging && (projects.confirmingPurge = false)}>
 		<div class="flex flex-col gap-[10px] p-[20px]" data-dialog="purge-closed">
-			<h2 class="m-0 text-[16px] font-semibold">Delete {count === 1 ? "1 closed project" : `all ${count} closed projects`}?</h2>
-			<p class="m-0 text-[13px] leading-[1.55] text-fg-2">This cannot be undone: their specs, canvases, chats and files are removed from the runner{archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.</p>
+			<h2 class="m-0 text-body font-semibold">Delete {count === 1 ? "1 closed project" : `all ${count} closed projects`}?</h2>
+			<p class="m-0 text-small text-fg">This cannot be undone: their specs, canvases, chats and files are removed from the runner{archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.</p>
 			<TextField label={`Type "${PHRASE}" to confirm`} name="confirm-purge" value={typed} size="sm" oninput={(value) => (typed = value)} onenter={() => typed.trim().toLowerCase() === PHRASE && projects.purge()} />
 			{#if projects.purgeError}<Banner tone="red">{projects.purgeError}</Banner>{/if}
 		</div>

@@ -23,9 +23,9 @@
 
 	let { agentName, keyHint, apiKey, error = null, busy = false, oninput, onsubmit, onsignin, oncancel }: Props = $props();
 
-	const CARD = "flex min-w-0 flex-col gap-[10px] rounded-[10px] border border-line bg-input p-[13px]";
-	const TITLE = "text-[13.5px] font-semibold leading-[1.3] text-fg";
-	const TEXT = "text-[12.5px] leading-[1.5] text-fg-3";
+	const CARD = "flex min-w-0 flex-col gap-[10px] rounded-panel border border-line bg-bg p-[13px]";
+	const TITLE = "text-small font-semibold text-fg";
+	const TEXT = "text-small text-fg-muted";
 </script>
 
 <div class="flex flex-col gap-[14px] text-fg" data-agent-add>
@@ -35,7 +35,7 @@
 			<div class={CARD} data-agent-add-way="login">
 				<span class={TITLE}>Sign in with {agentName}</span>
 				<span class="{TEXT} flex-1">Uses your {agentName} account. Its own sign-in runs on one of your runners; nothing is typed into Yard except a code.</span>
-				<Button variant="soft" size="sm" class="self-start" disabled={busy} onclick={() => onsignin()}>Sign in</Button>
+				<Button variant="secondary" size="sm" class="self-start" disabled={busy} onclick={() => onsignin()}>Sign in</Button>
 			</div>
 		{/if}
 		<div class={CARD} data-agent-add-way="key">
@@ -56,8 +56,8 @@
 				{oninput}
 				onenter={() => apiKey.trim() && onsubmit()}
 			/>
-			<span class="{TEXT} flex-1 text-fg-4">Yard stores it encrypted and never shows it again.</span>
-			<Button size="sm" class="self-start" loading={busy && !!apiKey} disabled={busy || !apiKey.trim()} onclick={() => onsubmit()}>{onsignin ? "Add key" : "Replace key"}</Button>
+			<span class="{TEXT} flex-1 text-fg-muted">Yard stores it encrypted and never shows it again.</span>
+			<Button variant="primary" size="sm" class="self-start" loading={busy && !!apiKey} disabled={busy || !apiKey.trim()} onclick={() => onsubmit()}>{onsignin ? "Add key" : "Replace key"}</Button>
 		</div>
 	</div>
 	<div class="flex items-center justify-end">

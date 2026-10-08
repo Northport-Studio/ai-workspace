@@ -10,10 +10,10 @@
 </script>
 
 {#if visible}
-	<div class="pointer-events-none absolute inset-0 z-40 leading-[normal]" role="status">
-		<div class="absolute inset-[12px] flex flex-col items-center justify-center gap-[6px] rounded-[16px] border-2 border-dashed border-accent bg-accent/8 text-center">
-			<span class="text-[15px] font-semibold">Drop to add to the canvas</span>
-			{#if hint}<span class="text-[12px] text-fg-3">{hint}</span>{/if}
+	<div class="pointer-events-none absolute inset-0 z-40" role="status">
+		<div class="absolute inset-[12px] flex flex-col items-center justify-center gap-[6px] rounded-panel border-2 border-dashed border-accent bg-accent-subtle text-center">
+			<span class="text-body font-semibold">Drop to add to the canvas</span>
+			{#if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 		</div>
 	</div>
 {/if}

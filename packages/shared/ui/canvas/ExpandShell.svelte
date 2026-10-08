@@ -34,7 +34,7 @@
 		data-nodrag="1"
 		data-expand-variant={variant}
 		class={cx(
-			"flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface-2 leading-[normal]",
+			"flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface",
 			variant === "overlay" ? "h-full w-full" : "absolute inset-0 z-40",
 		)}
 	>
@@ -45,15 +45,15 @@
 			style={variant === "full" ? "padding-left:calc(12px + var(--expand-edge-left, 0px));padding-right:calc(12px + var(--expand-edge-right, 0px))" : "padding-left:16px;padding-right:16px"}
 		>
 			<Badge>{kind}</Badge>
-			<span class="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</span>
+			<span class="min-w-0 flex-1 truncate text-small font-semibold">{title}</span>
 			{#if tools}{@render tools()}{/if}
 			<button
 				type="button"
 				title="Close (Esc)"
 				data-expand-close
 				class={cx(
-					"flex flex-none items-center gap-[6px] rounded-[7px] border-none bg-hover-3 text-fg hover:brightness-115",
-					variant === "full" ? "px-[12px] py-[9px] text-[13px]" : "px-[10px] py-[6px] text-[12px]",
+					"flex flex-none items-center gap-[6px] rounded-control border-none bg-surface-active text-fg hover:brightness-115",
+					variant === "full" ? "px-[12px] py-[9px] text-small" : "px-[10px] py-[6px] text-small",
 				)}
 				onclick={() => oncollapse()}
 			>

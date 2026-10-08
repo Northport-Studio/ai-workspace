@@ -46,13 +46,13 @@
 
 	/** Colours by kind, from the avatar palette: the same kind reads the same in both pictures. */
 	const FILL: Record<OrganizePreviewRect["kind"], string> = {
-		note: "var(--color-avatar-5)",
-		image: "var(--color-avatar-2)",
-		file: "var(--color-avatar-6)",
-		link: "var(--color-avatar-1)",
-		repo: "var(--color-avatar-3)",
-		group: "var(--color-avatar-4)",
-		other: "var(--color-fg-6)",
+		note: "var(--avatar-5)",
+		image: "var(--avatar-2)",
+		file: "var(--avatar-6)",
+		link: "var(--avatar-1)",
+		repo: "var(--avatar-3)",
+		group: "var(--avatar-4)",
+		other: "var(--text-muted)",
 	};
 	const LEGEND: { kind: OrganizePreviewRect["kind"]; label: string }[] = [
 		{ kind: "note", label: "Notes" },
@@ -80,11 +80,11 @@
 
 {#snippet picture(rects: OrganizePreviewRect[], caption: string, which: string)}
 	<figure class="m-0 flex min-w-0 flex-1 flex-col gap-[6px]">
-		<figcaption class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{caption}</figcaption>
+		<figcaption class="font-mono text-small font-medium text-fg-muted">{caption}</figcaption>
 		<svg
 			viewBox="{frame.x} {frame.y} {frame.w} {frame.h}"
 			preserveAspectRatio="xMidYMid meet"
-			class="aspect-[4/3] w-full rounded-[9px] border border-line bg-bg"
+			class="aspect-[4/3] w-full rounded-panel border border-line bg-bg"
 			role="img"
 			aria-label="{caption}: {rects.length} blocks"
 			data-organize-preview={which}
@@ -106,7 +106,7 @@
 			</div>
 			{#if mode === "proximity"}
 				<div class="flex flex-wrap items-center justify-between gap-[8px]" data-organize-distance>
-					<span class="text-[12.5px] text-fg-3">Blocks count as together when they are</span>
+					<span class="text-small text-fg-muted">Blocks count as together when they are</span>
 					<Segmented label="Island distance" items={distances.map((choice) => ({ value: String(choice.value), label: choice.label }))} value={String(distance)} onchange={(value) => ondistance(Number(value))} />
 				</div>
 			{/if}
@@ -116,14 +116,14 @@
 			</div>
 			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[4px]">
 				{#each present as entry (entry.kind)}
-					<span class="flex items-center gap-[5px] text-[11.5px] text-fg-4"><span class="h-[8px] w-[8px] rounded-[2px]" style="background:{FILL[entry.kind]}" aria-hidden="true"></span>{entry.label}</span>
+					<span class="flex items-center gap-[5px] text-small text-fg-muted"><span class="h-[8px] w-[8px] rounded-control" style="background:{FILL[entry.kind]}" aria-hidden="true"></span>{entry.label}</span>
 				{/each}
 			</div>
-			<p class="m-0 text-[13px] text-fg-2" role="status" data-organize-summary>{summary}</p>
+			<p class="m-0 text-small text-fg" role="status" data-organize-summary>{summary}</p>
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="ghost" size="sm" onclick={() => oncancel()}>Cancel</Button>
-			<Button variant="ink" size="sm" class="!px-[14px]" disabled={moves === 0} onclick={() => onapply()}>{moves === 0 ? "Already organized" : `Organize ${moves === 1 ? "1 block" : `${moves} blocks`}`}</Button>
+			<Button variant="primary" size="sm" class="!px-[14px]" disabled={moves === 0} onclick={() => onapply()}>{moves === 0 ? "Already organized" : `Organize ${moves === 1 ? "1 block" : `${moves} blocks`}`}</Button>
 		</DialogFooter>
 	</div>
 </Modal>

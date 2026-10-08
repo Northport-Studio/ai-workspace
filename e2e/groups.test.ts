@@ -216,7 +216,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Ungroup: the group goes, its blocks are on the canvas from where the group was, and selected.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			expect(await blockActionNames(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Comment", "Pin", "Link to project", "Delete…"]);
+			expect(await blockActionNames(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent", "Rename", "Ungroup", "Comment", "Pin", "Link to project", "Delete…"]);
 			const group = await posOf(alex, ids.research);
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
@@ -754,7 +754,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// The note made here: it asks, and Cancel leaves the workspace alone.
 				const before = await topCount(alex);
 				await pickOn(found);
-				expect(await blockActionNames(actions(found))).toEqual(["Edit", "Ask AI", "Comment", "Take into workspace", "Delete…"]);
+				expect(await blockActionNames(actions(found))).toEqual(["Edit", "Ask the agent", "Comment", "Take into workspace", "Delete…"]);
 				await blockAction(actions(found), "Take into workspace");
 				const take = dialog(project, 'Take "Agent findings" into the workspace?');
 				await take.waitFor({ timeout: 5000 });
@@ -881,7 +881,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI", "Rename", "Ungroup", "Comment", "Pin", "Link to project", "Delete…"]);
+			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent", "Rename", "Ungroup", "Comment", "Pin", "Link to project", "Delete…"]);
 			await blockAction(byId(alex, old).getByRole("toolbar", { name: "Block actions" }), "Rename");
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");
@@ -1236,7 +1236,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge's menu only follows the projects, the branch cannot be chosen.
 			await pick(alex, ids.thread);
-			expect(await blockActionNames(byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent"]);
 			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			expect(await badge(alex, ids.thread)).toBe("IN 1 PROJECT");
 			await byId(alex, ids.thread).locator("button[data-block-badge]").click();

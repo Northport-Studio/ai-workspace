@@ -18,7 +18,7 @@
 </script>
 
 <div class="flex items-center gap-[11px] px-[2px] py-[9px]">
-	<span class="flex-none text-fg-5" role="img" aria-label={isPrivate ? "Private" : "Public"} title={isPrivate ? "Private" : "Public"}>
+	<span class="flex-none text-fg-muted" role="img" aria-label={isPrivate ? "Private" : "Public"} title={isPrivate ? "Private" : "Public"}>
 		{#if isPrivate}
 			<Icon name="lock" size={15} />
 		{:else}
@@ -30,10 +30,10 @@
 	</span>
 	<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
 		<div class="flex min-w-0 items-center gap-[8px]">
-			<span class="min-w-0 truncate font-mono text-[13px] text-fg" title={fullName}>{fullName}</span>
+			<span class="min-w-0 truncate font-mono text-small text-fg" title={fullName}>{fullName}</span>
 			{#if defaultBranch}<Pill class="max-w-[120px] overflow-hidden text-ellipsis">{defaultBranch}</Pill>{/if}
 		</div>
-		{#if description}<span class="truncate text-[12px] text-fg-4">{description}</span>{/if}
+		{#if description}<span class="truncate text-small text-fg-muted">{description}</span>{/if}
 	</div>
 	{#if trailing}<div class="flex flex-none items-center gap-[6px]">{@render trailing()}</div>{/if}
 </div>

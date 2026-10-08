@@ -16,7 +16,7 @@
 </script>
 
 <SettingsHeading first title="Email" description="How this instance sends mail, and the last messages it handled. Their text is never kept here: it holds codes and links.">
-	{#snippet aside()}<Button variant="outline" size="sm" loading={admin.busy === "test-email"} onclick={test}>Send me a test email</Button>{/snippet}
+	{#snippet aside()}<Button variant="secondary" size="sm" loading={admin.busy === "test-email"} onclick={test}>Send me a test email</Button>{/snippet}
 </SettingsHeading>
 {#if !admin.email}
 	<Skeleton width={240} />

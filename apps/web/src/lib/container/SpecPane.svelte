@@ -294,7 +294,7 @@
 	/** The agent stopped because the provider refused the account's sign-in: it needs signing in, not a retry. */
 	const signedOut = $derived(container.agentState === "error" && container.errorAuth);
 
-	const LINK = "border-none bg-transparent p-0 text-[12px] text-ink-4 underline decoration-paper-line-3 underline-offset-2 hover:text-ink disabled:opacity-55";
+	const LINK = "border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg disabled:opacity-55";
 </script>
 
 {#snippet bar()}
@@ -308,7 +308,7 @@
 		{/if}
 		{#if !canEdit}
 			{#if working}
-				<div class="flex items-center gap-[10px] rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-[12.5px] text-fg-2"><Spinner /><span><b class="font-bold text-white">Agent working</b> · {stepText}</span></div>
+				<div class="flex items-center gap-[10px] rounded-panel bg-bg-subtle px-[14px] py-[12px] text-small text-fg"><Spinner /><span><b class="font-bold text-fg">Agent working</b> · {stepText}</span></div>
 			{/if}
 		{:else if container.status === "draft"}
 			<SpecActionBar state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
@@ -322,16 +322,16 @@
 			<div class="flex justify-end px-[4px]"><button type="button" class={LINK} onclick={openChat}>Open the chat</button></div>
 		{:else if container.status === "ready"}
 			<!-- The agent is not running although the work is not marked done: it failed, or stopped short of its plan. -->
-			<div class="flex flex-wrap items-center gap-[10px] rounded-[12px] border border-red-tint/30 bg-paper-panel px-[14px] py-[12px] text-white" data-spec-stopped>
-				<span class="min-w-[160px] flex-1 break-words text-[12.5px] text-fg-2">
-					<b class="font-bold text-white">{signedOut ? "The agent account needs signing in again" : container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
+			<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-danger bg-bg-subtle px-[14px] py-[12px] text-fg" data-spec-stopped>
+				<span class="min-w-[160px] flex-1 break-words text-small text-fg">
+					<b class="font-bold text-fg">{signedOut ? "The agent account needs signing in again" : container.agentState === "error" ? "The agent stopped with an error" : "The agent stopped"}</b>
 					{#if container.error} · {container.error}{:else} · before every step was finished{/if}
 				</span>
-				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.stop(container.id), "Back to draft")}>Back to draft</Button>
-				<Button variant="on-done" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
+				<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.stop(container.id), "Back to draft")}>Back to draft</Button>
+				<Button variant="secondary" size="sm" disabled={busy} onclick={() => void act(() => containers.markDone(container.id))}>Mark done</Button>
 				<!-- Resuming with credentials the provider refused fails the same way: sign in first, then resume. -->
-				{#if signedOut}<span data-spec-sign-in><Button variant="ink" size="sm" href="/account#agents">Sign in again →</Button></span>{/if}
-				<Button variant={signedOut ? "on-done" : "ink"} size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume{signedOut ? "" : " →"}</Button>
+				{#if signedOut}<span data-spec-sign-in><Button variant="primary" size="sm" href="/account#agents">Sign in again →</Button></span>{/if}
+				<Button variant={signedOut ? "secondary" : "primary"} size="sm" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Resume{signedOut ? "" : " →"}</Button>
 			</div>
 		{:else if container.status === "done" && container.agentState === "awaiting_input"}
 			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped")} />
@@ -369,7 +369,7 @@
 			</div>
 			<div class="flex flex-wrap items-center gap-x-[14px] gap-y-[4px] px-[4px]">
 				{#each prs as item (item.slug)}
-					<a href={item.url} target="_blank" rel="noopener noreferrer" class="font-mono text-[11.5px] text-ink-3 underline decoration-paper-line-3 underline-offset-2 hover:text-ink" data-pr-link={item.state}>{item.slug} #{item.number} · {item.state} ↗</a>
+					<a href={item.url} target="_blank" rel="noopener noreferrer" class="font-mono text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg" data-pr-link={item.state}>{item.slug} #{item.number} · {item.state} ↗</a>
 				{/each}
 				<span class="flex-1"></span>
 				<!-- Done is not the end of the workspace: another project starts from what this one linked. -->
@@ -385,19 +385,19 @@
 		{#if container.status === "creating"}
 			{#if container.agentState === "error"}
 				<div class="mt-[10px] flex flex-col gap-[10px]" data-spec-error>
-					<span class="text-[20px] font-semibold text-ink">The project could not be set up</span>
-					<p class="m-0 break-words text-[13.5px] leading-[1.55] text-paper-red">{container.error ?? "The runner reported a failure."}</p>
+					<span class="text-h3 font-semibold text-fg">The project could not be set up</span>
+					<p class="m-0 break-words text-small text-danger-text">{container.error ?? "The runner reported a failure."}</p>
 					{#if canEdit}
-						<div><Button variant="ink" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void act(() => containers.retry(container.id))}>Retry</Button></div>
+						<div><Button variant="primary" size="sm" loading={containers.isBusy(container.id, "retry")} onclick={() => void act(() => containers.retry(container.id))}>Retry</Button></div>
 					{/if}
 				</div>
 			{:else if container.agentState === "awaiting_input"}
 				<SpecSkeleton title="The agent has a question" />
-				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">It needs an answer before it can {container.flow === "direct" ? "go on" : "write spec.md"}. Reply in the chat and it carries on.</p>
-				<div><Button variant="ink" size="sm" onclick={openChat}>Open the chat</Button></div>
+				<p class="m-0 text-small text-fg-muted">It needs an answer before it can {container.flow === "direct" ? "go on" : "write spec.md"}. Reply in the chat and it carries on.</p>
+				<div><Button variant="primary" size="sm" onclick={openChat}>Open the chat</Button></div>
 			{:else if container.flow === "direct"}
 				<SpecSkeleton title="Setting up the worktrees…" />
-				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-3">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
+				<p class="m-0 text-small text-fg-muted">The agent starts working as soon as the project is ready. There is no spec; it works from the instructions.</p>
 			{:else}
 				<SpecSkeleton title={container.activity?.writingSpec ? "Writing spec.md…" : "Reading the repositories…"} line={live} steps={container.activity?.steps ?? []} />
 			{/if}
@@ -413,8 +413,8 @@
 			{#if container.flow === "direct" && criteria.total === 0}
 				<!-- Started without a spec: what the agent works from is the instructions. -->
 				<div class="flex flex-col gap-[4px]" data-spec-instructions>
-					<span class="font-mono text-[10px] font-medium tracking-[.05em] text-ink-4">INSTRUCTIONS · NO SPEC</span>
-					<p class="m-0 whitespace-pre-wrap text-[13px] leading-[1.55] text-ink-3">{container.instructions}</p>
+					<span class="font-mono text-small font-medium text-fg-muted">INSTRUCTIONS · NO SPEC</span>
+					<p class="m-0 whitespace-pre-wrap text-small text-fg-muted">{container.instructions}</p>
 				</div>
 			{/if}
 
@@ -438,11 +438,11 @@
 				{@const comments = canvas.comments}
 				{#if comments.specThreads.length || !canvas.readOnly}
 					<!-- Comments on passages of the spec: select text, then Comment. Each thread quotes what it is about. -->
-					<section class="mt-[22px] flex flex-col gap-[14px] border-t border-paper-line pt-[14px]" data-spec-comments>
+					<section class="mt-[22px] flex flex-col gap-[14px] border-t border-line pt-[14px]" data-spec-comments>
 						<div class="flex items-center justify-between gap-[10px]">
-							<span class="text-[12px] font-semibold text-ink-3">Comments{comments.specThreads.length ? ` · ${comments.specThreads.filter((t) => !t.resolved).length} open` : ""}</span>
+							<span class="text-small font-semibold text-fg-muted">Comments{comments.specThreads.length ? ` · ${comments.specThreads.filter((t) => !t.resolved).length} open` : ""}</span>
 							{#if !canvas.readOnly}
-								<Button variant="ghost" size="xs" onclick={() => comments.quoteSelection(specRoot) || (comments.specQuote = "")}>Comment on the selected text</Button>
+								<Button variant="ghost" size="sm" onclick={() => comments.quoteSelection(specRoot) || (comments.specQuote = "")}>Comment on the selected text</Button>
 							{/if}
 						</div>
 						{#each comments.specThreads as thread (thread.id)}
@@ -474,11 +474,11 @@
 									})}
 							/>
 						{/if}
-						{#if comments.error}<span class="text-[12px] text-red-text" role="alert">{comments.error}</span>{/if}
+						{#if comments.error}<span class="text-small text-danger-text" role="alert">{comments.error}</span>{/if}
 					</section>
 				{/if}
 			{:else if canvas?.sync === "unavailable"}
-				<p class="m-0 text-[13.5px] leading-[1.55] text-ink-4">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the runner is offline."}</p>
+				<p class="m-0 text-small text-fg-muted">spec.md cannot be opened right now{session.runnerOnline ? "." : ": the runner is offline."}</p>
 			{:else}
 				<div class="flex flex-col gap-[10px]" aria-busy="true">
 					{#each [62, 90, 74, 48] as width (width)}<Skeleton tone="paper" width="{width}%" />{/each}

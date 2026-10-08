@@ -164,7 +164,7 @@
 		aria-label={label}
 		tabindex="-1"
 		class={[
-			"flex max-h-full w-full flex-col rounded-[14px] border border-line-2 bg-surface-2 text-fg shadow-dialog outline-none",
+			"flex max-h-full w-full flex-col rounded-panel border border-line-strong bg-surface text-fg shadow-overlay outline-none",
 			placed ? "box-border" : "box-content",
 			!modal && "pointer-events-auto",
 			sheet && "max-sm:box-border max-sm:!h-full max-sm:!max-w-none max-sm:rounded-none max-sm:border-0",
@@ -173,7 +173,7 @@
 		onclick={(e) => e.stopPropagation()}
 		onpointerdowncapture={onPanelDown}
 	>
-		<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control">
 			{@render children()}
 		</div>
 		{#if resizable && placed}

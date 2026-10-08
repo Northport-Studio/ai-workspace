@@ -28,8 +28,8 @@
 	data-pinned={pinned ? "true" : "false"}
 	onclick={() => onclick()}
 	class={cx(
-		"inline-grid size-[26px] flex-none place-items-center rounded-[7px] border-none transition-colors duration-100",
-		pinned ? "bg-transparent text-fg-3 hover:bg-white/6 hover:text-fg" : "bg-accent/14 text-accent-text hover:bg-accent/22",
+		"inline-grid size-[26px] flex-none place-items-center rounded-control border-none transition-colors duration-100",
+		pinned ? "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" : "bg-accent-subtle text-accent-text hover:bg-accent-subtle",
 		klass,
 	)}
 >

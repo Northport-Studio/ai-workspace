@@ -19,16 +19,16 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-[5px]">
-	<span class="text-[11px] text-fg-4">Context:</span>
+	<span class="text-small text-fg-muted">Context:</span>
 	{#each chips as chip (chip.id)}
-		<span class="flex max-w-full items-center gap-[6px] rounded-[5px] bg-accent/16 py-[3px] pl-[7px] pr-[4px] font-mono text-[10.5px] text-accent-text">
+		<span class="flex max-w-full items-center gap-[6px] rounded-control bg-accent-subtle py-[3px] pl-[7px] pr-[4px] font-mono text-small text-accent-text">
 			<span class="min-w-0 truncate">{chip.label}</span>
-			<button type="button" aria-label="Remove {chip.label} from context" onclick={() => onremove(chip.id)} class="flex-none border-none bg-transparent px-[2px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg">×</button>
+			<button type="button" aria-label="Remove {chip.label} from context" onclick={() => onremove(chip.id)} class="flex-none border-none bg-transparent px-[2px] py-0 font-sans text-small text-inherit hover:text-fg">×</button>
 		</span>
 	{:else}
-		<span class="rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" data-context-empty>{emptyText}</span>
+		<span class="rounded-control bg-surface-hover px-[7px] py-[3px] font-mono text-small text-fg-muted" data-context-empty>{emptyText}</span>
 	{/each}
 	{#if chips.length > 0 && pinned > 0}
-		<span class="rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" data-context-pinned title="Pinned blocks are always part of the context">+ {pinned} pinned</span>
+		<span class="rounded-control bg-surface-hover px-[7px] py-[3px] font-mono text-small text-fg-muted" data-context-pinned title="Pinned blocks are always part of the context">+ {pinned} pinned</span>
 	{/if}
 </div>

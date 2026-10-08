@@ -64,7 +64,7 @@
 {#key pick}
 	<Menu {anchor} placement="bottom-start" label={pick ? "Choose a project" : `Actions for ${node.path.split("/").pop()}`} onclose={close}>
 		{#if pick}
-			<span class="px-[8px] pb-[4px] pt-[6px] font-mono text-[10px] font-medium uppercase tracking-[.06em] text-fg-4">{pick === "copy" ? "Copy to project" : pick === "move" ? "Move to project" : "Add to the canvas of"}</span>
+			<span class="px-[8px] pb-[4px] pt-[6px] font-mono text-small font-medium text-fg-muted">{pick === "copy" ? "Copy to project" : pick === "move" ? "Move to project" : "Add to the canvas of"}</span>
 			{#each projects as project (project.id)}
 				<MenuItem onselect={() => toProject(project.slug)}>{project.title}</MenuItem>
 			{/each}
@@ -101,7 +101,7 @@
 					{/if}
 					<!-- A choice for the two rows above, not an action: the menu stays open. Remembered on this browser. -->
 					<span class="contents" data-menu-to-canvas>
-						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-[12px] text-fg-3">Add to the workspace canvas</span></MenuItem>
+						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-small text-fg-muted">Add to the workspace canvas</span></MenuItem>
 					</span>
 				{/if}
 				{#if !inProject}

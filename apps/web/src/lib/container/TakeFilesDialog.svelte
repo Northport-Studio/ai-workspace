@@ -64,30 +64,30 @@
 		<DialogBody>
 			{#if take.taken}
 				<div class="flex flex-col gap-[8px]" data-take-result>
-					<p class="m-0 text-[13px] leading-[1.5] text-fg-2">{plural(takenFiles, "file")} {take.move ? "moved" : "copied"} to <span class="font-mono text-[12px]">~/{take.dir}</span>.</p>
-					<ul class="m-0 flex max-h-[220px] list-none flex-col gap-[2px] overflow-auto p-0 font-mono text-[11.5px] text-fg-3">
+					<p class="m-0 text-small text-fg">{plural(takenFiles, "file")} {take.move ? "moved" : "copied"} to <span class="font-mono text-small">~/{take.dir}</span>.</p>
+					<ul class="m-0 flex max-h-[220px] list-none flex-col gap-[2px] overflow-auto p-0 font-mono text-small text-fg-muted">
 						{#each take.taken as item (item.path)}<li class="truncate">~/{item.path}{item.dir ? "/" : ""}</li>{/each}
 					</ul>
 				</div>
 			{:else if take.loading}
-				<div class="flex items-center gap-[8px] py-[10px] text-[12.5px] text-fg-4"><Spinner />Reading the project's files…</div>
+				<div class="flex items-center gap-[8px] py-[10px] text-small text-fg-muted"><Spinner />Reading the project's files…</div>
 			{:else if take.entries.length === 0}
 				{#if take.error}<Banner tone="red">{take.error}</Banner>{/if}
 				<EmptyState title="Nothing to take">This project has no files besides its spec and its canvas. Notes and images on its canvas can be synced to the workspace canvas from there.</EmptyState>
 			{:else}
 				<div class="flex items-center justify-between gap-[8px]">
-					<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">IN ~/{project.slug} · {take.entries.length}</span>
-					<button type="button" class="border-none bg-transparent p-0 text-[12px] text-fg-3 underline decoration-line-3 underline-offset-2 hover:text-fg" onclick={() => take.toggleAll()}>{take.allPicked ? "Select none" : "Select all"}</button>
+					<span class="font-mono text-small font-medium text-fg-muted">IN ~/{project.slug} · {take.entries.length}</span>
+					<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg" onclick={() => take.toggleAll()}>{take.allPicked ? "Select none" : "Select all"}</button>
 				</div>
-				<ul class="m-0 flex max-h-[260px] list-none flex-col overflow-auto rounded-[9px] border border-line p-[4px]" data-take-list>
+				<ul class="m-0 flex max-h-[260px] list-none flex-col overflow-auto rounded-panel border border-line p-[4px]" data-take-list>
 					{#each take.entries as entry (entry.path)}
 						{@const checked = take.picked.has(entry.path)}
 						<li>
-							<label class="flex cursor-pointer items-center gap-[10px] rounded-[6px] px-[8px] py-[7px] hover:bg-white/4" data-take-entry={entry.path}>
+							<label class="flex cursor-pointer items-center gap-[10px] rounded-control px-[8px] py-[7px] hover:bg-surface-hover" data-take-entry={entry.path}>
 								<Checkbox {checked} label={entry.path} size={14} disabled={take.busy} onchange={() => take.toggle(entry.path)} />
-								<span class="flex-none text-fg-4"><Icon name={entry.dir ? "folder" : "file"} size={14} /></span>
-								<span class="min-w-0 flex-1 truncate font-mono text-[12px] text-fg">{entry.path}{entry.dir ? "/" : ""}</span>
-								{#if entry.dir}<span class="flex-none font-mono text-[10.5px] text-fg-4">{plural(entry.files, "file")}</span>{/if}
+								<span class="flex-none text-fg-muted"><Icon name={entry.dir ? "folder" : "file"} size={14} /></span>
+								<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{entry.path}{entry.dir ? "/" : ""}</span>
+								{#if entry.dir}<span class="flex-none font-mono text-small text-fg-muted">{plural(entry.files, "file")}</span>{/if}
 							</label>
 						</li>
 					{/each}
@@ -102,10 +102,10 @@
 						value={take.move ? "move" : "copy"}
 						onchange={(value) => (take.move = value === "move")}
 					/>
-					<span class="min-w-[180px] flex-1 text-[12px] leading-[1.45] text-fg-4">{take.move ? "The files leave the project and live in the workspace." : "The project keeps its files; the workspace gets a copy."}</span>
+					<span class="min-w-[180px] flex-1 text-small text-fg-muted">{take.move ? "The files leave the project and live in the workspace." : "The project keeps its files; the workspace gets a copy."}</span>
 				</div>
 				{#if canPlace}
-					<label class="flex cursor-pointer items-center gap-[10px] text-[12.5px] text-fg-2" data-take-to-canvas>
+					<label class="flex cursor-pointer items-center gap-[10px] text-small text-fg" data-take-to-canvas>
 						<Checkbox checked={take.toCanvas} label="Add to the workspace canvas" size={14} disabled={take.busy || adding} onchange={() => (take.toCanvas = !take.toCanvas)} />
 						<span>Add to the workspace canvas</span>
 					</label>
@@ -119,7 +119,7 @@
 			{:else}
 				<Button variant="ghost" size="sm" disabled={take.busy || adding} onclick={() => onclose()}>{take.entries.length === 0 && !take.loading ? "Close" : "Cancel"}</Button>
 				{#if take.loading || take.entries.length > 0}
-					<Button size="sm" class="!px-[15px]" loading={take.busy || adding} disabled={take.loading || take.count === 0} onclick={() => void run()}>{take.move ? "Move" : "Copy"} {take.count > 0 ? plural(take.count, "item") : ""}</Button>
+					<Button variant="primary" size="sm" class="!px-[15px]" loading={take.busy || adding} disabled={take.loading || take.count === 0} onclick={() => void run()}>{take.move ? "Move" : "Copy"} {take.count > 0 ? plural(take.count, "item") : ""}</Button>
 				{/if}
 			{/if}
 		</DialogFooter>

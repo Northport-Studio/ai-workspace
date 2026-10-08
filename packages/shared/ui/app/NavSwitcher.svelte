@@ -73,7 +73,7 @@
 	});
 
 	// Tile colours go by position in the list, as in the organization switcher of the organization pages.
-	const TILES = ["bg-org-1!", "bg-org-2!", "bg-org-3!", "bg-org-4!", "bg-org-5!"];
+	const TILES = ["bg-surface-active!", "bg-surface-active!", "bg-surface-active!", "bg-surface-active!", "bg-surface-active!"];
 	const tile = (id: string) => TILES[Math.max(0, items.findIndex((item) => item.id === id)) % TILES.length]!;
 
 	const rows = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]')] : []);
@@ -152,7 +152,7 @@
 		onaction?.(id);
 	}
 
-	const ROW = "flex min-w-0 items-center gap-[9px] rounded-[7px] border-none bg-transparent px-[8px] py-[7px] text-left text-[13px] text-fg no-underline outline-none transition-colors duration-100 hover:bg-hover-3 focus-visible:bg-hover-3";
+	const ROW = "flex min-w-0 items-center gap-[9px] rounded-control border-none bg-transparent px-[8px] py-[7px] text-left text-small text-fg no-underline outline-none transition-colors duration-100 hover:bg-surface-active focus-visible:bg-surface-active";
 </script>
 
 <button
@@ -171,15 +171,15 @@
 		}
 	}}
 	class={cx(
-		"-mx-[5px] flex min-w-0 items-center gap-[4px] rounded-[7px] border-none px-[5px] py-[4px] text-left transition-colors duration-100",
-		tone === "strong" ? "text-[14px] font-semibold text-fg" : "font-mono text-[11.5px] text-fg-4 hover:text-fg-2",
-		open ? "bg-hover text-fg" : "bg-transparent hover:bg-white/5",
+		"-mx-[5px] flex min-w-0 items-center gap-[4px] rounded-control border-none px-[5px] py-[4px] text-left transition-colors duration-100",
+		tone === "strong" ? "text-small font-semibold text-fg" : "font-mono text-small text-fg-muted hover:text-fg",
+		open ? "bg-surface-hover text-fg" : "bg-transparent hover:bg-surface-hover",
 		klass,
 	)}
 >
 	{#if logo}<Avatar name={label} src={logo} square size={18} class="mr-[2px]" />{/if}
 	<span class="min-w-0 truncate">{label}</span>
-	<Icon name="chevron-down" size={11} class={cx("flex-none transition-transform duration-100", tone === "strong" ? "text-fg-4" : "text-fg-5", open && "rotate-180")} />
+	<Icon name="chevron-down" size={11} class={cx("flex-none transition-transform duration-100", tone === "strong" ? "text-fg-muted" : "text-fg-muted", open && "rotate-180")} />
 </button>
 
 {#if open}
@@ -191,10 +191,10 @@
 		onkeydown={keydown}
 		tabindex="-1"
 		data-nav-switcher-panel
-		class="z-[60] flex max-h-[min(440px,calc(100vh_-_70px))] w-[290px] max-w-[calc(100vw_-_16px)] flex-col rounded-[10px] border border-line-3 bg-surface-4 text-fg shadow-menu outline-none"
+		class="z-[60] flex max-h-[min(440px,calc(100vh_-_70px))] w-[290px] max-w-[calc(100vw_-_16px)] flex-col rounded-panel border border-line-strong bg-surface text-fg shadow-overlay outline-none"
 	>
 		{#if searchable}
-			<label class="flex flex-none items-center gap-[8px] border-b border-line px-[12px] py-[9px] text-fg-4">
+			<label class="flex flex-none items-center gap-[8px] border-b border-line px-[12px] py-[9px] text-fg-muted">
 				<Icon name="search" size={13} class="flex-none" />
 				<input
 					bind:this={search}
@@ -204,7 +204,7 @@
 					spellcheck="false"
 					aria-label={`Search · ${title}`}
 					placeholder="Search…"
-					class="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-fg outline-none placeholder:text-fg-5"
+					class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
 				/>
 			</label>
 		{/if}
@@ -224,26 +224,26 @@
 					class={ROW}
 				>
 					{#if tiles}
-						<Avatar name={item.name} seed={item.id} accent square letters={1} size={20} class={cx("!text-[10px]", tile(item.id))} />
+						<Avatar name={item.name} seed={item.id} accent square letters={1} size={20} class={cx("!text-small", tile(item.id))} />
 					{:else if item.logo}
 						<span class="relative flex-none">
 							<Avatar name={item.name} seed={item.id} src={item.logo} square size={18} />
-							{#if item.online !== undefined}<span class="absolute -bottom-[2px] -right-[2px] grid place-items-center rounded-full bg-surface-3 p-[1px]"><StatusDot tone={item.online ? "green" : "red"} size={5} label={item.online ? "runner online" : "runner offline"} /></span>{/if}
+							{#if item.online !== undefined}<span class="absolute -bottom-[2px] -right-[2px] grid place-items-center rounded-full bg-surface p-[1px]"><StatusDot tone={item.online ? "green" : "red"} size={5} label={item.online ? "runner online" : "runner offline"} /></span>{/if}
 						</span>
 					{:else if item.online !== undefined}
 						<span class="grid w-[10px] flex-none place-items-center"><StatusDot tone={item.online ? "green" : "red"} size={6} label={item.online ? "runner online" : "runner offline"} /></span>
 					{/if}
 					<span class="min-w-0 flex-1 truncate" title={item.name}>{item.name}</span>
-					{#if item.note}<span class="flex-none font-mono text-[10px] text-fg-5">{item.note}</span>{/if}
+					{#if item.note}<span class="flex-none font-mono text-small text-fg-muted">{item.note}</span>{/if}
 					{#if item.working}
-						<span class="flex flex-none items-center gap-[5px] font-mono text-[10px] text-accent-text" data-working>
-							<span class="size-[5px] animate-pulse rounded-full bg-accent" aria-hidden="true"></span>working
+						<span class="flex flex-none items-center gap-[5px] font-mono text-small text-accent-text" data-working>
+							<span class="size-[5px] rounded-full bg-accent" aria-hidden="true"></span>working
 						</span>
 					{/if}
 					<span class="w-[12px] flex-none text-accent-text" aria-hidden="true">{#if current}<Icon name="check" size={12} />{/if}</span>
 				</svelte:element>
 			{:else}
-				<div class="flex items-center gap-[8px] px-[8px] py-[10px] text-[12.5px] text-fg-4">
+				<div class="flex items-center gap-[8px] px-[8px] py-[10px] text-small text-fg-muted">
 					{#if loading}<Spinner size={11} /> Loading…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else}{empty}{/if}
 				</div>
 			{/each}
@@ -259,7 +259,7 @@
 						data-nav-action={action.id}
 						data-name={action.label.toLowerCase()}
 						onclick={() => act(action.id)}
-						class={cx(ROW, "text-fg-2 hover:text-fg")}
+						class={cx(ROW, "text-fg hover:text-fg")}
 					>
 						{action.label}
 					</svelte:element>

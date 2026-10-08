@@ -30,32 +30,32 @@
 </script>
 
 <div class="flex flex-col gap-[2px]" data-canvas-settings>
-	<span class="pb-[4px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">CANVAS</span>
+	<span class="pb-[4px] font-mono text-small font-medium text-fg-muted">CANVAS</span>
 	<div class={ROW}>
 		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="text-[12.5px] text-fg">Grid</span>
-			<span class="text-[11px] text-fg-5">Dots behind the blocks</span>
+			<span class="text-small text-fg">Grid</span>
+			<span class="text-small text-fg-muted">Dots behind the blocks</span>
 		</span>
 		<Toggle checked={value.grid} label="Grid" onchange={(grid) => onchange({ grid })} />
 	</div>
 	<div class={ROW}>
 		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="text-[12.5px] text-fg">Snap to blocks</span>
-			<span class="text-[11px] text-fg-5">Edges and centres line up. Hold Alt to drag freely.</span>
+			<span class="text-small text-fg">Snap to blocks</span>
+			<span class="text-small text-fg-muted">Edges and centres line up. Hold Alt to drag freely.</span>
 		</span>
 		<Toggle checked={value.snap} label="Snap to blocks" onchange={(snap) => onchange({ snap })} />
 	</div>
 	<div class={ROW}>
 		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="text-[12.5px] text-fg">Snap to grid</span>
-			<span class="text-[11px] text-fg-5">Corners land on the grid</span>
+			<span class="text-small text-fg">Snap to grid</span>
+			<span class="text-small text-fg-muted">Corners land on the grid</span>
 		</span>
 		<Toggle checked={value.gridSnap} label="Snap to grid" onchange={(gridSnap) => onchange({ gridSnap })} />
 	</div>
 	<label class="flex flex-col gap-[6px] pt-[6px]">
 		<span class="flex items-baseline justify-between gap-[12px]">
-			<span class="text-[12.5px] text-fg">Merge into a note</span>
-			<span class="font-mono text-[11px] text-fg-4" data-merge-reach>within {value.mergeReach}px</span>
+			<span class="text-small text-fg">Merge into a note</span>
+			<span class="font-mono text-small text-fg-muted" data-merge-reach>within {value.mergeReach}px</span>
 		</span>
 		<input
 			type="range"
@@ -64,9 +64,9 @@
 			step="1"
 			value={value.mergeReach}
 			aria-label="Merge distance in pixels"
-			class="w-full accent-[var(--color-accent)]"
+			class="w-full accent-[var(--accent)]"
 			oninput={(event) => onchange({ mergeReach: Number(event.currentTarget.value) })}
 		/>
-		<span class="text-[11px] text-fg-5">How close a dragged block must come to a note before it offers to go into it.</span>
+		<span class="text-small text-fg-muted">How close a dragged block must come to a note before it offers to go into it.</span>
 	</label>
 </div>

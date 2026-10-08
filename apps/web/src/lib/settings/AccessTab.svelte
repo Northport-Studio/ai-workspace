@@ -22,7 +22,7 @@
 </script>
 
 <SettingsSection title="Who has access" description={session.isOwner ? "People are invited and roles are changed in Share." : "Organization owners and admins decide who has access."}>
-	{#snippet aside()}<Button variant="soft" size="xs" onclick={onshare}>{session.isOwner ? "Open Share…" : "Show in Share…"}</Button>{/snippet}
+	{#snippet aside()}<Button variant="secondary" size="sm" onclick={onshare}>{session.isOwner ? "Open Share…" : "Show in Share…"}</Button>{/snippet}
 	{#if share.error}<Banner tone="red">{share.error}</Banner>{/if}
 	{#if share.loading}
 		<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>

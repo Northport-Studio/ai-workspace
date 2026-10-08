@@ -1,13 +1,13 @@
 # Screens and states
 
-Each section names the reference prototype, the states to build, and the
-components (from `packages/shared/ui`) it is made of.
+Each section names the states to build and the components (from
+`packages/shared/ui`) it is made of. The principles in [README.md](README.md)
+apply to every screen.
 
-The prototypes say "container" for the thing a person creates per task. The
-app says **project**, and so does this page; component names keep
-`Container`.
+The app says **project** for the thing a person creates per task;
+component names keep `Container`.
 
-## Home — `reference/yard-home.dc.html`
+## Home
 
 A short pitch built around the demo video, in this order (copy in
 `apps/web/src/lib/marketing/content.ts`). No caps eyebrows, pills or status
@@ -37,7 +37,7 @@ selection: the video is framed like a selected block.
   the footer.
 - Components: `Button`, `Icon`, `Logo`, `MarketingNav`.
 
-## Auth — `reference/yard-auth.dc.html`
+## Auth
 
 - **Sign in / Sign up**: centered 380px column, 28px title, stacked full-width
   controls with 10px radius. The prototype shows OAuth and magic-link buttons;
@@ -60,7 +60,7 @@ selection: the video is framed like a selected block.
 - Components: `TextField`, `Button`, `StepList`, `OptionCard`, `RadioRow`,
   `Checkbox`, `Toggle`.
 
-## Org — `reference/yard-org.dc.html`
+## Org
 
 - **Sidebar** (240px): org switcher button with coloured initial, dropdown
   menu (orgs with check, "+ New organization"), nav rows with counts
@@ -80,7 +80,7 @@ selection: the video is framed like a selected block.
 - Components: `OrgSwitcher`, `NavRow`, `WorkspaceCard`, `RunnerRow`,
   `SettingRow`, `Modal`, `OptionRow`, `Select`.
 
-## Workspace — `reference/yard-workspace.dc.html`
+## Workspace
 
 ### Frame
 

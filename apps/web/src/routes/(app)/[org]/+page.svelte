@@ -99,14 +99,14 @@
 <div class="contents" data-page="workspaces">
 	<PageHeader title="Workspaces" description="One per product or team. The canvas persists like a design file; projects come and go for each task.">
 		{#snippet action()}
-			<Button onclick={openNew}>+ New workspace</Button>
+			<Button variant="primary" onclick={openNew}>+ New workspace</Button>
 		{/snippet}
 	</PageHeader>
 
 	{#if list.error && !list.workspaces.length}
 		<Banner tone="red">
 			{list.error}
-			{#snippet action()}<Button variant="outline" size="xs" onclick={() => list.load()}>Try again</Button>{/snippet}
+			{#snippet action()}<Button variant="secondary" size="sm" onclick={() => list.load()}>Try again</Button>{/snippet}
 		</Banner>
 	{:else if !list.loaded}
 		<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>
@@ -114,9 +114,9 @@
 		<EmptyState size="page">
 			No workspaces yet. Create one for your first project; it needs a runner that is online.
 			{#snippet action()}
-				<span class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-[13px]">
-					<button type="button" class="border-none bg-transparent p-0 text-accent-link hover:text-accent-link-hover" onclick={openNew}>+ New workspace</button>
-					<a href="{base}/runners" class="hover:text-accent-link-hover">Go to Runners →</a>
+				<span class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-small">
+					<button type="button" class="border-none bg-transparent p-0 text-accent-text hover:text-accent-hover" onclick={openNew}>+ New workspace</button>
+					<a href="{base}/runners" class="hover:text-accent-hover">Go to Runners →</a>
 				</span>
 			{/snippet}
 		</EmptyState>
@@ -151,17 +151,17 @@
 				{#if !list.archivedLoaded}
 					<div class="flex py-[8px]"><Spinner size={14} /></div>
 				{:else if list.archived.length === 0}
-					<p class="m-0 text-[12.5px] text-fg-4">No archived workspaces.</p>
+					<p class="m-0 text-small text-fg-muted">No archived workspaces.</p>
 				{:else}
 					<ul class="m-0 flex list-none flex-col gap-[8px] p-0" data-archived-list>
 						{#each list.archived as w (w.id)}
 							<li data-archived={w.slug}>
 								<CardRow title={w.name} description={`Archived ${relativeTime(w.archivedAt ?? w.updatedAt)} · ${w.storageConnected && w.lastSyncedAt ? "a read-only copy is kept for the retention period" : "files are kept for the retention period"}`}>
 									{#snippet trailing()}
-										<Button variant="outline" size="xs" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
+										<Button variant="secondary" size="sm" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
 										{#if w.role === "owner"}
-											<Button variant="soft" size="xs" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
-											<Button variant="danger-outline" size="xs" onclick={() => (deleting = w)}>Delete</Button>
+											<Button variant="secondary" size="sm" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
+											<Button variant="danger" size="sm" onclick={() => (deleting = w)}>Delete</Button>
 										{/if}
 									{/snippet}
 								</CardRow>

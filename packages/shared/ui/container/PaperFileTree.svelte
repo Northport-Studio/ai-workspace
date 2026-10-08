@@ -27,7 +27,7 @@
 
 	let { nodes, selected, onselect, ontoggle }: Props = $props();
 
-	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red", C: "bg-red-solid" };
+	const BADGES = { A: "bg-ok", M: "bg-warn", D: "bg-danger", C: "bg-danger" };
 	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
 
 	/** The one row in the tab order: the selected file, or the first row. */
@@ -40,7 +40,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="box-content w-[210px] flex-none overflow-auto border-r border-paper-line p-[8px] font-mono text-[12px]" role="tree" aria-label="Files" tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class="box-content w-[210px] flex-none overflow-auto border-r border-line p-[8px] font-mono text-small" role="tree" aria-label="Files" tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
 		<button
 			type="button"
@@ -50,9 +50,9 @@
 			aria-level={node.depth + 1}
 			tabindex={node.path === tabStop ? 0 : -1}
 			class={cx(
-				"flex w-full items-center gap-[6px] rounded-[6px] border-none py-[5px] pr-[8px] text-left leading-[1.5]",
-				!node.dir && node.path === selected ? "bg-paper-selected" : "bg-transparent hover:bg-paper-fill/60",
-				node.dir ? "text-ink-5" : "text-ink",
+				"flex w-full items-center gap-[6px] rounded-control border-none py-[5px] pr-[8px] text-left",
+				!node.dir && node.path === selected ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover",
+				node.dir ? "text-fg-muted" : "text-fg",
 				node.dir && !ontoggle && "cursor-default",
 			)}
 			style="padding-left:{8 + node.depth * 14}px"
@@ -63,7 +63,7 @@
 			{/if}
 			<span class="min-w-0 flex-1 truncate">{node.name}</span>
 			{#if node.badge}
-				<span class={cx("flex-none rounded-[4px] px-[5px] py-[1px] font-mono text-[9px] font-semibold text-white", BADGES[node.badge])} title={BADGE_LABELS[node.badge]}>{node.badge}</span>
+				<span class={cx("flex-none rounded-control px-[5px] py-[1px] font-mono text-small font-semibold text-fg", BADGES[node.badge])} title={BADGE_LABELS[node.badge]}>{node.badge}</span>
 			{/if}
 		</button>
 	{/each}

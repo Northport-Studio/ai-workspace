@@ -113,13 +113,12 @@ export function languageOverride(path: string): string | undefined {
 let probe: CanvasRenderingContext2D | null = null;
 
 /**
- * A design token as the `#rrggbb[aa]` Monaco wants. Tokens are written in
- * several notations (hex, rgba, oklch), so the browser resolves them: the
- * colour is painted on one pixel and read back. `alpha` scales its opacity.
+ * A theme variable (`--bg`, `--text-muted`, `--code-keyword`, …) as the `#rrggbb[aa]` Monaco wants. The
+ * browser resolves it: the colour is painted on one pixel and read back. `alpha` scales its opacity.
  */
 function token(name: string, alpha = 1): string {
 	probe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-	const value = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
+	const value = getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
 	if (!probe || !value) return "#808080";
 	probe.clearRect(0, 0, 1, 1);
 	probe.fillStyle = value;
@@ -136,100 +135,66 @@ function isDark(hex: string): boolean {
 	return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0) < 0.5;
 }
 
-/** Token colours shared by both themes; `pick` chooses the token name for the surface. */
-function rules(pick: (paper: string, dark: string) => string): monaco.editor.ITokenThemeRule[] {
-	const color = (paper: string, dark: string) => token(pick(paper, dark)).slice(1, 7);
+function rules(): monaco.editor.ITokenThemeRule[] {
+	const color = (name: string) => token(name).slice(1, 7);
 	return [
-		{ token: "comment", foreground: color("ink-5", "fg-6"), fontStyle: "italic" },
-		{ token: "keyword", foreground: color("paper-accent", "accent-text") },
-		{ token: "string", foreground: color("paper-green", "green") },
-		{ token: "regexp", foreground: color("paper-green", "green") },
-		{ token: "number", foreground: color("paper-amber", "amber") },
-		{ token: "constant", foreground: color("paper-amber", "amber") },
-		{ token: "type", foreground: color("paper-accent", "accent-link") },
-		{ token: "tag", foreground: color("paper-red", "red-text") },
-		{ token: "metatag", foreground: color("paper-red", "red-text") },
-		{ token: "attribute.name", foreground: color("paper-amber", "amber") },
-		{ token: "attribute.value", foreground: color("paper-green", "green") },
-		{ token: "delimiter", foreground: color("ink-4", "fg-4") },
-		{ token: "identifier", foreground: color("ink", "fg") },
+		{ token: "comment", foreground: color("code-comment"), fontStyle: "italic" },
+		{ token: "keyword", foreground: color("code-keyword") },
+		{ token: "string", foreground: color("code-string") },
+		{ token: "regexp", foreground: color("code-string") },
+		{ token: "number", foreground: color("code-number") },
+		{ token: "constant", foreground: color("code-number") },
+		{ token: "type", foreground: color("code-title") },
+		{ token: "tag", foreground: color("code-tag") },
+		{ token: "metatag", foreground: color("code-tag") },
+		{ token: "attribute.name", foreground: color("code-number") },
+		{ token: "attribute.value", foreground: color("code-string") },
+		{ token: "delimiter", foreground: color("text-muted") },
+		{ token: "identifier", foreground: color("text") },
 	];
 }
 
 /**
- * Defines the two Yard themes from the design tokens as they are right now:
- * `yard-paper` (paper surface, used by the file workbench) and `yard-dark`
- * (dark surfaces). Safe to call again; later calls redefine them.
+ * Defines the Yard theme from the theme variables as they are right now: light or dark, whichever is shown.
+ * Safe to call again; the editor calls it when the theme changes.
  */
 export function defineThemes(): void {
-	monaco.editor.defineTheme("yard-paper", {
-		// Paper follows the theme: a dark sheet takes Monaco's dark base, a light one its light base.
-		base: isDark(token("paper")) ? "vs-dark" : "vs",
+	monaco.editor.defineTheme("yard", {
+		base: isDark(token("bg")) ? "vs-dark" : "vs",
 		inherit: true,
-		rules: rules((paper) => paper),
-		colors: {
-			"editor.background": token("paper-white"),
-			"editor.foreground": token("ink"),
-			"editorLineNumber.foreground": token("ink-5"),
-			"editorLineNumber.activeForeground": token("ink-3"),
-			"editorCursor.foreground": token("paper-accent"),
-			"editor.selectionBackground": token("accent", 0.28),
-			"editor.inactiveSelectionBackground": token("accent", 0.14),
-			"editor.lineHighlightBackground": token("paper"),
-			"editor.lineHighlightBorder": token("paper"),
-			"editorIndentGuide.background1": token("paper-line"),
-			"editorIndentGuide.activeBackground1": token("paper-check"),
-			"editorWhitespace.foreground": token("paper-check"),
-			"editorBracketMatch.background": token("paper-selected"),
-			"editorBracketMatch.border": token("paper-check"),
-			"editorWidget.background": token("paper"),
-			"editorWidget.border": token("paper-line-2"),
-			"editorGutter.background": token("paper-white"),
-			"scrollbarSlider.background": token("ink-5", 0.3),
-			"scrollbarSlider.hoverBackground": token("ink-5", 0.45),
-			"scrollbarSlider.activeBackground": token("ink-5", 0.6),
-			"editorOverviewRuler.border": token("paper-line"),
-			"inputValidation.infoBackground": token("paper"),
-			"inputValidation.infoBorder": token("paper-check"),
-			"inputValidation.infoForeground": token("ink-3"),
-			focusBorder: token("paper-accent"),
-		},
-	});
-	monaco.editor.defineTheme("yard-dark", {
-		base: "vs-dark",
-		inherit: true,
-		rules: rules((_paper, dark) => dark),
+		rules: rules(),
 		colors: {
 			"editor.background": token("surface"),
-			"editor.foreground": token("fg-2"),
-			"editorLineNumber.foreground": token("fg-8"),
-			"editorLineNumber.activeForeground": token("fg-4"),
+			"editor.foreground": token("text"),
+			"editorLineNumber.foreground": token("text-muted"),
+			"editorLineNumber.activeForeground": token("text"),
 			"editorCursor.foreground": token("accent"),
-			"editor.selectionBackground": token("accent", 0.3),
-			"editor.inactiveSelectionBackground": token("accent", 0.15),
-			"editor.lineHighlightBackground": token("surface-3"),
-			"editor.lineHighlightBorder": token("surface-3"),
+			"editor.selectionBackground": token("accent", 0.25),
+			"editor.inactiveSelectionBackground": token("accent", 0.12),
+			"editor.lineHighlightBackground": token("bg-subtle"),
+			"editor.lineHighlightBorder": token("bg-subtle"),
 			"editorIndentGuide.background1": token("line"),
 			"editorIndentGuide.activeBackground1": token("line-strong"),
-			"editorWhitespace.foreground": token("fg-8"),
-			"editorBracketMatch.background": token("hover-3"),
+			"editorWhitespace.foreground": token("line-strong"),
+			"editorBracketMatch.background": token("surface-active"),
 			"editorBracketMatch.border": token("line-strong"),
-			"editorWidget.background": token("surface-4"),
-			"editorWidget.border": token("line-3"),
+			"editorWidget.background": token("surface"),
+			"editorWidget.border": token("line-strong"),
 			"editorGutter.background": token("surface"),
-			"scrollbarSlider.background": token("fg", 0.14),
-			"scrollbarSlider.hoverBackground": token("fg", 0.22),
-			"scrollbarSlider.activeBackground": token("fg", 0.3),
+			"scrollbarSlider.background": token("text-muted", 0.25),
+			"scrollbarSlider.hoverBackground": token("text-muted", 0.4),
+			"scrollbarSlider.activeBackground": token("text-muted", 0.55),
 			"editorOverviewRuler.border": token("line"),
-			"inputValidation.infoBackground": token("surface-4"),
+			"inputValidation.infoBackground": token("surface"),
 			"inputValidation.infoBorder": token("line-strong"),
-			"inputValidation.infoForeground": token("fg-2"),
-			focusBorder: token("accent"),
+			"inputValidation.infoForeground": token("text"),
+			focusBorder: token("focus"),
 		},
 	});
 }
 
-export const themeName = (theme: MonacoTheme): string => (theme === "paper" ? "yard-paper" : "yard-dark");
+/** Both surfaces use the one theme; it follows light and dark. */
+export const themeName = (_theme: MonacoTheme): string => "yard";
 
 /** The mono font of the design, as the editor option wants it. */
 export const monoFont = (): string => getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";

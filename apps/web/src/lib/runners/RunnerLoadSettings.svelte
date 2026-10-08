@@ -20,11 +20,11 @@
 		<TextField size="sm" mono label="Longest wait (minutes)" placeholder="no limit" value={form.maxWait} oninput={(v) => (form.maxWait = v)} error={form.errors.maxWait} hint="Empty: a turn waits as long as it takes." />
 		<TextField size="sm" mono label="Stop finished boxes after (minutes)" value={form.busyIdle} oninput={(v) => (form.busyIdle = v)} error={form.errors.busyIdle} hint="While more turns wait than may run." />
 	</div>
-	<label class="flex items-center justify-between gap-[12px] text-[12px] text-fg-3">
+	<label class="flex items-center justify-between gap-[12px] text-small text-fg-muted">
 		<span>Pause idle workspaces when the load is critical; they restart by themselves once it is back to normal. Ones a person stopped stay stopped.</span>
 		<Toggle checked={form.autoPause} label="Pause idle workspaces under critical load" onchange={(v) => (form.autoPause = v)} />
 	</label>
 	<div class="flex justify-end">
-		<Button variant="soft" size="sm" loading={busy} disabled={!form.dirty} onclick={() => form.value && onsave(form.value)}>Save load settings</Button>
+		<Button variant="secondary" size="sm" loading={busy} disabled={!form.dirty} onclick={() => form.value && onsave(form.value)}>Save load settings</Button>
 	</div>
 </div>

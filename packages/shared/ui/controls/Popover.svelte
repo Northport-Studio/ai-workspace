@@ -49,7 +49,7 @@
 	role="dialog"
 	aria-label={label}
 	tabindex="-1"
-	class="z-[60] box-content overflow-auto rounded-[12px] border border-line-2 bg-surface-3 text-fg shadow-popover outline-none"
+	class="z-[60] box-content overflow-auto rounded-panel border border-line-strong bg-surface text-fg shadow-overlay outline-none"
 	style="width:{width}px;max-width:calc(100vw - {18 + 2 * padding}px);padding:{padding}px;{maxHeight ? `max-height:${maxHeight}px` : ''}"
 >
 	{@render children()}

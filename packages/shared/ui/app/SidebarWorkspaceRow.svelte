@@ -28,23 +28,23 @@
 	aria-current={active ? "page" : undefined}
 	title={active ? undefined : "Open the workspace canvas"}
 	class={cx(
-		"group flex w-full flex-none items-center gap-[9px] rounded-[9px] border p-[8px] text-left text-fg transition-colors duration-100",
-		active ? "border-accent/40 bg-accent/13" : "border-line-dim bg-transparent hover:border-line-2 hover:bg-white/4",
+		"group flex w-full flex-none items-center gap-[9px] rounded-panel border p-[8px] text-left text-fg transition-colors duration-100",
+		active ? "border-accent bg-accent-subtle" : "border-line bg-transparent hover:border-line-strong hover:bg-surface-hover",
 	)}
 >
-	<Avatar {name} square accent letters={1} size={22} class="!text-[11px]" />
+	<Avatar {name} square accent letters={1} size={22} class="!text-small" />
 	<span class="flex min-w-0 flex-1 flex-col">
 		<span class="flex min-w-0 items-center gap-[7px]">
 			{#if working}<StatusDot tone="accent" size={7} halo label="workspace agent running" />{/if}
-			<span class="min-w-0 truncate text-[13px] font-semibold">{name}</span>
+			<span class="min-w-0 truncate text-small font-semibold">{name}</span>
 		</span>
 		{#if working}
-			<span class="truncate text-[11px] text-fg-4" title={activity ? `${working} · ${activity}` : working} data-workspace-agent={running}><span class="text-accent-text">{working}</span>{#if activity}{" · "}{activity}{/if}</span>
+			<span class="truncate text-small text-fg-muted" title={activity ? `${working} · ${activity}` : working} data-workspace-agent={running}><span class="text-accent-text">{working}</span>{#if activity}{" · "}{activity}{/if}</span>
 		{:else}
-			<span class="truncate text-[11px] text-fg-4">Workspace canvas · {blockCount} {blockCount === 1 ? "block" : "blocks"}</span>
+			<span class="truncate text-small text-fg-muted">Workspace canvas · {blockCount} {blockCount === 1 ? "block" : "blocks"}</span>
 		{/if}
 	</span>
 	{#if !active}
-		<Icon name="chevron-right" size={14} class="flex-none text-fg-4 transition-[color,translate] duration-100 group-hover:translate-x-[2px] group-hover:text-fg" />
+		<Icon name="chevron-right" size={14} class="flex-none text-fg-muted transition-colors duration-150 group-hover:text-fg" />
 	{/if}
 </button>

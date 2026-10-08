@@ -127,7 +127,7 @@
 
 <div class="flex flex-col text-fg">
 	<label class="flex items-center gap-[8px] border-b border-line px-[12px] py-[10px]">
-		<Icon name="search" size={14} class="flex-none text-fg-4" />
+		<Icon name="search" size={14} class="flex-none text-fg-muted" />
 		<input
 			type="text"
 			role="combobox"
@@ -140,11 +140,11 @@
 			spellcheck="false"
 			value={query}
 			placeholder="Search repositories…"
-			class="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-fg outline-none placeholder:text-fg-5"
+			class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
 			oninput={(event) => onquery(event.currentTarget.value)}
 			onkeydown={searchKey}
 		/>
-		{#if loading}<Spinner size={11} />{:else}<span class="flex-none font-mono text-[10px] text-fg-5">{items.length}</span>{/if}
+		{#if loading}<Spinner size={11} />{:else}<span class="flex-none font-mono text-small text-fg-muted">{items.length}</span>{/if}
 	</label>
 
 	<div id="{uid}-list" role="listbox" aria-label="Repositories" class="flex max-h-[min(296px,45vh)] flex-col gap-[2px] overflow-y-auto overscroll-contain p-[5px]">
@@ -160,7 +160,7 @@
 				aria-selected={active}
 				aria-disabled={busy}
 				data-repo-option={item.name}
-				class={cx("flex cursor-pointer flex-col gap-[3px] rounded-[8px] px-[9px] py-[8px] transition-colors duration-100", active ? "bg-hover-3" : "bg-transparent", busy && busyId !== item.id && "opacity-50")}
+				class={cx("flex cursor-pointer flex-col gap-[3px] rounded-panel px-[9px] py-[8px] transition-colors duration-100", active ? "bg-surface-active" : "bg-transparent", busy && busyId !== item.id && "opacity-50")}
 				onpointermove={() => {
 					if (!active) onactive(item.id);
 				}}
@@ -169,36 +169,36 @@
 				}}
 			>
 				<span class="flex items-center gap-[7px]">
-					<Icon name={item.private ? "lock" : "github"} size={13} class="flex-none text-fg-4" />
-					<span class="min-w-0 flex-1 truncate font-mono text-[12.5px]">{before}{#if match}<mark class="rounded-[2px] bg-accent/25 text-fg">{match}</mark>{/if}{after}</span>
+					<Icon name={item.private ? "lock" : "github"} size={13} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate font-mono text-small">{before}{#if match}<mark class="rounded-control bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
 					{#if busyId === item.id}
 						<Spinner size={11} />
 					{:else if item.onCanvas}
-						<span class="flex flex-none items-center gap-[3px] font-mono text-[10px] text-accent-text"><Icon name="check" size={11} />On canvas</span>
+						<span class="flex flex-none items-center gap-[3px] font-mono text-small text-accent-text"><Icon name="check" size={11} />On canvas</span>
 					{/if}
 					{#if item.private !== undefined}<Badge tone="muted" size="xs">{item.private ? "PRIVATE" : "PUBLIC"}</Badge>{/if}
 				</span>
-				<span class="flex items-center gap-[6px] pl-[20px] text-[11.5px] text-fg-4">
+				<span class="flex items-center gap-[6px] pl-[20px] text-small text-fg-muted">
 					<span class="min-w-0 flex-1 truncate">{item.description || (item.branch ? `Default branch ${item.branch}` : "No description")}</span>
-					{#if item.description && item.branch}<span class="flex flex-none items-center gap-[3px] font-mono text-[10px] text-fg-5"><Icon name="branch" size={11} />{item.branch}</span>{/if}
+					{#if item.description && item.branch}<span class="flex flex-none items-center gap-[3px] font-mono text-small text-fg-muted"><Icon name="branch" size={11} />{item.branch}</span>{/if}
 				</span>
 			</div>
 		{:else}
 			{#if !loading && !query.trim() && canConnect}
-				<div class="flex flex-col items-start gap-[8px] px-[9px] py-[12px] text-[12px] leading-[1.45] text-fg-4">
+				<div class="flex flex-col items-start gap-[8px] px-[9px] py-[12px] text-small text-fg-muted">
 					<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
 					<button
 						type="button"
 						data-repo-connect-empty
 						disabled={busy}
-						class="flex items-center gap-[6px] whitespace-nowrap rounded-[7px] border-none bg-accent px-[11px] py-[7px] text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+						class="flex items-center gap-[6px] whitespace-nowrap rounded-control border-none bg-accent px-[11px] py-[7px] text-small font-semibold text-accent-contrast hover:brightness-110 disabled:opacity-50"
 						onclick={() => onconnect?.()}
 					>
 						<Icon name="github" size={13} />Connect a repository
 					</button>
 				</div>
 			{:else}
-				<span class="px-[9px] py-[12px] text-[12px] text-fg-4">
+				<span class="px-[9px] py-[12px] text-small text-fg-muted">
 					{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}{emptyText}{/if}
 				</span>
 			{/if}
@@ -206,7 +206,7 @@
 	</div>
 
 	{#if error}
-		<span role="alert" class="border-t border-line px-[12px] py-[8px] text-[11.5px] leading-[1.4] text-red-text">{error}</span>
+		<span role="alert" class="border-t border-line px-[12px] py-[8px] text-small text-danger-text">{error}</span>
 	{/if}
 
 	{#if canCreate || canConnect}
@@ -223,7 +223,7 @@
 							value={newName}
 							placeholder="new-repo-name"
 							disabled={createBusy}
-							class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-input px-[9px] py-[7px] font-mono text-[12px] text-fg outline-none placeholder:text-fg-5 focus:border-accent/70"
+							class="min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-[9px] py-[7px] font-mono text-small text-fg outline-none placeholder:text-fg-muted focus:border-accent"
 							oninput={(event) => onnewname?.(event.currentTarget.value)}
 							onkeydown={(event) => {
 								if (event.key !== "Enter") return;
@@ -234,14 +234,14 @@
 						<button
 							type="button"
 							disabled={createBusy || !newName.trim()}
-							class="flex flex-none items-center gap-[6px] whitespace-nowrap rounded-[7px] border-none bg-accent px-[11px] py-[7px] text-[12px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+							class="flex flex-none items-center gap-[6px] whitespace-nowrap rounded-control border-none bg-accent px-[11px] py-[7px] text-small font-semibold text-accent-contrast hover:brightness-110 disabled:opacity-50"
 							onclick={() => oncreate?.()}
 						>
 							{#if createBusy}<Spinner size={10} />Creating…{:else}Create{/if}
 						</button>
-						<button type="button" disabled={createBusy} class="flex-none rounded-[7px] border border-line-3 bg-transparent px-[9px] py-[7px] text-[12px] text-fg-2 hover:bg-hover-3 disabled:opacity-50" onclick={() => oncreateclose?.()}>Cancel</button>
+						<button type="button" disabled={createBusy} class="flex-none rounded-control border border-line-strong bg-transparent px-[9px] py-[7px] text-small text-fg hover:bg-surface-active disabled:opacity-50" onclick={() => oncreateclose?.()}>Cancel</button>
 					</div>
-					<span class="text-[11px] leading-[1.4] text-fg-5">A new private repository on GitHub, added to this canvas.</span>
+					<span class="text-small text-fg-muted">A new private repository on GitHub, added to this canvas.</span>
 				</div>
 			{:else if canCreate}
 				{@const active = activeId === REPO_PICKER_CREATE}
@@ -250,14 +250,14 @@
 					id={optionId(REPO_PICKER_CREATE)}
 					data-repo-create
 					disabled={busy}
-					class={cx("flex w-full items-center gap-[8px] rounded-[8px] border-none px-[9px] py-[8px] text-left text-[12.5px] text-fg transition-colors duration-100 disabled:opacity-50", active ? "bg-hover-3" : "bg-transparent")}
+					class={cx("flex w-full items-center gap-[8px] rounded-panel border-none px-[9px] py-[8px] text-left text-small text-fg transition-colors duration-100 disabled:opacity-50", active ? "bg-surface-active" : "bg-transparent")}
 					onpointermove={() => {
 						if (!active) onactive(REPO_PICKER_CREATE);
 					}}
 					onclick={() => oncreateopen?.()}
 				>
 					<Icon name="plus" size={13} class="flex-none text-accent-text" />
-					<span class="min-w-0 flex-1 truncate">Create repository{#if query.trim() && items.length === 0}{" "}<span class="font-mono text-fg-3">“{query.trim()}”</span>{/if}</span>
+					<span class="min-w-0 flex-1 truncate">Create repository{#if query.trim() && items.length === 0}{" "}<span class="font-mono text-fg-muted">“{query.trim()}”</span>{/if}</span>
 				</button>
 			{/if}
 			{#if canConnect && !creating}
@@ -267,13 +267,13 @@
 					id={optionId(REPO_PICKER_CONNECT)}
 					data-repo-connect
 					disabled={busy}
-					class={cx("flex w-full items-center gap-[8px] rounded-[8px] border-none px-[9px] py-[8px] text-left text-[12.5px] text-fg transition-colors duration-100 disabled:opacity-50", active ? "bg-hover-3" : "bg-transparent")}
+					class={cx("flex w-full items-center gap-[8px] rounded-panel border-none px-[9px] py-[8px] text-left text-small text-fg transition-colors duration-100 disabled:opacity-50", active ? "bg-surface-active" : "bg-transparent")}
 					onpointermove={() => {
 						if (!active) onactive(REPO_PICKER_CONNECT);
 					}}
 					onclick={() => onconnect?.()}
 				>
-					<Icon name="github" size={13} class="flex-none text-fg-4" />
+					<Icon name="github" size={13} class="flex-none text-fg-muted" />
 					<span class="min-w-0 flex-1 truncate">Connect a repository…</span>
 				</button>
 			{/if}

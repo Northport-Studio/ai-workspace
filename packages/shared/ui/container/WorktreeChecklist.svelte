@@ -48,22 +48,22 @@
 </script>
 
 <div class="flex flex-col gap-[6px]">
-	<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{label}</span>
+	<span class="font-mono text-small font-medium text-fg-muted">{label}</span>
 	{#each repos as repo (repo.id)}
-		<div class={cx("flex items-center gap-[10px] rounded-[7px] px-[8px] py-[7px]", repo.disabled ? "opacity-55" : "hover:bg-white/3")}>
+		<div class={cx("flex items-center gap-[10px] rounded-control px-[8px] py-[7px]", repo.disabled ? "opacity-55" : "hover:bg-surface-hover")}>
 			<label class={cx("flex min-w-0 flex-1 items-center gap-[10px]", !repo.disabled && !repo.locked && "cursor-pointer")}>
 				<Checkbox checked={(repo.checked || !!repo.locked) && !repo.disabled} size={15} disabled={repo.disabled || repo.locked} onchange={() => ontoggle(repo.id)} />
-				<span class="min-w-0 truncate font-mono text-[12.5px] text-fg">{repo.name}</span>
+				<span class="min-w-0 truncate font-mono text-small text-fg">{repo.name}</span>
 			</label>
 			{#if repo.disabled}
-				{#if repo.note}<span class="flex-none font-mono text-[11px] text-fg-6">{repo.note}</span>{/if}
+				{#if repo.note}<span class="flex-none font-mono text-small text-fg-muted">{repo.note}</span>{/if}
 			{:else if repo.checked || repo.locked}
-				{#if repo.locked && repo.note}<span class="flex-none font-mono text-[11px] text-fg-6" data-repo-locked>{repo.note}</span>{/if}
+				{#if repo.locked && repo.note}<span class="flex-none font-mono text-small text-fg-muted" data-repo-locked>{repo.note}</span>{/if}
 				{#if repo.readOnly}
-					<span class="flex flex-none items-center gap-[4px] rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11px] text-amber" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={11} />read-only</span>
+					<span class="flex flex-none items-center gap-[4px] rounded-control bg-bg px-[8px] py-[4px] font-mono text-small text-warn-text" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={11} />read-only</span>
 				{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<div class="flex flex-none items-center gap-[2px] rounded-[6px] bg-input p-[2px]" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
+				<div class="flex flex-none items-center gap-[2px] rounded-control bg-bg p-[2px]" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
 					{#each MODES as mode (mode.value)}
 						<button
 							type="button"
@@ -71,7 +71,7 @@
 							aria-checked={repo.mode === mode.value}
 							data-mode={mode.value}
 							tabindex={repo.mode === mode.value ? 0 : -1}
-							class={cx("rounded-[4px] border-none px-[6px] py-[2px] font-mono text-[11px] transition-colors duration-100", repo.mode === mode.value ? "bg-hover-2 text-fg-2" : "bg-transparent text-fg-6 hover:text-fg-3")}
+							class={cx("rounded-control border-none px-[6px] py-[2px] font-mono text-small transition-colors duration-100", repo.mode === mode.value ? "bg-surface-hover text-fg" : "bg-transparent text-fg-muted hover:text-fg-muted")}
 							onclick={() => onmode(repo.id, mode.value)}
 						>
 							{mode.label}
@@ -82,6 +82,6 @@
 			{/if}
 		</div>
 	{:else}
-		<span class="text-[12px] text-fg-4">{emptyText}</span>
+		<span class="text-small text-fg-muted">{emptyText}</span>
 	{/each}
 </div>

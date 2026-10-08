@@ -75,13 +75,13 @@
 
 <div
 	bind:this={panel}
-	class={cx("absolute left-1/2 top-[10px] z-30 flex max-h-[min(420px,70%)] w-[min(560px,calc(100%-24px))] -translate-x-1/2 flex-col overflow-hidden rounded-[10px] border shadow-menu", paper ? "border-paper-line-2 bg-paper-white" : "border-line-3 bg-surface-4")}
+	class={cx("absolute left-1/2 top-[10px] z-30 flex max-h-[min(420px,70%)] w-[min(560px,calc(100%-24px))] -translate-x-1/2 flex-col overflow-hidden rounded-panel border shadow-overlay", paper ? "border-line bg-surface" : "border-line-strong bg-surface")}
 	role="dialog"
 	aria-label="Go to file"
 	data-quick-open
 >
-	<div class={cx("flex flex-none items-center gap-[8px] border-b px-[12px] py-[8px]", paper ? "border-paper-line" : "border-line")}>
-		<Icon name="search" size={13} class={paper ? "text-ink-5" : "text-fg-5"} />
+	<div class={cx("flex flex-none items-center gap-[8px] border-b px-[12px] py-[8px]", paper ? "border-line" : "border-line")}>
+		<Icon name="search" size={13} class={paper ? "text-fg-muted" : "text-fg-muted"} />
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -89,7 +89,7 @@
 			aria-label="File name"
 			spellcheck="false"
 			autocomplete="off"
-			class={cx("min-w-0 flex-1 border-none bg-transparent font-mono text-[12.5px] outline-none", paper ? "text-ink placeholder:text-ink-5" : "text-fg-2 placeholder:text-fg-6")}
+			class={cx("min-w-0 flex-1 border-none bg-transparent font-mono text-small outline-none", paper ? "text-fg placeholder:text-fg-muted" : "text-fg placeholder:text-fg-muted")}
 			onkeydown={keydown}
 		/>
 	</div>
@@ -103,17 +103,17 @@
 				data-selected={index === selected}
 				class={cx(
 					"flex w-full items-baseline gap-[8px] border-none px-[12px] py-[4px] text-left",
-					index === selected ? (paper ? "bg-paper-selected" : "bg-hover-3") : "bg-transparent",
-					paper ? "text-ink-2 hover:bg-paper" : "text-fg-2 hover:bg-hover-2",
+					index === selected ? (paper ? "bg-accent-subtle" : "bg-surface-active") : "bg-transparent",
+					paper ? "text-fg hover:bg-surface" : "text-fg hover:bg-surface-hover",
 				)}
 				onpointermove={() => (selected = index)}
 				onclick={() => onpick(path)}
 			>
-				<span class="flex-none font-mono text-[12.5px]">{name}</span>
-				<span class={cx("min-w-0 truncate font-mono text-[11px]", paper ? "text-ink-5" : "text-fg-5")}>{dir}</span>
+				<span class="flex-none font-mono text-small">{name}</span>
+				<span class={cx("min-w-0 truncate font-mono text-small", paper ? "text-fg-muted" : "text-fg-muted")}>{dir}</span>
 			</button>
 		{:else}
-			<p class={cx("m-0 px-[12px] py-[8px] text-[12px]", paper ? "text-ink-5" : "text-fg-5")}>{files.length ? "No file matches." : "No files here yet."}</p>
+			<p class={cx("m-0 px-[12px] py-[8px] text-small", paper ? "text-fg-muted" : "text-fg-muted")}>{files.length ? "No file matches." : "No files here yet."}</p>
 		{/each}
 	</div>
 </div>

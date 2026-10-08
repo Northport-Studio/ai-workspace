@@ -83,7 +83,7 @@
 
 <SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its runner.">
 	{#snippet aside()}
-		{#if usage}<span class="font-mono text-[10.5px]" data-usage-measured>{stale ? `last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "live · every 5 s" : "disk only · every 30 s"}</span>{/if}
+		{#if usage}<span class="font-mono text-small" data-usage-measured>{stale ? `last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "live · every 5 s" : "disk only · every 30 s"}</span>{/if}
 	{/snippet}
 
 	{#if !resources.live}
@@ -107,7 +107,7 @@
 				<div data-usage-kills={kills.count}>
 					<StatTile label="Memory kills (24 h)" value={String(kills.count)} detail={kills.last ? `last: ${kills.last.command ?? "a process outside a command"} · ${kills.last.box} · ${relativeTime(kills.last.at)}` : "no command was stopped for memory"} {stale}>
 						{#if kills.count > 0 && session.isOwner}
-							<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
+							<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
 						{/if}
 					</StatTile>
 				</div>
@@ -133,14 +133,14 @@
 		</div>
 	{:else if resources.loading}
 		<div class="grid grid-cols-2 gap-[8px] min-[720px]:grid-cols-4">
-			{#each { length: 4 }, i (i)}<div class="h-[78px] rounded-[10px] border border-line bg-surface" aria-hidden="true"></div>{/each}
+			{#each { length: 4 }, i (i)}<div class="h-[78px] rounded-panel border border-line bg-surface" aria-hidden="true"></div>{/each}
 		</div>
 	{/if}
 </SettingsSection>
 
 {#if usage}
 	<SettingsSection title="Storage" description="Where this workspace's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
-		{#snippet aside()}<span class="font-mono text-[11px] text-fg-3" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
+		{#snippet aside()}<span class="font-mono text-small text-fg-muted" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
 		<div data-storage>
 			<StackedBar label="Storage by owner" segments={resources.storage} {stale} />
 		</div>
@@ -151,7 +151,7 @@
 	title="Limits"
 	description="Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it."
 >
-	<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
+	<div class="flex min-w-0 flex-col gap-[12px] rounded-panel border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This runner has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
 		<div data-limit-memory>
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={memoryHint} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
@@ -173,7 +173,7 @@
 		<div data-limit-shm>
 			<LimitField label="/dev/shm" unit="MB" step={64} min={64} max={16384} value={resources.shmMb} emptyLabel="Default" presets={SHM_PRESETS} hint={shmHint} disabled={!resources.canLimit} onchange={(value) => (resources.shmMb = value)} />
 		</div>
-		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5" data-limits-note>
+		<p class="m-0 text-small text-fg-muted" data-limits-note>
 			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Runner tab.
 			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the runner is online.{:else if usage && !usage.supported}This runner works without containers, so limits have no effect on it.{/if}
 		</p>
@@ -181,7 +181,7 @@
 		{#if session.isOwner}
 			<div class="flex items-center justify-end gap-[8px]">
 				{#if resources.limitsDirty}<Button variant="ghost" size="sm" disabled={resources.savingLimits} onclick={() => resources.resetLimits()}>Reset</Button>{/if}
-				<Button variant="soft" size="sm" disabled={!resources.limitsDirty || !resources.canLimit} loading={resources.savingLimits} onclick={() => resources.saveLimits()}>Apply limits</Button>
+				<Button variant="secondary" size="sm" disabled={!resources.limitsDirty || !resources.canLimit} loading={resources.savingLimits} onclick={() => resources.saveLimits()}>Apply limits</Button>
 			</div>
 		{/if}
 	</div>
@@ -189,13 +189,13 @@
 
 {#if resources.projects.length}
 	<SettingsSection title="Projects" description="What each project's container gets: the workspace's limits above, or its own where a project needs more (or less). A project's container restarts to apply it.">
-		<div class="flex min-w-0 flex-col divide-y divide-line rounded-[10px] border border-line" data-projects-limits bind:this={projectsList}>
+		<div class="flex min-w-0 flex-col divide-y divide-line rounded-panel border border-line" data-projects-limits bind:this={projectsList}>
 			{#each resources.projects as project (project.id)}
 				<div class="flex min-w-0 flex-col gap-[10px] px-[12px] py-[10px]" data-project-limits={project.slug} data-overridden={project.overridden || undefined}>
 					<div class="flex min-w-0 items-center gap-[8px]">
 						<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-							<span class="truncate text-[12.5px] text-fg">{project.title}</span>
-							<span class="truncate font-mono text-[11px] text-fg-4">{project.text} · {project.overridden ? "its own" : "the workspace's"}</span>
+							<span class="truncate text-small text-fg">{project.title}</span>
+							<span class="truncate font-mono text-small text-fg-muted">{project.text} · {project.overridden ? "its own" : "the workspace's"}</span>
 						</div>
 						{#if session.isOwner && resources.editing !== project.slug}
 							<Button variant="ghost" size="sm" disabled={!resources.live} onclick={() => resources.editProject(project.slug)}>{project.overridden ? "Change" : "Override"}</Button>
@@ -210,7 +210,7 @@
 							<div class="flex flex-wrap items-center justify-end gap-[8px]">
 								<Button variant="ghost" size="sm" disabled={resources.savingProject} onclick={() => resources.editProject(null)}>Cancel</Button>
 								{#if project.overridden}<Button variant="ghost" size="sm" disabled={resources.savingProject || !resources.live} onclick={() => resources.saveProject(true)}>Use the workspace's</Button>{/if}
-								<Button variant="soft" size="sm" disabled={!resources.live} loading={resources.savingProject} onclick={() => resources.saveProject()}>Apply to this project</Button>
+								<Button variant="secondary" size="sm" disabled={!resources.live} loading={resources.savingProject} onclick={() => resources.saveProject()}>Apply to this project</Button>
 							</div>
 						</div>
 					{/if}

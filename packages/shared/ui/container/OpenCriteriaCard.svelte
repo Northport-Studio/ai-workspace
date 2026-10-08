@@ -36,33 +36,33 @@
 </script>
 
 <!-- A finished project with spec criteria still unticked: which ones, why, and the two ways on. Merging waits for one of them. -->
-<div class="flex flex-col gap-[8px] rounded-[10px] border border-amber-tint/35 bg-paper-panel px-[12px] py-[10px] text-fg" data-open-criteria={open} data-expanded={expanded}>
-	<span class="text-[12.5px] leading-[1.45] text-fg-2"><b class="font-semibold text-amber">{open} of {total} criteria {open === 1 ? "is" : "are"} not ticked</b> · the agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span>
+<div class="flex flex-col gap-[8px] rounded-panel border border-warn bg-bg-subtle px-[12px] py-[10px] text-fg" data-open-criteria={open} data-expanded={expanded}>
+	<span class="text-small text-fg"><b class="font-semibold text-warn-text">{open} of {total} criteria {open === 1 ? "is" : "are"} not ticked</b> · the agent finished, but did not meet or verify {open === 1 ? "this one" : "these"}.</span>
 	{#if expanded && items.length > 0}
-		<ul class="m-0 flex list-none flex-col gap-[5px] p-0 text-[12px] leading-[1.45]" data-open-criteria-items>
+		<ul class="m-0 flex list-none flex-col gap-[5px] p-0 text-small" data-open-criteria-items>
 			{#each items.slice(0, SHOWN) as item, i (i)}
 				<li class="flex min-w-0 gap-[7px]" data-open-criterion>
-					<span class="flex-none font-mono text-fg-5" aria-hidden="true">☐</span>
+					<span class="flex-none font-mono text-fg-muted" aria-hidden="true">☐</span>
 					<span class="min-w-0 break-words">
-						<span class="text-fg-2">{item.text}</span>
-						{#if item.blocked}<span class="block text-amber" data-open-blocked>Blocked by base branch ({item.blocked.count} {item.blocked.count === 1 ? "failure" : "failures"} on {item.blocked.branch})</span>
-						{:else if item.reason}<span class="block text-fg-4" data-open-reason>Open: {item.reason}</span>{/if}
+						<span class="text-fg">{item.text}</span>
+						{#if item.blocked}<span class="block text-warn-text" data-open-blocked>Blocked by base branch ({item.blocked.count} {item.blocked.count === 1 ? "failure" : "failures"} on {item.blocked.branch})</span>
+						{:else if item.reason}<span class="block text-fg-muted" data-open-reason>Open: {item.reason}</span>{/if}
 					</span>
 				</li>
 			{/each}
-			{#if rest > 0}<li class="pl-[19px] text-fg-5">and {rest} more</li>{/if}
+			{#if rest > 0}<li class="pl-[19px] text-fg-muted">and {rest} more</li>{/if}
 		</ul>
 	{/if}
 	{#if !readonly || (ontoggle && items.length > 0)}
 		<div class="flex flex-wrap items-center gap-[8px]">
 			{#if !readonly}
-				<Button variant="amber" size="xs" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
-				<Button variant="on-done" size="xs" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
+				<Button variant="primary" size="sm" loading={continuing} disabled={busy} onclick={() => oncontinue()}>Continue working</Button>
+				<Button variant="secondary" size="sm" loading={accepting} disabled={busy} onclick={() => onaccept()}>Accept as is</Button>
 			{/if}
 			{#if ontoggle && items.length > 0}
-				<button type="button" class="border-none bg-transparent px-[2px] py-0 text-[11.5px] text-fg-3 underline decoration-fg-5 underline-offset-2 hover:text-fg" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>
+				<button type="button" class="border-none bg-transparent px-[2px] py-0 text-small text-fg-muted underline decoration-fg-muted underline-offset-2 hover:text-fg" aria-expanded={expanded} data-card-toggle onclick={() => ontoggle(!expanded)}>{expanded ? "Hide criteria" : "Show criteria"}</button>
 			{/if}
-			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-[11.5px] leading-[1.45] text-fg-4" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>{/if}
+			{#if expanded && !readonly}<span class="min-w-[160px] flex-1 text-small text-fg-muted" data-open-criteria-note>Merging waits until the agent works on them or you accept the project as it is. {prLine}</span>{/if}
 		</div>
 	{/if}
 </div>

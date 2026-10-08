@@ -19,10 +19,10 @@
 	role="status"
 	title={detail}
 	class={cx(
-		"flex cursor-default items-center gap-[9px] whitespace-nowrap rounded-full border border-red/60 bg-[color-mix(in_srgb,var(--color-red-tint)_16%,var(--color-surface-3))] py-[7px] pl-[11px] pr-[14px] text-[12.5px] font-semibold leading-[normal] text-red-soft shadow-toolbar",
+		"flex cursor-default items-center gap-[9px] whitespace-nowrap rounded-full border border-danger bg-[color-mix(in_srgb,var(--danger)_16%,var(--surface))] py-[7px] pl-[11px] pr-[14px] text-small font-semibold text-danger-text shadow-overlay",
 		klass,
 	)}
 >
-	<Spinner size={10} tone="current" class="text-red-text" />
+	<Spinner size={10} tone="current" class="text-danger-text" />
 	{text}
 </div>

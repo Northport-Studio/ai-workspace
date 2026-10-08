@@ -18,7 +18,7 @@
 	let { value, label, placeholder, rows = 3, disabled = false, bare = false, class: klass = "", oninput, onkeydown, onpaste }: Props = $props();
 </script>
 
-<label class="flex flex-col gap-[7px] text-[12.5px] text-fg-3">
+<label class="flex flex-col gap-[7px] text-small text-fg-muted">
 	{#if label}<span>{label}</span>{/if}
 	<textarea
 		{rows}
@@ -30,7 +30,7 @@
 		{onpaste}
 		class={cx(
 			"w-full resize-none text-fg outline-none",
-			bare ? "border-none bg-transparent p-0" : "rounded-[9px] border border-line-3 bg-input p-[11px] text-[13.5px] leading-[1.6] focus:border-accent/70",
+			bare ? "border-none bg-transparent p-0" : "rounded-panel border border-line-strong bg-bg p-[11px] text-small focus:border-accent",
 			klass,
 		)}
 	></textarea>

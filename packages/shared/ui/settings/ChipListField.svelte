@@ -44,12 +44,12 @@
 	{#if items.length > 0}
 		<ul class="m-0 flex list-none flex-wrap gap-[6px] p-0" aria-label={label}>
 			{#each items as item (item)}
-				<li class={cx("flex min-w-0 items-center gap-[4px] rounded-[7px] border border-line-2 bg-input py-[3px] font-mono text-[12px] text-fg-2", disabled ? "px-[9px]" : "pl-[9px] pr-[3px]")} data-chip={item}>
+				<li class={cx("flex min-w-0 items-center gap-[4px] rounded-control border border-line-strong bg-bg py-[3px] font-mono text-small text-fg", disabled ? "px-[9px]" : "pl-[9px] pr-[3px]")} data-chip={item}>
 					<span class="min-w-0 truncate">{prefix ?? ""}{item}</span>
 					{#if !disabled}
 						<button
 							type="button"
-							class="grid h-[20px] w-[20px] flex-none place-items-center rounded-[5px] border-none bg-transparent p-0 text-fg-4 hover:bg-white/6 hover:text-fg disabled:opacity-50"
+							class="grid h-[20px] w-[20px] flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-50"
 							aria-label="Remove {prefix ?? ''}{item}"
 							title="Remove"
 							disabled={busy}
@@ -62,12 +62,12 @@
 			{/each}
 		</ul>
 	{:else if empty}
-		<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4">{empty}</p>
+		<p class="m-0 text-small text-fg-muted">{empty}</p>
 	{/if}
 	{#if !disabled}
 		<div class="flex min-w-0 flex-wrap items-start gap-[8px]">
 			<TextField class="min-w-[200px] flex-1" size="sm" mono {prefix} name={name ? `${name}-input` : undefined} autocomplete="off" {placeholder} {error} {value} {oninput} onenter={add} />
-			<Button variant="soft" size="sm" class="h-[38px] flex-none" loading={busy} disabled={!value.trim() || busy} onclick={add}>{addLabel}</Button>
+			<Button variant="secondary" size="sm" class="h-[38px] flex-none" loading={busy} disabled={!value.trim() || busy} onclick={add}>{addLabel}</Button>
 		</div>
 	{/if}
 </div>

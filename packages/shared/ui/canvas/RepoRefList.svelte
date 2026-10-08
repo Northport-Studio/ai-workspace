@@ -63,7 +63,7 @@
 <div class="flex min-h-0 flex-1 flex-col text-fg" data-repo-refs={noun}>
 	{#if searchable}
 		<label class="flex flex-none items-center gap-[8px] border-b border-line px-[14px] py-[9px]">
-			<Icon name="search" size={13} class="flex-none text-fg-4" />
+			<Icon name="search" size={13} class="flex-none text-fg-muted" />
 			<input
 				type="text"
 				aria-label="Search {noun}"
@@ -71,59 +71,59 @@
 				spellcheck="false"
 				value={query}
 				placeholder="Search {noun}…"
-				class="min-w-0 flex-1 border-none bg-transparent p-0 text-[12.5px] text-fg outline-none placeholder:text-fg-5"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
 				oninput={(event) => onquery?.(event.currentTarget.value)}
 			/>
-			{#if loading}<Spinner size={10} />{:else}<span class="flex-none font-mono text-[10px] text-fg-5">{rows.length}</span>{/if}
+			{#if loading}<Spinner size={10} />{:else}<span class="flex-none font-mono text-small text-fg-muted">{rows.length}</span>{/if}
 		</label>
 	{/if}
 
 	<ul class="m-0 flex min-h-0 flex-1 list-none flex-col gap-[2px] overflow-y-auto overscroll-contain p-[6px]" aria-label={noun} aria-busy={loading}>
 		{#each rows as row (row.id)}
 			{@const expanded = open === row.id}
-			<li class={cx("flex flex-col gap-[8px] rounded-[8px] px-[10px] py-[9px]", expanded ? "bg-hover-2" : "hover:bg-hover")} data-repo-ref={row.id}>
+			<li class={cx("flex flex-col gap-[8px] rounded-panel px-[10px] py-[9px]", expanded ? "bg-surface-hover" : "hover:bg-surface-hover")} data-repo-ref={row.id}>
 				<div class="flex items-start gap-[10px]">
-					<Icon name="branch" size={13} class={cx("mt-[2px] flex-none", row.current ? "text-accent-text" : "text-fg-5")} />
+					<Icon name="branch" size={13} class={cx("mt-[2px] flex-none", row.current ? "text-accent-text" : "text-fg-muted")} />
 					<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
 						<div class="flex min-w-0 items-center gap-[6px]">
-							{#if row.number !== undefined}<span class="flex-none font-mono text-[11.5px] text-fg-4">#{row.number}</span>{/if}
+							{#if row.number !== undefined}<span class="flex-none font-mono text-small text-fg-muted">#{row.number}</span>{/if}
 							{#if row.url}
-								<a href={row.url} target="_blank" rel="noopener noreferrer" class={cx("min-w-0 truncate text-[13px] text-fg hover:underline", row.number === undefined && "font-mono text-[12px]")}>{row.title}</a>
+								<a href={row.url} target="_blank" rel="noopener noreferrer" class={cx("min-w-0 truncate text-small text-fg hover:underline", row.number === undefined && "font-mono text-small")}>{row.title}</a>
 							{:else}
-								<span class={cx("min-w-0 truncate text-[13px]", row.number === undefined && "font-mono text-[12px]")}>{row.title}</span>
+								<span class={cx("min-w-0 truncate text-small", row.number === undefined && "font-mono text-small")}>{row.title}</span>
 							{/if}
-							{#if row.current}<span class="flex-none font-mono text-[10px] text-accent-text">current</span>{/if}
+							{#if row.current}<span class="flex-none font-mono text-small text-accent-text">current</span>{/if}
 						</div>
 						{#if row.branch || row.meta || row.tags?.length}
-							<div class="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px] text-[11.5px] text-fg-4">
-								{#if row.branch}<span class="min-w-0 truncate font-mono text-[11px]">{row.branch}</span>{/if}
+							<div class="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px] text-small text-fg-muted">
+								{#if row.branch}<span class="min-w-0 truncate font-mono text-small">{row.branch}</span>{/if}
 								{#if row.meta}<span class="min-w-0 truncate">{row.meta}</span>{/if}
 								{#each row.tags ?? [] as tag (tag.label)}<Pill tone={tag.tone}>{tag.label}</Pill>{/each}
 							</div>
 						{/if}
-						{#if row.blocked}<span class="text-[11.5px] leading-[1.4] text-fg-4" data-repo-ref-blocked>{row.blocked}</span>{/if}
+						{#if row.blocked}<span class="text-small text-fg-muted" data-repo-ref-blocked>{row.blocked}</span>{/if}
 					</div>
-					<Button variant={expanded ? "soft" : "outline"} size="xs" class="flex-none" disabled={!!row.blocked} title={row.blocked} onclick={() => onopen(expanded ? null : row.id)}>New project from this</Button>
+					<Button variant={expanded ? "secondary" : "secondary"} size="sm" class="flex-none" disabled={!!row.blocked} title={row.blocked} onclick={() => onopen(expanded ? null : row.id)}>New project from this</Button>
 				</div>
 				{#if expanded}
 					<div class="flex flex-wrap items-center gap-[6px] pl-[23px]" role="group" aria-label="What the new project is for">
 						{#each intentsOf(row) as intent (intent.id)}
-							<Button variant="soft" size="xs" onclick={() => onstart(row.id, intent.id)}><span data-repo-ref-intent={intent.id}>{intent.label}</span></Button>
+							<Button variant="secondary" size="sm" onclick={() => onstart(row.id, intent.id)}><span data-repo-ref-intent={intent.id}>{intent.label}</span></Button>
 						{/each}
 					</div>
 				{/if}
 			</li>
 		{:else}
-			<li class="flex items-center gap-[8px] px-[10px] py-[12px] text-[12.5px] text-fg-4">
+			<li class="flex items-center gap-[8px] px-[10px] py-[12px] text-small text-fg-muted">
 				{#if loading}<Spinner size={10} />Reading the {noun}…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else if !error}{emptyText ?? `No ${noun}.`}{/if}
 			</li>
 		{/each}
 	</ul>
 
 	{#if error}
-		<span role="alert" class="flex-none break-words border-t border-line px-[14px] py-[8px] text-[12px] leading-[1.4] text-red-text">{error}</span>
+		<span role="alert" class="flex-none break-words border-t border-line px-[14px] py-[8px] text-small text-danger-text">{error}</span>
 	{/if}
 	{#if footnote}
-		<span class="flex-none border-t border-line px-[14px] py-[8px] text-[11.5px] leading-[1.45] text-fg-4">{footnote}</span>
+		<span class="flex-none border-t border-line px-[14px] py-[8px] text-small text-fg-muted">{footnote}</span>
 	{/if}
 </div>

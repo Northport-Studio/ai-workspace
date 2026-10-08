@@ -85,6 +85,6 @@ Expand shows the title, description and address, with **Open link ↗**.
 ## Using links with agents
 
 Like any block, a link can be pinned, linked to a project or selected as the
-starting point of a spec. **Ask AI** in its action bar asks the workspace's
+starting point of a spec. **Ask the agent** in its action bar asks the workspace's
 agent about it. See [projects and specs](projects-and-specs.md) and
 [chat](chat.md).

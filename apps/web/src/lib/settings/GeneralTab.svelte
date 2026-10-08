@@ -44,7 +44,7 @@
 		name="workspace-name"
 		value={form.name}
 		disabled={!canManage}
-		class="!gap-[6px] [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-[13px] [&>span]:!rounded-[8px]"
+		class="!gap-[6px] [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel"
 		oninput={(value) => (form.name = value)}
 		onenter={onsave}
 	/>
@@ -54,13 +54,13 @@
 	<div class="flex flex-wrap items-center gap-[12px]" data-workspace-logo>
 		<Avatar name={workspace.name} seed={workspace.id} src={workspace.logo} square size={44} />
 		<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-			<span class="truncate text-[13px] text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
-			<span class="truncate text-[11.5px] text-fg-4">{logoNote}</span>
+			<span class="truncate text-small text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
+			<span class="truncate text-small text-fg-muted">{logoNote}</span>
 		</div>
 		{#if canLogo}
-			<span bind:this={githubAnchor} class="contents"><Button variant="outline" size="xs" loading={logo.busy === "github"} onclick={() => void openGithub()}>From GitHub</Button></span>
-			<Button variant="outline" size="xs" loading={logo.busy === "upload"} onclick={() => picker?.click()}>Upload…</Button>
-			{#if workspace.logo}<Button variant="ghost" size="xs" loading={logo.busy === "clear"} onclick={() => void logo.clear()}>Remove</Button>{/if}
+			<span bind:this={githubAnchor} class="contents"><Button variant="secondary" size="sm" loading={logo.busy === "github"} onclick={() => void openGithub()}>From GitHub</Button></span>
+			<Button variant="secondary" size="sm" loading={logo.busy === "upload"} onclick={() => picker?.click()}>Upload…</Button>
+			{#if workspace.logo}<Button variant="ghost" size="sm" loading={logo.busy === "clear"} onclick={() => void logo.clear()}>Remove</Button>{/if}
 			<input
 				bind:this={picker}
 				type="file"
@@ -74,11 +74,11 @@
 			/>
 		{/if}
 	</div>
-	{#if logo.error}<span class="text-[12px] text-red-text" role="alert">{logo.error}</span>{/if}
+	{#if logo.error}<span class="text-small text-danger-text" role="alert">{logo.error}</span>{/if}
 	{#if githubOpen && githubAnchor}
 		<Menu anchor={githubAnchor} placement="bottom-end" label="Take the logo from a repository's owner" onclose={() => (githubOpen = false)}>
 			{#each logo.repos as repo (repo.id)}
-				<MenuItem onselect={() => void logo.fromGithub(repo.id)}><span class="font-mono text-[12px]">{repo.fullName}</span></MenuItem>
+				<MenuItem onselect={() => void logo.fromGithub(repo.id)}><span class="font-mono text-small">{repo.fullName}</span></MenuItem>
 			{:else}
 				<MenuItem disabled onselect={() => {}}>No repository in this workspace yet</MenuItem>
 			{/each}
@@ -95,10 +95,10 @@
 	</div>
 	{#if form.pinnableAgents.length > 0}
 		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
-			<span class="text-[12.5px] leading-[1.5] text-fg-3">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
+			<span class="text-small text-fg-muted">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
 			{#each form.pinnableAgents as agent (agent.provider)}
 				<div class="flex flex-wrap items-center gap-[8px]">
-					<span class="w-[120px] flex-none truncate text-[13px] text-fg-2">{agent.name}</span>
+					<span class="w-[120px] flex-none truncate text-small text-fg">{agent.name}</span>
 					<Select label="Your {agent.name} account here" hideLabel class="min-w-[180px] flex-1" value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
 				</div>
 			{/each}
@@ -162,37 +162,37 @@
 		: "Where this workspace's history is pushed. Only the workspace's owner can change it."}
 >
 	<div class="flex flex-col gap-[6px]" data-history-remote={remote?.kind ?? "none"}>
-		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[9px] bg-input px-[12px] py-[10px]">
+		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-panel bg-bg px-[12px] py-[10px]">
 			{#if remote}
-				<Icon name={remote.kind === "github" ? "github" : "link"} size={14} class="flex-none text-fg-4" />
+				<Icon name={remote.kind === "github" ? "github" : "link"} size={14} class="flex-none text-fg-muted" />
 				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
 					{#if remote.kind === "github"}
-						<span class="truncate font-mono text-[12.5px] text-fg" data-history-remote-name>{remote.name}</span>
-						<span class="text-[11.5px] text-fg-5">Commits go to the branch <span class="font-mono">yard/{workspace.slug}</span>.</span>
+						<span class="truncate font-mono text-small text-fg" data-history-remote-name>{remote.name}</span>
+						<span class="text-small text-fg-muted">Commits go to the branch <span class="font-mono">yard/{workspace.slug}</span>.</span>
 					{:else}
-						<span class="text-[13px] text-fg">Custom remote</span>
-						<span class="truncate font-mono text-[11.5px] text-fg-4" title={remote.url} data-history-remote-name>{remote.url}</span>
+						<span class="text-small text-fg">Custom remote</span>
+						<span class="truncate font-mono text-small text-fg-muted" title={remote.url} data-history-remote-name>{remote.url}</span>
 					{/if}
 				</div>
-				{#if canManage}<Button variant="outline" size="xs" onclick={() => form.removeRemote()}>Remove</Button>{/if}
+				{#if canManage}<Button variant="secondary" size="sm" onclick={() => form.removeRemote()}>Remove</Button>{/if}
 			{:else}
 				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
-					<span class="text-[13px] text-fg">No repository chosen</span>
-					<span class="text-[11.5px] text-fg-5">History stays in Yard only.</span>
+					<span class="text-small text-fg">No repository chosen</span>
+					<span class="text-small text-fg-muted">History stays in Yard only.</span>
 				</div>
 				{#if canManage && form.repos.availableLoaded && form.remoteChoices.length === 0 && !form.repos.availableError}
-					<a href={reposHref} class="flex-none text-[12px] text-accent-text hover:underline" data-history-remote-connect>{form.repos.needsGithub ? "Connect GitHub" : "Set up GitHub"} in Repositories</a>
+					<a href={reposHref} class="flex-none text-small text-accent-text hover:underline" data-history-remote-connect>{form.repos.needsGithub ? "Connect GitHub" : "Set up GitHub"} in Repositories</a>
 				{:else if canManage}
 					<span bind:this={remoteAnchor} class="flex-none">
-						<Button variant="outline" size="xs" onclick={() => (form.remotePicking ? (form.remotePicking = false) : form.openRemotePicker())}>Choose repository</Button>
+						<Button variant="secondary" size="sm" onclick={() => (form.remotePicking ? (form.remotePicking = false) : form.openRemotePicker())}>Choose repository</Button>
 					</span>
 				{/if}
 			{/if}
 		</div>
 		{#if remote?.kind === "custom"}
-			<span class="text-[11.5px] leading-[1.5] text-fg-5">Set before repositories were picked from GitHub. It keeps working; once removed, only a repository of the organization's GitHub connection can be chosen.</span>
+			<span class="text-small text-fg-muted">Set before repositories were picked from GitHub. It keeps working; once removed, only a repository of the organization's GitHub connection can be chosen.</span>
 		{:else if canManage && !remote && form.repos.availableError}
-			<span class="text-[11.5px] leading-[1.5] text-red-text">{form.repos.availableError}</span>
+			<span class="text-small text-danger-text">{form.repos.availableError}</span>
 		{/if}
 	</div>
 </SettingsSection>
@@ -201,23 +201,23 @@
 	{@const st = form.storage.storage}
 	{@const move = st.migration}
 	<SettingsSection title="Storage">
-		<div class="flex flex-col gap-[8px] text-[12.5px] leading-[1.5] text-fg-3" data-workspace-storage>
+		<div class="flex flex-col gap-[8px] text-small text-fg-muted" data-workspace-storage>
 			<span>Files are kept in <strong class="font-medium text-fg">{st.bucket?.name}</strong>. Changing the organization's buckets does not move them.</span>
 			{#if move && (move.state === "copying" || move.state === "catchup")}
 				<span data-storage-move="running">Moving to {st.choices.find((c) => c.id === move.toBucketId)?.name ?? "another bucket"}: {move.copied} of {move.total} files copied{move.state === "catchup" ? ", copying the last changes" : ""}…</span>
 			{:else if move?.state === "failed"}
-				<span class="text-red-text" data-storage-move="failed">The last move failed and the files stayed where they were: {move.error}</span>
+				<span class="text-danger-text" data-storage-move="failed">The last move failed and the files stayed where they were: {move.error}</span>
 			{/if}
 			{#if st.choices.length && !form.storage.moving}
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<span>Move them to</span>
 					{#each st.choices as choice (choice.id)}
-						<button type="button" class="rounded-[7px] border border-line-2 px-[9px] py-[4px] text-[12px] text-fg hover:bg-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
+						<button type="button" class="rounded-control border border-line-strong px-[9px] py-[4px] text-small text-fg hover:bg-surface-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
 					{/each}
 				</div>
-				<span class="text-[11.5px] text-fg-5">The files are copied, then the workspace switches over; a move takes at least a quarter of an hour, and uploads pause for about two minutes at the end. The old copy is kept.</span>
+				<span class="text-small text-fg-muted">The files are copied, then the workspace switches over; a move takes at least a quarter of an hour, and uploads pause for about two minutes at the end. The old copy is kept.</span>
 			{/if}
-			{#if form.storage.error}<span class="text-red-text">{form.storage.error}</span>{/if}
+			{#if form.storage.error}<span class="text-danger-text">{form.storage.error}</span>{/if}
 		</div>
 	</SettingsSection>
 {/if}

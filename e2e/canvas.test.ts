@@ -1052,7 +1052,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await byId(alex, ids.brief).locator("h2").click();
 			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
-			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Pin", "Link to project"]);
+			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask the agent", "Pin", "Link to project"]);
 			await bar.getByRole("button", { name: "Edit" }).click();
 			const overlay = alex.locator("[data-canvas] [role='dialog']");
 			await overlay.waitFor({ timeout: 5000 });
@@ -1150,7 +1150,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await drag(hannah, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 200, y: box.y + 100 });
 			expect(await posOf(hannah, ids.thread)).toEqual(start);
 			expect(await selectionOf(hannah)).toEqual([ids.thread]);
-			expect(await blockActionNames(byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent"]);
 			const count = await topCount(hannah);
 			await hannah.keyboard.press("Delete");
 			// The two clicks that would start editing a note.

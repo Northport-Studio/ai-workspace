@@ -51,13 +51,13 @@
 			/>
 		{/if}
 	{:else}
-		<span class="text-[12.5px] text-ink-5">This project has no repositories.</span>
+		<span class="text-small text-fg-muted">This project has no repositories.</span>
 	{/each}
 	{#if canAttach && addable.length}
 		<div class="flex flex-wrap items-center gap-[6px]" data-git-addable>
-			<span class="text-[12px] text-ink-5">Add a worktree:</span>
+			<span class="text-small text-fg-muted">Add a worktree:</span>
 			{#each addable as repo (repo.repoId)}
-				<Button variant="ghost" size="xs" loading={attaching === repo.repoId} disabled={!!attaching} onclick={() => onattach?.(repo.repoId, "worktree")}>+ {repo.fullName}</Button>
+				<Button variant="ghost" size="sm" loading={attaching === repo.repoId} disabled={!!attaching} onclick={() => onattach?.(repo.repoId, "worktree")}>+ {repo.fullName}</Button>
 			{/each}
 		</div>
 	{/if}

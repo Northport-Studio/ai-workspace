@@ -13,6 +13,6 @@
 
 <span
 	aria-hidden="true"
-	class={cx("block h-[11px] max-w-full rounded-[4px]", tone === "paper" ? "bg-paper-fill" : "bg-hover-2")}
+	class={cx("block h-[11px] max-w-full rounded-control", tone === "paper" ? "bg-surface-hover" : "bg-surface-hover")}
 	style="width:{typeof width === 'number' ? `${width}px` : width}"
 ></span>

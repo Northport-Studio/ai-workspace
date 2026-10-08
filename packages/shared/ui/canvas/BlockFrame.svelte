@@ -4,7 +4,7 @@
 	/** A corner grip or an edge of the frame. */
 	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
-	const BADGE_TONES = { accent: "bg-accent-text text-on-light", amber: "bg-amber-solid text-on-light", red: "bg-red-solid text-white", green: "bg-green text-on-light" } as const;
+	const BADGE_TONES = { accent: "bg-accent-text text-bg", amber: "bg-warn text-bg", red: "bg-danger text-accent-contrast", green: "bg-ok text-bg" } as const;
 	/** A long badge (a project's title in `DONE IN "…"`) stops short of the frame's left corner and ends in an ellipsis. */
 	const BADGE_FIT = "max-w-[calc(100%-24px)] overflow-hidden text-ellipsis";
 
@@ -135,9 +135,9 @@
 	data-pinned={pinned ? "" : undefined}
 	data-far={far ? "" : undefined}
 	class={cx(
-		"group/frame absolute rounded-[12px] leading-[normal] transition-[opacity,box-shadow] duration-100",
+		"group/frame absolute rounded-panel transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
-		selected ? "shadow-selected" : dragging ? "shadow-toolbar" : "shadow-block",
+		selected ? "shadow-selected" : dragging ? "shadow-overlay" : "",
 		dimmed && "opacity-45",
 	)}
 	style="left:{x}px;top:{y}px;width:{width}px;height:{height === undefined ? 'auto' : `${height}px`};z-index:{z}"
@@ -157,7 +157,7 @@
 			aria-label={badgeLabel ? `${badge}: ${badgeLabel}` : badge}
 			aria-haspopup="menu"
 			class={cx(
-				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-[5px] border-none px-[6px] py-[2px] font-mono text-[9.5px] font-semibold hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
+				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-control border-none px-[6px] py-[2px] font-mono text-small font-semibold hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
 				BADGE_FIT,
 				BADGE_TONES[badgeTone],
 			)}
@@ -166,19 +166,19 @@
 			{badge}
 		</button>
 	{:else if badge}
-		<span data-block-badge data-badge-tone={badgeTone} class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-[5px] px-[6px] py-[2px] font-mono text-[9.5px] font-semibold", BADGE_FIT, BADGE_TONES[badgeTone])}>
+		<span data-block-badge data-badge-tone={badgeTone} class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-control px-[6px] py-[2px] font-mono text-small font-semibold", BADGE_FIT, BADGE_TONES[badgeTone])}>
 			{badge}
 		</span>
 	{/if}
 
 	{#if pinned}
 		<!-- Outside the selection ring, so a selected pinned block shows both. -->
-		<span data-pin-border class="pinned-ring pointer-events-none absolute -inset-[6px] z-[4] rounded-[18px]" aria-hidden="true"></span>
+		<span data-pin-border class="pinned-ring pointer-events-none absolute -inset-[6px] z-[4] rounded-panel" aria-hidden="true"></span>
 		<!-- Over the top-left corner, clear of its grip; the action bar opens above it. -->
 		<span
 			data-pin-marker
 			title="Pinned: always part of the agent's context in this workspace"
-			class="pointer-events-auto absolute -top-[9px] left-[12px] z-[9] flex items-center gap-[3px] whitespace-nowrap rounded-[5px] bg-accent px-[5px] py-[2px] font-mono text-[9.5px] font-semibold text-white shadow-bar"
+			class="pointer-events-auto absolute -top-[9px] left-[12px] z-[9] flex items-center gap-[3px] whitespace-nowrap rounded-control bg-accent px-[5px] py-[2px] font-mono text-small font-semibold text-accent-contrast shadow-overlay"
 		>
 			<Icon name="pin" size={10} />PINNED
 		</span>
@@ -186,8 +186,8 @@
 
 	{#if far}
 		<!-- Seen from afar: the title alone, at a size that stays readable on screen (about 13px whatever the zoom). -->
-		<div class="flex h-full min-h-[48px] items-center overflow-hidden rounded-[12px] border border-line-soft bg-surface px-[14px] py-[10px]" data-far-title>
-			<span class="line-clamp-3 font-medium break-words text-fg-2" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
+		<div class="flex h-full min-h-[48px] items-center overflow-hidden rounded-panel border border-line bg-surface px-[14px] py-[10px]" data-far-title>
+			<span class="line-clamp-3 font-medium break-words text-fg" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
 		</div>
 	{:else}
 		{@render children()}
@@ -197,7 +197,7 @@
 		<!-- At the frame's edge, inside the pin ring and under the drop ring, so each still shows. Faint at rest, full when hovered or selected. -->
 		<span
 			data-owner-outline
-			class={cx("pointer-events-none absolute inset-0 z-[3] rounded-[12px] border-[1.5px] transition-opacity duration-100", selected ? "opacity-100" : "opacity-25 group-hover/frame:opacity-100")}
+			class={cx("pointer-events-none absolute inset-0 z-[3] rounded-panel border-[1.5px] transition-opacity duration-100", selected ? "opacity-100" : "opacity-25 group-hover/frame:opacity-100")}
 			style="border-color:{owner.color}"
 			aria-hidden="true"
 		></span>
@@ -206,7 +206,7 @@
 			data-owner={owner.name}
 			title="Made by {owner.name}"
 			class={cx(
-				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-[10.5px] font-semibold leading-none text-on-light",
+				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-small font-semibold leading-none text-bg",
 				selected ? "-bottom-[10px] h-[20px] px-[7px]" : "-bottom-[7px] h-[14px] w-[14px] group-hover/frame:-bottom-[10px] group-hover/frame:h-[20px] group-hover/frame:w-auto group-hover/frame:px-[7px]",
 			)}
 			style="background:{owner.color}"
@@ -217,7 +217,7 @@
 
 	{#if dropTarget}
 		<span
-			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-[15px] border-2 border-accent bg-accent/8 shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-accent)_22%,transparent)]"
+			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-panel border-2 border-accent bg-accent-subtle shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_22%,transparent)]"
 		></span>
 	{/if}
 
@@ -243,7 +243,7 @@
 				data-resize={corner.id}
 				aria-label="Resize from the {corner.label} corner"
 				class={cx(
-					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-[3px] border border-accent bg-fg p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-['']",
+					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-accent bg-fg p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-['']",
 					corner.pos,
 					selected ? "opacity-100" : "opacity-0 hover:opacity-100",
 				)}

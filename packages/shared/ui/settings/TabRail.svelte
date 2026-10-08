@@ -43,9 +43,9 @@
 		if (items[next]!.value !== value) onchange(items[next]!.value);
 	}
 
-	const RAIL = "w-[176px] flex-col gap-[2px] overflow-y-auto border-r border-line-dim p-[10px]";
-	const STRIP = "flex-row gap-[2px] overflow-x-auto border-b border-line-dim px-[10px] py-[7px]";
-	const AUTO = "max-sm:flex-row max-sm:gap-[2px] max-sm:overflow-x-auto max-sm:border-b max-sm:px-[10px] max-sm:py-[7px] sm:w-[176px] sm:flex-col sm:gap-[2px] sm:overflow-y-auto sm:border-r sm:p-[10px] border-line-dim";
+	const RAIL = "w-[176px] flex-col gap-[2px] overflow-y-auto border-r border-line p-[10px]";
+	const STRIP = "flex-row gap-[2px] overflow-x-auto border-b border-line px-[10px] py-[7px]";
+	const AUTO = "max-sm:flex-row max-sm:gap-[2px] max-sm:overflow-x-auto max-sm:border-b max-sm:px-[10px] max-sm:py-[7px] sm:w-[176px] sm:flex-col sm:gap-[2px] sm:overflow-y-auto sm:border-r sm:p-[10px] border-line";
 	const tabShape = $derived(layout === "rail" ? "w-full px-[10px] py-[7px]" : layout === "strip" ? "flex-none px-[11px] py-[6px]" : "max-sm:flex-none max-sm:px-[11px] max-sm:py-[6px] sm:w-full sm:px-[10px] sm:py-[7px]");
 </script>
 
@@ -62,10 +62,10 @@
 			data-tab={item.value}
 			onclick={() => !active && onchange(item.value)}
 			onkeydown={(e) => keydown(e, i)}
-			class={cx("flex items-center gap-[8px] whitespace-nowrap rounded-[8px] text-left text-[13px] transition-colors duration-100", tabShape, active ? "bg-hover-2 text-fg" : "text-fg-3 hover:bg-white/4 hover:text-fg")}
+			class={cx("flex items-center gap-[8px] whitespace-nowrap rounded-panel text-left text-small transition-colors duration-100", tabShape, active ? "bg-surface-hover text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg")}
 		>
 			<span class="min-w-0 flex-1 truncate">{item.label}</span>
-			{#if item.count !== undefined && item.count !== ""}<span class="flex-none font-mono text-[10.5px] text-fg-5">{item.count}</span>{/if}
+			{#if item.count !== undefined && item.count !== ""}<span class="flex-none font-mono text-small text-fg-muted">{item.count}</span>{/if}
 		</button>
 	{/each}
 </div>

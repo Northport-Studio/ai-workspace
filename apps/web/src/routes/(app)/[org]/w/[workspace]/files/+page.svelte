@@ -83,7 +83,7 @@
 			<FileWorkbench {workspaceId} root={choice.root} target={wantedFile} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 		{/key}
 	{:else}
-		<div class="paper min-h-0 flex-1 bg-paper"></div>
+		<div class="paper min-h-0 flex-1 bg-surface"></div>
 	{/if}
 </div>
 

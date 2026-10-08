@@ -23,12 +23,12 @@
 
 	let { processes, busy = null, onkill }: Props = $props();
 
-	const HEAD = "px-[8px] py-[6px] text-left font-mono text-[10px] font-medium tracking-[.04em] text-fg-5";
-	const CELL = "px-[8px] py-[6px] align-middle font-mono text-[11.5px] text-fg-3";
+	const HEAD = "px-[8px] py-[6px] text-left font-mono text-small font-medium text-fg-muted";
+	const CELL = "px-[8px] py-[6px] align-middle font-mono text-small text-fg-muted";
 </script>
 
 <!-- What runs inside one container. Narrow windows keep the pid, the command and the button. -->
-<div class="min-w-0 overflow-hidden rounded-[9px] border border-line" data-process-table>
+<div class="min-w-0 overflow-hidden rounded-panel border border-line" data-process-table>
 	<table class="w-full table-fixed border-collapse">
 		<thead class="bg-surface">
 			<tr>
@@ -42,8 +42,8 @@
 		</thead>
 		<tbody>
 			{#each processes as process (process.pid)}
-				<tr class="border-t border-line-dim" data-process={process.pid}>
-					<td class="{CELL} tabular-nums text-fg-4">{process.pid}</td>
+				<tr class="border-t border-line" data-process={process.pid}>
+					<td class="{CELL} tabular-nums text-fg-muted">{process.pid}</td>
 					<td class="{CELL} truncate max-sm:hidden">{process.user}</td>
 					<td class="{CELL} truncate !text-fg" title={process.command}>{process.command}</td>
 					<td class="{CELL} tabular-nums max-sm:hidden">{process.elapsed}</td>
@@ -54,7 +54,7 @@
 								type="button"
 								disabled={busy !== null}
 								aria-label={`Kill process ${process.pid}`}
-								class="inline-flex items-center gap-[5px] rounded-[6px] border border-red-tint/40 bg-transparent px-[8px] py-[3px] text-[11px] text-red-text transition-colors duration-100 hover:bg-red-tint/10 disabled:opacity-55"
+								class="inline-flex items-center gap-[5px] rounded-control border border-danger bg-transparent px-[8px] py-[3px] text-small text-danger-text transition-colors duration-100 hover:bg-danger-bg disabled:opacity-55"
 								onclick={() => onkill(process)}
 							>
 								{#if busy === process.pid}<Spinner size={9} tone="current" />{/if}Kill

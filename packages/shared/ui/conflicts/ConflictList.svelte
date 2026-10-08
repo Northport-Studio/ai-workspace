@@ -32,7 +32,7 @@
 </script>
 
 {#if items.length === 0}
-	<p class="m-0 px-[10px] py-[12px] text-[12.5px] leading-[1.5] text-fg-4" data-conflicts-empty>{empty}</p>
+	<p class="m-0 px-[10px] py-[12px] text-small text-fg-muted" data-conflicts-empty>{empty}</p>
 {:else}
 	<ul class="m-0 flex list-none flex-col gap-[2px] p-0" aria-label="Conflicts">
 		{#each items as item (item.id)}
@@ -40,19 +40,19 @@
 			<li>
 				<button
 					type="button"
-					class={cx("flex w-full items-start gap-[10px] rounded-[8px] border-none px-[10px] py-[8px] text-left transition-colors duration-100", active ? "bg-hover-2" : "bg-transparent hover:bg-white/4")}
+					class={cx("flex w-full items-start gap-[10px] rounded-panel border-none px-[10px] py-[8px] text-left transition-colors duration-100", active ? "bg-surface-hover" : "bg-transparent hover:bg-surface-hover")}
 					aria-current={active ? "true" : undefined}
 					data-conflict-row={item.id}
 					onclick={() => onselect(item.id)}
 				>
-					<span class="mt-[2px] flex-none text-red-text"><Icon name={ICON[item.kind]} size={14} /></span>
+					<span class="mt-[2px] flex-none text-danger-text"><Icon name={ICON[item.kind]} size={14} /></span>
 					<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
 						<span class="flex items-baseline gap-[8px]">
-							<span class="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{item.name}</span>
-							{#if item.when}<span class="flex-none font-mono text-[10.5px] text-fg-5">{item.when}</span>{/if}
+							<span class="min-w-0 flex-1 truncate text-small font-medium text-fg">{item.name}</span>
+							{#if item.when}<span class="flex-none font-mono text-small text-fg-muted">{item.when}</span>{/if}
 						</span>
-						<span class="truncate font-mono text-[11px] text-fg-4">{item.path}</span>
-						<span class="truncate text-[11.5px] text-fg-3">{item.sides}</span>
+						<span class="truncate font-mono text-small text-fg-muted">{item.path}</span>
+						<span class="truncate text-small text-fg-muted">{item.sides}</span>
 					</span>
 				</button>
 			</li>

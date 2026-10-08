@@ -21,11 +21,11 @@
 			<rect x={4.5 + (i % 3) * 14} y={4.5 + Math.floor(i / 3) * 14} width="11" height="11" rx="3" class="fill-accent" opacity={lit ? undefined : 0.24} />
 		{/each}
 	</svg>
-	{#if !markOnly}<span class="text-[15px] font-semibold text-fg">Yard</span>{/if}
+	{#if !markOnly}<span class="text-body font-semibold text-fg">Yard</span>{/if}
 {/snippet}
 
 {#if href}
-	<a {href} class="flex flex-none items-center gap-[9px] rounded-[6px] text-fg" aria-label={label} title={label === "Yard" ? undefined : label}>{@render mark()}</a>
+	<a {href} class="flex flex-none items-center gap-[9px] rounded-control text-fg" aria-label={label} title={label === "Yard" ? undefined : label}>{@render mark()}</a>
 {:else}
 	<span class="flex items-center gap-[9px]">{@render mark()}</span>
 {/if}

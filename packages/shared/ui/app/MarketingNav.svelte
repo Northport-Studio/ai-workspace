@@ -30,21 +30,21 @@
 	public pages, so it must be mounted outside that column. Anchors below it need 68px more scroll margin.
 -->
 <header
-	class="sticky top-0 z-40 border-b transition-colors duration-150 {scrolled ? 'border-line-faint bg-bg-deep' : 'border-transparent'}"
+	class="sticky top-0 z-40 border-b transition-colors duration-150 {scrolled ? 'border-line bg-bg' : 'border-transparent'}"
 	data-scrolled={scrolled ? "" : undefined}
 >
 <nav aria-label="Main" class="mx-auto box-content flex h-[68px] max-w-[1180px] items-center gap-[28px] whitespace-nowrap px-[20px] min-[480px]:px-[28px]">
 	<Logo href={homeHref} />
-	<div class="hidden min-w-0 gap-[22px] text-[13.5px] min-[760px]:flex">
+	<div class="hidden min-w-0 gap-[22px] text-small min-[760px]:flex">
 		{#each links as link (link.href + link.label)}
-			<a href={link.href} class="text-fg-3 transition-colors duration-100 hover:text-fg">{link.label}</a>
+			<a href={link.href} class="text-fg-muted transition-colors duration-100 hover:text-fg">{link.label}</a>
 		{/each}
 	</div>
 	<div class="flex-1"></div>
 	{#if !signedIn}
-		<a href={signInHref} class="text-[13.5px] text-fg-2 transition-colors duration-100 hover:text-fg">Sign in</a>
+		<a href={signInHref} class="text-small text-fg transition-colors duration-100 hover:text-fg">Sign in</a>
 	{/if}
-	<a href={startHref} class="rounded-[9px] bg-accent px-[15px] py-[9px] text-[13.5px] font-semibold text-white transition-[filter] duration-100 hover:brightness-110">
+	<a href={startHref} class="rounded-panel bg-accent px-[15px] py-[9px] text-small font-semibold text-accent-contrast transition-[filter] duration-100 hover:brightness-110">
 		{signedIn ? "Open app" : startLabel}
 	</a>
 </nav>

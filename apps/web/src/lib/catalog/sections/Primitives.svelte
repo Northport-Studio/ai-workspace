@@ -38,19 +38,19 @@
 </script>
 
 <Demo name="Button" note="variants × sizes; loading and disabled">
-	<Button>Create workspace</Button>
-	<Button variant="light">Start a workspace →</Button>
-	<Button variant="outline">Open the demo</Button>
-	<Button variant="soft">Add</Button>
+	<Button variant="primary">Create workspace</Button>
+	<Button variant="primary">Start a workspace →</Button>
+	<Button variant="secondary">Open the demo</Button>
+	<Button variant="secondary">Add</Button>
 	<Button variant="ghost">Cancel</Button>
 	<Button variant="danger">Delete project</Button>
-	<Button variant="danger-outline" size="sm">Stop</Button>
-	<Button variant="amber" size="sm">Sync to workspace</Button>
-	<Button size="lg">Large</Button>
-	<Button size="sm">Small</Button>
-	<Button size="xs" variant="outline">Extract</Button>
-	<Button loading>Saving</Button>
-	<Button disabled>Disabled</Button>
+	<Button variant="danger" size="sm">Stop</Button>
+	<Button variant="primary" size="sm">Sync to workspace</Button>
+	<Button variant="primary" size="lg">Large</Button>
+	<Button variant="primary" size="sm">Small</Button>
+	<Button size="sm" variant="secondary">Extract</Button>
+	<Button variant="primary" loading>Saving</Button>
+	<Button variant="primary" disabled>Disabled</Button>
 </Demo>
 
 <Demo name="IconButton" note="30×30 outline; bare for close buttons">
@@ -62,9 +62,9 @@
 
 <Demo name="Icon" note="inline set, no icon package">
 	{#each ICON_NAMES as name (name)}
-		<span class="flex w-[76px] flex-col items-center gap-[6px] text-fg-3">
+		<span class="flex w-[76px] flex-col items-center gap-[6px] text-fg-muted">
 			<Icon {name} size={18} />
-			<span class="font-mono text-[10px] text-fg-5">{name}</span>
+			<span class="font-mono text-small text-fg-muted">{name}</span>
 		</span>
 	{/each}
 </Demo>
@@ -90,8 +90,8 @@
 	<Checkbox {checked} label="Mount repo" onchange={(v) => (checked = v)} />
 	<Checkbox checked={false} label="Off" />
 	<Checkbox checked size={15} label="Small" />
-	<span class="rounded-[8px] bg-paper p-[10px]"><Checkbox checked tone="paper" size={14} label="Criterion met" /></span>
-	<span class="rounded-[8px] bg-paper p-[10px]"><Checkbox checked={false} tone="paper" size={14} label="Criterion open" /></span>
+	<span class="rounded-panel bg-surface p-[10px]"><Checkbox checked tone="paper" size={14} label="Criterion met" /></span>
+	<span class="rounded-panel bg-surface p-[10px]"><Checkbox checked={false} tone="paper" size={14} label="Criterion open" /></span>
 </Demo>
 
 <Demo name="Toggle">
@@ -158,20 +158,20 @@
 
 <Demo name="Modal" note="scrim, Escape, focus trap · as a window: modal={false} draggable resizable, several at once, a click raises one">
 	<div class="flex gap-[8px]">
-		<Button variant="outline" onclick={() => (modal = true)}>Open dialog</Button>
-		<Button variant="outline" onclick={() => (windows = [...windows, (windows.at(-1) ?? 0) + 1])}>Open a window</Button>
+		<Button variant="secondary" onclick={() => (modal = true)}>Open dialog</Button>
+		<Button variant="secondary" onclick={() => (windows = [...windows, (windows.at(-1) ?? 0) + 1])}>Open a window</Button>
 	</div>
 	{#each windows as n (n)}
 		<Modal label="Window {n}" modal={false} draggable resizable width={420} height={260} onclose={() => (windows = windows.filter((other) => other !== n))}>
 			<DialogHeader title="Window {n}" description="Drag me by this header, resize me from any edge. I never leave the screen by more than half." />
-			<div class="flex-1 p-[20px] text-[13px] text-fg-3">Closing and opening again starts centred.</div>
+			<div class="flex-1 p-[20px] text-small text-fg-muted">Closing and opening again starts centred.</div>
 		</Modal>
 	{/each}
 	{#if modal}
 		<Modal label="Example dialog" width={460} onclose={() => (modal = false)}>
 			<div class="flex flex-col gap-[8px] p-[20px]">
-				<span class="text-[16px] font-semibold">Delete project "Billing banner copy"?</span>
-				<span class="text-[13px] leading-[1.55] text-fg-2">Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas.</span>
+				<span class="text-body font-semibold">Delete project "Billing banner copy"?</span>
+				<span class="text-small text-fg">Its worktrees and project shell are removed. Linked blocks stay on the workspace canvas.</span>
 			</div>
 			<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
 				<Button variant="ghost" size="sm" onclick={() => (modal = false)}>Cancel</Button>

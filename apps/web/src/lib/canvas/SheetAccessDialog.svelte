@@ -33,7 +33,7 @@
 				<span data-sheet-access-choice="restricted"><OptionRow title="Only these people" description="Workspace owners and the people below. Their role here is never more than their role in the workspace." selected={restricted} disabled={!canManage} onselect={() => void access.setAccess("restricted")} /></span>
 			</div>
 			{#if !sheet?.canManage}
-				<p class="m-0 text-[12px] leading-[1.5] text-fg-4">Workspace owners and whoever made this sheet decide who can open it.</p>
+				<p class="m-0 text-small text-fg-muted">Workspace owners and whoever made this sheet decide who can open it.</p>
 			{/if}
 			{#if access.error}<Banner tone="red">{access.error}</Banner>{/if}
 			{#if restricted}
@@ -57,7 +57,7 @@
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="end">
-			<Button variant="light" size="sm" class="!px-[14px]" onclick={() => onclose()}>Done</Button>
+			<Button variant="primary" size="sm" class="!px-[14px]" onclick={() => onclose()}>Done</Button>
 		</DialogFooter>
 	</div>
 </Modal>

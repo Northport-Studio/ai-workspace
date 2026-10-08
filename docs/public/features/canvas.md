@@ -110,7 +110,7 @@ work.
 ## The block's actions
 
 Select one block and a bar of icons appears above it, such as **Expand** (or
-**Edit** on a note) and **Ask AI**, with a **…** menu for the rest.
+**Edit** on a note) and **Ask the agent**, with a **…** menu for the rest.
 
 **Expand** opens the block in a large panel over the canvas: a note to
 write in, a file's full preview, a link's page, a group's contents or a

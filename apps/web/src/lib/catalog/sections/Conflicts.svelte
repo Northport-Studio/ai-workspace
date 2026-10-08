@@ -31,13 +31,13 @@
 </script>
 
 <Demo name="ConflictList" note="the conflicts of a workspace; the one open on the right is highlighted. The Files tree marks a conflicting file C" surface="deep">
-	<div class="w-[300px] rounded-[8px] bg-bg p-[8px]">
+	<div class="w-[300px] rounded-panel bg-bg p-[8px]">
 		<ConflictList {items} activeId={active} onselect={(id) => (active = id)} />
 	</div>
-	<div class="w-[300px] rounded-[8px] bg-bg p-[8px]">
+	<div class="w-[300px] rounded-panel bg-bg p-[8px]">
 		<ConflictList items={[]} onselect={() => {}} />
 	</div>
-	<div class="w-[230px] rounded-[8px] bg-bg-deep p-[8px]">
+	<div class="w-[230px] rounded-panel bg-bg p-[8px]">
 		<FileTree tone="dark" nodes={tree} onselect={() => {}} ontoggle={() => {}} />
 	</div>
 </Demo>

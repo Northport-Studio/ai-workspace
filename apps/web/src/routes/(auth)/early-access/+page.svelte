@@ -27,17 +27,17 @@
 <svelte:head><title>Early access · Yard</title></svelte:head>
 
 <div class="flex flex-col gap-[8px]" data-page="early-access">
-	<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em]">You're on the early access list</h1>
-	<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
+	<h1 class="m-0 text-h2 font-semibold">You're on the early access list</h1>
+	<p class="m-0 text-small text-fg-muted">
 		Thanks for signing up. Yard is in early access and we let people in a few at a time. We'll email <span class="break-all text-fg">{auth.user?.email}</span> as soon as your account is ready.
 	</p>
-	<p class="m-0 text-[14px] leading-[1.5] text-fg-3">Has a team invited you? Open their invite link: an invite gets you in straight away.</p>
+	<p class="m-0 text-small text-fg-muted">Has a team invited you? Open their invite link: an invite gets you in straight away.</p>
 </div>
 
 <div class="flex flex-col gap-[10px]">
-	<Button full loading={pending === "check"} disabled={pending !== null} onclick={check} class="rounded-[10px]! p-[12px]! text-[14px]! leading-[normal]!">Check again</Button>
+	<Button variant="primary" full loading={pending === "check"} disabled={pending !== null} onclick={check} class="rounded-panel! p-[12px]! text-small!!">Check again</Button>
 	<div class="flex flex-wrap items-center justify-between gap-[8px]">
 		<Button variant="ghost" size="sm" href="/account">Account settings</Button>
-		<Button variant="outline" size="sm" loading={pending === "signout"} disabled={pending !== null} onclick={signOut}>Sign out</Button>
+		<Button variant="secondary" size="sm" loading={pending === "signout"} disabled={pending !== null} onclick={signOut}>Sign out</Button>
 	</div>
 </div>

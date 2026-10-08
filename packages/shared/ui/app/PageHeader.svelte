@@ -13,8 +13,8 @@
 
 <div class="flex flex-wrap items-end gap-[14px]">
 	<div class="flex min-w-[240px] flex-1 flex-col gap-[6px]">
-		<h1 class="m-0 text-[28px] font-semibold leading-[normal] tracking-[-.02em] text-fg">{title}</h1>
-		{#if description}<p class="m-0 max-w-[620px] text-[13.5px] leading-[1.5] text-fg-3">{description}</p>{/if}
+		<h1 class="m-0 text-h2 font-semibold text-fg">{title}</h1>
+		{#if description}<p class="m-0 max-w-[620px] text-small text-fg-muted">{description}</p>{/if}
 	</div>
 	{@render action?.()}
 </div>
