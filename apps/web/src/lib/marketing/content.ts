@@ -14,82 +14,26 @@ export const SITE = {
 
 /** Each link scrolls to a section of the home page with that id. */
 export const NAV_LINKS: NavLink[] = [
-	{ label: "Product", href: "/#product" },
+	{ label: "Demo", href: "/#demo" },
 	{ label: "How it works", href: "/#how" },
-	{ label: "Try it", href: "/#try" },
 	{ label: "Security", href: "/#security" },
 	{ label: "FAQ", href: "/#faq" },
 	{ label: "Docs", href: "/docs" },
 ];
 
-/** The call to action everywhere on the page: signing up puts the account on the waitlist. */
-export const WAITLIST_CTA = { label: "Join the waitlist →", navLabel: "Join the waitlist", href: "/signup" };
+/** The call to action everywhere on the page. Yard is in early access: an admin lets each new account in. */
+export const ACCESS_CTA = { label: "Request early access →", navLabel: "Early access", href: "/signup" };
 
 export const HERO = {
-	pill: "SPEC → AGENT → PULL REQUEST",
-	headline: "Plan on a shared canvas. Coding agents build it in isolated containers.",
-	lead: "Your team collects the context: notes, screenshots, files, links and pinned lines of code. Yard turns it into a spec, an agent implements it in its own container, and you review the diff and push the pull request as yourself.",
-	secondary: { label: "See how it works", href: "#how" },
-};
-
-/** The product frame under the hero. */
-export const PRODUCT = {
-	label: "A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors",
-};
-
-export const PROBLEM = {
-	eyebrow: "THE PROBLEM",
-	heading: "Coding agents get a prompt. Your team has the context.",
-	lines: [
-		"The context for a task lives in tickets, docs, screenshots, design links and a chat thread from last week.",
-		"A coding agent gets the paragraph you typed into a terminal, and none of that.",
-		"Then it runs on your laptop, with your shell and your credentials.",
-	],
-};
-
-export const HOW = {
-	eyebrow: "HOW IT WORKS",
-	heading: "From scattered context to a pull request, in four steps",
-	steps: [
-		{
-			eyebrow: "01 · CANVAS",
-			title: "Collect the context together",
-			body: "Notes, screenshots, files, links and GitHub repositories with the exact lines pinned, on one canvas the whole team edits in real time.",
-		},
-		{
-			eyebrow: "02 · SPEC",
-			title: "Select it and press Create spec",
-			body: "An agent reads the selected blocks and drafts spec.md: goal, plan and acceptance criteria. When something is missing, it asks instead of guessing.",
-		},
-		{
-			eyebrow: "03 · AGENT",
-			title: "Refine it, then press Work →",
-			body: "Edit the spec together. The agent implements it across git worktrees in its own container, runs your app and takes screenshots of what it built.",
-		},
-		{
-			eyebrow: "04 · PULL REQUEST",
-			title: "Review and push as yourself",
-			body: "Read the diff and ask for changes in the chat. Then you push the branch and open the pull request with your own GitHub account. The agent never pushes.",
-		},
-	],
-};
-
-export const TRY = {
-	eyebrow: "TRY IT",
-	heading: "Click around. No account, no agent.",
-	caption: "These demos are scripted and run in your browser on sample data: nothing is sent to a server and no agent is involved. Reset puts each one back.",
-	/** The docs demos (`lib/docs/demos`) by id, in the order of their tabs. */
-	demos: [
-		{ id: "canvas-select", tab: "Select blocks" },
-		{ id: "context-chips", tab: "Point the agent" },
-		{ id: "spec-flow", tab: "Spec → PR" },
-	],
-	tabsLabel: "Demo",
+	headline: "Plan it together. Agents build it in isolated containers.",
+	lead: "Collect a task's context with your team on one canvas. Yard turns it into a spec, a coding agent implements it in its own container, and you review the diff and push the pull request as yourself.",
+	secondary: { label: "Watch the demo", href: "#demo" },
+	note: "Early access: we let teams in a few at a time.",
 };
 
 /**
- * The walkthrough video. Empty `url`: a 16:9 frame says `placeholder`. A file (`.mp4`, `.webm`) plays in a
- * `<video>`; a YouTube, Vimeo or Loom link is embedded.
+ * The walkthrough video, the centre of the page. Empty `url`: the product scene stands in, with `placeholder` over
+ * it. A file (`.mp4`, `.webm`) plays in a `<video>`; a YouTube, Vimeo or Loom link is embedded.
  */
 export const DEMO_VIDEO = {
 	url: "",
@@ -98,11 +42,58 @@ export const DEMO_VIDEO = {
 	captions: "",
 	caption: "Yard from canvas to pull request, in one take",
 	placeholder: "Demo video coming soon",
+	/** Under the frame while there is no video: what the scene behind the placeholder shows. */
+	sceneLabel: "A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors",
+};
+
+/** What the video walks through, in its order: the four steps under the frame. */
+export const HOW = {
+	heading: "From scattered context to a pull request",
+	lead: "The video follows one task through Yard, in four steps.",
+	steps: [
+		{
+			title: "Collect the context together",
+			body: "Notes, screenshots, files, links and GitHub repositories with the exact lines pinned, on one canvas the whole team edits in real time.",
+		},
+		{
+			title: "Select it and press Create spec",
+			body: "An agent reads the selected blocks and drafts spec.md: goal, plan and acceptance criteria. When something is missing, it asks instead of guessing.",
+		},
+		{
+			title: "Refine it, then press Work →",
+			body: "Edit the spec together. The agent implements it across git worktrees in its own container, runs your app and takes screenshots of what it built.",
+		},
+		{
+			title: "Review and push as yourself",
+			body: "Read the diff and ask for changes in the chat. Then you push the branch and open the pull request with your own GitHub account. The agent never pushes.",
+		},
+	],
+};
+
+/** Why: what a coding agent gets today, next to what it gets in Yard. */
+export const PROBLEM = {
+	heading: "Coding agents get a prompt. Your team has the context.",
+	today: {
+		label: "Today",
+		lines: [
+			"The context lives in tickets, docs, screenshots, design links and last week's chat thread.",
+			"The agent gets the paragraph you typed into a terminal.",
+			"It runs on your laptop, with your shell and your credentials.",
+		],
+	},
+	yard: {
+		label: "With Yard",
+		lines: [
+			"The context sits on one canvas, with the exact lines of code pinned.",
+			"The agent gets a spec your team agreed on, and asks when something is missing.",
+			"It runs in its own container on a runner, and never pushes.",
+		],
+	},
 };
 
 export const TRUST = {
-	eyebrow: "TRUST AND CONTROL",
 	heading: "Built so you can let agents near your code",
+	lead: "Each of these is how Yard works today, and the docs show how.",
 	items: [
 		{
 			title: "Agents run only in containers",
@@ -174,13 +165,17 @@ export const FAQ = [
 	},
 	{
 		q: "How do I get access?",
-		a: "Join the waitlist. We let new accounts in a few at a time and email you when you're in. Teammates invited to an existing organization get in straight away.",
+		a: "Request early access with your email. We let new accounts in a few at a time and email you when you're in. Teammates invited to an existing organization get in straight away.",
+	},
+	{
+		q: "What does early access mean?",
+		a: "Everything on this page works today. Yard changes quickly while we let more teams in, so expect rough edges and new features every week; feedback from inside the app goes straight to the people building it.",
 	},
 ];
 
 export const CLOSING = {
 	heading: "Hand your next task to an agent, with the context it needs.",
-	lead: "We let people in from the waitlist a few at a time.",
+	lead: "Yard is in early access. Request it now and we'll email you when you're in.",
 };
 
 export const FOOTER_LINKS: NavLink[] = [

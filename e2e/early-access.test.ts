@@ -35,6 +35,9 @@ describe("early access", () => {
 		const page = await e2e.open(null, "/signup");
 		const admin = await e2e.open("alex", "/admin/users");
 		try {
+			// The form says what signing up means while early access is on.
+			await page.waitForSelector("[data-early-access]");
+			expect(await page.locator("h1").innerText()).toBe("Request early access");
 			await page.fill("form[data-page='signup'] input[name='name']", "Riley Chen");
 			await page.fill("form[data-page='signup'] input[name='email']", "riley@early.dev");
 			await page.fill("form[data-page='signup'] input[name='password']", PASSWORD);

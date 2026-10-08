@@ -9,25 +9,34 @@ app says **project**, and so does this page; component names keep
 
 ## Home — `reference/yard-home.dc.html`
 
-A short pitch, in this order (copy in `apps/web/src/lib/marketing/content.ts`):
+A short pitch built around the demo video, in this order (copy in
+`apps/web/src/lib/marketing/content.ts`). No caps eyebrows or pills above
+headings. The page goes beyond the reference: a centered hero over an
+abstract backdrop (accent aurora, a fading 56px line grid, grain), all mixed
+from tokens in the page's `<style>`.
 
-- Top bar: logo mark (15px ring) + "Yard", nav links (Product, How it works,
-  Try it, Security, FAQ, Docs), Sign in, **Join the waitlist**.
-- Hero: caps pill ("SPEC → AGENT → PULL REQUEST"), headline, 19px lead, two
-  CTAs (light primary "Join the waitlist →", outline "See how it works").
-- `#product` — product frame: 16px-radius bordered frame with the canvas
-  scene (`ProductScene`).
-- `#problem` — caps eyebrow, 40px heading, three short lines.
-- `#how` — "How it works": caps eyebrow, 40px heading, four numbered cards
-  (`FeatureCard`, `01 · CANVAS` … `04 · PULL REQUEST`).
-- `#try` — heading and caption beside a 16:9 video frame (a dotted
-  "Demo video coming soon" placeholder until `DEMO_VIDEO.url` is set), then
-  the three docs demos behind a `Segmented` tab bar, mounted when scrolled
-  near.
-- `#security` — "Trust and control": six claims in a three-column grid, each
-  with a link to its docs page.
-- `#faq`, then `#join`: closing line and the waitlist button again; footer.
-- Components: `Button`, `Logo`, `FeatureCard`, `Segmented`, `MarketingNav`.
+- Top bar: logo mark (15px ring) + "Yard", nav links (Demo, How it works,
+  Security, FAQ, Docs), Sign in, **Early access**.
+- Hero, centered: headline (up to 76px, fg → fg-3 vertical gradient), 19px
+  lead, two CTAs (light primary "Request early access →", outline "▷ Watch
+  the demo"), and a green-dot line saying it is early access.
+- `#demo` — the video in an 18px-radius frame with an accent hairline at the
+  top and a violet glow under it. Until `DEMO_VIDEO.url` is set, the canvas
+  scene (`ProductScene`, dimmed and blurred) stands in, with a white play
+  disc and "Demo video coming soon" over it.
+- `#how` — the four steps the video walks through: 36px heading, a lead,
+  four columns (two on tablets, one on phones), each with a top rule, a mono
+  `01`–`04`, a title and a body.
+- `#problem` — 48px statement, then two cards side by side: "Today" (plain
+  surface, dashes) and "With Yard" (accent glow, checks).
+- `#security` — six trust claims as a bento grid (wide / narrow, narrow /
+  wide, wide / narrow on large screens), each with an icon tile and a link to
+  its docs page.
+- `#faq` — heading left, accordion of `<details>` right (a plus turns into
+  ×).
+- `#join` — a rounded panel with its own glow and grid: closing line, the
+  early-access note and the button again; footer.
+- Components: `Button`, `Icon`, `Logo`, `MarketingNav`.
 
 ## Auth — `reference/yard-auth.dc.html`
 
@@ -35,9 +44,13 @@ A short pitch, in this order (copy in `apps/web/src/lib/marketing/content.ts`):
   controls with 10px radius. The prototype shows OAuth and magic-link buttons;
   the app uses the same layout with email + password fields (see coding notes).
 - **Verify email**: same column, 6-digit code field.
-- **Waitlist** (`/waitlist`): same column; "You're on the waitlist", the
-  address the "You're in" email goes to, a note that an invite skips the
-  wait, a full-width **Check again**, then Account settings and Sign out.
+- **Sign up during early access**: the same form titled and submitted as
+  **Request early access**, with a line that we let people in a few at a
+  time (not when coming from an organization invite).
+- **Early access** (`/early-access`): same column; "You're on the early
+  access list", the address the "You're in" email goes to, a note that an
+  invite skips the wait, a full-width **Check again**, then Account settings
+  and Sign out.
 - **Set up your org** (5 steps): left step list (22px numbered dots, active row
   tinted), right card with step content and a Back / Continue footer.
   1. Organization: name + URL slug with `useyard.app/` prefix.
