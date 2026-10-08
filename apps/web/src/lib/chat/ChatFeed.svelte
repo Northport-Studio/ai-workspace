@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { BackgroundWorkList, Badge, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, QuestionsCard, Spinner, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -75,13 +75,13 @@
 		return [load.cpuPercent !== null ? `CPU ${Math.round(load.cpuPercent)}%` : null, load.memPercent !== null ? `memory ${Math.round(load.memPercent)}%` : null].filter(Boolean).join(", ");
 	});
 	const asking = $derived(chat.openQuestions);
-	/** "3.2k tokens · $0.04": what one reply's turn used, shown while the pointer rests on the reply. */
+	/** "3.2k tokens, $0.04": what one reply's turn used, shown while the pointer rests on the reply. */
 	function turnUsageText(message: ChatMessageDto): string | null {
 		const used = message.turnUsage;
 		if (!used) return null;
 		const tokens = used.inputTokens + used.outputTokens + used.cacheReadTokens + used.cacheWriteTokens;
 		if (!tokens && used.costUsd === null) return null;
-		return [`${tokensText(tokens)} tokens`, `${tokensText(used.inputTokens)} in · ${tokensText(used.outputTokens)} out`, used.costUsd !== null ? costText(used.costUsd) : null].filter(Boolean).join(" · ");
+		return [`${tokensText(tokens)} tokens`, `${tokensText(used.inputTokens)} in, ${tokensText(used.outputTokens)} out`, used.costUsd !== null ? costText(used.costUsd) : null].filter(Boolean).join(", ");
 	}
 	/** Changes whenever there is something new at the end. */
 	const tail = $derived(`${chat.messages[chat.messages.length - 1]?.id ?? ""}:${live ? `${live.text.length}:${live.activity.length}` : ""}`);
@@ -241,7 +241,7 @@
 					type="button"
 					disabled={chat.loadingOlder}
 					onclick={older}
-					class="self-center rounded-control border border-line bg-transparent px-[9px] py-[3px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
+					class="h-8 self-center rounded-control border border-line bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
 					data-chat-older
 				>
 					{chat.loadingOlder ? "Loading…" : "Load earlier"}
@@ -262,16 +262,16 @@
 			{#each chat.messages as message (message.id)}
 				{#if message.role === "user"}
 					{#if message.context.length > 0}
-						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="context: {message.context.map((block) => block.title).join(', ')}" />
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map((block) => block.title).join(', ')}" />
 					{/if}
 					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} />
 					</div>
 					{#if message.steered}
-						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="steered · the agent read it mid-turn" />
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Steered: the agent read it mid-turn" />
 					{/if}
 					{#if message.attachments.length > 0}
-						<ChatMessage role="log" time={clockTime(message.createdAt)} text="attached: {message.attachments.map(fileName).join(', ')}" />
+						<ChatMessage role="log" time={clockTime(message.createdAt)} text="Attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
 					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined}>
@@ -284,12 +284,12 @@
 							linkLabel={message.git?.number ? `#${message.git.number}` : undefined}
 						/>
 						{#if message.memory && memoryHref}
-							<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
+							<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>
 						{:else if message.resources && memoryHref}
-							<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
+							<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="The CPU, memory and /dev/shm this project's box gets" data-chat-box-resources>Resources</a>
 						{/if}
 						{#if message.usage?.held && chat.mine}
-							<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
+							<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.resuming} title="Usage is available again: put the waiting messages back in the queue" data-chat-resume onclick={() => void chat.resumeUsage()}>{chat.resuming ? "Resuming…" : "Resume"}</button>
 						{/if}
 					</div>
 				{:else}
@@ -298,7 +298,7 @@
 						<div class="group/reply relative" data-chat-message="agent">
 							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
 							{#if used}
-								<span class="pointer-events-none absolute -bottom-[11px] right-0 font-mono text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
+								<span class="pointer-events-none absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
 							{/if}
 						</div>
 					{/if}
@@ -322,9 +322,9 @@
 						<div data-chat-error={message.error.auth ? "auth" : "failed"} data-chat-interrupted={message.error.interrupted ? "" : undefined}>
 							<Banner tone="red">
 								{message.error.auth ? "The agent account needs signing in again." : "The agent stopped with an error."}
-								<span class="mt-[2px] block break-words font-mono text-small opacity-80">{message.error.message}</span>
+								<span class="mt-[2px] block break-words font-mono text-small">{message.error.message}</span>
 								{#if resumable}
-									<span class="mt-[4px] block text-small opacity-80" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
+									<span class="mt-[4px] block text-small" data-chat-resume-hint>{runnerOnline ? "Resume picks up where the agent left off." : "Resume starts when the runner is back."}</span>
 								{/if}
 								{#snippet action()}
 									{#if message.error?.auth}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>
@@ -371,13 +371,13 @@
 				<div class="flex flex-col gap-[11px]" data-chat-live>
 					{#if live.queuedPosition !== null}
 						<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-waiting={live.queuedReason ?? "concurrency"}>
-							{#if live.queuedReason === "load"}<Badge size="xs" tone="amber">Runner busy</Badge>{/if}
-							<ChatMessage role="log" tone="accent" text="Queued · position {live.queuedPosition} on the runner{live.queuedReason === 'load' && loadText ? ` · ${loadText}` : ''}" />
+							{#if live.queuedReason === "load"}<Status label="Runner busy" tone="warn" />{/if}
+							<ChatMessage role="log" tone="accent" text="Queued: position {live.queuedPosition} on the runner{live.queuedReason === 'load' && loadText ? `, ${loadText}` : ''}" />
 							{#if canStartNow && !(chat.confirmingStart && live.queuedReason === "load")}
-								<button type="button" class="cursor-pointer border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
+								<button type="button" class="min-h-6 cursor-pointer border-0 bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 hover:text-fg disabled:cursor-default disabled:opacity-60" disabled={chat.startingNow} title="Do not wait: run this turn now, on top of what the runner is already running" data-chat-start-now onclick={() => void chat.startNow()}>{chat.startingNow ? "Starting…" : "Start now"}</button>
 							{/if}
 							{#if limitHref}
-								<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
+								<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={limitHref} title="How many agents this runner runs at once, and when they wait for its load" data-chat-limit>Change limit</a>
 							{/if}
 						</div>
 						{#if canStartNow && chat.confirmingStart && live.queuedReason === "load"}
@@ -396,11 +396,11 @@
 						<div data-chat-streaming><AgentReply text={live.text} streaming {fileHref} {fileSrc} {githubPill} {referencePill} /></div>
 					{/if}
 					{#if live.todos.length > 0}
-						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 font-mono text-small" aria-label="The agent's plan">
+						<ul class="m-0 flex list-none flex-col gap-[3px] p-0 text-small" aria-label="The agent's plan">
 							{#each live.todos as todo, i (i)}
-								<li class="flex items-baseline gap-[7px] {todo.status === 'completed' ? 'text-fg-muted' : todo.status === 'in_progress' ? 'text-fg' : 'text-fg-muted'}">
-									<span class="w-[10px] flex-none text-center {todo.status === 'completed' ? 'text-ok-text' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-fg-muted'}" aria-hidden="true"
-										>{todo.status === "completed" ? "✓" : todo.status === "in_progress" ? "→" : "•"}</span
+								<li class="flex items-center gap-[7px] {todo.status === 'completed' ? 'text-fg-muted' : todo.status === 'in_progress' ? 'text-fg' : 'text-fg-muted'}">
+									<span class="flex flex-none {todo.status === 'completed' ? 'text-ok-text' : todo.status === 'in_progress' ? 'text-accent-text' : 'text-fg-muted'}" aria-hidden="true"
+										><Icon name={todo.status === "completed" ? "check" : todo.status === "in_progress" ? "chevron-right" : "dot"} size={14} /></span
 									>
 									<span class="min-w-0 break-words">{todo.text}</span>
 								</li>
@@ -428,10 +428,10 @@
 		<button
 			type="button"
 			onclick={jump}
-			class="absolute bottom-[10px] left-1/2 -translate-x-1/2 rounded-full border border-line-strong bg-surface px-[11px] py-[5px] text-small text-fg shadow-overlay transition-colors duration-100 hover:bg-surface-hover"
+			class="absolute bottom-[10px] left-1/2 inline-flex h-8 -translate-x-1/2 items-center gap-1 rounded-control border border-line-strong bg-surface px-[11px] text-small text-fg shadow-overlay transition-colors duration-100 hover:bg-surface-hover"
 			data-chat-new
 		>
-			New messages ↓
+			New messages<Icon name="chevron-down" size={16} />
 		</button>
 	{/if}
 
@@ -440,3 +440,18 @@
 	{/if}
 
 </div>
+
+<style>
+	/* Messages read at 16px. The agent's replies sit on the feed without a bubble; the person's own sit on the surface. */
+	[data-chat-feed] :global(.chat-md),
+	[data-chat-feed] :global(.chat-text) {
+		font-size: var(--text-body);
+		line-height: var(--text-body--line-height);
+	}
+	[data-chat-message="user"] :global(.rounded-panel) {
+		border: 1px solid var(--line);
+		background: var(--surface);
+		font-size: var(--text-body);
+		line-height: var(--text-body--line-height);
+	}
+</style>

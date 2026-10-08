@@ -180,7 +180,7 @@ describe("workspace settings", () => {
 			const runner = await show(alex, "runner", "Runner");
 			expect(await runner.locator("[data-runner-card]").getAttribute("data-online")).toBe("true");
 			expect(await runner.locator("[data-runner-card]").innerText()).toContain("northport-gpu-01");
-			expect(await runner.locator("[data-runner-card]").innerText()).toContain("online");
+			expect(await runner.locator("[data-runner-card]").innerText()).toContain("Connected");
 			await runner.locator("[data-runner-version]").waitFor(T);
 			expect(await runner.locator("[data-runner-version]").innerText()).toMatch(/^v\d+\.\d+/);
 			expect(await runner.locator("[data-runner-spec]").innerText()).toContain("direct · not containerized");
@@ -249,13 +249,13 @@ describe("workspace settings", () => {
 			try {
 				const resources = await openAt(alex, "resources");
 				await resources.locator("[data-usage='supported']").waitFor(T);
-				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "Memory kills (24 h)", "GPU · RTX 4090"]);
+				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "Memory kills (24 h)", "GPU (RTX 4090)"]);
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("5.4 GB");
 				// The peak of the container that went highest, and the day's memory kills with the newest command.
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("peak 4 GB");
 				const kills = resources.locator("[data-stat='Memory kills (24 h)']");
 				expect(await kills.innerText()).toContain("2");
-				expect(await kills.innerText()).toContain("last: bun run check · Bulk select for assets · 4m ago");
+				expect(await kills.innerText()).toContain("Last: bun run check in Bulk select for assets, 4m ago");
 				await kills.locator("[data-kills-limit]").click();
 				await until("the memory limit is in view", () => resources.locator("[data-limit-memory]").isVisible(), Boolean);
 				expect(await resources.locator("[data-stat='Network']").innerText()).toContain("↓ 4 GB");
@@ -278,13 +278,13 @@ describe("workspace settings", () => {
 				expect(await rows.nth(0).locator("[data-usage-kills]").count()).toBe(0);
 				// Nearly out of memory: the meter says so in words, not by colour alone.
 				expect(await theirs.locator("[data-meter='RAM']").getAttribute("data-level")).toBe("critical");
-				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("near limit");
+				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("Near limit");
 				expect(await rows.nth(0).locator("[data-meter='RAM']").getAttribute("data-level")).toBe("ok");
 
 				// It is read again by itself, and the trend grows a point each time.
 				const seen = reads;
 				await until("another reading", () => reads, (n) => n > seen, 12_000);
-				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("live · every 5 s");
+				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live, every 5 s");
 				await until("the CPU trend has a line", () => resources.locator("[data-stat='CPU'] [data-sparkline] path").count(), (n) => n === 2);
 			} finally {
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/usage`);
@@ -439,7 +439,7 @@ describe("workspace settings", () => {
 			const open = projects.locator("[data-open-project]");
 			expect(await open.evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
 			expect(await open.first().innerText()).toContain("Bulk select for assets");
-			expect(await open.first().innerText()).toContain("DRAFT");
+			expect(await open.first().innerText()).toContain("Draft");
 			// Its size comes with the disk numbers.
 			await until("the open project's size", () => open.first().innerText(), (text) => /\d (B|KB|MB|GB)/.test(text));
 			const row = (ctr: Ctr) => projects.locator(`[data-closed-project='${ctr.slug}']`);

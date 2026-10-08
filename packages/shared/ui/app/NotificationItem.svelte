@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
-	import StatusDot from "../StatusDot.svelte";
+	import Status, { type StatusTone } from "../Status.svelte";
 
 	interface Props {
 		text: string;
@@ -17,22 +17,22 @@
 
 	let { text, when, kind, unread, onselect }: Props = $props();
 
-	const TONES = { needs_input: "amber", done: "green", error: "red" } as const;
-	const LABELS = { needs_input: "needs input", done: "done", error: "error" };
+	const TONES: Record<NotificationKind, StatusTone> = { needs_input: "warn", done: "ok", error: "danger" };
+	const LABELS: Record<NotificationKind, string> = { needs_input: "Needs input", done: "Done", error: "Error" };
 </script>
 
 <button
 	type="button"
 	onclick={onselect}
 	class={cx(
-		"flex w-full items-start gap-[10px] rounded-control border-none px-[8px] py-[8px] text-left transition-colors duration-100 hover:bg-surface-active",
-		unread ? "bg-accent-subtle" : "bg-transparent",
+		"flex w-full items-start gap-2.5 rounded-control border-none p-2 text-left transition-colors duration-150 hover:bg-surface-hover",
+		unread ? "bg-surface-active" : "bg-transparent",
 	)}
 >
-	<span class="flex h-[19px] flex-none items-center"><StatusDot tone={TONES[kind]} size={7} label={LABELS[kind]} /></span>
-	<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-		<span class={cx("break-words text-small", unread ? "text-fg" : "text-fg-muted")}>{text}</span>
-		<span class="text-small text-fg-muted">{when}</span>
+	<span class="flex h-6 flex-none items-center"><Status variant="icon" tone={TONES[kind]} label={LABELS[kind]} /></span>
+	<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+		<span class={cx("break-words text-body", unread ? "font-medium text-fg" : "text-fg")}>{text}</span>
+		<span class="text-small text-fg-muted">{when}{#if unread}<span class="sr-only">, unread</span>{/if}</span>
 	</span>
-	{#if unread}<span class="mt-[7px] h-[6px] w-[6px] flex-none rounded-full bg-accent" role="img" aria-label="unread"></span>{/if}
+	{#if unread}<span class="mt-2.5 size-2 flex-none rounded-full bg-accent" aria-hidden="true"></span>{/if}
 </button>

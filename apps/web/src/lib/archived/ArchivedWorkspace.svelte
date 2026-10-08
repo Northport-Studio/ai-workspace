@@ -4,7 +4,7 @@
 	 * No runner holds it any more, so there is no terminal, chat or project here; "Recover" sets it up again.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, Icon, Pill, Spinner } from "@yard/shared/ui";
+	import { Banner, Button, Icon, Spinner, Status, Tag } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
@@ -46,22 +46,23 @@
 
 <div class="flex h-full min-h-0 flex-col" data-workspace-state="archived" data-archived-view={nothing ? "empty" : hasSnapshot ? "canvas" : "loading"}>
 	<header class="flex flex-none flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-line bg-bg px-[14px] py-[10px]">
-		<a href={backHref} class="flex flex-none items-center gap-[6px] text-small text-fg-muted hover:text-fg"><Icon name="arrow-left" size={13} />Workspaces</a>
+		<a href={backHref} class="flex flex-none items-center gap-[6px] text-small text-fg-muted hover:text-fg"><Icon name="arrow-left" size={16} />Workspaces</a>
 		<span class="h-[16px] w-px flex-none bg-line" aria-hidden="true"></span>
 		<h1 class="m-0 min-w-0 flex-[1_1_120px] truncate text-small font-semibold">{workspace.name}</h1>
-		<Pill tone="amber">archived · read-only</Pill>
+		<Status label="Archived" tone="neutral" />
+		<Tag>Read-only</Tag>
 	</header>
 
 	<div class="flex-none px-[14px] pt-[10px]" data-archived-banner>
 		<Banner tone="amber">
-			<strong class="font-semibold">Archived · read-only.</strong>
+			<strong class="font-semibold">Archived, read-only.</strong>
 			{#if nothing}
 				Archived {archivedAt}.
 			{:else}
 				The canvas as it was stored{syncedAt ? ` (last synced ${syncedAt})` : ""}. No runner holds this workspace any more, so there is no terminal, chat or project until it is recovered.
 			{/if}
 			{#snippet action()}
-				{#if canRecover}<Button variant="primary" size="sm" loading={recovering} onclick={onrecover}>Recover</Button>{/if}
+				{#if canRecover}<Button variant={nothing ? "secondary" : "primary"} size="sm" loading={recovering} onclick={onrecover}>Recover</Button>{/if}
 			{/snippet}
 		</Banner>
 	</div>
@@ -71,7 +72,7 @@
 			<div class="grid h-full place-items-center p-[24px]">
 				<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-archived-empty>
 					<h2 class="m-0 text-h3 font-semibold">Nothing to view</h2>
-					<p class="m-0 text-small text-fg-muted">
+					<p class="m-0 text-body text-fg-muted">
 						{workspace.storageConnected
 							? "No copy of this workspace's canvas reached the organization's storage before it was archived, so there is nothing to show without a runner."
 							: "This organization has no storage connected, so no copy of the canvas was kept outside its runner. There is nothing to show until it is recovered."}

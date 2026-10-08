@@ -429,7 +429,7 @@ export class WorktreeGit {
 		try {
 			const before = this.behindBase;
 			this.status = await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: this.#params }));
-			if (!quiet) this.#toast(this.behindBase > before ? `${this.baseLabel} has ${this.behindBase} new commit(s)` : `Fetched · ${this.behindBase ? `${this.behindBase} behind ${this.baseLabel}` : `up to date with ${this.baseLabel}`}`);
+			if (!quiet) this.#toast(this.behindBase > before ? `${this.baseLabel} has ${this.behindBase} new commit(s)` : `Fetched, ${this.behindBase ? `${this.behindBase} behind ${this.baseLabel}` : `up to date with ${this.baseLabel}`}`);
 			this.conflicts = null;
 			await this.load();
 			return true;
@@ -466,7 +466,7 @@ export class WorktreeGit {
 			if (result.result === "conflict") {
 				this.conflicts = { files: result.files, loading: false };
 				this.#toast(`${this.baseLabel} conflicts with this branch in ${result.files.length} file(s). Nothing was changed.`, "error");
-			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch${result.renumbered?.length ? ` · ${renumberedLine(result.renumbered)}` : ""}` : `Already up to date with ${this.baseLabel}`);
+			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch${result.renumbered?.length ? `, ${renumberedLine(result.renumbered)}` : ""}` : `Already up to date with ${this.baseLabel}`);
 			this.#reset();
 			await this.load();
 		} catch (err) {

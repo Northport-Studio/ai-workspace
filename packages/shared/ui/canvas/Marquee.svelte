@@ -10,7 +10,7 @@
 </script>
 
 <div
-	class="pointer-events-none absolute rounded-control border border-accent bg-accent-subtle"
+	class="pointer-events-none absolute rounded-control border border-focus bg-accent-subtle"
 	style="left:{x}px;top:{y}px;width:{width}px;height:{height}px"
 	aria-hidden="true"
 ></div>

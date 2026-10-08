@@ -33,7 +33,7 @@
 			const workspaces = new Set(removable.flatMap((r) => r.workspaces.map((w) => `${r.orgSlug}/${w.slug}`))).size;
 			parts.push(
 				`You connected these with your GitHub token. Without it Yard cannot read them, so they are removed from your organizations${workspaces ? ` and from the ${plural(workspaces, "workspace", "workspaces")} they are mounted in, with the files cloned there` : ""}:`,
-				...removable.map((r) => `• ${r.fullName} — ${r.orgName}${r.workspaces.length ? ` · in ${r.workspaces.map((w) => w.name).join(", ")}` : ""}`),
+				...removable.map((r) => `• ${r.fullName} (${r.orgName})${r.workspaces.length ? `: in ${r.workspaces.map((w) => w.name).join(", ")}` : ""}`),
 			);
 		}
 		if (blocked.length) {
@@ -78,7 +78,7 @@
 			step = "closed";
 			const done = github.lastDisconnect;
 			const extra = [done?.removed ? `${plural(done.removed, "repository", "repositories")} removed` : "", done?.kept.length ? `${done.kept.length} kept` : ""].filter(Boolean);
-			toasts.show(["GitHub disconnected", ...extra].join(" · "));
+			toasts.show(["GitHub disconnected", ...extra].join(", "));
 		} else toasts.show(github.error ?? "Could not disconnect GitHub", "error");
 	}
 </script>

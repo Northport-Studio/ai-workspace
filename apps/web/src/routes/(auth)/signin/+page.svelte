@@ -137,7 +137,7 @@
 {#if challenge}
 	<div class="flex flex-col gap-[8px]">
 		<h1 class="m-0 text-h2 font-semibold">Two-step sign-in</h1>
-		<p class="m-0 text-small text-fg-muted">
+		<p class="m-0 text-body text-fg-muted">
 			{#if method === "recovery"}
 				Enter one of the recovery codes you saved when you set up the authenticator app. Each works once.
 			{:else if method === "email"}
@@ -166,11 +166,11 @@
 			{:else}
 				<CodeInput label={method === "email" ? "Code from your email" : "Code from your authenticator app"} value={code} error={auth.error} oninput={(v) => (code = v)} oncomplete={verify} />
 			{/if}
-			<Button variant="primary" type="submit" full loading={pending === "code"} disabled={auth.busy || (method === "recovery" ? code.trim().length < 6 : code.length !== 6)} class="rounded-panel! p-[12px]! text-small!!">Verify</Button>
+			<Button size="lg" variant="primary" type="submit" full loading={pending === "code"} disabled={auth.busy || (method === "recovery" ? code.trim().length < 6 : code.length !== 6)}>Verify</Button>
 		</form>
 	{:else}
 		{#if canPasskey}
-			<Button variant="primary" full loading={pending === "passkey"} disabled={auth.busy} onclick={passkey} class="rounded-panel! p-[12px]! text-small!!">Use a passkey</Button>
+			<Button size="lg" variant="primary" full loading={pending === "passkey"} disabled={auth.busy} onclick={passkey}>Use a passkey</Button>
 		{/if}
 		{#if auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
 	{/if}
@@ -179,15 +179,15 @@
 		<div class="flex flex-col items-start gap-[6px] text-small" data-signin-others>
 			<span class="text-fg-muted">Other ways to sign in</span>
 			{#each others as other (other)}
-				<button type="button" class="border-none bg-transparent p-0 text-accent-text hover:text-accent-hover disabled:opacity-60" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:text-accent-hover disabled:opacity-60" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
 			{/each}
 		</div>
 	{/if}
 
 	<div class="flex flex-wrap items-center justify-between gap-[8px] text-small">
-		<button type="button" class="border-none bg-transparent p-0 text-fg-muted hover:text-fg" onclick={back}>← Back</button>
+		<button type="button" class="inline-flex min-h-6 items-center gap-1 border-none bg-transparent p-0 text-fg-muted hover:text-fg" onclick={back}><Icon name="chevron-left" size={16} />Back</button>
 		{#if method === "email"}
-			<button type="button" class="border-none bg-transparent p-0 text-accent-text hover:text-accent-hover disabled:opacity-60" disabled={auth.busy} onclick={sendCode}>
+			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:text-accent-hover disabled:opacity-60" disabled={auth.busy} onclick={sendCode}>
 				{pending === "email" ? "Sending…" : "Send a new code"}
 			</button>
 		{/if}
@@ -195,24 +195,24 @@
 {:else}
 	<div class="flex flex-col gap-[8px]">
 		<h1 class="m-0 text-h2 font-semibold">Sign in to Yard</h1>
-		<p class="m-0 text-small text-fg-muted">Enter the email and password for your account.</p>
+		<p class="m-0 text-body text-fg-muted">Enter the email and password for your account.</p>
 	</div>
 
 	<form class="contents" data-page="signin" onsubmit={submit}>
 		<TextField label="Email" type="email" name="email" autocomplete="email" placeholder="you@company.com" size="lg" inset={false} autofocus value={email} oninput={(v) => (email = v)} />
 		<TextField label="Password" type="password" name="password" autocomplete="current-password" size="lg" inset={false} value={password} oninput={(v) => (password = v)} />
 		{#if auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
-		<Button variant="primary" type="submit" full loading={pending === "password"} disabled={auth.busy && pending !== "password"} class="rounded-panel! p-[12px]! text-small!!">Sign in</Button>
+		<Button size="lg" variant="primary" type="submit" full loading={pending === "password"} disabled={auth.busy && pending !== "password"}>Sign in</Button>
 	</form>
 
 	{#if supported || auth.githubSignIn}
 		<div class="flex items-center gap-[10px] text-small text-fg-muted" aria-hidden="true"><span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span></div>
 	{/if}
 	{#if auth.githubSignIn}
-		<Button full variant="secondary" loading={pending === "github"} disabled={auth.busy} onclick={github} class="rounded-panel! p-[12px]! text-small!!"><Icon name="github" size={16} />Continue with GitHub</Button>
+		<Button size="lg" full variant="secondary" loading={pending === "github"} disabled={auth.busy} onclick={github}><Icon name="github" size={16} />Continue with GitHub</Button>
 	{/if}
 	{#if supported}
-		<Button full variant="secondary" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey} class="rounded-panel! p-[12px]! text-small!!">Sign in with a passkey</Button>
+		<Button size="lg" full variant="secondary" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey}>Sign in with a passkey</Button>
 	{/if}
 
 	<span class="text-center text-small text-fg-muted">New here? <a href={withEmail(withNext("/signup", next), invited)}>Create an account</a></span>

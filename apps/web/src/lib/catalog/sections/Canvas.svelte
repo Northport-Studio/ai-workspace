@@ -107,12 +107,12 @@
 		{ kind: "quote", text: "Keep it calm: no banner, no modal." },
 		{ kind: "code", text: "flags.enable(\"bulk-select\")\nflags.audience(\"pilot\")" },
 		{ kind: "rule", text: "" },
-		{ kind: "row", text: "Team · Seats · Since", cells: ["Team", "Seats", "Since"], header: true },
-		{ kind: "row", text: "Northport · 42 · May", cells: ["Northport", "42", "May"] },
-		{ kind: "row", text: "Fjord · 17 · June", cells: ["Fjord", "17", "June"] },
+		{ kind: "row", text: "Team, Seats, Since", cells: ["Team", "Seats", "Since"], header: true },
+		{ kind: "row", text: "Northport, 42, May", cells: ["Northport", "42", "May"] },
+		{ kind: "row", text: "Fjord, 17, June", cells: ["Fjord", "17", "June"] },
 	];
 	const contextItems: ContextBoxItem[] = [
-		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale.", x: 0, y: 0, w: 280, h: 160, badge: "IN 1 PROJECT" },
+		{ id: "ci1", kind: "note", title: "Tokens only", text: "Never raw hex.\nSpacing from the scale.", x: 0, y: 0, w: 280, h: 160, badge: "In 1 project" },
 		{ id: "ci2", kind: "note", title: "Undo", text: "Destructive actions offer Undo.", x: 320, y: 40, w: 280, h: 140 },
 		{ id: "ci3", kind: "image", x: 60, y: 220, w: 460, h: 240, title: "component-sheet.png", src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='230' height='120'%3E%3Crect width='230' height='120' fill='%23fbfaf8'/%3E%3Crect x='16' y='18' width='90' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='16' y='42' width='198' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='58' width='160' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='16' y='84' width='64' height='20' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E" },
 	];
@@ -166,7 +166,7 @@
 	const contextKinds: ContextBoxItem[] = [
 		...contextItems,
 		{ id: "ci9", kind: "group", title: "Dark mode", meta: "4 blocks" },
-		{ id: "ci4", kind: "file", title: "asset-library-brief.pdf", meta: "2.4 MB · PDF" },
+		{ id: "ci4", kind: "file", title: "asset-library-brief.pdf", meta: "2.4 MB, PDF" },
 		{ id: "ci5", kind: "link", title: "Support thread #4471", meta: "support.northport.dev" },
 		{ id: "ci6", kind: "code", title: "BulkActionBar.tsx", meta: "apps/web/src/users/BulkActionBar.tsx:1–14" },
 		{ id: "ci7", kind: "repo", title: "northport/atlas", meta: "main" },
@@ -175,11 +175,11 @@
 
 	// ── ReferencePicker ──────────────────────────────────────────────────────
 	const referenceOptions: ReferencePickerItem[] = [
-		{ id: "b1", kind: "note", title: "Bulk select in the asset library", meta: "NOTE", group: "On this canvas" },
-		{ id: "b2", kind: "image", title: "hannah-sketch.png", meta: "IMAGE", group: "On this canvas" },
-		{ id: "b3", kind: "code", title: "BulkActionBar.tsx", meta: "CODE", group: "On this canvas" },
-		{ id: "w1", kind: "context", title: "UI rules", meta: "GROUP", group: "Workspace canvas · linked when added" },
-		{ id: "w2", kind: "file", title: "asset-library-brief-with-a-very-long-name-2026.pdf", meta: "PDF · 2.4 MB", group: "Workspace canvas · linked when added" },
+		{ id: "b1", kind: "note", title: "Bulk select in the asset library", meta: "Note", group: "On this canvas" },
+		{ id: "b2", kind: "image", title: "hannah-sketch.png", meta: "Image", group: "On this canvas" },
+		{ id: "b3", kind: "code", title: "BulkActionBar.tsx", meta: "Code", group: "On this canvas" },
+		{ id: "w1", kind: "context", title: "UI rules", meta: "Group", group: "Workspace canvas, linked when added" },
+		{ id: "w2", kind: "file", title: "asset-library-brief-with-a-very-long-name-2026.pdf", meta: "PDF, 2.4 MB", group: "Workspace canvas, linked when added" },
 		{ id: "r1", kind: "repo", title: "northport/atlas", meta: "ctr/bulk-select", group: "Repositories" },
 	];
 	let referenceQuery = $state("");
@@ -234,16 +234,16 @@
 
 	// ── RepoRefList ──────────────────────────────────────────────────────────
 	const refPulls: RepoRefRow[] = [
-		{ id: "pr:42", number: 42, title: "Bulk select in the asset grid", branch: "feat/bulk-select", meta: "mira · into main · 2h ago", url: "#", tags: [{ label: "checks failing", tone: "red" }] },
-		{ id: "pr:39", number: 39, title: "Audit trail for deletions", branch: "feat/audit-trail", meta: "jonas · into main · 1d ago", url: "#", tags: [{ label: "conflicts", tone: "amber" }, { label: "checks passed", tone: "green" }] },
-		{ id: "pr:37", number: 37, title: "Faster thumbnails", branch: "spike/webgl-thumbnails", meta: "ext-dev · into main · 3d ago", url: "#", tags: [{ label: "draft", tone: "muted" }], blocked: "From a fork: its branch is not in this repository, so no project can push to it." },
+		{ id: "pr:42", number: 42, title: "Bulk select in the asset grid", branch: "feat/bulk-select", meta: "mira, into main, 2h ago", url: "#", tags: [{ label: "Checks failing", tone: "danger" }] },
+		{ id: "pr:39", number: 39, title: "Audit trail for deletions", branch: "feat/audit-trail", meta: "jonas, into main, 1d ago", url: "#", tags: [{ label: "Conflicts", tone: "warn" }, { label: "Checks passed", tone: "ok" }] },
+		{ id: "pr:37", number: 37, title: "Faster thumbnails", branch: "spike/webgl-thumbnails", meta: "ext-dev, into main, 3d ago", url: "#", tags: [{ label: "Draft", tone: "neutral" }], blocked: "From a fork: its branch is not in this repository, so no project can push to it." },
 	];
 	const refBranches: RepoRefRow[] = allBranches.slice(0, 5).map((branch) => ({ id: `branch:${branch}`, title: branch, current: branch === "main" }));
 	let refOpen = $state<string | null>("pr:42");
 	let refBranchOpen = $state<string | null>(null);
 	const refIntents = (row: RepoRefRow) => (row.number !== undefined ? [{ id: "work", label: "Work on it" }, { id: "conflicts", label: "Fix conflicts" }, { id: "checks", label: "Fix review comments / CI" }, { id: "review", label: "Review" }] : [{ id: "work", label: "Work on it" }, { id: "review", label: "Review" }]);
 
-	let lastAction = $state("—");
+	let lastAction = $state("None");
 	let commentDraft = $state("");
 
 	// ── BlockFrame ───────────────────────────────────────────────────────────
@@ -258,7 +258,7 @@
 
 	// ── Tools ────────────────────────────────────────────────────────────────
 	const tools: CanvasTool[] = [
-		{ id: "block", label: "+ Block" },
+		{ id: "block", label: "Block", icon: "plus" },
 		{ id: "upload", label: "Upload" },
 		{ id: "link", label: "Link" },
 		{ id: "repo", label: "Repo" },
@@ -272,7 +272,7 @@
 	const verticalTools: CanvasTool[] = [
 		{ id: "add", label: "Add", icon: "plus", title: "Add a block", keys: "⇧A", expanded: false },
 		{ id: "note", label: "Add note", icon: "note", primary: false, title: "Add a note", keys: "N" },
-		{ id: "upload", label: "Upload", icon: "file-up", primary: false, title: "Upload files", keys: "U" },
+		{ id: "upload", label: "Upload", icon: "upload", primary: false, title: "Upload files", keys: "U" },
 		{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", keys: "⇧O" },
 		{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: "Undo move", keys: "⌘Z" },
 		{ id: "redo", label: "Redo", icon: "redo", primary: false, title: "Nothing to redo", keys: "⇧⌘Z", disabled: true },
@@ -442,13 +442,13 @@
 			{/snippet}
 			<ImageBlock name="hannah-sketch.png" />
 		</BlockFrame>
-		<BlockFrame id="fr3" x={500} y={56} width={200} selected={false} dropTarget badge="IN 1 PROJECT">
+		<BlockFrame id="fr3" x={500} y={56} width={200} selected={false} dropTarget badge="In 1 project">
 			<LinkBlock title="Drop target" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<BlockFrame id="fr4" x={730} y={56} width={200} selected={false} dimmed>
 			<LinkBlock title="Dimmed while dragging" url="figma.com/file/AL3" />
 		</BlockFrame>
-		<BlockFrame id="fr5" x={730} y={150} width={200} selected={false} badge="LOCAL EDIT" badgeTone="amber">
+		<BlockFrame id="fr5" x={730} y={150} width={200} selected={false} badge="Local edit" badgeTone="amber">
 			<LinkBlock title="Edited only in a project" url="figma.com/file/AL3" />
 		</BlockFrame>
 		<BlockFrame
@@ -459,7 +459,7 @@
 			selected={false}
 			badge={'DONE IN "BULK SELECT IN THE ASSET LI…"'}
 			badgeTone="green"
-			badgeLabel={'Done in "Bulk select in the asset library" · PR #12 merged'}
+			badgeLabel={'Done in "Bulk select in the asset library", PR #12 merged'}
 			onbadge={() => (lastAction = "badge: done menu")}
 		>
 			<LinkBlock title="Done: its project merged" url="figma.com/file/AL3" />
@@ -482,10 +482,10 @@
 		<BlockFrame id="fr11" x={1190} y={214} width={200} selected owner={{ name: "Alex", color: "var(--text)" }}>
 			<LinkBlock title="Made by Alex, selected" url="figma.com/file/AL3" />
 		</BlockFrame>
-		<span class="absolute bottom-0 left-[10px] font-mono text-small text-fg-muted">last action: {lastAction} · last resize grip: {lastResize ?? "—"}</span>
+		<span class="absolute bottom-0 left-2.5 text-small text-fg-muted">Last action: {lastAction}, last resize grip: {lastResize ?? "None"}</span>
 	</div>
 	<div class="flex w-[300px] flex-none flex-col gap-[6px] self-start" data-far-demo>
-		<span class="font-mono text-small text-fg-muted">Zoomed out to 40%: the title alone, still readable</span>
+		<span class="text-small text-fg-muted">Zoomed out to 40%: the title alone, still readable</span>
 		<div class="relative h-[100px] w-[300px] overflow-hidden">
 			<div class="absolute left-0 top-0 h-[250px] w-[750px] origin-top-left" style="transform:scale(0.4)">
 				<BlockFrame id="far1" x={20} y={20} width={280} height={180} selected={false} zoom={0.4} title="Bulk select in the asset library">
@@ -559,34 +559,34 @@
 			src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='140'%3E%3Crect width='300' height='140' fill='%23ffffff'/%3E%3Crect x='18' y='20' width='110' height='12' rx='3' fill='%231b1a20'/%3E%3Crect x='18' y='46' width='264' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='62' width='200' height='8' rx='3' fill='%23ece9e4'/%3E%3Crect x='18' y='96' width='70' height='22' rx='6' fill='%237c5cf0'/%3E%3C/svg%3E"
 		/>
 		<NoteAttachment kind="image" title="hannah-sketch.png" meta="uploads/hannah-sketch.png" />
-		<NoteAttachment kind="file" title="support-export-4471.csv" meta="CSV · 48 KB" />
+		<NoteAttachment kind="file" title="support-export-4471.csv" meta="CSV, 48 KB" />
 		<NoteAttachment kind="link" title="Support thread #4471" meta="support.northport.dev/t/4471" />
 	</div>
 	<div class="flex w-[230px] flex-col gap-[5px] self-start">
-		<NoteAttachment kind="file" title="a-very-long-file-name-for-an-export-2026-10-02.pdf" meta="PDF · 2.4 MB" compact />
+		<NoteAttachment kind="file" title="a-very-long-file-name-for-an-export-2026-10-02.pdf" meta="PDF, 2.4 MB" compact />
 		<NoteAttachment kind="link" title="Design doc" meta="example.com/design" compact />
 	</div>
 </Demo>
 
 <Demo name="ReferenceCard" note="a reference in a spec: image, note, code, file, link, repository, one whose block is gone; as chips inside a sentence; compact" surface="paper">
 	<div class="flex w-[320px] flex-col gap-[8px] self-start">
-		<ReferenceCard kind="image" title="Sketch of the grid" label="IMAGE" meta="uploads/hannah-sketch.png" src={SHEET} onopen={() => {}} />
-		<ReferenceCard kind="note" title="Open questions" label="NOTE" meta="on this canvas" onopen={() => {}} />
-		<ReferenceCard kind="code" title="BulkActionBar.tsx" label="CODE" meta="atlas · lines 1–14" onopen={() => {}} />
+		<ReferenceCard kind="image" title="Sketch of the grid" label="Image" meta="uploads/hannah-sketch.png" src={SHEET} onopen={() => {}} />
+		<ReferenceCard kind="note" title="Open questions" label="Note" meta="on this canvas" onopen={() => {}} />
+		<ReferenceCard kind="code" title="BulkActionBar.tsx" label="Code" meta="atlas, lines 1 to 14" onopen={() => {}} />
 		<ReferenceCard kind="file" title="asset-library-brief.pdf" label="PDF" meta="2.4 MB" onopen={() => {}} />
 	</div>
 	<div class="flex w-[300px] flex-col gap-[8px] self-start">
-		<ReferenceCard kind="link" title="Support thread #4471" label="LINK" meta="support.northport.dev/t/4471" onopen={() => {}} />
-		<ReferenceCard kind="repo" title="northport/atlas" label="REPO" meta="ctr/bulk-select" onopen={() => {}} />
-		<ReferenceCard kind="block" title="Old pricing notes" label="BLOCK" meta="no longer on this canvas" missing />
-		<ReferenceCard kind="image" title="a-picture-that-does-not-load-with-a-long-name.png" label="IMAGE" meta="uploads/gone.png" src="data:image/png;base64,AAAA" />
+		<ReferenceCard kind="link" title="Support thread #4471" label="Link" meta="support.northport.dev/t/4471" onopen={() => {}} />
+		<ReferenceCard kind="repo" title="northport/atlas" label="Repository" meta="ctr/bulk-select" onopen={() => {}} />
+		<ReferenceCard kind="block" title="Old pricing notes" label="Block" meta="no longer on this canvas" missing />
+		<ReferenceCard kind="image" title="a-picture-that-does-not-load-with-a-long-name.png" label="Image" meta="uploads/gone.png" src="data:image/png;base64,AAAA" />
 		<p class="m-0 text-small text-fg">
 			Reuse the bar from <ReferenceCard inline kind="repo" title="northport/atlas" onopen={() => {}} />, as drawn in <ReferenceCard inline kind="image" title="the sketch" onopen={() => {}} />, not as in <ReferenceCard inline kind="block" title="Old pricing notes" meta="no longer on this canvas" missing />.
 		</p>
 	</div>
 	<div class="flex w-[220px] flex-col gap-[5px] self-start">
-		<ReferenceCard kind="context" title="UI rules" label="GROUP" meta="3 blocks" compact />
-		<ReferenceCard kind="repo" title="northport/design-system" label="REPO" meta="main" compact />
+		<ReferenceCard kind="context" title="UI rules" label="Group" meta="3 blocks" compact />
+		<ReferenceCard kind="repo" title="northport/design-system" label="Repository" meta="main" compact />
 	</div>
 </Demo>
 
@@ -622,7 +622,7 @@
 	<div class="w-[230px] self-start"><LinkBlock title="Support thread #4471" url="support.northport.dev/t/4471" /></div>
 	<div class="w-[240px] self-start">
 		<LinkBlock
-			title="Figma · Asset library v3"
+			title="Figma: Asset library v3"
 			url="figma.com/file/AL3"
 			favicon="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14'%3E%3Crect width='14' height='14' rx='3' fill='%239d7cff'/%3E%3C/svg%3E"
 		/>
@@ -712,7 +712,7 @@
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} onexplore={() => (lastAction = "explore atlas")} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/design-system" branch="main" highlights={0} worktrees={0} syncing onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start">
-		<RepoBlock name="northport/mobile-app" branch="main" highlights={0} worktrees={0} error="clone failed · the GitHub app has no access to this repository" errorDetail="12m ago · checked just now" onexplore={() => {}} />
+		<RepoBlock name="northport/mobile-app" branch="main" highlights={0} worktrees={0} error="Clone failed: the GitHub app has no access to this repository" errorDetail="12m ago, checked just now" onexplore={() => {}} />
 	</div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} syncing syncLabel="fetching…" onexplore={() => {}} /></div>
 	<div class="w-[280px] self-start"><RepoBlock name="northport/atlas" branch="main" highlights={2} worktrees={1} error="The runner is offline." errorDetail="since 2m ago" onexplore={() => {}} /></div>
@@ -811,7 +811,7 @@
 			<BlockTile {item} />
 		{/each}
 		<BlockTile item={{ id: "t1", kind: "note", title: "Linked note", text: "Came from the workspace canvas.", linked: true }} />
-		<BlockTile item={{ id: "t2", kind: "file", title: "brief.pdf", meta: "2.4 MB · PDF", linked: true }} grab />
+		<BlockTile item={{ id: "t2", kind: "file", title: "brief.pdf", meta: "2.4 MB, PDF", linked: true }} grab />
 		<BlockTile item={{ id: "t3", kind: "link", title: "A tile that is a button", meta: "example.com" }} onclick={() => (lastAction = "tile t3")} />
 	</div>
 </Demo>
@@ -852,7 +852,7 @@
 				{ id: "i1", kind: "image", title: "hannah-sketch.png" },
 				{ id: "f1", kind: "file", title: "apps/web/src/users/BulkActionBar.tsx" },
 			]}
-			specLine="spec.md · 0/3 criteria"
+			specLine="spec.md, 0/3 criteria"
 			selected={false}
 		/>
 	</div>
@@ -861,7 +861,7 @@
 			title="Bulk select in the asset library"
 			status="ready"
 			agentState="running"
-			agentText="agent · Selection state + shift-range"
+			agentText="Agent: selection state and shift-range"
 			additions={52}
 			deletions={7}
 			worktrees={2}
@@ -869,31 +869,31 @@
 				{ id: "n1", kind: "note", title: "Bulk select in the asset library" },
 				{ id: "i1", kind: "image", title: "hannah-sketch.png" },
 			]}
-			specLine="spec.md · 1/3 criteria"
+			specLine="spec.md, 1/3 criteria"
 			selected
 		/>
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" agentState="awaiting_input" agentText="agent · waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md · 1/4 criteria" selected={false} />
+		<ContainerBox title="Asset folders with nested permissions and an audit trail" status="ready" agentState="awaiting_input" agentText="Agent: waiting for an answer" additions={18} deletions={2} worktrees={1} {linked} specLine="spec.md, 1/4 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={1} {linked} specLine="spec.md · 5/5 criteria" selected={false} />
-		<ContainerBox title="Search index rebuild" status="ready" agentState="error" additions={31} deletions={4} worktrees={1} {linked} specLine="spec.md · 1/5 criteria" selected={false} />
+		<ContainerBox title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e, 12 min" additions={96} deletions={7} worktrees={1} {linked} specLine="spec.md, 5/5 criteria" selected={false} />
+		<ContainerBox title="Search index rebuild" status="ready" agentState="error" additions={31} deletions={4} worktrees={1} {linked} specLine="spec.md, 1/5 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={1} {linked} specLine="spec.md · 2/6 criteria" selected={false} />
+		<ContainerBox title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={1} {linked} specLine="spec.md, 2/6 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
 		<ContainerBox title="Fix the footer links" status="creating" direct agentState="error" additions={0} deletions={0} worktrees={1} linked={[]} specLine="no spec" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Billing banner copy" status="done" agentState="idle" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md · 3/3 criteria" selected={false} />
+		<ContainerBox title="Billing banner copy" status="done" agentState="idle" additions={24} deletions={9} worktrees={1} {linked} specLine="spec.md, 3/3 criteria" selected={false} />
 	</div>
 	<div class="h-[230px] w-[440px]">
-		<ContainerBox title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={1} {linked} specLine="spec.md · 9/10 criteria" selected={false} />
+		<ContainerBox title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={1} {linked} specLine="spec.md, 9/10 criteria" selected={false} />
 	</div>
 	<div class="h-[200px] w-[440px]">
-		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md · 0/2 criteria" selected={false} />
+		<ContainerBox title="A project that links nothing" status="draft" agentState="idle" additions={0} deletions={0} worktrees={1} linked={[]} specLine="spec.md, 0/2 criteria" selected={false} />
 	</div>
 </Demo>
 
@@ -921,7 +921,7 @@
 			lines={[
 				{ text: "› Use the floating bar from the sketch", tone: "user" },
 				{ text: "Working in this container. Local edits stay here unless you sync them.", tone: "muted" },
-				{ text: "09:14 Bulk select · Plan tasks across worktrees", tone: "accent" },
+				{ text: "09:14 Bulk select: plan tasks across worktrees", tone: "accent" },
 			]}
 		/>
 	</div>
@@ -931,7 +931,7 @@
 			count={12}
 			lines={[
 				{ text: "› Use the floating bar from the sketch", tone: "user" },
-				{ text: "09:14 Bulk select · Plan tasks across worktrees", tone: "accent" },
+				{ text: "09:14 Bulk select: plan tasks across worktrees", tone: "accent" },
 				{ text: "Working in this container. Local edits stay here unless you sync them.", tone: "muted" },
 			]}
 		/>
@@ -1029,7 +1029,7 @@
 	</div>
 </Demo>
 
-<Demo name="EdgeLayer" note="repo → extracted file; a connector with a label (yard-canvas connect)" surface="canvas">
+<Demo name="EdgeLayer" note="repository to extracted file; a connector with a label (yard-canvas connect)" surface="canvas">
 	<div class="relative h-[300px] w-full overflow-hidden">
 		<EdgeLayer
 			edges={[
@@ -1037,9 +1037,9 @@
 				{ id: "l", kind: "link", label: "depends on", ...linkEdgePath({ x: 360, y: 90, w: 220, h: 60 }, { x: 120, y: 210, w: 220, h: 60 }) },
 			]}
 		/>
-		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-[10px] font-mono text-small text-fg-muted">repo</div>
-		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-panel border border-accent bg-surface p-[10px] font-mono text-small text-fg-muted">file</div>
-		<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-[10px] font-mono text-small text-fg-muted">note</div>
+		<div class="absolute left-[20px] top-[20px] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Repository</div>
+		<div class="absolute left-[360px] top-[90px] z-[3] h-[60px] w-[220px] rounded-panel border border-accent bg-surface p-2.5 text-small text-fg-muted">File</div>
+		<div class="absolute left-[120px] top-[210px] z-[3] h-[60px] w-[220px] rounded-panel border border-line bg-surface p-2.5 text-small text-fg-muted">Note</div>
 	</div>
 </Demo>
 
@@ -1065,36 +1065,38 @@
 	</div>
 </Demo>
 
-<Demo name="ShortcutSheet" note="“?” on the canvas: every shortcut the page has, by group">
-	<button type="button" class="rounded-control border border-line-strong bg-transparent px-[10px] py-[6px] text-small text-fg" data-demo-shortcuts onclick={() => (sheetOpen = true)}>Open the shortcut sheet</button>
-	{#if sheetOpen}
-		<ShortcutSheet groups={shortcutGroups} onclose={() => (sheetOpen = false)} />
-	{/if}
+<Demo name="ShortcutSheet" note="? on the board: every shortcut the page has, by group">
+	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" data-demo-shortcuts onclick={() => (sheetOpen = true)}>Open the shortcut sheet</button>
 </Demo>
 
-<Demo name="OrganizeDialog" note="“Organize…” on the canvas: by type (default) or by proximity with an island distance; before and after drawn at the same scale, coloured by kind; the summary; Apply names how many blocks move">
-	<button type="button" class="rounded-control border border-line-strong bg-transparent px-[10px] py-[6px] text-small text-fg" data-demo-organize="type" onclick={() => ((organizeMode = "type"), (organizeOpen = true))}>Open by type</button>
-	<button type="button" class="rounded-control border border-line-strong bg-transparent px-[10px] py-[6px] text-small text-fg" data-demo-organize="proximity" onclick={() => ((organizeMode = "proximity"), (organizeOpen = true))}>Open by proximity</button>
-	{#if organizeOpen}
-		<OrganizeDialog
-			mode={organizeMode}
-			distance={organizeDistance}
-			distances={[
-				{ value: 60, label: "Close" },
-				{ value: 120, label: "Near" },
-				{ value: 240, label: "Far" },
-			]}
-			summary={organizeSummary(organized, organizeMode)}
-			before={organized.before}
-			after={organized.after}
-			moves={organized.moves.length}
-			onmode={(next) => (organizeMode = next)}
-			ondistance={(next) => (organizeDistance = next)}
-			onapply={() => ((organizeOpen = false), (lastAction = `organize ${organizeMode}`))}
-			oncancel={() => (organizeOpen = false)}
-		/>
-	{/if}
+{#if sheetOpen}
+	<ShortcutSheet groups={shortcutGroups} onclose={() => (sheetOpen = false)} />
+{/if}
+
+<Demo name="OrganizeDialog" note="Organize on the board: by type (default) or by proximity with an island distance; before and after drawn at the same scale, coloured by kind; the summary; Apply names how many blocks move">
+	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" data-demo-organize="type" onclick={() => ((organizeMode = "type"), (organizeOpen = true))}>Open by type</button>
+	<button type="button" class="h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" data-demo-organize="proximity" onclick={() => ((organizeMode = "proximity"), (organizeOpen = true))}>Open by proximity</button>
 </Demo>
+
+{#if organizeOpen}
+	<OrganizeDialog
+		mode={organizeMode}
+		distance={organizeDistance}
+		distances={[
+			{ value: 60, label: "Close" },
+			{ value: 120, label: "Near" },
+			{ value: 240, label: "Far" },
+		]}
+		summary={organizeSummary(organized, organizeMode)}
+		before={organized.before}
+		after={organized.after}
+		moves={organized.moves.length}
+		onmode={(next) => (organizeMode = next)}
+		ondistance={(next) => (organizeDistance = next)}
+		onapply={() => ((organizeOpen = false), (lastAction = `organize ${organizeMode}`))}
+		oncancel={() => (organizeOpen = false)}
+	/>
+{/if}
 
 <Demo name="ArchivedList" note="the toolbar's “Archived (N)” popover: blocks archived once their projects were done, with Restore; a viewer's list has no Restore; empty" surface="canvas">
 	<div class="flex flex-wrap items-start gap-[16px]">
@@ -1116,8 +1118,8 @@
 	</div>
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (the pinned blocks), nothing selected or pinned, with “Work →” (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
-	<SelectionBar count={0} pinned={2} summary="No selection · uses 2 pinned" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
+<Demo name="SelectionBar" note="nothing selected (the pinned blocks), nothing selected or pinned, with Start work without a spec (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
+	<SelectionBar count={0} pinned={2} summary="No selection, uses 2 pinned" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
 	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
 	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
@@ -1210,7 +1212,7 @@
 			onextract={(path) => (lastAction = `extract ${short(path)}`)}
 		/>
 	</div>
-	<span class="self-start font-mono text-small text-fg-muted">open: {short(openFile)} · last action: {lastAction}</span>
+	<span class="self-start text-small text-fg-muted">Open: {short(openFile)}, last action: {lastAction}</span>
 </Demo>
 
 <Demo name="CodeLines" note="click a line number, click another to make a range; existing highlights are tinted" column>
@@ -1252,7 +1254,7 @@
 
 <Demo name="HighlightCard" note="dir / file / lines, with and without a note; a label that opens its target; read-only" surface="deep">
 	<div class="flex w-[256px] flex-col gap-[8px] self-start">
-		<span class="font-mono text-small font-medium text-fg-muted">HIGHLIGHTS · {highlights.length}</span>
+		<span class="text-small font-medium text-fg-muted">Highlights ({highlights.length})</span>
 		{#each highlights as h (h.id)}
 			<HighlightCard
 				kind={h.kind}
@@ -1273,89 +1275,93 @@
 </Demo>
 
 <Demo name="ExpandShell" note="the overlay: a large panel centred over the canvas on a scrim (Close, Esc or a press on the scrim closes it), around the repo explorer; below, the full-screen variant a narrow screen gets, with its large Close" surface="canvas" column>
-	<div class="canvas-dots relative flex h-[520px] w-full">
-		{#if expandOpen}
-			<ExpandShell kind="REPO" title="northport/atlas" oncollapse={() => (expandOpen = false)}>
+	{#snippet children(theme)}
+		<div class="canvas-dots relative flex h-[520px] w-full">
+			{#if expandOpen && theme === "light"}
+				<ExpandShell kind="Repository" title="northport/atlas" oncollapse={() => (expandOpen = false)}>
+					{#snippet tools()}
+						<span class="hidden text-small text-fg-muted lg:inline">Highlight files or lines with notes. Extract any file as its own read-only block.</span>
+					{/snippet}
+					<div class="grid min-h-0 flex-1 grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(200px,280px)]">
+						<div class="overflow-auto border-r border-line px-[8px] py-[10px]">
+							<RepoTree
+								nodes={treeNodes}
+								ontoggle={(path) => {
+									const dir = path.replace(/\/$/, "");
+									openDirs = openDirs.includes(dir) ? openDirs.filter((d) => d !== dir) : [...openDirs, dir];
+								}}
+								onopen={(path) => {
+									openFile = path;
+									selection = null;
+								}}
+								onstar={toggleStar}
+								onextract={(path) => (lastAction = `extract ${short(path)}`)}
+							/>
+						</div>
+						<div class="flex min-w-0 flex-col">
+							<div class="flex gap-[10px] border-b border-line px-[14px] py-[8px] font-mono text-small text-fg-muted">
+								<span class="min-w-0 flex-1 truncate">{openFile}</span>
+							</div>
+							<div class="min-h-0 flex-1 overflow-auto">
+								<CodeLines
+									lines={(FILES[openFile] ?? []).map((text, i) => ({ n: i + 1, text }))}
+									{selection}
+									highlighted={highlights.filter((h) => h.path === openFile && h.lines).map((h) => h.lines!)}
+									onlineclick={pickLine}
+								/>
+							</div>
+							<HighlightComposer
+								rangeLabel={selection ? `${fileName}:${rangeText(selection)}` : "No lines selected"}
+								note={composerNote}
+								buttonLabel={selection ? "Highlight lines" : "Highlight file"}
+								onnote={(v) => (composerNote = v)}
+								onadd={addHighlight}
+							/>
+						</div>
+						<div class="flex flex-col gap-[8px] overflow-auto border-l border-line bg-bg p-[12px]">
+							<span class="text-small font-medium text-fg-muted">Highlights ({highlights.length})</span>
+							{#each highlights as h (h.id)}
+								<HighlightCard
+									kind={h.kind}
+									label={short(h.path) + (h.lines ? `:${rangeText(h.lines)}` : "")}
+									note={h.note}
+									onnote={(v) => (highlights = highlights.map((x) => (x.id === h.id ? { ...x, note: v } : x)))}
+									onremove={() => (highlights = highlights.filter((x) => x.id !== h.id))}
+								/>
+							{/each}
+							<span class="text-small text-fg-muted">Highlights set priority. The agent can still read the whole repo.</span>
+						</div>
+					</div>
+				</ExpandShell>
+			{:else if theme === "light"}
+				<button type="button" class="m-auto h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (expandOpen = true)}>Expand again</button>
+			{:else}
+				<span class="m-auto text-small text-fg-muted">The window opens once, over the page, from the light copy.</span>
+			{/if}
+		</div>
+		<div class="relative h-[300px] w-full max-w-[420px]">
+			<ExpandShell kind="Image" title="hannah-sketch.png" variant="full" oncollapse={() => (expandZoom = 1)}>
 				{#snippet tools()}
-					<span class="hidden text-small text-fg-muted lg:inline">Highlight files or lines with notes · Extract any file as its own read-only block</span>
+					<ZoomControl zoom={expandZoom} onzoomin={() => (expandZoom = Math.min(3, expandZoom + 0.25))} onzoomout={() => (expandZoom = Math.max(0.5, expandZoom - 0.25))} onreset={() => (expandZoom = 1)} onfit={() => (expandZoom = 0.5)} />
 				{/snippet}
-				<div class="grid min-h-0 flex-1 grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(200px,280px)]">
-					<div class="overflow-auto border-r border-line px-[8px] py-[10px]">
-						<RepoTree
-							nodes={treeNodes}
-							ontoggle={(path) => {
-								const dir = path.replace(/\/$/, "");
-								openDirs = openDirs.includes(dir) ? openDirs.filter((d) => d !== dir) : [...openDirs, dir];
-							}}
-							onopen={(path) => {
-								openFile = path;
-								selection = null;
-							}}
-							onstar={toggleStar}
-							onextract={(path) => (lastAction = `extract ${short(path)}`)}
-						/>
-					</div>
-					<div class="flex min-w-0 flex-col">
-						<div class="flex gap-[10px] border-b border-line px-[14px] py-[8px] font-mono text-small text-fg-muted">
-							<span class="min-w-0 flex-1 truncate">{openFile}</span>
-						</div>
-						<div class="min-h-0 flex-1 overflow-auto">
-							<CodeLines
-								lines={(FILES[openFile] ?? []).map((text, i) => ({ n: i + 1, text }))}
-								{selection}
-								highlighted={highlights.filter((h) => h.path === openFile && h.lines).map((h) => h.lines!)}
-								onlineclick={pickLine}
-							/>
-						</div>
-						<HighlightComposer
-							rangeLabel={selection ? `${fileName}:${rangeText(selection)}` : "No lines selected"}
-							note={composerNote}
-							buttonLabel={selection ? "Highlight lines" : "Highlight file"}
-							onnote={(v) => (composerNote = v)}
-							onadd={addHighlight}
-						/>
-					</div>
-					<div class="flex flex-col gap-[8px] overflow-auto border-l border-line bg-bg p-[12px]">
-						<span class="font-mono text-small font-medium text-fg-muted">HIGHLIGHTS · {highlights.length}</span>
-						{#each highlights as h (h.id)}
-							<HighlightCard
-								kind={h.kind}
-								label={short(h.path) + (h.lines ? `:${rangeText(h.lines)}` : "")}
-								note={h.note}
-								onnote={(v) => (highlights = highlights.map((x) => (x.id === h.id ? { ...x, note: v } : x)))}
-								onremove={() => (highlights = highlights.filter((x) => x.id !== h.id))}
-							/>
-						{/each}
-						<span class="text-small text-fg-muted">Highlights set priority. The agent can still read the whole repo.</span>
+				<div class="flex flex-1 items-center justify-center overflow-auto bg-bg">
+					<div
+						class="placeholder-stripes flex flex-none items-center justify-center rounded-panel border border-line font-mono text-small text-fg-muted"
+						style="width:{Math.round(260 * expandZoom)}px;height:{Math.round(150 * expandZoom)}px"
+					>
+						hannah-sketch.png
 					</div>
 				</div>
 			</ExpandShell>
-		{:else}
-			<button type="button" class="m-auto rounded-control border border-line-strong bg-transparent px-[10px] py-[6px] text-small text-fg" onclick={() => (expandOpen = true)}>Expand again</button>
-		{/if}
-	</div>
-	<div class="relative h-[300px] w-full max-w-[420px]">
-		<ExpandShell kind="IMAGE" title="hannah-sketch.png" variant="full" oncollapse={() => (expandZoom = 1)}>
-			{#snippet tools()}
-				<ZoomControl zoom={expandZoom} onzoomin={() => (expandZoom = Math.min(3, expandZoom + 0.25))} onzoomout={() => (expandZoom = Math.max(0.5, expandZoom - 0.25))} onreset={() => (expandZoom = 1)} onfit={() => (expandZoom = 0.5)} />
-			{/snippet}
-			<div class="flex flex-1 items-center justify-center overflow-auto bg-bg">
-				<div
-					class="placeholder-stripes flex flex-none items-center justify-center rounded-panel border border-line font-mono text-small text-fg-muted"
-					style="width:{Math.round(260 * expandZoom)}px;height:{Math.round(150 * expandZoom)}px"
-				>
-					hannah-sketch.png
-				</div>
-			</div>
-		</ExpandShell>
-	</div>
+		</div>
+	{/snippet}
 </Demo>
 
 <Demo name="UploadDropzone" note="shown while files are dragged over the canvas" surface="canvas" column>
 	<div class="relative h-[200px] w-full">
 		<UploadDropzone visible={dropVisible} hint="Images become image blocks, other files become attachments" />
 	</div>
-	<button type="button" class="self-start rounded-control border border-line-strong bg-transparent px-[10px] py-[6px] text-small text-fg" onclick={() => (dropVisible = !dropVisible)}>
+	<button type="button" class="self-start h-8 rounded-control border border-line-strong bg-transparent px-2.5 text-small text-fg" onclick={() => (dropVisible = !dropVisible)}>
 		{dropVisible ? "Hide" : "Show"} dropzone
 	</button>
 </Demo>
@@ -1363,7 +1369,7 @@
 <!-- Composed: the prototype's initial canvas. Not a component of its own. -->
 <section class="flex min-w-0 flex-col gap-[8px]" data-component="MiniCanvas">
 	<div class="flex items-baseline gap-[10px]">
-		<h3 class="m-0 font-mono text-small font-semibold text-fg">Mini canvas</h3>
+		<h3 class="m-0 text-body font-semibold text-fg">Mini canvas</h3>
 		<span class="text-small text-fg-muted">{miniNote}</span>
 	</div>
 	<div class="canvas-dots relative h-[640px] overflow-hidden rounded-panel border border-line bg-bg">
@@ -1386,10 +1392,10 @@
 				<BlockFrame {...frame("r2")} toolbar={single === "r2" ? toolbarRepo : undefined}>
 					<RepoBlock name="northport/design-system" branch="main" highlights={0} worktrees={0} onexplore={() => (miniNote = "Explore northport/design-system")} />
 				</BlockFrame>
-				<BlockFrame {...frame("l1")} badge={projectLinks.includes("l1") ? "IN 1 PROJECT" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "l1" ? toolbarBlock : undefined}>
+				<BlockFrame {...frame("l1")} badge={projectLinks.includes("l1") ? "In 1 project" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "l1" ? toolbarBlock : undefined}>
 					<LinkBlock title="Support thread #4471" url="support.northport.dev/t/4471" />
 				</BlockFrame>
-				<BlockFrame {...frame("cx1")} height={230} z={1} badge={projectLinks.includes("cx1") ? "IN 1 PROJECT" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "cx1" ? toolbarBlock : undefined}>
+				<BlockFrame {...frame("cx1")} height={230} z={1} badge={projectLinks.includes("cx1") ? "In 1 project" : undefined} badgeLabel={'Linked into "Billing banner copy"'} onbadge={() => (miniNote = "Badge: unlink from Billing banner copy")} toolbar={single === "cx1" ? toolbarBlock : undefined}>
 					<ContextBox title="UI rules" items={contextItems} />
 				</BlockFrame>
 				<Marquee x={24} y={40} width={592} height={206} />

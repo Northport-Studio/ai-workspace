@@ -69,10 +69,9 @@
 	onkeydown={keydown}
 	style={horizontal ? `width:${size}px` : `height:${size}px`}
 	class={cx(
-		"box-content flex-none touch-none select-none transition-colors duration-100 focus-visible:outline-none",
-		strong ? "border-line hover:bg-accent-subtle focus-visible:bg-accent-subtle" : "border-line hover:bg-accent-subtle focus-visible:bg-accent-subtle",
+		"box-content flex-none touch-none select-none border-line transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2",
 		horizontal ? "cursor-col-resize self-stretch" : "w-full cursor-row-resize",
 		horizontal ? (side === "left" ? "border-l" : "border-r") : side === "left" ? "border-t" : "border-b",
-		dragging ? (strong ? "bg-accent-subtle" : "bg-accent-subtle") : strong ? "bg-surface-hover" : "bg-surface-hover",
+		dragging ? "bg-accent-subtle" : "bg-surface-hover",
 	)}
 ></div>

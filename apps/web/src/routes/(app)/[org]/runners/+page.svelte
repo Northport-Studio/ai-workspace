@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -256,12 +256,14 @@
 
 	const deviceLine = (runner: Runner) =>
 		!runner.device
-			? "—"
+			? "None"
 			: runner.device.state === "unpinned"
 				? runner.version && runner.online
 					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
 					: "Not pinned: the next machine that connects with its token is pinned."
-				: `${runner.device.hostname ?? "unknown"} · ${runner.device.os ?? ""}`;
+				: [runner.device.hostname ?? "Unknown machine", runner.device.os].filter(Boolean).join(", ");
+
+	const DEVICE_STATE: Record<string, string> = { pinned: "Pinned", unpinned: "Not pinned", pending: "Another machine waits" };
 
 	async function confirmRemove() {
 		if (!removing) return;
@@ -279,13 +281,13 @@
 
 <svelte:head><title>Runners · {org.org?.name ?? "Yard"}</title></svelte:head>
 
-<div class="contents" data-page="runners">
+<div class="flex flex-col gap-6" data-page="runners">
 	<PageHeader
 		title="Runners"
-		description="Runners host workspace files, containers, worktrees and terminals. The API only brokers: auth, database, signed upload URLs. If a runner goes offline, its workspaces become read-only from persistent storage."
+		description="Machines that host workspace files, containers, worktrees and terminals. While a runner is offline, its workspaces are read-only."
 	>
 		{#snippet action()}
-			<Button variant="secondary" onclick={openRegister}>+ Register runner</Button>
+			<Button variant="primary" onclick={openRegister}><Icon name="plus" size={16} />Register runner</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -298,8 +300,8 @@
 		{#if personalRunners.length}
 			<div class="mt-[8px] flex flex-col gap-[10px]" data-personal-runners>
 				<div class="flex flex-col gap-[2px]">
-					<h2 class="m-0 text-small font-medium text-fg">Your personal runners</h2>
-					<p class="m-0 text-small text-fg-muted">Only you can put workspaces on these, in any organization you are in. Others can view what they host, and edit it only if you allow it in the runner's settings.</p>
+					<h2 class="m-0 text-h3 font-semibold text-fg">Your personal runners</h2>
+					<p class="m-0 text-body text-fg-muted">Only you can put workspaces on these, in any organization you are in. Others can view what they host, and edit it only if you allow it in the runner's settings.</p>
 				</div>
 				{@render runnerList(personalRunners, "data-personal-list")}
 			</div>
@@ -361,10 +363,10 @@
 				<li class="flex min-w-0 gap-[10px]" data-runner-step={step.id}>
 					<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-small font-medium text-fg-muted">{i + 1}</span>
 					<div class="flex min-w-0 flex-1 flex-col gap-[7px]">
-						<span class="text-small font-medium text-fg">{step.title}</span>
+						<span class="text-body font-medium text-fg">{step.title}</span>
 						{#if step.id === "wait"}
 							<div class="flex items-start gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait={createdPhase}>
-								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'problem' ? 'bg-danger' : createdPhase === 'online' ? 'bg-ok' : createdPhase === 'checked' ? 'bg-warn' : 'border border-fg-muted'}"></span>
+								<span class="mt-[2px] flex-none {createdPhase === 'problem' ? 'text-danger-text' : createdPhase === 'online' ? 'text-ok-text' : createdPhase === 'checked' ? 'text-warn-text' : 'text-fg-muted'}"><Icon name={createdPhase === "problem" ? "x-circle" : createdPhase === "online" ? "check-circle" : createdPhase === "checked" ? "alert" : "clock"} size={16} /></span>
 								<span class="{createdPhase === 'problem' ? 'text-danger-text' : createdPhase === 'online' ? 'text-fg' : 'text-fg-muted'}">{waitText(createdPhase, createdRunner)}</span>
 							</div>
 							{#if createdStuck}
@@ -473,7 +475,7 @@
 			<DialogHeader title={settingsRunner.name} description={settingsRunner.kind === "personal" ? "Your personal runner. Only you can put workspaces on it." : "An organization runner. Its token connects the machine to Yard."} />
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-settings>
-					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "Online" : "Offline"} />
 					{#if settingsRunner.capabilities?.dataDirProblem}
 						<div data-runner-settings-problem><Banner tone="red">{settingsRunner.capabilities.dataDirProblem}</Banner></div>
 					{/if}
@@ -484,7 +486,7 @@
 					{/if}
 					<SettingRow label="Agents at once" description="How many agent turns this runner runs at the same time. Further ones wait in a queue (the chat shows their position). Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
 						<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
-							<TextField size="sm" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
+							<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
 							<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
 						</div>
 					</SettingRow>
@@ -496,7 +498,7 @@
 						<SettingRow label="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other." />
 						<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
 					{/if}
-					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
+					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device ? DEVICE_STATE[settingsRunner.device.state] : undefined}>
 						{#if settingsRunner.device?.state === "pinned"}
 							<Button variant="secondary" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
 						{/if}
@@ -550,7 +552,7 @@
 					{@render commandBlock(rotated)}
 				</div>
 				<div class="flex items-center gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait>
-					<span class="h-[8px] w-[8px] flex-none rounded-full {settingsRunner.online ? 'bg-ok' : 'bg-warn'}"></span>
+					<span class="flex-none {settingsRunner.online ? 'text-ok-text' : 'text-warn-text'}"><Icon name={settingsRunner.online ? "check-circle" : "clock"} size={16} /></span>
 					<span class={settingsRunner.online ? "text-fg" : "text-fg-muted"}>{settingsRunner.online ? "Connected with the new token." : "Waiting for the runner to connect…"}</span>
 				</div>
 			</DialogBody>

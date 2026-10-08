@@ -16,7 +16,7 @@
 </script>
 
 <!-- Dark on light paper whatever the theme (`paper-light`): scanners expect it. The quiet zone is part of the padding. -->
-<div class="paper-light inline-flex flex-none rounded-panel bg-surface p-[10px] text-fg" style="width:{size}px;height:{size}px" data-qr>
+<div class="paper-light inline-flex flex-none rounded-panel bg-surface p-2.5 text-fg" style="width:{size}px;height:{size}px" data-qr>
 	<svg viewBox="0 0 {count} {count}" width="100%" height="100%" role="img" aria-label={label} shape-rendering="crispEdges">
 		<path d={path} fill="currentColor" />
 	</svg>

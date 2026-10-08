@@ -92,14 +92,14 @@ export class AgentChoiceState {
 		}));
 	}
 
-	/** Text of the model pill: `Claude Opus · High`. */
+	/** Text of the model pill: `Claude Opus, High`. */
 	get label(): string {
 		const provider = this.provider;
 		if (!provider) return this.accounts.loaded ? "No agent connected" : "Agent";
 		const agent = this.accounts.catalog.find((entry) => entry.provider === provider);
 		const model = this.model ? (agent?.models.find((entry) => entry.id === this.model)?.name ?? this.model) : "";
 		const name = [SHORT[provider] ?? agent?.name ?? provider, model].filter(Boolean).join(" ");
-		return this.effort ? `${name} · ${this.effort[0]!.toUpperCase()}${this.effort.slice(1)}` : name;
+		return this.effort ? `${name}, ${this.effort[0]!.toUpperCase()}${this.effort.slice(1)}` : name;
 	}
 
 	select(provider: string, model: string): void {

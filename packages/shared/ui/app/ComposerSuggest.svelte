@@ -22,7 +22,7 @@
 	{id}
 	role="listbox"
 	aria-label={items[0]?.kind === "command" ? "Commands" : "Files"}
-	class={cx("absolute left-0 right-0 z-20 flex max-h-[240px] flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[4px] shadow-overlay", placement === "above" ? "bottom-full mb-[6px]" : "top-full mt-[6px]")}
+	class={cx("absolute left-0 right-0 z-20 flex max-h-[240px] flex-col overflow-y-auto rounded-panel border border-line bg-surface p-1 shadow-overlay", placement === "above" ? "bottom-full mb-[6px]" : "top-full mt-[6px]")}
 	data-composer-suggest={items[0]?.kind}
 >
 	{#each items as item, i (item.kind === "command" ? `c:${item.command.name}` : `f:${item.path}`)}
@@ -33,7 +33,7 @@
 			id="{id}-{i}"
 			aria-selected={i === active}
 			tabindex="-1"
-			class={cx("flex min-w-0 items-baseline gap-[8px] rounded-control border-none px-[8px] py-[5px] text-left", i === active ? "bg-accent-subtle text-fg" : "bg-transparent text-fg hover:bg-surface-hover")}
+			class={cx("flex min-h-8 min-w-0 items-center gap-2 rounded-control border-none px-2 py-1 text-left", i === active ? "bg-surface-active text-fg" : "bg-transparent text-fg hover:bg-surface-hover")}
 			onmousedown={(e) => e.preventDefault()}
 			onmouseenter={() => onhover(i)}
 			onclick={() => onpick(item)}

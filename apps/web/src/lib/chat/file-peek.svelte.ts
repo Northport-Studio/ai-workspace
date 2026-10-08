@@ -138,7 +138,7 @@ export class FilePeek {
 		if (previewKind(target.path) === "image") {
 			return { ...base, status: entry.status === "loading" ? "loading" : "binary", meta: entry.status === "loading" ? undefined : formatBytes(entry.size), lines: [], image: rawFileUrl(this.workspaceId, root, target.path) };
 		}
-		const meta = entry.status === "ready" || entry.status === "binary" ? [languageFor(target.path), entry.status === "ready" ? `${entry.lines.length}${entry.truncated ? "+" : ""} lines` : null, formatBytes(entry.size)].filter(Boolean).join(" · ") : undefined;
+		const meta = entry.status === "ready" || entry.status === "binary" ? [languageFor(target.path), entry.status === "ready" ? `${entry.lines.length}${entry.truncated ? "+" : ""} lines` : null, formatBytes(entry.size)].filter(Boolean).join(", ") : undefined;
 		if (entry.status !== "ready") return { ...base, status: entry.status, meta, lines: [], error: entry.error ?? undefined };
 		const total = entry.lines.length;
 		const mark = target.line && target.line <= total ? target.line : undefined;

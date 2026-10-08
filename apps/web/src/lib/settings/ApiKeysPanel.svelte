@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Pill, Select, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { type ApiKey, type ApiKeysState, EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/state/api-keys.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -24,7 +24,7 @@
 			key.expiresAt ? (new Date(key.expiresAt) < new Date() ? "expired" : `expires ${relativeTime(key.expiresAt)}`) : null,
 		]
 			.filter(Boolean)
-			.join(" · ");
+			.join(", ");
 
 	async function copySecret() {
 		if (keys.revealed && (await copyText(keys.revealed.secret))) toasts.show("Key copied");
@@ -35,7 +35,7 @@
 <div class="contents" data-api-keys={kind}>
 	<SettingsHeading first title="API keys" {description}>
 		{#snippet aside()}
-			<Button variant="secondary" size="sm" disabled={keys.busy !== null} onclick={() => keys.openCreate()}>New key</Button>
+			<Button variant="secondary" size="sm" disabled={keys.busy !== null} onclick={() => keys.openCreate()}>Create key</Button>
 		{/snippet}
 	</SettingsHeading>
 
@@ -50,7 +50,7 @@
 			<Skeleton width={220} />
 		</div>
 	{:else if keys.keys.length === 0}
-		<EmptyState class="rounded-panel! p-[16px]! text-small!" title="No API keys">
+		<EmptyState class="rounded-panel! p-[16px]!" title="No API keys">
 			{kind === "personal" ? "Signing the yard CLI in makes one for it; make one here for a script or CI." : "Make one for a deploy pipeline or a script that works for the whole organization."}
 		</EmptyState>
 	{:else}
@@ -58,7 +58,7 @@
 			{#each keys.keys as key (key.id)}
 				<div data-api-key={key.name}>
 					<SettingsListRow title={key.name} meta={meta(key)} busy={keys.busy?.endsWith(key.id) ?? false}>
-						{#snippet leading()}{#if key.previousExpiresAt}<Pill tone="amber">rotating</Pill>{/if}{/snippet}
+						{#snippet leading()}{#if key.previousExpiresAt}<Status label="Rotating" tone="warn" />{/if}{/snippet}
 						{#snippet actions()}
 							<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => ((keys.rotating = key), (keys.grace = "24"))}>Rotate</Button>
 							<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => (keys.revoking = key)}>Revoke</Button>
@@ -89,16 +89,16 @@
 							<div class="flex items-start gap-[9px]" data-scope={scope}>
 								<Checkbox checked={keys.scopes.includes(scope)} label={SCOPE_INFO[scope].label} onchange={(on) => keys.toggleScope(scope, on)} />
 								<span class="flex flex-col gap-[1px]">
-									<span class="text-small text-fg">{SCOPE_INFO[scope].label}</span>
+									<span class="text-body text-fg">{SCOPE_INFO[scope].label}</span>
 									<span class="text-small text-fg-muted">{SCOPE_INFO[scope].hint}</span>
 								</span>
 							</div>
 						{/each}
 					</fieldset>
-					<div class="flex flex-wrap gap-[12px]">
-						<Select label="Expires" size="md" value={keys.expiry} options={EXPIRY_OPTIONS} onchange={(v) => (keys.expiry = v)} />
+					<div class="flex flex-col gap-[12px]">
+						<Select label="Expires" size="md" full value={keys.expiry} options={EXPIRY_OPTIONS} onchange={(v) => (keys.expiry = v)} />
 						{#if kind === "organization"}
-							<Select label="Acts as" size="md" value={keys.role} options={[{ value: "member", label: "Member" }, { value: "admin", label: "Admin" }]} onchange={(v) => (keys.role = v as "admin" | "member")} />
+							<Select label="Acts as" size="md" full value={keys.role} options={[{ value: "member", label: "Member" }, { value: "admin", label: "Admin" }]} onchange={(v) => (keys.role = v as "admin" | "member")} />
 						{/if}
 					</div>
 					{#if keys.error}<p class="m-0 text-small text-danger-text" role="alert">{keys.error}</p>{/if}

@@ -2,7 +2,8 @@
 	import type { Snippet } from "svelte";
 	import Avatar from "../Avatar.svelte";
 	import Icon from "../Icon.svelte";
-	import Pill from "../Pill.svelte";
+	import Status from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 	import type { IconName } from "../icons.ts";
 
 	interface Props {
@@ -21,7 +22,7 @@
 		hint?: string;
 		/** The connection is still being read: shows placeholders. */
 		loading?: boolean;
-		/** Connected, but the connection cannot be used any more: said in amber under the account, with a pill. */
+		/** Connected, but the connection cannot be used any more: said in yellow under the account, with a status. */
 		warning?: string;
 		/** Buttons on the right: Connect / Use a token, or Disconnect. */
 		actions?: Snippet;
@@ -46,17 +47,17 @@
 			<Avatar name={title} seed={login ?? title} size={34} letters={1} />
 			<div class="flex min-w-[160px] flex-1 flex-col gap-[3px]">
 				<div class="flex min-w-0 items-center gap-[8px]">
-					<span class="min-w-0 truncate text-small font-medium text-fg">{title}</span>
-					{#if kind}<Pill>{kind}</Pill>{/if}
-					{#if warning}<Pill tone="amber">needs renewal</Pill>{/if}
+					<span class="min-w-0 truncate text-body font-medium text-fg">{title}</span>
+					{#if kind}<Tag>{kind}</Tag>{/if}
+					{#if warning}<Status tone="warn" label="Needs renewal" />{/if}
 				</div>
 				{#if login}<span class="truncate font-mono text-small text-fg-muted">@{login}</span>{/if}
 				{#if warning}<span class="text-small text-warn-text" data-connection-warning>{warning}</span>{/if}
 			</div>
 		{:else}
-			<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-surface-hover text-fg-muted"><Icon name={icon} size={17} /></span>
+			<span class="grid h-[34px] w-[34px] flex-none place-items-center rounded-full bg-surface-hover text-fg-muted"><Icon name={icon} size={20} /></span>
 			<div class="flex min-w-[160px] flex-1 flex-col gap-[3px]">
-				<span class="text-small font-medium text-fg">{service} is not connected</span>
+				<span class="text-body font-medium text-fg">{service} is not connected</span>
 				{#if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 			</div>
 		{/if}

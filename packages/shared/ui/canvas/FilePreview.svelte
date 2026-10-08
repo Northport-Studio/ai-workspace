@@ -27,6 +27,7 @@
 	 * `full` takes the room it is given and scrolls (the expanded view).
 	 */
 	import Icon from "../Icon.svelte";
+	import Tag from "../Tag.svelte";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -65,10 +66,10 @@
 </script>
 
 {#snippet message(textLine: string, retry = false)}
-	<div class="flex h-full min-h-[64px] flex-col items-center justify-center gap-[6px] px-[12px] py-[10px] text-center text-small text-fg-muted" data-file-preview-message>
+	<div class="flex h-full min-h-[64px] flex-col items-center justify-center gap-1.5 px-3 py-2.5 text-center text-small text-fg-muted" data-file-preview-message>
 		<span>{textLine}</span>
 		{#if retry && onretry && !offline}
-			<button type="button" data-nodrag class="rounded-control border border-line-strong bg-transparent px-[8px] py-[2px] text-small text-fg hover:bg-surface-active" onclick={onretry}>Try again</button>
+			<button type="button" data-nodrag class="h-8 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" onclick={onretry}>Try again</button>
 		{/if}
 	</div>
 {/snippet}
@@ -120,7 +121,7 @@
 		{:else}
 			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
 				{#if kind === "markdown"}
-					<div class={cx("file-md break-words text-fg", full ? "mx-auto max-w-[760px] px-[28px] py-[24px] text-small" : "px-[11px] py-[9px] text-small")}>
+					<div class={cx("file-md break-words text-fg", full ? "mx-auto max-w-[760px] px-[28px] py-6 text-reading" : "px-3 py-2 text-small")}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, only workspace images -->
 						{@html text.html ?? ""}
 					</div>
@@ -138,7 +139,7 @@
 					<pre class={cx("m-0 whitespace-pre-wrap break-words font-mono text-fg-muted", full ? "px-[20px] py-[16px] text-small" : "px-[11px] py-[9px] text-small")}>{text.text}</pre>
 				{/if}
 				{#if text.truncated && full}
-					<div class="px-[20px] pb-[16px] font-mono text-small text-fg-muted" data-file-preview-truncated>… truncated: only the first {limit} are shown. Download the file for the rest.</div>
+					<div class="px-5 pb-4 text-small text-fg-muted" data-file-preview-truncated>Truncated: only the first {limit} are shown. Download the file for the rest.</div>
 				{/if}
 			</div>
 			{#if !full && !scroll}
@@ -146,10 +147,10 @@
 				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-gradient-to-b from-transparent to-bg"></div>
 			{/if}
 			{#if text.truncated && !full}
-				<span class="absolute bottom-[4px] right-[8px] font-mono text-small text-fg-muted" data-file-preview-truncated>… truncated</span>
+				<span class="absolute bottom-1 right-2 rounded-control bg-surface px-1.5 text-small text-fg-muted" data-file-preview-truncated>Truncated</span>
 			{/if}
 			{#if text.error && !text.refreshing}
-				<span class={cx("absolute right-[8px] top-[6px] rounded-control bg-surface px-[5px] py-[1px] font-mono text-small", "text-fg-muted")} title={reason}>last copy</span>
+				<span class="absolute right-2 top-1.5 flex" title={reason}><Tag>Last copy</Tag></span>
 			{/if}
 		{/if}
 	{/if}

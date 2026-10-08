@@ -40,22 +40,22 @@
 </script>
 
 <!-- A short list of values edited in place: chips with a remove button, and a field to add one more. -->
-<div class="flex min-w-0 flex-col gap-[10px]" data-chip-list={name}>
+<div class="flex min-w-0 flex-col gap-2.5" data-chip-list={name}>
 	{#if items.length > 0}
-		<ul class="m-0 flex list-none flex-wrap gap-[6px] p-0" aria-label={label}>
+		<ul class="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={label}>
 			{#each items as item (item)}
-				<li class={cx("flex min-w-0 items-center gap-[4px] rounded-control border border-line-strong bg-bg py-[3px] font-mono text-small text-fg", disabled ? "px-[9px]" : "pl-[9px] pr-[3px]")} data-chip={item}>
+				<li class={cx("flex h-8 min-w-0 items-center gap-1 rounded-control border border-line-strong bg-surface font-mono text-small text-fg", disabled ? "px-2.5" : "pl-2.5 pr-1")} data-chip={item}>
 					<span class="min-w-0 truncate">{prefix ?? ""}{item}</span>
 					{#if !disabled}
 						<button
 							type="button"
-							class="grid h-[20px] w-[20px] flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-50"
+							class="grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-50"
 							aria-label="Remove {prefix ?? ''}{item}"
 							title="Remove"
 							disabled={busy}
 							onclick={() => onremove(item)}
 						>
-							<Icon name="close" size={11} />
+							<Icon name="close" size={14} />
 						</button>
 					{/if}
 				</li>
@@ -65,9 +65,9 @@
 		<p class="m-0 text-small text-fg-muted">{empty}</p>
 	{/if}
 	{#if !disabled}
-		<div class="flex min-w-0 flex-wrap items-start gap-[8px]">
+		<div class="flex min-w-0 flex-wrap items-start gap-2">
 			<TextField class="min-w-[200px] flex-1" size="sm" mono {prefix} name={name ? `${name}-input` : undefined} autocomplete="off" {placeholder} {error} {value} {oninput} onenter={add} />
-			<Button variant="secondary" size="sm" class="h-[38px] flex-none" loading={busy} disabled={!value.trim() || busy} onclick={add}>{addLabel}</Button>
+			<Button variant="secondary" size="sm" class="flex-none" loading={busy} disabled={!value.trim() || busy} onclick={add}>{addLabel}</Button>
 		</div>
 	{/if}
 </div>

@@ -5,9 +5,9 @@
 </script>
 
 <script lang="ts">
-	import Badge from "../Badge.svelte";
 	import Button from "../Button.svelte";
-	import Pill, { type PillTone } from "../Pill.svelte";
+	import Status, { type StatusTone } from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
 		/** The agent this account belongs to, e.g. `Claude Code`. */
@@ -34,39 +34,38 @@
 
 	let { agentName, label, status, auth = "login", active = false, busy = false, onsignin, onreplace, onuse, pinnedTo = [], onremove }: Props = $props();
 
-	const STATUS: Record<AgentAccountStatus, { text: string; tone: PillTone }> = {
-		pending: { text: "Not signed in", tone: "muted" },
-		active: { text: "Signed in", tone: "green" },
-		expired: { text: "Sign-in expired", tone: "amber" },
-	};
-	/** A key has nothing to sign in: it works, or the provider turned it down. */
-	const KEY_STATUS: Record<AgentAccountStatus, { text: string; tone: PillTone }> = {
-		pending: { text: "API key", tone: "muted" },
-		active: { text: "API key", tone: "accent" },
-		expired: { text: "Key rejected", tone: "amber" },
+	const STATUS: Record<AgentAccountStatus, { text: string; tone: StatusTone }> = {
+		pending: { text: "Not signed in", tone: "neutral" },
+		active: { text: "Signed in", tone: "ok" },
+		expired: { text: "Sign-in expired", tone: "warn" },
 	};
 	const byKey = $derived(auth === "api_key");
-	const info = $derived((byKey ? KEY_STATUS : STATUS)[status]);
+	const info = $derived(STATUS[status]);
 	const pinned = $derived(pinnedTo.length > 0);
 	const showLabel = $derived(!!label && label.trim().toLowerCase() !== agentName.trim().toLowerCase());
 </script>
 
-<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] px-[2px] py-[10px]" data-agent-auth={auth}>
-	<div class="flex min-w-[150px] flex-1 flex-col gap-[3px]">
-		<div class="flex min-w-0 items-center gap-[8px]">
-			<span class="min-w-0 truncate text-small font-medium text-fg">{agentName}</span>
-			{#if active && status === "active"}<Badge tone="accent">ACTIVE</Badge>{/if}
+<div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-0.5 py-2.5" data-agent-auth={auth}>
+	<div class="flex min-w-[150px] flex-1 flex-col gap-1">
+		<div class="flex min-w-0 items-center gap-2">
+			<span class="min-w-0 truncate text-body font-medium text-fg">{agentName}</span>
+			{#if active && status === "active"}<Tag>In use</Tag>{/if}
 		</div>
 		{#if showLabel}<span class="truncate text-small text-fg-muted">{label}</span>{/if}
 		{#if byKey && status === "expired"}<span class="text-small text-warn-text" role="status">The provider rejected this key.</span>{/if}
 	</div>
 	{#if pinned}
 		<span class="max-w-[220px] truncate" title={`Runs only in ${pinnedTo.join(", ")}`} data-agent-pinned>
-			<Pill tone="accent">Only in {pinnedTo.length === 1 ? pinnedTo[0] : `${pinnedTo.length} workspaces`}</Pill>
+			<Tag class="max-w-full overflow-hidden text-ellipsis">Only in {pinnedTo.length === 1 ? pinnedTo[0] : `${pinnedTo.length} workspaces`}</Tag>
 		</span>
 	{/if}
-	<Pill tone={info.tone}>{info.text}</Pill>
-	<div class="ml-auto flex flex-none items-center gap-[4px]">
+	{#if byKey}
+		<Tag>API key</Tag>
+		{#if status === "expired"}<Status tone="warn" label="Key rejected" />{/if}
+	{:else}
+		<Status tone={info.tone} label={info.text} />
+	{/if}
+	<div class="ml-auto flex flex-none items-center gap-1">
 		{#if byKey}
 			{#if onreplace}<Button variant={status === "expired" ? "secondary" : "ghost"} size="sm" disabled={busy} onclick={() => onreplace()}>Replace key</Button>{/if}
 		{:else if onsignin}

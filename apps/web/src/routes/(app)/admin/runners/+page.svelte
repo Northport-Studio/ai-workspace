@@ -99,7 +99,7 @@
 			<RunnerRow
 				name={runner.name}
 				kind={runner.kind}
-				spec="{runner.org ? `${runner.org.name} · ` : ''}{runnerSpec(runner)}{runner.device ? ` · ${runner.device.state}` : ''}"
+				spec="{runner.org ? `${runner.org.name}, ` : ''}{runnerSpec(runner)}{runner.device ? `, ${runner.device.state}` : ''}"
 				workspaces={runner.workspaceCount}
 				online={runner.online}
 				lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt) || undefined}
@@ -107,7 +107,7 @@
 				problem={runner.capabilities?.dataDirProblem ?? undefined}
 			>
 				{#snippet trailing()}
-					<Button variant="ghost" size="sm" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once · {runner.load.cpuThreshold}% load</Button>
+					<Button variant="ghost" size="sm" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once, {runner.load.cpuThreshold}% load</Button>
 					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
 						<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
 					{/if}
@@ -135,7 +135,7 @@
 		<DialogBody>
 			<div class="flex flex-col gap-[14px]">
 				<div class="flex flex-col gap-[8px]" data-runner-limit>
-					<TextField label="Agents at once" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
+					<TextField label="Agents at once" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
 				</div>
 				{#if loadForm}
 					<RunnerLoadSettings form={loadForm} busy={admin.busy === `load:${limitRunner.id}`} onsave={(value) => limitRunner && saveLoad(limitRunner, value)} />

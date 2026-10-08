@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Pill, Select, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { type BucketsState, PROVIDER_LABEL, type StorageBucket } from "#lib/state/buckets.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 
@@ -20,7 +20,7 @@
 	const meta = (b: StorageBucket) =>
 		[PROVIDER_LABEL[b.provider], b.bucket, b.scope === "instance" && kind === "org" ? "provided by this instance" : null, b.workspaces !== null ? `${b.workspaces} ${b.workspaces === 1 ? "workspace" : "workspaces"}` : null, !b.acceptsNew ? "takes no new workspaces" : null]
 			.filter(Boolean)
-			.join(" · ");
+			.join(", ");
 
 	async function act(promise: Promise<boolean>, done: string) {
 		if (await promise) toasts.show(done);
@@ -47,8 +47,8 @@
 			{#each buckets.buckets as b (b.id)}
 				{@const mine = manageable(b)}
 				<div data-bucket={b.name}>
-					<SettingsListRow title={b.name} meta={meta(b) + (buckets.tested[b.id] ? ` · ${buckets.tested[b.id]!.ok ? "test passed" : `test failed (${buckets.tested[b.id]!.detail})`}` : "")} busy={buckets.busy?.endsWith(b.id) ?? false}>
-						{#snippet leading()}{#if b.isDefault}<Pill tone="accent">default</Pill>{/if}{/snippet}
+					<SettingsListRow title={b.name} meta={meta(b) + (buckets.tested[b.id] ? `, ${buckets.tested[b.id]!.ok ? "test passed" : `test failed (${buckets.tested[b.id]!.detail})`}` : "")} busy={buckets.busy?.endsWith(b.id) ?? false}>
+						{#snippet leading()}{#if b.isDefault}<Status label="Default" tone="neutral" />{/if}{/snippet}
 						{#snippet actions()}
 							{#if mine}
 								{#if !b.isDefault && b.acceptsNew}<Button variant="ghost" size="sm" disabled={buckets.busy !== null} onclick={() => act(buckets.update(b, { isDefault: true }), `New workspaces go to ${b.name}`)}>Make default</Button>{/if}
@@ -75,17 +75,17 @@
 		>
 			<DialogHeader title="Add bucket" description="The secret key is sealed and never shown again. Use a key that can only read and write this one bucket." />
 			<DialogBody>
-				<div class="grid gap-[12px] sm:grid-cols-2">
-					<TextField class="sm:col-span-2" label="Name people pick it by" placeholder="EU (Frankfurt)" autofocus value={buckets.draft.name} oninput={(v) => (buckets.draft.name = v)} />
-					<Select label="Provider" size="md" value={buckets.draft.provider} options={PROVIDERS} onchange={(v) => (buckets.draft.provider = v as typeof buckets.draft.provider)} />
+				<div class="flex flex-col gap-[12px]">
+					<TextField label="Name people pick it by" placeholder="EU (Frankfurt)" autofocus value={buckets.draft.name} oninput={(v) => (buckets.draft.name = v)} />
+					<Select label="Provider" size="md" full value={buckets.draft.provider} options={PROVIDERS} onchange={(v) => (buckets.draft.provider = v as typeof buckets.draft.provider)} />
 					<TextField label="Bucket" mono placeholder="northport-yard-eu" value={buckets.draft.bucket} oninput={(v) => (buckets.draft.bucket = v)} />
-					<TextField class="sm:col-span-2" label="Endpoint" mono placeholder={ENDPOINT[buckets.draft.provider]} value={buckets.draft.endpoint ?? ""} oninput={(v) => (buckets.draft.endpoint = v)} />
+					<TextField label="Endpoint" mono placeholder={ENDPOINT[buckets.draft.provider]} value={buckets.draft.endpoint ?? ""} oninput={(v) => (buckets.draft.endpoint = v)} />
 					<TextField label="Region" mono placeholder="auto" value={buckets.draft.region ?? ""} oninput={(v) => (buckets.draft.region = v)} />
 					<TextField label="Access key id" mono autocomplete="off" value={buckets.draft.accessKeyId} oninput={(v) => (buckets.draft.accessKeyId = v)} />
-					<TextField class="sm:col-span-2" label="Secret access key" type="password" mono autocomplete="new-password" value={buckets.draft.secretAccessKey} oninput={(v) => (buckets.draft.secretAccessKey = v)} />
-					<div class="flex items-center gap-[8px] sm:col-span-2">
+					<TextField label="Secret access key" type="password" mono autocomplete="new-password" value={buckets.draft.secretAccessKey} oninput={(v) => (buckets.draft.secretAccessKey = v)} />
+					<div class="flex items-center gap-[8px]">
 						<Checkbox checked={buckets.draft.isDefault ?? false} label="Default for new workspaces" onchange={(v) => (buckets.draft.isDefault = v)} />
-						<span class="text-small text-fg">Default for new workspaces</span>
+						<span class="text-body text-fg">Default for new workspaces</span>
 					</div>
 				</div>
 				{#if buckets.error}<p class="m-0 mt-[10px] text-small text-danger-text" role="alert">{buckets.error}</p>{/if}

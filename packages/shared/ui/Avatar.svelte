@@ -56,7 +56,7 @@
 	title={name}
 	class={cx(
 		"inline-grid flex-none place-items-center font-bold leading-none",
-		accent ? "bg-accent text-accent-contrast" : cx(avatarColor(seed ?? name), "text-bg"),
+		accent ? "bg-accent text-accent-contrast" : cx(avatarColor(seed ?? name), "text-avatar-fg"),
 		square ? "" : "rounded-full",
 		ring && "box-content border-2 border-bg",
 		klass,

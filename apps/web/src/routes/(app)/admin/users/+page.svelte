@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, EmptyState, Pill, Segmented, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { Button, EmptyState, Segmented, SettingsHeading, SettingsListRow, Skeleton, Status, Tag, TextField } from "@yard/shared/ui";
 	import { admin, type AdminUser } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -49,11 +49,11 @@
 	<div class="flex flex-col gap-[6px]" data-admin-users>
 		{#each admin.users as u (u.id)}
 			<div data-admin-user={u.email}>
-				<SettingsListRow title="{u.name} · {u.email}" meta="{u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'} · {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'} · joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
+				<SettingsListRow title={u.name} meta="{u.email}, {u.orgs} {u.orgs === 1 ? 'organization' : 'organizations'}, {u.sessions} signed-in {u.sessions === 1 ? 'device' : 'devices'}, joined {relativeTime(u.createdAt)}" busy={admin.busy?.endsWith(u.id) ?? false}>
 					{#snippet leading()}
-						{#if u.isOwner}<Pill tone="accent">owner</Pill>{:else if u.isAdmin}<Pill tone="accent">admin</Pill>{/if}
-						{#if u.disabled}<Pill tone="red">disabled</Pill>{/if}
-						{#if !u.approved}<Pill tone="amber">waiting</Pill>{/if}
+						{#if u.isOwner}<Tag>Owner</Tag>{:else if u.isAdmin}<Tag>Admin</Tag>{/if}
+						{#if u.disabled}<Status label="Disabled" tone="danger" />{/if}
+						{#if !u.approved}<Status label="Waiting" tone="warn" />{/if}
 					{/snippet}
 					{#snippet actions()}
 						{#if !u.approved && !u.disabled}

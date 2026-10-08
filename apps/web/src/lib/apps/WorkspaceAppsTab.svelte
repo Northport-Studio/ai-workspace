@@ -16,10 +16,10 @@
 	const ORG_DEFAULT = "__org__";
 	const hosterOptions = $derived([
 		{ value: ORG_DEFAULT, label: "Organization default" },
-		...(apps.settings?.hosters ?? []).map((hoster) => ({ value: hoster.id, label: hoster.name, hint: `${hoster.domain ? `*.${hoster.domain} · ` : ""}${hoster.online ? "online" : "offline"}` })),
+		...(apps.settings?.hosters ?? []).map((hoster) => ({ value: hoster.id, label: hoster.name, hint: `${hoster.domain ? `*.${hoster.domain}, ` : ""}${hoster.online ? "online" : "offline"}` })),
 	]);
 	const appRefs = $derived(apps.configs.map((config) => ({ repo: config.repo, name: config.name })));
-	const kindOf = (spec: { kind: string; engine?: string | null }) => (spec.kind === "database" && spec.engine ? `database · ${spec.engine}` : spec.kind);
+	const kindOf = (spec: { kind: string; engine?: string | null }) => (spec.kind === "database" && spec.engine ? `database, ${spec.engine}` : spec.kind);
 </script>
 
 <div class="contents" data-settings-apps>
@@ -45,7 +45,7 @@
 					<div class="flex flex-wrap items-center gap-[8px]">
 						<span class="min-w-0 flex-1 truncate font-mono text-small font-semibold">{group.repo}</span>
 						{#if apps.canEdit}
-							<Button variant="ghost" size="sm" onclick={() => apps.add(group.repo)}>+ App</Button>
+							<Button variant="ghost" size="sm" onclick={() => apps.add(group.repo)}>Add app</Button>
 							<Button variant="secondary" size="sm" loading={apps.busy === group.repo} disabled={!group.configs.some((config) => !config.disabled)} onclick={() => void apps.saveAsDefault(group.repo)}>Save as org default</Button>
 						{/if}
 					</div>
@@ -64,7 +64,7 @@
 						</SettingsListRow>
 					{/each}
 					{#each group.inherited as config (config.id)}
-						<SettingsListRow title={config.name} meta={`${kindOf(config.spec)} · org default`} busy={apps.busy === config.id}>
+						<SettingsListRow title={config.name} meta={`${kindOf(config.spec)}, org default`} busy={apps.busy === config.id}>
 							{#snippet actions()}
 								{#if apps.canEdit}
 									<Button variant="ghost" size="sm" onclick={() => apps.edit(config)}>Edit here</Button>

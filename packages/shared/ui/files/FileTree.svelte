@@ -58,15 +58,14 @@
 
 	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
 
-	const BADGES = { A: "bg-ok", M: "bg-warn", D: "bg-danger", C: "bg-danger" };
-	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
+	const BADGES = { A: "bg-ok-bg text-ok-text", M: "bg-warn-bg text-warn-text", D: "bg-danger-bg text-danger-text", C: "bg-danger-bg text-danger-text" };
+	const BADGE_LABELS = { A: "Added", M: "Modified", D: "Deleted", C: "Conflict: two versions wait for a decision" };
 
 	const ROOM = {
-		1: "group-hover:pr-[30px] group-focus-within:pr-[30px] [@media(hover:none)]:pr-[30px]",
-		2: "group-hover:pr-[54px] group-focus-within:pr-[54px] [@media(hover:none)]:pr-[54px]",
+		1: "group-hover:pr-9 group-focus-within:pr-9 [@media(hover:none)]:pr-9",
+		2: "group-hover:pr-16 group-focus-within:pr-16 [@media(hover:none)]:pr-16",
 	};
 
-	const paper = $derived(tone === "paper");
 	/** The one row in the tab order: the selected file, or the first row. */
 	const tabStop = $derived(nodes.some((n) => n.path === selected) ? selected : nodes[0]?.path);
 
@@ -117,8 +116,7 @@
 
 	const action = $derived(
 		cx(
-			"grid h-[20px] min-w-[20px] flex-none place-items-center rounded-control border px-[4px] font-sans text-small leading-none",
-			paper ? "border-line-strong bg-surface text-fg-muted hover:bg-surface" : "border-line-strong bg-surface text-fg hover:bg-surface-active",
+			"grid h-6 min-w-6 flex-none place-items-center rounded-control border border-line-strong bg-surface font-sans text-small leading-none text-fg-muted hover:bg-surface-hover hover:text-fg",
 		),
 	);
 </script>
@@ -137,14 +135,13 @@
 				tabindex={node.path === tabStop ? 0 : -1}
 				data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
 				class={cx(
-					"flex min-w-0 flex-1 items-center gap-[6px] rounded-control border-none py-[5px] pr-[8px] text-left outline-none",
+					"flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-control border-none py-1 pr-2 text-left focus-visible:-outline-offset-2",
 					// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
 					onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
 					// Room for the buttons that lie over the end of the row while it is pointed at.
 					onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
-					paper
-						? cx(current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover", node.dir ? "text-fg-muted" : "text-fg")
-						: cx(current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover", node.dir ? "text-fg-muted" : "text-fg"),
+					current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover",
+					node.dir ? "text-fg-muted" : "text-fg",
 				)}
 				style="padding-left:{8 + node.depth * 14}px"
 				title={node.path}
@@ -155,27 +152,27 @@
 				onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
 			>
 				{#if node.dir}
-					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={10} class="flex-none" />
+					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 				{/if}
 				<span class="min-w-0 flex-1 truncate">{node.name}</span>
 				{#if node.onCanvas}
-					<span class={cx("h-[5px] w-[5px] flex-none rounded-full", paper ? "bg-line-strong" : "bg-accent")} title="On the canvas"></span>
+					<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="board" size={14} label="On the canvas" /></span>
 				{/if}
 				{#if node.badge}
-					<span class={cx("flex-none rounded-control px-[5px] py-[1px] font-mono text-small font-semibold text-fg", BADGES[node.badge])} title={BADGE_LABELS[node.badge]}>{node.badge}</span>
+					<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
 				{/if}
 			</button>
 			{#if (onadd && !node.dir) || onmenu}
 				<!-- Over the end of the row; always there where nothing can hover. -->
 				<span
 					class={cx(
-						"absolute inset-y-0 right-[3px] flex items-center gap-[3px] pl-[6px] opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+						"absolute inset-y-0 right-1 flex items-center gap-1 pl-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
 						busy === node.path && "opacity-100",
 					)}
 				>
 					{#if onadd && !node.dir}
 						<button type="button" tabindex="-1" class={action} title="Add to canvas (⌘/Ctrl+Enter)" aria-label={`Add ${node.name} to canvas`} disabled={busy === node.path} onclick={() => onadd(node.path)}>
-							{busy === node.path ? "…" : "+"}
+							<Icon name={busy === node.path ? "loader" : "plus"} size={14} />
 						</button>
 					{/if}
 					{#if onmenu}
@@ -188,7 +185,7 @@
 							aria-haspopup="menu"
 							onclick={(event) => onmenu(node, rowOf(event.currentTarget))}
 						>
-							⋯
+							<Icon name="dots" size={14} />
 						</button>
 					{/if}
 				</span>

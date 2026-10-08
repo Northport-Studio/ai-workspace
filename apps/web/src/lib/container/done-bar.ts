@@ -76,7 +76,7 @@ function prsLabel(prs: ProjectState["prs"]): string {
 
 const names = (repos: ContainerRepoDto[]) => repos.map((repo) => repo.slug).join(", ");
 const prNames = (repos: ContainerRepoDto[]) => repos.map((repo) => `${repo.slug} #${repo.pr!.number}`).join(", ");
-const ON_GITHUB = "Push changes: everything committed is already on GitHub.";
+const ON_GITHUB = "Push branch: everything committed is already on GitHub.";
 
 /**
  * The end of a project's flow, decided from its worktrees alone. There is always exactly one primary
@@ -130,8 +130,8 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 	const open = worktrees.filter((repo) => repo.pr?.state === "open");
 	/** The steps further down the road, as buttons that wait: each says what has to happen first. */
 	const later = (why: string): DoneAction[] => [
-		...(pr.canPush ? [{ id: "push" as const, label: "Push changes", reason: `Push changes: ${why}` }] : []),
-		...(open.length > 0 ? [{ id: "merge" as const, label: "Merge PRs", reason: `Merge PRs: ${why}` }] : pr.canOpen ? [{ id: "prs" as const, label: "Open PRs →", reason: `Open PRs: ${why}` }] : []),
+		...(pr.canPush ? [{ id: "push" as const, label: "Push branch", reason: `Push branch: ${why}` }] : []),
+		...(open.length > 0 ? [{ id: "merge" as const, label: "Merge PRs", reason: `Merge PRs: ${why}` }] : pr.canOpen ? [{ id: "prs" as const, label: "Open PRs", reason: `Open PRs: ${why}` }] : []),
 	];
 
 	if (step === "operation") {
@@ -150,8 +150,8 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 		return {
 			kind: "uncommitted",
 			head: "Uncommitted changes",
-			text: `${repo.slug} · ${fileCount(repo.dirty)}${more}. ${withWork.length > 0 ? "They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging." : "Commit them in the Git tab to push them and open a pull request."}`,
-			actions: [{ id: "git", label: "Review and commit →", primary: true, repo: repo.slug }, ...(withWork.length > 0 ? later("commit or discard the changed files first.") : [take]), close],
+			text: `${repo.slug}: ${fileCount(repo.dirty)}${more}. ${withWork.length > 0 ? "They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging." : "Commit them in the Git tab to push them and open a pull request."}`,
+			actions: [{ id: "git", label: "Review changes", primary: true, repo: repo.slug }, ...(withWork.length > 0 ? later("commit or discard the changed files first.") : [take]), close],
 		};
 	}
 	if (withWork.length === 0) {
@@ -165,7 +165,7 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 				kind: "push",
 				head: "Commits to push",
 				text: `${text} Push them: ${prNames(open)} ${open.length === 1 ? "does" : "do"} not have them yet.`,
-				actions: [{ id: "push", label: "Push changes", primary: true, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: push the new commits first, or they are left out of the merge." }, close],
+				actions: [{ id: "push", label: "Push branch", primary: true, more: [QUEUE] }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: push the new commits first, or they are left out of the merge." }, close],
 			};
 		}
 		return {
@@ -173,8 +173,8 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 			head: "Done",
 			text: `${text} Push them, then open pull requests.`,
 			actions: [
-				{ id: "push", label: "Push changes", primary: !pr.canOpen, ...(pr.canOpen ? {} : { more: [QUEUE] }) },
-				pr.canOpen ? { id: "prs", label: "Open PRs →", primary: true, more: [QUEUE] } : { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." },
+				{ id: "push", label: "Push branch", primary: !pr.canOpen, ...(pr.canOpen ? {} : { more: [QUEUE] }) },
+				pr.canOpen ? { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] } : { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." },
 				close,
 			],
 		};
@@ -202,7 +202,7 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 			kind: "open-prs",
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
-			actions: [{ id: "push", label: "Push changes", reason: ON_GITHUB }, { id: "prs", label: "Open PRs →", primary: true, more: [QUEUE] }, close],
+			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "prs", label: "Open PRs", primary: true, more: [QUEUE] }, close],
 		};
 	}
 	if (step === "merge" && openCriteria > 0) {
@@ -212,7 +212,7 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 			head: "Criteria open",
 			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
 			actions: [
-				{ id: "push", label: "Push changes", reason: ON_GITHUB },
+				{ id: "push", label: "Push branch", reason: ON_GITHUB },
 				{ id: "merge-close", label: "Merge PRs & close project", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
 				close,
 			],
@@ -222,8 +222,8 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 		return {
 			kind: "review",
 			head: "PRs open",
-			text: `${prNames(open)} · waiting for review. Merge when it is approved.`,
-			actions: [{ id: "push", label: "Push changes", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }, QUEUE] }, close],
+			text: `${prNames(open)}: waiting for review. Merge when it is approved.`,
+			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }, QUEUE] }, close],
 		};
 	}
 	if (step === "merged" && pr.stage === "merged") {

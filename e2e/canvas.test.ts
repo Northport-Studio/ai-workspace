@@ -61,7 +61,7 @@ const gripOf = async (page: Page, id: string, where: string) => {
 const CODE_LABEL = { x: 260, y: 12 };
 const repoMenu = (page: Page) => page.getByRole("dialog", { name: "Add a repository" });
 /** The repo block of a repository (a code block can mention the same name in its text). */
-const repoBlockOf = (page: Page, name: string) => page.locator(TOP, { hasText: "REPO" }).filter({ hasText: name }).first();
+const repoBlockOf = (page: Page, name: string) => page.locator(TOP, { hasText: "Repository" }).filter({ hasText: name }).first();
 /** A point on the canvas with nothing on it or over it, wherever blocks have ended up. */
 async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	const spot = await page.evaluate(() => {
@@ -115,7 +115,7 @@ describe("the workspace canvas, shared by two people", () => {
 		"both see the seeded blocks, each kind drawn as itself",
 		journey("canvas-seeded", both, async () => {
 			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 6);
-			onCanvas = 6 + (await blockWith(alex, "CHAT LOG").count());
+			onCanvas = 6 + (await blockWith(alex, "Chat log").count());
 			for (const page of both()) {
 				await until("the seeded blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
 				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "UI rules"]) expect(await blockWith(page, text).isVisible()).toBe(true);
@@ -125,7 +125,7 @@ describe("the workspace canvas, shared by two people", () => {
 			ids.thread = await idOf(alex, "support.northport.dev");
 			ids.rules = await idOf(alex, "UI rules");
 			ids.repo = await idOf(alex, "Explore & extract files");
-			ids.code = await idOf(alex, "FILE · RO");
+			ids.code = (await alex.locator(`${TOP}[data-kind="code"]`).first().getAttribute("data-bid"))!;
 			expect(new Set(Object.values(ids)).size).toBe(6);
 			expect(ids.brief).toBe(e2e.seeded.blocks!.brief);
 			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
@@ -136,18 +136,18 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
 
 				const repo = await byId(page, ids.repo).innerText();
-				for (const part of ["REPO", "northport/atlas", "main", "read-only here; edit it in a project", "2 highlight(s)", "Explore & extract files"]) expect(repo).toContain(part);
+				for (const part of ["Repository", "northport/atlas", "main", "read-only here; edit it in a project", "2 highlights", "Explore & extract files"]) expect(repo).toContain(part);
 				const code = await byId(page, ids.code).innerText();
-				for (const part of ["FILE · RO", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "from northport/atlas"]) expect(code).toContain(part);
+				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
 				// The seeded project is a row in the sidebar and nothing on the canvas: no frame, no tiles, no "drop to link".
 				await page.locator(`[data-sidebar='left'] [data-container-row='${e2e.seeded.container!.slug}']`).waitFor({ timeout: 10_000 });
 				const canvas = await page.locator("[data-canvas-layer]").innerText();
-				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktree(s)\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
+				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktrees\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
 				// No block is the project: every block on the canvas is one of the kinds that were put there (a chat log names its project, and is not it).
 				expect(await page.locator(TOP).evaluateAll((els) => els.filter((el) => (el as HTMLElement).innerText.trimStart().startsWith("PROJECT")).length)).toBe(0);
 				expect(await page.locator("[data-canvas-layer] [data-project-item], [data-canvas-layer] [data-project-canvas]").count()).toBe(0);
 				// The two blocks the project was made from carry its badge, counted from the project's links; nothing else does.
-				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "IN 1 PROJECT"), 15_000);
+				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "In 1 project"), 15_000);
 				// The repo → file edge is drawn.
 				expect(await page.locator("[data-canvas-layer] > svg path").count()).toBeGreaterThanOrEqual(1);
 				// Groups sit under ordinary blocks.
@@ -368,13 +368,13 @@ describe("the workspace canvas, shared by two people", () => {
 			// The other person sees an outline around it.
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas-area] > span.border-2").count(), (n) => n === 1);
 
-			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
-			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
+			expect(await selectionBar(alex)).toContain("1 block selected");
+			expect(await selectionBar(alex)).not.toContain("1 blocks selected");
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
 			// No action bar for more than one block; the bar counts both.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
-			expect(await selectionBar(alex)).toContain("SELECTION · 2 BLOCKS");
+			expect(await selectionBar(alex)).toContain("2 blocks selected");
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
@@ -383,7 +383,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			expect(await selectionBar(alex)).toMatch(/NO SELECTION|PINNED · /);
+			expect(await selectionBar(alex)).toMatch(/No selection/);
 
 			// A marquee from empty canvas over the brief and the context below it.
 			const brief = await boxOf(byId(alex, ids.brief));
@@ -397,9 +397,9 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.move(end.x, end.y, { steps: 6 });
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
 			const bar = await selectionBar(alex);
-			expect(bar).toContain("SELECTION · 2 BLOCKS");
+			expect(bar).toContain("2 blocks selected");
 			expect(bar).toContain("UI rules");
 			await alex.keyboard.press("Escape");
 		}),
@@ -516,7 +516,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.type("Sketches");
 			await alex.keyboard.press("Enter");
 			for (const page of both()) {
-				await until("the group, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("GROUP") && t.includes("Sketches") && t.includes("0 blocks"));
+				await until("the group, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("Group") && t.includes("Sketches") && t.includes("0 blocks"));
 				expect(await tiles(page, groupId)).toEqual([]);
 			}
 			expect(await alex.locator(`${TOP}:has([data-group-title])`).count()).toBe(groupsBefore + 1);
@@ -649,10 +649,10 @@ describe("the workspace canvas, shared by two people", () => {
 			const listed = await until("the organization's repositories are listed", options, (o) => o.length === 2);
 			// Each row says what it is; the one that has a block already is marked.
 			expect(listed[0]).toContain("northport/atlas");
-			expect(listed[0]).toContain("On canvas");
-			expect(listed[0]).toContain("PRIVATE");
+			expect(listed[0]).toContain("On the board");
+			expect(listed[0]).toContain("Private");
 			expect(listed[1]).toContain("northport/design-system");
-			expect(listed[1]).not.toContain("On canvas");
+			expect(listed[1]).not.toContain("On the board");
 			// No placeholder block: the canvas is untouched until something is picked.
 			expect(await topCount(alex)).toBe(before);
 
@@ -678,7 +678,7 @@ describe("the workspace canvas, shared by two people", () => {
 			// A repository that is on the canvas already is shown, not added twice.
 			await addOnCanvas(tools(alex), "Repository");
 			await menu.waitFor({ timeout: 5000 });
-			await until("both are marked as on the canvas", options, (o) => o.length === 2 && o.every((text) => text.includes("On canvas")));
+			await until("both are marked as on the canvas", options, (o) => o.length === 2 && o.every((text) => text.includes("On the board")));
 			await menu.getByRole("option", { name: /northport\/atlas/ }).click();
 			await menu.waitFor({ state: "detached", timeout: 5000 });
 			expect(await selectionOf(alex)).toEqual([ids.repo]);
@@ -718,7 +718,7 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// A click that does not travel opens the context on that block.
 			await tile.click();
-			const overlay = alex.getByRole("dialog", { name: /^GROUP · / });
+			const overlay = alex.getByRole("dialog", { name: /^Group: / });
 			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await until("the overlay closed", () => overlay.count(), (n) => n === 0);
@@ -802,7 +802,7 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) {
 				const link = blockWith(page, shown("/article?pasted"));
 				await link.waitFor({ timeout: 5000 });
-				expect(await link.innerText()).toContain("LINK");
+				expect(await link.innerText()).toContain("Link");
 			}
 			// The link, the pasted note and the pasted address.
 			onCanvas += 3;
@@ -1056,10 +1056,10 @@ describe("the workspace canvas, shared by two people", () => {
 			await bar.getByRole("button", { name: "Edit" }).click();
 			const overlay = alex.locator("[data-canvas] [role='dialog']");
 			await overlay.waitFor({ timeout: 5000 });
-			expect(await overlay.getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
+			expect(await overlay.getAttribute("aria-label")).toStartWith("Note: Bulk select");
 			expect(await overlay.locator(".ProseMirror").innerText()).toContain("ALEX-WAS-HERE");
 			// It is the same text: typing here reaches hannah's canvas.
-			await overlay.getByRole("button", { name: "+ To-do" }).click();
+			await overlay.getByRole("button", { name: "Add to-do" }).click();
 			// The new to-do takes the caret a frame later; typing waits for it.
 			await until(
 				"the caret is in the new to-do",
@@ -1075,7 +1075,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("Escape");
 			await until("Esc closed Expand", () => overlay.count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
-			await until("selection cleared", () => selectionBar(alex), (t) => /NO SELECTION|PINNED · /.test(t));
+			await until("selection cleared", () => selectionBar(alex), (t) => /No selection/.test(t));
 		}),
 		60_000,
 	);
@@ -1131,7 +1131,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
 			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
-			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			expect(await hannah.getByRole("button", { name: "Write spec" }).isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too.
 			const free = await boxOf(hannah.locator("[data-canvas-surface]"));
 			await hannah.mouse.click(free.x + free.width - 40, free.y + free.height - 140, { button: "right" });

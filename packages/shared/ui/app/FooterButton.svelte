@@ -1,20 +1,30 @@
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
+	import type { IconName } from "../icons.ts";
+	import type { StatusTone } from "../Status.svelte";
+
+	type LegacyTone = "accent" | "green" | "red" | "amber" | "muted";
 
 	interface Props {
+		/** The word that says the state ("Healthy", "Runner offline"): the leading icon never stands alone. */
 		label: string;
 		/** Its panel or popover is open. */
 		active?: boolean;
-		/** `amber` is the unsaved-changes chip. */
-		tone?: "default" | "amber";
-		/** Leading 7px dot. */
-		dot?: "accent" | "green" | "red" | "amber" | "muted";
+		/** `warn` is the unsaved-changes chip. (`amber` is the old name.) */
+		tone?: "default" | "warn" | "amber";
+		/** Leading status icon, in the status tone. The old names (`green`, `amber`, `red`, `muted`) still map; `accent` shows a commit icon. */
+		dot?: StatusTone | LegacyTone;
 		onclick: (event: MouseEvent) => void;
 	}
 
 	let { label, active = false, tone = "default", dot, onclick }: Props = $props();
 
-	const DOTS = { accent: "bg-accent", green: "bg-ok", red: "bg-danger", amber: "bg-warn", muted: "bg-fg-muted" };
+	const LEGACY: Record<LegacyTone, StatusTone> = { accent: "info", green: "ok", amber: "warn", red: "danger", muted: "neutral" };
+	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "commit", neutral: "circle" };
+	const TEXT: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-fg-muted", neutral: "text-fg-muted" };
+	const resolved = $derived(dot ? ((LEGACY as Record<string, StatusTone>)[dot] ?? (dot as StatusTone)) : null);
+	const warn = $derived(tone === "warn" || tone === "amber");
 </script>
 
 <button
@@ -22,11 +32,10 @@
 	{onclick}
 	aria-pressed={active}
 	class={cx(
-		"flex flex-none items-center gap-[7px] whitespace-nowrap rounded-control border-none py-[4px] font-mono text-small transition-colors duration-100",
-		dot ? "px-[8px]" : "px-[9px]",
-		tone === "amber" ? "bg-warn-bg text-warn-text hover:bg-warn-bg" : active ? "bg-surface-hover text-fg" : "bg-transparent text-fg hover:bg-surface-hover",
+		"flex h-7 flex-none items-center gap-1.5 whitespace-nowrap rounded-control border-none px-2 text-small transition-colors duration-150",
+		warn ? "bg-warn-bg text-warn-text hover:bg-warn-bg" : active ? "bg-surface-active text-fg" : "bg-transparent text-fg hover:bg-surface-hover",
 	)}
 >
-	{#if dot}<span class={cx("h-[7px] w-[7px] flex-none rounded-full", DOTS[dot])}></span>{/if}
+	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{/if}
 	{label}
 </button>

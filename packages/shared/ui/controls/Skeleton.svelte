@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { cx } from "../cx.ts";
 
 	interface Props {
 		/** `paper` for the spec pane while spec.md is being written; `dark` elsewhere. */
@@ -13,6 +12,6 @@
 
 <span
 	aria-hidden="true"
-	class={cx("block h-[11px] max-w-full rounded-control", tone === "paper" ? "bg-surface-hover" : "bg-surface-hover")}
+	class="block h-3 max-w-full rounded-control bg-surface-hover"
 	style="width:{typeof width === 'number' ? `${width}px` : width}"
 ></span>

@@ -192,7 +192,7 @@ describe("chats with several people", () => {
 			await alex!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
 			await alex!.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, T);
 
-			await hannah!.click("[data-spec-actions] button:has-text('Work →')");
+			await hannah!.click("[data-spec-actions] button:has-text('Start work')");
 			await hannah!.waitForSelector(`${SIDEBAR}[data-chat-mine] >> text=Hannah Lee started work on the spec.`, { timeout: 30_000 });
 			// Alex gets her chat as a tab while the work runs, and can follow it.
 			await tab(alex!, "Hannah Lee").waitFor(T);

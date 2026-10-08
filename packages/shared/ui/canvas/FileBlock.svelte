@@ -4,10 +4,10 @@
 </script>
 
 <script lang="ts">
-	import Badge from "../Badge.svelte";
-	import { cx } from "../cx.ts";
+		import { cx } from "../cx.ts";
 	import FilePreview from "./FilePreview.svelte";
 	import JsonTree from "./JsonTree.svelte";
+	import Tag from "../Tag.svelte";
 	import ViewSwitch, { type FileView } from "./ViewSwitch.svelte";
 
 	interface Props {
@@ -35,14 +35,15 @@
 </script>
 
 <!-- In a block with a height of its own the code takes the room between the path and the source line, and scrolls. -->
-<div class="flex h-full flex-col overflow-hidden rounded-panel border border-accent bg-surface" data-file-view={preview ? view : undefined}>
-	<div class="flex flex-none items-center gap-[8px] border-b border-line px-[11px] py-[8px]">
-		<Badge tone="muted" size="xs">FILE · RO</Badge>
+<div class="flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-file-view={preview ? view : undefined}>
+	<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
+		<Tag>File</Tag>
+		<Tag>Read-only</Tag>
 		<span class="flex min-w-0 flex-1 font-mono text-small">
 			<span class="truncate">{path}</span>
 			{#if range}<span class="flex-none text-accent-text">{range}</span>{/if}
 		</span>
-		{#if preview}<ViewSwitch {view} onchange={(next) => onview?.(next)} class="-my-[3px]" />{/if}
+		{#if preview}<ViewSwitch {view} onchange={(next) => onview?.(next)} class="-my-0.5" />{/if}
 	</div>
 	{#if rendered?.kind === "markdown"}
 		<div class={cx("flex flex-col", fill ? "min-h-0 flex-1" : "max-h-[260px]")}>
@@ -51,9 +52,9 @@
 	{:else if rendered?.kind === "json"}
 		<JsonTree value={rendered.value} class={fill ? "flex-1" : "max-h-[260px]"} />
 	{:else}
-		<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-[11px] py-[8px] font-mono text-small text-fg-muted">
+		<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-3 py-2 font-mono text-small text-fg-muted">
 			{#if html !== undefined}{@html html}{:else}{lines.join("\n")}{/if}
 		</div>
 	{/if}
-	<div class="flex-none truncate px-[11px] pb-[8px] font-mono text-small text-fg-muted">from {repo}</div>
+	<div class="flex-none truncate px-3 pb-2 text-small text-fg-muted">From <span class="font-mono">{repo}</span></div>
 </div>

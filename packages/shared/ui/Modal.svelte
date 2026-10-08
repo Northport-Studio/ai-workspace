@@ -1,5 +1,11 @@
+<script lang="ts" module>
+	/** Context key: `DialogHeader` puts the dialog's title under this id, so the title names the dialog. */
+	export const DIALOG_TITLE = "yard:dialog-title";
+	export type DialogTitle = { id: string; present: boolean };
+</script>
+
 <script lang="ts">
-	import { onMount, type Snippet } from "svelte";
+	import { onMount, setContext, type Snippet } from "svelte";
 	import { portal } from "./anchor.ts";
 	import { dialogZ, focusables, isTopmost, onDialogsChange, raiseDialog, registerDialog, trapTab } from "./dialog-stack.ts";
 	import { centered, clampRect, EDGES, moveRect, resizeRect, type Edge, type Rect } from "./window-geometry.ts";
@@ -7,6 +13,7 @@
 	interface Props {
 		/** Maximum width of the content in pixels (the 1px border sits outside it, as in the design): 460 confirm, 520 share/settings, 560 new workspace, 600 create spec. A window opens at this width. */
 		width?: number;
+		/** The accessible name when the dialog has no `DialogHeader`; with one, its title names the dialog (`aria-labelledby` wins) and this stays as `aria-label` for selectors. */
 		label: string;
 		/** Fixed height in pixels (never more than the window) for a dialog whose content changes, such as tabbed settings: 620. Omit to fit the content. A window opens at this height. */
 		height?: number;
@@ -28,6 +35,10 @@
 	}
 
 	let { width = 520, height, sheet = false, draggable = false, resizable = false, modal = true, minWidth = 320, minHeight = 200, label, onclose, children, ...data }: Props = $props();
+
+	const uid = $props.id();
+	const title = $state<DialogTitle>({ id: `${uid}-title`, present: false });
+	setContext(DIALOG_TITLE, title);
 
 	let panel = $state<HTMLDivElement>();
 	let id = $state<symbol | null>(null);
@@ -148,7 +159,7 @@
 <div
 	use:portal
 	class={[
-		"fixed inset-0 flex items-center justify-center p-[24px]",
+		"fixed inset-0 flex items-center justify-center p-6",
 		modal ? "bg-scrim" : "pointer-events-none",
 		sheet && "max-sm:p-0",
 	]}
@@ -161,10 +172,11 @@
 		bind:this={panel}
 		role="dialog"
 		aria-modal={modal}
+		aria-labelledby={title.present ? title.id : undefined}
 		aria-label={label}
 		tabindex="-1"
 		class={[
-			"flex max-h-full w-full flex-col rounded-panel border border-line-strong bg-surface text-fg shadow-overlay outline-none",
+			"flex max-h-full w-full flex-col rounded-panel border border-line bg-surface text-fg shadow-overlay outline-none",
 			placed ? "box-border" : "box-content",
 			!modal && "pointer-events-auto",
 			sheet && "max-sm:box-border max-sm:!h-full max-sm:!max-w-none max-sm:rounded-none max-sm:border-0",
@@ -173,7 +185,7 @@
 		onclick={(e) => e.stopPropagation()}
 		onpointerdowncapture={onPanelDown}
 	>
-		<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control">
+		<div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel">
 			{@render children()}
 		</div>
 		{#if resizable && placed}

@@ -54,7 +54,7 @@
 		else session.toast(containers.error ?? "The pull request could not be opened.", "error");
 	}
 
-	const TAB = "flex-none whitespace-nowrap rounded-control border-none px-[10px] py-[4px] font-mono text-small transition-colors duration-100";
+	const TAB = "h-8 flex-none whitespace-nowrap rounded-control border-none px-[10px] text-small transition-colors duration-100";
 </script>
 
 <!-- The design has no strip above the panel: the handle lies over its top edge and shows on hover or focus. -->
@@ -73,11 +73,11 @@
 						<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]}>
 							<button type="button" role="tab" aria-selected={active} class={[TAB, "bg-transparent text-inherit", list.tabs.length > 1 && "pr-[4px]"]} onclick={() => (list.active = tab.key)}>{tab.title}</button>
 							{#if list.tabs.length > 1}
-								<button type="button" aria-label="Close {tab.title}" title="Close terminal" class="grid size-[18px] flex-none place-items-center rounded-control border-none bg-transparent text-inherit opacity-60 hover:opacity-100 mr-[3px]" onclick={() => void list.close(tab.key)}><Icon name="close" size={9} /></button>
+								<button type="button" aria-label="Close {tab.title}" title="Close terminal" class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => void list.close(tab.key)}><Icon name="close" size={14} /></button>
 							{/if}
 						</span>
 					{/each}
-					<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-[22px] flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:text-fg disabled:opacity-50" onclick={() => void addTerminal()}><Icon name="plus" size={11} /></button>
+					<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg disabled:opacity-50" onclick={() => void addTerminal()}><Icon name="plus" size={16} /></button>
 				{:else}
 					<button type="button" role="tab" aria-selected="true" class={[TAB, "bg-surface-hover text-fg"]}>Worktrees</button>
 				{/if}

@@ -39,7 +39,7 @@ export function formatSize(bytes: unknown): string {
 	return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-const kindLabel = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "") : "").toUpperCase().slice(0, 8) || "FILE";
+const kindLabel = (name: string): string => (name.includes(".") ? (name.split(".").pop() ?? "") : "").toUpperCase().slice(0, 8) || "File";
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 type CardProps = { kind: "image" | "file" | "link"; title: string; src?: string; meta?: string; compact: boolean };
@@ -61,7 +61,7 @@ function cardProps(node: PmNode, files: EditorFiles | null, compact: boolean): C
 	const valid = isWorkspacePath(path);
 	const title = text(attrs.title) || (valid ? baseName(path) : "") || "Attachment";
 	if (node.type.name === "noteImage") return { kind: "image", title, src: valid && files ? files.url(path) : undefined, meta: valid ? path : "Not a file in this workspace", compact };
-	return { kind: "file", title, meta: valid ? [kindLabel(title), formatSize(attrs.size)].filter(Boolean).join(" · ") : "Not a file in this workspace", compact };
+	return { kind: "file", title, meta: valid ? [kindLabel(title), formatSize(attrs.size)].filter(Boolean).join(", ") : "Not a file in this workspace", compact };
 }
 
 class AttachmentView implements NodeView {

@@ -10,6 +10,7 @@
 
 <script lang="ts">
 	import { portal } from "../anchor.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		/** Oldest first; the parent removes a toast when its timer (2.6 s) runs out. */
@@ -21,18 +22,18 @@
 	let { toasts, ondismiss, onaction }: Props = $props();
 </script>
 
-<div use:portal class="pointer-events-none fixed bottom-[80px] left-1/2 z-[70] flex -translate-x-1/2 flex-col items-center gap-[8px]" aria-live="polite">
+<div use:portal class="pointer-events-none fixed bottom-20 left-1/2 z-[70] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
 	{#each toasts as toast (toast.id)}
 		<div
 			role={toast.tone === "error" ? "alert" : "status"}
-			class="pointer-events-auto flex max-w-[min(520px,calc(100vw-32px))] items-center gap-[10px] rounded-panel bg-fg px-[14px] py-[9px] text-small font-medium text-bg shadow-overlay"
+			class="pointer-events-auto flex min-h-11 max-w-[min(520px,calc(100vw-32px))] items-center gap-3 rounded-panel border border-line bg-surface py-1.5 pr-1.5 pl-4 text-body text-fg shadow-overlay"
 		>
-			{#if toast.tone === "error"}<span class="h-[7px] w-[7px] flex-none rounded-full bg-danger" aria-hidden="true"></span>{/if}
+			{#if toast.tone === "error"}<Icon name="x-circle" size={16} class="flex-none text-danger-text" label="Error" />{/if}
 			<span class="min-w-0">{toast.text}</span>
 			{#if toast.action}
-				<button type="button" class="flex-none font-semibold text-accent-text hover:underline" onclick={() => onaction?.(toast.id)}>{toast.action.label}</button>
+				<button type="button" class="h-8 flex-none rounded-control px-2 font-medium text-accent-text hover:bg-surface-hover" onclick={() => onaction?.(toast.id)}>{toast.action.label}</button>
 			{/if}
-			<button type="button" aria-label="Dismiss" class="-mr-[6px] flex-none px-[4px] leading-none text-bg hover:text-bg" onclick={() => ondismiss(toast.id)}>×</button>
+			<button type="button" aria-label="Dismiss" class="grid h-8 w-8 flex-none place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => ondismiss(toast.id)}><Icon name="close" size={16} /></button>
 		</div>
 	{/each}
 </div>

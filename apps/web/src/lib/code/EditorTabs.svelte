@@ -52,15 +52,15 @@
 				<button
 					type="button"
 					aria-label={`Close ${nameOf(path)}`}
-					title={on && dirty ? "Unsaved changes · close" : "Close"}
-					class={cx("mr-[6px] grid h-[18px] w-[18px] flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", !on && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100", on && dirty && "opacity-100")}
+					title={on && dirty ? "Unsaved changes. Close" : "Close"}
+					class={cx("mr-[4px] grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", !on && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100", on && dirty && "opacity-100")}
 					onclick={() => onclose(path)}
 				>
 					{#if on && dirty}
 						<span class="h-[7px] w-[7px] rounded-full bg-warn group-hover:hidden"></span>
-						<Icon name="close" size={10} class="hidden group-hover:block" />
+						<Icon name="close" size={14} class="hidden group-hover:block" />
 					{:else}
-						<Icon name="close" size={10} />
+						<Icon name="close" size={14} />
 					{/if}
 				</button>
 			</div>

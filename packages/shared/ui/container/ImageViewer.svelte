@@ -27,7 +27,7 @@
 		/>
 	{:else}
 		<div
-			class="placeholder-stripes m-auto flex flex-none items-center justify-center rounded-panel border border-line font-mono text-small text-fg-muted"
+			class="m-auto flex flex-none items-center justify-center rounded-panel border border-line bg-bg-subtle font-mono text-small text-fg-muted"
 			style="width:{Math.round(520 * zoom)}px;height:{Math.round(360 * zoom)}px"
 		>
 			{name}

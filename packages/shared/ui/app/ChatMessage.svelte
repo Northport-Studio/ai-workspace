@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	export type ChatRole = "user" | "assistant" | "log";
-	export type ChatLogTone = "muted" | "accent" | "green" | "red";
+	/** A status tone; the old names (`muted`, `accent`, `green`, `red`) still map. */
+	export type ChatLogTone = "neutral" | "info" | "ok" | "warn" | "danger" | "muted" | "accent" | "green" | "red";
 </script>
 
 <script lang="ts">
@@ -28,31 +29,41 @@
 
 	let { role, text = "", html, time, tone = "muted", author, authorId, streaming = false, href, linkLabel }: Props = $props();
 
-	const TONES: Record<ChatLogTone, string> = { muted: "text-fg-muted", accent: "text-accent-text", green: "text-ok-text", red: "text-danger-text" };
+	const TONES: Record<ChatLogTone, string> = {
+		neutral: "text-fg-muted",
+		info: "text-info-text",
+		ok: "text-ok-text",
+		warn: "text-warn-text",
+		danger: "text-danger-text",
+		muted: "text-fg-muted",
+		accent: "text-info-text",
+		green: "text-ok-text",
+		red: "text-danger-text",
+	};
 </script>
 
 {#if role === "user"}
 	<div class="flex flex-col items-end gap-[3px]">
 		{#if author}
-			<span class="flex items-center gap-[5px] pr-[2px] text-small text-fg-muted" data-chat-author={author}>
-				{#if authorId}<Avatar name={author} seed={authorId} size={14} />{/if}{author}
+			<span class="flex items-center gap-1.5 pr-0.5 text-small text-fg-muted" data-chat-author={author}>
+				{#if authorId}<Avatar name={author} seed={authorId} size={16} />{/if}{author}
 			</span>
 		{/if}
-		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-[11px] py-[9px] text-small text-fg">{text}</div>
+		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg">{text}</div>
 	</div>
 {:else if role === "log"}
-	<div class="flex gap-[8px] font-mono text-small text-fg-muted">
-		{#if time}<span class="flex-none">{time}</span>{/if}
+	<div class="flex gap-2 text-small text-fg-muted">
+		{#if time}<span class="flex-none tabular-nums">{time}</span>{/if}
 		<span class="min-w-0 break-words {TONES[tone]}">{text}</span>
-		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline-offset-2 transition-colors duration-100 hover:text-accent-hover hover:underline">{linkLabel ?? "open"}</a>{/if}
+		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline underline-offset-2 transition-colors duration-150 hover:text-accent-hover">{linkLabel ?? "Open"}</a>{/if}
 	</div>
 {:else if html !== undefined}
-	<div class="chat-md min-w-0 break-words text-small text-fg" class:streaming>
+	<div class="chat-md min-w-0 break-words text-body text-fg" class:streaming>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by the caller -->
 		{@html html}
 	</div>
 {:else}
-	<div class="chat-text min-w-0 whitespace-pre-wrap break-words text-small text-fg" class:streaming>{text}</div>
+	<div class="chat-text min-w-0 whitespace-pre-wrap break-words text-body text-fg" class:streaming>{text}</div>
 {/if}
 
 <style>
@@ -62,8 +73,8 @@
 	.chat-md.streaming > :global(:last-child)::after {
 		content: "";
 		display: inline-block;
-		width: 6px;
-		height: 13px;
+		width: 7px;
+		height: 16px;
 		margin-left: 2px;
 		vertical-align: -2px;
 		border-radius: var(--radius-control);
@@ -83,7 +94,7 @@
 
 	/* `:not(:first-child)` rather than `* + *`: it has to outweigh the `margin: 0` on paragraphs and headings above. */
 	.chat-md > :global(:not(:first-child)) {
-		margin-top: 8px;
+		margin-top: 10px;
 	}
 
 	.chat-md :global(h1),
@@ -91,7 +102,7 @@
 	.chat-md :global(h3),
 	.chat-md :global(h4) {
 		margin: 0;
-		font-size: 0.875rem;
+		font-size: 1rem;
 		font-weight: 600;
 		color: var(--text);
 	}
@@ -127,7 +138,7 @@
 	.chat-md :global(ul),
 	.chat-md :global(ol) {
 		margin: 0;
-		padding-left: 18px;
+		padding-left: 20px;
 	}
 
 	.chat-md :global(ul) {
@@ -139,7 +150,7 @@
 	}
 
 	.chat-md :global(li + li) {
-		margin-top: 3px;
+		margin-top: 4px;
 	}
 
 	.chat-md :global(li::marker) {

@@ -203,7 +203,7 @@ describe("the sidebar", () => {
 			await show.waitFor(T);
 			expect(await show.getAttribute("data-count")).toBe(String(open));
 			expect((await show.locator("[data-sidebar-count]").innerText()).trim()).toBe(String(open));
-			expect(await show.getAttribute("title")).toBe("Show sidebar · 2 open projects");
+			expect(await show.getAttribute("title")).toBe("Show sidebar, 2 open projects");
 			// Nobody's agent is at work: the number is not tinted.
 			expect(await show.getAttribute("data-activity")).toBeNull();
 			await show.click();
@@ -245,7 +245,7 @@ describe("the sidebar", () => {
 			// It moved there step by step.
 			expect(seen).toEqual(["0", "25", "50"]);
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
-			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks · 50%");
+			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks, 50%");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
 			// The task is the one line under the bar: no list of the commands the agent ran.
 			expect(await item.locator("[data-row-steps], [data-row-step], [data-row-step-live]").count()).toBe(0);
@@ -337,7 +337,7 @@ describe("the connection", () => {
 				await page.waitForSelector(CANVAS_READY, T);
 				// One status in the footer; the card it opens has the round trips.
 				const status = page.locator("[data-footer-status]");
-				await until("the footer says the workspace is healthy", () => status.innerText(), (t) => t.includes("Healthy"), 20_000);
+				await until("the footer says the workspace is healthy", () => status.innerText(), (t) => t.includes("Connected"), 20_000);
 				expect(await page.locator("[data-footer-ping]").count()).toBe(0);
 				await status.getByRole("button").click();
 				const card = page.locator("[data-health-card]");
@@ -348,12 +348,12 @@ describe("the connection", () => {
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
 				expect(await status.getAttribute("data-lagging")).toBeNull();
 				await card.getByRole("tab", { name: "Runner" }).click();
-				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+online\s+Canvas and files\s+editable/);
+				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Runner\s+Online\s+Canvas and files\s+Editable/);
 				// The runner's machine says how busy it is with its next pong to the API.
 				await page.waitForSelector("[data-health-host] [data-meter='RAM']", { timeout: 20_000 });
 				expect(await card.locator("[data-health-host]").innerText()).toMatch(/RAM\s+[\d.]+ of [\d.]+ GB/);
 				await card.getByRole("tab", { name: "Storage" }).click();
-				expect(await card.locator("[data-health-tab='storage']").innerText()).toMatch(/Storage\s+(persisted|not synced yet)\s+Last sync/);
+				expect(await card.locator("[data-health-tab='storage']").innerText()).toMatch(/Storage\s+(Persisted|Not synced yet)\s+Last sync/);
 				await card.getByRole("tab", { name: "Connection" }).click();
 				expect(await tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(false);
 
@@ -361,19 +361,19 @@ describe("the connection", () => {
 				// Over five seconds without a reply: the card says how long ago the last one was.
 				const stale = page.locator("[data-health-card] [data-footer-stale]");
 				await stale.waitFor({ timeout: 15_000 });
-				expect(await stale.innerText()).toMatch(/last reply \d+ s ago/);
+				expect(await stale.innerText()).toMatch(/Last reply \d+ s ago/);
 				// Over twelve: lagging, the status and its dot say so, and the canvas is read-only.
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
 				expect(await status.innerText()).toContain("Lagging");
 				await until("the canvas is read-only", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), Boolean, 10_000);
 				await card.getByRole("tab", { name: "Runner" }).click();
-				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/read-only[\s\S]*Lag\s+(no reply from the API|reconnecting)/);
+				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
 
 				dropPongs = false;
 				// The next answered ping clears it.
 				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
-				await until("the status is healthy again", () => status.innerText(), (t) => t.includes("Healthy"), 20_000);
+				await until("the status is healthy again", () => status.innerText(), (t) => t.includes("Connected"), 20_000);
 				await until("the canvas is editable again", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 20_000);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
 				expect(await card.innerText()).toMatch(/This browser → API\s+\d+ ms/);

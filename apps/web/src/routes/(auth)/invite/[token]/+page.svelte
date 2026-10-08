@@ -62,7 +62,7 @@
 	{@const preview = invite.preview}
 	<div class="flex flex-col gap-[8px]" data-page="invite">
 		<h1 class="m-0 text-balance text-h2 font-semibold">{preview.invitedBy} invited you to {preview.orgName}</h1>
-		<p class="m-0 text-small text-fg-muted">
+		<p class="m-0 text-body text-fg-muted">
 			You will join as {preview.role === "member" ? "a" : "an"} <span class="text-fg">{ROLE_LABEL[preview.role]}</span>{#if preview.email}. This invite was sent to <span class="break-all text-fg">{preview.email}</span>{/if}.
 		</p>
 	</div>
@@ -73,30 +73,30 @@
 				<span class="text-small font-medium text-danger-text">{auth.user?.email ?? "This address"} cannot join {preview.orgName}</span>
 				<span class="text-small text-fg-muted">{invite.error} Sign in with an address at one of those domains, or ask an admin of {preview.orgName} to allow yours.</span>
 			</div>
-			<Button full variant="secondary" onclick={switchAccount} class="rounded-panel! p-[12px]! text-small!!">Use another account</Button>
+			<Button size="lg" full variant="secondary" onclick={switchAccount}>Use another account</Button>
 		{:else}
 			{#if invite.error}<p class="m-0 text-small text-danger-text" role="alert">{invite.error}</p>{/if}
-			<Button variant="primary" full loading={invite.busy} onclick={join} class="rounded-panel! p-[12px]! text-small!!">Join {preview.orgName}</Button>
+			<Button size="lg" variant="primary" full loading={invite.busy} onclick={join}>Join {preview.orgName}</Button>
 			<span class="text-center text-small text-fg-muted">
 				Signed in as <span class="break-all text-fg-muted">{auth.user?.email}</span>.
-				<button type="button" class="border-none bg-transparent p-0 text-small text-accent-text hover:text-accent-hover" onclick={switchAccount}>Use another account</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:text-accent-hover" onclick={switchAccount}>Use another account</button>
 			</span>
 		{/if}
 	{:else}
-		<Button variant="primary" full href={withEmail(withNext("/signup", back), invitedEmail)} class="rounded-panel! p-[12px]! text-small!!">Create an account</Button>
-		<Button full variant="secondary" href={withEmail(withNext("/signin", back), invitedEmail)} class="rounded-panel! p-[12px]! text-small!!">Sign in</Button>
+		<Button size="lg" variant="primary" full href={withEmail(withNext("/signup", back), invitedEmail)}>Create an account</Button>
+		<Button size="lg" full variant="secondary" href={withEmail(withNext("/signin", back), invitedEmail)}>Sign in</Button>
 	{/if}
 {:else if invite.status === "invalid"}
 	<div class="flex flex-col gap-[8px]" data-page="invite-invalid">
 		<h1 class="m-0 text-h2 font-semibold">This invite is no longer valid</h1>
-		<p class="m-0 text-small text-fg-muted">It may have expired, been revoked or already been used. Ask the person who invited you for a new one.</p>
+		<p class="m-0 text-body text-fg-muted">It may have expired, been revoked or already been used. Ask the person who invited you for a new one.</p>
 	</div>
-	<Button full variant="secondary" href="/" class="rounded-panel! p-[12px]! text-small!!">Back to home</Button>
+	<Button size="lg" full variant="secondary" href="/">Go to the home page</Button>
 {:else}
 	<div class="flex flex-col gap-[8px]" data-page="invite-failed">
 		<h1 class="m-0 text-h2 font-semibold">We could not load this invite</h1>
-		<p class="m-0 text-small text-fg-muted" role="alert">{invite.error}</p>
+		<p class="m-0 text-body text-fg-muted" role="alert">{invite.error}</p>
 	</div>
-	<Button full variant="secondary" onclick={() => invite.load(token)} class="rounded-panel! p-[12px]! text-small!!">Try again</Button>
-	<span class="text-center text-small text-fg-muted"><a href="/">Back to home</a></span>
+	<Button size="lg" full variant="secondary" onclick={() => invite.load(token)}>Try again</Button>
+	<span class="text-center text-small text-fg-muted"><a href="/">Go to the home page</a></span>
 {/if}

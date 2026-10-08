@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	/** Fixed hues, in this order; `muted` is for what is set aside (archived, free). */
+	/** Fixed fills, darkest first (the names are historical); `muted` is for what is set aside (archived, free). */
 	export type StackedTone = "violet" | "orange" | "blue" | "muted";
 
 	export interface StackedSegment {
@@ -29,7 +29,7 @@
 
 	let { segments, label, total, stale = false }: Props = $props();
 
-	const TONES: Record<StackedTone, string> = { violet: "bg-accent-hover", orange: "bg-surface-active", blue: "bg-surface-active", muted: "bg-fg-muted" };
+	const TONES: Record<StackedTone, string> = { violet: "bg-gray-12", orange: "bg-gray-10", blue: "bg-gray-8", muted: "bg-gray-6" };
 	const shown = $derived(segments.filter((segment) => segment.value > 0));
 	const whole = $derived(Math.max(total ?? 0, shown.reduce((sum, segment) => sum + segment.value, 0)));
 	/** The segment under the pointer (or focused in the legend): the others step back. */
@@ -37,28 +37,28 @@
 	const share = (value: number) => (whole > 0 ? `${((value / whole) * 100).toFixed(value / whole < 0.1 ? 1 : 0)}%` : "0%");
 </script>
 
-<div class="flex min-w-0 flex-col gap-[9px]" data-stacked-bar={label}>
+<div class="flex min-w-0 flex-col gap-2" data-stacked-bar={label}>
 	<!-- The 2px gaps between the fills are the surface showing through: no borders around the segments. -->
-	<div role="img" aria-label={`${label}: ${shown.map((segment) => `${segment.label} ${segment.text}`).join(", ") || "nothing"}`} class="flex h-[10px] w-full gap-[2px] overflow-hidden rounded-control bg-line">
+	<div role="img" aria-label={`${label}: ${shown.map((segment) => `${segment.label} ${segment.text}`).join(", ") || "nothing"}`} class="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-control bg-surface-hover">
 		{#each shown as segment (segment.id)}
 			<span
 				role="presentation"
 				class={cx("h-full min-w-[3px] transition-opacity duration-100", stale ? "bg-fg-muted" : TONES[segment.tone], active && active !== segment.id && "opacity-35")}
 				style="flex:{segment.value} 1 0"
-				title={`${segment.label} · ${segment.text} · ${share(segment.value)}`}
+				title={`${segment.label}: ${segment.text}, ${share(segment.value)}`}
 				data-segment={segment.id}
 				onpointerenter={() => (active = segment.id)}
 				onpointerleave={() => (active = null)}
 			></span>
 		{/each}
 	</div>
-	<ul class="m-0 flex list-none flex-wrap gap-x-[16px] gap-y-[5px] p-0">
+	<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
 		{#each shown as segment (segment.id)}
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-			<li class={cx("flex min-w-0 items-center gap-[6px] text-small transition-opacity duration-100", active && active !== segment.id && "opacity-50")} data-legend={segment.id} onpointerenter={() => (active = segment.id)} onpointerleave={() => (active = null)}>
-				<span class={cx("h-[8px] w-[8px] flex-none rounded-control", stale ? "bg-fg-muted" : TONES[segment.tone])}></span>
-				<span class="min-w-0 max-w-[180px] truncate text-fg-muted" title={segment.label}>{segment.label}</span>
-				<span class="flex-none font-mono text-small tabular-nums text-fg-muted">{segment.text}</span>
+			<li class={cx("flex min-w-0 items-center gap-1.5 text-small", active === segment.id && "font-medium")} data-legend={segment.id} onpointerenter={() => (active = segment.id)} onpointerleave={() => (active = null)}>
+				<span class={cx("h-2.5 w-2.5 flex-none rounded-control", stale ? "bg-fg-muted" : TONES[segment.tone])}></span>
+				<span class="min-w-0 max-w-[180px] truncate text-fg" title={segment.label}>{segment.label}</span>
+				<span class="flex-none text-small tabular-nums text-fg-muted">{segment.text}</span>
 			</li>
 		{:else}
 			<li class="text-small text-fg-muted">Nothing measured yet.</li>

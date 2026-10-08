@@ -78,7 +78,7 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 			const range = code.from === undefined ? "" : `:${code.from}${code.to && code.to !== code.from ? `-${code.to}` : ""}`;
 			const at = files?.codeHref?.(code.repo, code.path, code.from);
 			const meta = `${code.repo}/${code.path}${range}`;
-			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta} · not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
+			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta}, not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
 		}
 		default:
 			return { kind: ref.kind, title, label: KIND_LABEL[ref.kind], meta: ref.target };

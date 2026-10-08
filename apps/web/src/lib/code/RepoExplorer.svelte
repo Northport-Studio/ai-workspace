@@ -126,10 +126,10 @@
 		role="tab"
 		aria-selected={explorer.sidebar === which}
 		title={`${label} (${keys})`}
-		class={cx("flex items-center gap-[5px] rounded-control border-none px-[7px] py-[3px] font-sans text-small font-semibold", explorer.sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg")}
+		class={cx("flex h-8 items-center gap-[6px] rounded-control border-none px-[8px] font-sans text-small font-medium", explorer.sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
 		onclick={() => (which === "search" ? openSearch() : (explorer.sidebar = "files"))}
 	>
-		<Icon name={icon} size={11} />{label}
+		<Icon name={icon} size={16} />{label}
 	</button>
 {/snippet}
 
@@ -143,7 +143,7 @@
 				items={[
 					{ value: "files", label: "Files" },
 					{ value: "code", label: "Code" },
-					{ value: "highlights", label: `Highlights · ${list.length}` },
+					{ value: "highlights", label: `Highlights (${list.length})` },
 				]}
 				onchange={(value) => (pane = value as typeof pane)}
 			/>
@@ -179,7 +179,7 @@
 							placeholder="Filter files"
 							aria-label="Filter files"
 							spellcheck="false"
-							class="w-full rounded-control border border-line bg-surface px-[7px] py-[5px] font-mono text-small text-fg outline-none focus:border-accent"
+							class="w-full rounded-control border border-line bg-surface px-[7px] py-[5px] text-small text-fg outline-none focus:border-accent"
 							oninput={(event) => (explorer.filter = event.currentTarget.value)}
 						/>
 					</div>
@@ -215,14 +215,15 @@
 				<div class="flex flex-none items-center gap-[10px] border-b border-line px-[14px] py-[8px] font-mono text-small text-fg-muted">
 					<span class="min-w-0 flex-1 truncate" title={explorer.path ?? undefined}>{explorer.path ?? repo.title}</span>
 					{#if explorer.path && !readOnly}
-						<button
-							type="button"
-							class="flex-none rounded-control border-none bg-surface-active px-[9px] py-[3px] font-sans text-small text-fg hover:brightness-115"
+						<Button
+							size="sm"
+							variant="secondary"
+							class="flex-none font-sans"
 							title={explorer.selection ? "Extract the picked lines as a read-only block" : "Extract this file as a read-only block"}
 							onclick={extractOpen}
 						>
 							{explorer.selection ? "Extract these lines" : "Extract this file"}
-						</button>
+						</Button>
 					{/if}
 				</div>
 				<div class="flex min-h-0 flex-1 flex-col" data-explorer-lines>
@@ -266,7 +267,7 @@
 
 		{#if shows("highlights")}
 			<div class={cx("flex min-h-0 flex-col gap-[8px] overflow-auto border-line bg-bg p-[12px]", narrow ? "flex-1" : "border-l")} data-explorer-highlights>
-				<span class="font-mono text-small font-medium text-fg-muted">HIGHLIGHTS · {list.length}</span>
+				<span class="text-small font-medium text-fg-muted">Highlights ({list.length})</span>
 				{#each list as highlight (highlight.id)}
 					<HighlightCard
 						kind={highlight.kind}

@@ -65,12 +65,12 @@
 	</defs>
 	{#each edges as edge (edge.id)}
 		{#if edge.kind === "link"}
-			<path d={edge.d} fill="none" stroke-width="1.6" class="stroke-fg-muted" marker-end="url(#edge-link-end)" data-edge="link" />
+			<path d={edge.d} fill="none" stroke-width="1.5" class="stroke-fg-muted" marker-end="url(#edge-link-end)" data-edge="link" />
 			{#if edge.label && edge.mid}
 				<text x={edge.mid.x} y={edge.mid.y} dy="-6" text-anchor="middle" class="fill-fg font-sans text-small [paint-order:stroke] stroke-bg stroke-[4px]" data-edge-label>{edge.label}</text>
 			{/if}
 		{:else}
-			<path d={edge.d} fill="none" stroke-width="1.6" class="stroke-accent" />
+			<path d={edge.d} fill="none" stroke-width="1.5" class="stroke-fg-muted" />
 		{/if}
 	{/each}
 </svg>

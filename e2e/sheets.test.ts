@@ -84,7 +84,7 @@ describe("sheets", () => {
 			const mirror = alex.locator(`${TOP}[data-kind='mirror']`).first();
 			await mirror.waitFor({ timeout: 10_000 });
 			await until("the note's text is shown", () => mirror.innerText(), (t) => t.includes("Bulk select"));
-			expect(await mirror.locator("[data-block-badge]").innerText()).toBe("FROM CANVAS");
+			expect(await mirror.locator("[data-block-badge]").innerText()).toBe("From Canvas");
 			const mirrorId = (await mirror.getAttribute("data-bid"))!;
 
 			// Moved on Dev, it stays where it was on the first sheet.

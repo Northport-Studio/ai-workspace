@@ -22,6 +22,7 @@
 	import Avatar from "../Avatar.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		tabs: ChatTab[];
@@ -60,15 +61,15 @@
 	}
 </script>
 
-<div class="flex min-w-0 flex-none items-center gap-[4px] border-b border-line py-[6px] pl-[10px] pr-[8px]" data-chat-tabs>
+<div class="flex min-w-0 flex-none items-center gap-1 border-b border-line py-1.5 pl-2.5 pr-2" data-chat-tabs>
 	<div bind:this={list} role="tablist" aria-label="Chats" class="flex min-w-0 items-center gap-[4px] overflow-x-auto [scrollbar-width:none]">
 		{#each tabs as tab, index (tab.id)}
 			{@const active = tab.id === selected}
 			{@const closes = !!onclose && !!tab.closable}
 			<span
 				class={cx(
-					"group inline-flex max-w-[170px] flex-none items-center rounded-control border transition-colors duration-100",
-					active ? "border-line-strong bg-surface-hover text-fg" : "border-transparent bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+					"group inline-flex max-w-[180px] flex-none items-center rounded-control transition-colors duration-150",
+					active ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 				)}
 			>
 				<button
@@ -79,14 +80,14 @@
 					title={describe(tab)}
 					data-chat-tab={tab.id}
 					data-chat-tab-mine={tab.mine ? "" : undefined}
-					class={cx("inline-flex min-w-0 items-center gap-[6px] border-none bg-transparent py-[3px] pl-[4px] text-small text-inherit", closes ? "pr-[3px]" : "pr-[9px]")}
+					class={cx("inline-flex min-h-7 min-w-0 items-center gap-1.5 border-none bg-transparent pl-1 text-small text-inherit", closes ? "pr-1" : "pr-2.5")}
 					onclick={() => onselect(tab.id)}
 					onkeydown={(event) => keydown(event, index)}
 				>
 					<Avatar name={tab.owner} seed={tab.ownerId} size={18} letters={1} />
 					<span class="min-w-0 truncate font-medium">{tab.label}</span>
-					{#if tab.from}<span class="flex-none text-small text-fg-muted" aria-hidden="true">↳</span>{/if}
-					{#if tab.running}<span class="h-[6px] w-[6px] flex-none rounded-full bg-accent" aria-label="working"></span>{/if}
+					{#if tab.from}<Icon name="branch" size={14} class="flex-none text-fg-muted" />{/if}
+					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{/if}
 				</button>
 				{#if closes}
 					<button
@@ -96,12 +97,12 @@
 						disabled={busy}
 						data-chat-tab-close={tab.id}
 						class={cx(
-							"mr-[3px] inline-grid h-[18px] w-[18px] flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg disabled:opacity-50",
+							"mr-0.5 inline-grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50",
 							!active && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
 						)}
 						onclick={() => onclose?.(tab.id)}
 					>
-						<Icon name="close" size={10} />
+						<Icon name="close" size={14} />
 					</button>
 				{/if}
 			</span>
@@ -114,10 +115,10 @@
 			aria-label="New chat"
 			disabled={busy}
 			data-chat-new-tab
-			class="inline-grid h-[24px] w-[24px] flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg disabled:opacity-50"
+			class="inline-grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50"
 			onclick={() => onnew?.()}
 		>
-			<Icon name="plus" size={13} />
+			<Icon name="plus" size={16} />
 		</button>
 	{/if}
 </div>

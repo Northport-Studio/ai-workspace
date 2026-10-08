@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Checkbox, Modal, OptionRow, Spinner, StatusDot, TextField } from "@yard/shared/ui";
+	import { Button, Checkbox, Modal, OptionRow, Spinner, Status, Tag, TextField } from "@yard/shared/ui";
 	import { type Runner, runnerSpec } from "#lib/state/runners.svelte.ts";
 
 	interface Props {
@@ -20,7 +20,7 @@
 	let bucketPicked = $state<string | null>(null);
 	const bucketId = $derived(buckets.find((b) => b.id === bucketPicked)?.id ?? buckets[0]?.id ?? null);
 
-	const KIND: Record<Runner["kind"], string> = { official: "OFFICIAL", "official-pro": "OFFICIAL · PRO", org: "ORG", personal: "PERSONAL" };
+	const KIND: Record<Runner["kind"], string> = { official: "Official", "official-pro": "Official Pro", org: "Organization", personal: "Personal" };
 
 	let name = $state("");
 	let picked = $state<string | null>(null);
@@ -44,7 +44,7 @@
 		<h2 class="m-0 text-body font-semibold">New workspace</h2>
 		<TextField value={name} name="workspace-name" placeholder="Project name, e.g. Asset library" autofocus oninput={(value) => (name = value)} onenter={submit} />
 
-		<span class="font-mono text-small font-medium text-fg-muted">WHICH RUNNER?</span>
+		<span class="text-small font-medium text-fg-muted">Which runner?</span>
 		{#if !loaded}
 			<div class="flex justify-center py-[14px]"><Spinner size={14} /></div>
 		{:else}
@@ -53,15 +53,14 @@
 					{#each runners as option (option.id)}
 						<OptionRow
 							title={option.name}
-							description={runnerSpec(option) + (option.online ? "" : " · offline")}
-							mono
+							description={runnerSpec(option) + (option.online ? "" : ", offline")}
 							selected={option.id === runnerId}
 							disabled={!option.online}
 							onselect={() => (picked = option.id)}
 						>
-							{#snippet lead()}<StatusDot tone={option.online ? "green" : "red"} size={8} label={option.online ? "online" : "offline"} />{/snippet}
+							{#snippet lead()}<Status variant="icon" tone={option.online ? "ok" : "danger"} label={option.online ? "Online" : "Offline"} />{/snippet}
 							{#snippet trailing()}
-								<span class={["flex-none rounded-control px-[6px] py-[2px] font-mono text-small", option.kind === "org" ? "bg-surface-hover text-fg-muted" : "bg-accent-subtle text-accent-text"]}>{KIND[option.kind]}</span>
+								<Tag>{KIND[option.kind]}</Tag>
 							{/snippet}
 						</OptionRow>
 					{/each}
@@ -70,16 +69,16 @@
 			{#if online.length === 0}
 				<p class="m-0 rounded-panel border border-dashed border-line-strong p-[12px] text-small text-fg-muted" data-no-runner>
 					{runners.length ? "None of this organization's runners is online." : "This organization has no runner yet."} A workspace needs a running one to hold its files.
-					<a href={runnersHref} class="whitespace-nowrap">Go to Runners →</a>
+					<a href={runnersHref} class="whitespace-nowrap text-accent-text underline">Go to Runners</a>
 				</p>
 			{/if}
 		{/if}
 
 		{#if buckets.length > 1}
-			<span class="font-mono text-small font-medium text-fg-muted">WHERE ITS FILES ARE KEPT</span>
+			<span class="text-small font-medium text-fg-muted">Where its files are kept</span>
 			<div role="radiogroup" aria-label="Storage bucket" class="flex flex-col gap-[6px]" data-bucket-choice>
 				{#each buckets as option (option.id)}
-					<OptionRow title={option.name} description="{option.provider}{option.scope === 'org' ? ' · this organization' : ' · provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
+					<OptionRow title={option.name} description="{option.provider}{option.scope === 'org' ? ', this organization' : ', provided by this instance'}" selected={option.id === bucketId} onselect={() => (bucketPicked = option.id)} />
 				{/each}
 			</div>
 		{/if}
@@ -94,8 +93,8 @@
 		{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
 
 		<div class="flex justify-end gap-[8px]">
-			<Button variant="ghost" size="sm" class="!text-small" disabled={busy} onclick={() => onclose()}>Cancel</Button>
-			<Button variant="primary" size="sm" class="!px-[15px] !text-small" loading={busy} disabled={!runnerId} onclick={submit}>Create workspace</Button>
+			<Button variant="ghost" size="sm" disabled={busy} onclick={() => onclose()}>Cancel</Button>
+			<Button variant="primary" size="sm" loading={busy} disabled={!runnerId} onclick={submit}>Create workspace</Button>
 		</div>
 	</div>
 </Modal>

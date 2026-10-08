@@ -145,7 +145,7 @@
 		</DialogBody>
 		<DialogFooter justify="between">
 			<Button variant="secondary" size="sm" class="!border-line-strong" onclick={copyLink}>Copy link</Button>
-			<Button variant="primary" size="sm" class="!px-[14px]" onclick={() => onclose()}>Done</Button>
+			<Button variant="secondary" size="sm" onclick={() => onclose()}>Done</Button>
 		</DialogFooter>
 	</div>
 </Modal>

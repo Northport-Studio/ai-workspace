@@ -48,10 +48,13 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
-		/** Shown in caps after `NOTE ·`. */
+		/** Who wrote it, shown after the "Note" tag. */
 		author: string;
+		/** When it was made or last changed, e.g. `2 days ago`: shown after the author. */
+		time?: string;
 		/** Static content, rendered when no children are given. */
 		preview?: NotePreviewLine[];
 		/** Clamp the body to this many text lines and fade the cut. */
@@ -62,7 +65,7 @@
 		ondblclick?: (event: MouseEvent) => void;
 	}
 
-	let { author, preview = [], maxLines, children, onpointerdown, ondblclick }: Props = $props();
+	let { author, time, preview = [], maxLines, children, onpointerdown, ondblclick }: Props = $props();
 
 	let body = $state<HTMLDivElement>();
 	let bodyWidth = $state(0);
@@ -80,7 +83,7 @@
 	{#if line.kind === "rule"}
 		<hr class="my-[4px] w-full border-0 border-t border-line" data-note-rule />
 	{:else if line.kind === "code"}
-		<pre class="m-0 min-w-0 flex-1 overflow-hidden rounded-control bg-bg-subtle px-[9px] py-[6px] font-mono text-small whitespace-pre-wrap break-words text-fg" data-note-code>{line.text}</pre>
+		<pre class="m-0 min-w-0 flex-1 overflow-hidden rounded-control bg-bg-subtle px-2 py-1.5 font-mono text-small whitespace-pre-wrap break-words text-fg" data-note-code>{line.text}</pre>
 	{:else}
 		<span
 			class={cx(
@@ -95,8 +98,11 @@
 
 <!-- `h-full`: in a block that was given a height the text takes the room under the label and scrolls. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="paper flex h-full flex-col gap-[5px] rounded-panel bg-surface px-[14px] py-[12px] text-fg" {onpointerdown} {ondblclick}>
-	<span class="flex-none font-mono text-small font-medium text-fg-muted">NOTE · {author.toUpperCase()}</span>
+<div class="paper flex h-full flex-col gap-2 rounded-panel border border-line bg-surface px-[14px] py-3 text-fg" {onpointerdown} {ondblclick}>
+	<span class="flex min-w-0 flex-none items-center gap-2" data-note-head>
+		<Tag>Note</Tag>
+		<span class="min-w-0 truncate text-small text-fg-muted">{author}{time ? `, ${time}` : ""}</span>
+	</span>
 	<!-- The body reaches the card's edges: the editor's block handles sit in that padding and must not be clipped. -->
 	<div
 		bind:this={body}
@@ -132,7 +138,7 @@
 							{/each}
 						</div>
 					{:else if group.kind === "quote"}
-						<div class="flex flex-col gap-[5px] border-l-[3px] border-line-strong pl-[10px]" data-note-quote>
+						<div class="flex flex-col gap-[5px] border-l-2 border-line-strong pl-[10px]" data-note-quote>
 							{#each group.lines as line, i (i)}
 								<span class="min-w-0 whitespace-pre-wrap break-words text-small text-fg-muted">{line.text}</span>
 							{/each}

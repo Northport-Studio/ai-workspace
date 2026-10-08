@@ -6,7 +6,7 @@
 		/** The card's main button. At most one. */
 		primary?: boolean;
 		disabled?: boolean;
-		/** Opens a menu: a `▾` follows the label and `onaction` gets the button to hang it from. */
+		/** Opens a menu: a chevron follows the label and `onaction` gets the button to hang it from. */
 		menu?: boolean;
 		/** Tooltip. */
 		title?: string;
@@ -31,13 +31,14 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
 	import TextArea from "../TextArea.svelte";
 	import TextField from "../TextField.svelte";
 
 	interface Props {
 		state: ChatActionState;
-		/** Caps line above the title: `SUGGEST TO THE YARD TEAM`, `CONNECT`, `NOT AVAILABLE YET`. */
+		/** A short sentence-case line above the title: `Suggest to the Yard team`, `Connect`, `Not available yet`. */
 		eyebrow: string;
 		title: string;
 		/** A sentence under the title. Line breaks are kept. */
@@ -88,40 +89,37 @@
 		onformbody,
 		onsend,
 		oncancel,
-		sentText = "Sent — thank you",
-		connectedText = "Connected ✓",
+		sentText = "Sent. Thank you.",
+		connectedText = "Connected",
 		createdText = "Created",
 	}: Props = $props();
 
 	const done = $derived(state === "sent" || state === "connected" || state === "created");
-	const dot = $derived(done ? "bg-ok" : state === "form" ? "bg-accent" : "bg-warn");
 	const canSend = $derived(formTitle.trim().length > 0 && !sending);
 </script>
 
 <div
-	class={cx("flex flex-col gap-[10px] rounded-panel border bg-surface p-[12px]", done ? "border-line" : "border-accent")}
+	class={cx("flex flex-col gap-2.5 rounded-panel border bg-surface p-3", done ? "border-line" : "border-line-strong")}
 	data-chat-action-state={state}
 >
 	<div class="flex flex-col gap-[3px]">
-		<span class="flex items-center gap-[7px] font-mono text-small font-medium text-fg-muted">
-			<span class={cx("h-[6px] w-[6px] flex-none rounded-full", dot)} aria-hidden="true"></span>{eyebrow}
-		</span>
-		<span class="break-words text-small font-semibold text-fg">{title}</span>
-		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-small text-fg-muted">{text}</span>{/if}
+		<span class="text-small font-medium text-fg-muted">{eyebrow}</span>
+		<span class="break-words text-body font-semibold text-fg">{title}</span>
+		{#if text && state !== "sent"}<span class="whitespace-pre-line break-words text-body text-fg-muted">{text}</span>{/if}
 		{#if items.length > 0 && state !== "sent"}
-			<div class="mt-[4px] flex flex-wrap gap-[5px]" data-chat-action-items>
+			<div class="mt-1 flex flex-wrap gap-1.5" data-chat-action-items>
 				{#each items as item (item.id)}
 					{#if onitem && !item.missing}
 						<button
 							type="button"
-							class="max-w-[200px] truncate rounded-control border-none bg-surface-hover px-[7px] py-[3px] font-mono text-small text-fg-muted hover:bg-surface-active hover:text-fg"
+							class="h-6 max-w-[200px] truncate rounded-control border border-line bg-surface px-2 text-small text-fg hover:bg-surface-hover"
 							title={`Show "${item.label}" on the canvas`}
 							data-chat-action-item={item.id}
 							onclick={() => onitem(item.id)}>{item.label}</button
 						>
 					{:else}
 						<span
-							class={cx("max-w-[200px] truncate rounded-control bg-surface-hover px-[7px] py-[3px] font-mono text-small", item.missing ? "text-fg-muted line-through" : "text-fg-muted")}
+							class={cx("inline-flex h-6 max-w-[200px] items-center truncate rounded-control border border-line bg-surface px-2 text-small text-fg-muted", item.missing && "line-through")}
 							title={item.missing ? "Not on the workspace canvas any more" : undefined}
 							data-chat-action-item={item.id}
 							data-missing={item.missing ? "" : undefined}>{item.label}</span
@@ -133,26 +131,26 @@
 	</div>
 
 	{#if state === "form"}
-		<div class="flex flex-col gap-[8px]">
+		<div class="flex flex-col gap-2">
 			<TextField size="sm" inset label="What it should do" value={formTitle} disabled={sending} oninput={(value) => onformtitle?.(value)} onenter={() => canSend && onsend?.()} />
-			<TextArea label="Details" rows={3} value={formBody} disabled={sending} placeholder="Anything that helps: what you were trying to do, and why." class="!p-[9px] !text-small" oninput={(value) => onformbody?.(value)} />
+			<TextArea label="Details" rows={3} value={formBody} disabled={sending} placeholder="Anything that helps: what you were trying to do, and why." oninput={(value) => onformbody?.(value)} />
 			{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{/if}
 		</div>
-		<div class="flex flex-wrap items-center justify-end gap-[8px]">
+		<div class="flex flex-wrap items-center justify-end gap-2">
 			{#if oncancel}<Button variant="ghost" size="sm" disabled={sending} onclick={() => oncancel()}>Back</Button>{/if}
-			<Button variant="primary" size="sm" class="!px-[12px]" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
+			<Button variant="primary" size="sm" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
 		</div>
 	{:else if state === "sent"}
-		<span class="flex items-center gap-[7px] text-small text-fg" role="status"><span class="text-ok-text" aria-hidden="true">✓</span>{sentText}</span>
+		<span class="flex items-center gap-2 text-body text-fg" role="status"><Icon name="check-circle" size={16} class="flex-none text-ok-text" />{sentText}</span>
 	{:else}
 		{#if state === "connected"}
-			<span class="flex items-center gap-[7px] text-small font-medium text-ok-text" role="status">{connectedText}</span>
+			<span class="flex items-center gap-2 text-body font-medium text-ok-text" role="status"><Icon name="check-circle" size={16} class="flex-none" />{connectedText}</span>
 		{:else if state === "created"}
-			<span class="flex items-start gap-[7px] break-words text-small text-fg" role="status" data-chat-action-created><span class="text-ok-text" aria-hidden="true">✓</span><span class="min-w-0">{createdText}</span></span>
+			<span class="flex items-start gap-2 break-words text-body text-fg" role="status" data-chat-action-created><Icon name="check-circle" size={16} class="mt-1 flex-none text-ok-text" /><span class="min-w-0">{createdText}</span></span>
 		{/if}
 		{#if error}<span class="text-small text-danger-text" role="alert" data-chat-action-error>{error}</span>{/if}
 		{#if actions.length > 0}
-			<div class="flex flex-wrap items-center justify-end gap-[8px]">
+			<div class="flex flex-wrap items-center justify-end gap-2">
 				{#each actions as action (action.id)}
 					<button
 						type="button"
@@ -161,13 +159,12 @@
 						aria-haspopup={action.menu ? "menu" : undefined}
 						data-chat-action={action.id}
 						class={cx(
-							"inline-flex items-center gap-[6px] whitespace-nowrap rounded-control px-[11px] py-[6px] text-small transition-[filter,background-color] duration-100 disabled:opacity-55",
-							action.primary ? "border-none bg-accent font-semibold text-accent-contrast hover:brightness-110" : "border border-line-strong bg-transparent text-fg hover:bg-surface-active",
-							action.menu && "after:text-small after:text-fg-muted after:content-['▾']",
+							"inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-small font-medium transition-colors duration-150 disabled:opacity-60",
+							action.primary ? "border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover" : "border-line-strong bg-surface text-fg hover:bg-surface-hover",
 						)}
 						onclick={(event) => onaction?.(action.id, event.currentTarget)}
 					>
-						{#if busy === action.id}<Spinner size={9} />{/if}{action.label}
+						{#if busy === action.id}<Spinner size={14} tone="current" />{/if}{action.label}{#if action.menu}<Icon name="chevron-down" size={16} class="flex-none" />{/if}
 					</button>
 				{/each}
 			</div>

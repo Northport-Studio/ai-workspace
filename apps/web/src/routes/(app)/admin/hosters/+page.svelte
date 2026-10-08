@@ -45,7 +45,7 @@
 {:else}
 	<div class="flex flex-col gap-[10px]" data-admin-hosters>
 		{#each admin.hosters as h (h.id)}
-			<HosterRow name={h.name} domain={h.domain} detail="{h.org ? h.org.name : 'official'}{h.version ? ` · v${h.version}` : ''}{h.hostname ? ` · ${h.hostname}` : ''}" online={h.online} lastSeen={h.lastSeenAt ? relativeTime(h.lastSeenAt) : undefined} device={h.device}>
+			<HosterRow name={h.name} domain={h.domain} detail="{h.org ? h.org.name : 'Official'}{h.version ? `, v${h.version}` : ''}{h.hostname ? `, ${h.hostname}` : ''}" online={h.online} lastSeen={h.lastSeenAt ? relativeTime(h.lastSeenAt) : undefined} device={h.device}>
 				{#snippet trailing()}{#if h.kind === "official"}<Button variant="ghost" size="sm" onclick={() => (settings = h)}>Settings</Button>{/if}{/snippet}
 			</HosterRow>
 		{/each}

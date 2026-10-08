@@ -51,13 +51,13 @@
 				<Segmented items={KINDS} value={kind} onchange={(v) => onchange({ kind: v as FeedbackKind })} label="Kind" />
 				<TextField label="Title" name="feedback-title" placeholder={PLACEHOLDER[kind]} autofocus value={title} oninput={(v) => onchange({ title: v })} />
 				<TextArea label="Details" placeholder={kind === "bug" ? "What you did, what you expected, what happened instead." : "Anything that helps us understand it."} rows={5} value={body} oninput={(v) => onchange({ body: v })} />
-				{#if page}<span class="font-mono text-small text-fg-muted" data-feedback-page>Sent from {page}</span>{/if}
+				{#if page}<span class="text-small text-fg-muted" data-feedback-page>Sent from <span class="font-mono">{page}</span></span>{/if}
 				{#if error}<p class="m-0 text-small text-danger-text" role="alert">{error}</p>{/if}
 			</div>
 		</DialogBody>
 		<DialogFooter>
-			<Button variant="ghost" size="sm" disabled={sending} onclick={onclose}>Cancel</Button>
-			<Button variant="primary" type="submit" size="sm" loading={sending} disabled={!title.trim()}>Send</Button>
+			<Button variant="ghost" size="lg" disabled={sending} onclick={onclose}>Cancel</Button>
+			<Button variant="primary" type="submit" size="lg" loading={sending} disabled={!title.trim()}>Send</Button>
 		</DialogFooter>
 	</form>
 </Modal>

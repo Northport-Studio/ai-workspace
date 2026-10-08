@@ -118,13 +118,13 @@
 <!-- The value chip and its Edit button stay together when the row wraps on a narrow screen. -->
 {#snippet editable(field: "name" | "slug", value: string)}
 	<div class="flex min-w-0 items-center gap-[10px]">
-		<span class="min-w-0 truncate rounded-control bg-bg px-[9px] py-[5px] font-mono text-small text-fg">{value}</span>
+		<span class="min-w-0 truncate rounded-control bg-bg px-2 py-1 text-small text-fg {field === 'slug' ? 'font-mono' : ''}">{value}</span>
 		<Button variant="secondary" size="sm" onclick={() => edit(field)}>Edit</Button>
 	</div>
 {/snippet}
 
 {#if org}
-	<div class="contents" data-page="settings-general">
+	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-general">
 		<SettingsHeading first title="General" description="Name and URL for this organization." />
 
 		<SettingRow label="Organization name" description="Shown across workspaces" value={orgState.isAdmin ? undefined : org.name}>
@@ -174,7 +174,7 @@
 			>
 				<DialogHeader title="Delete {org.name}?" />
 				<DialogBody>
-					<p class="m-0 text-small text-fg">
+					<p class="m-0 text-body text-fg">
 						This removes the organization with its workspaces, members and pending invites for everyone. It cannot be undone.
 					</p>
 					<TextField label="Type {org.name} to confirm" name="confirm-name" autocomplete="off" error={deleteError} value={deleteText} oninput={(v) => (deleteText = v)} />

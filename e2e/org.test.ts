@@ -199,7 +199,7 @@ describe("organization", () => {
 			await page.route("**/__archived-snapshot.json", (route) => route.fulfill({ json: snapshot }));
 			await page.reload();
 			await page.waitForSelector("[data-archived-view='canvas'] [data-bid='kept-link']", T);
-			await page.waitForSelector("[data-archived-banner] >> text=Archived · read-only", T);
+			await page.waitForSelector("[data-archived-banner] >> text=Archived, read-only", T);
 			expect(await page.locator("[data-tool='add']").isDisabled()).toBe(true);
 			await page.unroute(`**/v1/workspaces/${ws.id}/snapshot**`);
 
@@ -282,7 +282,7 @@ describe("organization", () => {
 			expect(await page.locator("[data-runner-downloads]").count()).toBe(0);
 			expect(await page.locator("text=Unpack, then").count()).toBe(0);
 			// A name with spaces is turned into one the API accepts, and the dialog says which.
-			await page.click("text=+ Register runner");
+			await page.getByRole("button", { name: "Register runner" }).click();
 			await page.fill("[role='dialog'] input", "Build Box_02");
 			await page.waitForSelector("[role='dialog'] >> text=It will be registered as build-box-02", T);
 			await page.click("text=Create runner");

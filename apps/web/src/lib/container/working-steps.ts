@@ -22,7 +22,7 @@ export function workingCaption(container: ContainerDto): string | null {
 	const plan = container.plan ?? [];
 	const at = container.status === "ready" || container.status === "done" ? (plan.find((step) => step.status === "in_progress") ?? plan.find((step) => step.status !== "completed")) : undefined;
 	const file = container.progress && (container.status === "ready" || container.status === "done") ? summarizeProgress(container.progress).current?.text : undefined;
-	return file || (at && stepText(at)) || (container.status === "creating" ? (container.flow === "direct" ? "setting up" : "writing spec.md") : activityCaption(container.activity));
+	return file || (at && stepText(at)) || (container.status === "creating" ? (container.flow === "direct" ? "Setting up" : "Writing spec.md") : activityCaption(container.activity));
 }
 
 /** The agent's live line as a row says it; when it says nothing (a bare `cd`), the newest finished step that does. */
@@ -32,5 +32,5 @@ function activityCaption(activity: ContainerDto["activity"]): string | null {
 		const text = rowActivityText(line);
 		if (text) return text;
 	}
-	return "working";
+	return "Working";
 }

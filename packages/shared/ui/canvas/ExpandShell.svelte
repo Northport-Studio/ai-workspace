@@ -1,12 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import Badge from "../Badge.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import Modal from "../Modal.svelte";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
-		/** Caps kind label: NOTE, IMAGE, FILE, REPO. */
+		/** Kind label in sentence case: Note, Image, File, Repository. */
 		kind: string;
 		title: string;
 		oncollapse: () => void;
@@ -30,7 +30,7 @@
 	<div
 		role={variant === "full" ? "dialog" : undefined}
 		aria-modal={variant === "full" ? "false" : undefined}
-		aria-label={variant === "full" ? `${kind} · ${title}` : undefined}
+		aria-label={variant === "full" ? `${kind}: ${title}` : undefined}
 		data-nodrag="1"
 		data-expand-variant={variant}
 		class={cx(
@@ -41,23 +41,23 @@
 		<!-- `--expand-edge-*`: room the page asks for at the top corners (buttons of its own that lie over them). Only the full variant reaches them. -->
 		<div
 			data-window-handle
-			class={cx("flex flex-none items-center gap-[10px] border-b border-line", variant === "overlay" && "cursor-grab active:cursor-grabbing", variant === "full" ? "py-[8px]" : "py-[12px]")}
+			class={cx("flex flex-none items-center gap-2.5 border-b border-line", variant === "overlay" && "cursor-grab active:cursor-grabbing", variant === "full" ? "py-2" : "py-3")}
 			style={variant === "full" ? "padding-left:calc(12px + var(--expand-edge-left, 0px));padding-right:calc(12px + var(--expand-edge-right, 0px))" : "padding-left:16px;padding-right:16px"}
 		>
-			<Badge>{kind}</Badge>
-			<span class="min-w-0 flex-1 truncate text-small font-semibold">{title}</span>
+			<Tag>{kind}</Tag>
+			<span class="min-w-0 flex-1 truncate text-body font-semibold">{title}</span>
 			{#if tools}{@render tools()}{/if}
 			<button
 				type="button"
 				title="Close (Esc)"
 				data-expand-close
 				class={cx(
-					"flex flex-none items-center gap-[6px] rounded-control border-none bg-surface-active text-fg hover:brightness-115",
-					variant === "full" ? "px-[12px] py-[9px] text-small" : "px-[10px] py-[6px] text-small",
+					"flex flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 font-medium text-fg transition-colors duration-150 hover:bg-surface-hover",
+					variant === "full" ? "h-11 text-body" : "h-8 text-small",
 				)}
 				onclick={() => oncollapse()}
 			>
-				<Icon name="close" size={variant === "full" ? 14 : 12} />Close
+				<Icon name="close" size={16} />Close
 			</button>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
@@ -66,7 +66,7 @@
 
 {#if variant === "overlay"}
 	<!-- A window: fixed to the page, not the canvas, so panning leaves it where it is. -->
-	<Modal label="{kind} · {title}" modal={false} draggable resizable width={1100} height={780} minWidth={360} minHeight={240} onclose={oncollapse} {...data}>
+	<Modal label="{kind}: {title}" modal={false} draggable resizable width={1100} height={780} minWidth={360} minHeight={240} onclose={oncollapse} {...data}>
 		{@render panel()}
 	</Modal>
 {:else}

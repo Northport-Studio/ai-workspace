@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Failure {
 		kind: "test" | "type";
@@ -28,17 +29,17 @@
 	<span class={cx("criterion-note max-w-full align-baseline", expanded ? "flex flex-col items-start" : "inline")} contenteditable="false" data-criterion-note="blocked">
 		<button
 			type="button"
-			class={cx("ml-[6px] inline-flex items-center gap-[5px] rounded-control border border-warn bg-warn-bg px-[6px] py-[0] align-baseline font-sans text-small font-medium text-warn-text hover:border-warn", expanded && "border-warn")}
+			class={cx("ml-1.5 inline-flex min-h-6 items-center gap-1.5 rounded-control bg-warn-bg px-1.5 align-baseline font-sans text-small font-medium text-warn-text")}
 			aria-expanded={expanded}
 			title={blocked.conflict ? `The base moved; update ${blocked.repo} from ${blocked.branch} to re-check` : `Fails only because of ${blocked.count} ${blocked.count === 1 ? "failure" : "failures"} that ${blocked.branch} has too; Yard re-checks it when ${blocked.branch} moves`}
 			onclick={() => ontoggle?.()}
 		>
-			Blocked by base branch<span class="font-normal text-fg-muted">· {blocked.conflict ? "base moved; update from base to re-check" : `${blocked.count} on ${blocked.branch}`}</span><span class="text-small" aria-hidden="true">{expanded ? "▴" : "▾"}</span>
+			Blocked by base branch<span class="font-normal">({blocked.conflict ? "base moved; update from base to re-check" : `${blocked.count} on ${blocked.branch}`})</span><Icon name={expanded ? "chevron-up" : "chevron-down"} size={14} />
 		</button>
 		{#if expanded}
-			<span class="mt-[5px] ml-[6px] flex max-w-full flex-col gap-[3px] rounded-control border border-line bg-bg-subtle px-[9px] py-[7px] font-sans text-small text-fg-muted" data-criterion-failures>
+			<span class="mt-1 ml-1.5 flex max-w-full flex-col gap-1 rounded-control border border-line bg-bg-subtle px-2.5 py-2 font-sans text-small text-fg-muted" data-criterion-failures>
 				{#if blocked.conflict}<span class="text-warn-text">The base moved; update {blocked.repo} from {blocked.branch} to re-check.</span>{/if}
-				<span class="text-fg-muted">{blocked.repo} · {blocked.branch}@<span class="font-mono">{blocked.baseSha.slice(0, 7)}</span> · {blocked.count} failing on the base too</span>
+				<span class="text-fg-muted">{blocked.repo}, <span class="font-mono">{blocked.branch}@{blocked.baseSha.slice(0, 7)}</span>: {blocked.count} failing on the base too</span>
 				{#each blocked.failures as failure, i (i)}
 					<span class="min-w-0 break-words font-mono text-small text-fg">{label(failure)}</span>
 				{/each}
@@ -47,5 +48,5 @@
 		{/if}
 	</span>
 {:else if reason}
-	<span class="criterion-note ml-[6px] font-sans text-small text-fg-muted italic" contenteditable="false" data-criterion-note="open">Open: {reason}</span>
+	<span class="criterion-note ml-1.5 font-sans text-small text-fg-muted" contenteditable="false" data-criterion-note="open">Open: {reason}</span>
 {/if}

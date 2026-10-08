@@ -23,6 +23,6 @@
 		<span style={i > 0 ? "margin-left:-6px" : ""}><Avatar name={person.name} seed={person.id} {size} ring /></span>
 	{/each}
 	{#if extra > 0}
-		<span class="ml-[4px] font-mono text-small text-fg-muted">+{extra}</span>
+		<span class="ml-1 text-small text-fg-muted" title="{extra} more">+{extra}</span>
 	{/if}
 </div>

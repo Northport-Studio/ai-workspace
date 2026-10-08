@@ -43,7 +43,7 @@
 	}
 </script>
 
-<Demo name="FileTree" note="hover a row: + adds it to the canvas (⌘/Ctrl+Enter), ⋯ opens its menu (also right-click and the menu key); a dot marks a file that is on the canvas; the dark tree takes several rows (⌘/Ctrl-click, Shift-click, Delete, Escape) · last: {last}" surface="deep">
+<Demo name="FileTree" note="hover a row: + adds it to the canvas (⌘/Ctrl+Enter), ⋯ opens its menu (also right-click and the menu key); a dot marks a file that is on the canvas; the dark tree takes several rows (⌘/Ctrl-click, Shift-click, Delete, Escape); last: {last}" surface="deep">
 	<div class="w-[230px] rounded-panel bg-bg p-[8px]">
 		<FileTree tone="dark" {nodes} {busy} selection={picked} onpick={pick} ondelete={() => (last = `delete ${[...picked].join(", ")}`)} onclear={() => picked.clear()} onselect={(path) => (last = `open ${path}`)} ontoggle={toggle} onadd={add} onmenu={(node) => (last = `menu ${node.path}`)} onrowpointerdown={(node) => (last = `press ${node.path}`)} />
 	</div>

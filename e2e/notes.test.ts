@@ -484,7 +484,7 @@ describe("a note is a list of blocks", () => {
 			// On the text of a note.
 			await shownDoc(alex).locator("h2").dblclick();
 			await overlay.waitFor({ timeout: 5000 });
-			expect(await overlay.getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
+			expect(await overlay.getAttribute("aria-label")).toStartWith("Note: Bulk select");
 			// Alex's canvas shows it as lines while it is open beside it (one editor per note); Hannah's has the same blocks.
 			expect(await note(alex).locator("[contenteditable='true']").count()).toBe(0);
 			const page = overlay.locator(".ProseMirror");
@@ -552,7 +552,7 @@ describe("a note is a list of blocks", () => {
 			expect(await alex.evaluate(() => document.activeElement?.classList.contains("ProseMirror") ?? false)).toBe(false);
 			expect(await overlay.count()).toBe(0);
 			// The label row above the text opens it too, and so does Enter.
-			await note(alex).getByText(/^NOTE · /).dblclick();
+			await note(alex).locator("[data-note-head]").dblclick();
 			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await until("closed again", () => overlay.count(), (n) => n === 0);
@@ -588,7 +588,7 @@ describe("a note is a list of blocks", () => {
 			await turnInto(alex, doc(alex).locator("blockquote"), "Text");
 			await until("the viewer follows", () => overlay.locator(".ProseMirror blockquote").count(), (n) => n === 0);
 			expect(await hannah.locator("[data-block-handle], [data-block-add], [data-note-attach]").count()).toBe(0);
-			expect(await overlay.getByRole("button", { name: /Image or file/ }).count()).toBe(0);
+			expect(await overlay.getByRole("button", { name: /image or file/i }).count()).toBe(0);
 			await hannah.keyboard.press("Escape");
 			await setRole(e2e, "hannah", "editor");
 		}),

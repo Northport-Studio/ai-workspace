@@ -44,7 +44,6 @@
 		name="workspace-name"
 		value={form.name}
 		disabled={!canManage}
-		class="!gap-[6px] [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel"
 		oninput={(value) => (form.name = value)}
 		onenter={onsave}
 	/>
@@ -54,11 +53,11 @@
 	<div class="flex flex-wrap items-center gap-[12px]" data-workspace-logo>
 		<Avatar name={workspace.name} seed={workspace.id} src={workspace.logo} square size={44} />
 		<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-			<span class="truncate text-small text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
+			<span class="truncate text-body text-fg">{workspace.logo ? "Logo" : "No logo"}</span>
 			<span class="truncate text-small text-fg-muted">{logoNote}</span>
 		</div>
 		{#if canLogo}
-			<span bind:this={githubAnchor} class="contents"><Button variant="secondary" size="sm" loading={logo.busy === "github"} onclick={() => void openGithub()}>From GitHub</Button></span>
+			<span bind:this={githubAnchor} class="contents"><Button variant="secondary" size="sm" loading={logo.busy === "github"} onclick={() => void openGithub()}>Choose from GitHub</Button></span>
 			<Button variant="secondary" size="sm" loading={logo.busy === "upload"} onclick={() => picker?.click()}>Upload…</Button>
 			{#if workspace.logo}<Button variant="ghost" size="sm" loading={logo.busy === "clear"} onclick={() => void logo.clear()}>Remove</Button>{/if}
 			<input
@@ -87,19 +86,19 @@
 </SettingsSection>
 
 <SettingsSection title="Agents" description="What project agents and chats start with when a person has not picked a model.">
-	<div class="flex flex-wrap gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
-		<Select label="Default model" hideLabel class="min-w-[180px] flex-1" value={form.modelValue} options={form.modelChoices} placeholder="No default · each person picks" disabled={!canManage} onchange={(value) => form.pickModel(value)} />
+	<div class="flex flex-col gap-[8px]" role="group" aria-label="Default model for agents" data-default-agent>
+		<Select label="Default model" hideLabel full value={form.modelValue} options={form.modelChoices} placeholder="No default, each person picks" disabled={!canManage} onchange={(value) => form.pickModel(value)} />
 		{#if form.effortChoices.length > 0}
-			<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canManage} onchange={(value) => form.pickEffort(value)} />
+			<Select label="Default effort" hideLabel full value={form.agentDefaults.defaultEffort ?? ""} options={form.effortChoices} disabled={!canManage} onchange={(value) => form.pickEffort(value)} />
 		{/if}
 	</div>
 	{#if form.pinnableAgents.length > 0}
 		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
-			<span class="text-small text-fg-muted">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
+			<span class="text-body text-fg-muted">Just for you: which of your own accounts runs here. A pinned account runs only in the workspaces it is pinned to.</span>
 			{#each form.pinnableAgents as agent (agent.provider)}
-				<div class="flex flex-wrap items-center gap-[8px]">
-					<span class="w-[120px] flex-none truncate text-small text-fg">{agent.name}</span>
-					<Select label="Your {agent.name} account here" hideLabel class="min-w-[180px] flex-1" value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
+				<div class="flex flex-col gap-[6px]">
+					<span class="truncate text-small font-medium text-fg">{agent.name}</span>
+					<Select label="Your {agent.name} account here" hideLabel full value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
 				</div>
 			{/each}
 		</div>
@@ -162,22 +161,22 @@
 		: "Where this workspace's history is pushed. Only the workspace's owner can change it."}
 >
 	<div class="flex flex-col gap-[6px]" data-history-remote={remote?.kind ?? "none"}>
-		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-panel bg-bg px-[12px] py-[10px]">
+		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-panel border border-line bg-surface px-[12px] py-[10px]">
 			{#if remote}
-				<Icon name={remote.kind === "github" ? "github" : "link"} size={14} class="flex-none text-fg-muted" />
+				<Icon name={remote.kind === "github" ? "github" : "link"} size={16} class="flex-none text-fg-muted" />
 				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
 					{#if remote.kind === "github"}
 						<span class="truncate font-mono text-small text-fg" data-history-remote-name>{remote.name}</span>
 						<span class="text-small text-fg-muted">Commits go to the branch <span class="font-mono">yard/{workspace.slug}</span>.</span>
 					{:else}
-						<span class="text-small text-fg">Custom remote</span>
+						<span class="text-body text-fg">Custom remote</span>
 						<span class="truncate font-mono text-small text-fg-muted" title={remote.url} data-history-remote-name>{remote.url}</span>
 					{/if}
 				</div>
 				{#if canManage}<Button variant="secondary" size="sm" onclick={() => form.removeRemote()}>Remove</Button>{/if}
 			{:else}
 				<div class="flex min-w-0 flex-1 basis-[180px] flex-col gap-[2px]">
-					<span class="text-small text-fg">No repository chosen</span>
+					<span class="text-body text-fg">No repository chosen</span>
 					<span class="text-small text-fg-muted">History stays in Yard only.</span>
 				</div>
 				{#if canManage && form.repos.availableLoaded && form.remoteChoices.length === 0 && !form.repos.availableError}
@@ -201,7 +200,7 @@
 	{@const st = form.storage.storage}
 	{@const move = st.migration}
 	<SettingsSection title="Storage">
-		<div class="flex flex-col gap-[8px] text-small text-fg-muted" data-workspace-storage>
+		<div class="flex flex-col gap-[8px] text-body text-fg-muted" data-workspace-storage>
 			<span>Files are kept in <strong class="font-medium text-fg">{st.bucket?.name}</strong>. Changing the organization's buckets does not move them.</span>
 			{#if move && (move.state === "copying" || move.state === "catchup")}
 				<span data-storage-move="running">Moving to {st.choices.find((c) => c.id === move.toBucketId)?.name ?? "another bucket"}: {move.copied} of {move.total} files copied{move.state === "catchup" ? ", copying the last changes" : ""}…</span>
@@ -212,7 +211,7 @@
 				<div class="flex flex-wrap items-center gap-[8px]">
 					<span>Move them to</span>
 					{#each st.choices as choice (choice.id)}
-						<button type="button" class="rounded-control border border-line-strong px-[9px] py-[4px] text-small text-fg hover:bg-surface-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
+						<button type="button" class="h-8 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg hover:bg-surface-hover" disabled={form.storage.busy} onclick={() => void form.storage.move(choice.id)}>{choice.name}</button>
 					{/each}
 				</div>
 				<span class="text-small text-fg-muted">The files are copied, then the workspace switches over; a move takes at least a quarter of an hour, and uploads pause for about two minutes at the end. The old copy is kept.</span>

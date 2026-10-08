@@ -83,7 +83,7 @@
 
 <SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its runner.">
 	{#snippet aside()}
-		{#if usage}<span class="font-mono text-small" data-usage-measured>{stale ? `last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "live · every 5 s" : "disk only · every 30 s"}</span>{/if}
+		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live, every 5 s" : "Disk only, every 30 s"}</span>{/if}
 	{/snippet}
 
 	{#if !resources.live}
@@ -94,7 +94,7 @@
 	{#if usage}
 		<div data-usage={usage.supported ? "supported" : "unsupported"} data-stale={stale || undefined} class="flex min-w-0 flex-col gap-[10px]">
 			{#if usage.supported}
-				<div class="grid grid-cols-2 gap-[8px] min-[720px]:grid-cols-4">
+				<div class="flex min-w-0 flex-col gap-[8px]">
 					<StatTile label="CPU" value={resources.cpu.value} detail={resources.cpu.detail} {stale}>
 						{#snippet trend()}<Sparkline points={resources.cpuHistory} label="CPU over the last two minutes" format={(value) => cores(Number(value.toFixed(1)))} width={54} {stale} />{/snippet}
 					</StatTile>
@@ -105,15 +105,15 @@
 					<StatTile label="Storage" value={bytes(usage.disk.totalBytes)} detail="reported, not limited" {stale} />
 				</div>
 				<div data-usage-kills={kills.count}>
-					<StatTile label="Memory kills (24 h)" value={String(kills.count)} detail={kills.last ? `last: ${kills.last.command ?? "a process outside a command"} · ${kills.last.box} · ${relativeTime(kills.last.at)}` : "no command was stopped for memory"} {stale}>
+					<StatTile label="Memory kills (24 h)" value={String(kills.count)} detail={kills.last ? `Last: ${kills.last.command ?? "a process outside a command"} in ${kills.last.box}, ${relativeTime(kills.last.at)}` : "No command was stopped for memory"} {stale}>
 						{#if kills.count > 0 && session.isOwner}
-							<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
+							<button type="button" class="min-h-6 cursor-pointer self-start border-0 bg-transparent p-0 text-small text-accent-text underline underline-offset-2" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
 						{/if}
 					</StatTile>
 				</div>
 				{#each usage.gpu as gpu (gpu.name)}
 					<div data-usage-gpu>
-						<StatTile label={`GPU · ${gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")}`} value={percent(gpu.utilPercent)} detail={`${bytes(gpu.memUsedBytes)} of ${bytes(gpu.memTotalBytes)} video memory`} {stale}>
+						<StatTile label={`GPU (${gpu.name.replace(/^NVIDIA\s+(GeForce\s+)?/i, "")})`} value={percent(gpu.utilPercent)} detail={`${bytes(gpu.memUsedBytes)} of ${bytes(gpu.memTotalBytes)} video memory`} {stale}>
 							<Meter label="GPU memory" value={gpu.memTotalBytes ? gpu.memUsedBytes / gpu.memTotalBytes : null} {stale} />
 						</StatTile>
 					</div>
@@ -132,7 +132,7 @@
 			{/if}
 		</div>
 	{:else if resources.loading}
-		<div class="grid grid-cols-2 gap-[8px] min-[720px]:grid-cols-4">
+		<div class="flex min-w-0 flex-col gap-[8px]">
 			{#each { length: 4 }, i (i)}<div class="h-[78px] rounded-panel border border-line bg-surface" aria-hidden="true"></div>{/each}
 		</div>
 	{/if}
@@ -140,7 +140,7 @@
 
 {#if usage}
 	<SettingsSection title="Storage" description="Where this workspace's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
-		{#snippet aside()}<span class="font-mono text-small text-fg-muted" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
+		{#snippet aside()}<span class="text-small text-fg-muted" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
 		<div data-storage>
 			<StackedBar label="Storage by owner" segments={resources.storage} {stale} />
 		</div>
@@ -194,8 +194,8 @@
 				<div class="flex min-w-0 flex-col gap-[10px] px-[12px] py-[10px]" data-project-limits={project.slug} data-overridden={project.overridden || undefined}>
 					<div class="flex min-w-0 items-center gap-[8px]">
 						<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-							<span class="truncate text-small text-fg">{project.title}</span>
-							<span class="truncate font-mono text-small text-fg-muted">{project.text} · {project.overridden ? "its own" : "the workspace's"}</span>
+							<span class="truncate text-body text-fg">{project.title}</span>
+							<span class="truncate text-small text-fg-muted">{project.text} ({project.overridden ? "its own" : "the workspace's"})</span>
 						</div>
 						{#if session.isOwner && resources.editing !== project.slug}
 							<Button variant="ghost" size="sm" disabled={!resources.live} onclick={() => resources.editProject(project.slug)}>{project.overridden ? "Change" : "Override"}</Button>

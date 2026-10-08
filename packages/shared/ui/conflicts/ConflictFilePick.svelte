@@ -19,6 +19,7 @@
 	import Button from "../Button.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
 		kind: "image" | "binary";
@@ -36,38 +37,38 @@
 
 	let { kind, name, base, ours, theirs, busy = false, canResolve = true, onpick }: Props = $props();
 
-	const cards = $derived([...(base ? [{ key: "base", tag: "BEFORE", version: base }] : []), { key: "ours", tag: "CURRENT", version: ours }, { key: "theirs", tag: "INCOMING", version: theirs }]);
+	const cards = $derived([...(base ? [{ key: "base", tag: "Before", version: base }] : []), { key: "ours", tag: "Yours", version: ours }, { key: "theirs", tag: "Theirs", version: theirs }]);
 </script>
 
-<div class="flex flex-col gap-[14px]" data-conflict-file={kind}>
-	<div class={cx("grid gap-[12px]", cards.length === 3 ? "grid-cols-1 min-[700px]:grid-cols-3" : "grid-cols-1 min-[700px]:grid-cols-2")}>
+<div class="flex flex-col gap-3.5" data-conflict-file={kind}>
+	<div class={cx("grid gap-3", cards.length === 3 ? "grid-cols-1 min-[700px]:grid-cols-3" : "grid-cols-1 min-[700px]:grid-cols-2")}>
 		{#each cards as card (card.key)}
-			<figure class={cx("m-0 flex min-w-0 flex-col overflow-hidden rounded-panel border", card.key === "base" ? "border-line" : "border-line-strong")} data-conflict-version={card.key}>
-				<figcaption class="flex items-baseline gap-[8px] border-b border-line bg-surface px-[10px] py-[7px]">
-					<span class="font-mono text-small font-semibold text-fg-muted">{card.tag}</span>
+			<figure class={cx("m-0 flex min-w-0 flex-col overflow-hidden rounded-panel border", "border-line")} data-conflict-version={card.key}>
+				<figcaption class="flex items-center gap-2 border-b border-line bg-surface px-3 py-2">
+					<Tag>{card.tag}</Tag>
 					<span class="min-w-0 flex-1 truncate text-small text-fg">{card.version.label}</span>
-					{#if card.version.size}<span class="flex-none font-mono text-small text-fg-muted">{card.version.size}</span>{/if}
+					{#if card.version.size}<span class="flex-none text-small tabular-nums text-fg-muted">{card.version.size}</span>{/if}
 				</figcaption>
 				{#if kind === "image"}
-					<div class="grid min-h-[160px] flex-1 place-items-center bg-bg-subtle p-[10px]">
-						<img src={card.version.url} alt="{card.tag.toLowerCase()} version of {name}" class={cx("max-h-[320px] max-w-full rounded-control object-contain", card.key === "base" && "opacity-80")} />
+					<div class="grid min-h-[160px] flex-1 place-items-center bg-bg-subtle p-2.5">
+						<img src={card.version.url} alt="{card.version.label}: {name}" class={cx("max-h-[320px] max-w-full rounded-control object-contain")} />
 					</div>
 				{:else}
-					<a href={card.version.url} download={name} class="flex items-center gap-[10px] px-[12px] py-[16px] text-small text-fg no-underline hover:bg-surface-hover">
+					<a href={card.version.url} download={name} class="flex min-h-11 items-center gap-2.5 px-3 py-3 text-body text-fg no-underline hover:bg-surface-hover">
 						<Icon name="file" size={16} />
 						<span class="min-w-0 flex-1 truncate">{name}</span>
-						<span class="text-small text-accent-text">Download</span>
+						<span class="flex items-center gap-1 text-small text-accent-text"><Icon name="download" size={16} />Download</span>
 					</a>
 				{/if}
 			</figure>
 		{/each}
 	</div>
 	{#if canResolve}
-		<div class="flex flex-wrap items-center gap-[8px]" role="group" aria-label="Settle the conflict">
-			<Button size="sm" variant="secondary" disabled={busy} onclick={() => onpick("ours")}>Keep current</Button>
-			<Button size="sm" variant="secondary" disabled={busy} onclick={() => onpick("theirs")}>Keep incoming</Button>
-			<Button size="sm" variant="ghost" disabled={busy} onclick={() => onpick("both")}>Keep both</Button>
-			<span class="text-small text-fg-muted">Keep both puts the incoming version beside the current one, under a second name.</span>
+		<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Settle the conflict">
+			<Button size="md" variant="secondary" disabled={busy} onclick={() => onpick("theirs")}>Keep theirs</Button>
+			<Button size="md" variant="secondary" disabled={busy} onclick={() => onpick("ours")}>Keep yours</Button>
+			<Button size="md" variant="ghost" disabled={busy} onclick={() => onpick("both")}>Keep both</Button>
+			<span class="text-small text-fg-muted">Keep both puts their version beside yours, under a second name.</span>
 		</div>
 	{/if}
 </div>

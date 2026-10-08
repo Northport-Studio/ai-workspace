@@ -177,7 +177,7 @@ interface SavedStep {
 	to: TimelineCommit;
 }
 
-const savedLabel = (commit: TimelineCommit) => `${commit.short} · ${commit.message}`;
+const savedLabel = (commit: TimelineCommit) => `${commit.short}: ${commit.message}`;
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
 export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
@@ -1225,14 +1225,14 @@ export class CanvasState {
 		return out;
 	});
 
-	/** `IN N PROJECT(S)` for a block that projects link to; `LOCAL EDIT` on a project's canvas for one changed only there. */
+	/** `In N project(s)` for a block that projects link to; `Local edit` on a project's canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
 		if (block.type === "mirror") {
 			const view = this.mirrors.view(block);
-			return view.status === "ok" ? `FROM ${view.sheet.name.toUpperCase()}` : undefined;
+			return view.status === "ok" ? `From ${view.sheet.name}` : undefined;
 		}
-		if (this.conflictOf(block)) return "CONFLICT";
-		if (block.localEdit) return "LOCAL EDIT";
+		if (this.conflictOf(block)) return "Conflict";
+		if (block.localEdit) return "Local edit";
 		// While a project is still going it counts them; once every one is done it says where the block went, until it is archived.
 		return this.#badge(block)?.text;
 	}
@@ -1260,7 +1260,7 @@ export class CanvasState {
 		return this.projects.filter((project) => project.state === "done" && project.links.includes(blockId));
 	}
 
-	/** The names behind a block's `IN N PROJECTS` badge. */
+	/** The names behind a block's `In N projects` badge. */
 	/** The open conflict about this block's file, if there is one. */
 	conflictOf(block: Block): { id: string; path: string } | undefined {
 		return this.host.conflicts?.get(block.id);
@@ -1282,7 +1282,7 @@ export class CanvasState {
 			case "image":
 				return { ...base, kind: "image", src: block.file && !block.uploading ? source.fileUrl(block.file) : undefined };
 			case "file":
-				return { ...base, kind: "file", meta: `${formatBytes(block.size)} · ${fileKind(block.title, block.mime)}` };
+				return { ...base, kind: "file", meta: `${formatBytes(block.size)}, ${fileKind(block.title, block.mime)}` };
 			case "link":
 				// The site's own name once the page has been read; its host until then.
 				return { ...base, kind: "link", meta: block.site || hostOf(block.url) };
@@ -1901,7 +1901,7 @@ export class CanvasState {
 		if (!block) return null;
 		this.select([(block as Block).id]);
 		this.#reveal({ x: spot.x, y: spot.y, w: DEFAULT_WIDTH.code, h: ESTIMATED_HEIGHT.code });
-		this.host.toast(`Extracted ${excerpt.path.split("/").pop()} · read-only`);
+		this.host.toast(`Extracted ${excerpt.path.split("/").pop()}, read-only`);
 		return block;
 	}
 

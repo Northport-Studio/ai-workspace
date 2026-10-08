@@ -3,7 +3,7 @@
 	 * "Add a repository": what the caller's GitHub account can see, to connect, and a new repository to create.
 	 * Settings → Repositories and the canvas's "Connect a repository" dialog both show it.
 	 */
-	import { Banner, Button, EmptyState, RepoRow, SettingsPanel, Skeleton, Spinner, TextField, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, RepoRow, SettingsPanel, Skeleton, Spinner, Status, TextField, Toggle } from "@yard/shared/ui";
 	import type { GithubState } from "#lib/state/github.svelte.ts";
 	import type { ReposState } from "#lib/state/repos.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -57,7 +57,7 @@
 		<EmptyState size="page" title="Your GitHub connection needs to be renewed">
 			Yard can no longer use the GitHub connection{github.me?.login ? ` of @${github.me.login}` : ""}, so it cannot list your repositories. {github.configured && github.me?.kind !== "pat" ? "Reconnect, and they show up here again." : "Save a new token above, and they show up here again."}
 			{#snippet action()}
-				{#if github.configured && github.me?.kind !== "pat"}<Button variant="primary" size="sm" loading={github.busy === "connect"} onclick={onreconnect}>Reconnect</Button>{/if}
+				{#if github.configured && github.me?.kind !== "pat"}<Button variant="secondary" size="sm" loading={github.busy === "connect"} onclick={onreconnect}>Reconnect</Button>{/if}
 			{/snippet}
 		</EmptyState>
 	</div>
@@ -90,7 +90,7 @@
 						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
 							{#snippet trailing()}
 								{#if repo.connected}
-									<span class="px-[9px] text-small text-fg-muted">Connected</span>
+									<Status variant="plain" label="Connected" tone="ok" class="px-[9px]" />
 								{:else}
 									<Button variant="secondary" size="sm" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => connect(repo.fullName)}>Connect</Button>
 								{/if}
@@ -114,7 +114,7 @@
 					<Toggle checked={newPrivate} label="Private repository" onchange={(v) => (newPrivate = v)} />
 					<span aria-hidden="true">{newPrivate ? "Private" : "Public"}</span>
 				</span>
-				<Button variant="primary" type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!newName.trim() || repos.busy !== null}>Create</Button>
+				<Button variant="secondary" type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!newName.trim() || repos.busy !== null}>Create</Button>
 			</div>
 		</form>
 	</SettingsPanel>

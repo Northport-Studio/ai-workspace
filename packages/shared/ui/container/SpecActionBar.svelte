@@ -21,13 +21,13 @@
 	import Menu from "../controls/Menu.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
 	import Spinner from "../Spinner.svelte";
-	import StatusDot from "../StatusDot.svelte";
+	import Status from "../Status.svelte";
 	import { cx } from "../cx.ts";
 
 	interface Props {
 		state: SpecActionState;
 		worktreeCount?: number;
-		/** Working state: "step 3/6 · Selection state". */
+		/** Working state: "Step 3 of 6: Selection state". */
 		stepText?: string;
 		/** Done state: bold lead, e.g. Done / PRs open / Merged. */
 		doneHead?: string;
@@ -53,40 +53,42 @@
 	let moreOf = $state<{ id: string; anchor: HTMLElement } | null>(null);
 	const moreItems = $derived(moreOf ? (actions.find((action) => action.id === moreOf!.id)?.more ?? []) : []);
 
-	const BAR = "flex flex-wrap items-center gap-[10px] rounded-panel px-[14px] py-[12px] text-fg";
-	const TEXT = "min-w-[160px] flex-1 text-small";
-	const BTN = "flex-none rounded-control text-small transition-[filter,background-color] duration-100 disabled:opacity-55";
-	const STOP = "flex-none rounded-control border border-danger bg-transparent px-[11px] py-[7px] text-small text-danger-text transition-colors duration-100 hover:bg-danger-bg disabled:opacity-55";
+	const BAR = "flex flex-wrap items-center gap-2.5 rounded-panel border border-line px-4 py-3 text-fg";
+	const TEXT = "min-w-[160px] flex-1 text-body";
+	const BTN = "flex h-9 flex-none items-center gap-1.5 rounded-control px-3.5 text-body font-medium transition-colors duration-150 disabled:opacity-55";
+	const PRIMARY = "border border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover";
+	const SECONDARY = "border border-line-strong bg-surface text-fg hover:bg-surface-hover";
+	const STOP = cx(BTN, "border border-danger bg-surface text-danger-text hover:bg-danger-bg");
 </script>
 
 {#if mode === "draft"}
 	<div class={cx(BAR, "bg-bg-subtle")}>
-		<span class={cx(TEXT, "text-fg")}><b class="font-bold text-fg">Work</b> · the project agent plans and implements spec.md {worktreeCount === 0 ? "in this project's files · no repository attached" : `in ${worktreeCount} worktree${worktreeCount === 1 ? "" : "s"}`}</span>
-		<button type="button" disabled={busy} class={cx(BTN, "border border-white px-[11px] py-[8px] text-fg hover:bg-surface-hover")} onclick={() => ondiscard?.()}>Discard</button>
-		<button type="button" disabled={busy} class={cx(BTN, "bg-accent-hover px-[13px] py-[8px] font-semibold text-accent-contrast hover:brightness-110")} onclick={() => onstart?.()}>Work →</button>
+		<span class={TEXT}>The project agent plans and implements <span class="font-mono text-small">spec.md</span> {worktreeCount === 0 ? "in this project's files (no repository attached)" : `in ${worktreeCount} worktree${worktreeCount === 1 ? "" : "s"}`}.</span>
+		<button type="button" disabled={busy} class={cx(BTN, SECONDARY)} onclick={() => ondiscard?.()}>Discard</button>
+		<button type="button" disabled={busy} class={cx(BTN, PRIMARY)} onclick={() => onstart?.()}>Start work</button>
 	</div>
 {:else if mode === "working"}
 	<div class={cx(BAR, "bg-bg-subtle")}>
-		<Spinner />
-		<span class={cx(TEXT, "text-fg")}><b class="font-bold text-fg">Agent working</b>{stepText ? ` · ${stepText}` : ""}</span>
+		<Spinner size={14} />
+		<span class={TEXT}><b class="font-semibold">Agent working</b>{stepText ? `: ${stepText}` : ""}</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else if mode === "needs-input"}
-	<div class={cx(BAR, "border border-warn bg-bg-subtle")}>
-		<StatusDot tone="amber" size={8} />
-		<span class={cx(TEXT, "text-fg")}><b class="font-bold text-warn-text">Needs your input</b> · answer the agent's questions in the chat</span>
+	<div class={cx(BAR, "bg-warn-bg")}>
+		<Status variant="plain" tone="warn" label="Needs your input" />
+		<span class={TEXT}>Answer the agent's questions in the chat.</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else}
 	<!-- The sentence says what comes next; the buttons follow the road; a button that cannot be pressed says why underneath. -->
-	<div class="flex flex-col gap-[10px] rounded-panel bg-ok-bg px-[14px] py-[12px] text-fg">
-		<div class="flex items-start gap-[10px]">
-			<span class="min-w-0 flex-1 text-small text-ok-text"><b class="font-bold text-fg">{doneHead}</b>{doneText ? ` · ${doneText}` : ""}</span>
+	<div class="flex flex-col gap-2.5 rounded-panel border border-line bg-ok-bg px-4 py-3 text-fg">
+		<div class="flex items-start gap-2.5">
+			<span class="flex min-w-0 flex-1 flex-col gap-0.5 text-body"><b class="font-semibold text-ok-text">{doneHead}</b>{#if doneText}<span class="text-fg">{doneText}</span>{/if}</span>
 			{#if onmore}
-				<button type="button" aria-label="More actions" aria-haspopup="menu" title="More actions" class={cx(BTN, "-mr-[4px] -mt-[2px] grid h-[26px] w-[28px] place-items-center font-mono leading-none text-ok-text hover:bg-surface-hover hover:text-fg")} onclick={(event) => onmore(event.currentTarget)}>⋯</button>
+				<button type="button" aria-label="More actions" aria-haspopup="menu" data-tip="More actions" class="-mt-1 -mr-1.5 grid h-8 w-8 flex-none place-items-center rounded-control text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={(event) => onmore(event.currentTarget)}><Icon name="dots" size={16} /></button>
 			{/if}
 		</div>
-		<div class="flex flex-wrap items-center justify-end gap-[8px]">
+		<div class="flex flex-wrap items-center justify-end gap-2">
 			{#each actions as action (action.id)}
 				{@const split = !!action.more?.length}
 				<div class="flex flex-none items-stretch">
@@ -96,10 +98,10 @@
 						data-done-action={action.id}
 						data-primary={action.primary ? "" : undefined}
 						data-pending={action.pending ? "" : undefined}
-						class={cx(BTN, action.pending && "flex items-center gap-[7px]", action.primary ? "bg-fg px-[13px] py-[8px] font-semibold text-ok-text hover:brightness-95" : "border border-white px-[11px] py-[8px] text-fg hover:bg-surface-hover", split && "rounded-r-none")}
+						class={cx(BTN, action.primary ? PRIMARY : SECONDARY, split && "rounded-r-none")}
 						onclick={() => onaction?.(action.id)}
 					>
-						{#if action.pending}<Spinner size={9} tone="current" />{/if}{action.label}
+						{#if action.pending}<Spinner size={12} tone="current" />{/if}{action.label}
 					</button>
 					{#if split}
 						<button
@@ -109,17 +111,17 @@
 							aria-haspopup="menu"
 							aria-expanded={moreOf?.id === action.id}
 							data-done-more={action.id}
-							class={cx(BTN, "grid w-[28px] place-items-center rounded-l-none border-l", action.primary ? "border-ok bg-fg text-ok-text hover:brightness-95" : "border border-white text-fg hover:bg-surface-hover")}
+							class={cx(BTN, "w-9 justify-center rounded-l-none border-l-0 px-0", action.primary ? cx(PRIMARY, "border-l border-l-accent-hover") : SECONDARY)}
 							onclick={(event) => (moreOf = moreOf?.id === action.id ? null : { id: action.id, anchor: event.currentTarget })}
 						>
-							<Icon name="chevron-down" size={13} />
+							<Icon name="chevron-down" size={16} />
 						</button>
 					{/if}
 				</div>
 			{/each}
 		</div>
 		{#if reasons.length > 0}
-			<ul class="m-0 flex list-none flex-col gap-[2px] p-0 text-small text-ok-text" data-done-reasons>
+			<ul class="m-0 flex list-none flex-col gap-0.5 p-0 text-small text-fg" data-done-reasons>
 				{#each reasons as action (action.id)}<li>{action.reason}</li>{/each}
 			</ul>
 		{/if}

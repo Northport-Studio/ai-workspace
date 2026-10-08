@@ -19,7 +19,7 @@
 		<h1 class="m-0 text-balance text-h2 font-semibold">
 			{#if unsubscribe.status === "done"}You are unsubscribed{:else if unsubscribe.status === "invalid"}This link does not work{:else}Could not unsubscribe{/if}
 		</h1>
-		<p class="m-0 text-small text-fg-muted">
+		<p class="m-0 text-body text-fg-muted">
 			{#if unsubscribe.status === "done"}
 				You won't get <span class="text-fg">{label?.toLowerCase()}</span> emails any more. You can turn them back on in your email settings.
 			{:else if unsubscribe.status === "invalid"}
@@ -29,5 +29,5 @@
 			{/if}
 		</p>
 	</div>
-	<Button variant="primary" full href="/account/email" class="rounded-panel! p-[12px]! text-small!!">Manage email preferences</Button>
+	<Button size="lg" variant="primary" full href="/account/email">Manage email preferences</Button>
 {/if}

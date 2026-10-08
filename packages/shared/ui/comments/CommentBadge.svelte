@@ -16,8 +16,8 @@
 	data-nodrag="1"
 	data-comment-badge={count}
 	aria-label="{count} open {count === 1 ? 'comment thread' : 'comment threads'}"
-	class="flex items-center gap-[4px] rounded-full border border-line-strong bg-surface px-[7px] py-[2px] font-mono text-small text-fg shadow-overlay hover:bg-surface-active"
+	class="flex h-6 min-w-6 items-center gap-1 rounded-control border border-line-strong bg-surface px-1.5 text-small font-medium tabular-nums text-fg hover:bg-surface-hover"
 	onclick={(event) => onclick(event.currentTarget)}
 >
-	<Icon name="feedback" size={11} />{count}
+	<Icon name="comment" size={14} />{count}
 </button>

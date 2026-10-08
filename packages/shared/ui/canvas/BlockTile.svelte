@@ -10,7 +10,7 @@
 		text?: string;
 		/** Images: address of the picture, shown as a thumbnail. */
 		src?: string;
-		/** One mono line under the title: a file's size and type, a link's host, a code block's path, a repo's branch, what a group holds. */
+		/** One line under the title: a file's size and type, a link's host, a code block's path, a repo's branch, what a group holds. */
 		meta?: string;
 		/** It is being dragged out of the box right now. */
 		lifted?: boolean;
@@ -18,8 +18,10 @@
 		linked?: boolean;
 	}
 
-	const ICON: Record<Exclude<BlockTileItem["kind"], "note" | "image">, IconName> = { link: "link", file: "file", repo: "branch", code: "terminal", group: "folder" };
-	const LABEL: Record<Exclude<BlockTileItem["kind"], "note" | "image">, string> = { link: "LINK", file: "FILE", repo: "REPO", code: "FILE · RO", group: "GROUP" };
+	const ICON: Record<Exclude<BlockTileItem["kind"], "note" | "image">, IconName> = { link: "link", file: "file", repo: "repo", code: "code", group: "folder" };
+	const LABEL: Record<Exclude<BlockTileItem["kind"], "note" | "image">, string> = { link: "Link", file: "File", repo: "Repository", code: "File, read-only", group: "Group" };
+	/** Meta that is a path or a branch, shown in mono. */
+	const MONO_META = new Set<BlockTileItem["kind"]>(["repo", "code"]);
 </script>
 
 <script lang="ts">
@@ -42,8 +44,7 @@
 
 	const tile = $derived(
 		cx(
-			"relative flex min-h-[54px] min-w-0 flex-col justify-start overflow-hidden rounded-panel border p-[8px] text-left text-small transition-opacity duration-100",
-			item.kind === "note" ? "border-transparent bg-surface text-fg" : item.kind === "group" ? "border-dashed border-accent-text/50 bg-surface text-fg" : "border-line bg-surface-hover text-fg",
+			"relative flex min-h-[54px] min-w-0 flex-col justify-start overflow-hidden rounded-panel border border-line bg-surface p-2 text-left text-small text-fg transition-[opacity,border-color] duration-150",
 			item.kind === "image" && "p-[5px]!",
 			fill && "h-full w-full min-h-0!",
 			item.lifted && "opacity-35",
@@ -56,32 +57,32 @@
 {#snippet content()}
 	<span class="block w-full min-w-0">
 		{#if item.kind === "note"}
-			<b class={cx("line-clamp-2 break-words text-small", item.linked && "pr-[14px]")}>{item.title}</b>
+			<b class={cx("line-clamp-2 break-words text-small font-semibold", item.linked && "pr-5")}>{item.title}</b>
 			{#if item.text}<span class="mt-[3px] line-clamp-3 whitespace-pre-line break-words text-fg-muted">{item.text}</span>{/if}
 		{:else if item.kind === "image"}
 			<span class={cx("block h-[58px] w-full overflow-hidden rounded-control", !item.src && "placeholder-stripes")}>
 				{#if item.src}<img src={item.src} alt={item.title} draggable="false" loading="lazy" class="h-full w-full select-none object-cover" />{/if}
 			</span>
-			<span class="mt-[4px] block truncate px-[3px] font-mono text-small text-fg-muted">{item.title}</span>
+			<span class="mt-1 block truncate px-1 text-small text-fg-muted">{item.title}</span>
 		{:else}
-			<span class="flex items-center gap-[6px] font-mono text-small text-fg-muted">
-				<Icon name={ICON[item.kind]} size={12} class="flex-none text-accent-text" />{LABEL[item.kind]}
+			<span class="flex items-center gap-1.5 text-small text-fg-muted">
+				<Icon name={ICON[item.kind]} size={14} class="flex-none" />{LABEL[item.kind]}
 			</span>
 			<b class="mt-[3px] line-clamp-2 break-words text-small font-semibold text-fg">{item.title}</b>
-			{#if item.meta}<span class="mt-[3px] block truncate font-mono text-small text-fg-muted">{item.meta}</span>{/if}
+			{#if item.meta}<span class={cx("mt-[3px] block truncate text-small text-fg-muted", MONO_META.has(item.kind) && "font-mono")}>{item.meta}</span>{/if}
 		{/if}
 	</span>
 	{#if item.linked}
 		<!-- Over the corner, whatever the tile shows: this block came from the workspace canvas. -->
-		<span class="absolute right-[4px] top-[4px] flex h-[15px] w-[15px] items-center justify-center rounded-control bg-accent text-accent-contrast" title="Linked from the workspace" data-linked>
-			<Icon name="link" size={10} />
+		<span class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-control border border-line bg-surface text-fg-muted" title="Linked from the workspace" data-linked>
+			<Icon name="link" size={12} />
 			<span class="sr-only">Linked from the workspace</span>
 		</span>
 	{/if}
 {/snippet}
 
 {#if onclick}
-	<button type="button" {...rest} class={cx(tile, "hover:brightness-110")} onclick={() => onclick()}>{@render content()}</button>
+	<button type="button" {...rest} class={cx(tile, "hover:border-line-strong hover:bg-surface-hover")} onclick={() => onclick()}>{@render content()}</button>
 {:else}
 	<div {...rest} class={tile}>{@render content()}</div>
 {/if}

@@ -79,6 +79,6 @@
 	</DialogBody>
 	<DialogFooter justify="between">
 		<span class="text-small text-fg-muted">{connected === 0 ? "Nothing connected yet" : `${connected} connected`}</span>
-		<Button variant="primary" size="sm" onclick={onclose}>Done</Button>
+		<Button variant="secondary" size="sm" onclick={onclose}>Done</Button>
 	</DialogFooter>
 </Modal>

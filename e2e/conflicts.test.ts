@@ -88,7 +88,7 @@ describe("a note two people saved from the same starting point", () => {
 			await page.locator(`[data-bid="${e2e.seeded.blocks!.brief}"]`).filter({ hasText: "(v2)" }).waitFor(T);
 
 			const badge = byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]");
-			await badge.filter({ hasText: "CONFLICT" }).waitFor(T);
+			await badge.filter({ hasText: "Conflict" }).waitFor(T);
 			await page.locator("[data-footer-conflicts]").filter({ hasText: "1 conflict" }).waitFor(T);
 			await badge.click();
 
@@ -124,7 +124,7 @@ describe("a note two people saved from the same starting point", () => {
 			// Back on the canvas the note has the result and no badge.
 			await page.locator("[data-view='conflicts'] a", { hasText: "Back to canvas" }).click();
 			await byId(page, e2e.seeded.blocks!.brief).filter({ hasText: "for big libraries" }).waitFor(T);
-			await expect(byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]").filter({ hasText: "CONFLICT" }).count()).resolves.toBe(0);
+			await expect(byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]").filter({ hasText: "Conflict" }).count()).resolves.toBe(0);
 			await expect(page.locator("[data-footer-conflicts]").count()).resolves.toBe(0);
 		}),
 		90_000,
@@ -172,7 +172,7 @@ describe("a picture changed in a project and in the workspace", () => {
 			await phone.screenshot({ path: join(shots, "image-mobile.png"), fullPage: true });
 			await phone.close();
 
-			await view.getByRole("button", { name: "Keep incoming" }).click();
+			await view.getByRole("button", { name: "Keep theirs" }).click();
 			await page.locator("[data-conflicts-empty]").waitFor(T);
 			expect(await conflictsOpen()).toEqual([]);
 			expect(readFileSync(join(home, "uploads", "hero.png")).equals(projectVersion)).toBe(true);

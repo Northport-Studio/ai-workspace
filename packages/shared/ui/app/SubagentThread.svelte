@@ -2,7 +2,7 @@
 	import type { Snippet } from "svelte";
 	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
-	import StatusDot from "../StatusDot.svelte";
+	import Status from "../Status.svelte";
 	import ChatActivity, { type ActivityStep } from "./ChatActivity.svelte";
 	import { subagentDuration, subagentStatus, type SubagentRow } from "./SubagentList.svelte";
 
@@ -31,33 +31,31 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-subagent-thread={subagent.id}>
-	<header class="flex flex-none items-center gap-[8px] border-b border-line px-[10px] py-[8px]">
+	<header class="flex flex-none items-center gap-2 border-b border-line px-2.5 py-2">
 		<button
 			type="button"
-			class="flex flex-none cursor-pointer items-center gap-[4px] rounded-control border-none bg-transparent px-[6px] py-[4px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
+			class="flex h-8 flex-none cursor-pointer items-center gap-1 rounded-control border-none bg-transparent px-2 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
 			title="Back to the chat (Esc)"
 			data-subagent-back
-			onclick={onback}><Icon name="arrow-left" size={12} />Chat</button
+			onclick={onback}><Icon name="chevron-left" size={16} />Chat</button
 		>
 		<div class="flex min-w-0 flex-1 flex-col">
-			<span class="min-w-0 truncate text-small font-medium text-fg">{subagent.description}</span>
-			<span class="flex min-w-0 flex-wrap items-center gap-x-[6px] font-mono text-small text-fg-muted">
-				{#if running}<Spinner size={8} />{:else}<StatusDot tone={status.tone} size={6} />{/if}
-				<span data-subagent-state>{stopping ? "stopping…" : status.label}</span>
-				<span aria-hidden="true">·</span>
+			<span class="min-w-0 truncate text-body font-medium text-fg">{subagent.description}</span>
+			<span class="flex min-w-0 flex-wrap items-center gap-x-2 text-small text-fg-muted">
+				<span data-subagent-state><Status variant="plain" tone={stopping ? "neutral" : status.tone} label={stopping ? "Stopping…" : status.label} /></span>
 				<span class="tabular-nums" data-subagent-duration>{subagentDuration(subagent, now)}</span>
-				{#if subagent.agentType}<span aria-hidden="true">·</span><span>{subagent.agentType}</span>{/if}
-				{#if subagent.background}<span aria-hidden="true">·</span><span>background</span>{/if}
+				{#if subagent.agentType}<span>{subagent.agentType}</span>{/if}
+				{#if subagent.background}<span>In background</span>{/if}
 			</span>
 		</div>
 		{#if onstop && subagent.canStop}
 			<button
 				type="button"
-				class="flex flex-none cursor-pointer items-center gap-[4px] rounded-control border border-line bg-transparent px-[8px] py-[3px] text-small text-fg-muted transition-colors duration-100 hover:border-line-strong hover:text-fg disabled:cursor-default disabled:opacity-60"
+				class="flex h-8 flex-none cursor-pointer items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
 				disabled={stopping}
 				title="Stop this subagent only; the agent carries on"
 				data-subagent-stop
-				onclick={onstop}><Icon name="stop" size={10} />Stop</button
+				onclick={onstop}><Icon name="stop" size={16} />Stop</button
 			>
 		{/if}
 	</header>
@@ -65,11 +63,11 @@
 	<div class="flex min-h-0 flex-1 flex-col gap-[11px] overflow-auto p-[14px]">
 		{#if subagent.prompt}
 			<details class="group/prompt min-w-0" data-subagent-prompt>
-				<summary class="flex cursor-pointer list-none items-center gap-[6px] rounded-control px-[6px] py-[4px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg [&::-webkit-details-marker]:hidden">
-					<Icon name="chevron-right" size={11} class="flex-none text-fg-muted transition-transform duration-100 group-open/prompt:rotate-90" />
+				<summary class="flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-control px-1.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg [&::-webkit-details-marker]:hidden">
+					<Icon name="chevron-right" size={16} class="flex-none text-fg-muted group-open/prompt:rotate-90" />
 					What it was asked
 				</summary>
-				<div class="mt-[4px] ml-[10px] max-h-[260px] overflow-auto whitespace-pre-wrap border-l border-line pl-[12px] text-small [overflow-wrap:anywhere] text-fg-muted">{subagent.prompt}</div>
+				<div class="mt-[4px] ml-[10px] max-h-[260px] overflow-auto whitespace-pre-wrap border-l border-line pl-3 text-body [overflow-wrap:anywhere] text-fg-muted">{subagent.prompt}</div>
 			</details>
 		{/if}
 
@@ -80,11 +78,11 @@
 		{#if reply}
 			<div data-subagent-reply>{@render reply()}</div>
 		{:else if subagent.summary}
-			<div class="whitespace-pre-wrap break-words text-small text-fg" data-subagent-reply>{subagent.summary}</div>
+			<div class="whitespace-pre-wrap break-words text-body text-fg" data-subagent-reply>{subagent.summary}</div>
 		{:else if running}
-			<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />Working…</div>
+			<div class="flex items-center gap-2 text-body text-fg-muted"><Spinner size={16} />Working…</div>
 		{:else}
-			<div class="text-small text-fg-muted">It wrote nothing back.</div>
+			<div class="text-body text-fg-muted">It wrote nothing back.</div>
 		{/if}
 	</div>
 </div>

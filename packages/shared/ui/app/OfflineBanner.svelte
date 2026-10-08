@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from "../Icon.svelte";
+
 	interface Props {
 		runnerName: string;
 		/** Relative time of the last sync, e.g. `4 min ago`. */
@@ -15,9 +17,9 @@
 </script>
 
 <div role="status" class="flex flex-none items-center gap-[8px] border-b border-warn bg-warn-bg px-[14px] py-[7px] text-small text-warn-text">
-	<span class="h-[7px] w-[7px] flex-none rounded-full bg-warn"></span>
+	<Icon name="alert" size={16} class="flex-none" />
 	<span class="min-w-0">
-		Runner <span class="font-mono text-small">{runnerName}</span> offline — this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
+		Runner <span class="font-mono text-small">{runnerName}</span> is offline, so this workspace is read-only.{#if lastSynced}&nbsp;Last synced {lastSynced}.{/if}
 		{#if storage === true}
 			Images and files come from that copy.
 		{:else if storage === false}

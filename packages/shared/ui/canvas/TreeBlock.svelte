@@ -19,9 +19,9 @@
 </script>
 
 <script lang="ts">
-	import Badge from "../Badge.svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
 		title: string;
@@ -49,17 +49,17 @@
 				{#if node.children.length && (depth === undefined || level + 1 < depth)}
 					<button
 						type="button"
-						class="grid size-[18px] flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg"
+						class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-active hover:text-fg"
 						aria-label={node.collapsed ? `Unfold ${node.title}` : `Fold ${node.title}`}
 						aria-expanded={!node.collapsed}
 						data-nodrag
 						data-tree-toggle={node.id}
 						onclick={() => ontoggle?.(node.id)}
 					>
-						<Icon name={node.collapsed ? "chevron-right" : "chevron-down"} size={12} />
+						<Icon name={node.collapsed ? "chevron-right" : "chevron-down"} size={16} />
 					</button>
 				{:else}
-					<span class="grid size-[18px] flex-none place-items-center" aria-hidden="true"><span class={cx("size-[6px] rounded-full", DOT[hue])}></span></span>
+					<span class="grid size-6 flex-none place-items-center" aria-hidden="true"><span class={cx("size-[6px] rounded-full", DOT[hue])}></span></span>
 				{/if}
 				{#if node.linked}
 					<button
@@ -70,11 +70,11 @@
 						data-tree-open={node.id}
 						onclick={() => onopen?.(node.id)}>{node.title}</button
 					>
-					<span class="flex-none text-small text-fg-muted" aria-hidden="true">↗</span>
+					<Icon name="external" size={14} class="flex-none text-fg-muted" />
 				{:else}
 					<span class={cx("min-w-0 truncate text-small", level === 0 ? cx("font-semibold", TEXT[hue]) : "text-fg")}>{node.title}</span>
 				{/if}
-				{#if node.collapsed && node.children.length}<span class="flex-none font-mono text-small text-fg-muted">+{count(node.children)}</span>{/if}
+				{#if node.collapsed && node.children.length}<span class="flex-none text-small text-fg-muted">+{count(node.children)}</span>{/if}
 			</div>
 			{#if open && node.children.length}
 				<ul class={cx("m-0 ml-[8px] flex list-none flex-col border-l pl-[10px]", BAR[hue])}>
@@ -87,16 +87,16 @@
 
 <!-- A hierarchy as a collapsible outline; each top-level branch keeps its colour down to its leaves. -->
 <div class="flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-tree-block>
-	<div class="flex flex-none items-center gap-[8px] border-b border-line px-[11px] py-[8px]">
-		<Badge size="xs">TREE</Badge>
-		<span class="min-w-0 flex-1 truncate text-small font-medium">{title}</span>
-		<span class="flex-none font-mono text-small text-fg-muted">{total} {total === 1 ? "node" : "nodes"}</span>
+	<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
+		<Tag>Tree</Tag>
+		<span class="min-w-0 flex-1 truncate text-body font-semibold">{title}</span>
+		<span class="flex-none text-small text-fg-muted">{total} {total === 1 ? "node" : "nodes"}</span>
 	</div>
 	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[8px] py-[6px]">
 		{#if nodes.length}
 			<ul class="m-0 flex list-none flex-col p-0">{@render branch(nodes, 0, null)}</ul>
 		{:else}
-			<span class="px-[4px] font-mono text-small text-fg-muted">No nodes yet</span>
+			<span class="px-1 text-small text-fg-muted">No nodes yet</span>
 		{/if}
 	</div>
 </div>

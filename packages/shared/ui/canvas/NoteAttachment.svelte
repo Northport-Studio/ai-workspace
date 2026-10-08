@@ -33,13 +33,13 @@
 		onerror={() => (failed = src ?? null)}
 	/>
 {:else}
-	<div class={cx("flex items-center rounded-panel border border-line-strong bg-surface", compact ? "gap-[8px] px-[8px] py-[6px]" : "gap-[10px] px-[10px] py-[8px]")}>
-		<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-[24px] w-[24px]" : "h-[28px] w-[28px]")}>
-			<Icon name={kind} size={compact ? 13 : 15} />
+	<div class={cx("flex items-center rounded-panel border border-line bg-surface", compact ? "gap-2 px-2 py-1.5" : "gap-2.5 px-2.5 py-2")}>
+		<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-6 w-6" : "h-7 w-7")}>
+			<Icon name={kind} size={16} />
 		</span>
-		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class={cx("truncate font-medium text-fg", compact ? "text-small" : "text-small")}>{title}</span>
-			{#if meta}<span class="truncate font-mono text-small text-fg-muted">{meta}</span>{/if}
+		<span class="flex min-w-0 flex-1 flex-col gap-px">
+			<span class={cx("truncate font-medium text-fg", compact ? "text-small" : "text-body")}>{title}</span>
+			{#if meta}<span class={cx("truncate text-small text-fg-muted", kind === "link" && "font-mono")}>{meta}</span>{/if}
 		</span>
 	</div>
 {/if}

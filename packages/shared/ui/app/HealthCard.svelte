@@ -1,14 +1,15 @@
 <script lang="ts" module>
 	import type { BoxStats } from "../../src/protocol/link.ts";
 	import { loadSource, loadText, type RunnerLoad } from "../../src/runner-load.ts";
+	import type { StatusTone } from "../Status.svelte";
 
 	export type HealthTab = "connection" | "runner" | "storage";
-	export type HealthTone = "green" | "amber" | "red" | "muted";
+	export type HealthTone = Extract<StatusTone, "ok" | "warn" | "danger" | "neutral">;
 
 	/** Tone of a round trip: fine, slow, or bad enough to feel. */
 	export function roundTripTone(ms: number | null): HealthTone {
-		if (ms === null) return "muted";
-		return ms < 200 ? "green" : ms < 800 ? "amber" : "red";
+		if (ms === null) return "neutral";
+		return ms < 200 ? "ok" : ms < 800 ? "warn" : "danger";
 	}
 
 	/** "24 ms", "1.2 s". */
@@ -48,7 +49,7 @@
 		{ value: "runner", label: "Runner" },
 		{ value: "storage", label: "Storage" },
 	];
-	const TEXT = { green: "text-fg", amber: "text-warn-text", red: "text-danger-text", muted: "text-fg-muted" };
+	const TEXT: Record<HealthTone, string> = { ok: "text-fg", warn: "text-warn-text", danger: "text-danger-text", neutral: "text-fg-muted" };
 </script>
 
 <script lang="ts">
@@ -56,7 +57,7 @@
 	import TabBar from "../controls/TabBar.svelte";
 	import Meter from "../settings/Meter.svelte";
 	import Sparkline from "../settings/Sparkline.svelte";
-	import StatusDot from "../StatusDot.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		tab: HealthTab;
@@ -93,7 +94,7 @@
 
 	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, host = null, load = null, boxes = null, onlimits, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
 
-	const replyTone = $derived<HealthTone>(replyAge === "late" ? "red" : replyAge === "stale" ? "amber" : "green");
+	const replyTone = $derived<HealthTone>(replyAge === "late" ? "danger" : replyAge === "stale" ? "warn" : "ok");
 	const loaded = $derived(runner === "online" && !!load && load.level !== "normal");
 	const source = $derived(loaded ? loadSource(load) : null);
 	/** The box closest to its limits, of those that have one: what the "This workspace" meters show. */
@@ -103,44 +104,48 @@
 </script>
 
 {#snippet row(label: string, value: string, tone: HealthTone, dot = false)}
-	<div class="flex items-center justify-between gap-[12px]">
+	<div class="flex items-center justify-between gap-3">
 		<span class="text-fg-muted">{label}</span>
-		<span class={cx("flex min-w-0 items-center gap-[6px] text-right", TEXT[tone])}>{#if dot}<StatusDot {tone} size={7} />{/if}<span class="truncate">{value}</span></span>
+		{#if dot}
+			<Status variant="plain" {tone} label={value} class="min-w-0" />
+		{:else}
+			<span class={cx("min-w-0 truncate text-right", TEXT[tone])}>{value}</span>
+		{/if}
 	</div>
 {/snippet}
 
-<div class="flex flex-col font-mono text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
+<div class="flex flex-col text-small" data-health-card data-api-ms={apiMs ?? undefined} data-runner-ms={runnerMs ?? undefined}>
 	<TabBar items={TABS} value={tab} label="Health" onchange={(value) => ontab(value as HealthTab)} />
-	<div class="flex min-h-[112px] flex-col gap-[9px] px-[12px] py-[11px]" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
+	<div class="flex min-h-[112px] flex-col gap-2 px-3 py-3" role="tabpanel" aria-label={TABS.find((item) => item.value === tab)?.label} data-health-tab={tab}>
 		{#if tab === "connection"}
-			{@render row("This browser → API", apiMs === null ? "no reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
-			{@render row("API → runner", runnerMs === null ? "unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
-			<div class="flex items-center justify-between gap-[12px]">
+			{@render row("This browser to the API", apiMs === null ? "No reply yet" : roundTripText(apiMs), roundTripTone(apiMs))}
+			{@render row("API to the runner", runnerMs === null ? "Unknown" : roundTripText(runnerMs), roundTripTone(runnerMs))}
+			<div class="flex items-center justify-between gap-3">
 				<span class="text-fg-muted">Last reply</span>
 				{#if replyAge === "fresh"}
-					<span class={TEXT[lastReply ? "green" : "muted"]}>{lastReply ?? "none yet"}</span>
+					<span class={TEXT[lastReply ? "ok" : "neutral"]}>{lastReply ?? "None yet"}</span>
 				{:else}
-					<span class={TEXT[replyTone]} data-footer-stale>last reply {lastReply}</span>
+					<span class={TEXT[replyTone]} data-footer-stale>Last reply {lastReply}</span>
 				{/if}
 			</div>
-			<div class="flex items-end justify-between gap-[12px] border-t border-line pt-[9px]">
+			<div class="flex items-end justify-between gap-3 border-t border-line pt-2">
 				<span class="text-fg-muted">Recent round trips</span>
 				<Sparkline points={trips} label="API round trips of the last pings" format={roundTripText} width={132} height={30} stale={replyAge !== "fresh"} />
 			</div>
 		{:else if tab === "runner"}
-			{@render row("Runner", runner === "online" ? "online" : runner === "offline" ? "offline" : "not set up", runner === "online" ? "green" : runner === "offline" ? "red" : "muted", true)}
-			{@render row("Canvas and files", readOnly ? "read-only" : "editable", readOnly ? "amber" : "green")}
+			{@render row("Runner", runner === "online" ? "Online" : runner === "offline" ? "Offline" : "Not set up", runner === "online" ? "ok" : runner === "offline" ? "danger" : "neutral", true)}
+			{@render row("Canvas and files", readOnly ? "Read-only" : "Editable", readOnly ? "warn" : "ok")}
 			{#if lag}
-				{@render row("Lag", lag, "amber")}
+				{@render row("Lag", lag, "warn")}
 			{/if}
 			{#if loaded}
-				<span class="contents" data-health-load={load?.level} data-load-source={source}>{@render row("Load", loadText(load), "amber", true)}</span>
+				<span class="contents" data-health-load={load?.level} data-load-source={source}>{@render row("Load", loadText(load), "warn", true)}</span>
 			{/if}
 			{#if host && runner === "online"}
 				<!-- The whole machine, not this workspace alone: what is left for everything that runs on it. -->
-				<div class="flex flex-col gap-[7px] border-t border-line pt-[9px]" data-health-host>
+				<div class="flex flex-col gap-2 border-t border-line pt-2" data-health-host>
 					{#if host.cpuPercent !== null}
-						<Meter label="CPU" showLabel value={host.cpuPercent / 100} text={`${Math.round(host.cpuPercent)}%${host.load1 === null ? "" : ` · load ${host.load1.toFixed(1)}`}`} stale={lag !== null} />
+						<Meter label="CPU" showLabel value={host.cpuPercent / 100} text={`${Math.round(host.cpuPercent)}%${host.load1 === null ? "" : `, load ${host.load1.toFixed(1)}`}`} stale={lag !== null} />
 					{/if}
 					{#if host.memUsedBytes !== null && host.memTotalBytes}
 						<Meter label="RAM" showLabel value={host.memUsedBytes / host.memTotalBytes} text={usedOfText(host.memUsedBytes, host.memTotalBytes)} stale={lag !== null} />
@@ -150,15 +155,15 @@
 					{/if}
 					{#if host.load}
 						<div data-health-agents={host.load}>
-							{@render row("Agents", host.load === "ok" ? `${host.runningTurns ?? 0} running · ${host.queueLength ?? 0} waiting` : `busy · ${host.queueLength ?? 0} waiting`, host.load === "ok" ? "green" : host.load === "pressured" ? "amber" : "red")}
+							{@render row("Agents", host.load === "ok" ? `${host.runningTurns ?? 0} running, ${host.queueLength ?? 0} waiting` : `Busy, ${host.queueLength ?? 0} waiting`, host.load === "ok" ? "ok" : host.load === "pressured" ? "warn" : "danger")}
 						</div>
 					{/if}
 				</div>
 			{/if}
 			{#if worstBox && runner === "online"}
 				<!-- What this workspace may use, set in Settings → Resources: its busiest box against it. -->
-				<div class="flex flex-col gap-[7px] border-t border-line pt-[9px]" data-health-limits>
-					<span class="text-small text-fg-muted">This workspace{worstBox.container ? ` · ${worstBox.container}` : ""}</span>
+				<div class="flex flex-col gap-2 border-t border-line pt-2" data-health-limits>
+					<span class="text-small text-fg-muted">This workspace{worstBox.container ? `, ${worstBox.container}` : ""}</span>
 					{#if worstBox.cpuLimit && worstBox.cpuPercent !== null}
 						<Meter label="CPU" showLabel value={worstBox.cpuPercent / (worstBox.cpuLimit * 100)} text={`${cores(worstBox.cpuPercent / 100)} / ${cores(worstBox.cpuLimit)} cores`} stale={lag !== null} />
 					{/if}
@@ -167,7 +172,7 @@
 					{/if}
 				</div>
 			{/if}
-			<p class="m-0 font-sans text-small text-fg-muted">
+			<p class="m-0 text-small text-fg-muted">
 				{#if runner === "offline"}
 					Nothing can be changed until the runner is back. What you see is the last synced copy.
 				{:else if runner === "none"}
@@ -176,7 +181,7 @@
 					Editing is paused until the connection answers again.
 				{:else if source === "limits" || source === "both"}
 					This workspace is using nearly all the CPU or memory it is allowed. Raise its limits in
-					{#if onlimits}<button type="button" class="cursor-pointer border-none bg-transparent p-0 font-sans text-small text-accent-text underline-offset-2 hover:text-accent-hover hover:underline" data-health-limits-link onclick={onlimits}>Settings → Resources</button>{:else}Settings → Resources{/if}, or stop what is running.
+					{#if onlimits}<button type="button" class="min-h-6 cursor-pointer border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-accent-hover" data-health-limits-link onclick={onlimits}>Resources settings</button>{:else}Resources settings{/if}, or stop what is running.
 				{:else if source === "machine"}
 					The runner's machine is busy. Agents, terminals and builds may be slower until it frees up.
 				{:else}
@@ -184,9 +189,9 @@
 				{/if}
 			</p>
 		{:else}
-			{@render row("Storage", persisted ? "persisted" : "not synced yet", persisted ? "green" : "muted", true)}
-			{@render row("Last sync", lastSync ?? "never", lastSync ? "green" : "muted")}
-			<p class="m-0 font-sans text-small text-fg-muted">
+			{@render row("Storage", persisted ? "Persisted" : "Not synced yet", persisted ? "ok" : "neutral", true)}
+			{@render row("Last sync", lastSync ?? "Never", lastSync ? "ok" : "neutral")}
+			<p class="m-0 text-small text-fg-muted">
 				{persisted ? "A copy of the workspace is kept in storage and updated as it changes." : "The first copy is written to storage once the workspace has something to save."}
 			</p>
 		{/if}

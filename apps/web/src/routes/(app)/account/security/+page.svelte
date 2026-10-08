@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Pill, QrCode, RecoveryCodes, Select, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { Banner, Button, CodeInput, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, QrCode, RecoveryCodes, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor } from "#lib/state/auth.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { groupSecret, SecurityState } from "#lib/state/security.svelte.ts";
@@ -104,9 +104,9 @@
 		<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" data-totp={security.totpOn ? "on" : security.setup ? "setup" : "off"}>
 			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-					<span class="flex items-center gap-[8px] text-small font-medium">
+					<span class="flex items-center gap-[8px] text-body font-medium">
 						Authenticator app
-						{#if security.totpOn}<Pill tone="green">on</Pill>{/if}
+						{#if security.totpOn}<Status tone="ok" label="On" />{/if}
 					</span>
 					<span class="text-small text-fg-muted">
 						{#if security.totpOn}
@@ -119,7 +119,7 @@
 				{#if security.totpOn}
 					<Button variant="secondary" size="sm" onclick={() => security.openDisable()}>Turn off</Button>
 				{:else if !security.setup}
-					<Button variant="primary" size="sm" loading={security.busy === "setup"} onclick={() => security.startSetup()}>Set up</Button>
+					<Button variant="secondary" size="sm" loading={security.busy === "setup"} onclick={() => security.startSetup()}>Set up</Button>
 				{/if}
 			</div>
 
@@ -167,9 +167,9 @@
 			<div class="flex flex-col gap-[14px]" data-email-factor={security.emailOn ? "on" : security.emailSetup ? "setup" : "off"}>
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px]">
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-						<span class="flex items-center gap-[8px] text-small font-medium">
+						<span class="flex items-center gap-[8px] text-body font-medium">
 							Email code backup
-							{#if security.emailOn}<Pill tone="green">on</Pill>{/if}
+							{#if security.emailOn}<Status tone="ok" label="On" />{/if}
 						</span>
 						<span class="text-small text-fg-muted">
 							{#if !security.emailVerified}
@@ -186,7 +186,7 @@
 					{#if security.emailOn}
 						<Button variant="secondary" size="sm" onclick={() => security.openEmailDisable()}>Turn off</Button>
 					{:else if !security.emailSetup}
-						<Button variant="primary" size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Turn on</Button>
+						<Button variant="secondary" size="sm" loading={security.busy === "email-setup"} disabled={!security.emailVerified || (security.busy !== null && security.busy !== "email-setup")} onclick={() => security.startEmailSetup()}>Turn on</Button>
 					{/if}
 				</div>
 
@@ -214,7 +214,7 @@
 			{#if security.methods.length >= 2}
 				<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[10px] border-t border-line pt-[14px]" data-preferred-factor={security.preferred}>
 					<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-						<span class="text-small font-medium">Default method</span>
+						<span class="text-body font-medium">Default method</span>
 						<span class="text-small text-fg-muted">What sign-in asks for first. The others stay available as other ways to sign in.</span>
 					</div>
 					<Select size="sm" label="Default method" hideLabel value={security.preferred ?? ""} options={security.methods} disabled={security.busy !== null} onchange={choosePreferred} />
@@ -260,13 +260,13 @@
 			</div>
 		{:else if security.passkeys.length === 0}
 			<div data-passkey-list>
-				<EmptyState class="rounded-panel! p-[16px]! text-small!" title="No passkeys yet">Add one on each device you sign in from.</EmptyState>
+				<EmptyState title="No passkeys yet">Add one on each device you sign in from.</EmptyState>
 			</div>
 		{:else}
 			<div class="flex flex-col gap-[6px]" data-passkey-list>
 				{#each security.passkeys as passkey (passkey.id)}
 					<div data-passkey={passkey.name}>
-						<SettingsListRow title={passkey.name} meta="Added {relativeTime(passkey.createdAt)} · {used(passkey.lastUsedAt)}" busy={security.busy === `remove:${passkey.id}`}>
+						<SettingsListRow title={passkey.name} meta="Added {relativeTime(passkey.createdAt)}, {used(passkey.lastUsedAt)}" busy={security.busy === `remove:${passkey.id}`}>
 							{#snippet actions()}<Button variant="ghost" size="sm" disabled={security.busy !== null} onclick={() => (security.removing = passkey)}>Remove</Button>{/snippet}
 						</SettingsListRow>
 					</div>

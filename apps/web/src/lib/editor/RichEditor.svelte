@@ -1298,7 +1298,7 @@
 		}
 	}
 
-	const BUTTON = "rounded-control border-none px-[8px] py-[4px] text-small text-fg hover:bg-surface-active";
+	const BUTTON = "h-8 rounded-control border-none px-[8px] text-small text-fg hover:bg-surface-hover";
 </script>
 
 <!-- The editor writes its own classes onto the mount node, so everything reactive sits on the wrapper. -->
@@ -1322,7 +1322,7 @@
 >
 	<div bind:this={mount} class={compact ? "paper-doc compact min-h-[1.55em] break-words outline-none" : "paper-doc min-h-[1.65em] break-words outline-none"}></div>
 	{#if placeholder && empty}
-		<span class={cx("pointer-events-none absolute top-0 text-fg-muted", compact ? "text-small" : "text-small")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
+		<span class={cx("rich-placeholder pointer-events-none absolute top-0 text-fg-muted", compact ? "text-small" : "text-body")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
 	{/if}
 
 	{#if showBlocks && handle}
@@ -1352,7 +1352,7 @@
 			aria-label="Drag to move this block, click for its options"
 			aria-haspopup="menu"
 			aria-expanded={menuOpen}
-			title="Drag to move · Click for options"
+			title="Drag to move, click for options"
 			class={cx(
 				"absolute z-[2] grid touch-none place-items-center rounded-control border-none p-0 hover:bg-surface-hover hover:text-fg-muted",
 				ghost ? "cursor-grabbing" : "cursor-grab",
@@ -1378,7 +1378,7 @@
 	{#if uploads.length}
 		<div class="mt-[6px] flex flex-col gap-[4px]" data-note-uploads>
 			{#each uploads as upload (upload.id)}
-				<div class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] font-mono text-small text-fg-muted" role="status">
+				<div class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] text-small text-fg-muted" role="status">
 					<span class="min-w-0 flex-1 truncate">Uploading {upload.name}</span>
 					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-line-strong"><span class="block h-full rounded-full bg-accent" style="width:{Math.round(upload.progress * 100)}%"></span></span>
 				</div>
@@ -1435,7 +1435,7 @@
 				role="option"
 				aria-selected={i === slashIndex}
 				tabindex="-1"
-				class={cx("flex items-center gap-[9px] rounded-control border-none p-[7px] text-left text-small text-fg hover:bg-surface-active", i === slashIndex ? "bg-surface-active" : "bg-transparent")}
+				class={cx("flex items-center gap-[9px] rounded-control border-none p-[7px] text-left text-small text-fg hover:bg-surface-hover", i === slashIndex ? "bg-surface-active" : "bg-transparent")}
 				onclick={() => chooseSlash(option)}
 			>
 				<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-control bg-surface-active text-fg-muted", /^[\w.<>/]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
@@ -1504,7 +1504,7 @@
 		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
 		style="left:{drags.carried.x + 12}px;top:{drags.carried.y + 10}px"
 	>
-		<Icon name={drags.carried.icon} size={12} class="flex-none text-fg-muted" />
+		<Icon name={drags.carried.icon} size={16} class="flex-none text-fg-muted" />
 		<span class="min-w-0 truncate">{drags.carried.text}</span>
 	</div>
 {/if}
@@ -1561,6 +1561,12 @@
 {/if}
 
 <style>
+	/* In the spec (18px reading text) the placeholder reads at the same size as the text it stands for. */
+	:global([data-spec-editor]) .rich-placeholder {
+		font-size: var(--text-reading);
+		line-height: var(--text-reading--line-height);
+	}
+
 	/* Other people's carets and selections, in their colour. The nodes are made by the editor, so the rules are global. */
 	:global(.collab-caret) {
 		position: relative;

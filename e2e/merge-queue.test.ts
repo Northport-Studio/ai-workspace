@@ -99,7 +99,7 @@ describe("the merge queue", () => {
 			await row(project.slug).waitFor(T);
 			expect(await row(project.slug).getAttribute("data-merge-queue-state")).toBeNull();
 
-			// On this bar "Queue for merge" is one of the ways to finish beside "Push changes".
+			// On this bar "Queue for merge" is one of the ways to finish beside "Push branch".
 			await alex.locator("[data-done-more='push']").click(T);
 			await alex.getByRole("menuitem", { name: "Queue for merge" }).click(T);
 			const dialog = alex.locator("[role='dialog']").filter({ has: alex.locator("[data-queue-dialog]") });

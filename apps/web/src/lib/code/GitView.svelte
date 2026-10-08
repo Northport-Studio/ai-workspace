@@ -5,7 +5,7 @@
 	 * are listed by name and can be made writable; repositories of the
 	 * workspace the container does not have can be added.
 	 */
-	import { Button, GitCard } from "@yard/shared/ui";
+	import { Button, GitCard, Icon } from "@yard/shared/ui";
 	import type { ContainerRepo } from "./sources.svelte.ts";
 	import WorktreeCard from "./WorktreeCard.svelte";
 
@@ -36,13 +36,13 @@
 	{#each repos as repo (repo.slug)}
 		{#if repo.worktreeRemoved}
 			<!-- Cleaned up when the container was done; starting the container again checks it out from the remote. -->
-			<GitCard repo={repo.fullName} branch={`${repo.branch} · checkout removed`} additions={repo.additions} deletions={repo.deletions} readonly actionLabel={repo.pr?.state === "merged" ? "Merged" : "Done"} onaction={() => {}} />
+			<GitCard repo={repo.fullName} branch={`${repo.branch}, checkout removed`} additions={repo.additions} deletions={repo.deletions} readonly actionLabel={repo.pr?.state === "merged" ? "Merged" : "Done"} onaction={() => {}} />
 		{:else if repo.mode === "worktree"}
 			<WorktreeCard {workspaceId} {container} {repo} {readOnly} {toast} resolving={resolving === repo.slug} {onresolve} />
 		{:else}
 			<GitCard
 				repo={repo.fullName}
-				branch={`${repo.branch} · read-only`}
+				branch={`${repo.branch}, read-only`}
 				additions={0}
 				deletions={0}
 				readonly
@@ -57,7 +57,7 @@
 		<div class="flex flex-wrap items-center gap-[6px]" data-git-addable>
 			<span class="text-small text-fg-muted">Add a worktree:</span>
 			{#each addable as repo (repo.repoId)}
-				<Button variant="ghost" size="sm" loading={attaching === repo.repoId} disabled={!!attaching} onclick={() => onattach?.(repo.repoId, "worktree")}>+ {repo.fullName}</Button>
+				<Button variant="ghost" size="sm" loading={attaching === repo.repoId} disabled={!!attaching} label={`Add a worktree of ${repo.fullName}`} onclick={() => onattach?.(repo.repoId, "worktree")}><Icon name="plus" size={16} />{repo.fullName}</Button>
 			{/each}
 		</div>
 	{/if}

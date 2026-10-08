@@ -207,15 +207,15 @@ export class GithubLinks {
 		const kind = ref.kind as GithubPillKind;
 		const label = githubLabel(ref);
 		const inApp = anchor.hasAttribute("data-file-link") || anchor.hasAttribute("data-gh-in-app");
-		const hint = inApp ? "Click to open in Yard · ⌘/Ctrl-click for GitHub" : "Click to open on GitHub";
+		const hint = inApp ? "Click to open in Yard, ⌘/Ctrl-click for GitHub" : "Click to open on GitHub";
 		if (ref.kind === "file" || ref.kind === "tree" || ref.kind === "repo") {
-			const where = ref.kind === "repo" ? `branch ${match.repo.branch}` : `${ref.fullName} · ${ref.path.split("/").slice(0, -1).join("/") || "/"}`;
+			const where = ref.kind === "repo" ? `branch ${match.repo.branch}` : `${ref.fullName}, ${ref.path.split("/").slice(0, -1).join("/") || "/"}`;
 			const details = ref.kind === "file" ? [ref.ref, ...(ref.from ? [`lines ${ref.from}${ref.to ? `–${ref.to}` : ""}`] : [])] : [];
 			return { kind, heading: ref.kind === "repo" ? ref.fullName : label.replace(/:.*$/, ""), context: ref.kind === "repo" ? where : where, details, status: "ready", hint };
 		}
 		const cached = this.#peeks.get(url);
 		if (!cached || Date.now() - cached.at > FRESH_MS) queueMicrotask(() => void this.#load(url));
-		const context = `${ref.fullName} · ${label}`;
+		const context = `${ref.fullName}, ${label}`;
 		if (!cached) return { kind, heading: "", context, status: "loading", hint };
 		if (!cached.value) return { kind, heading: label, context: ref.fullName, status: "error", error: cached.error ?? undefined, hint };
 		return { ...describe(cached.value), hint };
@@ -246,7 +246,7 @@ function describe(peek: GithubPeek): GithubPeekView {
 			return {
 				kind: "pull",
 				heading: peek.title,
-				context: `${peek.fullName} · #${peek.number}`,
+				context: `${peek.fullName} #${peek.number}`,
 				state: peek.draft && peek.state === "open" ? "draft" : peek.state,
 				details: [peek.author, `${peek.headRef} → ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
@@ -255,14 +255,14 @@ function describe(peek: GithubPeek): GithubPeekView {
 			return {
 				kind: "issue",
 				heading: peek.title,
-				context: `${peek.fullName} · #${peek.number}`,
+				context: `${peek.fullName} #${peek.number}`,
 				state: peek.state,
 				details: [peek.author, ...peek.labels.slice(0, 4), peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
 			};
 		case "commit": {
 			const [first, ...rest] = peek.message.split("\n");
-			return { kind: "commit", heading: first ?? peek.sha, context: `${peek.fullName} · ${peek.sha.slice(0, 7)}`, details: [peek.author, when(peek.date)].filter((d): d is string => !!d), body: rest.join("\n").trim() || undefined, status: "ready" };
+			return { kind: "commit", heading: first ?? peek.sha, context: `${peek.fullName}, ${peek.sha.slice(0, 7)}`, details: [peek.author, when(peek.date)].filter((d): d is string => !!d), body: rest.join("\n").trim() || undefined, status: "ready" };
 		}
 		case "repo":
 			return { kind: "repo", heading: peek.fullName, context: `branch ${peek.defaultBranch}`, details: [peek.private ? "private" : "public"], body: peek.description ?? undefined, status: "ready" };

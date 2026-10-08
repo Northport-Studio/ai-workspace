@@ -4,8 +4,16 @@
 	/** A corner grip or an edge of the frame. */
 	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
-	const BADGE_TONES = { accent: "bg-accent-text text-bg", amber: "bg-warn text-bg", red: "bg-danger text-accent-contrast", green: "bg-ok text-bg" } as const;
-	/** A long badge (a project's title in `DONE IN "…"`) stops short of the frame's left corner and ends in an ellipsis. */
+	/** `accent` is the neutral usage tag (`In 1 project`); the others are statuses, with their word and icon. */
+	const BADGE_TONES = {
+		accent: "border border-line bg-surface text-fg-muted",
+		amber: "bg-warn-bg text-warn-text",
+		red: "bg-danger-bg text-danger-text",
+		green: "bg-ok-bg text-ok-text",
+	} as const;
+	const BADGE_ICONS = { accent: undefined, amber: "alert", red: "x-circle", green: "check-circle" } as const;
+	const BADGE = "absolute right-3 -top-3 inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-small font-medium";
+	/** A long badge (a project's title in `Done in "…"`) stops short of the frame's left corner and ends in an ellipsis. */
 	const BADGE_FIT = "max-w-[calc(100%-24px)] overflow-hidden text-ellipsis";
 
 	const CORNERS: { id: ResizeCorner; label: string; pos: string }[] = [
@@ -42,15 +50,15 @@
 		/** Stacking order: groups use 1, blocks 3. */
 		z?: number;
 		selected: boolean;
-		/** Caps tag at the top-right corner, e.g. `IN 2 PROJECTS`. */
+		/** A tag at the top-right corner, e.g. `In 2 projects`. */
 		badge?: string;
-		/** `amber` marks a block changed only in a container (`LOCAL EDIT`); `red` one whose file has a conflict (`CONFLICT`); `green` one whose projects are done (`DONE IN "…"`). */
+		/** `accent` (the default) is a neutral tag; `amber` marks a block changed only in a container (`Local edit`); `red` one whose file has a conflict (`Conflict`); `green` one whose projects are done (`Done in "…"`). */
 		badgeTone?: "accent" | "amber" | "red" | "green";
 		/** The badge was pressed: it is then a button (the projects that link the block hang from it). */
 		onbadge?: (anchor: HTMLElement) => void;
 		/** What the badge button does, for its tooltip and for assistive tech. */
 		badgeLabel?: string;
-		/** Pinned: always part of the agent's context. A striped accent border goes around the frame, selected or not, and a pin sits on the top-left corner. */
+		/** Pinned: always part of the agent's context. A ring goes around the frame, selected or not, and a "Pinned" tag sits on the top-left corner. */
 		pinned?: boolean;
 		/**
 		 * Who made the block, in that person's cursor and avatar colour (a CSS colour, see `personColor`): a dot on the
@@ -156,18 +164,14 @@
 			title={badgeLabel}
 			aria-label={badgeLabel ? `${badge}: ${badgeLabel}` : badge}
 			aria-haspopup="menu"
-			class={cx(
-				"absolute right-[12px] -top-[9px] z-[9] cursor-pointer whitespace-nowrap rounded-control border-none px-[6px] py-[2px] font-mono text-small font-semibold hover:brightness-110 before:absolute before:-inset-[5px] before:content-['']",
-				BADGE_FIT,
-				BADGE_TONES[badgeTone],
-			)}
+			class={cx(BADGE, "z-[9] cursor-pointer transition-colors duration-150 hover:border-line-strong before:absolute before:-inset-[5px] before:content-['']", BADGE_FIT, BADGE_TONES[badgeTone])}
 			onclick={(event) => onbadge(event.currentTarget)}
 		>
-			{badge}
+			{#if BADGE_ICONS[badgeTone]}<Icon name={BADGE_ICONS[badgeTone]} size={14} class="flex-none" />{/if}<span class="min-w-0 truncate">{badge}</span>
 		</button>
 	{:else if badge}
-		<span data-block-badge data-badge-tone={badgeTone} class={cx("pointer-events-none absolute right-[12px] -top-[9px] z-[2] whitespace-nowrap rounded-control px-[6px] py-[2px] font-mono text-small font-semibold", BADGE_FIT, BADGE_TONES[badgeTone])}>
-			{badge}
+		<span data-block-badge data-badge-tone={badgeTone} class={cx(BADGE, "pointer-events-none z-[2]", BADGE_FIT, BADGE_TONES[badgeTone])}>
+			{#if BADGE_ICONS[badgeTone]}<Icon name={BADGE_ICONS[badgeTone]} size={14} class="flex-none" />{/if}<span class="min-w-0 truncate">{badge}</span>
 		</span>
 	{/if}
 
@@ -178,9 +182,9 @@
 		<span
 			data-pin-marker
 			title="Pinned: always part of the agent's context in this workspace"
-			class="pointer-events-auto absolute -top-[9px] left-[12px] z-[9] flex items-center gap-[3px] whitespace-nowrap rounded-control bg-accent px-[5px] py-[2px] font-mono text-small font-semibold text-accent-contrast shadow-overlay"
+			class="pointer-events-auto absolute -top-3 left-3 z-[9] inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-control border border-line-strong bg-surface px-2 text-small font-medium text-fg"
 		>
-			<Icon name="pin" size={10} />PINNED
+			<Icon name="pin" size={14} class="flex-none" />Pinned
 		</span>
 	{/if}
 
@@ -206,7 +210,7 @@
 			data-owner={owner.name}
 			title="Made by {owner.name}"
 			class={cx(
-				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-small font-semibold leading-none text-bg",
+				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-small font-semibold leading-none text-avatar-fg",
 				selected ? "-bottom-[10px] h-[20px] px-[7px]" : "-bottom-[7px] h-[14px] w-[14px] group-hover/frame:-bottom-[10px] group-hover/frame:h-[20px] group-hover/frame:w-auto group-hover/frame:px-[7px]",
 			)}
 			style="background:{owner.color}"
@@ -217,7 +221,7 @@
 
 	{#if dropTarget}
 		<span
-			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-panel border-2 border-accent bg-accent-subtle shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent)_22%,transparent)]"
+			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-panel border-2 border-focus bg-accent-subtle"
 		></span>
 	{/if}
 
@@ -243,7 +247,7 @@
 				data-resize={corner.id}
 				aria-label="Resize from the {corner.label} corner"
 				class={cx(
-					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-accent bg-fg p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-['']",
+					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-focus bg-surface p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-['']",
 					corner.pos,
 					selected ? "opacity-100" : "opacity-0 hover:opacity-100",
 				)}

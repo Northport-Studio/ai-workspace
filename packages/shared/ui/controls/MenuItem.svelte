@@ -1,11 +1,12 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		onselect: () => void;
 		tone?: "default" | "danger";
-		/** Shows a trailing ✓; pass `false` for the unchecked rows of the same group. */
+		/** Shows a trailing check mark and the current fill; pass `false` for the unchecked rows of the same group. */
 		checked?: boolean;
 		disabled?: boolean;
 		/** Avatar, icon or colour tile before the label. */
@@ -23,12 +24,13 @@
 	{disabled}
 	onclick={() => onselect()}
 	class={cx(
-		"flex items-center gap-[9px] rounded-control p-[8px] text-left text-small outline-none hover:bg-surface-active focus-visible:bg-surface-active",
+		"flex min-h-9 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2",
+		checked && "bg-surface-active hover:bg-surface-active",
 		tone === "danger" ? "text-danger-text" : "text-fg",
 		disabled && "opacity-50",
 	)}
 >
 	{#if leading}{@render leading()}{/if}
 	<span class="min-w-0 flex-1">{@render children()}</span>
-	{#if checked !== undefined}<span class="w-[10px] flex-none text-accent-text" aria-hidden="true">{checked ? "✓" : ""}</span>{/if}
+	{#if checked !== undefined}<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if checked}<Icon name="check" size={16} />{/if}</span>{/if}
 </button>

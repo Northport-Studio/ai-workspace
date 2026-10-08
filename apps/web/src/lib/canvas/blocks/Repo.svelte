@@ -159,13 +159,13 @@
 	{@const view = refs}
 	<Modal label="{refs.kind === 'pulls' ? 'Pull requests' : 'Branches'} of {block.title}" modal={false} sheet draggable resizable width={560} height={480} minWidth={360} minHeight={240} onclose={() => (canvas.repoWindow = null)}>
 		<div class="flex h-full min-h-0 flex-col" data-repo-window={view.kind}>
-			<div data-window-handle class="flex flex-none items-center gap-[10px] border-b border-line px-[16px] py-[12px]">
-				<Icon name={view.kind === "pulls" ? "github" : "branch"} size={14} class="flex-none text-fg-muted" />
+			<div data-window-handle class="flex flex-none items-center gap-2.5 border-b border-line px-4 py-3">
+				<Icon name={view.kind === "pulls" ? "pull-request" : "branch"} size={20} class="flex-none text-fg-muted" />
 				<div class="flex min-w-0 flex-1 flex-col">
-					<h2 class="m-0 truncate text-small font-semibold">{view.kind === "pulls" ? "Pull requests" : "Branches"}</h2>
+					<h2 class="m-0 truncate text-body font-semibold">{view.kind === "pulls" ? "Pull requests" : "Branches"}</h2>
 					<span class="truncate font-mono text-small text-fg-muted">{block.title}</span>
 				</div>
-				<IconButton label="Close" variant="bare" size={26} onclick={() => (canvas.repoWindow = null)}><Icon name="close" size={13} /></IconButton>
+				<IconButton label="Close" variant="bare" onclick={() => (canvas.repoWindow = null)}><Icon name="close" size={16} /></IconButton>
 			</div>
 			<RepoRefList
 				noun={view.noun}

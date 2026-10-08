@@ -23,20 +23,18 @@
 		return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
 	}
 
-	/** What a row says about itself: `running 12 min`, `ended after 3 min`, `stopped by Alex · 3 min`. */
+	/** What a row says about itself: `Running 12 min`, `Ended after 3 min`, `Stopped by Alex after 3 min`. */
 	export function backgroundStateText(row: BackgroundRow, now: number): string {
 		const took = backgroundDuration(row, now);
-		if (row.state === "running") return `running ${took}`;
-		if (row.state === "stopped") return `stopped${row.stoppedBy ? ` by ${row.stoppedBy}` : ""} · ${took}`;
-		return `ended after ${took}`;
+		if (row.state === "running") return `Running ${took}`;
+		if (row.state === "stopped") return `Stopped${row.stoppedBy ? ` by ${row.stoppedBy}` : ""} after ${took}`;
+		return `Ended after ${took}`;
 	}
 </script>
 
 <script lang="ts">
-	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
-	import Spinner from "../Spinner.svelte";
-	import StatusDot from "../StatusDot.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		processes: BackgroundRow[];
@@ -55,38 +53,38 @@
 	let { processes, now, stopping = [], title, note, onstop }: Props = $props();
 </script>
 
-<section class="flex flex-col gap-[3px]" aria-label={title ?? "Background work"} data-background-list>
+<section class="flex flex-col gap-1" aria-label={title ?? "Background work"} data-background-list>
 	{#if title}
-		<h3 class="m-0 px-[6px] font-mono text-small font-medium text-fg-muted">{title}</h3>
+		<h3 class="m-0 px-1.5 text-small font-medium text-fg-muted">{title}</h3>
 	{/if}
-	<ul class="m-0 flex list-none flex-col gap-[2px] p-0">
+	<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 		{#each processes as row (row.id)}
 			{@const halting = stopping.includes(row.id)}
-			<li class="flex min-w-0 items-center gap-[6px] rounded-control pr-[4px] transition-colors duration-100 hover:bg-surface-hover" data-background-process={row.id} data-background-state={row.state}>
-				<span class="flex min-w-0 flex-1 items-start gap-[8px] px-[6px] py-[5px]">
-					<span class="flex h-[17px] w-[10px] flex-none items-center justify-center">
-						{#if row.state === "running"}<Spinner size={10} />{:else}<StatusDot tone={row.state === "stopped" ? "muted" : "green"} size={7} />{/if}
+			<li class="flex min-w-0 items-center gap-1.5 rounded-control pr-1 transition-colors duration-150 hover:bg-surface-hover" data-background-process={row.id} data-background-state={row.state}>
+				<span class="flex min-w-0 flex-1 items-start gap-2 px-1.5 py-1.5">
+					<span class="flex h-6 flex-none items-center">
+						<Status variant="icon" tone={row.state === "running" ? "info" : row.state === "stopped" ? "neutral" : "ok"} label={row.state === "running" ? "Running" : row.state === "stopped" ? "Stopped" : "Ended"} />
 					</span>
-					<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="min-w-0 truncate font-mono text-small text-fg" title={row.command} data-background-command>{row.command}</span>
-						<span class={cx("font-mono text-small tabular-nums", row.state === "running" ? "text-accent-text" : "text-fg-muted")} data-background-duration>{halting ? "stopping…" : backgroundStateText(row, now)}</span>
+						<span class="text-small tabular-nums text-fg-muted" data-background-duration>{halting ? "Stopping…" : backgroundStateText(row, now)}</span>
 					</span>
 				</span>
 				{#if onstop && row.state === "running"}
 					<button
 						type="button"
-						class="flex flex-none cursor-pointer items-center gap-[4px] rounded-control border border-line bg-transparent px-[6px] py-[2px] font-mono text-small text-fg-muted transition-colors duration-100 hover:border-line-strong hover:text-fg disabled:cursor-default disabled:opacity-60"
+						class="flex h-7 flex-none cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
 						disabled={halting}
 						title="Stop this process only; the others go on"
 						aria-label="Stop {row.command}"
 						data-background-stop
-						onclick={() => onstop(row.id)}><Icon name="stop" size={9} />Stop</button
+						onclick={() => onstop(row.id)}><Icon name="stop" size={14} />Stop</button
 					>
 				{/if}
 			</li>
 		{/each}
 	</ul>
 	{#if note}
-		<p class="m-0 px-[6px] text-small text-fg-muted" data-background-note>{note}</p>
+		<p class="m-0 px-1.5 text-small text-fg-muted" data-background-note>{note}</p>
 	{/if}
 </section>

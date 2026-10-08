@@ -29,7 +29,7 @@ describe("agent accounts", () => {
 			await page.click("[role='dialog'] >> text=Done");
 			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
 			await page.waitForSelector("[data-agent-list] >> text=Signed in", T);
-			await page.waitForSelector("[data-agent-list] >> text=ACTIVE", T);
+			await page.waitForSelector("[data-agent-list] >> text=In use", T);
 		} catch (err) {
 			await snapshotFailure("agent-login", [page]);
 			throw err;
@@ -100,7 +100,7 @@ describe("agent accounts", () => {
 			const row = page.locator("[data-agent-list] li [data-agent-auth='api_key']");
 			await row.waitFor(T);
 			const text = await row.innerText();
-			for (const part of ["Claude Code", "ACTIVE", "API key", "Replace key", "Remove"]) expect(text).toContain(part);
+			for (const part of ["Claude Code", "In use", "API key", "Replace key", "Remove"]) expect(text).toContain(part);
 			expect(text).not.toMatch(/Sign in|Signed in/);
 			const [account] = (await e2e.api<{ accounts: { id: string; auth: string; status: string; isActive: boolean }[] }>("hannah", "/v1/agent-accounts")).accounts;
 			expect(account).toMatchObject({ auth: "api_key", status: "active", isActive: true });

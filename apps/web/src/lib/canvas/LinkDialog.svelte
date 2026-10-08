@@ -27,7 +27,7 @@
 </script>
 
 <Modal width={460} label="Add a link" onclose={close}>
-	<DialogHeader title="Add a link" description="A link block keeps a web page on the canvas as context." />
+	<DialogHeader title="Add a link" description="A link block keeps a web page on the board as context." />
 	<DialogBody>
 		<TextField
 			label="Address"
@@ -47,7 +47,7 @@
 		<TextField label="Title (optional)" name="link-title" value={title} placeholder="Shown on the block" oninput={(value) => (title = value)} onenter={submit} />
 	</DialogBody>
 	<DialogFooter>
-		<Button variant="ghost" size="sm" onclick={close}>Cancel</Button>
-		<Button variant="primary" size="sm" onclick={submit}>Add link</Button>
+		<Button variant="ghost" size="lg" onclick={close}>Cancel</Button>
+		<Button variant="primary" size="lg" onclick={submit}>Add link</Button>
 	</DialogFooter>
 </Modal>

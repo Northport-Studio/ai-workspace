@@ -14,6 +14,7 @@
 	import { cx } from "../cx.ts";
 	import Button from "../Button.svelte";
 	import Spinner from "../Spinner.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		lines: LogLine[];
@@ -39,7 +40,7 @@
 	const STREAM: Record<LogLine["stream"], string> = {
 		build: "text-fg-muted",
 		run: "text-fg",
-		system: "text-accent-text",
+		system: "text-info-text",
 	};
 
 	const time = (t: number) => {
@@ -65,8 +66,8 @@
 
 <div class={cx("flex min-h-0 flex-col overflow-hidden bg-bg-subtle text-fg", klass)} data-log-view data-log-lines={lines.length}>
 	<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line px-[12px] py-[7px]">
-		{#if title}<span class="min-w-0 truncate font-mono text-small font-semibold">{title}</span>{/if}
-		{#if live}<span class="flex items-center gap-[5px] font-mono text-small text-ok-text"><span class="size-[6px] rounded-full bg-ok"></span>live</span>{/if}
+		{#if title}<span class="min-w-0 truncate text-body font-semibold">{title}</span>{/if}
+		{#if live}<Status variant="plain" tone="ok" label="Live" />{/if}
 		<span class="flex-1"></span>
 		{#if !following && lines.length}
 			<Button variant="ghost" size="sm" onclick={() => ((following = true), void toEnd())}>Jump to latest</Button>
@@ -86,7 +87,7 @@
 			</div>
 		{:else}
 			{#if loading}
-				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-fg-muted"><Spinner size={9} />Reading the log…</div>
+				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-fg-muted"><Spinner size={14} />Reading the log…</div>
 			{:else if !error}
 				<p class="m-0 px-[12px] py-[6px] text-fg-muted">No log lines yet.</p>
 			{/if}

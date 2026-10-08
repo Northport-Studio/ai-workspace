@@ -26,7 +26,7 @@
 	<div class="contents" data-page="settings-usage">
 		<SettingsHeading first title="Usage" description="What {org.name}'s workspaces use right now, from the runners that are online. Each workspace's Resources settings show more and set its limits.">
 			{#snippet aside()}
-				{#if reading}<span class="font-mono text-small" data-usage-measured>{usage.stale ? `last measured ${relativeTime(reading.measuredAt)}` : "live · every 10 s"}</span>{/if}
+				{#if reading}<span class="text-small" data-usage-measured>{usage.stale ? `Last measured ${relativeTime(reading.measuredAt)}` : "Live, every 10 s"}</span>{/if}
 			{/snippet}
 		</SettingsHeading>
 

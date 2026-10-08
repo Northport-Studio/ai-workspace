@@ -42,7 +42,7 @@
 	</div>
 </Demo>
 
-<Demo name="ConflictHunk" note="one clash: what each side removed and added against where both started; keep one, both, or write the result · pick: {pick ?? 'none'}" column>
+<Demo name="ConflictHunk" note="one clash: what each side removed and added against where both started; keep one, both, or write the result; pick: {pick ?? 'none'}" column>
 	<ConflictHunk
 		number={1}
 		total={2}
@@ -69,7 +69,7 @@
 	<ConflictContext kind="merged" lines={["Owner: Alex and Sam\n"]} from="The workspace" added={1} removed={1} />
 </Demo>
 
-<Demo name="ConflictFilePick" note="a picture both sides changed: Before, current and incoming side by side; other files are downloads · picked: {picked}" column>
+<Demo name="ConflictFilePick" note="a picture both sides changed: Before, current and incoming side by side; other files are downloads; picked: {picked}" column>
 	<ConflictFilePick kind="image" name="hero.png" base={{ label: "Where both started", url: "/icon-192.png" }} ours={{ label: "The workspace", url: "/icon-512.png", size: "24 KB" }} theirs={{ label: 'Project "Hero art"', url: "/og.png", size: "61 KB" }} onpick={(value) => (picked = value)} />
 	<ConflictFilePick kind="binary" name="export.zip" base={null} ours={{ label: "Agent", url: "#", size: "1.2 MB" }} theirs={{ label: "Alex Kim", url: "#", size: "1.1 MB" }} canResolve={false} onpick={() => {}} />
 </Demo>

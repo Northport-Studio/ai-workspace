@@ -30,11 +30,11 @@
 		onmode: (id: string, mode: WorktreeMode) => void;
 	}
 
-	let { repos, label = "REPOSITORIES", emptyText = "No repositories on this workspace yet.", ontoggle, onmode }: Props = $props();
+	let { repos, label = "Repositories", emptyText = "No repositories on this workspace yet.", ontoggle, onmode }: Props = $props();
 
 	const MODES: { value: WorktreeMode; label: string }[] = [
-		{ value: "worktree", label: "new worktree" },
-		{ value: "readonly", label: "read-only" },
+		{ value: "worktree", label: "New worktree" },
+		{ value: "readonly", label: "Read-only" },
 	];
 
 	/** Arrow keys move the choice, as in a native radio group. */
@@ -47,23 +47,23 @@
 	}
 </script>
 
-<div class="flex flex-col gap-[6px]">
-	<span class="font-mono text-small font-medium text-fg-muted">{label}</span>
+<div class="flex flex-col gap-1">
+	<span class="text-small font-medium text-fg-muted">{label}</span>
 	{#each repos as repo (repo.id)}
-		<div class={cx("flex items-center gap-[10px] rounded-control px-[8px] py-[7px]", repo.disabled ? "opacity-55" : "hover:bg-surface-hover")}>
-			<label class={cx("flex min-w-0 flex-1 items-center gap-[10px]", !repo.disabled && !repo.locked && "cursor-pointer")}>
-				<Checkbox checked={(repo.checked || !!repo.locked) && !repo.disabled} size={15} disabled={repo.disabled || repo.locked} onchange={() => ontoggle(repo.id)} />
-				<span class="min-w-0 truncate font-mono text-small text-fg">{repo.name}</span>
+		<div class={cx("flex min-h-10 items-center gap-2.5 rounded-control px-1 py-1", repo.disabled ? "opacity-55" : "hover:bg-surface-hover")}>
+			<label class={cx("flex min-w-0 flex-1 items-center gap-2", !repo.disabled && !repo.locked && "cursor-pointer")}>
+				<Checkbox checked={(repo.checked || !!repo.locked) && !repo.disabled} size={16} disabled={repo.disabled || repo.locked} onchange={() => ontoggle(repo.id)} />
+				<span class="min-w-0 truncate text-body text-fg">{repo.name}</span>
 			</label>
 			{#if repo.disabled}
-				{#if repo.note}<span class="flex-none font-mono text-small text-fg-muted">{repo.note}</span>{/if}
+				{#if repo.note}<span class="flex-none text-small text-fg-muted">{repo.note}</span>{/if}
 			{:else if repo.checked || repo.locked}
-				{#if repo.locked && repo.note}<span class="flex-none font-mono text-small text-fg-muted" data-repo-locked>{repo.note}</span>{/if}
+				{#if repo.locked && repo.note}<span class="flex-none text-small text-fg-muted" data-repo-locked>{repo.note}</span>{/if}
 				{#if repo.readOnly}
-					<span class="flex flex-none items-center gap-[4px] rounded-control bg-bg px-[8px] py-[4px] font-mono text-small text-warn-text" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={11} />read-only</span>
+					<span class="inline-flex h-6 flex-none items-center gap-1 rounded-control border border-line bg-surface px-2 text-small text-fg-muted" title="Read-only in this workspace: it can only be read" data-repo-read-only><Icon name="lock" size={14} />Read-only</span>
 				{:else}
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-				<div class="flex flex-none items-center gap-[2px] rounded-control bg-bg p-[2px]" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
+				<div class="flex flex-none items-center gap-0.5 rounded-control bg-bg-subtle p-0.5" role="radiogroup" aria-label="Mode for {repo.name}" tabindex="-1" onkeydown={(e) => modeKeydown(e, repo)}>
 					{#each MODES as mode (mode.value)}
 						<button
 							type="button"
@@ -71,7 +71,7 @@
 							aria-checked={repo.mode === mode.value}
 							data-mode={mode.value}
 							tabindex={repo.mode === mode.value ? 0 : -1}
-							class={cx("rounded-control border-none px-[6px] py-[2px] font-mono text-small transition-colors duration-100", repo.mode === mode.value ? "bg-surface-hover text-fg" : "bg-transparent text-fg-muted hover:text-fg-muted")}
+							class={cx("h-7 rounded-control border-none px-2.5 text-small transition-colors duration-150", repo.mode === mode.value ? "bg-surface-active font-medium text-fg" : "bg-transparent text-fg-muted hover:text-fg")}
 							onclick={() => onmode(repo.id, mode.value)}
 						>
 							{mode.label}

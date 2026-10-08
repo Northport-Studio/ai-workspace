@@ -30,7 +30,7 @@ describe("background work", () => {
 			});
 			const row = alex.locator(`[data-sidebar='left'] [data-container-row='${made.slug}']`);
 			await row.and(alex.locator("[data-agent='background']")).waitFor(T);
-			expect(await row.locator("[data-status-label]").innerText()).toBe("WORKING · IN BACKGROUND");
+			expect(await row.locator("[data-status-label]").innerText()).toBe("Working in background");
 			await until("the caption names the command", () => row.locator("[data-progress-caption]").innerText(), (text) => /In background: .*sleep 6\.5.*\+1 more/.test(text));
 
 			await row.locator("button").first().click();
@@ -42,13 +42,13 @@ describe("background work", () => {
 			const list = alex.locator("[data-sidebar='right'] [data-chat-background='running']");
 			await list.locator("[data-background-process]").nth(1).waitFor(T);
 			const slow = list.locator("[data-background-process]").filter({ hasText: "sleep 90.5" });
-			expect(await slow.locator("[data-background-duration]").innerText()).toMatch(/^running \d+ s$/);
+			expect(await slow.locator("[data-background-duration]").innerText()).toMatch(/^Running \d+ s$/);
 			await slow.locator("[data-background-stop]").click();
 			await alex.locator("[data-sidebar='right'] [data-background-state='stopped']").filter({ hasText: "sleep 90.5" }).waitFor(T);
 			expect(await alex.locator("[data-sidebar='right'] [data-background-process]").filter({ hasText: "sleep 6.5" }).getAttribute("data-background-state")).toBe("running");
 
 			// The other one exits by itself: the agent picks the result up, and only then is the project done.
-			await until("the row says DONE", () => row.locator("[data-status-label]").innerText(), (text) => text === "DONE", 60_000);
+			await until("the row says Done", () => row.locator("[data-status-label]").innerText(), (text) => text === "Done", 60_000);
 			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The background work ended" }).waitFor(T);
 			expect(await alex.locator("[data-sidebar='right'] [data-chat-background]").count()).toBe(0);
 		}),

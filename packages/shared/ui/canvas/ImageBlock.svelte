@@ -39,7 +39,7 @@
 			</div>
 		{/if}
 	</div>
-	<span class="flex flex-none gap-[8px] font-mono text-small text-fg-muted">
+	<span class="flex flex-none gap-2 text-small text-fg-muted">
 		<span class="min-w-0 flex-1 truncate">{name}</span>
 		{#if uploading}<span class="flex-none text-fg-muted">{percent}%</span>{/if}
 	</span>

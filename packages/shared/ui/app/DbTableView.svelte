@@ -51,19 +51,19 @@
 <div class={cx("flex min-h-0 min-w-0 flex-col bg-surface text-fg sm:flex-row", klass)} data-db-view>
 	<!-- The tables: a column beside the grid, or a strip above it on a phone. -->
 	<div class="flex max-h-[96px] flex-none flex-col overflow-auto border-b border-line py-[6px] sm:max-h-none sm:w-[200px] sm:border-r sm:border-b-0" role="listbox" aria-label="Tables">
-		<span class="px-[12px] pb-[4px] font-mono text-small text-fg-muted">TABLES</span>
+		<span class="px-3 pb-1 text-small font-medium text-fg-muted" role="presentation">Tables</span>
 		{#each tables as table (full(table))}
 			{@const on = selected === full(table)}
 			<button
 				type="button"
 				role="option"
 				aria-selected={on}
-				class={cx("flex items-baseline gap-[8px] border-none px-[12px] py-[4px] text-left font-mono text-small", on ? "bg-accent-subtle text-fg" : "bg-transparent text-fg hover:bg-surface-hover")}
+				class={cx("flex min-h-7 items-center gap-2 border-none px-3 py-1 text-left font-mono text-small", on ? "bg-surface-active text-fg" : "bg-transparent text-fg hover:bg-surface-hover")}
 				onclick={() => onselect(table)}
 				data-db-table={full(table)}
 			>
 				<span class="min-w-0 flex-1 truncate">{key(table)}</span>
-				{#if table.rows !== null}<span class="flex-none text-small text-fg-muted">{table.rows}</span>{/if}
+				{#if table.rows !== null}<span class="flex-none font-sans text-small text-fg-muted">{table.rows}</span>{/if}
 			</button>
 		{:else}
 			<span class="px-[12px] py-[4px] text-small text-fg-muted">{loading ? "Reading…" : "No tables."}</span>
@@ -100,13 +100,13 @@
 				<p class="m-0 px-[12px] py-[10px] text-small text-fg-muted">{rows ? "No rows." : "Pick a table, or run a query."}</p>
 			{/if}
 			{#if loading}
-				<div class="absolute top-[8px] right-[10px]"><Spinner size={10} /></div>
+				<div class="absolute right-2.5 top-2"><Spinner size={14} /></div>
 			{/if}
 		</div>
 
 		{#if selected && rows}
 			<div class="flex flex-none items-center gap-[8px] border-t border-line px-[12px] py-[6px] text-small text-fg-muted">
-				<span class="font-mono">rows {range}</span>
+				<span>Rows {range}</span>
 				<span class="flex-1"></span>
 				<Button variant="ghost" size="sm" disabled={loading || offset === 0} onclick={() => onpage(Math.max(0, offset - limit))}>Previous</Button>
 				<Button variant="ghost" size="sm" disabled={loading || !rows.truncated} onclick={() => onpage(offset + limit)}>Next</Button>
@@ -117,7 +117,7 @@
 
 		<div class="flex flex-none flex-col gap-[6px] border-t border-line px-[12px] py-[8px]">
 			<textarea
-				class="min-h-[54px] w-full resize-y rounded-panel border border-line-strong bg-surface px-[10px] py-[7px] font-mono text-small text-fg outline-none placeholder:text-fg-muted focus:border-accent"
+				class="min-h-[56px] w-full resize-y rounded-control border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-small text-fg placeholder:text-fg-muted"
 				rows="2"
 				spellcheck="false"
 				placeholder="select * from users limit 20"

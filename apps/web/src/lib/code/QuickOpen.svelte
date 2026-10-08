@@ -81,7 +81,7 @@
 	data-quick-open
 >
 	<div class={cx("flex flex-none items-center gap-[8px] border-b px-[12px] py-[8px]", paper ? "border-line" : "border-line")}>
-		<Icon name="search" size={13} class={paper ? "text-fg-muted" : "text-fg-muted"} />
+		<Icon name="search" size={16} class={paper ? "text-fg-muted" : "text-fg-muted"} />
 		<input
 			bind:this={input}
 			bind:value={query}
@@ -104,7 +104,7 @@
 				class={cx(
 					"flex w-full items-baseline gap-[8px] border-none px-[12px] py-[4px] text-left",
 					index === selected ? (paper ? "bg-accent-subtle" : "bg-surface-active") : "bg-transparent",
-					paper ? "text-fg hover:bg-surface" : "text-fg hover:bg-surface-hover",
+					"text-fg hover:bg-surface-hover",
 				)}
 				onpointermove={() => (selected = index)}
 				onclick={() => onpick(path)}

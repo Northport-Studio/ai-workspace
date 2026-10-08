@@ -41,7 +41,7 @@
 	}
 </script>
 
-<span class={["relative inline-flex flex-none", stale ? "text-fg-muted" : "text-accent-text"]} style="width:{width}px;height:{height}px" data-sparkline={label}>
+<span class={["relative inline-flex flex-none", stale ? "text-fg-muted" : "text-fg"]} style="width:{width}px;height:{height}px" data-sparkline={label}>
 	<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={`${label}${last ? `: ${format(last.value)} now` : ""}`} class="overflow-visible" onpointermove={move} onpointerleave={() => (hover = null)}>
 		<line x1={PAD} y1={height - PAD + 0.5} x2={width - PAD} y2={height - PAD + 0.5} class="stroke-line" stroke-width="1" />
 		{#if coords.length > 1}
@@ -56,6 +56,6 @@
 		{/if}
 	</svg>
 	{#if shown}
-		<span class="pointer-events-none absolute bottom-full z-10 mb-[2px] -translate-x-1/2 whitespace-nowrap rounded-control border border-line-strong bg-surface px-[6px] py-[2px] font-mono text-small text-fg shadow-overlay" style="left:{shown.x}px">{format(shown.value)}</span>
+		<span class="pointer-events-none absolute bottom-full z-10 mb-1 -translate-x-1/2 whitespace-nowrap rounded-control border border-line bg-surface px-2 py-0.5 text-small tabular-nums text-fg shadow-overlay" style="left:{shown.x}px">{format(shown.value)}</span>
 	{/if}
 </span>

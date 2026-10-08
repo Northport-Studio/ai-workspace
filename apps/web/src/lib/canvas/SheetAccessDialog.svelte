@@ -27,8 +27,8 @@
 <Modal width={520} label={`Who can open "${sheet?.name ?? "this sheet"}"`} {onclose}>
 	<div class="contents" data-dialog="sheet-access">
 		<DialogHeader title={`Who can open "${sheet?.name ?? "this sheet"}"`} description="A sheet's blocks, and the chat context taken from it, reach only the people who can open it. Workspace owners always can." gap={8} />
-		<DialogBody class="gap-[10px] py-[8px]">
-			<div class="flex flex-col gap-[6px]" role="radiogroup" aria-label="Who can open this sheet">
+		<DialogBody class="gap-2.5 py-2">
+			<div class="flex flex-col gap-1.5" role="radiogroup" aria-label="Who can open this sheet">
 				<span data-sheet-access-choice="workspace"><OptionRow title="Everyone in this workspace" description="Whoever can open the workspace, with the role they have there." selected={!restricted} disabled={!canManage} onselect={() => void access.setAccess("workspace")} /></span>
 				<span data-sheet-access-choice="restricted"><OptionRow title="Only these people" description="Workspace owners and the people below. Their role here is never more than their role in the workspace." selected={restricted} disabled={!canManage} onselect={() => void access.setAccess("restricted")} /></span>
 			</div>
@@ -38,9 +38,9 @@
 			{#if access.error}<Banner tone="red">{access.error}</Banner>{/if}
 			{#if restricted}
 				{#if access.loading}
-					<div class="flex justify-center py-[18px]"><Spinner size={14} /></div>
+					<div class="flex justify-center py-[18px]"><Spinner size={16} /></div>
 				{:else}
-					<div class="flex flex-col gap-[10px]" data-sheet-members>
+					<div class="flex flex-col gap-2.5" data-sheet-members>
 						{#each access.people as person (person.userId)}
 							<div data-sheet-member={person.email}>
 								<MemberRow name={person.name} email={person.email} seed={person.userId}>
@@ -57,7 +57,7 @@
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="end">
-			<Button variant="primary" size="sm" class="!px-[14px]" onclick={() => onclose()}>Done</Button>
+			<Button variant="primary" size="lg" onclick={() => onclose()}>Done</Button>
 		</DialogFooter>
 	</div>
 </Modal>

@@ -14,8 +14,8 @@
 </script>
 
 <script lang="ts">
-	import Badge from "../Badge.svelte";
 	import { cx } from "../cx.ts";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
 		/** Title of the container the log belongs to. */
@@ -31,17 +31,17 @@
 	let { title, count, lines, wrap = false }: Props = $props();
 </script>
 
-<div class="flex h-full flex-col overflow-hidden rounded-panel border border-accent bg-surface">
-	<div class="flex flex-none items-center gap-[8px] border-b border-line px-[11px] py-[8px]">
-		<Badge size="xs">CHAT LOG</Badge>
-		<span class="min-w-0 flex-1 truncate text-small font-medium">{title}</span>
-		<span class="flex-none font-mono text-small text-fg-muted">{count} msgs</span>
+<div class="flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
+		<Tag>Chat log</Tag>
+		<span class="min-w-0 flex-1 truncate text-body font-semibold">{title}</span>
+		<span class="flex-none text-small text-fg-muted">{count} {count === 1 ? "message" : "messages"}</span>
 	</div>
-	<div class="flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto overscroll-contain px-[11px] py-[8px]">
+	<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
 		{#each lines as line, i (i)}
-			<span class={cx("flex-none font-mono text-small", wrap ? "whitespace-pre-wrap break-words" : "truncate", TONES[line.tone])}>{line.text}</span>
+			<span class={cx("flex-none text-small", wrap ? "whitespace-pre-wrap break-words" : "truncate", TONES[line.tone])}>{line.text}</span>
 		{:else}
-			<span class="font-mono text-small text-fg-muted">No messages yet</span>
+			<span class="text-small text-fg-muted">No messages yet</span>
 		{/each}
 	</div>
 </div>

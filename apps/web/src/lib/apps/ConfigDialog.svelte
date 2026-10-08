@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Edits one app's config as JSON. The editor checks it against AppSpec before it is sent. */
-	import { Banner, Button, Modal, Select, TextField } from "@yard/shared/ui";
+	import { Banner, Button, Modal, Select, Tag, TextField } from "@yard/shared/ui";
 	import type { ConfigEditor } from "./config-editor.svelte.ts";
 
 	interface Props {
@@ -9,13 +9,17 @@
 	}
 
 	let { editor, onclose }: Props = $props();
-	const LAYER = { org: "org default", workspace: "workspace", project: "project" } as const;
+	const LAYER = { org: "Org default", workspace: "Workspace", project: "Project" } as const;
 </script>
 
 <Modal width={620} sheet label={editor.isNew ? "New app" : `Edit ${editor.name}`} onclose={() => !editor.saving && onclose()}>
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-config" data-layer={editor.layer}>
 		<div class="flex flex-col gap-[4px] px-[20px] pt-[18px] pb-[10px]">
-			<h2 class="m-0 text-body font-semibold">{editor.isNew ? "New app" : `Edit ${editor.name}`}<span class="ml-[8px] font-mono text-small font-normal text-fg-muted">{editor.repo} · {LAYER[editor.layer]}</span></h2>
+			<div class="flex flex-wrap items-center gap-[8px]">
+				<h2 class="m-0 text-body font-semibold">{editor.isNew ? "New app" : `Edit ${editor.name}`}</h2>
+				<span class="font-mono text-small text-fg-muted">{editor.repo}</span>
+				<Tag>{LAYER[editor.layer]}</Tag>
+			</div>
 			{#if editor.note}<p class="m-0 text-small text-fg-muted">{editor.note}</p>{/if}
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-[10px] overflow-auto px-[20px] pb-[14px]">
@@ -41,7 +45,7 @@
 				></textarea>
 			</label>
 			<p class="m-0 text-small text-fg-muted">
-				kind: service, static, dockerfile or database. Commands run on the hoster. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
+				<code class="font-mono">kind</code>: service, static, dockerfile or database. Commands run on the hoster. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
 			</p>
 			{#if editor.error}<Banner tone="red">{editor.error}</Banner>{/if}
 		</div>

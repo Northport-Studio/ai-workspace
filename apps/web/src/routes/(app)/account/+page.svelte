@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, Pill, SettingRow, SettingsHeading, TextField } from "@yard/shared/ui";
+	import { Button, SettingRow, SettingsHeading, Status, TextField } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { accountSectionFromHash } from "#lib/state/settings-sections.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -50,10 +50,10 @@
 			<TextField label="Email" type="email" name="email" autocomplete="email" disabled value={user.email} />
 			<div class="-mt-[6px] flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
 				{#if user.emailVerified}
-					<Pill tone="green">verified</Pill>
+					<Status tone="ok" label="Verified" />
 					<span>This address is confirmed.</span>
 				{:else}
-					<Pill tone="amber">unverified</Pill>
+					<Status tone="warn" label="Unverified" />
 					<a href="/verify?next=%2Faccount">Verify email</a>
 				{/if}
 			</div>

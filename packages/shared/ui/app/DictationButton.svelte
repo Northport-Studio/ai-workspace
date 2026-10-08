@@ -23,15 +23,14 @@
 		aria-pressed={listening}
 		aria-busy={busy || undefined}
 		aria-label={busy ? "Transcribing" : listening ? "Stop dictation" : "Dictate"}
-		title={busy ? "Transcribing…" : listening ? "Stop dictation" : "Dictate"}
+		data-tip={busy ? "Transcribing…" : listening ? "Stop dictation" : "Dictate"}
 		data-dictation={busy ? "busy" : listening ? "on" : "off"}
 		{onclick}
 		class={cx(
-			"relative flex-none rounded-control border-none px-[6px] py-[4px] text-small leading-none transition-colors duration-100",
+			"inline-grid size-8 flex-none place-items-center rounded-control border-none transition-colors duration-150",
 			listening ? "bg-accent-subtle text-accent-text" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 		)}
 	>
-		{#if busy}<Spinner size={14} />{:else}<Icon name="mic" size={14} />{/if}
-		{#if listening}<span class="absolute right-[3px] top-[3px] h-[5px] w-[5px] rounded-full bg-accent"></span>{/if}
+		{#if busy}<Spinner size={16} />{:else}<Icon name="mic" size={16} />{/if}
 	</button>
 {/if}

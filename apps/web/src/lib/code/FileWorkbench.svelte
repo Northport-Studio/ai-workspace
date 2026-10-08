@@ -52,7 +52,7 @@
 
 	// Reference clones are never edited, whoever is looking.
 	const locked = $derived(readOnly || root.scope === "repo");
-	const reason = $derived(!locked ? null : root.scope === "repo" ? "Reference clone · read-only. Changes are made in a project's worktree." : (readOnlyReason ?? "Read-only."));
+	const reason = $derived(!locked ? null : root.scope === "repo" ? "Reference clone, read-only. Changes are made in a project's worktree." : (readOnlyReason ?? "Read-only."));
 	const KIND: Record<CodeRoot["scope"], string> = { workspace: "workspace file", container: "project file", worktree: "worktree file", repo: "reference clone" };
 	const saveState = $derived(locked ? "read-only" : bench.saving ? "saving…" : bench.dirty ? "unsaved" : bench.file?.kind === "text" ? "saved" : "");
 
@@ -68,7 +68,10 @@
 	let treeOpen = $state(false);
 	const narrow = $derived(width > 0 && width < NARROW);
 	// The narrow bar has room for the state only.
-	const note = $derived(narrow ? saveState : [KIND[root.scope], saveState].filter(Boolean).join(" · "));
+	const note = $derived.by(() => {
+		const text = narrow ? saveState : [KIND[root.scope], saveState].filter(Boolean).join(", ");
+		return text.charAt(0).toUpperCase() + text.slice(1);
+	});
 
 	function pick(path: string) {
 		treeOpen = false;
@@ -149,10 +152,10 @@
 		role="tab"
 		aria-selected={bench.sidebar === which}
 		title={`${label} (${keys})`}
-		class={cx("flex items-center gap-[5px] rounded-control border-none px-[7px] py-[3px] font-sans text-small font-semibold", bench.sidebar === which ? "bg-surface text-fg shadow-[0_0_0_1px_var(--line)]" : "bg-transparent text-fg-muted hover:text-fg")}
+		class={cx("flex h-8 items-center gap-[6px] rounded-control border-none px-[8px] font-sans text-small font-medium", bench.sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
 		onclick={() => (which === "search" ? openSearch() : (bench.sidebar = "files"))}
 	>
-		<Icon name={icon} size={11} />{label}
+		<Icon name={icon} size={16} />{label}
 	</button>
 {/snippet}
 
@@ -185,7 +188,7 @@
 					{:else if bench.listError}
 						<div class="flex flex-col items-start gap-[8px] p-[14px] text-small text-danger-text">
 							{bench.listError}
-							<button type="button" class="rounded-control border border-line-strong bg-surface px-[10px] py-[3px] text-small font-semibold text-fg-muted hover:bg-surface" onclick={() => void bench.loadFiles()}>Try again</button>
+							<Button size="sm" variant="secondary" onclick={() => void bench.loadFiles()}>Try again</Button>
 						</div>
 					{:else if bench.files.length === 0}
 						<div class="p-[14px] text-small text-fg-muted">No files here yet.</div>
@@ -212,7 +215,7 @@
 				<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
 					{#snippet actions()}
 						{#if narrow}
-							<button type="button" class="flex-none rounded-control border border-line-strong bg-surface px-[10px] py-[3px] font-sans text-small font-semibold text-fg-muted hover:bg-surface" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
+							<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 						{/if}
 						{#if bench.loading}<Spinner size={10} />{/if}
 						<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
@@ -228,7 +231,7 @@
 				{#if bench.stale}
 					<div class="flex flex-none items-center gap-[10px] border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-warn-text">
 						<span class="min-w-0 flex-1">This file changed on disk while you were editing it. Saving overwrites that change.</span>
-						<button type="button" class="flex-none rounded-control border border-line-strong bg-surface px-[10px] py-[3px] text-small font-semibold text-fg-muted hover:bg-surface" onclick={() => bench.reload()}>Load from disk</button>
+						<Button size="sm" variant="secondary" class="flex-none" onclick={() => bench.reload()}>Load from disk</Button>
 					</div>
 				{/if}
 

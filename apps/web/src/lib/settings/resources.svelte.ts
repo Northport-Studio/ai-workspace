@@ -19,13 +19,13 @@ export interface ProjectBox {
 	title: string;
 	own: ProjectLimits;
 	overridden: boolean;
-	/** "2 cores · 8 GB · 1 GB /dev/shm", with "no limit" for what is not capped. */
+	/** "2 cores, 8 GB, 1 GB /dev/shm", with "no limit" for what is not capped. */
 	text: string;
 }
 
-/** "2 cores · 8 GB · 1 GB /dev/shm" for what a box gets. */
+/** "2 cores, 8 GB, 1 GB /dev/shm" for what a box gets. */
 export function limitsText(limits: { cpus: number | null; memoryMb: number | null; shmMb: number }): string {
-	return [limits.cpus ? cores(limits.cpus) : "no CPU limit", limits.memoryMb ? bytes(limits.memoryMb * 1024 ** 2) : "no memory limit", `${bytes(limits.shmMb * 1024 ** 2)} /dev/shm`].join(" · ");
+	return [limits.cpus ? cores(limits.cpus) : "no CPU limit", limits.memoryMb ? bytes(limits.memoryMb * 1024 ** 2) : "no memory limit", `${bytes(limits.shmMb * 1024 ** 2)} /dev/shm`].join(", ");
 }
 
 /** How often the numbers are read while the tab is open and the window is visible. */
@@ -69,7 +69,7 @@ export function readBox(box: UsageBox, name: string, capacity: { cpus: number | 
 		kind: box.container ? "project" : "workspace",
 		running: box.running,
 		cpu: used === null || !capacity.cpus ? null : used / capacity.cpus,
-		cpuText: used === null ? "—" : capacity.cpus ? `${Number(used.toFixed(used < 10 ? 1 : 0))} of ${cores(capacity.cpus)}` : percent(box.cpuPercent),
+		cpuText: used === null ? "None" : capacity.cpus ? `${Number(used.toFixed(used < 10 ? 1 : 0))} of ${cores(capacity.cpus)}` : percent(box.cpuPercent),
 		memory: box.memBytes === null || !box.memLimitBytes ? null : box.memBytes / box.memLimitBytes,
 		memoryText: box.memLimitBytes ? `${bytes(box.memBytes)} of ${bytes(box.memLimitBytes)}` : bytes(box.memBytes),
 		network: network(box.netRxBytes, box.netTxBytes),
@@ -221,7 +221,7 @@ export class ResourcesState {
 	get cpu(): Figure {
 		const used = sum(this.running.map((box) => box.cpuPercent));
 		const machine = this.runner.current?.capabilities?.cpus ?? null;
-		if (used === null) return { value: "—", detail: "not measured", share: null };
+		if (used === null) return { value: "None", detail: "not measured", share: null };
 		const inCores = used / 100;
 		return machine ? { value: percent((inCores / machine) * 100), detail: `${Number(inCores.toFixed(1))} of ${cores(machine)}`, share: inCores / machine } : { value: cores(Number(inCores.toFixed(1))), detail: "all containers", share: null };
 	}
@@ -229,12 +229,12 @@ export class ResourcesState {
 	get memory(): Figure {
 		const used = sum(this.running.map((box) => box.memBytes));
 		const machine = this.capacity.memBytes;
-		if (used === null) return { value: "—", detail: "not measured", share: null };
+		if (used === null) return { value: "None", detail: "not measured", share: null };
 		// The peak of the container that went highest: what a limit has to fit.
 		const peaks = this.running.map((box) => box.memPeakBytes ?? null).filter((peak): peak is number => peak !== null);
 		const peak = peaks.length ? `peak ${bytes(Math.max(...peaks))}` : null;
 		const of = machine ? `of ${bytes(machine)}` : "all containers";
-		return { value: bytes(used), detail: peak ? `${peak} · ${of}` : of, share: machine ? used / machine : null };
+		return { value: bytes(used), detail: peak ? `${peak}, ${of}` : of, share: machine ? used / machine : null };
 	}
 
 	/** Processes the kernel ended for memory in the last 24 hours, in all containers, and the newest one. */
@@ -248,7 +248,7 @@ export class ResourcesState {
 	get network(): Figure {
 		const rx = sum(this.running.map((box) => box.netRxBytes));
 		const tx = sum(this.running.map((box) => box.netTxBytes));
-		if (rx === null && tx === null) return { value: "—", detail: "not measured", share: null };
+		if (rx === null && tx === null) return { value: "None", detail: "not measured", share: null };
 		return { value: `↓ ${bytes(rx)}`, detail: `↑ ${bytes(tx)} sent`, share: null };
 	}
 
@@ -346,7 +346,7 @@ export class ResourcesState {
 				this.projectError = containers.error ?? "The limits could not be saved.";
 				return false;
 			}
-			this.session.toast(clear ? `“${project.title}” uses the workspace's limits · its container restarts` : `Limits for “${project.title}” saved · its container restarts`);
+			this.session.toast(clear ? `“${project.title}” uses the workspace's limits. Its container restarts.` : `Limits for “${project.title}” saved. Its container restarts.`);
 			this.editing = null;
 			return true;
 		} finally {
@@ -365,7 +365,7 @@ export class ResourcesState {
 			this.memoryGb = mbToGb(saved.limits.memoryMb);
 			this.checkGb = mbToGb(saved.limits.checkMemoryMb ?? null);
 			this.shmMb = saved.limits.shmMb ?? null;
-			this.session.toast(quiet ? "Saved" : saved.limits.cpus === null && saved.limits.memoryMb === null ? "Limits removed · containers are restarting" : "Limits saved · containers are restarting");
+			this.session.toast(quiet ? "Saved" : saved.limits.cpus === null && saved.limits.memoryMb === null ? "Limits removed. Containers are restarting." : "Limits saved. Containers are restarting.");
 			void this.refresh();
 			return true;
 		} catch (err) {

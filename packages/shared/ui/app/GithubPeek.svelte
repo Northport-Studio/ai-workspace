@@ -2,6 +2,8 @@
 	import { portal } from "../anchor.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
+	import Status, { type StatusTone } from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 	import Skeleton from "../controls/Skeleton.svelte";
 	import { floating } from "../controls/floating.ts";
 	import { GITHUB_PILL_ICONS, type GithubPillKind, type GithubPillState } from "../github-pill.ts";
@@ -13,7 +15,7 @@
 		kind: GithubPillKind;
 		/** What it is called: a pull request's or issue's title, a commit's first line, a file's name. */
 		heading: string;
-		/** Where it is: `Northport-Studio/ai-workspace · #12`, or a file's path. */
+		/** Where it is: `Northport-Studio/ai-workspace, #12`, or a file's path. */
 		context: string;
 		state?: GithubPillState | null;
 		/** Short facts: author, branches, changed lines, labels, when. */
@@ -36,26 +38,27 @@
 	let { anchor, kind, heading, context, state = null, details = [], body, lines = [], mark, status, error, hint, inline = false, onenter, onleave }: Props = $props();
 
 	const CARD = "w-[380px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay";
-	const STATE: Record<GithubPillState, { text: string; class: string }> = {
-		open: { text: "Open", class: "bg-ok-bg text-ok-text" },
-		draft: { text: "Draft", class: "bg-surface-hover text-fg-muted" },
-		merged: { text: "Merged", class: "bg-accent-subtle text-accent-text" },
-		closed: { text: "Closed", class: "bg-danger-bg text-danger-text" },
+	const STATE: Record<GithubPillState, { text: string; tone: StatusTone }> = {
+		open: { text: "Open", tone: "info" },
+		draft: { text: "Draft", tone: "neutral" },
+		merged: { text: "Merged", tone: "ok" },
+		closed: { text: "Closed", tone: "neutral" },
 	};
+	const ICON_TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
 </script>
 
 {#snippet card()}
 	<div class="flex min-w-0 items-start gap-[8px] border-b border-line px-[10px] py-[8px]">
-		<Icon name={GITHUB_PILL_ICONS[kind]} size={13} class={cx("mt-[2px] flex-none", state === "open" ? "text-ok-text" : state === "merged" ? "text-accent-text" : state === "closed" ? "text-danger-text" : "text-fg-muted")} />
+		<Icon name={GITHUB_PILL_ICONS[kind]} size={16} class={cx("mt-1 flex-none", state ? ICON_TONE[STATE[state].tone] : "text-fg-muted")} />
 		<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
 			{#if status === "loading" && !heading}
 				<Skeleton width="80%" />
 			{:else}
-				<span class={cx("min-w-0 text-small text-fg", kind === "file" || kind === "tree" || kind === "commit" ? "truncate font-mono text-small" : "line-clamp-2")}>{heading}</span>
+				<span class={cx("min-w-0 text-fg", kind === "file" || kind === "tree" ? "truncate font-mono text-small" : "line-clamp-2 text-body")}>{heading}</span>
 			{/if}
 			<span class="truncate text-small text-fg-muted" title={context}>{context}</span>
 		</div>
-		{#if state}<span class={cx("flex-none rounded-full px-[7px] py-[1px] font-mono text-small", STATE[state].class)}>{STATE[state].text}</span>{/if}
+		{#if state}<Status tone={STATE[state].tone} label={STATE[state].text} />{/if}
 	</div>
 	{#if status === "loading"}
 		<div class="flex flex-col gap-[6px] px-[10px] py-[10px]">
@@ -67,7 +70,7 @@
 	{:else}
 		{#if details.length}
 			<div class="flex flex-wrap gap-[4px] px-[10px] pt-[8px]">
-				{#each details as detail (detail)}<span class="rounded-control bg-surface-hover px-[6px] py-[1px] font-mono text-small text-fg-muted">{detail}</span>{/each}
+				{#each details as detail (detail)}<Tag>{detail}</Tag>{/each}
 			</div>
 		{/if}
 		{#if body}<p class="m-0 line-clamp-4 whitespace-pre-line px-[10px] pt-[8px] text-small text-fg-muted">{body}</p>{/if}

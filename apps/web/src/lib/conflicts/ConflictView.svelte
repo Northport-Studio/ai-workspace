@@ -69,12 +69,12 @@
 		<header class="flex flex-col gap-[6px]">
 			<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[2px]">
 				<h2 class="m-0 min-w-0 truncate text-body font-semibold text-fg">{name}</h2>
-				<span class="min-w-0 truncate font-mono text-small text-fg-muted">{detail.path} · {where}</span>
+				<span class="min-w-0 truncate text-small text-fg-muted"><span class="font-mono">{detail.path}</span>, {where}</span>
 			</div>
-			<p class="m-0 text-small text-fg-muted">{story} Both versions are kept until someone decides.</p>
+			<p class="m-0 text-body text-fg-muted">{story} Both versions are kept until someone decides.</p>
 			<div class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-small text-fg-muted">
-				<span><span class="font-mono text-small font-semibold text-fg-muted">CURRENT</span> {oursName} · in the file now</span>
-				<span><span class="font-mono text-small font-semibold text-fg-muted">INCOMING</span> {theirsName}</span>
+				<span><span class="font-medium text-fg">Current:</span> {oursName}, in the file now</span>
+				<span><span class="font-medium text-fg">Incoming:</span> {theirsName}</span>
 			</div>
 		</header>
 
@@ -92,7 +92,7 @@
 
 			{#if canEdit}
 				<div class="flex flex-wrap items-center gap-[6px]" data-conflict-actions>
-					<span class="mr-[4px] font-mono text-small font-semibold text-fg-muted">WHOLE FILE</span>
+					<span class="mr-[4px] text-small font-medium text-fg-muted">Whole file:</span>
 					<Button size="sm" variant="secondary" disabled={review.busy} onclick={() => review.chooseAll("ours")}>Keep current</Button>
 					<Button size="sm" variant="secondary" disabled={review.busy} onclick={() => review.chooseAll("theirs")}>Keep incoming</Button>
 					<Button size="sm" variant="secondary" disabled={review.busy} onclick={() => review.chooseAll("both")}>Keep both</Button>
@@ -104,7 +104,7 @@
 
 			{#if review.editingWhole}
 				<label class="flex flex-col gap-[6px]">
-					<span class="font-mono text-small font-semibold text-fg-muted">RESULT · THE WHOLE FILE</span>
+					<span class="text-small font-medium text-fg-muted">Result for the whole file</span>
 					<textarea
 						class="min-h-[320px] w-full resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent"
 						bind:value={review.wholeText}

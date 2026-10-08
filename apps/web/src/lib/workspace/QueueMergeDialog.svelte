@@ -47,7 +47,7 @@
 		<ol class="m-0 flex max-h-[160px] list-none flex-col gap-[4px] overflow-y-auto rounded-panel bg-bg p-[8px]" data-queue-list>
 			{#each titles as title, i (i)}
 				<li class="flex min-w-0 items-center gap-[8px] text-small text-fg">
-					<span class="w-[18px] flex-none text-right font-mono text-small text-fg-muted">{i + 1}</span>
+					<span class="w-[18px] flex-none text-right text-small text-fg-muted">{i + 1}</span>
 					<span class="min-w-0 truncate">{title}</span>
 				</li>
 			{/each}
@@ -58,11 +58,11 @@
 		</div>
 		<label class="flex cursor-pointer items-center gap-[9px] text-small text-fg">
 			<Checkbox checked={closeAfter} label="Close projects after merging" onchange={(checked) => (closeAfter = checked)} />
-			<span>Close projects after merging <span class="text-fg-muted">· they can be reopened from Closed</span></span>
+			<span>Close projects after merging <span class="text-fg-muted">(they can be reopened from Closed)</span></span>
 		</label>
 		<p class="m-0 text-small text-fg-muted" data-queue-ci={waitForChecks ? "wait" : "no-wait"}>
 			{waitForChecks ? "Waits for every CI check to pass before merging; a failing check stops that project and the queue goes on." : "Merges as soon as GitHub allows it, without waiting for CI checks."}
-			<button type="button" class="border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg" onclick={onsettings}>Change in settings</button>
+			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text underline underline-offset-2 hover:text-fg" onclick={onsettings}>Change in settings</button>
 		</p>
 	</div>
 </ConfirmDialog>

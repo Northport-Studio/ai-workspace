@@ -60,7 +60,7 @@
 	tabindex="-1"
 	onkeydown={keydown}
 	onclick={click}
-	class="z-[60] flex flex-col rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay outline-none"
+	class="z-[60] flex flex-col rounded-panel border border-line bg-surface p-1 text-fg shadow-overlay outline-none"
 	style={width ? `width:${width}px` : undefined}
 >
 	{@render children()}

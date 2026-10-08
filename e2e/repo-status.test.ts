@@ -23,7 +23,7 @@ describe("the repository block", () => {
 	test(
 		"a fetch cut off by the runner going away shows the runner offline, and clears by itself when the runner is back",
 		journey("repo-status", () => [page], async () => {
-			const block = page.locator(TOP).filter({ has: page.getByText("REPO", { exact: true }) }).filter({ hasText: "northport/atlas" }).first();
+			const block = page.locator(TOP).filter({ has: page.getByText("Repository", { exact: true }) }).filter({ hasText: "northport/atlas" }).first();
 			await block.waitFor({ timeout: 15_000 });
 			expect(await block.locator("[data-repo-error]").count()).toBe(0);
 			const atlas = async () => (await e2e.api<{ repos: (Mounted & { repo: { slug: string } })[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/repos`)).repos.find((r) => r.repo.slug === "atlas")!;

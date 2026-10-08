@@ -133,7 +133,7 @@ describe("canvas tools", () => {
 			await heading.dblclick();
 			await pane(alex).waitFor({ timeout: 5000 });
 			expect(await alex.locator("[data-canvas]").getAttribute("data-expanded")).toBe("overlay");
-			expect(await pane(alex).getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
+			expect(await pane(alex).getAttribute("aria-label")).toStartWith("Note: Bulk select");
 			expect(await boxOf(alex.locator("[data-canvas-area]"))).toEqual(canvasBox);
 			const paneBox = await boxOf(pane(alex));
 			// Inset from the canvas's edges, centred in the window (it is a window, fixed to the page), and no wider than 1100px.
@@ -265,7 +265,7 @@ describe("canvas tools", () => {
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
 			await byId(alex, brief).click({ position: { x: 30, y: 12 }, modifiers: ["Shift"] });
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await until("the bar counts them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("SELECTION · 2 BLOCKS"));
+			await until("the bar counts them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("2 blocks selected"));
 			expect(await boxOf(tools(alex))).toEqual(at);
 			// Centred in the canvas, whatever is beside it; cursor mode is top left and zoom bottom right.
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
@@ -273,7 +273,7 @@ describe("canvas tools", () => {
 			expect(Math.abs(centred.x + centred.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(2);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-			expect(labels).toEqual(["Work →", "Create spec →"]);
+			expect(labels).toEqual(["Start work without a spec", "Write spec"]);
 			const modeBox = await boxOf(alex.getByRole("radiogroup", { name: "Cursor mode" }));
 			expect(modeBox.x + modeBox.width / 2).toBeLessThan(area.x + area.width / 2);
 			expect(modeBox.y).toBeLessThan(area.y + 80);
@@ -515,12 +515,12 @@ describe("canvas tools", () => {
 			expect(Math.abs(box.x - r.x)).toBeLessThan(40);
 			// Below the point, or above it where there is no room below.
 			expect(Math.min(Math.abs(box.y - r.y), Math.abs(box.y + box.height - r.y))).toBeLessThan(40);
-			const free = picker.getByRole("option").filter({ hasNotText: "On canvas" }).first();
+			const free = picker.getByRole("option").filter({ hasNotText: "On the board" }).first();
 			await free.waitFor({ timeout: 10_000 });
 			const slug = (await free.innerText()).match(/[\w-]+\/[\w-]+/)![0];
 			await free.click();
 			await picker.waitFor({ state: "detached", timeout: 10_000 });
-			const repoBlock = alex.locator(TOP, { hasText: "REPO" }).filter({ hasText: slug }).first();
+			const repoBlock = alex.locator(TOP, { hasText: "Repository" }).filter({ hasText: slug }).first();
 			await repoBlock.waitFor({ timeout: 10_000 });
 			const repoId = (await repoBlock.getAttribute("data-bid"))!;
 			expect(near(await posOf(alex, repoId), wantRepo)).toBe(true);
@@ -653,7 +653,7 @@ describe("canvas tools", () => {
 			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
-			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("1 pinned · select blocks to add"));
+			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("1 pinned. Select blocks to add more."));
 
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
@@ -672,7 +672,7 @@ describe("canvas tools", () => {
 			}, Boolean, 15_000);
 
 			// Create spec lists what is always included.
-			await alex.getByRole("button", { name: "Create spec →" }).click();
+			await alex.getByRole("button", { name: "Write spec" }).click();
 			const spec = alex.locator("[data-dialog='create-spec']");
 			await until("the dialog names the pinned block", () => spec.locator("[data-spec-pinned]").innerText().catch(() => ""), (t) => t.includes("Support thread"));
 			await alex.keyboard.press("Escape");

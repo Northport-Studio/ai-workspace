@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
-	import { Banner, Button, EmptyState, Modal, Pill, SettingsListRow, SettingsSection, TextField, containerStatusInfo } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, Modal, SettingsListRow, SettingsSection, Status, TextField, containerStatusInfo } from "@yard/shared/ui";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { statusCriteria } from "#lib/state/containers.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
@@ -20,7 +20,6 @@
 	// The closed list and the sizes are read again each time the tab is opened.
 	$effect(() => untrack(() => projects.refresh()));
 
-	const TONE = { accent: "accent", amber: "amber", green: "green", red: "red", muted: "muted" } as const;
 	const size = (slug: string) => {
 		const measured = resources.sizeOf(slug);
 		return measured === null ? undefined : bytes(measured);
@@ -31,13 +30,13 @@
 	let typed = $state("");
 </script>
 
-<SettingsSection title={`Open projects · ${projects.open.length}`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
+<SettingsSection title={`Open projects (${projects.open.length})`} description="Each project has its own container. Stopping the agent leaves the project as it is; closing archives it and removes its container.">
 	<div class="flex min-w-0 flex-col gap-[6px]" data-open-projects>
 		{#each projects.open as container (container.id)}
 			{@const info = containerStatusInfo(container.status, { direct: container.flow === "direct", agentState: container.agentState, criteria: statusCriteria(container) })}
 			<div data-open-project={container.slug}>
 				<SettingsListRow title={container.title} meta={projects.agentText(container)} value={size(container.slug)} busy={projects.isBusy(container.id)}>
-					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Pill tone={TONE[info.tone]} round>{info.label}</Pill></span>{/snippet}
+					{#snippet leading()}<span title={container.error ?? undefined} data-status-pill={info.kind}><Status tone={info.tone} label={info.label} /></span>{/snippet}
 					{#snippet actions()}
 						{#if projects.canEdit}
 							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
@@ -47,19 +46,19 @@
 				</SettingsListRow>
 			</div>
 		{:else}
-			<EmptyState>No open projects. "Create spec" on the canvas starts one.</EmptyState>
+			<EmptyState>No open projects. "Write spec" on the canvas starts one.</EmptyState>
 		{/each}
 	</div>
 </SettingsSection>
 
-<SettingsSection title={`Closed projects · ${projects.closed.length}`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened. Deleting one removes it for good.">
+<SettingsSection title={`Closed projects (${projects.closed.length})`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened. Deleting one removes it for good.">
 	{#snippet aside()}
-		{#if archived !== null && projects.closed.length > 0}<span class="font-mono text-small text-fg-muted" data-closed-size>{bytes(archived)} on disk</span>{/if}
+		{#if archived !== null && projects.closed.length > 0}<span class="text-small text-fg-muted" data-closed-size>{bytes(archived)} on disk</span>{/if}
 	{/snippet}
 	<div class="flex min-w-0 flex-col gap-[6px]" data-closed-projects data-count={projects.closed.length}>
 		{#each projects.closed as container (container.id)}
 			<div data-closed-project={container.slug}>
-				<SettingsListRow title={container.title} meta={`closed ${relativeTime(container.closedAt)}`} value={size(container.slug)} busy={projects.isBusy(container.id)}>
+				<SettingsListRow title={container.title} meta={`Closed ${relativeTime(container.closedAt)}`} value={size(container.slug)} busy={projects.isBusy(container.id)}>
 					{#snippet actions()}
 						{#if projects.canEdit}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
@@ -75,7 +74,7 @@
 	{#if session.isOwner && projects.closed.length > 0}
 		<div class="flex flex-wrap items-center gap-[12px] rounded-panel border border-danger px-[12px] py-[10px]" data-purge>
 			<div class="flex min-w-0 flex-1 basis-[200px] flex-col gap-[2px]">
-				<span class="text-small text-danger-text">Delete all closed projects</span>
+				<span class="text-body font-medium text-danger-text">Delete all closed projects</span>
 				<span class="text-small text-fg-muted">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the runner to be online."}</span>
 			</div>
 			<Button variant="danger" size="sm" disabled={!projects.canPurge} onclick={() => ((typed = ""), (projects.purgeError = null), (projects.confirmingPurge = true))}>Delete all…</Button>
@@ -87,8 +86,8 @@
 	{@const count = projects.closed.length}
 	<Modal width={460} label="Delete all closed projects?" onclose={() => !projects.purging && (projects.confirmingPurge = false)}>
 		<div class="flex flex-col gap-[10px] p-[20px]" data-dialog="purge-closed">
-			<h2 class="m-0 text-body font-semibold">Delete {count === 1 ? "1 closed project" : `all ${count} closed projects`}?</h2>
-			<p class="m-0 text-small text-fg">This cannot be undone: their specs, canvases, chats and files are removed from the runner{archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.</p>
+			<h2 class="m-0 text-h3 font-semibold">Delete {count === 1 ? "1 closed project" : `all ${count} closed projects`}?</h2>
+			<p class="m-0 text-body text-fg">This cannot be undone: their specs, canvases, chats and files are removed from the runner{archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.</p>
 			<TextField label={`Type "${PHRASE}" to confirm`} name="confirm-purge" value={typed} size="sm" oninput={(value) => (typed = value)} onenter={() => typed.trim().toLowerCase() === PHRASE && projects.purge()} />
 			{#if projects.purgeError}<Banner tone="red">{projects.purgeError}</Banner>{/if}
 		</div>

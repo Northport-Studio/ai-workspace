@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, CardRow, Pill, Select, SettingRow, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import { Banner, Button, CardRow, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
 	import { effortOptions, modelOptions, modelValue, pickModel, type AgentDefaults } from "#lib/state/agent-defaults.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
@@ -13,7 +13,7 @@
 
 	// The agent chats and containers start with across the organization, unless a workspace or a person picks another.
 	const defaults = $derived<AgentDefaults>({ defaultAgent: org?.defaultAgent ?? null, defaultModel: org?.defaultModel ?? null, defaultEffort: org?.defaultEffort ?? null });
-	const modelChoices = $derived(modelOptions(agents.catalog, "No default · each person picks", defaults));
+	const modelChoices = $derived(modelOptions(agents.catalog, "No default, each person picks", defaults));
 	const effortChoices = $derived(effortOptions(agents.catalog, defaults.defaultAgent));
 	const defaultLabel = $derived(modelChoices.find((option) => option.value === modelValue(agents.catalog, defaults))?.label ?? "No default");
 	let savingDefault = $state(false);
@@ -31,7 +31,7 @@
 <svelte:head><title>Models · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
-	<div class="contents" data-page="settings-models">
+	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-models">
 		<SettingsHeading
 			first
 			title="Models"
@@ -52,10 +52,10 @@
 			{/each}
 		{:else}
 			<div data-default-agent>
-				<SettingRow label="Default model" description="For chats and agents in every workspace. A workspace can set its own in its settings." value={orgState.isAdmin ? undefined : [defaultLabel, defaults.defaultEffort ? `${defaults.defaultEffort} effort` : ""].filter(Boolean).join(" · ")}>
+				<SettingRow label="Default model" description="For chats and agents in every workspace. A workspace can set its own in its settings." value={orgState.isAdmin ? undefined : [defaultLabel, defaults.defaultEffort ? `${defaults.defaultEffort} effort` : ""].filter(Boolean).join(", ")}>
 					{#if orgState.isAdmin}
 						<div class="flex flex-wrap items-center gap-[8px]">
-							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(agents.catalog, defaults)} options={modelChoices} placeholder="No default · each person picks" disabled={savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
+							<Select label="Default model" hideLabel class="w-[250px] max-w-full" value={modelValue(agents.catalog, defaults)} options={modelChoices} placeholder="No default, each person picks" disabled={savingDefault} onchange={(value) => setDefault(pickModel(agents.catalog, value, defaults.defaultEffort))} />
 							{#if effortChoices.length > 0}
 								<Select label="Default effort" hideLabel class="w-[150px] max-w-full" value={defaults.defaultEffort ?? ""} options={effortChoices} disabled={savingDefault} onchange={(value) => setDefault({ ...defaults, defaultEffort: value || null })} />
 							{/if}
@@ -70,15 +70,15 @@
 						<CardRow title={agent.name} description={LOGIN_HINT[agent.login]}>
 							<span class="flex flex-wrap gap-[5px]">
 								{#each agent.models as model (model.id)}
-									<span class="rounded-control bg-bg px-[8px] py-[4px] font-mono text-small text-fg">{model.name}{#if model.id === agent.defaultModel}<span class="text-fg-muted"> · default</span>{/if}</span>
+									<Tag>{model.name}{#if model.id === agent.defaultModel}, default{/if}</Tag>
 								{/each}
 							</span>
 							{#snippet trailing()}
 								{#if account}
-									<Pill tone="green" class="max-w-[220px] overflow-hidden text-ellipsis">Signed in as {account.label}</Pill>
+									<Status tone="ok" label="Signed in as {account.label}" class="max-w-[220px] overflow-hidden text-ellipsis" />
 									<Button variant="ghost" size="sm" href="/account#agents">Manage</Button>
 								{:else}
-									<Pill>Not connected</Pill>
+									<Status tone="neutral" label="Not connected" />
 									<Button variant="secondary" size="sm" href="/account#agents">Connect</Button>
 								{/if}
 							{/snippet}

@@ -30,19 +30,20 @@
 		ctx: "text-fg-muted",
 		hunk: "text-fg-muted",
 	};
-	const SIGNS = { add: "+", del: "-", ctx: " ", hunk: " " };
-	const GUTTER = "w-[32px] flex-none select-none text-right text-fg-muted";
+	const SIGNS = { add: "+", del: "−", ctx: " ", hunk: " " };
+	const SIGN_TONES = { add: "text-ok-text", del: "text-danger-text", ctx: "", hunk: "" };
+	const GUTTER = "w-8 flex-none select-none text-right text-fg-muted";
 </script>
 
-<div class="hljs-host overflow-auto bg-bg-subtle py-[8px] font-mono text-small" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
+<div class="hljs-host overflow-auto bg-bg-subtle py-2 font-mono text-small" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
 	<div class={wrap ? "min-w-0" : "min-w-max"}>
 		{#each lines as line, i (i)}
-			<div class={cx("flex gap-[10px] px-[12px]", ROWS[line.type])}>
+			<div class={cx("flex gap-2.5 px-3", ROWS[line.type])}>
 				{#if numbers}
 					<span class={GUTTER}>{line.oldNo ?? ""}</span>
 					<span class={GUTTER}>{line.newNo ?? ""}</span>
 				{/if}
-				<span class="w-[10px] flex-none select-none">{SIGNS[line.type]}</span>
+				<span class={cx("w-2.5 flex-none select-none", SIGN_TONES[line.type])}>{SIGNS[line.type]}</span>
 				<span class={wrap ? "min-w-0 whitespace-pre-wrap break-words" : "whitespace-pre"}>{#if line.html !== undefined}{@html line.html}{:else}{line.text ?? ""}{/if}</span>
 			</div>
 		{/each}

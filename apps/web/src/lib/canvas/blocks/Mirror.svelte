@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { blockTitle, getBlock, noteFragmentName, type Block, type BlockOf } from "@yard/shared/canvas";
-	import { NoteBlock } from "@yard/shared/ui";
+	import { NoteBlock, Tag } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import Code from "./Code.svelte";
@@ -26,7 +26,7 @@
 		const repo = view.block.repoBlockId ? getBlock(view.doc, view.block.repoBlockId) : null;
 		return { ...view.block, repoBlockId: "", repo: repo?.type === "repo" ? repo.slug : view.block.repo };
 	});
-	const KIND: Partial<Record<Block["type"], string>> = { context: "GROUP", repo: "REPOSITORY", chatlog: "CHAT LOG" };
+	const KIND: Partial<Record<Block["type"], string>> = { context: "Group", repo: "Repository", chatlog: "Chat log" };
 </script>
 
 <!-- Turned off on this sheet, and drawn only because "Show hidden" is on: faded. -->
@@ -42,7 +42,7 @@
 					{writable}
 					blocks={false}
 					compact
-					placeholder={writable ? "Empty note · select it to write" : undefined}
+					placeholder={writable ? "Empty note. Select it to write." : undefined}
 				/>
 			</NoteBlock>
 		{:else if source.type === "image"}
@@ -54,19 +54,19 @@
 		{:else if code}
 			<Code {canvas} block={code} />
 		{:else}
-			<div class="flex h-full flex-col gap-[4px] rounded-panel border border-line bg-surface px-[12px] py-[10px]">
-				<span class="font-mono text-small font-medium text-fg-muted">{KIND[source.type] ?? source.type.toUpperCase()}</span>
-				<span class="truncate text-small font-medium text-fg">{blockTitle(source)}</span>
+			<div class="flex h-full flex-col items-start gap-1.5 rounded-panel border border-line bg-surface px-3 py-2.5">
+				<Tag>{KIND[source.type] ?? source.type.charAt(0).toUpperCase() + source.type.slice(1)}</Tag>
+				<span class="max-w-full truncate text-body font-semibold text-fg">{blockTitle(source)}</span>
 			</div>
 		{/if}
 	{:else}
 		<!-- Nothing of the source is shown here, not its title: the person may not open its sheet, or it is gone. -->
-		<div class="flex h-full min-h-[64px] flex-col items-start justify-center gap-[3px] rounded-panel border border-dashed border-line bg-surface px-[12px] py-[10px]" role="note">
+		<div class="flex h-full min-h-[64px] flex-col items-start justify-center gap-1 rounded-panel border border-dashed border-line-strong bg-surface px-3 py-2.5" role="note">
 			{#if view.status === "no-access"}
-				<span class="text-small font-medium text-fg" data-mirror-placeholder="no-access">No access</span>
+				<span class="text-body font-semibold text-fg" data-mirror-placeholder="no-access">No access</span>
 				<span class="text-small text-fg-muted">This block is on a sheet you cannot open.</span>
 			{:else if view.status === "removed"}
-				<span class="text-small font-medium text-fg" data-mirror-placeholder="removed">Removed</span>
+				<span class="text-body font-semibold text-fg" data-mirror-placeholder="removed">Removed</span>
 				<span class="text-small text-fg-muted">The original was deleted on its sheet. You can delete this one too.</span>
 			{:else}
 				<span class="text-small text-fg-muted" data-mirror-placeholder="loading">Loading…</span>

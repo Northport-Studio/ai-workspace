@@ -14,8 +14,10 @@
 
 <svelte:head><title>API keys · Settings · Yard</title></svelte:head>
 
-{#if orgState.org && !orgState.isAdmin}
-	<Banner tone="info">Only org admins manage this organization's API keys.</Banner>
-{:else}
-	<ApiKeysPanel {keys} kind="organization" description="Keys that act for this organization only: deploy pipelines and shared scripts. Each acts as a member or an admin, never more than the admin who made it is now." />
-{/if}
+<div class="flex w-full max-w-[640px] flex-col gap-3">
+	{#if orgState.org && !orgState.isAdmin}
+		<Banner tone="info">Only org admins manage this organization's API keys.</Banner>
+	{:else}
+		<ApiKeysPanel {keys} kind="organization" description="Keys that act for this organization only: deploy pipelines and shared scripts. Each acts as a member or an admin, never more than the admin who made it is now." />
+	{/if}
+</div>

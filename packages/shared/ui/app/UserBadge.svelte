@@ -16,7 +16,7 @@
 {#snippet body()}
 	<Avatar {name} {seed} size={26} />
 	<span class="flex min-w-0 flex-col">
-		<span class="truncate text-small text-fg">{name}</span>
+		<span class="truncate text-body text-fg">{name}</span>
 		<span class="truncate text-small text-fg-muted">{role}</span>
 	</span>
 {/snippet}

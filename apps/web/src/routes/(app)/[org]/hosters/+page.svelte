@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, HosterRow, Modal, PageHeader, Spinner, TextField } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, HosterRow, Icon, Modal, PageHeader, Spinner, TextField } from "@yard/shared/ui";
 	import { runnerName } from "@yard/shared";
 	import { type CreatedHoster, type Hoster, HostersState } from "#lib/state/hosters.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
@@ -27,18 +27,18 @@
 		if (created) shown = created;
 	}
 
-	const detail = (h: Hoster) => [h.kind === "official" ? "official" : null, h.tls ? `tls ${h.tls}` : null, h.version ? `v${h.version}` : null, h.hostname].filter(Boolean).join(" · ") || "registered";
+	const detail = (h: Hoster) => [h.kind === "official" ? "Official" : null, h.tls ? `TLS ${h.tls}` : null, h.version ? `v${h.version}` : null, h.hostname].filter(Boolean).join(", ") || "Registered";
 </script>
 
 <svelte:head><title>Hosters · {org.org?.name ?? "Yard"}</title></svelte:head>
 
-<div class="contents" data-page="hosters">
+<div class="flex flex-col gap-6" data-page="hosters">
 	<PageHeader
 		title="Hosters"
-		description="Hosters serve builds and preview environments under a domain of their own, separate from the runners that hold workspace files. This first version proves the domain, TLS and routing; previews of projects come next. Official hosters are offered by this instance to every organization."
+		description="Machines that serve builds and previews under a domain of their own, apart from the runners that hold workspace files."
 	>
 		{#snippet action()}
-			{#if org.isAdmin}<Button variant="secondary" class="font-semibold" onclick={() => ((registering = true), (name = ""), (shown = null))}>+ Register hoster</Button>{/if}
+			{#if org.isAdmin}<Button variant="primary" onclick={() => ((registering = true), (name = ""), (shown = null))}><Icon name="plus" size={16} />Register hoster</Button>{/if}
 		{/snippet}
 	</PageHeader>
 	{#if hosters.error}<Banner tone="red">{hosters.error}</Banner>{/if}

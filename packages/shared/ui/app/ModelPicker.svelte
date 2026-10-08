@@ -18,6 +18,7 @@
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		agents: PickerAgent[];
@@ -61,12 +62,12 @@
 	<div class="flex flex-col gap-[2px] p-[5px]" onkeydown={listKeydown}>
 		{#each agents as a, i (a.id)}
 			<div role="radiogroup" aria-label="{a.label} models" class={cx("flex flex-col", i > 0 && "mt-[4px] border-t border-line pt-[4px]")}>
-				<div class="flex items-center gap-[8px] px-[8px] pb-[4px] pt-[6px]">
-					<span class="font-mono text-small font-medium text-fg-muted">{a.label}</span>
+				<div class="flex items-center gap-2 px-2 pb-1 pt-1.5">
+					<span class="text-small font-medium text-fg-muted">{a.label}</span>
 					<span class="flex-1"></span>
 					{#if !a.connected}
-						<span class="text-small text-fg-muted">not connected</span>
-						<button type="button" onclick={() => onconnect(a.id)} class="border-none bg-transparent p-0 text-small text-accent-text hover:text-accent-hover">Connect</button>
+						<span class="text-small text-fg-muted">Not connected</span>
+						<button type="button" onclick={() => onconnect(a.id)} class="min-h-6 rounded-control border-none bg-transparent px-1 text-small font-medium text-accent-text hover:bg-surface-hover">Connect</button>
 					{/if}
 				</div>
 				{#each a.models as m (m.id)}
@@ -79,14 +80,14 @@
 						disabled={!a.connected}
 						onclick={() => onselect(a.id, m.id)}
 						class={cx(
-							"flex items-center gap-[8px] rounded-control border-none bg-transparent px-[8px] py-[7px] text-left text-small transition-colors duration-100",
-							a.connected ? "text-fg hover:bg-surface-active" : "text-fg-muted opacity-50",
-							selected && "bg-accent-subtle",
+							"flex min-h-8 items-center gap-2 rounded-control border-none px-2 py-1.5 text-left text-body transition-colors duration-150",
+							a.connected ? "text-fg hover:bg-surface-hover" : "cursor-not-allowed text-fg-muted",
+							selected ? "bg-surface-active" : "bg-transparent",
 						)}
 					>
 						<span class="min-w-0 flex-1 truncate">{m.label}</span>
 						{#if m.hint}<span class="flex-none text-small text-fg-muted">{m.hint}</span>{/if}
-						<span class="w-[12px] flex-none text-center text-accent-text" aria-hidden="true">{selected ? "✓" : ""}</span>
+						<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if selected}<Icon name="check" size={16} />{/if}</span>
 					</button>
 				{/each}
 			</div>
@@ -94,9 +95,9 @@
 	</div>
 	<!-- Agents without effort levels (Cursor) have no such row. -->
 	{#if efforts.length > 0}
-		<div class="flex items-center gap-[10px] border-t border-line px-[13px] py-[9px]">
+		<div class="flex items-center gap-2.5 border-t border-line px-3 py-2">
 			<span id="{uid}-effort" class="flex-1 text-small text-fg-muted">Effort</span>
-			<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-effort" onkeydown={effortKeydown} class="flex gap-[2px] rounded-control bg-bg p-[2px]">
+			<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-effort" onkeydown={effortKeydown} class="flex gap-0.5 rounded-control bg-surface-active p-0.5">
 				{#each efforts as e, i (e)}
 					<button
 						type="button"
@@ -105,8 +106,8 @@
 						tabindex={e === effort || (!efforts.includes(effort) && i === 0) ? 0 : -1}
 						onclick={() => oneffort(e)}
 						class={cx(
-							"rounded-control border-none px-[9px] py-[4px] text-small capitalize transition-colors duration-100",
-							e === effort ? "bg-surface-hover text-fg" : "bg-transparent text-fg-muted hover:text-fg",
+							"h-7 rounded-control border-none px-2.5 text-small capitalize transition-colors duration-150",
+							e === effort ? "bg-surface text-fg" : "bg-transparent text-fg-muted hover:text-fg",
 						)}
 					>
 						{e}

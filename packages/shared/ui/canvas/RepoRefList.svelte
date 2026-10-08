@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { PillTone } from "../Pill.svelte";
+	import type { StatusTone } from "../Status.svelte";
 
 	/** One pull request or branch in a repo block's window. */
 	export interface RepoRefRow {
@@ -14,8 +14,8 @@
 		meta?: string;
 		/** The pull request on GitHub. */
 		url?: string;
-		/** Short states in mono: draft, conflicts, checks failing. */
-		tags?: { label: string; tone: PillTone }[];
+		/** Short states: Draft, Conflicts, Checks failing. */
+		tags?: { label: string; tone: StatusTone }[];
 		/** The branch the workspace reads the repository at. */
 		current?: boolean;
 		/** Why no project can start from this row (a fork's pull request); the button is off and this says why. */
@@ -31,8 +31,9 @@
 <script lang="ts">
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
-	import Pill from "../Pill.svelte";
 	import Spinner from "../Spinner.svelte";
+	import Status from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 	import { cx } from "../cx.ts";
 
 	interface Props {
@@ -62,8 +63,8 @@
 
 <div class="flex min-h-0 flex-1 flex-col text-fg" data-repo-refs={noun}>
 	{#if searchable}
-		<label class="flex flex-none items-center gap-[8px] border-b border-line px-[14px] py-[9px]">
-			<Icon name="search" size={13} class="flex-none text-fg-muted" />
+		<label class="flex flex-none items-center gap-2 border-b border-line px-[14px] py-2">
+			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<input
 				type="text"
 				aria-label="Search {noun}"
@@ -71,42 +72,42 @@
 				spellcheck="false"
 				value={query}
 				placeholder="Search {noun}…"
-				class="min-w-0 flex-1 border-none bg-transparent p-0 text-small text-fg outline-none placeholder:text-fg-muted"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 text-body text-fg placeholder:text-fg-muted"
 				oninput={(event) => onquery?.(event.currentTarget.value)}
 			/>
-			{#if loading}<Spinner size={10} />{:else}<span class="flex-none font-mono text-small text-fg-muted">{rows.length}</span>{/if}
+			{#if loading}<Spinner size={14} />{:else}<span class="flex-none text-small text-fg-muted">{rows.length}</span>{/if}
 		</label>
 	{/if}
 
-	<ul class="m-0 flex min-h-0 flex-1 list-none flex-col gap-[2px] overflow-y-auto overscroll-contain p-[6px]" aria-label={noun} aria-busy={loading}>
+	<ul class="m-0 flex min-h-0 flex-1 list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-1.5" aria-label={noun} aria-busy={loading}>
 		{#each rows as row (row.id)}
 			{@const expanded = open === row.id}
-			<li class={cx("flex flex-col gap-[8px] rounded-panel px-[10px] py-[9px]", expanded ? "bg-surface-hover" : "hover:bg-surface-hover")} data-repo-ref={row.id}>
-				<div class="flex items-start gap-[10px]">
-					<Icon name="branch" size={13} class={cx("mt-[2px] flex-none", row.current ? "text-accent-text" : "text-fg-muted")} />
-					<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
-						<div class="flex min-w-0 items-center gap-[6px]">
-							{#if row.number !== undefined}<span class="flex-none font-mono text-small text-fg-muted">#{row.number}</span>{/if}
+			<li class={cx("flex flex-col gap-2 rounded-control px-2.5 py-2", expanded ? "bg-surface-hover" : "hover:bg-surface-hover")} data-repo-ref={row.id}>
+				<div class="flex items-start gap-2.5">
+					<Icon name={row.number === undefined ? "branch" : "pull-request"} size={16} class="mt-0.5 flex-none text-fg-muted" />
+					<div class="flex min-w-0 flex-1 flex-col gap-1">
+						<div class="flex min-w-0 items-center gap-1.5">
+							{#if row.number !== undefined}<span class="flex-none text-small text-fg-muted">#{row.number}</span>{/if}
 							{#if row.url}
-								<a href={row.url} target="_blank" rel="noopener noreferrer" class={cx("min-w-0 truncate text-small text-fg hover:underline", row.number === undefined && "font-mono text-small")}>{row.title}</a>
+								<a href={row.url} target="_blank" rel="noopener noreferrer" class={cx("min-w-0 truncate text-body font-medium text-fg hover:underline", row.number === undefined && "font-mono text-small")}>{row.title}</a>
 							{:else}
-								<span class={cx("min-w-0 truncate text-small", row.number === undefined && "font-mono text-small")}>{row.title}</span>
+								<span class={cx("min-w-0 truncate", row.number === undefined ? "font-mono text-small" : "text-body font-medium")}>{row.title}</span>
 							{/if}
-							{#if row.current}<span class="flex-none font-mono text-small text-accent-text">current</span>{/if}
+							{#if row.current}<Tag>Current</Tag>{/if}
 						</div>
 						{#if row.branch || row.meta || row.tags?.length}
-							<div class="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px] text-small text-fg-muted">
+							<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
 								{#if row.branch}<span class="min-w-0 truncate font-mono text-small">{row.branch}</span>{/if}
 								{#if row.meta}<span class="min-w-0 truncate">{row.meta}</span>{/if}
-								{#each row.tags ?? [] as tag (tag.label)}<Pill tone={tag.tone}>{tag.label}</Pill>{/each}
+								{#each row.tags ?? [] as tag (tag.label)}<Status label={tag.label} tone={tag.tone} />{/each}
 							</div>
 						{/if}
 						{#if row.blocked}<span class="text-small text-fg-muted" data-repo-ref-blocked>{row.blocked}</span>{/if}
 					</div>
-					<Button variant={expanded ? "secondary" : "secondary"} size="sm" class="flex-none" disabled={!!row.blocked} title={row.blocked} onclick={() => onopen(expanded ? null : row.id)}>New project from this</Button>
+					<Button variant="secondary" size="sm" class="flex-none" disabled={!!row.blocked} title={row.blocked} onclick={() => onopen(expanded ? null : row.id)}>New project from this</Button>
 				</div>
 				{#if expanded}
-					<div class="flex flex-wrap items-center gap-[6px] pl-[23px]" role="group" aria-label="What the new project is for">
+					<div class="flex flex-wrap items-center gap-1.5 pl-[26px]" role="group" aria-label="What the new project is for">
 						{#each intentsOf(row) as intent (intent.id)}
 							<Button variant="secondary" size="sm" onclick={() => onstart(row.id, intent.id)}><span data-repo-ref-intent={intent.id}>{intent.label}</span></Button>
 						{/each}
@@ -114,16 +115,16 @@
 				{/if}
 			</li>
 		{:else}
-			<li class="flex items-center gap-[8px] px-[10px] py-[12px] text-small text-fg-muted">
-				{#if loading}<Spinner size={10} />Reading the {noun}…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else if !error}{emptyText ?? `No ${noun}.`}{/if}
+			<li class="flex items-center gap-2 px-2.5 py-3 text-small text-fg-muted">
+				{#if loading}<Spinner size={14} />Reading the {noun}…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else if !error}{emptyText ?? `No ${noun}.`}{/if}
 			</li>
 		{/each}
 	</ul>
 
 	{#if error}
-		<span role="alert" class="flex-none break-words border-t border-line px-[14px] py-[8px] text-small text-danger-text">{error}</span>
+		<span role="alert" class="flex-none break-words border-t border-line px-[14px] py-2 text-small text-danger-text">{error}</span>
 	{/if}
 	{#if footnote}
-		<span class="flex-none border-t border-line px-[14px] py-[8px] text-small text-fg-muted">{footnote}</span>
+		<span class="flex-none border-t border-line px-[14px] py-2 text-small text-fg-muted">{footnote}</span>
 	{/if}
 </div>

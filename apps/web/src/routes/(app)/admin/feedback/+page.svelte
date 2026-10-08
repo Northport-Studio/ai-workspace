@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, EmptyState, Pill, Segmented, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import { Button, EmptyState, Segmented, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
 	import { feedbackRunnerLine } from "@yard/shared";
 	import { admin } from "#lib/admin/admin.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	onMount(() => void admin.loadFeedback());
 	const KIND = { feature: "Idea", bug: "Problem", other: "Other" } as Record<string, string>;
-	const TONE = { new: "accent", seen: "muted", done: "green" } as const;
+	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, done: { label: "Done", tone: "ok" } } as const;
 	const VIEWS = [
 		{ value: "inbox", label: "Inbox" },
 		{ value: "archived", label: "Archived" },
@@ -30,15 +30,15 @@
 		{#each admin.feedback as f (f.id)}
 			<article class="flex flex-col gap-[6px] rounded-panel border border-line bg-surface px-[14px] py-[12px]" data-feedback={f.status} data-feedback-archived={f.archivedAt ? "" : undefined}>
 				<div class="flex flex-wrap items-center gap-[8px]">
-					<Pill tone={TONE[f.status]}>{f.status}</Pill>
-					{#if f.context?.area === "environment"}<Pill tone="amber">environment</Pill>{/if}
-					{#if f.context?.by === "agent"}<span class="contents" data-feedback-by-agent><Pill tone="accent">sent by an agent</Pill></span>{/if}
-					<span class="text-small text-fg-muted">{KIND[f.kind] ?? f.kind} · {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"} · {relativeTime(f.createdAt)}{f.context?.path ? ` · from ${f.context.path}` : ""}{f.archivedAt ? ` · archived ${relativeTime(f.archivedAt)}` : ""}</span>
+					<Status label={STATUS[f.status].label} tone={STATUS[f.status].tone} />
+					{#if f.context?.area === "environment"}<Tag>Environment</Tag>{/if}
+					{#if f.context?.by === "agent"}<span class="contents" data-feedback-by-agent><Tag>Sent by an agent</Tag></span>{/if}
+					<span class="text-small text-fg-muted">{KIND[f.kind] ?? f.kind}, {f.author ? `${f.author.name} <${f.author.email}>` : "someone who left"}, {relativeTime(f.createdAt)}{f.context?.path ? `, from ${f.context.path}` : ""}{f.archivedAt ? `, archived ${relativeTime(f.archivedAt)}` : ""}</span>
 				</div>
-				<span class="text-small font-medium text-fg">{f.title}</span>
-				{#if f.body}<p class="m-0 whitespace-pre-wrap text-small text-fg-muted">{f.body}</p>{/if}
+				<span class="text-body font-medium text-fg">{f.title}</span>
+				{#if f.body}<p class="m-0 whitespace-pre-wrap text-body text-fg">{f.body}</p>{/if}
 				{#if f.context?.appVersion || f.context?.viewport}
-					<span class="font-mono text-small text-fg-muted">{f.context?.appVersion ? `app ${f.context.appVersion}` : ""}{f.context?.viewport ? ` · ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
+					<span class="text-small text-fg-muted">{f.context?.appVersion ? `App ${f.context.appVersion}` : ""}{f.context?.viewport ? `, ${f.context.viewport.w}×${f.context.viewport.h}` : ""}</span>
 				{/if}
 				{#if f.context?.runner}
 					<span class="font-mono text-small text-fg-muted" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>

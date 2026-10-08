@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Tag from "../Tag.svelte";
+
 	interface Props {
 		/** File name. */
 		name: string;
@@ -18,12 +20,12 @@
 	const percent = $derived(Math.round(Math.min(1, Math.max(0, progress)) * 100));
 </script>
 
-<div class="flex h-full flex-col gap-[5px] overflow-hidden rounded-panel border border-line bg-surface p-[12px]">
-	<span class="font-mono text-small text-fg-muted">FILE</span>
-	<span class="break-words text-small font-medium">{name}</span>
+<div class="flex h-full flex-col gap-1.5 overflow-hidden rounded-panel border border-line bg-surface p-3">
+	<span class="flex"><Tag>File</Tag></span>
+	<span class="break-words text-body font-semibold">{name}</span>
 	{#if path}<span class="truncate font-mono text-small text-fg-muted" title={path} data-file-path>{path}</span>{/if}
-	<span class="truncate font-mono text-small text-fg-muted">
-		{size} · {type}{#if uploading}{" "}· uploading {percent}%{/if}
+	<span class="truncate text-small text-fg-muted">
+		{[size, type].filter(Boolean).join(", ")}{#if uploading}, uploading {percent}%{/if}
 	</span>
 	{#if uploading}
 		<div

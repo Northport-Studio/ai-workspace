@@ -78,8 +78,8 @@
 	}
 </script>
 
-<div class="inline-flex flex-col gap-[7px]">
-	<div bind:this={group} role="group" aria-label={label} class="flex gap-[8px]">
+<div class="inline-flex flex-col gap-1.5">
+	<div bind:this={group} role="group" aria-label={label} class="flex gap-2">
 		{#each { length }, i (i)}
 			<input
 				type="text"
@@ -95,8 +95,8 @@
 				onpaste={paste}
 				onfocus={(e) => e.currentTarget.select()}
 				class={cx(
-					"h-[52px] w-[44px] rounded-panel border bg-bg p-0 text-center font-mono text-h3 font-semibold text-fg outline-none transition-colors duration-100 focus:border-accent",
-					error ? "border-danger" : "border-line-strong",
+					"h-12 w-11 rounded-control border bg-surface p-0 text-center font-mono text-h3 font-semibold text-fg transition-colors duration-150 focus:border-focus",
+					error ? "border-danger" : "border-gray-9",
 					disabled && "opacity-60",
 				)}
 			/>

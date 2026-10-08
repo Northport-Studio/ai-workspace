@@ -17,7 +17,7 @@
 
 <div class="contents" data-account-section="email">
 	{#if auth.user}
-		<p class="m-0 text-small text-fg-muted">
+		<p class="m-0 text-body text-fg-muted">
 			Yard sends email to <span class="break-all text-fg" data-email-address>{auth.user.email}</span>. Verification and sign-in codes, and invites to an organization, are always sent.
 		</p>
 	{/if}
@@ -27,9 +27,9 @@
 		<SettingsHeading first={i === 0} title={group.title} description={group.description} />
 		<div class="flex flex-col rounded-panel border border-line bg-surface" data-email-group={group.title}>
 			{#each group.categories as category, j (category.id)}
-				<div class="flex items-center gap-[12px] px-[16px] py-[13px]" class:border-t={j > 0} class:border-line={j > 0} data-email-category={category.id}>
+				<div class="flex min-h-11 items-center gap-[12px] px-[16px] py-[12px]" class:border-t={j > 0} class:border-line={j > 0} data-email-category={category.id}>
 					<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
-						<span class="flex items-center gap-[8px] text-small font-medium">
+						<span class="flex items-center gap-[8px] text-body font-medium">
 							{category.label}
 							{#if email.saving === category.id}<Spinner size={10} />{/if}
 						</span>

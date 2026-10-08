@@ -12,8 +12,8 @@
 	let { total, current, label = "Progress" }: Props = $props();
 </script>
 
-<div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(total, Math.max(0, current))} class="flex gap-[2px]">
+<div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(total, Math.max(0, current))} class="flex gap-0.5">
 	{#each { length: total }, i (i)}
-		<span class={cx("h-[3px] flex-1 rounded-control", i + 1 < current ? "bg-accent" : i + 1 === current ? "bg-fg" : "bg-line")}></span>
+		<span class={cx("h-1 flex-1 rounded-full", i + 1 < current ? "bg-accent" : i + 1 === current ? "bg-fg-muted" : "bg-line-strong")}></span>
 	{/each}
 </div>

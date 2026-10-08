@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
+	import { AgentAccountRow, AgentAddPanel, AgentLoginPanel, Banner, Button, ConfirmDialog, DialogBody, DialogHeader, EmptyState, Icon, Menu, MenuItem, Modal, SettingsHeading, Skeleton } from "@yard/shared/ui";
 	import { type AgentAccount, AgentAccountsState, API_KEY_HINT } from "#lib/state/agent-accounts.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY } from "#lib/state/nav.ts";
@@ -68,7 +68,7 @@
 		{#snippet aside()}
 			{#if agents.loaded && agents.catalog.length > 0}
 				<div bind:this={addAnchor} class="flex-none">
-					<Button variant="secondary" size="sm" disabled={agents.busy} onclick={() => (addOpen = !addOpen)}>Add agent</Button>
+					<Button variant="secondary" size="sm" disabled={agents.busy} onclick={() => (addOpen = !addOpen)}>Add agent<Icon name="chevron-down" size={16} /></Button>
 				</div>
 			{/if}
 		{/snippet}
@@ -93,7 +93,7 @@
 		</div>
 	{:else if agents.accounts.length === 0}
 		<div data-agent-list>
-			<EmptyState class="rounded-panel! p-[16px]! text-small!" title="No agents connected">Add Claude Code, Codex or Cursor: sign in once, or paste an API key. Chats and projects then run with your account.</EmptyState>
+			<EmptyState title="No agents connected">Add Claude Code, Codex or Cursor: sign in once, or paste an API key. Chats and projects then run with your account.</EmptyState>
 		</div>
 	{:else}
 		<ul class="m-0 flex list-none flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]" data-agent-list>
@@ -105,7 +105,7 @@
 						status={account.status}
 						auth={account.auth}
 						active={account.isActive}
-						pinnedTo={account.workspaces.map((w) => `${w.name} · ${w.orgName}`)}
+						pinnedTo={account.workspaces.map((w) => `${w.name} in ${w.orgName}`)}
 						busy={agents.busy}
 						onsignin={() => agents.signIn(account.id)}
 						onreplace={() => agents.startReplace(account)}

@@ -23,8 +23,8 @@
 
 	let { processes, busy = null, onkill }: Props = $props();
 
-	const HEAD = "px-[8px] py-[6px] text-left font-mono text-small font-medium text-fg-muted";
-	const CELL = "px-[8px] py-[6px] align-middle font-mono text-small text-fg-muted";
+	const HEAD = "h-11 px-3 text-left text-small font-medium text-fg-muted";
+	const CELL = "h-11 px-3 py-2 align-middle text-small text-fg-muted";
 </script>
 
 <!-- What runs inside one container. Narrow windows keep the pid, the command and the button. -->
@@ -32,12 +32,12 @@
 	<table class="w-full table-fixed border-collapse">
 		<thead class="bg-surface">
 			<tr>
-				<th scope="col" class="{HEAD} w-[62px]">PID</th>
-				<th scope="col" class="{HEAD} w-[84px] max-sm:hidden">USER</th>
-				<th scope="col" class={HEAD}>COMMAND</th>
-				<th scope="col" class="{HEAD} w-[92px] max-sm:hidden">ELAPSED</th>
-				<th scope="col" class="{HEAD} w-[74px] !text-right">MEMORY</th>
-				{#if onkill}<th scope="col" class="{HEAD} w-[58px]"><span class="sr-only">Actions</span></th>{/if}
+				<th scope="col" class="{HEAD} w-[72px]">PID</th>
+				<th scope="col" class="{HEAD} w-[96px] max-sm:hidden">User</th>
+				<th scope="col" class={HEAD}>Command</th>
+				<th scope="col" class="{HEAD} w-[104px] max-sm:hidden">Elapsed</th>
+				<th scope="col" class="{HEAD} w-[96px] !text-right">Memory</th>
+				{#if onkill}<th scope="col" class="{HEAD} w-[76px]"><span class="sr-only">Actions</span></th>{/if}
 			</tr>
 		</thead>
 		<tbody>
@@ -45,19 +45,19 @@
 				<tr class="border-t border-line" data-process={process.pid}>
 					<td class="{CELL} tabular-nums text-fg-muted">{process.pid}</td>
 					<td class="{CELL} truncate max-sm:hidden">{process.user}</td>
-					<td class="{CELL} truncate !text-fg" title={process.command}>{process.command}</td>
+					<td class="{CELL} truncate font-mono !text-fg" title={process.command}>{process.command}</td>
 					<td class="{CELL} tabular-nums max-sm:hidden">{process.elapsed}</td>
 					<td class="{CELL} text-right tabular-nums">{process.memory}</td>
 					{#if onkill}
-						<td class="px-[6px] py-[4px] text-right align-middle">
+						<td class="px-2 py-1.5 text-right align-middle">
 							<button
 								type="button"
 								disabled={busy !== null}
 								aria-label={`Kill process ${process.pid}`}
-								class="inline-flex items-center gap-[5px] rounded-control border border-danger bg-transparent px-[8px] py-[3px] text-small text-danger-text transition-colors duration-100 hover:bg-danger-bg disabled:opacity-55"
+								class="inline-flex h-8 items-center gap-1.5 rounded-control border border-danger bg-transparent px-3 text-small font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg disabled:opacity-55"
 								onclick={() => onkill(process)}
 							>
-								{#if busy === process.pid}<Spinner size={9} tone="current" />{/if}Kill
+								{#if busy === process.pid}<Spinner size={12} tone="current" />{/if}Kill
 							</button>
 						</td>
 					{/if}

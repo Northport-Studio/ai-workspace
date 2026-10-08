@@ -27,14 +27,14 @@
 	const hidden = $derived(Math.max(0, filled.length - preview));
 </script>
 
-<div class={cx("flex flex-col gap-[2px] rounded-panel px-[12px] py-[6px]", kind === "merged" ? "border border-ok bg-ok-bg" : "bg-transparent")} data-conflict-context={kind}>
+<div class={cx("flex flex-col gap-0.5 rounded-panel px-3 py-1.5", kind === "merged" ? "border border-line bg-ok-bg" : "bg-transparent")} data-conflict-context={kind}>
 	{#if kind === "merged"}
-		<span class="text-small text-fg-muted"><span class="text-ok-text">Merged</span> from {from ?? "one side"} · +{added} −{removed}</span>
+		<span class="text-small text-fg-muted"><span class="font-medium text-ok-text">Merged</span> from {from ?? "one side"}: <span class="text-ok-text">+{added}</span> <span class="text-danger-text">−{removed}</span></span>
 	{/if}
 	{#each shown as line, i (i)}
 		<span class="truncate whitespace-pre font-mono text-small text-fg-muted">{line || " "}</span>
 	{/each}
 	{#if hidden > 0}
-		<span class="font-mono text-small text-fg-muted">{hidden} more line{hidden === 1 ? "" : "s"}</span>
+		<span class="text-small text-fg-muted">{hidden} more line{hidden === 1 ? "" : "s"}</span>
 	{/if}
 </div>

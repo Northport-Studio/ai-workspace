@@ -2,9 +2,9 @@
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"];
 
-/** `0 B`, `820 MB`, `1.2 GB`: binary steps, one decimal below ten. Null (not measured) is a dash. */
+/** `0 B`, `820 MB`, `1.2 GB`: binary steps, one decimal below ten. Null (not measured) is "None". */
 export function bytes(value: number | null | undefined): string {
-	if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+	if (value === null || value === undefined || !Number.isFinite(value)) return "None";
 	let n = Math.max(0, value);
 	let unit = 0;
 	while (n >= 1024 && unit < UNITS.length - 1) {
@@ -16,7 +16,7 @@ export function bytes(value: number | null | undefined): string {
 
 /** `38%`, `212%`; under ten with one decimal. */
 export function percent(value: number | null | undefined): string {
-	if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+	if (value === null || value === undefined || !Number.isFinite(value)) return "None";
 	return `${value < 10 ? Number(value.toFixed(1)) : Math.round(value)}%`;
 }
 

@@ -48,7 +48,7 @@
 
 <div class="flex flex-col gap-[8px]">
 	<h1 class="m-0 text-h2 font-semibold">Check your email</h1>
-	<p class="m-0 text-small text-fg-muted">We sent a 6-digit code to <span class="break-all text-fg">{auth.user?.email}</span>.</p>
+	<p class="m-0 text-body text-fg-muted">We sent a 6-digit code to <span class="break-all text-fg">{auth.user?.email}</span>.</p>
 </div>
 
 <form
@@ -61,7 +61,7 @@
 	}}
 >
 	<CodeInput value={code} error={auth.error} oninput={(v) => (code = v)} oncomplete={verify} />
-	<Button variant="primary" type="submit" full loading={pending === "verify"} disabled={code.length !== 6 || auth.busy} class="rounded-panel! p-[12px]! text-small!!">Verify email</Button>
+	<Button size="lg" variant="primary" type="submit" full loading={pending === "verify"} disabled={code.length !== 6 || auth.busy}>Verify email</Button>
 </form>
 
 <div class="flex flex-wrap items-center justify-between gap-[8px]">

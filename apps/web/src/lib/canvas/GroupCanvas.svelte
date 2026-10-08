@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Block, BlockOf } from "@yard/shared/canvas";
-	import { Badge, Button, cx } from "@yard/shared/ui";
+	import { Button, cx, Status, Tag } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import CanvasBlock from "./CanvasBlock.svelte";
 	import { displayUrl, type CanvasState } from "./canvas.svelte.ts";
@@ -25,10 +25,12 @@
 	const pickedNote = $derived(picked?.type === "note" ? picked.id : null);
 	const pickedFragment = $derived(pickedNote ? canvas.noteFragment(pickedNote) : null);
 	const dropActive = $derived(canvas.dropTargetId === group.id);
-	// `IN N PROJECTS` for the picked block too: the window shows it as the canvas does.
+	// `In N projects` for the picked block too: the window shows it as the canvas does.
 	const pickedBadge = $derived(picked ? canvas.badgeFor(picked) : undefined);
 
-	const KIND: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", link: "LINK", file: "FILE", context: "GROUP", repo: "REPO", code: "FILE" };
+	const KIND: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", link: "Link", file: "File", context: "Group", repo: "Repository", code: "File" };
+	const kindOf = (type: Block["type"]): string => KIND[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
+	const STATUS_TONE = { amber: "warn", red: "danger", green: "ok" } as const;
 	const preview = (child: Block) => {
 		if (child.type === "context") {
 			const inside = canvas.childrenOf(child.id).length;
@@ -65,7 +67,7 @@
 		bind:this={area}
 		bind:clientWidth={view.size.w}
 		bind:clientHeight={view.size.h}
-		class={cx("canvas-dots relative min-h-[200px] min-w-0 flex-1 touch-none select-none overflow-hidden bg-bg outline-offset-[-2px]", dropActive && "outline-2 outline-accent outline-dashed")}
+		class={cx("canvas-dots relative min-h-[200px] min-w-0 flex-1 touch-none select-none overflow-hidden bg-bg outline-offset-[-2px]", dropActive && "outline-2 outline-focus outline-dashed")}
 		style="background-position:{view.viewport.x}px {view.viewport.y}px;background-size:{20 * view.viewport.zoom}px {20 * view.viewport.zoom}px"
 		data-group-canvas={group.id}
 		data-drop-active={dropActive ? "" : undefined}
@@ -80,21 +82,21 @@
 			{/each}
 		</div>
 		{#if children.length === 0}
-			<span class="pointer-events-none absolute inset-0 flex items-center justify-center p-[24px] text-center text-small text-fg-muted">Nothing in this group yet. Drag blocks here from the canvas.</span>
+			<span class="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-body text-fg-muted">Nothing in this group yet. Drag blocks here from the board.</span>
 		{/if}
-		<span class={cx("pointer-events-none absolute bottom-[10px] left-[12px] right-[12px] truncate text-small", dropActive ? "text-accent-text" : "text-fg-muted")}>
-			{dropActive ? `Release to move it into ${group.title}` : canvas.readOnly ? "Read-only while the runner is offline" : "Drag blocks in from the canvas · drag one out of the window to take it out"}
+		<span class={cx("pointer-events-none absolute bottom-2.5 left-3 right-3 truncate text-small", dropActive ? "text-fg" : "text-fg-muted")}>
+			{dropActive ? `Release to move it into ${group.title}` : canvas.readOnly ? "Read-only while the runner is offline" : "Drag blocks in from the board, or drag one out of the window to take it out"}
 		</span>
 	</div>
 
 	{#if picked}
 		<!-- The picked block, larger: a note to write in, a picture, what a group inside holds. -->
 		<div class="flex max-h-[45%] min-h-0 flex-none flex-col border-t border-line bg-surface sm:max-h-none sm:w-[340px] sm:border-l sm:border-t-0" data-group-picked={picked.id}>
-			<div class="flex flex-none items-center gap-[10px] border-b border-line px-[12px] py-[10px]">
-				<Badge tone="muted" size="xs">{KIND[picked.type] ?? picked.type.toUpperCase()}</Badge>
-				{#if pickedBadge}<span class="flex flex-none" title={canvas.badgeTitle(picked)} data-picked-badge><Badge tone="accent-solid" size="xs">{pickedBadge}</Badge></span>{/if}
-				<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-					<span class="truncate text-small font-medium">{canvas.titleOf(picked)}</span>
+			<div class="flex flex-none items-center gap-2.5 border-b border-line px-3 py-2.5">
+				<Tag>{kindOf(picked.type)}</Tag>
+				{#if pickedBadge}{@const tone = canvas.badgeTone(picked)}<span class="flex flex-none" title={canvas.badgeTitle(picked)} data-picked-badge>{#if tone === "accent"}<Tag>{pickedBadge}</Tag>{:else}<Status label={pickedBadge} tone={STATUS_TONE[tone]} />{/if}</span>{/if}
+				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span class="truncate text-body font-semibold">{canvas.titleOf(picked)}</span>
 					{#if preview(picked)}<span class="truncate text-small text-fg-muted">{preview(picked)}</span>{/if}
 				</span>
 				{#if !canvas.readOnly}
@@ -103,7 +105,7 @@
 			</div>
 			<div class="min-h-0 flex-1 overflow-auto">
 				{#if picked.type === "note" && pickedFragment}
-					<div class="paper min-h-full bg-surface py-[14px] pl-[26px] pr-[16px] text-fg">
+					<div class="paper min-h-full bg-surface py-[14px] pl-[26px] pr-4 text-fg">
 						<RichEditor
 							fragment={pickedFragment}
 							provider={canvas.provider}
@@ -118,19 +120,19 @@
 					<img src={canvas.host.fileUrl(picked.file)} alt={picked.title} class="max-h-[360px] w-full object-contain" />
 				{:else if picked.type === "context"}
 					<!-- A group inside the group: what it holds, one line each. Opening it goes one level in. -->
-					<div class="flex flex-col gap-[4px] px-[12px] py-[10px]" data-nested-group={picked.id}>
+					<div class="flex flex-col gap-1 px-3 py-2.5" data-nested-group={picked.id}>
 						{#each canvas.childrenOf(picked.id) as inner (inner.id)}
-							<span class="flex min-w-0 items-center gap-[8px] text-small text-fg">
-								<Badge tone="muted" size="xs">{KIND[inner.type] ?? inner.type.toUpperCase()}</Badge>
+							<span class="flex min-w-0 items-center gap-2 text-body text-fg">
+								<Tag>{kindOf(inner.type)}</Tag>
 								<span class="min-w-0 flex-1 truncate">{canvas.titleOf(inner)}</span>
 							</span>
 						{:else}
 							<span class="text-small text-fg-muted">Nothing in this group yet.</span>
 						{/each}
-						<div class="mt-[4px]"><Button variant="secondary" size="sm" onclick={() => canvas.expand(picked.id)}>Open this group</Button></div>
+						<div class="mt-1"><Button variant="secondary" size="sm" onclick={() => canvas.expand(picked.id)}>Open this group</Button></div>
 					</div>
 				{:else}
-					<div class="px-[12px] py-[10px]"><Button variant="secondary" size="sm" onclick={() => canvas.expand(picked.id)}>Open</Button></div>
+					<div class="px-3 py-2.5"><Button variant="secondary" size="sm" onclick={() => canvas.expand(picked.id)}>Open</Button></div>
 				{/if}
 			</div>
 		</div>

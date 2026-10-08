@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { StatusTone } from "../Status.svelte";
+
 	export type SubagentStatus = "running" | "completed" | "failed" | "stopped";
 
 	export interface SubagentRow {
@@ -17,11 +19,11 @@
 		canStop: boolean;
 	}
 
-	const STATUS: Record<SubagentStatus, { tone: "accent" | "green" | "red" | "muted"; label: string }> = {
-		running: { tone: "accent", label: "running" },
-		completed: { tone: "green", label: "done" },
-		failed: { tone: "red", label: "failed" },
-		stopped: { tone: "muted", label: "stopped" },
+	const STATUS: Record<SubagentStatus, { tone: StatusTone; label: string }> = {
+		running: { tone: "info", label: "Running" },
+		completed: { tone: "ok", label: "Done" },
+		failed: { tone: "danger", label: "Failed" },
+		stopped: { tone: "neutral", label: "Stopped" },
 	};
 
 	export const subagentStatus = (status: SubagentStatus) => STATUS[status];
@@ -38,10 +40,8 @@
 </script>
 
 <script lang="ts">
-	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
-	import Spinner from "../Spinner.svelte";
-	import StatusDot from "../StatusDot.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		subagents: SubagentRow[];
@@ -59,41 +59,38 @@
 	let { subagents, now, stopping = [], title, onopen, onstop }: Props = $props();
 </script>
 
-<section class="flex flex-col gap-[3px]" aria-label={title ?? "Subagents"} data-subagent-list>
+<section class="flex flex-col gap-1" aria-label={title ?? "Subagents"} data-subagent-list>
 	{#if title}
-		<h3 class="m-0 px-[6px] font-mono text-small font-medium text-fg-muted">{title}</h3>
+		<h3 class="m-0 px-1.5 text-small font-medium text-fg-muted">{title}</h3>
 	{/if}
-	<ul class="m-0 flex list-none flex-col gap-[2px] p-0">
+	<ul class="m-0 flex list-none flex-col gap-0.5 p-0">
 		{#each subagents as row (row.id)}
 			{@const status = STATUS[row.status]}
 			{@const halting = stopping.includes(row.id)}
-			<li class="group flex min-w-0 items-center gap-[6px] rounded-control pr-[4px] transition-colors duration-100 hover:bg-surface-hover" data-subagent={row.id} data-subagent-status={row.status}>
-				<button type="button" class="flex min-w-0 flex-1 cursor-pointer items-start gap-[8px] border-none bg-transparent px-[6px] py-[5px] text-left" title="Open {row.description}" onclick={() => onopen(row.id)}>
-					<span class="flex h-[17px] w-[10px] flex-none items-center justify-center">
-						{#if row.status === "running"}<Spinner size={10} />{:else}<StatusDot tone={status.tone} size={7} />{/if}
-					</span>
-					<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-						<span class="flex min-w-0 items-baseline gap-[8px]">
-							<span class="min-w-0 flex-1 truncate text-small text-fg">{row.description}</span>
-							<span class="flex-none font-mono text-small text-fg-muted tabular-nums" data-subagent-duration>{subagentDuration(row, now)}</span>
+			<li class="group flex min-w-0 items-center gap-1.5 rounded-control pr-1 transition-colors duration-150 hover:bg-surface-hover" data-subagent={row.id} data-subagent-status={row.status}>
+				<button type="button" class="flex min-w-0 flex-1 cursor-pointer items-start gap-2 border-none bg-transparent px-1.5 py-1.5 text-left" title="Open {row.description}" onclick={() => onopen(row.id)}>
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span class="flex min-w-0 items-baseline gap-2">
+							<span class="min-w-0 flex-1 truncate text-body text-fg">{row.description}</span>
+							<span class="flex-none text-small text-fg-muted tabular-nums" data-subagent-duration>{subagentDuration(row, now)}</span>
 						</span>
-						<span class="flex min-w-0 items-baseline gap-[6px] font-mono text-small text-fg-muted">
-							<span class={cx("flex-none", row.status === "running" ? "text-accent-text" : row.status === "failed" ? "text-danger-text" : "text-fg-muted")} data-subagent-state>{halting ? "stopping…" : status.label}</span>
-							{#if row.agentType}<span aria-hidden="true">·</span><span class="flex-none">{row.agentType}</span>{/if}
-							{#if row.status === "running" && row.lastStep}<span aria-hidden="true">·</span><span class="min-w-0 truncate">{row.lastStep}</span>{/if}
+						<span class="flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
+							<span class="flex-none" data-subagent-state><Status variant="plain" tone={halting ? "neutral" : status.tone} label={halting ? "Stopping…" : status.label} /></span>
+							{#if row.agentType}<span class="flex-none">{row.agentType}</span>{/if}
+							{#if row.status === "running" && row.lastStep}<span class="min-w-0 truncate">{row.lastStep}</span>{/if}
 						</span>
 					</span>
-					<Icon name="chevron-right" size={11} class="mt-[3px] flex-none text-fg-muted" />
+					<Icon name="chevron-right" size={16} class="mt-1 flex-none text-fg-muted" />
 				</button>
 				{#if onstop && row.canStop}
 					<button
 						type="button"
-						class="flex flex-none cursor-pointer items-center gap-[4px] rounded-control border border-line bg-transparent px-[6px] py-[2px] font-mono text-small text-fg-muted transition-colors duration-100 hover:border-line-strong hover:text-fg disabled:cursor-default disabled:opacity-60"
+						class="flex h-7 flex-none cursor-pointer items-center gap-1 rounded-control border border-line-strong bg-transparent px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
 						disabled={halting}
 						title="Stop this subagent only; the agent carries on"
 						aria-label="Stop {row.description}"
 						data-subagent-stop
-						onclick={() => onstop(row.id)}><Icon name="stop" size={9} />Stop</button
+						onclick={() => onstop(row.id)}><Icon name="stop" size={14} />Stop</button
 					>
 				{/if}
 			</li>

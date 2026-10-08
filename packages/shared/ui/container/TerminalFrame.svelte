@@ -18,18 +18,18 @@
 	let { message, onreconnect, notice, children, direct = false }: Props = $props();
 </script>
 
-<div class="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-auto bg-bg px-[12px] py-[8px] font-mono text-small text-fg">
+<div class="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-auto bg-bg px-3 py-2 font-mono text-small text-fg">
 	{#if children}{@render children()}{/if}
 	{#if direct && !message && !notice}
-		<span class="pointer-events-none absolute right-[14px] top-[8px] z-10 font-mono text-small text-fg-muted" data-terminal-route="direct" title="Connected straight to the runner, not through the API">direct</span>
+		<span class="pointer-events-none absolute right-3.5 top-2 z-10 font-sans text-small text-fg-muted" data-terminal-route="direct" title="Connected straight to the runner, not through the API">Direct</span>
 	{/if}
 	{#if notice && !message}
-		<span class="pointer-events-none absolute right-[14px] top-[8px] z-10 rounded-control border border-line-strong bg-surface px-[8px] py-[3px] text-small text-fg shadow-overlay" role="status" data-terminal-notice>{notice}</span>
+		<span class="pointer-events-none absolute right-3.5 top-2 z-10 rounded-control border border-line bg-surface px-2 py-1 font-sans text-small text-fg shadow-overlay" role="status" data-terminal-notice>{notice}</span>
 	{/if}
 	{#if message}
-		<div class="absolute inset-0 flex flex-col items-center justify-center gap-[10px] bg-bg text-fg-muted" role="status">
+		<div class="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-bg font-sans text-body text-fg-muted" role="status">
 			<span>{message}</span>
-			{#if onreconnect}<Button size="sm" variant="secondary" onclick={() => onreconnect()}>Reconnect</Button>{/if}
+			{#if onreconnect}<Button size="md" variant="secondary" onclick={() => onreconnect()}>Reconnect</Button>{/if}
 		</div>
 	{/if}
 </div>

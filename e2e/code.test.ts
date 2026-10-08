@@ -29,7 +29,7 @@ const editorReady = (scope: string) => page.waitForSelector(`[data-file-workbenc
 const highlightNotes = () => page.locator("[data-explorer-highlights] input").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
 /** The name of the file open in the workbench (the tree row also carries its git status letter). */
 const openFile = async () => (await page.locator("[role=treeitem][aria-selected='true']").innerText()).split("\n")[0]!.trim();
-const codeBlocks = () => page.locator(TOP, { hasText: "FILE · RO" });
+const codeBlocks = () => page.locator(`${TOP}[data-kind="code"]`);
 /** What the runner has on disk, by glob under its data directory. */
 const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
 async function openExplorer() {
@@ -65,18 +65,18 @@ describe("the repository explorer", () => {
 			await page.click("[data-explorer-code] >> text=Highlight lines");
 			await until("three highlights in the list", () => page.locator("[data-explorer-highlights] input").count(), (n) => n === 3);
 			const list = await page.locator("[data-explorer-highlights]").innerText();
-			expect(list).toContain("HIGHLIGHTS · 3");
+			expect(list).toContain("Highlights (3)");
 			expect(list).toContain("users/BulkActionBar.tsx:3–9");
 			expect(await highlightNotes()).toContain("Keep these props");
-			await page.waitForSelector("[data-bid] >> text=3 highlight(s)", T);
+			await page.waitForSelector("[data-bid] >> text=3 highlights", T);
 
 			// A note can be edited in the list.
 			await page.locator("[data-explorer-highlights] input").nth(1).fill("Grid lives here");
 			// A star in the tree highlights a whole file, and takes it away again.
 			await page.click("[data-explorer-tree] [aria-label='Highlight UserTable.tsx']");
-			await page.waitForSelector("[data-bid] >> text=4 highlight(s)", T);
+			await page.waitForSelector("[data-bid] >> text=4 highlights", T);
 			await page.click("[data-explorer-tree] [aria-label='Remove highlight from UserTable.tsx']");
-			await page.waitForSelector("[data-bid] >> text=3 highlight(s)", T);
+			await page.waitForSelector("[data-bid] >> text=3 highlights", T);
 			// A highlight in the list jumps to its file and lines.
 			await page.click("[data-explorer-tree] >> text=UserTable.tsx");
 			await page.click("[data-explorer-highlights] button:has-text('BulkActionBar.tsx:3–9')");
@@ -115,7 +115,7 @@ describe("the repository explorer", () => {
 			// The runner has the highlights (the edited note included) before everyone leaves.
 			await until("the runner has the highlights", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.some((f) => f.includes("Grid lives here") && f.includes("Keep these props")), 15_000);
 			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlight(s)`, { timeout: 20_000 });
+			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlights`, { timeout: 20_000 });
 			await page.locator(TOP, { hasText: ":3–9" }).dblclick({ position: { x: 150, y: 14 } });
 			await picked("3-9");
 			const notes = await highlightNotes();
@@ -135,7 +135,7 @@ describe("the repository explorer", () => {
 				await page.click(`[data-explorer-tree] button:text-is('${file}')`);
 				await page.locator("[data-explorer-code]").getByRole("button", { name: "Extract this file" }).click();
 				await page.waitForSelector("[data-repo-explorer]", { state: "detached", ...T });
-				const block = page.locator(TOP, { hasText: "FILE · RO" }).filter({ hasText: file });
+				const block = page.locator(`${TOP}[data-kind="code"]`).filter({ hasText: file });
 				await block.locator("[data-file-view='preview']").waitFor(T);
 				return block;
 			};

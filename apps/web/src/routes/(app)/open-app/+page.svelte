@@ -17,7 +17,7 @@
 		<p class="m-0 break-all font-mono text-small text-fg-muted">{opener.url}</p>
 		{#if opener.error}
 			<Banner tone="red">{opener.error}</Banner>
-			<div><Button variant="secondary" size="sm" href="/">Back to Yard</Button></div>
+			<Button variant="secondary" size="lg" full href="/">Go back to Yard</Button>
 		{:else}
 			<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Signing you in to the app's host</div>
 		{/if}

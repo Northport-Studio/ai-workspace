@@ -11,7 +11,7 @@
 		class?: string;
 	}
 
-	let { text = "Runner offline · read-only", detail, class: klass = "" }: Props = $props();
+	let { text = "Runner offline, read-only", detail, class: klass = "" }: Props = $props();
 </script>
 
 <!-- Red, where the rest of the canvas chrome is neutral: nothing on the canvas can be changed while it shows. -->
@@ -19,10 +19,10 @@
 	role="status"
 	title={detail}
 	class={cx(
-		"flex cursor-default items-center gap-[9px] whitespace-nowrap rounded-full border border-danger bg-[color-mix(in_srgb,var(--danger)_16%,var(--surface))] py-[7px] pl-[11px] pr-[14px] text-small font-semibold text-danger-text shadow-overlay",
+		"flex h-8 cursor-default items-center gap-2 whitespace-nowrap rounded-control border border-line bg-danger-bg px-3 text-small font-medium text-danger-text shadow-overlay",
 		klass,
 	)}
 >
-	<Spinner size={10} tone="current" class="text-danger-text" />
+	<Spinner size={14} tone="current" class="text-danger-text" />
 	{text}
 </div>

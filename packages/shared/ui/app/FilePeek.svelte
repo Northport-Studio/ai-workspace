@@ -20,7 +20,7 @@
 		name: string;
 		/** Where it is, as a terminal shows it: `~/atlas/web/src/components`. */
 		location: string;
-		/** Language, lines and size: `TypeScript · 182 lines · 5.4 KB`. */
+		/** Language, lines and size: `TypeScript, 182 lines, 5.4 KB`. */
 		meta?: string;
 		status: "loading" | "ready" | "binary" | "error";
 		lines?: FilePeekLine[];
@@ -43,10 +43,10 @@
 
 {#snippet body()}
 	<div class="flex min-w-0 items-start gap-[8px] border-b border-line px-[10px] py-[8px]">
-		<Icon name="file" size={13} class="mt-[2px] flex-none text-fg-muted" />
+		<Icon name="file" size={16} class="mt-0.5 flex-none text-fg-muted" />
 		<div class="flex min-w-0 flex-1 flex-col gap-[1px]">
 			<span class="truncate font-mono text-small text-fg">{name}</span>
-			<span class="truncate text-small text-fg-muted" title={location}>{location}</span>
+			<span class="truncate font-mono text-small text-fg-muted" title={location}>{location}</span>
 			{#if meta}<span class="truncate text-small text-fg-muted">{meta}</span>{/if}
 		</div>
 	</div>
@@ -71,7 +71,7 @@
 	{:else}
 		<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">{error || "Could not read the file."}</p>
 	{/if}
-	<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">Click to open{mark ? ` · line ${mark}` : ""}</div>
+	<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">Click to open{mark ? ` at line ${mark}` : ""}</div>
 {/snippet}
 
 {#if inline}

@@ -5,7 +5,7 @@
 		label: string;
 		href: string;
 		active: boolean;
-		/** Mono counter after the label. */
+		/** Counter after the label. */
 		count?: number | string;
 	}
 </script>
@@ -39,13 +39,13 @@
 </script>
 
 <!-- Organization settings and Account share this: the sections on the left, the open one beside them. -->
-<div class="grid grid-cols-1 gap-[18px] md:grid-cols-[minmax(0,190px)_minmax(0,1fr)] md:gap-[28px]">
-	<nav bind:this={nav} aria-label={label} class="-mx-[16px] flex gap-[2px] overflow-x-auto px-[16px] md:mx-0 md:flex-col md:overflow-visible md:px-0">
+<div class="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,200px)_minmax(0,1fr)] md:gap-7">
+	<nav bind:this={nav} aria-label={label} class="-mx-4 flex gap-0.5 overflow-x-auto px-4 md:mx-0 md:flex-col md:overflow-visible md:px-0">
 		{#each items as item (item.id)}
 			<div class="flex-none" data-settings-nav={item.id}><NavRow label={item.label} href={item.href} active={item.active} count={item.count} /></div>
 		{/each}
 	</nav>
-	<div class="flex min-w-0 flex-col gap-[12px]">
+	<div class="flex min-w-0 flex-col gap-3">
 		{@render children()}
 	</div>
 </div>

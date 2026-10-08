@@ -4,7 +4,13 @@ import { RunnersState, runnerSpec, type Runner } from "#lib/state/runners.svelte
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 
-const KIND = { official: "official", "official-pro": "official · Pro", org: "org", personal: "personal" } as const;
+const KIND = { official: "Official", "official-pro": "Official Pro", org: "Organization", personal: "Personal" } as const;
+
+/** `northport-gpu-01 (Official, RTX 4090)`: a runner's name, then what else is worth knowing, in brackets. */
+const optionLabel = (name: string, details: (string | null | undefined | false)[]): string => {
+	const rest = details.filter(Boolean);
+	return rest.length ? `${name} (${rest.join(", ")})` : name;
+};
 
 /** The Runner tab: where the workspace runs, what that machine is, and moving it to another one. */
 export class RunnerSettings {
@@ -47,11 +53,11 @@ export class RunnerSettings {
 	get options(): SelectOption[] {
 		const options = this.runners.online.filter((runner) => runner.kind !== "personal" || runner.mine).map((runner) => {
 			const gpu = runner.capabilities?.gpu[0]?.replace(/^NVIDIA\s+(GeForce\s+)?/i, "");
-			return { value: runner.id, label: [runner.name, KIND[runner.kind], gpu].filter(Boolean).join(" · ") };
+			return { value: runner.id, label: optionLabel(runner.name, [KIND[runner.kind], gpu]) };
 		});
 		// The current runner stays in the list even when it is offline (or the list has not loaded).
 		const current = this.#workspace.runner;
-		if (current && !options.some((option) => option.value === current.id)) options.unshift({ value: current.id, label: `${current.name} · ${KIND[current.kind]}${current.online ? "" : " · offline"}` });
+		if (current && !options.some((option) => option.value === current.id)) options.unshift({ value: current.id, label: optionLabel(current.name, [KIND[current.kind], !current.online && "offline"]) });
 		return options;
 	}
 

@@ -32,7 +32,7 @@
 	});
 	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 	// Collapsed, git is not read: the header follows what the project knows, which stays live.
-	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(" · "));
+	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(", "));
 
 	/** Below this width the commit list sits above the diff instead of beside it. */
 	const NARROW = 640;
@@ -70,7 +70,7 @@
 	});
 
 	const barStatus = $derived(
-		resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? ` · ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null,
+		resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? `, ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null,
 	);
 
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
@@ -160,7 +160,7 @@
 				{/if}
 			</div>
 			<div class="flex min-w-0 flex-col gap-[8px] p-[10px]" data-git-diff>
-				<span class="truncate font-mono text-small font-medium text-fg-muted">{heading.toUpperCase()}</span>
+				<span class="truncate text-small font-medium text-fg-muted">{heading}</span>
 				{#if git.error}
 					<p class="m-0 text-small text-danger-text">{git.error}</p>
 				{/if}

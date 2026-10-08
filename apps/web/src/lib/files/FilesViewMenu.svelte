@@ -24,12 +24,12 @@
 	aria-expanded={open}
 	data-files-view-menu
 	class={[
-		"grid size-[20px] flex-none place-items-center rounded-control border-none bg-transparent p-0",
+		"grid size-6 flex-none place-items-center rounded-control border-none bg-transparent p-0",
 		tone === "paper" ? "text-fg-muted hover:bg-surface-hover hover:text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
 	]}
 	onclick={() => (open = !open)}
 >
-	<Icon name="dots" size={12} />
+	<Icon name="dots" size={16} />
 </button>
 
 {#if open && anchor}

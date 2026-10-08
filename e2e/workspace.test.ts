@@ -368,7 +368,7 @@ describe("the workspace frame", () => {
 			const base = await until("a clean history", history, (h) => h.dirty.length === 0 && !!h.head);
 			const baseline = base.commits.find((commit) => commit.sha === base.head)!;
 			await unsaved(alex).waitFor({ state: "detached", ...T });
-			await footer(alex, new RegExp(`^${baseline.short} · main`)).waitFor(T);
+			await footer(alex, new RegExp(`^${baseline.short} on main`)).waitFor(T);
 
 			const start = await posOf(alex, thread);
 			const box = await boxOf(byId(alex, thread));
@@ -383,7 +383,7 @@ describe("the workspace frame", () => {
 			await unsaved(alex).getByRole("button").click();
 			const panel = alex.getByRole("dialog", { name: "Save to history" });
 			await panel.waitFor(T);
-			expect(await panel.innerText()).toContain("SAVE TO HISTORY · 1 CHANGE");
+			expect(await panel.innerText()).toContain("Save to history, 1 change");
 			await panel.getByLabel("Change description").fill("Moved the support thread");
 			await panel.getByRole("button", { name: "Save" }).click();
 			await toast(alex, "Saved to history").waitFor(T);
@@ -392,7 +392,7 @@ describe("the workspace frame", () => {
 
 			const after = await until("the new head", history, (h) => h.head !== base.head && h.dirty.length === 0);
 			expect(after.commits[0]!.message).toBe("Moved the support thread");
-			await footer(alex, new RegExp(`^${after.commits[0]!.short} · main`)).click();
+			await footer(alex, new RegExp(`^${after.commits[0]!.short} on main`)).click();
 			const list = alex.getByRole("dialog", { name: "Workspace history" });
 			await list.locator("li").first().waitFor(T);
 			const top = list.locator("li").first();
@@ -635,9 +635,9 @@ describe("the workspace frame", () => {
 			await openPalette();
 			await search.fill("workspace settings");
 			const titles = await palette.locator("[role='option']").allInnerTexts();
-			for (const tab of ["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]) expect(titles.some((title) => title.includes(`Workspace settings · ${tab}`))).toBe(true);
+			for (const tab of ["General", "Runner", "Resources", "Processes", "Projects", "Access", "Apps"]) expect(titles.some((title) => title.includes(`Workspace settings: ${tab}`))).toBe(true);
 			await search.fill("workspace settings runner");
-			expect(await selectedRow()).toContain("Workspace settings · Runner");
+			expect(await selectedRow()).toContain("Workspace settings: Runner");
 			await alex.keyboard.press("Enter");
 			await alex.locator("[data-dialog='workspace-settings']").waitFor(T);
 			expect(new URL(alex.url()).search).toBe("?settings=runner");
@@ -679,7 +679,7 @@ describe("the workspace frame", () => {
 			await until("a note is added", () => topCount(alex), (n) => n === before + 1);
 			await alex.keyboard.press("Escape");
 			await openPalette();
-			await search.fill("create spec");
+			await search.fill("write spec");
 			await alex.keyboard.press("Enter");
 			const spec = alex.locator("[data-dialog='create-spec']");
 			await spec.waitFor(T);
@@ -873,11 +873,11 @@ describe("the workspace frame", () => {
 			const count = await topCount(alex);
 			expect(await alex.locator("header").getByLabel("online").count()).toBe(1);
 			await e2e.stack.runner.stop();
-			const banner = alex.getByRole("status").filter({ hasText: "offline — this workspace is read-only" });
+			const banner = alex.getByRole("status").filter({ hasText: "offline, so this workspace is read-only" });
 			await banner.waitFor(T);
 			expect(await banner.innerText()).toContain("northport-gpu-01");
 			// The canvas says so itself, top centre (the banner above stays as it is).
-			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline · read-only"));
+			await until("the canvas is read-only", () => canvasStatus(alex), (t) => t.includes("Runner offline, read-only"));
 			expect(await tools(alex).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too; Select all and Fit to screen still work.
 			const free = await boxOf(alex.locator("[data-canvas-surface]"));
@@ -960,7 +960,7 @@ describe("the workspace frame", () => {
 
 				// Below the threshold minus the margin, both go back.
 				e2e.stack.runner.fakeLoad({ host: idle, boxes: {} });
-				await until("the footer is healthy again", () => status.innerText(), (t) => t.includes("Healthy"), 60_000);
+				await until("the footer is healthy again", () => status.innerText(), (t) => t.includes("Connected"), 60_000);
 				await until("the card is online again", () => mine.innerText(), (t) => t.includes("online"), 30_000);
 				await list.context().close();
 			} finally {

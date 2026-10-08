@@ -7,8 +7,9 @@
 </script>
 
 <script lang="ts">
-	import Badge from "../Badge.svelte";
+	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
 		title: string;
@@ -41,47 +42,47 @@
 </script>
 
 <!-- The repository placeholder older canvases still hold (the Repo menu of the toolbar replaced it). A block like any other: it moves by its label row and by anything that is not a field. -->
-<div class="flex h-full flex-col gap-[8px] rounded-panel border-[1.5px] border-dashed border-accent bg-surface p-[12px]">
-	<div class="flex flex-none items-center gap-[8px]">
-		<Badge class="px-[5px]!">REPO</Badge>
-		<span class="min-w-0 flex-1 text-small font-semibold">{title}</span>
-		<button type="button" aria-label="Cancel" class="border-none bg-transparent px-[6px] py-[1px] font-sans text-small text-fg-muted hover:text-fg" onclick={() => oncancel()}>×</button>
+<div class="flex h-full flex-col gap-2 rounded-panel border border-line bg-surface p-3">
+	<div class="flex flex-none items-center gap-2">
+		<Tag>Repository</Tag>
+		<span class="min-w-0 flex-1 text-body font-semibold">{title}</span>
+		<button type="button" aria-label="Cancel" class="grid size-8 place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => oncancel()}><Icon name="close" size={16} /></button>
 	</div>
 	{#if loading}
-		<span class="flex min-h-0 flex-1 items-start gap-[8px] px-[2px] py-[6px] text-small text-fg-muted"><Spinner size={10} />Loading…</span>
+		<span class="flex min-h-0 flex-1 items-start gap-2 px-0.5 py-1.5 text-small text-fg-muted"><Spinner size={14} />Loading…</span>
 	{:else}
 		<!-- Not `disabled` while busy: a disabled button swallows the press, and the block must still move by it. -->
-		<div class={["flex min-h-0 flex-1 flex-col gap-[8px] overflow-y-auto overscroll-contain transition-opacity duration-100", locked && "opacity-55"]} aria-busy={busy}>
+		<div class={["flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain transition-opacity duration-150", locked && "opacity-60"]} aria-busy={busy}>
 			{#each options as option (option.id)}
 				<button
 					type="button"
 					aria-disabled={locked}
-					class={["flex flex-none flex-col gap-[2px] rounded-panel border border-line bg-surface px-[10px] py-[8px] text-left text-fg", locked ? "cursor-grab" : "hover:border-accent"]}
+					class={["flex flex-none flex-col gap-0.5 rounded-control border border-line bg-surface px-2.5 py-2 text-left text-fg transition-colors duration-150", locked ? "cursor-grab" : "hover:bg-surface-hover"]}
 					onclick={() => {
 						if (!locked) onpick(option.id);
 					}}
 				>
-					<span class="break-words font-mono text-small">{option.label}</span>
+					<span class="break-words font-mono text-small font-medium">{option.label}</span>
 					<span class="text-small text-fg-muted">{option.description}</span>
 				</button>
 			{:else}
-				{#if emptyText}<span class="px-[2px] py-[6px] text-small text-fg-muted">{emptyText}</span>{/if}
+				{#if emptyText}<span class="px-0.5 py-1.5 text-small text-fg-muted">{emptyText}</span>{/if}
 			{/each}
 		</div>
 	{/if}
 	{#if busy}
-		<span class="flex flex-none items-center gap-[8px] px-[2px] text-small text-fg-muted" role="status"><Spinner size={10} />{busyText}</span>
+		<span class="flex flex-none items-center gap-2 px-0.5 text-small text-fg-muted" role="status"><Spinner size={14} />{busyText}</span>
 	{:else if error}
 		<!-- It stays: a pick that failed must not look like one that was never made. -->
-		<span class="flex-none break-words rounded-control border border-danger bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] px-[9px] py-[7px] text-small text-danger-text" role="alert" data-setup-error>{error}</span>
+		<span class="flex-none break-words rounded-control bg-danger-bg px-2.5 py-2 text-small text-danger-text" role="alert" data-setup-error>{error}</span>
 	{/if}
-	<div class="flex flex-none gap-[6px]">
+	<div class="flex flex-none gap-1.5">
 		<input
 			value={newValue}
 			placeholder={newPlaceholder}
 			aria-label={newPlaceholder}
 			disabled={locked}
-			class="min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-[9px] py-[7px] text-small text-fg outline-none placeholder:text-fg-muted focus:border-accent"
+			class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-2.5 text-body text-fg placeholder:text-fg-muted"
 			oninput={(e) => onnewinput(e.currentTarget.value)}
 			onkeydown={(e) => {
 				if (e.key === "Enter" && !locked) oncreate();
@@ -90,7 +91,7 @@
 		<button
 			type="button"
 			aria-disabled={locked}
-			class={["whitespace-nowrap rounded-control border-none bg-accent px-[10px] py-[7px] text-small font-semibold text-accent-contrast", locked ? "cursor-grab opacity-55" : "hover:brightness-110"]}
+			class={["h-9 whitespace-nowrap rounded-control border border-accent bg-accent px-3.5 text-body font-medium text-accent-contrast transition-colors duration-150", locked ? "cursor-grab opacity-60" : "hover:border-accent-hover hover:bg-accent-hover"]}
 			onclick={() => {
 				if (!locked) oncreate();
 			}}

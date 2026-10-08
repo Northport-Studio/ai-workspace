@@ -26,36 +26,36 @@
 
 	let { value, onchange, reachMin = 1, reachMax = 24 }: Props = $props();
 
-	const ROW = "flex items-center gap-[12px] py-[6px]";
+	const ROW = "flex items-center gap-3 py-1.5";
 </script>
 
-<div class="flex flex-col gap-[2px]" data-canvas-settings>
-	<span class="pb-[4px] font-mono text-small font-medium text-fg-muted">CANVAS</span>
+<div class="flex flex-col gap-0.5" data-canvas-settings>
+	<span class="pb-1 text-small font-medium text-fg-muted">Board</span>
 	<div class={ROW}>
-		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="text-small text-fg">Grid</span>
+		<span class="flex min-w-0 flex-1 flex-col gap-px">
+			<span class="text-body text-fg">Grid</span>
 			<span class="text-small text-fg-muted">Dots behind the blocks</span>
 		</span>
 		<Toggle checked={value.grid} label="Grid" onchange={(grid) => onchange({ grid })} />
 	</div>
 	<div class={ROW}>
-		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="text-small text-fg">Snap to blocks</span>
+		<span class="flex min-w-0 flex-1 flex-col gap-px">
+			<span class="text-body text-fg">Snap to blocks</span>
 			<span class="text-small text-fg-muted">Edges and centres line up. Hold Alt to drag freely.</span>
 		</span>
 		<Toggle checked={value.snap} label="Snap to blocks" onchange={(snap) => onchange({ snap })} />
 	</div>
 	<div class={ROW}>
-		<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="text-small text-fg">Snap to grid</span>
+		<span class="flex min-w-0 flex-1 flex-col gap-px">
+			<span class="text-body text-fg">Snap to grid</span>
 			<span class="text-small text-fg-muted">Corners land on the grid</span>
 		</span>
 		<Toggle checked={value.gridSnap} label="Snap to grid" onchange={(gridSnap) => onchange({ gridSnap })} />
 	</div>
-	<label class="flex flex-col gap-[6px] pt-[6px]">
-		<span class="flex items-baseline justify-between gap-[12px]">
-			<span class="text-small text-fg">Merge into a note</span>
-			<span class="font-mono text-small text-fg-muted" data-merge-reach>within {value.mergeReach}px</span>
+	<label class="flex flex-col gap-1.5 pt-1.5">
+		<span class="flex items-baseline justify-between gap-3">
+			<span class="text-body text-fg">Merge into a note</span>
+			<span class="text-small text-fg-muted" data-merge-reach>within {value.mergeReach}px</span>
 		</span>
 		<input
 			type="range"

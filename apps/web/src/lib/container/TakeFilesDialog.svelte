@@ -76,8 +76,8 @@
 				<EmptyState title="Nothing to take">This project has no files besides its spec and its canvas. Notes and images on its canvas can be synced to the workspace canvas from there.</EmptyState>
 			{:else}
 				<div class="flex items-center justify-between gap-[8px]">
-					<span class="font-mono text-small font-medium text-fg-muted">IN ~/{project.slug} · {take.entries.length}</span>
-					<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg" onclick={() => take.toggleAll()}>{take.allPicked ? "Select none" : "Select all"}</button>
+					<span class="text-small font-medium text-fg-muted">In <span class="font-mono">~/{project.slug}</span>: {take.entries.length}</span>
+					<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-fg" onclick={() => take.toggleAll()}>{take.allPicked ? "Select none" : "Select all"}</button>
 				</div>
 				<ul class="m-0 flex max-h-[260px] list-none flex-col overflow-auto rounded-panel border border-line p-[4px]" data-take-list>
 					{#each take.entries as entry (entry.path)}
@@ -87,7 +87,7 @@
 								<Checkbox {checked} label={entry.path} size={14} disabled={take.busy} onchange={() => take.toggle(entry.path)} />
 								<span class="flex-none text-fg-muted"><Icon name={entry.dir ? "folder" : "file"} size={14} /></span>
 								<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{entry.path}{entry.dir ? "/" : ""}</span>
-								{#if entry.dir}<span class="flex-none font-mono text-small text-fg-muted">{plural(entry.files, "file")}</span>{/if}
+								{#if entry.dir}<span class="flex-none text-small text-fg-muted">{plural(entry.files, "file")}</span>{/if}
 							</label>
 						</li>
 					{/each}

@@ -10,7 +10,7 @@
 		overflow?: boolean;
 		/** `danger` is the red destructive entry (Delete). */
 		tone?: "default" | "danger";
-		/** The action opens a menu (a `▾` after its label); `onaction` gets the button to hang it from. */
+		/** The action opens a menu (a caret after its label); `onaction` gets the button to hang it from. */
 		menu?: boolean;
 		/** Its menu is open. */
 		expanded?: boolean;
@@ -39,7 +39,7 @@
 	role="toolbar"
 	aria-label="Block actions"
 	data-nodrag="1"
-	class="flex gap-[2px] whitespace-nowrap rounded-panel border border-line-strong bg-surface p-[3px] shadow-overlay"
+	class="flex gap-0.5 whitespace-nowrap rounded-panel border border-line bg-surface p-1 shadow-overlay"
 >
 	{#each quick as action (action.id)}
 		<button
@@ -50,16 +50,15 @@
 			aria-haspopup={action.menu ? "menu" : undefined}
 			aria-expanded={action.menu ? (action.expanded ?? false) : undefined}
 			class={cx(
-				"flex items-center gap-[5px] rounded-control border-none py-[5px] text-small hover:bg-surface-active",
-				action.icon ? "px-[7px]" : "px-[9px]",
-				// The caret is decoration: generated, so it is not part of the button's text.
-				action.menu && "after:text-small after:text-fg-muted after:content-['▾']",
+				"flex h-8 min-w-8 items-center justify-center gap-1 rounded-control border-none text-small font-medium transition-colors duration-150 hover:bg-surface-hover",
+				action.icon ? "px-2" : "px-2.5",
 				action.expanded ? "bg-surface-active" : "bg-transparent",
 				action.tone === "danger" ? "text-danger-text" : "text-fg",
 			)}
 			onclick={(event) => onaction(action.id, event.currentTarget)}
 		>
-			{#if action.icon}<Icon name={action.icon} size={14} />{:else}{action.label}{/if}
+			{#if action.icon}<Icon name={action.icon} size={16} />{:else}{action.label}{/if}
+			{#if action.menu}<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />{/if}
 		</button>
 	{/each}
 	{#if hasMore}
@@ -70,10 +69,10 @@
 			aria-label="More actions"
 			aria-haspopup="menu"
 			aria-expanded={moreOpen}
-			class={cx("flex items-center rounded-control border-none px-[7px] py-[5px] text-fg hover:bg-surface-active", moreOpen ? "bg-surface-active" : "bg-transparent")}
+			class={cx("flex h-8 w-8 items-center justify-center rounded-control border-none text-fg transition-colors duration-150 hover:bg-surface-hover", moreOpen ? "bg-surface-active" : "bg-transparent")}
 			onclick={(event) => onaction("more", event.currentTarget)}
 		>
-			<Icon name="dots" size={14} />
+			<Icon name="dots" size={16} />
 		</button>
 	{/if}
 </div>

@@ -32,24 +32,24 @@
 </script>
 
 {#if items.length === 0}
-	<p class="m-0 px-[10px] py-[12px] text-small text-fg-muted" data-conflicts-empty>{empty}</p>
+	<p class="m-0 px-3 py-3 text-body text-fg-muted" data-conflicts-empty>{empty}</p>
 {:else}
-	<ul class="m-0 flex list-none flex-col gap-[2px] p-0" aria-label="Conflicts">
+	<ul class="m-0 flex list-none flex-col gap-0.5 p-0" aria-label="Conflicts">
 		{#each items as item (item.id)}
 			{@const active = item.id === activeId}
 			<li>
 				<button
 					type="button"
-					class={cx("flex w-full items-start gap-[10px] rounded-panel border-none px-[10px] py-[8px] text-left transition-colors duration-100", active ? "bg-surface-hover" : "bg-transparent hover:bg-surface-hover")}
+					class={cx("flex w-full items-start gap-2.5 rounded-control border-none px-2.5 py-2 text-left transition-colors duration-150", active ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover")}
 					aria-current={active ? "true" : undefined}
 					data-conflict-row={item.id}
 					onclick={() => onselect(item.id)}
 				>
-					<span class="mt-[2px] flex-none text-danger-text"><Icon name={ICON[item.kind]} size={14} /></span>
-					<span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-						<span class="flex items-baseline gap-[8px]">
-							<span class="min-w-0 flex-1 truncate text-small font-medium text-fg">{item.name}</span>
-							{#if item.when}<span class="flex-none font-mono text-small text-fg-muted">{item.when}</span>{/if}
+					<span class="mt-0.5 flex-none text-danger-text"><Icon name={ICON[item.kind]} size={16} /></span>
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span class="flex items-baseline gap-2">
+							<span class="min-w-0 flex-1 truncate text-body font-medium text-fg">{item.name}</span>
+							{#if item.when}<span class="flex-none text-small text-fg-muted">{item.when}</span>{/if}
 						</span>
 						<span class="truncate font-mono text-small text-fg-muted">{item.path}</span>
 						<span class="truncate text-small text-fg-muted">{item.sides}</span>

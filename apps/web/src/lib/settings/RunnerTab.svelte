@@ -1,6 +1,6 @@
 <script lang="ts">
 	/* Runner: the machine this workspace lives on, moving it to another one, and whether its containers get the GPU and Docker. */
-	import { Banner, ConfirmDialog, Pill, Select, SettingsSection, StatusDot, ToggleRow } from "@yard/shared/ui";
+	import { Banner, ConfirmDialog, Select, SettingsSection, Status, Tag, ToggleRow } from "@yard/shared/ui";
 	import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 	import type { RunnerSettings } from "./runner.svelte.ts";
@@ -21,18 +21,17 @@
 </script>
 
 <SettingsSection title="This workspace runs on" description={canManage ? undefined : "Organization owners and admins can change these."}>
-	<div class="flex min-w-0 flex-col gap-[6px] rounded-panel bg-bg px-[12px] py-[10px]" data-runner-card data-online={current?.online ?? false}>
+	<div class="flex min-w-0 flex-col gap-[6px] rounded-panel border border-line bg-surface px-[12px] py-[10px]" data-runner-card data-online={current?.online ?? false}>
 		{#if current}
 			<div class="flex min-w-0 flex-wrap items-center gap-[8px]">
-				<StatusDot tone={current.online ? "green" : "red"} size={7} />
-				<span class="min-w-0 truncate font-mono text-small text-fg">{current.name}</span>
-				<Pill tone={current.online ? "green" : "red"}>{current.online ? "online" : "offline"}</Pill>
-				<Pill tone={current.kind === "org" ? "muted" : "official"}>{runner.kind}</Pill>
+				<span class="min-w-0 truncate text-body font-medium text-fg">{current.name}</span>
+				<Status label={current.online ? "Connected" : "Offline"} tone={current.online ? "ok" : "danger"} />
+				<Tag>{runner.kind}</Tag>
 				{#if runner.current?.version}<span class="font-mono text-small text-fg-muted" data-runner-version>v{runner.current.version}</span>{/if}
 			</div>
-			{#if runner.spec}<span class="font-mono text-small text-fg-muted" data-runner-spec>{runner.spec}</span>{/if}
+			{#if runner.spec}<span class="text-small text-fg-muted" data-runner-spec>{runner.spec}</span>{/if}
 		{:else}
-			<span class="text-small text-fg-muted">No runner. Pick one below to set the workspace up on it.</span>
+			<span class="text-body text-fg-muted">No runner. Pick one below to set the workspace up on it.</span>
 		{/if}
 	</div>
 </SettingsSection>
@@ -50,7 +49,7 @@
 	{#if current?.gpu || workspace.useGpu}
 		<ToggleRow title="Use the runner's GPU" description="Containers start with the GPU attached. Changing this restarts them." checked={form.useGpu} disabled={!canManage || !current?.online} onchange={(checked) => (form.useGpu = checked)} />
 	{:else}
-		<p class="m-0 rounded-panel bg-bg px-[12px] py-[10px] text-small text-fg-muted" data-no-gpu>This runner has no GPU.</p>
+		<p class="m-0 rounded-panel border border-line bg-surface px-[12px] py-[10px] text-body text-fg-muted" data-no-gpu>This runner has no GPU.</p>
 	{/if}
 </SettingsSection>
 

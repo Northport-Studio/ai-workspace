@@ -64,17 +64,17 @@ const NO_REPO_SCRIPT = (title: string) =>
 	["@@write spec.md", `# ${title}`, "", "## Goal", "", "Write down what was found, with the numbers behind it.", "", "## Acceptance criteria", "", "- [x] The findings are written down", "- [x] The numbers are in a table", "@@end", "@@write findings.md", "# Findings", "", "The grid is fine.", "@@end", "@@write data/rows.csv", "a,b", "1,2", "@@end"].join("\n");
 
 /**
- * From the workspace canvas: "Create spec" with nothing selected and no repository ticked, the scripted agent drafts the
- * spec (leaving a file and a folder beside it), "Work", and the project is done with nothing to push.
+ * From the workspace canvas: "Write spec" with nothing selected and no repository ticked, the scripted agent drafts the
+ * spec (leaving a file and a folder beside it), "Start work", and the project is done with nothing to push.
  */
 function finishedWithoutRepo(title: string): Steps {
 	return [
 		{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-		{ click: "text=Create spec →" },
+		{ click: "button:text-is('Write spec')" },
 		{ fill: ["[data-dialog='create-spec'] textarea", `${title} {viewport}. Write down what was found.\n${NO_REPO_SCRIPT(title)}`] },
 		{ click: "[data-dialog='create-spec'] button:has-text('Create project')" },
-		{ waitFor: "[data-spec-actions] button:has-text('Work →')" },
-		{ click: "[data-spec-actions] button:has-text('Work →')" },
+		{ waitFor: "[data-spec-actions] button:text-is('Start work')" },
+		{ click: "[data-spec-actions] button:text-is('Start work')" },
 		{ waitFor: "[data-done-bar='no-repo']" },
 		// "Project created" and "… is done" lie over the bar for a moment.
 		{ gone: "[aria-live='polite'] > [role='status']" },
@@ -122,7 +122,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
+		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "my-pc-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }],
 	},
 	{
 		id: "org-runners-register-name",
@@ -130,7 +130,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "My PC_01"] }, { waitFor: "text=It will be registered as my-pc-01" }],
+		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "My PC_01"] }, { waitFor: "text=It will be registered as my-pc-01" }],
 	},
 	{
 		id: "org-runners-settings",
@@ -183,7 +183,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-runner-list]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ click: "text=+ Register runner" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Docker Compose"' }, { waitFor: "[data-runner-compose]" }],
+		steps: [{ click: "button:has-text('Register runner')" }, { fill: ["[role='dialog'] input", "coolify-{viewport}"] }, { click: "text=Create runner" }, { waitFor: "[data-runner-command]" }, { click: 'text="Docker Compose"' }, { waitFor: "[data-runner-compose]" }],
 	},
 	{ id: "org-settings-storage", path: "/:org/settings/storage", waitFor: "[data-page='settings-storage'] [role='radiogroup']", needsStack: true, as: "alex" },
 	{ id: "org-settings-general", path: "/:org/settings/general", waitFor: "[data-page='settings-general'] h2", needsStack: true, as: "alex" },
@@ -514,7 +514,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='new-workspace'] [role='radio']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "text=+ New workspace" }],
+		steps: [{ waitFor: "[data-page='workspaces'] h1" }, { click: "button:has-text('Create workspace')" }],
 	},
 
 	// Reading and editing code: the repository explorer in the Expand overlay, the file workbench and the git view.
@@ -713,7 +713,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]" },
-			{ click: "[data-container-canvas] [aria-label='Canvas tools'] >> text=+ Block" },
+			{ click: "[data-container-canvas] [aria-label='Canvas tools'] [data-tool='note']" },
 			{ waitFor: "[data-container-canvas] [aria-label='Block actions'] [data-action='take']" },
 			{ click: "[data-container-canvas] [aria-label='Block actions'] [data-action='take']" },
 		],
@@ -724,7 +724,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-repo-explorer] [data-explorer-code] [aria-label='Line 1']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=FILE · RO" }, { click: "[aria-label='Block actions'] button >> nth=0" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid] >> text=Read-only" }, { click: "[aria-label='Block actions'] button >> nth=0" }],
 	},
 	{
 		// A project is deleted from its row in the sidebar (there is no frame on the canvas to delete it from).
@@ -840,7 +840,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ fill: ["input[name='link-title']", "Reference {viewport}"] },
 			{ click: "button:text-is('Add link')" },
 			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected >> text=Reference {viewport}" },
-			{ click: "[aria-label='Canvas tools'] >> text=+ Block" },
+			{ click: "[aria-label='Canvas tools'] [data-tool='note']" },
 			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected .paper-doc" },
 			{ shiftClick: "[data-canvas-layer] > [data-bid] >> text=Reference {viewport}" },
 			{ press: "Control+g" },
@@ -853,7 +853,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		// A new note is an unsaved change.
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] >> text=+ Block", waitFor: "[data-footer-unsaved] button" }, { click: "[data-footer-unsaved] button" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='note']", waitFor: "[data-footer-unsaved] button" }, { click: "[data-footer-unsaved] button" }],
 	},
 	{
 		id: "container-terminal",
@@ -872,7 +872,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='create-spec'] textarea",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Create spec →" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "button:text-is('Write spec')" }],
 	},
 	// With nothing selected the spec starts from the pinned blocks alone.
 	{
@@ -881,7 +881,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='create-spec'] [data-spec-context='pinned']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "text=Create spec →" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "button:text-is('Write spec')" }],
 	},
 	{ id: "container-draft", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex" },
 	// Someone else's project: its chat is Alex's, shown live; Hannah's own is the "You" tab beside it.
@@ -949,11 +949,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-spec-pane] [data-plan-card]",
 		needsStack: true,
 		as: "alex",
-		// "Work →" on a draft; "Continue working" once an earlier shot has finished it.
-		steps: [{ waitFor: "[data-spec-actions] button:has-text('working')" }, { click: "[data-spec-actions] button:has-text('working')" }],
+		// "Start work" on a draft; "Continue working" once an earlier shot has finished it.
+		steps: [{ waitFor: "[data-spec-actions] button:text-is('Start work'), [data-spec-actions] button:has-text('Continue working')" }, { click: "[data-spec-actions] button:text-is('Start work'), [data-spec-actions] button:has-text('Continue working')" }],
 	},
 	{ id: "container-screenshot", path: "/:org/w/:workspace/c/:container", waitFor: "input[name='screenshot-url']", needsStack: true, as: "alex", steps: [{ click: "[data-view='container'] [aria-label='Project menu']" }, { click: "[role='menuitem'] >> text=Take a screenshot…" }] },
-	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push changes", needsStack: true, as: "alex" },
+	{ id: "container-done", path: "/:org/w/:workspace/c/:container", waitFor: "[data-view='container'][data-container-status='done'] [data-spec-actions] >> text=Push branch", needsStack: true, as: "alex" },
 	{ id: "container-git-done", path: "/:org/w/:workspace/c/:container?tab=git", waitFor: "[data-git-view] [data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex" },
 	{
 		id: "container-local-edit",
@@ -1098,7 +1098,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-bid]" }, { click: "footer button:has-text('Terminal')" }, { waitFor: "[data-terminal='workspace'] .xterm-rows" }, { rightClick: "[data-terminal='workspace']" }],
 	},
-	// An agent reply that hands work to a project: the Create spec card under it.
+	// An agent reply that hands work to a project: the Write spec card under it.
 	{
 		id: "workspace-chat-spec-action",
 		path: "/:org/w/:workspace",
@@ -1113,7 +1113,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ waitFor: "[data-sidebar='right'] [data-chat-action-kind='spec']" },
 		],
 	},
-	// "Create spec…" on that card: the dialog opens with the agent's instructions, its repository ticked and its files attached.
+	// "Write spec…" on that card: the dialog opens with the agent's instructions, its repository ticked and its files attached.
 	{
 		id: "workspace-chat-spec-dialog",
 		path: "/:org/w/:workspace",
@@ -1129,14 +1129,14 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-sidebar='right'] [data-chat-action-kind='spec'] [data-chat-action='create'] >> nth=-1" },
 		],
 	},
-	// "Work →": the same dialog, opened on starting right away without a spec.
+	// "Start work without a spec": the same dialog, opened on starting right away without a spec.
 	{
 		id: "workspace-start-working",
 		path: "/:org/w/:workspace",
 		waitFor: "[data-dialog='create-spec'][data-flow='direct'] textarea",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "text=Work →" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[data-canvas-layer] > [data-bid]:has(.paper-doc)" }, { click: "button:text-is('Start work without a spec')" }],
 	},
 	// The Automation switches at the end of General. Turning pull requests on turns pushing on with it.
 	{

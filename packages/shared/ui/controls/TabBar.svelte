@@ -30,8 +30,8 @@
 	}
 </script>
 
-<div class="flex items-center gap-[2px] border-b border-line px-[8px] py-[5px]">
-	<div role="tablist" aria-label={label} class="flex min-w-0 items-center gap-[2px] overflow-x-auto">
+<div class="flex items-center gap-1 border-b border-line px-2">
+	<div role="tablist" aria-label={label} class="flex min-w-0 items-stretch gap-1 self-stretch overflow-x-auto">
 		{#each items as item, i (item.value)}
 			{@const active = item.value === value}
 			<button
@@ -42,8 +42,9 @@
 				onclick={() => !active && onchange(item.value)}
 				onkeydown={(e) => keydown(e, i)}
 				class={cx(
-					"flex-none whitespace-nowrap rounded-control px-[10px] py-[4px] font-mono text-small transition-colors duration-100",
-					active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg",
+					// The current tab: an accent underline 2px thick, on the bar's bottom border.
+					"-mb-px flex h-10 flex-none items-center whitespace-nowrap border-b-2 px-2.5 text-small transition-colors duration-150 focus-visible:-outline-offset-2",
+					active ? "border-accent font-medium text-fg" : "border-transparent text-fg-muted hover:text-fg",
 				)}
 			>
 				{item.label}

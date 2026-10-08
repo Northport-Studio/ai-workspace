@@ -55,6 +55,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 	import ComposerSuggest from "../app/ComposerSuggest.svelte";
 	import DictationButton from "../app/DictationButton.svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "../app/composer-assist.ts";
@@ -127,7 +128,7 @@
 	let field = $state<HTMLTextAreaElement>();
 	let dragging = $state(false);
 
-	const TOOL = "rounded-control border-none bg-transparent px-[8px] py-[4px] text-small font-semibold text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg";
+	const TOOL = "flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg";
 
 	async function format(kind: FormatKind) {
 		if (!field) return;
@@ -163,19 +164,19 @@
 </script>
 
 <div
-	class={cx("relative flex flex-col rounded-panel border bg-bg transition-colors duration-100 focus-within:border-accent", dragging ? "border-accent" : "border-line-strong")}
+	class={cx("relative flex flex-col rounded-control border bg-surface transition-colors duration-150 focus-within:border-focus has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-focus", dragging ? "border-focus bg-accent-subtle" : "border-gray-9")}
 	role="group"
 	aria-label="Instructions"
 	ondragover={dragover}
 	ondragleave={() => (dragging = false)}
 	ondrop={drop}
 >
-	<div class="flex gap-[2px] border-b border-line px-[6px] py-[5px]" role="toolbar" aria-label="Formatting">
-		<button type="button" class={TOOL} aria-label="Bold" title="Bold" onclick={() => format("bold")}>B</button>
-		<button type="button" class={cx(TOOL, "italic")} aria-label="Italic" title="Italic" onclick={() => format("italic")}>I</button>
-		<button type="button" class={TOOL} onclick={() => format("list")}>• List</button>
+	<div class="flex gap-0.5 border-b border-line p-1" role="toolbar" aria-label="Formatting">
+		<button type="button" class={TOOL} aria-label="Bold" data-tip="Bold" onclick={() => format("bold")}><span class="font-bold">B</span></button>
+		<button type="button" class={cx(TOOL, "italic")} aria-label="Italic" data-tip="Italic" onclick={() => format("italic")}>I</button>
+		<button type="button" class={TOOL} onclick={() => format("list")}><Icon name="list" size={16} />List</button>
 		<button type="button" class={TOOL} onclick={() => format("mention")}>@ Block</button>
-		<button type="button" class={TOOL} onclick={() => onattach()}>📎 Attach</button>
+		<button type="button" class={TOOL} onclick={() => onattach()}><Icon name="paperclip" size={16} />Attach</button>
 		{#if dictation}
 			<span class="flex-1"></span>
 			<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} onclick={dictation.ontoggle} />
@@ -193,7 +194,7 @@
 		aria-autocomplete={commands.length || files.length ? "list" : undefined}
 		aria-controls={items.length > 0 ? listId : undefined}
 		aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
-		class="box-border w-full resize-none border-none bg-transparent p-[11px] text-small text-fg outline-none placeholder:text-fg-muted"
+		class="box-border w-full resize-none border-none bg-transparent px-3 py-2 text-body text-fg outline-none! placeholder:text-fg-muted"
 		oninput={(e) => {
 			dismissed = false;
 			caret = e.currentTarget.selectionStart;
@@ -210,14 +211,14 @@
 		onpaste={paste}
 	></textarea>
 	{#if attachments.length}
-		<div class="flex flex-wrap gap-[5px] px-[10px] pb-[10px]">
+		<div class="flex flex-wrap gap-1.5 px-3 pb-3">
 			{#each attachments as attachment (attachment.id)}
-				<span class="flex items-center gap-[6px] rounded-control bg-surface-hover py-[3px] pr-[4px] pl-[8px] font-mono text-small text-fg">
-					<span class="max-w-[220px] truncate">📎 {attachment.name}</span>
+				<span class="flex h-8 items-center gap-1.5 rounded-control border border-line bg-bg-subtle pr-1 pl-2 text-small text-fg">
+					<Icon name="paperclip" size={14} class="flex-none text-fg-muted" /><span class="max-w-[220px] truncate font-mono">{attachment.name}</span>
 					{#if attachment.progress !== undefined && attachment.progress < 1}
 						<span class="text-fg-muted">{Math.round(attachment.progress * 100)}%</span>
 					{/if}
-					<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-small text-inherit hover:text-fg" aria-label="Remove {attachment.name}" onclick={() => onremoveattachment(attachment.id)}>×</button>
+					<button type="button" class="grid h-6 w-6 place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Remove {attachment.name}" onclick={() => onremoveattachment(attachment.id)}><Icon name="close" size={14} /></button>
 				</span>
 			{/each}
 		</div>

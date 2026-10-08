@@ -22,7 +22,7 @@
 </script>
 
 <script lang="ts">
-	import { cx, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+	import { cx, Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 
 	interface Props {
 		/** The block handle the menu hangs off. */
@@ -73,7 +73,7 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="contents" onclick={(event) => event.stopPropagation()}>
 				<MenuItem onselect={() => (turning = false)}>
-					{#snippet leading()}<span class="w-[24px] flex-none text-center text-fg-muted" aria-hidden="true">‹</span>{/snippet}
+					{#snippet leading()}<span class="grid w-[24px] flex-none place-items-center text-fg-muted" aria-hidden="true"><Icon name="chevron-left" size={16} /></span>{/snippet}
 					<span class="text-fg-muted">Turn into</span>
 				</MenuItem>
 			</div>
@@ -92,7 +92,7 @@
 						<span class="flex items-center gap-[8px]">
 							<span class="min-w-0 flex-1">Turn into</span>
 							<span class="truncate text-small text-fg-muted">{KIND_LABEL[target.kind]}</span>
-							<span class="text-fg-muted" aria-hidden="true">›</span>
+							<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
 						</span>
 					</MenuItem>
 				</div>

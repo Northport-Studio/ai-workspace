@@ -320,7 +320,7 @@ describe("previews of files on the canvas", () => {
 
 			// A long text: the first 64 KB, and it says so.
 			await until("the long file is read", () => preview("long.txt").getAttribute("data-preview-state"), (v) => v === "ready", 15_000);
-			expect(await preview("long.txt").locator("[data-file-preview-truncated]").innerText()).toContain("truncated");
+			expect(await preview("long.txt").locator("[data-file-preview-truncated]").innerText()).toContain("Truncated");
 			expect(await preview("long.txt").innerText()).not.toContain("THE END");
 			// Binary bytes are the plain card.
 			expect(await fileBlock("blob.bin").locator("[data-file-preview]").count()).toBe(0);
@@ -356,7 +356,7 @@ describe("between a project and the workspace", () => {
 			// Copies and moves into the workspace land on the workspace canvas unless that is turned off (on by default).
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("true");
 			await menuItem("Move to workspace").click();
-			const moved = toast(page, /Moved draft\.md to the workspace · ~\/uploads\/draft\.md · added it to the workspace canvas/);
+			const moved = toast(page, /Moved draft\.md to the workspace \(~\/uploads\/draft\.md\) and added it to the workspace canvas/);
 			await moved.waitFor(T);
 			await until("the file is in the workspace", () => existsSync(join(home, "uploads", "draft.md")), Boolean);
 			expect(readFileSync(join(home, "uploads", "draft.md"), "utf8")).toContain("A draft made in the project.");
@@ -377,7 +377,7 @@ describe("between a project and the workspace", () => {
 			await page.locator("[data-menu-to-canvas] [role='menuitemradio']").click();
 			expect(await page.locator("[data-menu-to-canvas] [role='menuitemradio']").getAttribute("aria-checked")).toBe("false");
 			await menuItem("Copy to workspace").click();
-			const copied = toast(page, /Copied out to the workspace · ~\/uploads\/out\//);
+			const copied = toast(page, /Copied out to the workspace \(~\/uploads\/out\/\)/);
 			await copied.waitFor(T);
 			expect(await copied.innerText()).not.toContain("canvas");
 			await until("the folder is in the workspace", () => existsSync(join(home, "uploads", "out", "result.md")), Boolean);
@@ -410,7 +410,7 @@ describe("between a project and the workspace", () => {
 			const title = (await e2e.api<{ title: string }>("alex", `/v1/containers/${e2e.seeded.container!.id}`)).title;
 
 			await item("scratch.md").click({ button: "right" });
-			await menuItem(`Copy to project ▸ ${title}`).click();
+			await menuItem(`Copy to ${title}`).click();
 			await toast(page, /Copied scratch\.md to/).waitFor(T);
 			await until("the copy is in the project", () => existsSync(join(project, "uploads", "scratch.md")), Boolean);
 			expect(existsSync(join(home, "scratch.md"))).toBe(true);
@@ -418,7 +418,7 @@ describe("between a project and the workspace", () => {
 			// With the keyboard: the menu key on a row, then the arrows.
 			await item("brief.md").focus();
 			await page.keyboard.press("Shift+F10");
-			await menuItem(`Move to project ▸ ${title}`).click();
+			await menuItem(`Move to ${title}`).click();
 			const moved = toast(page, /Moved brief\.md to/);
 			await moved.waitFor(T);
 			await until("the file is in the project", () => existsSync(join(project, "uploads", "brief.md")), Boolean);

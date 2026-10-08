@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { page } from "$app/state";
-	import { AuthShell, Banner, Button, Pill, Skeleton } from "@yard/shared/ui";
+	import { AuthShell, Banner, Button, Skeleton, Tag } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { CliLoginState } from "#lib/state/cli-login.svelte.ts";
 	import { SCOPE_INFO } from "#lib/state/api-keys.svelte.ts";
@@ -15,7 +15,7 @@
 <AuthShell>
 	<div class="flex flex-col gap-[8px]" data-page="cli-login">
 		<h1 class="m-0 text-h2 font-semibold">Sign in the yard CLI</h1>
-		<p class="m-0 text-small text-fg-muted">
+		<p class="m-0 text-body text-fg-muted">
 			A terminal asked to act as <span class="break-all text-fg">{auth.user?.email}</span>. Only confirm if you just ran <code class="font-mono text-small text-fg">yard login</code> and it shows this code.
 		</p>
 	</div>
@@ -33,23 +33,23 @@
 			</div>
 			<div class="flex items-center justify-between gap-[12px]">
 				<span class="text-small text-fg-muted">Computer</span>
-				<span class="truncate text-small text-fg">{request.hostname}</span>
+				<span class="truncate font-mono text-small text-fg">{request.hostname}</span>
 			</div>
 			<div class="flex flex-wrap items-center justify-between gap-[8px]">
 				<span class="text-small text-fg-muted">May</span>
 				<span class="flex flex-wrap justify-end gap-[6px]">
-					{#each request.scopes as scope (scope)}<Pill>{SCOPE_INFO[scope].label}</Pill>{/each}
+					{#each request.scopes as scope (scope)}<Tag>{SCOPE_INFO[scope].label}</Tag>{/each}
 				</span>
 			</div>
 		</div>
 		{#if request.status === "pending"}
 			{#if login.error}<Banner tone="red">{login.error}</Banner>{/if}
 			<div class="flex flex-col gap-[8px]">
-				<Button variant="primary" full loading={login.busy === "approve"} disabled={login.busy !== null} onclick={() => void login.answer("approve")} class="rounded-panel! p-[12px]! text-small!!">Confirm and sign in</Button>
-				<Button full variant="ghost" loading={login.busy === "deny"} disabled={login.busy !== null} onclick={() => void login.answer("deny")}>This was not me</Button>
+				<Button variant="primary" size="lg" full loading={login.busy === "approve"} disabled={login.busy !== null} onclick={() => void login.answer("approve")} >Confirm and sign in</Button>
+				<Button variant="ghost" size="lg" full loading={login.busy === "deny"} disabled={login.busy !== null} onclick={() => void login.answer("deny")}>This was not me</Button>
 			</div>
 		{:else if request.status === "approved"}
-			<Banner tone="info">Done. Go back to the terminal: the CLI is signed in. It shows under Account → API keys.</Banner>
+			<Banner tone="info">Done. Go back to the terminal: the CLI is signed in. It is listed in your account, under API keys.</Banner>
 		{:else if request.status === "denied"}
 			<Banner tone="info">Refused. The terminal is told so; nothing was signed in.</Banner>
 		{:else}
