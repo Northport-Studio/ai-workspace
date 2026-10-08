@@ -8,9 +8,12 @@
 import { createMarkdown, parseFrontMatter } from "#lib/marketing/markdown.ts";
 import { DEMO_IDS } from "./demos/index.ts";
 
-/** The sidebar's sections, in order. */
-export const SECTIONS = ["Start", "Install", "Features", "Tutorials", "Reference", "Examples & tips"] as const;
+/** The sidebar's sections, in Diátaxis order: learn, then do, then look up, then set up. */
+export const SECTIONS = ["Start", "Tutorials", "How-to", "Reference", "Install"] as const;
 export type Section = (typeof SECTIONS)[number];
+
+/** How-to pages are grouped by the task they help with, in this order. */
+export const HOWTO_GROUPS = ["Plan on the board", "Run a project", "Work together", "Connect and configure", "Examples and tips"] as const;
 
 /** A run of rendered Markdown, or a live demo placed by a ```` ```demo <id> ```` fence. */
 export type DocPart = { kind: "html"; html: string } | { kind: "demo"; id: string };
@@ -27,6 +30,8 @@ export interface DocPage {
 	title: string;
 	description: string;
 	section: Section;
+	/** The task a How-to page belongs to (`group` in its front matter). */
+	group?: string;
 	order: number;
 	/** `YYYY-MM-DD`: when the page was last brought in line with the code. */
 	updated: string;
@@ -34,6 +39,8 @@ export interface DocPage {
 	covers: string[];
 	parts: DocPart[];
 	headings: DocHeading[];
+	/** The page's words without markup, for search. */
+	text: string;
 }
 
 const ROOT = "../../../../../docs/public/";
@@ -96,6 +103,26 @@ md.core.ruler.push("page_links", (state) => {
 	}
 });
 
+// `> **Note** …` and `> **Warning** …` become admonitions: a bordered block with its word as the label.
+md.core.ruler.push("admonitions", (state) => {
+	const tokens = state.tokens;
+	for (let i = 0; i < tokens.length; i++) {
+		if (tokens[i]!.type !== "blockquote_open") continue;
+		const inline = tokens[i + 2];
+		const label = inline?.type === "inline" ? inline.content.match(/^\*\*(Note|Warning|Tip)\*\*/) : null;
+		tokens[i]!.attrSet("class", `admonition ${label ? label[1]!.toLowerCase() : "note"}`);
+	}
+});
+
+// A code block gets a head with its language and a "Copy" button (DocsArticle copies the text).
+const LANGUAGES: Record<string, string> = { sh: "Shell", bash: "Shell", shell: "Shell", ts: "TypeScript", typescript: "TypeScript", js: "JavaScript", json: "JSON", yaml: "YAML", yml: "YAML", md: "Markdown", markdown: "Markdown", text: "Text", toml: "TOML", dockerfile: "Dockerfile", svelte: "Svelte", html: "HTML", css: "CSS", sql: "SQL", http: "HTTP" };
+const fence = md.renderer.rules.fence!;
+md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+	const lang = tokens[idx]!.info.trim().split(/\s+/)[0] ?? "";
+	const label = LANGUAGES[lang.toLowerCase()] ?? (lang ? lang : "Code");
+	return `<div class="code-block"><div class="code-head"><span>${md.utils.escapeHtml(label)}</span><button type="button" class="copy" data-copy>Copy</button></div>${fence(tokens, idx, options, env, self)}</div>`;
+};
+
 /** `../features/canvas` seen from `tutorials/first-project` is `features/canvas`. */
 function resolve(from: string, relative: string): string {
 	const parts = from.split("/").slice(0, -1);
@@ -141,6 +168,8 @@ function read(path: string, source: string): DocPage {
 	if (text("slug") !== slug) throw new Error(`${file}: slug \`${text("slug")}\` does not match the file's path`);
 	const section = text("section") as Section;
 	if (!SECTIONS.includes(section)) throw new Error(`${file}: section must be one of ${SECTIONS.join(", ")}`);
+	const group = typeof data.group === "string" ? data.group : undefined;
+	if (section === "How-to" && !HOWTO_GROUPS.includes(group as (typeof HOWTO_GROUPS)[number])) throw new Error(`${file}: a How-to page needs a group, one of ${HOWTO_GROUPS.join(", ")}`);
 	const order = Number(text("order"));
 	if (!Number.isInteger(order)) throw new Error(`${file}: order must be a whole number`);
 	const updated = text("updated");
@@ -148,13 +177,31 @@ function read(path: string, source: string): DocPage {
 	const covers = data.covers;
 	if (!Array.isArray(covers) || covers.length === 0) throw new Error(`${file}: front matter needs a \`covers\` list`);
 	const env: Env = { file, slug, headings: [] };
-	return { slug, title: text("title"), description: text("description"), section, order, updated, covers, parts: render(body, env), headings: env.headings };
+	const parts = render(body, env);
+	return { slug, title: text("title"), description: text("description"), section, group, order, updated, covers, parts, headings: env.headings, text: plain(parts) };
 }
+
+/** The rendered HTML as plain words: tags dropped, entities read, space collapsed. */
+function plain(parts: DocPart[]): string {
+	return parts
+		.map((part) => (part.kind === "html" ? part.html : ""))
+		.join(" ")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&amp;/g, "&")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+const groupIndex = (page: DocPage) => (page.group ? HOWTO_GROUPS.indexOf(page.group as (typeof HOWTO_GROUPS)[number]) : -1);
 
 const pages: DocPage[] = Object.entries(sources)
 	.filter(([path]) => !path.endsWith("/README.md"))
 	.map(([path, source]) => read(path, source))
-	.sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || a.order - b.order || a.title.localeCompare(b.title));
+	.sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section) || groupIndex(a) - groupIndex(b) || a.order - b.order || a.title.localeCompare(b.title));
 
 export const docPages = (): DocPage[] => pages;
 
@@ -162,9 +209,39 @@ export function docPage(slug: string): DocPage | undefined {
 	return pages.find((p) => p.slug === slug);
 }
 
+export interface DocNavSection {
+	section: Section;
+	/** The pages, under task headings for How-to and under one unnamed group elsewhere. */
+	groups: { group?: string; pages: { slug: string; title: string }[] }[];
+}
+
 /** The sidebar: each section with its pages, in reading order. */
-export function docNav(): { section: Section; pages: { slug: string; title: string }[] }[] {
-	return SECTIONS.map((section) => ({ section, pages: pages.filter((p) => p.section === section).map(({ slug, title }) => ({ slug, title })) })).filter((s) => s.pages.length > 0);
+export function docNav(): DocNavSection[] {
+	return SECTIONS.map((section) => {
+		const inSection = pages.filter((p) => p.section === section);
+		const groups = section === "How-to" ? HOWTO_GROUPS.map((group) => ({ group, pages: inSection.filter((p) => p.group === group) })) : [{ pages: inSection }];
+		return { section, groups: groups.map((g) => ({ ...g, pages: g.pages.map(({ slug, title }) => ({ slug, title })) })).filter((g) => g.pages.length > 0) };
+	}).filter((s) => s.groups.length > 0);
+}
+
+/** One searchable entry per page and per heading, built when the site is built. */
+export interface DocSearchEntry {
+	id: string;
+	title: string;
+	/** Where it is: the page's section, or the page a heading is on. */
+	where: string;
+	href: string;
+	/** Words it is also found by. */
+	text: string;
+}
+
+export function docSearchIndex(): DocSearchEntry[] {
+	const entries: DocSearchEntry[] = [];
+	for (const page of pages) {
+		entries.push({ id: page.slug, title: page.title, where: page.group ?? page.section, href: docHref(page.slug), text: `${page.description} ${page.text}`.slice(0, 4000) });
+		for (const heading of page.headings) entries.push({ id: `${page.slug}#${heading.id}`, title: heading.text, where: page.title, href: `${docHref(page.slug)}#${heading.id}`, text: "" });
+	}
+	return entries;
 }
 
 /** The pages before and after this one in reading order. */

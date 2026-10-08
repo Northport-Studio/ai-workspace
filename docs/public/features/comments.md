@@ -2,9 +2,10 @@
 title: Comments
 slug: features/comments
 description: Discuss blocks and passages of a spec in comment threads, mention people, and resolve threads when done.
-section: Features
+section: How-to
+group: Plan on the board
 order: 13
-updated: 2026-10-05
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -14,7 +15,7 @@ covers:
 
 Comments let you talk about a piece of the workspace where it is, instead of
 in a separate chat. A comment starts a **thread**. A thread belongs to one
-block on a canvas, or to a passage of a project's spec.
+block on a board, or to a passage of a project's spec.
 
 ## Commenting on a block
 
@@ -45,7 +46,7 @@ example `@sam`. They get a notification. Only people who can still see the
 workspace are notified.
 
 Mentions and answers are also emailed to people who turned on **Mentions and
-replies** in **Account → Email** (it is off until they do). Every such email
+replies** under **Account settings**, **Email** (it is off until they do). Every such email
 has a link to turn it off again, no sign-in needed.
 
 ## Resolving and reopening
@@ -72,12 +73,12 @@ app: authors can edit their comments (an edited comment is marked
 | Viewer | Read every thread. No box to write in. |
 | Not in the workspace | Nothing: threads are not visible. |
 
-Comments are written from the canvas and the spec, so while the runner is
+Comments are written from the board and the spec, so while the runner is
 offline you can read them but not add new ones. Roles are explained in
 [sharing and roles](sharing-and-roles.md).
 
 ## Live for everyone
 
 New comments, answers and resolved threads appear for everyone who has the
-workspace open, without reloading. Notifications show in the bell menu in
-the header.
+workspace open, without reloading. Notifications show in the **Notifications** menu
+in the top bar.

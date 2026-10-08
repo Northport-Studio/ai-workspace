@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -17,19 +17,19 @@ runs in its own container on your runner, and ends with pull requests you
 review and merge. This tutorial walks the whole road once.
 
 You need a workspace on a runner, an agent account connected under
-**Account → Agents**, and for code changes a repository on the canvas (see
+**Account settings**, **Agents**, and for code changes a repository on the board (see
 [repositories and git](../features/repositories-and-git.md)).
 
 ## 1. Select what describes the work
 
-On the canvas, select the blocks the agent should start from: the note
+On the board, select the blocks the agent should start from: the note
 that describes the change, the mockup, the link to the research, the
 repository. Pinned blocks always go along; with nothing selected, they are
 the only context.
 
-## 2. Create spec
+## 2. Write spec
 
-Press **Create spec →** in the selection bar. In the dialog:
+Choose **Write spec** in the selection bar. In the dialog:
 
 - write what the project should do, in a sentence or two (for example
   "Add bulk select to the asset grid using the sketch. Keep Undo.");
@@ -43,16 +43,16 @@ it like any note, together with your team, until it says what you mean.
 
 ## 3. Work
 
-Press **Work →**. The agent plans first, then works through its
+Choose **Start work**. The agent plans first, then works through its
 plan in its own container, in a worktree of each repository on a
 `ctr/<project>` branch. You see each step as it runs, and the criteria tick
 off as soon as each one is verified (Yard keeps each tick with the commit it
 was verified on). **Stop** halts it at any time.
 
-If the agent is missing something it asks: the project shows **Needs your
+If the agent is missing something it asks: the project shows **Needs
 input** and the questions appear in its chat as a short form.
 
-Here is the whole road on sample data. Press **Work →**, wait for
+Here is the whole road on sample data. Choose **Start work**, wait for
 the plan to finish, then follow the bar.
 
 ```demo spec-flow
@@ -63,27 +63,27 @@ the plan to finish, then follow the bar.
 When the work is done the bar under the spec always names the next step,
 and a button that cannot be pressed yet says why:
 
-1. **Push changes** sends the branches to GitHub. They are pushed as you;
+1. **Push branch** sends the branches to GitHub. They are pushed as you;
    agents never push. (If the agent left changes uncommitted, the bar
-   offers **Review and commit →** first, in the project's Git tab.)
-2. **Open PRs →** opens a pull request for each repository, also as you.
+   offers **Review changes** first, in the project's Git tab.)
+2. **Open PRs** opens a pull request for each repository, also as you.
    Review them on GitHub or in the project's Git tab. If the agent left
-   criteria open, the project reads **N/M · K OPEN** instead of **DONE**,
+   criteria open, the project reads **K criteria open** instead of **Done**,
    Yard asks before opening, and the pull requests open as drafts that list
    the open criteria first; they are marked ready once the criteria are
    ticked or you accept the project as it is.
 3. **Merge PRs & close project** once they are approved: it merges, then
-   closes the project. **Merge PRs only**, in the arrow beside it, merges
+   closes the project. **Merge PRs only**, in the menu beside it, merges
    and leaves the project open. If a pull request conflicts with its base,
    the bar offers **Resolve conflicts** instead: the agent merges the base
    in and commits, you push, and then it can be merged.
 4. **Close project** archives the project with its chat and files. It
    stays under **Closed** in the sidebar and can be reopened. The blocks it
-   linked keep a `DONE IN "<project>"` badge; its menu can archive them.
+   linked keep a **Done in "<project>"** badge; its menu can archive them.
 
 A project without a repository, or without commits, ends differently: the
 bar offers **Take files into the workspace…** to bring what the agent made
-onto the canvas, then **Close project**.
+onto the board, then **Close project**.
 
 ## Next
 

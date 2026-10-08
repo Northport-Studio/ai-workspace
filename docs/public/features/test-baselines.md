@@ -2,9 +2,10 @@
 title: Test baselines
 slug: features/test-baselines
 description: What already fails on the base branch, so agents fix only the failures they caused, and criteria blocked by the base are re-checked when it moves.
-section: Features
+section: How-to
+group: Run a project
 order: 19
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/v1/tests.ts
@@ -69,7 +70,7 @@ next time. It is stored in Yard with the commit and the time it was taken.
   arrive together, and one runner runs one suite at a time.
 - **Stale.** Once the branch has moved past it, a baseline is stale.
   `yard tests compare` takes a fresh one first and says so.
-- **On the block.** The repository's block on the canvas shows the
+- **On the block.** The repository's block on the board shows the
   baseline's commit, age and how many failures it has.
 
 A command whose output cannot be read gives **no baseline**, never "nothing

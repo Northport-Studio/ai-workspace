@@ -15,7 +15,6 @@
 	const pieces = (type: string, refs: string[]): { text: string; ref?: string }[] =>
 		type.split(/([A-Za-z_][A-Za-z0-9_]*)/).filter(Boolean).map((text) => (refs.includes(text) && known.has(text) ? { text, ref: text } : { text }));
 
-	const TONE: Record<string, string> = { GET: "get", POST: "post", PUT: "patch", PATCH: "patch", DELETE: "delete" };
 </script>
 
 {#snippet type(text: string, refs: string[])}
@@ -53,7 +52,7 @@
 		{#each group.operations as op (op.id)}
 			<section class="op" id={op.id} aria-labelledby="{op.id}-title">
 				<h3 id="{op.id}-title" class="op-head">
-					<span class="method {TONE[op.method] ?? 'get'}">{op.method}</span>
+					<span class="method">{op.method}</span>
 					<code class="path">{op.path}</code>
 				</h3>
 				{#if op.summary}<p>{op.summary}</p>{/if}
@@ -115,34 +114,22 @@
 		overflow-wrap: anywhere;
 		font-size: 0.875rem;
 	}
+	/* The method is a word tag: the same neutral look for every method, legible in both themes. */
 	.method {
 		flex: none;
+		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-control);
-		padding: 2px 7px;
+		background: var(--bg-subtle);
+		padding: 1px 8px;
 		font-family: var(--font-mono);
 		font-size: 0.875rem;
-		font-weight: 600;
-	}
-	.method.get {
-		background: var(--ok-bg);
-		color: var(--ok-text);
-	}
-	.method.post {
-		background: var(--surface);
-		color: var(--accent-text);
-	}
-	.method.patch {
-		background: var(--warn-bg);
-		color: var(--warn-text);
-	}
-	.method.delete {
-		background: var(--danger-bg);
-		color: var(--danger-text);
+		font-weight: 700;
+		color: var(--text);
 	}
 	.label {
 		margin: 10px 0 4px !important;
 		font-size: 0.875rem !important;
-		font-weight: 600;
+		font-weight: 700;
 		color: var(--text) !important;
 	}
 	.errors {

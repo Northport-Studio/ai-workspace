@@ -4,7 +4,7 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, sign it in to Yard and keep it up to date.
 section: Install
 order: 1
-updated: 2026-10-05
+updated: 2026-10-08
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
@@ -116,7 +116,7 @@ code expires after 10 minutes; run `yard login` again if it does.
 
 Signing in creates a personal API key named "yard CLI on" your computer's
 name. You can
-see and revoke it in **Account → API keys**, like any other
+see and revoke it under **Account settings**, **API keys**, like any other
 [API key](../features/api-keys.md).
 
 | Flag | What it does |
@@ -131,8 +131,8 @@ that needs a scope your key lacks says so; sign in again with more scopes.
 
 ### Sign in with an existing key
 
-On a server or in CI, where there is no browser, pass a key you created in
-**Account → API keys**, either on standard input or in `YARD_API_KEY`:
+On a server or in CI, where there is no browser, pass a key you created
+under **Account settings**, **API keys**, either on standard input or in `YARD_API_KEY`:
 
 ```sh
 echo "$KEY" | yard login --with-key
