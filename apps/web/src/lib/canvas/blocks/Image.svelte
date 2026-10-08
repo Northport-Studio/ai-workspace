@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
-	import { FileAttachmentBlock, ImageBlock } from "@yard/shared/ui";
+	import { integrationInfo } from "@yard/shared/contract";
+	import { FileAttachmentBlock, ImageBlock, SourceCaption } from "@yard/shared/ui";
 	import { fileKind, type CanvasState } from "../canvas.svelte.ts";
 
 	interface Props {
@@ -10,6 +11,7 @@
 
 	let { canvas, block }: Props = $props();
 
+	const provider = $derived(block.source ? (integrationInfo(block.source.provider)?.name ?? block.source.provider) : null);
 	const src = $derived(block.file && !block.uploading && block.preview !== false ? canvas.host.fileUrl(block.file) : undefined);
 </script>
 

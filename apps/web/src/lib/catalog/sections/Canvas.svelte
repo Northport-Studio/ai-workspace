@@ -27,7 +27,9 @@
 		FilePreviewBlock,
 		HighlightCard,
 		HighlightComposer,
+		GenerationBlock,
 		ImageBlock,
+		SourceCaption,
 		JsonTree,
 		LinkBlock,
 		LinkedCard,
@@ -616,6 +618,16 @@
 		/>
 	</div>
 	<div class="w-[180px] self-start"><ImageBlock name="a-very-long-file-name-for-a-screenshot-2026-10-02.png" height={80} /></div>
+</Demo>
+
+<Demo name="GenerationBlock" note="a connected service's generation while it runs, and when it failed (the service's reason)" surface="canvas">
+	<div class="w-[240px] self-start"><GenerationBlock provider="Luma" prompt="A red chair in a sunlit studio, product photo" /></div>
+	<div class="w-[240px] self-start"><GenerationBlock provider="Luma" prompt="Something the service declines" error="Luma declined the prompt or an image (content moderation)." /></div>
+</Demo>
+
+<Demo name="SourceCaption" note="over a block a service made: its name and the prompt, cut to one line" surface="canvas">
+	<div class="w-[230px] self-start"><SourceCaption provider="Luma" prompt="A red chair in a sunlit studio" /></div>
+	<div class="w-[160px] self-start"><SourceCaption provider="Luma" prompt="A very long prompt about a slow dolly shot around a chair" /></div>
 </Demo>
 
 <Demo name="LinkBlock" note="plain, with favicon, long text; with a page preview: compact at the default width, a cover when wide or tall, a picture that does not load, reading the page; Show page: the page live in the block under a bar with its address and Open, and a site that refuses frames" surface="canvas">

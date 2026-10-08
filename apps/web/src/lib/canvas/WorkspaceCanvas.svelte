@@ -39,6 +39,7 @@
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { CanvasToolbarState } from "./toolbar.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
+	import GenerateDialog from "./GenerateDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 
 	interface Props {
@@ -469,6 +470,9 @@
 		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("group")}><span data-add="group">Group</span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("tree")}><span data-add="tree">Tree</span></MenuItem>
+		{#if canvas.generate.available}
+			<MenuItem onselect={() => toolbar.add("generate")}><span data-add="generate">Generate…</span></MenuItem>
+		{/if}
 	</Menu>
 {/if}
 
@@ -565,6 +569,10 @@
 
 {#if hotkeys.sheetOpen}
 	<ShortcutSheet groups={hotkeys.listing} onclose={() => (hotkeys.sheetOpen = false)} />
+{/if}
+
+{#if canvas.generate.open}
+	<GenerateDialog generate={canvas.generate} />
 {/if}
 
 {#if canvas.linkDialogOpen}

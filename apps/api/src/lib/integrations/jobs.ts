@@ -125,14 +125,14 @@ export class IntegrationJobs {
 		await Promise.all(due.map((job) => this.advance(job).catch((err) => console.error(JSON.stringify({ tag: "integration_job_failed", job: job.id, error: String(err) })))));
 	}
 
-	/** Waits for a job to finish (for an agent's tool call), moving it forward itself rather than waiting on the poller. */
+	/** Waits for a job to finish (for an agent's tool call), looking every two seconds itself rather than waiting on the poller. */
 	async wait(workspaceId: string, id: string, timeoutMs: number): Promise<Row> {
 		const until = Date.now() + timeoutMs;
 		for (;;) {
 			let job = await this.get(workspaceId, id);
 			if (!job) throw new RequestError(404, "not_found", "No such job.");
 			if (job.state === "done" || job.state === "failed" || Date.now() >= until) return job;
-			if (!job.pollAt || job.pollAt.getTime() <= Date.now()) job = (await this.advance(job)) ?? job;
+			job = (await this.advance(job)) ?? job;
 			if (job.state === "done" || job.state === "failed") return job;
 			await Bun.sleep(Math.min(2_000, Math.max(0, until - Date.now())));
 		}
@@ -143,7 +143,10 @@ export class IntegrationJobs {
 		if (this.#busy.has(job.id)) return null;
 		this.#busy.add(job.id);
 		try {
-			return await this.#advance(job);
+			// The row as it is now: another look may have finished it meanwhile.
+			const fresh = await this.get(job.workspaceId, job.id);
+			if (!fresh || (fresh.state !== "running" && fresh.state !== "placing")) return fresh;
+			return await this.#advance(fresh);
 		} finally {
 			this.#busy.delete(job.id);
 		}

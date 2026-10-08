@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { addBlock, type BlockSource, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -157,6 +157,11 @@ export class DocStore {
 		this.close(entry);
 		this.docs.delete(this.key(entry.ref));
 		this.deps.rootGone?.(entry.ref);
+	}
+
+	/** The directory of a canvas: what its blocks' paths are relative to. */
+	dirOf(ref: DocRef): string {
+		return this.deps.dirFor(this.ref(ref)).dir;
 	}
 
 	/** The document for `ref`, loading it from saved state or from the files on first use. */
@@ -552,6 +557,47 @@ export class DocStore {
 		const h = now > NOTE_MAX_HEIGHT ? NOTE_MAX_HEIGHT : undefined;
 		const spot = overlapsAny({ ...old, h: h ?? now }, newly, 0, measure) ? nearestFreeSpot(blocks, block.w, h ?? now, block, { measure, without: self }) : block;
 		entry.doc.transact(() => blocksMap(entry.doc).set(block.id, { ...block, x: spot.x, y: spot.y, ...(h ? { h } : {}) } as Block), "file");
+	}
+
+	/**
+	 * A connected service's generation on this canvas (`integration.place`): a placeholder while it runs (a file
+	 * block that is still uploading, titled with the prompt), the reason on it when it failed, or the results in its
+	 * place. Results are files the runner already saved in this directory; images become image blocks, anything else
+	 * a file block (a video plays in its preview).
+	 */
+	async placeGenerated(
+		ref: DocRef,
+		input: { placeholder?: string; near?: string; title: string; source: BlockSource; by?: string; error?: string; results: { file: string; mime: string; size: number }[] },
+	): Promise<string[]> {
+		const entry = await this.open(ref);
+		const { doc } = entry;
+		const measure = this.measure(entry);
+		const holder = input.placeholder ? getBlock(doc, input.placeholder) : null;
+		if (input.error !== undefined) {
+			if (!holder || holder.type !== "file") return [];
+			updateBlock(doc, holder.id, { uploading: false, source: { ...input.source, error: input.error } } as Partial<Block>, "file");
+			return [holder.id];
+		}
+		const anchor = holder ?? (input.near ? getBlock(doc, input.near) : null);
+		const spot = (w: number, h: number) => (anchor && !anchor.parent ? spotBeside(readBlocks(doc), anchor, w, h, measure) : this.place(entry, w, h));
+		if (input.results.length === 0) {
+			const w = DEFAULT_WIDTH.file;
+			const at = spot(w, 120);
+			return [addBlock(doc, { type: "file", x: at.x, y: at.y, w, title: input.title, file: "", uploading: true, source: input.source, by: input.by }, "file").id];
+		}
+		const ids: string[] = [];
+		doc.transact(() => {
+			for (const [i, result] of input.results.entries()) {
+				const image = result.mime.startsWith("image/");
+				const w = image ? 320 : 360;
+				const at = i === 0 && holder ? { x: holder.x, y: holder.y } : spot(w, image ? 320 : 240);
+				const common = { x: at.x, y: at.y, w, title: input.title, file: result.file, source: input.source, by: input.by };
+				const block = image ? addBlock(doc, { type: "image", ...common }, "file") : addBlock(doc, { type: "file", ...common, mime: result.mime, size: result.size }, "file");
+				ids.push(block.id);
+				if (i === 0 && holder) blocksMap(doc).delete(holder.id);
+			}
+		}, "file");
+		return ids;
 	}
 
 	/** `yard-canvas extract …` from inside the box: a read-only code block beside its repo block, as "Extract to canvas" makes. */

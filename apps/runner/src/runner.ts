@@ -42,6 +42,7 @@ import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
+import { downloadInBox, extFor, inspectInBox, uploadFromBox } from "./integrations.ts";
 import { fetchPreview } from "./preview.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
@@ -1073,6 +1074,31 @@ export class Runner {
 		r.method("link.preview", async (p) => {
 			const account = this.account(p.workspaceId);
 			return fetchPreview(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p.url);
+		});
+		r.method("integration.place", async (p) => {
+			const ref = { workspaceId: p.workspaceId, container: p.container ?? null, sheet: p.container ? null : (p.sheet ?? null) };
+			const source = { provider: p.provider, jobId: p.jobId, prompt: p.source.prompt.slice(0, 6000) };
+			const title = p.source.prompt.length > 80 ? `${p.source.prompt.slice(0, 79).trimEnd()}…` : p.source.prompt;
+			const placing = { placeholder: p.placeholder, near: p.near, title, source, by: p.by, error: p.error };
+			if (p.error !== undefined || p.files.length === 0) return { files: [], blockIds: await this.docs.placeGenerated(ref, { ...placing, results: [] }) };
+			// A sheet's blocks name files of the workspace home, as uploads do: the results go there too.
+			const cwd = this.docs.dirOf({ ...ref, sheet: null });
+			const box = await this.boxFor(ref);
+			const results: { file: string; mime: string; size: number }[] = [];
+			for (const [i, file] of p.files.entries()) {
+				const path = `uploads/${p.provider}/${p.jobId}-${i + 1}.${extFor(file.mime)}`;
+				results.push({ file: path, mime: file.mime, size: await downloadInBox(this.driver, box, cwd, file.url, path) });
+			}
+			this.sync.schedule(this.account(p.workspaceId));
+			return { files: results.map((r) => r.file), blockIds: await this.docs.placeGenerated(ref, { ...placing, error: undefined, results }) };
+		});
+		r.method("integration.inspect", async (p) => {
+			const ref = { workspaceId: p.workspaceId, container: p.container ?? null, sheet: p.container ? null : (p.sheet ?? null) };
+			return { files: await inspectInBox(this.driver, await this.boxFor(ref), this.docs.dirOf({ ...ref, sheet: null }), p.paths) };
+		});
+		r.method("integration.upload", async (p) => {
+			const ref = { workspaceId: p.workspaceId, container: p.container ?? null, sheet: p.container ? null : (p.sheet ?? null) };
+			return { bytes: await uploadFromBox(this.driver, await this.boxFor(ref), this.docs.dirOf({ ...ref, sheet: null }), p.path, p.uploadUrl, p.headers) };
 		});
 		r.method("container.close", async (p) => {
 			await closeContainer(this.containerDeps(), this.account(p.workspaceId), p);
