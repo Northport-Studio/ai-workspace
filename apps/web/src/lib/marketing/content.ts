@@ -5,121 +5,183 @@ import type { NavLink } from "@yard/shared/ui";
 export const SITE = {
 	name: "Yard",
 	url: "https://useyard.app",
-	title: "Yard · A shared canvas for your team, with coding agents built in",
+	title: "Yard · Plan on a shared canvas, coding agents build it in isolated containers",
 	description:
-		"Yard is a shared workspace where engineers, designers and the rest of the team keep notes, images, files, links and repositories on one canvas, plan together in real time, and hand work to coding agents that run in their own containers.",
+		"Collect a task's context with your team on a shared canvas and turn it into a spec. Claude Code, Codex or Cursor implements it in its own container, and you review the diff and push the pull request as yourself.",
 	/** 1200 × 630, shown when a link to the site is shared. */
 	image: "https://useyard.app/og.png",
 };
 
+/** Each link scrolls to a section of the home page with that id. */
 export const NAV_LINKS: NavLink[] = [
 	{ label: "Product", href: "/#product" },
-	{ label: "Workspace", href: "/#canvas" },
-	{ label: "Teams", href: "/#teams" },
+	{ label: "How it works", href: "/#how" },
+	{ label: "Try it", href: "/#try" },
+	{ label: "Security", href: "/#security" },
 	{ label: "FAQ", href: "/#faq" },
 	{ label: "Docs", href: "/docs" },
 ];
 
+/** The call to action everywhere on the page: signing up puts the account on the waitlist. */
+export const WAITLIST_CTA = { label: "Join the waitlist →", navLabel: "Join the waitlist", href: "/signup" };
+
 export const HERO = {
-	headline: "A shared canvas for everyone working on the product",
-	lead: "Paste a screenshot, drop in a PDF, write up a decision, link the doc you keep pointing people to, add the repository. Engineers, designers and whoever decides what gets built work on the same board at the same time. When a piece of it is ready to build, a coding agent can pick it up from there, with the same context everyone else is looking at.",
+	pill: "SPEC → AGENT → PULL REQUEST",
+	headline: "Plan on a shared canvas. Coding agents build it in isolated containers.",
+	lead: "Your team collects the context: notes, screenshots, files, links and pinned lines of code. Yard turns it into a spec, an agent implements it in its own container, and you review the diff and push the pull request as yourself.",
+	secondary: { label: "See how it works", href: "#how" },
 };
 
-export const CANVAS = {
-	eyebrow: "THE WORKSPACE",
-	heading: "Put everything about the work in one place",
+/** The product frame under the hero. */
+export const PRODUCT = {
+	label: "A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors",
+};
+
+export const PROBLEM = {
+	eyebrow: "THE PROBLEM",
+	heading: "Coding agents get a prompt. Your team has the context.",
+	lines: [
+		"The context for a task lives in tickets, docs, screenshots, design links and a chat thread from last week.",
+		"A coding agent gets the paragraph you typed into a terminal, and none of that.",
+		"Then it runs on your laptop, with your shell and your credentials.",
+	],
+};
+
+export const HOW = {
+	eyebrow: "HOW IT WORKS",
+	heading: "From scattered context to a pull request, in four steps",
+	steps: [
+		{
+			eyebrow: "01 · CANVAS",
+			title: "Collect the context together",
+			body: "Notes, screenshots, files, links and GitHub repositories with the exact lines pinned, on one canvas the whole team edits in real time.",
+		},
+		{
+			eyebrow: "02 · SPEC",
+			title: "Select it and press Create spec",
+			body: "An agent reads the selected blocks and drafts spec.md: goal, plan and acceptance criteria. When something is missing, it asks instead of guessing.",
+		},
+		{
+			eyebrow: "03 · AGENT",
+			title: "Refine it, then press Work →",
+			body: "Edit the spec together. The agent implements it across git worktrees in its own container, runs your app and takes screenshots of what it built.",
+		},
+		{
+			eyebrow: "04 · PULL REQUEST",
+			title: "Review and push as yourself",
+			body: "Read the diff and ask for changes in the chat. Then you push the branch and open the pull request with your own GitHub account. The agent never pushes.",
+		},
+	],
+};
+
+export const TRY = {
+	eyebrow: "TRY IT",
+	heading: "Click around. No account, no agent.",
+	caption: "These demos are scripted and run in your browser on sample data: nothing is sent to a server and no agent is involved. Reset puts each one back.",
+	/** The docs demos (`lib/docs/demos`) by id, in the order of their tabs. */
+	demos: [
+		{ id: "canvas-select", tab: "Select blocks" },
+		{ id: "context-chips", tab: "Point the agent" },
+		{ id: "spec-flow", tab: "Spec → PR" },
+	],
+	tabsLabel: "Demo",
+};
+
+/**
+ * The walkthrough video. Empty `url`: a 16:9 frame says `placeholder`. A file (`.mp4`, `.webm`) plays in a
+ * `<video>`; a YouTube, Vimeo or Loom link is embedded.
+ */
+export const DEMO_VIDEO = {
+	url: "",
+	poster: "",
+	/** A WebVTT file of captions for a `<video>` file. */
+	captions: "",
+	caption: "Yard from canvas to pull request, in one take",
+	placeholder: "Demo video coming soon",
+};
+
+export const TRUST = {
+	eyebrow: "TRUST AND CONTROL",
+	heading: "Built so you can let agents near your code",
 	items: [
 		{
-			eyebrow: "NOTES",
-			title: "Notes and specs",
-			body: "Write in blocks with headings, lists and checklists. Several people can edit the same note at once.",
+			title: "Agents run only in containers",
+			body: "Every agent runs inside a container on a runner: never on your laptop, never on Yard's API.",
+			link: { label: "How agents run", href: "/docs/features/agents" },
 		},
 		{
-			eyebrow: "FILES",
-			title: "Images and files",
-			body: "Paste a screenshot or drag in a PDF, a mockup or a spreadsheet. It sits on the canvas next to everything it relates to.",
+			title: "Agents never push",
+			body: "People push branches and open, review and merge pull requests, as themselves, with their own GitHub account connected through the Yard GitHub App.",
+			link: { label: "Repositories and git", href: "/docs/features/repositories-and-git" },
 		},
 		{
-			eyebrow: "LINKS",
-			title: "Links with previews",
-			body: "Paste a URL and it shows the page's title, description and image, so people can tell what it is without opening it.",
+			title: "Your own agent accounts",
+			body: "Each person signs in with their own Claude Code, Codex or Cursor account. Sign-ins are sealed at rest and passed to the runner per call.",
+			link: { label: "Agents", href: "/docs/features/agents" },
 		},
 		{
-			eyebrow: "CODE",
-			title: "Repositories",
-			body: "Bring in a GitHub repository, browse it, and pin the files or lines a conversation is about.",
+			title: "Our runners or your own",
+			body: "Run workspaces on our machines, or install the runner on your own server, cloud VM or GPU desktop. It dials out to Yard, so it needs no inbound port.",
+			link: { label: "Install a runner", href: "/docs/install/runner" },
 		},
 		{
-			eyebrow: "AGENTS",
-			title: "Work handed to agents",
-			body: "Select the blocks that describe a task and start a project. A coding agent gets that context, works in its own container and leaves pull requests to review.",
+			title: "Everything is git",
+			body: "Canvas, specs and uploads are files with history, backed up to your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket. Revert anything.",
+			link: { label: "History and storage", href: "/docs/features/history" },
+		},
+		{
+			title: "Isolated per workspace and task",
+			body: "One POSIX user per workspace, one container per project. A container runs as that workspace's user with every capability dropped.",
+			link: null,
 		},
 	],
 };
 
-export const TEAMS = {
-	heading: "Who works on it",
-	groups: [
-		{
-			title: "Engineering",
-			body: "Keep the repository next to the discussion about it, pin the lines in question, and hand well-described tasks to an agent. You review and push the result as you.",
-		},
-		{
-			title: "Design and content",
-			body: "Drop in mockups, references and copy drafts where engineers will actually see them, and comment on the work as it takes shape.",
-		},
-		{
-			title: "Leads and management",
-			body: "See what is being planned and what is in progress without asking for a status update. The canvas and its history show how a decision was reached.",
-		},
-	],
-};
-
-export const FEATURES = [
-	{
-		title: "Everything is git",
-		body: "Canvas, specs and uploads are files with history. Revert anything.",
-	},
-	{
-		title: "Your runners, your storage",
-		body: "Run on our machines or register your own server or GPU desktop. Files sync to your R2, S3 or GCS bucket.",
-	},
-	{
-		title: "Your agents",
-		body: "Sign in to Claude Code, Codex or Cursor once. They run only inside containers.",
-	},
-];
+export const FAQ_HEADING = "Questions";
 
 export const FAQ = [
 	{
-		q: "What is Yard?",
-		a: "A shared workspace for a product team. Each workspace is a canvas where people put notes, images, files, links and repositories, and edit them together in real time. Coding agents are part of it: select what describes a task and an agent works on it in its own container, ending with pull requests for someone to review.",
-	},
-	{
-		q: "Do I need to be an engineer to use it?",
-		a: "No. Most of what happens on a canvas is notes, images, files and links. Repositories and agents are there for the people who need them, and everyone else can work on the same board without touching them.",
-	},
-	{
-		q: "Which AI coding agents does Yard work with?",
-		a: "Claude Code, Codex and Cursor. Each person signs in with their own agent account, and agents run only inside containers on a runner, never on your laptop and never on Yard's API.",
+		q: "How is this different from Cursor, Claude Code or Devin?",
+		a: "Claude Code, Codex and Cursor are the agents, and Yard runs them with your own account. What Yard adds is everything around the agent: a canvas where the team collects the context, a spec everyone can edit before any code is written, and an isolated container per task with its own worktrees, running app and screenshots. Devin is an agent with its own environment; with Yard you keep the agent you already use and choose where it runs.",
 	},
 	{
 		q: "Where does my code run and where is it stored?",
-		a: "On a runner: a machine you register (a server, a cloud VM, or a desktop with a GPU) or one of ours. Every workspace is its own POSIX user and every task its own container. Files are also backed up to a bucket you choose on Cloudflare R2, Amazon S3 or Google Cloud Storage.",
+		a: "On a runner: a machine you register (a server, a cloud VM, or a desktop with a GPU) or one of ours. Every workspace is its own POSIX user and every project its own container. Files are also backed up to a bucket you choose on Cloudflare R2, Amazon S3 or Google Cloud Storage.",
+	},
+	{
+		q: "Can I run it on my own hardware?",
+		a: "The runner, yes. Install it on a Linux server, a cloud VM, or a Mac or Windows machine with Docker, and your workspaces, repositories and agents run there. Yard itself, the web app and the API, is hosted by us.",
+	},
+	{
+		q: "Is Yard open source?",
+		a: "No. Yard is closed source and hosted. The runner, which holds your files and runs the agents, can run on your own machines.",
 	},
 	{
 		q: "How does Yard work with GitHub?",
 		a: "Install the Yard GitHub App on your organization and connect your own GitHub account. Agents never push: you push branches, open and merge pull requests from Yard, and they are made as you.",
 	},
 	{
-		q: "Can my team work on the same canvas at once?",
-		a: "Yes. Canvases, notes and specs are edited together in real time, with cursors and presence. Everything is also plain files under git, so you can see history and revert.",
+		q: "Which agents and models can I use?",
+		a: "Claude Code (Fable, Opus, Sonnet, Haiku), Codex (GPT-5 Codex, GPT-5) and Cursor (Auto), each with your own account. Admins set a default per organization or workspace, and anyone can pick another model for a message.",
 	},
 	{
 		q: "What happens when the agent is missing context?",
-		a: "It asks. Questions show up in the task's chat as a short form, the task is marked as needing input, and the person who started the work is notified.",
+		a: "It asks. Questions show up in the project's chat as a short form, the project is marked as needing input, and the person who started the work is notified.",
+	},
+	{
+		q: "Do I need to be an engineer to use it?",
+		a: "No. Most of a canvas is notes, images, files and links, and designers, product people and leads work on the same board as engineers, in real time. Repositories and agents are there for the people who need them.",
+	},
+	{
+		q: "How do I get access?",
+		a: "Join the waitlist. We let new accounts in a few at a time and email you when you're in. Teammates invited to an existing organization get in straight away.",
 	},
 ];
+
+export const CLOSING = {
+	heading: "Hand your next task to an agent, with the context it needs.",
+	lead: "We let people in from the waitlist a few at a time.",
+};
 
 export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },

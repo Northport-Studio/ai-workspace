@@ -9,12 +9,25 @@ app says **project**, and so does this page; component names keep
 
 ## Home — `reference/yard-home.dc.html`
 
-- Top bar: logo mark (15px ring) + "Yard", nav links, Sign in, **Get started**.
-- Hero: caps pill, 72px headline, 19px lead, two CTAs (light primary, outline).
-- Product frame: 16px-radius bordered frame with a screenshot of the canvas.
-- "How it works": caps eyebrow, 40px heading, four numbered cards.
-- Three-column feature row, footer.
-- Components: `Button`, `Logo`, `MarketingCard`.
+A short pitch, in this order (copy in `apps/web/src/lib/marketing/content.ts`):
+
+- Top bar: logo mark (15px ring) + "Yard", nav links (Product, How it works,
+  Try it, Security, FAQ, Docs), Sign in, **Join the waitlist**.
+- Hero: caps pill ("SPEC → AGENT → PULL REQUEST"), headline, 19px lead, two
+  CTAs (light primary "Join the waitlist →", outline "See how it works").
+- `#product` — product frame: 16px-radius bordered frame with the canvas
+  scene (`ProductScene`).
+- `#problem` — caps eyebrow, 40px heading, three short lines.
+- `#how` — "How it works": caps eyebrow, 40px heading, four numbered cards
+  (`FeatureCard`, `01 · CANVAS` … `04 · PULL REQUEST`).
+- `#try` — heading and caption beside a 16:9 video frame (a dotted
+  "Demo video coming soon" placeholder until `DEMO_VIDEO.url` is set), then
+  the three docs demos behind a `Segmented` tab bar, mounted when scrolled
+  near.
+- `#security` — "Trust and control": six claims in a three-column grid, each
+  with a link to its docs page.
+- `#faq`, then `#join`: closing line and the waitlist button again; footer.
+- Components: `Button`, `Logo`, `FeatureCard`, `Segmented`, `MarketingNav`.
 
 ## Auth — `reference/yard-auth.dc.html`
 
@@ -22,6 +35,9 @@ app says **project**, and so does this page; component names keep
   controls with 10px radius. The prototype shows OAuth and magic-link buttons;
   the app uses the same layout with email + password fields (see coding notes).
 - **Verify email**: same column, 6-digit code field.
+- **Waitlist** (`/waitlist`): same column; "You're on the waitlist", the
+  address the "You're in" email goes to, a note that an invite skips the
+  wait, a full-width **Check again**, then Account settings and Sign out.
 - **Set up your org** (5 steps): left step list (22px numbered dots, active row
   tinted), right card with step content and a Back / Continue footer.
   1. Organization: name + URL slug with `useyard.app/` prefix.
