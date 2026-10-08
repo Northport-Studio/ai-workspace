@@ -10,32 +10,31 @@ app says **project**, and so does this page; component names keep
 ## Home — `reference/yard-home.dc.html`
 
 A short pitch built around the demo video, in this order (copy in
-`apps/web/src/lib/marketing/content.ts`). No caps eyebrows or pills above
-headings. The page goes beyond the reference: a centered hero over an
-abstract backdrop (accent aurora, a fading 56px line grid, grain), all mixed
-from tokens in the page's `<style>`.
+`apps/web/src/lib/marketing/content.ts`). No caps eyebrows, pills or status
+dots. Every visual comes from the product itself: no gradients, glows, grid
+or grain backdrops, flat `bg-deep` throughout. The one motif is the canvas's
+selection: the video is framed like a selected block.
 
 - Top bar: logo mark (15px ring) + "Yard", nav links (Demo, How it works,
   Security, FAQ, Docs), Sign in, **Early access**.
-- Hero, centered: headline (up to 76px, fg → fg-3 vertical gradient), 19px
-  lead, two CTAs (light primary "Request early access →", outline "▷ Watch
-  the demo"), and a green-dot line saying it is early access.
-- `#demo` — the video in an 18px-radius frame with an accent hairline at the
-  top and a violet glow under it. Until `DEMO_VIDEO.url` is set, the canvas
-  scene (`ProductScene`, dimmed and blurred) stands in, with a white play
-  disc and "Demo video coming soon" over it.
+- Hero, two columns on desktop (one on phones): solid headline (up to 72px)
+  on the left; lead, two CTAs (light primary "Request early access →",
+  outline "▷ Watch the demo") and a plain early-access line on the right.
+- `#demo` — the video with the canvas's selection ring (2px accent), its
+  four corner grips and a teammate's presence cursor. Until `DEMO_VIDEO.url`
+  is set, the canvas scene (`ProductScene`) stands in under a flat scrim,
+  with a "Demo video coming soon" card in its lower left.
 - `#how` — the four steps the video walks through: 36px heading, a lead,
   four columns (two on tablets, one on phones), each with a top rule, a mono
   `01`–`04`, a title and a body.
-- `#problem` — 48px statement, then two cards side by side: "Today" (plain
-  surface, dashes) and "With Yard" (accent glow, checks).
-- `#security` — six trust claims as a bento grid (wide / narrow, narrow /
-  wide, wide / narrow on large screens), each with an icon tile and a link to
-  its docs page.
+- `#problem` — 48px statement, then two columns: "Today" (muted text) and
+  "With Yard" (a 2px accent rule on its left).
+- `#security` — six trust claims as a two-column definition list, each with
+  a top rule, title, body and an underlined link to its docs page.
 - `#faq` — heading left, accordion of `<details>` right (a plus turns into
   ×).
-- `#join` — a rounded panel with its own glow and grid: closing line, the
-  early-access note and the button again; footer.
+- `#join` — closing line and note on the left, the button on the right, above
+  the footer.
 - Components: `Button`, `Icon`, `Logo`, `MarketingNav`.
 
 ## Auth — `reference/yard-auth.dc.html`
