@@ -55,6 +55,8 @@
 		RunnerDeviceChange,
 		HosterRow,
 		IntegrationCard,
+		McpServerCard,
+		McpServerForm,
 		RunnerRow,
 		SavePanel,
 		SidebarClosedRow,
@@ -748,6 +750,22 @@
 		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." capabilities={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem="Mistral refused that key. Check it and try again." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
 		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." capabilities={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
 		<IntegrationCard name="Figma" description="Frame links as live previews on the canvas, exported for agents." capabilities={[]} soon />
+	</div>
+</Demo>
+
+<Demo name="McpServerCard" note="an HTTP server with a secret header after a Test; a stdio server turned off; one whose Test failed; read-only for an org member" column>
+	<div class="flex max-w-[620px] flex-col gap-[10px]">
+		<McpServerCard name="team-docs" transport="http" target="https://mcp.northport.dev/mcp" secrets={["Authorization …a1b2"]} enabled canTest test={{ ok: true, tools: ["lookup", "search"], error: null }} ontoggle={() => {}} ontest={() => {}} onremove={() => {}} />
+		<McpServerCard name="context7" transport="stdio" target="npx -y @upstash/context7-mcp" secrets={["CONTEXT7_API_KEY …9f0c"]} enabled={false} canTest ontoggle={() => {}} ontest={() => {}} onremove={() => {}} />
+		<McpServerCard name="sentry" transport="http" target="https://mcp.sentry.dev/mcp" secrets={[]} enabled canTest test={{ ok: false, tools: [], error: "HTTPError: HTTP Error 401: Unauthorized" }} ontoggle={() => {}} ontest={() => {}} onremove={() => {}} />
+		<McpServerCard name="team-docs" transport="http" target="https://mcp.northport.dev/mcp" secrets={["Authorization …a1b2"]} enabled editable={false} canTest ontest={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="McpServerForm" note="adding an HTTP server with a secret header; a stdio command with an error" column>
+	<div class="flex max-w-[620px] flex-col gap-[10px]">
+		<McpServerForm name="team-docs" transport="http" url="https://mcp.northport.dev/mcp" command="" args="" secrets={[{ name: "Authorization", value: "Bearer abc" }]} onchange={() => {}} onsubmit={() => {}} oncancel={() => {}} />
+		<McpServerForm name="yard" transport="stdio" url="" command="npx" args="-y @upstash/context7-mcp" secrets={[{ name: "CONTEXT7_API_KEY", value: "" }]} error="yard is taken by Yard; choose another name." onchange={() => {}} onsubmit={() => {}} oncancel={() => {}} />
 	</div>
 </Demo>
 

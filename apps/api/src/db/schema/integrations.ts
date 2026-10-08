@@ -1,5 +1,5 @@
 import type { IntegrationJobInput } from "@yard/shared/contract";
-import { index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -51,4 +51,31 @@ export const integrationJob = pgTable(
 		updatedAt: updatedAt(),
 	},
 	(t) => [index("integration_job_ws_idx").on(t.workspaceId, t.createdAt), index("integration_job_state_idx").on(t.state, t.pollAt)],
+);
+
+/**
+ * An MCP server an organization or a person registered for their agents (`lib/integrations/mcp.ts`). Header and
+ * environment values are secrets sealed in `secret` (`mcp:<id>:<kind>:<name>`, same scope and owner); only their
+ * names are here.
+ */
+export const mcpServer = pgTable(
+	"mcp_server",
+	{
+		id: id("mcp"),
+		scope: text("scope", { enum: ["org", "user"] }).notNull(),
+		/** The organization's id, or the person's. */
+		ownerId: text("owner_id").notNull(),
+		name: text("name").notNull(),
+		transport: text("transport", { enum: ["http", "stdio"] }).notNull(),
+		url: text("url"),
+		command: text("command"),
+		args: jsonb("args").$type<string[]>().notNull().default([]),
+		headerNames: jsonb("header_names").$type<string[]>().notNull().default([]),
+		envNames: jsonb("env_names").$type<string[]>().notNull().default([]),
+		enabled: boolean("enabled").notNull().default(true),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("mcp_server_name_uniq").on(t.scope, t.ownerId, t.name)],
 );

@@ -1,3 +1,4 @@
+import type { McpLaunch } from "./mcp.ts";
 import { type AgentEvent, type BackgroundProcess, type SubagentFields, TOOL_TEXT_MAX, type ToolKind } from "@yard/shared/contract";
 
 export interface TurnRequest {
@@ -13,6 +14,8 @@ export interface TurnRequest {
 	toolsDir: string;
 	/** False: no tools at all, for a one-shot question (naming a project). */
 	tools?: boolean;
+	/** MCP servers for this turn, their secrets as variables of the turn's environment (`mcp.ts`). */
+	mcp?: McpLaunch[];
 }
 
 /**

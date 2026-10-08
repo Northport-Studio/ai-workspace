@@ -26,6 +26,7 @@ import { Retention } from "./lib/retention.ts";
 import { RunnerDist } from "./lib/runner-dist.ts";
 import { createDrivers, Integrations } from "./lib/integrations/index.ts";
 import { IntegrationJobs } from "./lib/integrations/jobs.ts";
+import { McpServers } from "./lib/integrations/mcp.ts";
 import { SecretBox, SecretStore } from "./lib/secretbox.ts";
 import { Storage } from "./lib/storage.ts";
 import { Workspaces } from "./lib/workspaces.ts";
@@ -51,6 +52,7 @@ export interface AppDeps {
 	/** Keys people and organizations connected for outside services (Mistral, …). */
 	integrations: Integrations;
 	integrationJobs: IntegrationJobs;
+	mcpServers: McpServers;
 	/** Connected runners and the RPC plumbing to them. */
 	links: LinkRegistry;
 	/** Which machine each runner is pinned to, and connections held for an admin's decision. */
@@ -126,6 +128,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		secrets,
 		storage: new Storage(db, env, secrets),
 		integrations: new Integrations(secrets, createDrivers(env)),
+		mcpServers: new McpServers(db, secrets),
 		links,
 		broker: new Broker(),
 		presence: new Presence(),

@@ -30,6 +30,8 @@ export { default as HealthCard, roundTripText, roundTripTone, usedOfText, type H
 export { default as HistoryList, type HistoryCommit } from "./app/HistoryList.svelte";
 export { default as HosterRow } from "./app/HosterRow.svelte";
 export { default as IntegrationCard } from "./app/IntegrationCard.svelte";
+export { default as McpServerCard } from "./app/McpServerCard.svelte";
+export { default as McpServerForm } from "./app/McpServerForm.svelte";
 export { default as MarketingNav, type NavLink } from "./app/MarketingNav.svelte";
 export { default as MemberRow } from "./app/MemberRow.svelte";
 export { default as ModelPicker, type PickerAgent, type PickerModel } from "./app/ModelPicker.svelte";

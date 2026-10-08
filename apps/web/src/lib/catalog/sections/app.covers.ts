@@ -26,6 +26,8 @@ export const covers = [
 	"HealthCard",
 	"HistoryList", "HosterRow",
 	"IntegrationCard",
+	"McpServerCard",
+	"McpServerForm",
 	"MarketingNav",
 	"MemberRow",
 	"ModelPicker",

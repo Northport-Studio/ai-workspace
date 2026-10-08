@@ -104,6 +104,23 @@ export const DocRef = z.object({ workspaceId: z.string(), container: z.string().
 /** `sheet` may be left out: the workspace canvas or a project. */
 export type DocRef = Omit<z.infer<typeof DocRef>, "sheet"> & { sheet?: string | null };
 
+/**
+ * An MCP server for one agent turn (or a Test), with its secret values: handed over per call, never stored on the
+ * runner, and put only into the CLI's environment (the CLI's config names the variables).
+ */
+export const ResolvedMcp = z.object({
+	name: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/),
+	transport: z.enum(["http", "stdio"]),
+	url: z.string().max(2000).optional(),
+	command: z.string().max(400).optional(),
+	args: z.array(z.string().max(1000)).max(40).default([]),
+	headers: z.record(z.string().regex(/^[A-Za-z0-9-]{1,64}$/), z.string().max(4000)).default({}),
+	env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/), z.string().max(4000)).default({}),
+	/** Variables of the turn's own environment a stdio server needs (Codex passes a server only those it names). */
+	passEnv: z.array(z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/)).max(10).optional(),
+});
+export type ResolvedMcp = z.infer<typeof ResolvedMcp>;
+
 export const BoxRef = z.object({ workspaceId: z.string(), container: z.string().optional() });
 export type BoxRef = z.infer<typeof BoxRef>;
 
@@ -439,6 +456,11 @@ export const runnerMethods = {
 		z.object({ bytes: z.number().int() }),
 	),
 
+	/** Lists an MCP server's tools from inside the box, once (the Test button on Settings → Integrations). */
+	"mcp.test": defineMethod(
+		z.object({ workspaceId: z.string(), server: ResolvedMcp }),
+		z.object({ ok: z.boolean(), tools: z.array(z.object({ name: z.string(), description: z.string() })), error: z.string().nullable() }),
+	),
 	/** Creates a container: its directory, history repo, worktrees and box. */
 	"container.create": defineMethod(
 		z.object({
@@ -653,6 +675,8 @@ export const AgentTurnParams = z.object({
 	 * leftover of an earlier session and is stopped before the agent starts.
 	 */
 	keepBackground: z.array(z.string()).max(200).optional(),
+	/** MCP servers the CLI gets for this turn: the person's and their organization's, and connected services'. */
+	mcp: z.object({ servers: z.array(ResolvedMcp).max(20) }).optional(),
 });
 export type AgentTurnParams = z.infer<typeof AgentTurnParams>;
 

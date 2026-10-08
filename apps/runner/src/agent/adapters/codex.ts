@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentTodo } from "@yard/shared/contract";
+import { codexMcpArgs } from "../mcp.ts";
 import { type AgentAdapter, describeTool, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /**
@@ -14,6 +15,7 @@ export const codex: AgentAdapter = {
 		argv.push("--json", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox");
 		if (request.model) argv.push("--model", request.model);
 		if (request.effort) argv.push("-c", `model_reasoning_effort=${JSON.stringify(request.effort)}`);
+		if (request.mcp?.length) argv.push(...codexMcpArgs(request.mcp));
 		// `-` reads the prompt from stdin.
 		argv.push("-");
 		return argv;

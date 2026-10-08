@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { prepareMcp } from "./mcp.ts";
 import { memoryCause } from "@yard/shared";
 import type { AgentEvent, BackgroundProcess } from "@yard/shared/contract";
 import type { AgentTurnParams, LoadState } from "@yard/shared/protocol";
@@ -250,9 +251,15 @@ export class TurnRunner {
 	 */
 	run(prepare: (emit: (event: AgentEvent) => void) => Promise<TurnBox>, params: AgentTurnParams, send: (event: AgentEvent) => void): { cancel(): void; startNow(): void; stopTask(id: string): void; sendMessage(id: string, text: string): void } {
 		const adapter = ADAPTERS[params.provider];
-		// The GitHub token is in the agent's environment: should a command print it, it does not reach the chat.
-		const secret = params.github?.token;
-		const emit = (event: AgentEvent) => send(secret && event.type !== "credentials" ? (JSON.parse(JSON.stringify(event).split(secret).join("[redacted]")) as AgentEvent) : event);
+		// The GitHub token and the MCP servers' secrets are in the agent's environment: should a command print one, it
+		// does not reach the chat.
+		const secrets = [params.github?.token, ...(params.mcp?.servers ?? []).flatMap((server) => [...Object.values(server.headers ?? {}), ...Object.values(server.env ?? {})])].filter((value): value is string => !!value && value.length >= 4);
+		const scrub = (event: AgentEvent): AgentEvent => {
+			let text = JSON.stringify(event);
+			for (const secret of secrets) text = text.split(secret).join("[redacted]");
+			return JSON.parse(text) as AgentEvent;
+		};
+		const emit = (event: AgentEvent) => send(secrets.length && event.type !== "credentials" ? scrub(event) : event);
 		let cancelled = false;
 		let kill: (() => void) | null = null;
 		let stopOne: ((id: string) => void) | null = null;
@@ -332,9 +339,12 @@ export class TurnRunner {
 				// whatever a CLI left in the workspace home.
 				if (params.apiKey) redact(params.apiKey);
 				if (params.boxSession) redact(params.boxSession);
-				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir, tools: params.tools };
+				// MCP servers: their secrets go into this process's environment only, and never into a log line.
+				const mcp = prepareMcp(params.mcp?.servers);
+				for (const secret of mcp.secrets) redact(secret);
+				const request = { model: params.model, effort: params.effort, resume: params.resume, credsDir: params.credentials || params.apiKey ? creds.boxDir : null, apiKey: params.apiKey, toolsDir: this.deps.driver.toolsDir, tools: params.tools, mcp: mcp.launches };
 				// Every process the turn starts inherits both tags: what it leaves running is found by them (`background.ts`).
-				const env: Record<string, string> = { ...adapter.env(request), YARD_TURN: params.turnId, YARD_BOX: spec.id, CI: "1", NO_COLOR: "1" };
+				const env: Record<string, string> = { ...adapter.env(request), ...mcp.env, YARD_TURN: params.turnId, YARD_BOX: spec.id, CI: "1", NO_COLOR: "1" };
 				// The `yard` command in the box acts for this turn's person, in this workspace (and project) only.
 				// GitHub for this turn's `git fetch` and `gh`: the environment of this process, never a file.
 				Object.assign(env, gitToolingEnv(this.deps.driver, params.github));

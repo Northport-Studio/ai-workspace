@@ -220,3 +220,81 @@ export const IntegrationJob = z
 export type IntegrationJob = z.infer<typeof IntegrationJob>;
 
 export const IntegrationJobList = z.object({ jobs: z.array(IntegrationJob) }).meta({ id: "IntegrationJobList" });
+
+// ── MCP servers for agents ────────────────────────────────────────────
+
+/** An MCP server's name: how agents see it (`mcp__<name>__<tool>` in Claude). `yard` and the integrations' ids are taken. */
+export const McpServerName = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/, "lower-case letters, digits, - and _, starting with a letter");
+/** An HTTP header a server is sent, e.g. `Authorization`. */
+export const McpHeaderName = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
+/** An environment variable a stdio server is started with. */
+export const McpEnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/);
+
+export const RESERVED_MCP_NAMES: readonly string[] = ["yard", ...INTEGRATIONS.map((info) => info.id)];
+
+/** A secret of a server: never its value, only that it is set and how it ends. */
+export const SecretRef = z.object({ set: z.literal(true), hint: z.string() }).meta({ id: "SecretRef" });
+
+export const McpServer = z
+	.object({
+		id: z.string(),
+		name: McpServerName,
+		transport: z.enum(["http", "stdio"]),
+		url: z.string().nullable(),
+		command: z.string().nullable(),
+		args: z.array(z.string()),
+		headers: z.record(z.string(), SecretRef),
+		env: z.record(z.string(), SecretRef),
+		enabled: z.boolean(),
+		scope: z.enum(["org", "user"]),
+		createdAt: z.string(),
+	})
+	.meta({ id: "McpServer" });
+export type McpServer = z.infer<typeof McpServer>;
+
+export const McpServerList = z
+	.object({
+		servers: z.array(McpServer),
+		/** Agents that cannot be given MCP servers: their turns run without them. */
+		unsupportedAgents: z.array(z.string()),
+	})
+	.meta({ id: "McpServerList" });
+
+const secretValues = <K extends z.ZodType<string>>(key: K) => z.record(key, z.string().max(4000).nullable());
+
+/**
+ * A server to add. Header and environment values are secrets: sealed, never shown again. In an update a value
+ * replaces the one stored, `null` removes it, and a name left out keeps it.
+ */
+export const CreateMcpServerBody = z
+	.object({
+		name: McpServerName,
+		transport: z.enum(["http", "stdio"]),
+		url: z.string().url().max(2000).optional(),
+		command: z.string().trim().min(1).max(400).optional(),
+		args: z.array(z.string().max(1000)).max(40).default([]),
+		headers: secretValues(McpHeaderName).default({}),
+		env: secretValues(McpEnvName).default({}),
+		enabled: z.boolean().default(true),
+	})
+	.refine((b) => (b.transport === "http" ? !!b.url && /^https?:\/\//.test(b.url) : !!b.command), "an HTTP server needs an http(s) URL, a stdio server a command")
+	.meta({ id: "CreateMcpServerBody" });
+
+export const UpdateMcpServerBody = z
+	.object({
+		url: z.string().url().max(2000).optional(),
+		command: z.string().trim().min(1).max(400).optional(),
+		args: z.array(z.string().max(1000)).max(40).optional(),
+		headers: secretValues(McpHeaderName).optional(),
+		env: secretValues(McpEnvName).optional(),
+		enabled: z.boolean().optional(),
+	})
+	.meta({ id: "UpdateMcpServerBody" });
+
+export const McpTestResult = z
+	.object({
+		ok: z.boolean(),
+		tools: z.array(z.object({ name: z.string(), description: z.string() })),
+		error: z.string().nullable(),
+	})
+	.meta({ id: "McpTestResult" });

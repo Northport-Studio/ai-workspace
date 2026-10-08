@@ -127,6 +127,10 @@ const NEVER: Rule[] = [
 	// They spend a connected service's balance, or use its key on someone's behalf.
 	{ path: "/v1/workspaces/*/integrations" },
 	{ path: "/v1/workspaces/*/integration-jobs" },
+	// MCP servers carry secrets of their own and decide what agents can reach.
+	{ path: "/v1/me/mcp-servers" },
+	{ path: "/v1/orgs/*/mcp-servers" },
+	{ path: "/v1/workspaces/*/mcp-servers" },
 	{ writes: true, path: "/v1/admin/storage" },
 	{ writes: true, path: "/v1/orgs/*/hosters" },
 	{ writes: true, path: "/v1/admin/hosters" },

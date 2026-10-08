@@ -42,6 +42,7 @@ import { ensureOwner, verifyOwner } from "./data-dir-owner.ts";
 import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
+import { testMcp } from "./mcp-test.ts";
 import { downloadInBox, extFor, inspectInBox, uploadFromBox } from "./integrations.ts";
 import { fetchPreview } from "./preview.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
@@ -1075,6 +1076,7 @@ export class Runner {
 			const account = this.account(p.workspaceId);
 			return fetchPreview(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p.url);
 		});
+		r.method("mcp.test", async (p) => testMcp(this.driver, await this.boxFor({ workspaceId: p.workspaceId, container: null }), p.server));
 		r.method("integration.place", async (p) => {
 			const ref = { workspaceId: p.workspaceId, container: p.container ?? null, sheet: p.container ? null : (p.sheet ?? null) };
 			const source = { provider: p.provider, jobId: p.jobId, prompt: p.source.prompt.slice(0, 6000) };

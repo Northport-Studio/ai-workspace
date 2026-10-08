@@ -1,0 +1,1 @@
+{"type": "system", "subtype": "init", "mcp_servers": [{"name": "probe", "status": "connected", "source": "dynamic"}], "claude_code_version": "2.1.292", "tools": ["mcp__probe__ping"]}

@@ -1,4 +1,5 @@
 import { type AgentEvent, type AgentLimitWindow, type AgentTodo, type SubagentFields, type SubagentStatus, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { claudeMcpConfig } from "../mcp.ts";
 import { type AgentAdapter, describeTool, type ParseState, safeJson, toolInput, toolOutput, usageLimitOf } from "../adapter.ts";
 
 /** The tools that hand work to a subagent (`Task` in older versions). */
@@ -164,7 +165,10 @@ function limitWindows(info: unknown): AgentLimitWindow[] {
 
 export const claude: AgentAdapter = {
 	argv(request) {
-		const argv = ["claude", "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions"];
+		const argv = ["claude"];
+		// Variadic: another flag must follow it (`__fixtures__/mcp-probes.md`).
+		if (request.mcp?.length && request.tools !== false) argv.push("--mcp-config", claudeMcpConfig(request.mcp));
+		argv.push("--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "bypassPermissions");
 		if (request.model) argv.push("--model", request.model);
 		if (request.resume) argv.push("--resume", request.resume);
 		// An empty list switches every built-in tool off (`__fixtures__/claude-name.jsonl` was captured so).
