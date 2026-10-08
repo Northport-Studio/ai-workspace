@@ -427,8 +427,9 @@ describe("containers", () => {
 	}, 90_000);
 
 	test("only the stage changes that exist are allowed, and only for people who can edit", async () => {
-		const done = await alex.request(`/v1/containers/${first.id}/done`, { method: "POST" });
-		expect([done.status, ((await done.json()) as { code: string }).code]).toEqual([409, "invalid_transition"]);
+		// A draft can be marked done (a project worked on through chat only), but not by someone who can only read.
+		expect((await hannah.request(`/v1/containers/${first.id}/done`, { method: "POST" })).status).toBe(403);
+		expect(await container(first.id)).toMatchObject({ status: "draft" });
 		expect((await hannah.request(`/v1/containers/${first.id}/start`, { json: {} })).status).toBe(403);
 		expect((await hannah.request(`/v1/containers/${first.id}`, { method: "DELETE" })).status).toBe(403);
 		expect((await hannah.json<Container>(`/v1/containers/${first.id}`)).slug).toBe("bulk-select");
@@ -829,6 +830,93 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${waits.id}?force=true`, { method: "DELETE" });
 		await alex.json(`/v1/workspaces/${wsId}/repos/${compassId}`, { method: "DELETE" });
 	}, 150_000);
+
+	test("auto-push: a chat turn in a draft project that commits is pushed, and the chat says so", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true } });
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Chat about the header", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		await settled(alex, made.chatId);
+		// Nobody presses Work: the project is worked on through chat only, and stays a draft.
+		await say(alex, made.chatId, "@@write atlas/FROM-CHAT.md\nwritten in a chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'From chat'\n@@say Committed.");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "From chat", 30_000, "the chat's commit on GitHub");
+		await until(async () => (await chatOf(alex, made.chatId)).messages.some((m) => m.role === "system" && m.text.includes("Pushed northport/atlas.")), 15_000, "the push message");
+		expect(await container(made.id)).toMatchObject({ status: "draft" });
+
+		// Another chat of the project is still working: nothing is pushed yet, and the chat says why; that chat's end pushes.
+		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.role === "system" && m.text.includes(text));
+		const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats?container=${made.id}`, { method: "POST" });
+		await say(alex, made.chatId, "@@say Thinking.\n@@sleep 8000\n@@say Done.");
+		await until(async () => !!(await chatOf(alex, made.chatId)).live, 15_000, "the first chat to be working");
+		await say(alex, other.id, "@@write atlas/SECOND.md\nfrom the other chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Second'\n@@say Committed.");
+		await until(() => said(other.id, "Nothing was pushed automatically: another chat of this project is still working"), 20_000, "why nothing was pushed");
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`)).toBe("From chat");
+		await until(async () => (await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`).catch(() => "")) === "Second", 30_000, "the push at the other chat's end");
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false } });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+	}, 120_000);
+
+	test("yard spec status done: the agent marks a draft done when its turn ends well, its branch is pushed and no worktree is removed", async () => {
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: true, deleteWorktreesWhenDone: true } });
+		const containers = stack.api.deps.containers;
+		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.text.includes(text));
+		const tickAll = async (id: string) => {
+			const row = (await containers.byId(id))!;
+			for (const item of (await containers.criteriaList(row)).items) if (!item.ticked) await containers.tickCriterion((await containers.byId(id))!, item.index, { commits: {}, by: "agent" });
+		};
+
+		const made = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Agent done", instructions: "Finish through chat", repos: [{ repoId: atlasId, mode: "worktree" }] } });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the draft");
+		await settled(alex, made.chatId);
+		// With criteria open it is refused, naming them and what to do.
+		await say(alex, made.chatId, "@@yard spec status done");
+		await settled(alex, made.chatId);
+		await until(() => said(made.chatId, "criteria still open:"), 10_000, "the refusal");
+		expect(await said(made.chatId, "Tick them with `yard criteria tick`")).toBe(true);
+		const total = (await container(made.id)).criteria.total;
+
+		await tickAll(made.id);
+		await say(alex, made.chatId, "@@write atlas/AGENT-DONE.md\nfinished\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Finish'\n@@yard spec status done\n@@yard spec status\n@@sleep 4000\n@@say Finished.");
+		// During the turn the stage has not changed: the request waits for the turn to end.
+		await until(async () => (await containers.specStatus((await containers.byId(made.id))!)).pending === "done", 20_000, "the pending request");
+		expect(await container(made.id)).toMatchObject({ status: "draft" });
+		await until(async () => (await container(made.id)).status === "done", 20_000, "done after the turn");
+		expect(await said(made.chatId, "yard spec status done → exit 0: The project is marked done when this turn ends.")).toBe(true);
+		expect(await said(made.chatId, `yard spec status → exit 0: Draft · ${total}/${total} criteria ticked (done when this turn ends)`)).toBe(true);
+		await until(() => said(made.chatId, "Pushed northport/atlas."), 15_000, "the push in the same turn end");
+		expect(await said(made.chatId, "The agent marked the project done.")).toBe(true);
+		expect(await gh.git("northport/atlas", "log", "-1", "--format=%s", `ctr/${made.slug}`)).toBe("Finish");
+		// The agent finishing is not a person's Done: the checkout stays, even with "delete worktrees when done" on.
+		expect((await container(made.id)).repos[0]).toMatchObject({ worktreeRemoved: false });
+		expect((await containers.specStatus((await containers.byId(made.id))!)).pending).toBeNull();
+		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoPush: false, deleteWorktreesWhenDone: false } });
+		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
+
+		// A turn that asks a question, fails or is stopped does not apply it, and drops it.
+		const other = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { title: "Not done", instructions: "Stay a draft" } });
+		await until(async () => (await container(other.id)).status === "draft", 30_000, "the draft");
+		await settled(alex, other.chatId);
+		await tickAll(other.id);
+		const pending = async () => (await containers.specStatus((await containers.byId(other.id))!)).pending;
+		for (const ending of ["@@ask Which one? | a | b", "@@fail Something broke."]) {
+			await say(alex, other.chatId, `@@yard spec status done\n${ending}`);
+			await settled(alex, other.chatId);
+			expect(await container(other.id)).toMatchObject({ status: "draft" });
+			expect(await pending()).toBeNull();
+		}
+		await say(alex, other.chatId, "@@yard spec status done\n@@sleep 20000");
+		await until(async () => (await pending()) === "done", 20_000, "the pending request");
+		await alex.json(`/v1/chats/${other.chatId}/cancel`, { method: "POST" });
+		await settled(alex, other.chatId);
+		expect(await container(other.id)).toMatchObject({ status: "draft" });
+		expect(await pending()).toBeNull();
+		await alex.json(`/v1/containers/${other.id}?force=true`, { method: "DELETE" });
+
+		// Refused while the spec is written: in a spec-draft turn the project is not done.
+		const drafting = await alex.json<Container>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "@@yard spec status done" } });
+		await until(async () => (await container(drafting.id)).status === "draft", 30_000, "the draft");
+		await until(() => said(drafting.chatId, "yard spec status done → exit 1: yard: A spec that is being written cannot be marked done."), 10_000, "the spec-draft refusal");
+		await alex.json(`/v1/containers/${drafting.id}?force=true`, { method: "DELETE" });
+	}, 180_000);
 
 	test("criteria left open: the chat says so, the pull request is a draft that lists them first, and accepting marks it ready", async () => {
 		await alex.json(`/v1/workspaces/${wsId}`, { method: "PATCH", json: { autoApproveSpec: true, autoPush: true, autoOpenPr: true } });

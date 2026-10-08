@@ -186,6 +186,19 @@ export class BoxCli {
 				// An agent's turn ticks as the agent; a person's terminal as that person.
 				return containers.tickCriterion(row, request.index, { note: request.note, commits: request.commits, by: claims.kind === "turn" ? "agent" : claims.userId });
 			}
+			case "spec.status": {
+				return containers.specStatus(await projectOf(request.project));
+			}
+			case "spec.setStatus": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot change its spec.");
+				const row = await projectOf(request.project);
+				if (claims.kind !== "turn") return containers.requestDone(row, null);
+				// The agent's own turn is still running: the request waits for it to end. A spec is not done while it is written.
+				const mode = this.deps.chats.turnMode(claims.ref);
+				if (mode === "spec-draft") throw new RequestError(409, "spec_draft_turn", "A spec that is being written cannot be marked done. Finish the spec; the project is marked done once its work is.");
+				if (!mode) throw new RequestError(409, "turn_ended", "This agent turn has ended, so it cannot mark the project done. Run it again in the turn that finishes the work.");
+				return containers.requestDone(row, { turnId: claims.ref });
+			}
 			case "checks.record": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot record checks.");
 				const row = await projectOf(request.project);

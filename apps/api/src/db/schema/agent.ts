@@ -86,6 +86,12 @@ export const container = pgTable(
 		criteriaOpen: jsonb("criteria_open").$type<OpenCriterion[]>().notNull().default([]),
 		/** Someone pressed "Accept as is" on a done project with open criteria. Cleared when the criteria change. */
 		criteriaAcceptedAt: ts("criteria_accepted_at"),
+		/**
+		 * An agent asked for this stage (`yard spec status done`) during its turn. Applied when that turn
+		 * (`statusRequestTurnId`, or the turn that carries it on) ends well, cleared either way.
+		 */
+		statusRequest: text("status_request", { enum: ["done"] }),
+		statusRequestTurnId: text("status_request_turn_id"),
 		/** A frame block older versions put on the workspace canvas. Removed the next time the container is read. */
 		blockId: text("block_id"),
 		/** Ids of the workspace blocks linked into it. */

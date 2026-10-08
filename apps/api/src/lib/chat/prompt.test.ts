@@ -192,6 +192,7 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Hi" })).not.toContain("[[kind:target]]");
 		// Each criterion is ticked as soon as it is verified, through the CLI, so Yard keeps it with its commit; checks too.
 		expect(work).toContain("Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end");
+		expect(work).toContain("When every criterion is ticked and the work is committed, run `yard spec status done`.");
 		expect(work).toContain("Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit.");
 		expect(work).toContain("Ticking `- [x]` in spec.md by hand still counts.");
 		expect(work).not.toContain("only once it is met and verified");
@@ -200,6 +201,7 @@ describe("prompts", () => {
 		// A follow-up turn on a project with a spec is told the same.
 		const chat = buildPrompt({ ...base, repos, container: { ...container, status: "done", spec: "# Bulk select\n\n- [ ] Works" }, mode: "chat", context: none, history: [], message: "Fix the e2e." });
 		expect(chat).toContain("tick it as soon as it is, with `yard criteria tick <n> --note \"<how>\"`");
+		expect(chat).toContain("When every criterion is ticked and the work is committed, run `yard spec status done`.");
 		expect(chat).toContain("`yard check -- <command>`");
 		expect(work).toContain("List the criteria still open, each with its reason.");
 		// Checkouts go through Yard, so they show up in it; with no worktree the agent is told how to get one.

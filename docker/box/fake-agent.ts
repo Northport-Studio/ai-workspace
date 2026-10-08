@@ -14,6 +14,7 @@
  *   @@todo a | b | c             announce a plan
  *   @@step <n>                   mark the first n plan items done
  *   @@run <command>              run a shell command
+ *   @@yard <args>                run the box's `yard` command, and say its exit code and output
  *   @@bg <command>               start a shell command in the background and leave it running (output in
  *                                `.yard/bg/<n>.log`); the turn ends without waiting for it
  *   @@ask <question> | a | b     ask the user (ends the turn)
@@ -153,10 +154,10 @@ const write = (path: string, content: string) =>
 const yardCli: string[] | null = !process.env.YARD_BOX_SESSION || !process.env.YARD_RUN_DIR ? null : existsSync(join(import.meta.dir, "yard.ts")) ? ["bun", join(import.meta.dir, "yard.ts")] : Bun.which("yard") ? ["yard"] : null;
 
 /** Runs `yard <args>`; its exit code and what it printed. */
-async function yard(...args: string[]): Promise<{ code: number; out: string }> {
+async function yard(...args: string[]): Promise<{ code: number; out: string; err: string }> {
 	const proc = Bun.spawn([...yardCli!, ...args], { stdout: "pipe", stderr: "pipe" });
-	const out = await new Response(proc.stdout).text();
-	return { code: await proc.exited, out };
+	const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+	return { code: await proc.exited, out, err };
 }
 
 /**
@@ -329,6 +330,13 @@ for (let i = 0; i < lines.length; i++) {
 		await plan(0);
 	} else if (cmd === "step") await plan(Number(rest));
 	else if (cmd === "run") await sh(rest);
+	else if (cmd === "yard") {
+		// The box's `yard`, as a Bash tool use; what it printed is said, so a test can read it in the chat.
+		const argv = rest.split(" ").filter(Boolean);
+		let res = { code: 127, out: "", err: "yard: not in this box" };
+		if (yardCli) await useTool("Bash", { command: `yard ${rest}` }, async () => ((res = await yard(...argv)), res.out));
+		await say(`yard ${rest} → exit ${res.code}: ${(res.out + res.err).trim()}`);
+	}
 	else if (cmd === "bg") await bg(rest);
 	else if (cmd === "sleep") await sleep(Number(rest));
 	else if (cmd === "subagent") {

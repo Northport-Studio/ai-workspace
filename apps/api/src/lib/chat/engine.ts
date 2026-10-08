@@ -490,6 +490,12 @@ export class ChatEngine {
 		return this.live.get(chatId)?.mode ?? null;
 	}
 
+	/** The mode of a turn that is running, by its id (a box session's `ref`): null once it has ended. */
+	turnMode(turnId: string): TurnMode | null {
+		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.mode;
+		return null;
+	}
+
 	/** Who a chat belongs to, where it was started from, and how far along it is. */
 	private async summary(row: ChatRow): Promise<ChatSummary> {
 		const { db } = this.deps;

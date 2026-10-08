@@ -4,7 +4,7 @@ slug: features/projects-and-specs
 description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
 section: Features
 order: 6
-updated: 2026-10-06
+updated: 2026-10-07
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -178,6 +178,13 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   Without a progress file or task list it says what the agent is doing
   now, without the `cd <folder> &&` in front of a command.
 
+When every criterion is ticked and the work is committed, the agent marks the
+project done itself with `yard spec status done`, from a Draft too (a project
+worked on through chat only). The stage changes when its turn ends without an
+error, a stop or a question, the chat says "The agent marked the project
+done", and no worktree is removed. With criteria still open it cannot: it
+ticks them, or leaves them open with a reason for a person to accept as is.
+
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume →**.
@@ -303,8 +310,9 @@ A workspace owner can let Yard take these steps by itself, under
   spec and has no questions, work starts at once, as if the project's author
   had pressed **Work**. A spec that ended with a question or an error waits
   as usual.
-- **Push automatically.** Each time the agent finishes a turn in a project
-  that is being worked on, its branches are pushed. Code changes are always
+- **Push automatically.** Each time the agent finishes a turn that changed
+  code, in any stage but setup (a Draft project worked on through chat
+  too), its branches are pushed. Code changes are always
   committed first: anything the agent left uncommitted is committed as it
   is, in the name of the person whose turn it was.
 - **Open pull requests automatically.** After the push, every repository
@@ -314,7 +322,10 @@ A workspace owner can let Yard take these steps by itself, under
 Each step runs as the person whose agent turn just ended, with their GitHub
 account, and the chat says what was done. Nothing is pushed while the agent
 is waiting for an answer, after an error or a stop, or when that person has
-no GitHub connection (the chat says so). Merging stays with people, or
+no GitHub connection. When there is work to push but Yard cannot push it
+now, the chat says why: the runner is offline, another chat of the project
+is still working (its turn pushes when it ends), or the project is still
+being set up. Merging stays with people, or
 with the [merge queue](#merge-queue) when someone queues a project.
 
 ## Merge queue
