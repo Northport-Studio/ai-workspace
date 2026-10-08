@@ -1,48 +1,39 @@
 <script lang="ts">
 	/*
-	 * The left sidebar: the workspace canvas row, one row per project with its stage and what its agent is doing,
-	 * and, folded away under them, the projects that were closed (each can be reopened, or deleted for good).
-	 * ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
+	 * The projects panel: every open project grouped by what it needs (Needs you, Ready for review, Running,
+	 * Drafts), a field to find one, and the closed projects folded away at the bottom. Collapsed, it is a rail of one
+	 * status icon per project. It floats over the board and sits beside the files and a project's page (the frame
+	 * places it). ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
 	 */
 	import { untrack } from "svelte";
-	import { Menu, MenuDivider, MenuItem, ResizeHandle, SidebarClosedRow, SidebarContainerRow, SidebarPin, SidebarSectionLabel, SidebarToggle, SidebarWorkspaceRow } from "@yard/shared/ui";
+	import { Icon, IconButton, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
+	import { formatKeys } from "#lib/hotkeys.svelte.ts";
+	import { GROUP_HEADING, groupProjects, projectStatus } from "./project-groups.ts";
 	import { backgroundCaption, containerProgress, statusCriteria, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
 	import QueueMergeDialog from "./QueueMergeDialog.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import { SECTION_MIN, sidebarSections as sections, type SectionId } from "./sidebar-sections.svelte.ts";
 	import { relativeTime } from "./time.ts";
 
 	interface Props {
 		session: WorkspaceSession;
-		/** Width in px, or a CSS length when the sidebar lies over the canvas. */
-		width: string;
-		/** The workspace row was pressed: go to the workspace canvas. */
-		onworkspace: () => void;
-		/** The button at the top was pressed: the sidebar goes away. */
-		onhide: () => void;
-		/** Docked beside the canvas (true) or floating over it. */
-		pinned?: boolean;
-		/** The pin beside the hide button was pressed. Left out where sidebars always float (small windows). */
-		onpin?: () => void;
+		/** Open (the list), or collapsed to the rail. */
+		open: boolean;
+		/** `float` over the board (an overlay with a shadow), `beside` the page. */
+		place: "float" | "beside";
+		ontoggle: (open: boolean) => void;
 	}
 
-	let { session, width, onworkspace, onhide, pinned = true, onpin }: Props = $props();
+	let { session, open, place, ontoggle }: Props = $props();
+	const toggleKeys = formatKeys("Mod+B");
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
 	const projects = $derived(session.containerState);
 	const closed = $derived(projects?.closed ?? []);
 	const canEdit = $derived(session.canEdit);
-	/** The workspace's chats, read here too: their agents show on the workspace row while a project is open. */
-	const workspaceChats = $derived(session.chats.tabs(null));
-	$effect(() => {
-		const tabs = workspaceChats;
-		if (!tabs.loaded) untrack(() => void tabs.load());
-	});
-	const workspaceAgents = $derived(workspaceChats.agents);
 
 	/** The project whose row menu is open, and the button it hangs from. */
 	let menu = $state.raw<{ container: ContainerDto; anchor: HTMLElement } | null>(null);
@@ -56,37 +47,9 @@
 		if (!(await projects.rename(container.id, title))) session.toast(projects.error ?? "The project could not be renamed.", "error");
 	}
 
-	// ── Sections ────────────────────────────────────────────────────────
-	// The files are a tab of the canvas area (Files), not a section here.
-	const ORDER: readonly SectionId[] = ["projects", "closed"];
-	const LABELS: Record<SectionId, string> = { projects: "Projects", closed: "Closed" };
-	/** The rows of an open section: they scroll, with the bar on the sidebar's edge. */
-	const BODY = "-mx-[10px] flex min-h-0 flex-1 flex-col gap-[6px] overflow-y-auto overflow-x-hidden px-[10px] pb-[10px]";
-	const panes = $state<Partial<Record<SectionId, HTMLElement>>>({});
-
-	function isOpen(id: SectionId): boolean {
-		return id === "projects" ? sections.projectsOpen : closed.length > 0 && closedOpen;
-	}
-
-	/** The nearest open section over this one: the one a drag of the line between them takes height from. */
-	function openAbove(id: SectionId): SectionId | null {
-		return (
-			ORDER.slice(0, ORDER.indexOf(id))
-				.reverse()
-				.find((other) => isOpen(other)) ?? null
-		);
-	}
-
-	/** A folded section is its header; the open ones share what is left by their sizes. */
-	function sectionStyle(id: SectionId): string {
-		return isOpen(id) ? `flex:${sections.sizes[id]} 1 0px;min-height:${SECTION_MIN}px` : "flex:none";
-	}
-
-	function heights(): Partial<Record<SectionId, number>> {
-		const measured: Partial<Record<SectionId, number>> = {};
-		for (const id of ORDER) if (isOpen(id) && panes[id]) measured[id] = panes[id].getBoundingClientRect().height;
-		return measured;
-	}
+	let query = $state("");
+	const found = $derived(containers.filter((c) => !query.trim() || `${c.title} ${c.slug} ${c.repos.map((r) => r.branch).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase())));
+	const groups = $derived(groupProjects(found));
 
 	function toggleClosed() {
 		closedOpen = !closedOpen;
@@ -97,7 +60,7 @@
 	/** Quick action: the agent stops, and the project is a draft again. */
 	async function stop(container: ContainerDto) {
 		if (!projects) return;
-		if (await projects.stop(container.id)) session.toast(`Stopped the agent of "${container.title}" · back to draft`);
+		if (await projects.stop(container.id)) session.toast(`Stopped the agent of "${container.title}", back to draft`);
 		else session.toast(projects.error ?? "The agent could not be stopped.", "error");
 	}
 
@@ -110,10 +73,10 @@
 	/** What starting would be for this project right now; null when it is not the next step. */
 	function startLabel(container: ContainerDto): string | null {
 		if (container.agentState === "running" || container.agentState === "awaiting_input") return null;
-		return container.status === "draft" ? "Work" : container.status === "ready" ? "Resume" : null;
+		return container.status === "draft" ? "Start work" : container.status === "ready" ? "Resume" : null;
 	}
 
-	/** "+ New project": the Create spec dialog, with the blocks selected on the canvas on screen (if any) as context. */
+	/** "New project": the Write spec dialog, with the blocks selected on the canvas on screen (if any) as context. */
 	function newProject() {
 		const blocks = session.contextBlocks;
 		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
@@ -156,7 +119,7 @@
 		if (!skipped) return session.toast(projects.error ?? "The projects could not be queued.", "error");
 		selection.clear();
 		const queued = items.length - skipped.length;
-		const left = skipped.length ? ` · ${skipped.length} not queued: ${skipped[0]!.reason}` : "";
+		const left = skipped.length ? `. ${skipped.length} not queued: ${skipped[0]!.reason}` : "";
 		session.toast(queued === 1 ? `Queued "${items.find((item) => !skipped.some((s) => s.containerId === item.id))?.title}" for merge${left}` : `Queued ${queued} projects for merge${left}`, queued ? undefined : "error");
 	}
 
@@ -191,158 +154,157 @@
 	}
 </script>
 
-<aside aria-label="Workspace and projects" class="box-border flex min-h-0 flex-none flex-col gap-[6px] overflow-y-auto overflow-x-hidden bg-bg px-[10px] pt-[10px]" style="width:{width}" data-sidebar="left">
-	<!-- The button is where "Show sidebar" appears once this is hidden, so one spot toggles it. -->
-	<div class="flex flex-none items-center gap-[8px] pb-[2px]">
-		<SidebarToggle side="left" label="Hide sidebar" open onclick={onhide} />
-		<span class="min-w-0 flex-1 truncate font-mono text-small font-medium text-fg-muted">WORKSPACE</span>
-		{#if onpin}<SidebarPin side="left" {pinned} onclick={onpin} />{/if}
+{#if !open}
+	<!-- Collapsed: a rail with one status icon per project, named in its tooltip. -->
+	<nav aria-label="Projects" class={["flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-surface py-2", place === "float" ? "rounded-panel border border-line shadow-overlay" : "border-r border-line"]} data-sidebar="left" data-projects-panel="rail">
+		<IconButton label="Show projects" shortcut={toggleKeys} onclick={() => ontoggle(true)}><Icon name="panel-left" size={20} /></IconButton>
+		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+		{#each containers as container (container.id)}
+			{@const status = projectStatus(container)}
+			<a
+				href="/{session.orgSlug}/w/{workspace.slug}/c/{container.slug}"
+				class={["grid size-10 flex-none place-items-center rounded-control no-underline", session.view === container.slug ? "bg-surface-active" : "hover:bg-surface-hover"]}
+				aria-label="{container.title}: {status.label}"
+				aria-current={session.view === container.slug ? "page" : undefined}
+				data-rail-project={container.slug}
+				onclick={(event) => {
+					event.preventDefault();
+					session.openContainer(container.id, container.slug);
+				}}
+			>
+				<Status variant="icon" label={status.label} tone={status.tone} title="{container.title}: {status.label}" />
+			</a>
+		{/each}
+		{#if canEdit}
+			<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+			<IconButton label="New project" onclick={newProject}><Icon name="plus" size={20} /></IconButton>
+		{/if}
+	</nav>
+{:else}
+<aside aria-label="Projects" class={["box-border flex min-h-0 w-[300px] max-w-[calc(100vw-24px)] flex-none flex-col overflow-hidden bg-surface", place === "float" ? "rounded-panel border border-line shadow-overlay" : "border-r border-line"]} data-sidebar="left" data-projects-panel="open">
+	<div class="flex flex-none items-center gap-1 px-3 pb-2 pt-3">
+		<h2 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-h3 font-bold">Projects <span class="text-body font-normal text-fg-muted">{containers.length}</span></h2>
+		{#if canEdit}<span data-new-project><IconButton label="New project" onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
+		<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
 	</div>
-	<div class="flex flex-none flex-col" data-workspace-row><SidebarWorkspaceRow name={workspace.name} blockCount={session.blockCount} active={session.view === "canvas"} running={workspaceAgents.running} activity={workspaceAgents.activity} onselect={onworkspace} /></div>
+	{#if containers.length > 3}
+		<label class="mx-3 mb-2 flex h-10 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 focus-within:border-focus">
+			<Icon name="search" size={16} class="flex-none text-fg-muted" />
+			<span class="sr-only">Find a project</span>
+			<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted" placeholder="Find a project" bind:value={query} />
+		</label>
+	{/if}
 
-	<!-- The sections: every header stays on screen, the open ones share the height and scroll their own rows. -->
-	<div class="flex min-h-0 flex-1 flex-col">
-		<div class="flex min-w-0 flex-col" style={sectionStyle("projects")} data-sidebar-section="projects" data-open={sections.projectsOpen ? "true" : "false"} bind:this={panes.projects}>
-			<div class="flex-none" data-projects-section>
-				<SidebarSectionLabel label={`PROJECTS · ${containers.length}`} expanded={sections.projectsOpen} ontoggle={() => sections.toggleProjects()}>
-					{#snippet trailing()}
-						{#if canEdit}
-							<!-- Whatever stage the open project is at: a new one can always be started here. -->
-							<button type="button" aria-label="New project" title="New project: Create spec from the selected blocks, or from instructions alone" class="-mr-[4px] rounded-control border-none bg-transparent px-[4px] py-[2px] font-mono text-small font-medium text-accent-text transition-colors duration-100 hover:bg-surface-hover hover:text-fg" data-new-project onclick={newProject}>+ NEW</button>
-						{/if}
-					{/snippet}
-				</SidebarSectionLabel>
+	<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-3" data-sidebar-section="projects" data-open="true">
+		{#each groups as entry (entry.group)}
+			<section class="flex flex-col gap-1" aria-labelledby="projects-{entry.group}" data-project-group={entry.group}>
+				<h3 id="projects-{entry.group}" class="m-0 px-2 text-small font-medium text-fg-muted">{GROUP_HEADING[entry.group]}</h3>
+				{#each entry.items as container (container.id)}
+					{@const progress = containerProgress(container)}
+					{@const caption = workingCaption(container)}
+					{@const starts = canEdit ? startLabel(container) : null}
+					{@const busy = !!projects?.isBusy(container.id)}
+					<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+						<SidebarContainerRow
+							title={container.title}
+							status={container.status}
+							direct={container.flow === "direct"}
+							agentState={container.agentState}
+							criteria={statusCriteria(container)}
+							statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
+							additions={container.additions}
+							deletions={container.deletions}
+							active={session.view === container.slug}
+							{progress}
+							phase={progress?.phase}
+							blocked={progress?.blocked}
+							caption={backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
+							{busy}
+							selected={selection.has(container.id)}
+							queue={queueCaption(container)}
+							dropId={container.id}
+							onselect={(event) => rowClick(container, event)}
+							onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
+							onstart={starts ? () => void start(container) : undefined}
+							startLabel={starts ?? undefined}
+							onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}
+							renaming={renaming === container.id}
+							onrename={(title) => void rename(container, title)}
+							onrenamecancel={() => (renaming = null)}
+							renameHint={`The folder and branch keep the name ${container.slug}`}
+							onmenu={canEdit ? (anchor) => (menu = menu?.container.id === container.id ? null : { container, anchor }) : undefined}
+						/>
+					</div>
+				{/each}
+			</section>
+		{:else}
+			<p class="m-0 rounded-panel border border-dashed border-line-strong p-3 text-small text-fg-muted">
+				{containers.length ? "No project matches." : "Select blocks on the board and choose Write spec to start a project, or press New project."}
+			</p>
+		{/each}
+
+		{#if inQueue.length > 0}
+			<!-- The workspace's merge queue at a glance, with the switch that stops it (and lets it carry on). -->
+			<div class="flex flex-none items-center gap-2 rounded-panel border border-line bg-surface px-3 py-1.5" data-merge-queue-strip={queuePaused ? "paused" : "running"}>
+				<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{#if queuePaused}<Status variant="plain" label="Merge queue paused" tone="warn" />{:else}Merge queue ({inQueue.length}){/if}</span>
+				{#if canEdit}
+					<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover disabled:opacity-60" disabled={!!projects?.busy?.startsWith("queue-")} data-merge-queue-toggle onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button>
+				{/if}
 			</div>
-			{#if sections.projectsOpen}
-				<div class={BODY}>
-					{#each containers as container (container.id)}
-						{@const progress = containerProgress(container)}
-						{@const caption = workingCaption(container)}
-						{@const starts = canEdit ? startLabel(container) : null}
-						{@const busy = !!projects?.isBusy(container.id)}
-						<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
-							<SidebarContainerRow
+		{/if}
+		{#if picked.length > 0}
+			{@const notDone = picked.filter((container) => container.status !== "done").length}
+			<!-- What can be done with the selected rows: for now, queue them for merge. -->
+			<div class="flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2" data-selection-bar={picked.length}>
+				<div class="flex items-center gap-2">
+					<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
+					<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
+				</div>
+				{#if notDone > 0}
+					<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
+				{/if}
+				{#if canEdit}
+					<button type="button" class="h-9 w-full rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg hover:bg-surface-hover disabled:opacity-60" disabled={pickedDone.length === 0 || !!projects?.busy?.startsWith("queue:")} data-queue-selected onclick={() => askQueue(pickedDone, picked.length - pickedDone.length)}>Queue {pickedDone.length || ""} for merge</button>
+				{/if}
+			</div>
+		{/if}
+	</div>
+
+	{#if closed.length > 0}
+		<div class="flex max-h-[45%] flex-none flex-col border-t border-line" data-sidebar-section="closed" data-open={closedOpen ? "true" : "false"}>
+			<button type="button" class="flex min-h-11 flex-none items-center gap-2 border-none bg-transparent px-4 text-left text-body text-fg hover:bg-surface-hover" aria-expanded={closedOpen} data-closed-section={closedOpen ? "open" : "folded"} data-closed-count={closed.length} onclick={toggleClosed}>
+				<Icon name="archive" size={16} class="text-fg-muted" /><span class="flex-1">Closed projects ({closed.length})</span><Icon name={closedOpen ? "chevron-down" : "chevron-right"} size={16} class="text-fg-muted" />
+			</button>
+			{#if closedOpen}
+				<div class="flex min-h-0 flex-col gap-1 overflow-y-auto px-2 pb-3">
+					{#each closed as container (container.id)}
+						<div class="flex flex-none flex-col" data-closed-row={container.slug}>
+							<SidebarClosedRow
 								title={container.title}
-								status={container.status}
-								direct={container.flow === "direct"}
-								agentState={container.agentState}
-								criteria={statusCriteria(container)}
-								statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
-								additions={container.additions}
-								deletions={container.deletions}
+								closed={relativeTime(container.closedAt)}
 								active={session.view === container.slug}
-								{progress}
-								phase={progress?.phase}
-								blocked={progress?.blocked}
-								caption={backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
-								{busy}
-								selected={selection.has(container.id)}
-								queue={queueCaption(container)}
-								dropId={container.id}
-								onselect={(event) => rowClick(container, event)}
-								onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
-								onstart={starts ? () => void start(container) : undefined}
-								startLabel={starts ?? undefined}
-								onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}
-								renaming={renaming === container.id}
-								onrename={(title) => void rename(container, title)}
-								onrenamecancel={() => (renaming = null)}
-								renameHint={`The folder and branch keep the name ${container.slug}`}
-								onmenu={canEdit ? (anchor) => (menu = menu?.container.id === container.id ? null : { container, anchor }) : undefined}
+								busy={!!projects?.isBusy(container.id)}
+								onselect={() => session.openContainer(container.id, container.slug)}
+								onreopen={canEdit ? () => void reopen(container) : undefined}
+								ondelete={canEdit ? () => session.deleteContainer(container.id, container.slug) : undefined}
 							/>
 						</div>
-					{:else}
-						<div class="mx-[6px] my-[4px] flex-none rounded-panel border border-dashed border-line-strong p-[11px] text-small text-fg-muted">"Create spec" on the canvas starts a project for a task. Select blocks first to use only those as context.</div>
 					{/each}
+					<!-- Sizes, "Delete all" and the rest live in the workspace settings. -->
+					<button type="button" class="min-h-8 flex-none self-start rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-closed-manage onclick={() => openSettings("projects")}>Manage closed projects</button>
 				</div>
-				{#if inQueue.length > 0}
-					<!-- The workspace's merge queue at a glance, with the switch that stops it (and lets it carry on). -->
-					<div class="mb-[6px] flex flex-none items-center gap-[8px] rounded-panel border px-[10px] py-[6px] {queuePaused ? 'border-warn bg-surface' : 'border-line-strong bg-surface'}" data-merge-queue-strip={queuePaused ? "paused" : "running"}>
-						<span class="min-w-0 flex-1 truncate font-mono text-small {queuePaused ? 'text-warn-text' : 'text-fg-muted'}">{queuePaused ? "Merge queue paused" : `Merge queue · ${inQueue.length}`}</span>
-						{#if canEdit}
-							<button
-								type="button"
-								class="-mr-[4px] rounded-control border-none bg-transparent px-[6px] py-[2px] text-small text-fg-muted hover:bg-surface-hover hover:text-fg disabled:opacity-45"
-								disabled={!!projects?.busy?.startsWith("queue-")}
-								data-merge-queue-toggle
-								onclick={() => void pauseQueue(!queuePaused)}>{queuePaused ? "Resume" : "Pause"}</button
-							>
-						{/if}
-					</div>
-				{/if}
-				{#if picked.length > 0}
-					{@const notDone = picked.filter((container) => container.status !== "done").length}
-					<!-- What can be done with the selected rows: for now, queue them for merge. -->
-					<div class="mb-[8px] flex flex-none flex-col gap-[7px] rounded-panel border border-accent bg-surface px-[10px] py-[8px]" data-selection-bar={picked.length}>
-						<div class="flex items-center gap-[8px]">
-							<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{picked.length} selected</span>
-							<button type="button" class="-mr-[4px] rounded-control border-none bg-transparent px-[6px] py-[2px] text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-selection-clear onclick={() => selection.clear()}>Clear</button>
-						</div>
-						{#if notDone > 0}
-							<span class="text-small text-fg-muted" data-selection-note>{notDone === picked.length ? "None of them is done: only Done projects can be queued." : `${notDone} ${notDone === 1 ? "is" : "are"} not done and ${notDone === 1 ? "is" : "are"} left out.`}</span>
-						{/if}
-						{#if canEdit}
-							<button
-								type="button"
-								class="w-full rounded-control border-none bg-fg px-[9px] py-[6px] text-small font-semibold text-bg hover:brightness-95 disabled:opacity-45"
-								disabled={pickedDone.length === 0 || !!projects?.busy?.startsWith("queue:")}
-								data-queue-selected
-								onclick={() => askQueue(pickedDone, picked.length - pickedDone.length)}>Queue {pickedDone.length || ""} for merge</button
-							>
-						{/if}
-					</div>
-				{/if}
 			{/if}
 		</div>
-
-		{#if closed.length > 0}
-			<div class="flex min-w-0 flex-col" style={sectionStyle("closed")} data-sidebar-section="closed" data-open={closedOpen ? "true" : "false"} bind:this={panes.closed}>
-				{@render divider("closed")}
-				<div class="flex-none" data-closed-section={closedOpen ? "open" : "folded"} data-closed-count={closed.length}>
-					<SidebarSectionLabel label={`CLOSED · ${closed.length}`} expanded={closedOpen} ontoggle={toggleClosed} />
-				</div>
-				{#if closedOpen}
-					<div class={BODY}>
-						{#each closed as container (container.id)}
-							<div class="flex flex-none flex-col" data-closed-row={container.slug}>
-								<SidebarClosedRow
-									title={container.title}
-									closed={relativeTime(container.closedAt)}
-									active={session.view === container.slug}
-									busy={!!projects?.isBusy(container.id)}
-									onselect={() => session.openContainer(container.id, container.slug)}
-									onreopen={canEdit ? () => void reopen(container) : undefined}
-									ondelete={canEdit ? () => session.deleteContainer(container.id, container.slug) : undefined}
-								/>
-							</div>
-						{/each}
-						<!-- Sizes, "Delete all" and the rest live in the workspace settings. -->
-						<button type="button" class="mx-[6px] flex-none self-start rounded-control border-none bg-transparent px-[4px] py-[2px] font-mono text-small text-fg-muted transition-colors duration-100 hover:text-fg" data-closed-manage onclick={() => openSettings("projects")}>Manage…</button>
-					</div>
-				{/if}
-			</div>
-		{/if}
-	</div>
+	{/if}
 </aside>
-
-<!-- The line over a section: a handle when the section and one above it are open (the drag moves height between the two), a hairline otherwise. -->
-{#snippet divider(id: SectionId)}
-	{@const above = openAbove(id)}
-	<div class="-mx-[10px] flex-none">
-		{#if above && isOpen(id)}
-			<ResizeHandle direction="vertical" side="left" label={`Resize ${LABELS[above]} and ${LABELS[id]}`} ondragstart={() => sections.startResize(above, id, heights())} ondrag={(delta) => sections.resize(delta)} ondragend={() => sections.endResize()} />
-		{:else}
-			<div class="border-t border-line"></div>
-		{/if}
-	</div>
-{/snippet}
+{/if}
 
 {#if menu}
 	{@const target = menu.container}
 	<Menu anchor={menu.anchor} placement="bottom-end" width={228} label={`Actions for ${target.title}`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => session.openContainer(target.id, target.slug)}>Open project</MenuItem>
 		<MenuItem onselect={() => (renaming = target.id)}>Rename</MenuItem>
-		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
+		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
 		{#if target.status === "done" && !target.mergeQueue}
 			<MenuItem onselect={() => askQueue([target])}>Queue for merge</MenuItem>
 		{:else if target.mergeQueue?.state === "failed"}

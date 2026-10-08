@@ -60,6 +60,16 @@
 	const failed = $derived(text?.status === "error");
 	const numberWidth = $derived(`${String(text?.lines?.length ?? 1).length}ch`);
 	const pdfSrc = $derived(src ? `${src}#${full ? "view=FitH" : "toolbar=0&navpanes=0&scrollbar=0&view=FitH"}` : undefined);
+	/** A sheet (CSV, TSV): its first rows as a table, with how many rows and columns it has. */
+	const sheet = $derived.by(() => {
+		if (kind !== "text" || !/\.(csv|tsv)$/i.test(name) || text?.status !== "ready") return null;
+		const sep = /\.tsv$/i.test(name) ? "\t" : ",";
+		const lines = text.text.split(/\r?\n/).filter((line) => line.length > 0);
+		const split = (line: string) => line.split(sep).map((cell) => cell.replace(/^"|"$/g, ""));
+		const rows = lines.map(split);
+		const columns = Math.max(0, ...rows.map((row) => row.length));
+		return { head: rows[0] ?? [], body: rows.slice(1, full ? 200 : 6), rows: Math.max(0, rows.length - 1), columns, more: text.truncated };
+	});
 	const reason = $derived(
 		offline || text?.error === "runner_offline" ? "The runner is offline. The preview shows when it is back." : text?.error === "not_found" ? "This file is not there any more." : "The file could not be read.",
 	);
@@ -120,7 +130,19 @@
 			{@render message(reason, true)}
 		{:else}
 			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
-				{#if kind === "markdown"}
+				{#if sheet}
+					<div class="flex flex-col" data-file-preview-sheet>
+						<table class="w-full border-collapse text-left text-small">
+							<thead class="bg-bg-subtle"><tr>{#each sheet.head as cell, i (i)}<th scope="col" class="truncate border-b border-line px-2 py-1 font-medium">{cell}</th>{/each}</tr></thead>
+							<tbody>
+								{#each sheet.body as row, r (r)}
+									<tr>{#each row as cell, i (i)}<td class="max-w-[160px] truncate border-b border-line px-2 py-1">{cell}</td>{/each}</tr>
+								{/each}
+							</tbody>
+						</table>
+						<p class="m-0 px-2 py-1 text-small text-fg-muted">{sheet.more ? "At least " : ""}{sheet.rows} {sheet.rows === 1 ? "row" : "rows"}, {sheet.columns} {sheet.columns === 1 ? "column" : "columns"}</p>
+					</div>
+				{:else if kind === "markdown"}
 					<div class={cx("file-md break-words text-fg", full ? "mx-auto max-w-[760px] px-[28px] py-6 text-reading" : "px-3 py-2 text-small")}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- rendered and sanitised by the caller: raw HTML escaped, only workspace images -->
 						{@html text.html ?? ""}

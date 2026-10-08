@@ -53,16 +53,19 @@
 		/** The test baseline of the workspace's branch: `Baseline a1b2c3d, 2h old, 14 failing`. None without a test config. */
 		baseline?: { text: string; tone: "plain" | "warn" | "busy" } | null;
 		onexplore: () => void;
+		/** What a new project gets of this repository: its own worktree (a branch and pull request), or read access only. Left out where it cannot be changed. */
+		onmode?: (mode: "worktree" | "readonly") => void;
+		modeBusy?: boolean;
 	}
 
-	let { name, branch, highlights, worktrees, syncing = false, syncLabel = "Cloning…", error = null, errorDetail = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", locked = false, baseline = null, onexplore }: Props = $props();
+	let { name, branch, highlights, worktrees, syncing = false, syncLabel = "Cloning…", error = null, errorDetail = null, onbranch, branchDisabled = false, branchOpen = false, switching = null, rows, rowsNote, note = "read-only here; edit it in a project", locked = false, baseline = null, onexplore, onmode, modeBusy = false }: Props = $props();
 </script>
 
 <div class="relative flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
 	<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
 		<Tag>Repository</Tag>
 		<span class="min-w-0 flex-1 truncate font-mono text-small font-medium text-fg">{name}</span>
-		{#if locked}<span class="flex flex-none" title="Read-only in this workspace: projects only read it" data-repo-locked><Tag class="gap-1"><Icon name="lock" size={14} />Read-only</Tag></span>{/if}
+		{#if locked}<span class="sr-only" data-repo-locked>Read-only in this workspace</span>{/if}
 	</div>
 	<div class="flex flex-none flex-col gap-1 px-3 py-2 text-small text-fg-muted">
 		{#if error}
@@ -96,7 +99,28 @@
 				{:else}
 					<span class="min-w-0 truncate font-mono">{branch}</span>
 				{/if}
-				{#if note}<span data-repo-note>{note}</span>{/if}
+				{#if onmode}
+					<!-- What new projects get: the workspace repository's read-only setting, as a choice. -->
+				<div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="New projects get" data-repo-mode={locked ? "readonly" : "worktree"} style="width:100%">
+				<span class="text-small text-fg-muted">New projects get</span>
+				<span class="flex rounded-control border border-line-strong p-0.5">
+				{#each [["worktree", "Worktree", "branch"], ["readonly", "Read-only", "lock"]] as const as [value, label, icon] (value)}
+				{@const on = (value === "readonly") === locked}
+				<button
+				type="button"
+				role="radio"
+				aria-checked={on}
+				disabled={!onmode || modeBusy}
+				title={value === "worktree" ? "A project gets its own branch and pull request" : "The agent may read and search it, never change it"}
+				class={cx("flex h-7 items-center gap-1 rounded-control border-none px-2 text-small font-medium transition-colors duration-150", on ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted enabled:hover:text-fg")}
+				onclick={() => !on && onmode?.(value)}
+				>
+				<Icon name={icon} size={14} />{label}
+				</button>
+				{/each}
+				</span>
+				</div>
+				{:else if note}<span data-repo-note>{note}</span>{/if}
 			</span>
 		{/if}
 		<span>{highlights} {highlights === 1 ? "highlight" : "highlights"}, {worktrees} project {worktrees === 1 ? "worktree" : "worktrees"}</span>

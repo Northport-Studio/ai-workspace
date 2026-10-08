@@ -1,9 +1,13 @@
 <script lang="ts">
-	/* One project: its canvas, spec.md, its files and its git state, as tabs. A closed one says so and offers to reopen it. */
+	/* One project: its context, spec.md, progress, files, git state and apps, as tabs. A closed one says so and offers to reopen it. */
 	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, ContainerToolbar, Icon, IconButton, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Select, Spinner, ViewTabs, type SelectOption } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, Icon, IconButton, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Select, Spinner, Status, ViewTabs, type SelectOption } from "@yard/shared/ui";
+	import ProjectContext from "#lib/container/ProjectContext.svelte";
+	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
+	import { doneBar } from "#lib/container/done-bar.ts";
+	import { nextStep, projectStatus } from "#lib/workspace/project-groups.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
 	import { AppsView, askInProjectChat } from "#lib/apps/apps.svelte.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
@@ -15,7 +19,7 @@
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView } from "#lib/container/view.svelte.ts";
-	import { agentLine, statusCriteria } from "#lib/state/containers.svelte.ts";
+	import { agentLine } from "#lib/state/containers.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
@@ -121,8 +125,15 @@
 	});
 
 	// ── Tabs ────────────────────────────────────────────────────────────
-	// Canvas · Spec · Files · Git · Apps, the same bar as the workspace's; the address says which one is open.
-	const tabs = $derived(projectTabs(base, slug));
+	// Context · Spec · Progress · Files · Git · Apps; the address says which one is open.
+	const progressCount = $derived.by(() => {
+		const steps = container?.progress?.phases.flatMap((phase) => phase.steps) ?? [];
+		return steps.length ? `${steps.filter((step) => step.status === "done").length} of ${steps.length}` : undefined;
+	});
+	const prNumbers = $derived(container?.repos.filter((repo) => repo.pr).map((repo) => `#${repo.pr!.number}`).join(" ") || undefined);
+	const tabs = $derived(projectTabs(base, slug, { progress: progressCount, git: prNumbers }));
+	/** Context shows a page; "Arrange on a board" shows the same blocks on the project's own board. */
+	let boardOpen = $state(false);
 	const tab = $derived(projectViewOf(page.url.searchParams));
 	const hrefFor = (next: ProjectViewId, root?: string) => projectViewHref(base, slug, next, root);
 
@@ -146,15 +157,9 @@
 	// Fit on the canvas keeps the blocks clear of spec.md lying over its right side.
 	$effect(() => {
 		const canvas = view?.canvas;
-		if (canvas) canvas.coverRight = specOverlay && tab === "canvas" ? specOverlayWidth + 14 : 0;
+		if (canvas) canvas.coverRight = specOverlay && tab === "context" ? specOverlayWidth + 14 : 0;
 	});
-	/** The project the overlay was last set up for: a spec project opens with its spec over the canvas where there is room for both. */
-	let overlayFor: string | null = null;
-	$effect(() => {
-		if (!container || overlayFor === container.slug) return;
-		overlayFor = container.slug;
-		specOverlay = container.flow !== "direct" && window.innerWidth >= 900;
-	});
+
 	const localEdits = $derived(view?.localEdits ?? []);
 	const syncing = $derived(!!container && (containers.isBusy(container.id, "sync") || containers.isBusy(container.id, "discard")));
 
@@ -184,8 +189,44 @@
 	let menuAnchor = $state<HTMLElement | null>(null);
 	/** The same button, while the screenshot form hangs from it. */
 	let shotAnchor = $state<HTMLElement | null>(null);
-	// The sidebar's workspace row goes back to the workspace; the toolbar offers it only while that row is out of sight.
-	const sidebarOpen = $derived(!!session.layout?.leftOpen && !!session.layout?.leftPinned);
+	// ── The header: where the project is and its one next step ─────────
+	const status = $derived(container ? projectStatus(container) : null);
+	/** One sentence on where the project is. */
+	const sentence = $derived.by(() => {
+		if (!container) return "";
+		if (container.agentState === "awaiting_input") return "The agent has a question before it goes on.";
+		const line = agentLine(container);
+		if (line) return `${line}.`;
+		if (container.status === "done") return doneBar(container).text;
+		if (container.status === "draft") return "The spec is ready for you to read. Start work when it says what you want.";
+		if (container.agentState === "error") return container.error ?? "The agent stopped with an error.";
+		if (container.agentState === "idle" && container.status === "ready") return "The agent stopped before it was done.";
+		return "";
+	});
+	const busyStart = $derived(!!container && containers.isBusy(container.id, "start"));
+	/** The primary action for the project's state: the step the done-bar ladder starts with, in plain words. */
+	const next = $derived.by((): { label: string; run: () => void } | null => {
+		if (!container || !canEdit) return null;
+		const id = container.id;
+		if (container.agentState === "awaiting_input") return { label: "Answer the agent", run: () => session.layout?.setChat("open") };
+		if (container.status === "draft") return { label: "Start work", run: () => void containers.start(id) };
+		if (container.status === "ready" && (container.agentState === "idle" || container.agentState === "error")) return { label: "Resume work", run: () => void containers.start(id) };
+		if (container.status === "done") {
+			const bar = doneBar(container);
+			if (bar.kind === "merged") return { label: "Close project", run: () => session.closeContainer(id, container.slug) };
+			if (bar.kind === "push") return { label: "Push branch", run: () => void goto(hrefFor("spec")) };
+			return { label: "Review changes", run: () => void goto(hrefFor("git")) };
+		}
+		return null;
+	});
+	/** "Projects" in the header opens the top bar's Projects menu. */
+	function openProjects() {
+		document.querySelector<HTMLButtonElement>("[data-nav-menu='projects']")?.click();
+	}
+	let titleInput = $state<HTMLInputElement | null>(null);
+	$effect(() => {
+		if (renaming) titleInput?.select();
+	});
 
 	/** The Git tab, with the worktree `repo` brought into view when one is meant. */
 	async function showGit(repo?: string) {
@@ -248,33 +289,49 @@
 	const toast = (text: string, tone?: "default" | "error") => session.toast(text, tone);
 </script>
 
-<svelte:head><title>{container ? `${container.title} · ` : ""}{session.workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
+<svelte:head><title>{container ? `${container.title}, ` : ""}{session.workspace?.name ?? "Workspace"}, Yard</title></svelte:head>
 
-{#snippet viewTabs()}
-	<ViewTabs {tabs} value={tab} label="Project views" />
-{/snippet}
-
-<!-- The open project in the row of the tabs: title, stage, agent, changed lines and its menu. -->
-{#snippet projectBar()}
-	{#if container}
-		<ContainerToolbar
-			title={container.title}
-			status={container.status}
-			direct={container.flow === "direct"}
-			agentState={container.agentState}
-			criteria={statusCriteria(container)}
-			statusTitle={container.agentState === "error" ? (container.error ?? undefined) : undefined}
-			agentText={agentLine(container) ?? undefined}
-			additions={container.additions}
-			deletions={container.deletions}
-			worktrees={container.repos.map((repo) => (repo.worktreeRemoved ? `${repo.slug} · checkout removed (done)` : repo.mode === "worktree" ? `${repo.slug} @ ${repo.branch}` : `${repo.slug} · read-only`))}
-			onback={sidebarOpen ? undefined : () => goto(base)}
-			ontitle={canEdit ? rename : undefined}
-			{renaming}
-			onrenameend={() => (renaming = false)}
-			renameHint={`The folder and branch keep the name ${container.slug}`}
-			onmenu={canEdit ? (anchor) => (menuAnchor = menuAnchor ? null : anchor) : undefined}
-		/>
+<!-- The project's header: a crumb back to the Projects menu, its name and status, where it is, and its one next step. -->
+{#snippet header()}
+	{#if container && status}
+		{@const repo = container.repos.find((r) => r.mode === "worktree" && !r.worktreeRemoved)}
+		<header class="flex flex-none flex-col gap-2 border-b border-line bg-bg px-4 pt-3 md:px-6" data-project-header>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-2">
+					<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 text-body text-fg-muted hover:text-fg" data-project-crumb onclick={openProjects}>Projects</button>
+					<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+					{#if renaming}
+						<input
+							bind:this={titleInput}
+							class="h-10 min-w-0 flex-1 rounded-control border border-focus bg-surface px-2 text-h3 font-bold text-fg outline-none!"
+							aria-label="Project name"
+							value={container.title}
+							onkeydown={(event) => {
+								if (event.key === "Enter") (renaming = false), void rename(event.currentTarget.value.trim() || container.title);
+								if (event.key === "Escape") renaming = false;
+							}}
+							onblur={() => (renaming = false)}
+						/>
+					{:else}
+						<h1 class="m-0 min-w-0 truncate text-h3 font-bold" data-project-title>{container.title}</h1>
+					{/if}
+					<span title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-pill={status.kind}><Status label={status.label} tone={status.tone} /></span>
+				</nav>
+				<div class="flex flex-none items-center gap-2">
+					{#if canEdit}<span><IconButton label="More" variant="outline" onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>{/if}
+					{#if next}<span class="contents" data-project-next><Button variant="primary" loading={busyStart} onclick={next.run}>{next.label}</Button></span>{/if}
+				</div>
+			</div>
+			<p class="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-small text-fg-muted" data-project-meta>
+				{#if repo}
+					<span class="inline-flex items-center gap-1"><Icon name="branch" size={16} /><span class="font-mono">{repo.branch}</span></span>
+					{#if container.additions || container.deletions}<span><span class="text-ok-text">+{container.additions}</span> <span class="text-danger-text">−{container.deletions}</span></span>{/if}
+					{#if repo.pr}<a href={repo.pr.url} target="_blank" rel="noopener noreferrer" class="text-accent-text underline">Pull request #{repo.pr.number}</a>{/if}
+				{/if}
+				{#if sentence}<span class="min-w-0 text-fg">{sentence}</span>{:else}<span class="text-fg">{nextStep(container)}.</span>{/if}
+			</p>
+			<ViewTabs {tabs} value={tab} label="Project views" class="-mb-px" />
+		</header>
 	{/if}
 {/snippet}
 
@@ -285,7 +342,7 @@
 			{view}
 			{container}
 			ongit={(repo) => void showGit(repo)}
-			oncanvas={() => (overlay ? (specOverlay = false) : void goto(hrefFor("canvas")))}
+			oncanvas={() => (overlay ? (specOverlay = false) : void goto(hrefFor("context")))}
 			onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)}
 		/>
 	{/if}
@@ -293,19 +350,18 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="container" data-container={slug} data-container-status={container?.status} data-container-agent={container?.agentState}>
 	{#if container}
-		{#if tab === "canvas"}
+		{@render header()}
+		{#if tab === "context" && boardOpen}
 			<div class="relative min-h-0 w-full flex-1" data-container-canvas>
 				{#if view}
 					<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 					{#key view}
 						<!-- No selection bar here: a project has one spec and is closed when it is done. Only edits not yet synced to the workspace show bottom centre. -->
-						<WorkspaceCanvas canvas={view.canvas} tabs={viewTabs}>
+						<WorkspaceCanvas canvas={view.canvas}>
 							{#snippet heading()}
-								<span class="flex min-w-0 max-w-full flex-wrap items-center gap-[8px]">
-									{@render projectBar()}
-									<span class="flex-none rounded-panel border border-line bg-surface p-[3px]" data-spec-overlay-toggle>
-										<IconButton label={specOverlay ? "Hide spec.md" : "spec.md over the canvas"} size={28} variant="bare" active={specOverlay} onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={14} /></IconButton>
-									</span>
+								<span class="flex items-center gap-1">
+									<span data-spec-overlay-toggle><Button variant={specOverlay ? "secondary" : "ghost"} size="sm" onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={16} />{specOverlay ? "Hide spec" : "Show spec"}</Button></span>
+									<Button variant="ghost" size="sm" onclick={() => (boardOpen = false)}>Back to the list</Button>
 								</span>
 							{/snippet}
 							{#snippet bar()}
@@ -318,29 +374,45 @@
 						</WorkspaceCanvas>
 					{/key}
 					{#if specOverlay}
-						<!-- Over the canvas, never beside it: the canvas keeps its size. It ends above the zoom controls in the corner below it. -->
-						<div class="absolute bottom-[64px] right-[calc(14px+var(--edge-right,0px))] top-[64px] z-30 flex w-[min(480px,calc(100%-28px))] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface shadow-overlay" bind:clientWidth={specOverlayWidth} data-spec-overlay>
+						<!-- Over the board, never beside it: the board keeps its size. -->
+						<div class="absolute bottom-4 right-4 top-16 z-30 flex w-[min(480px,calc(100%-32px))] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-overlay" bind:clientWidth={specOverlayWidth} data-spec-overlay>
 							{@render specPane(true)}
 						</div>
 					{/if}
 				{:else}
-					<div class="canvas-dots relative grid h-full place-items-center bg-bg p-[24px]">
-						<div class="absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] flex flex-wrap items-center gap-[8px]">{@render viewTabs()}{@render projectBar()}</div>
-						<div class="flex max-w-[320px] items-center gap-[10px] text-small text-fg-muted"><Spinner />Setting up the project: its directory, linked blocks and worktrees…</div>
+					<div class="grid h-full place-items-center bg-bg p-6">
+						<div class="flex max-w-[360px] items-center gap-3 text-body text-fg-muted"><Spinner />Setting up the project: its directory, linked blocks and worktrees</div>
 					</div>
 				{/if}
 			</div>
 		{:else}
-			<!-- The other views start with the row the canvas has over it. -->
-			<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line bg-surface py-[10px] pl-[calc(14px+var(--edge-left,0px))] pr-[calc(14px+var(--edge-right,0px))]" data-view-bar>
-				{@render viewTabs()}
-				{@render projectBar()}
-				{#if tab === "files" && roots.length > 1}
-					<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[190px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
-				{/if}
-			</div>
+			{#if tab === "files" && roots.length > 1}
+				<div class="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-bg px-4 py-2 md:px-6" data-view-bar>
+					<span class="text-small text-fg-muted">Showing</span>
+					<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[220px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
+				</div>
+			{/if}
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-				{#if tab === "spec"}
+				{#if tab === "context"}
+					<ProjectContext
+						{container}
+						{view}
+						{canEdit}
+						{addable}
+						{attaching}
+						fileUrl={(path) => session.fileUrl(path, container.slug)}
+						onattach={(repoId, mode) => void attachRepo(repoId, mode)}
+						onfiles={(repo) => goto(hrefFor("files", repo))}
+						ongit={(repo) => void showGit(repo)}
+						onboard={() => (boardOpen = true)}
+						onworkspace={() => goto(base)}
+						localEdits={localEdits.length}
+						{syncing}
+						onsync={() => void syncEdits()}
+					/>
+				{:else if tab === "progress"}
+					<ProjectProgress {container} onanswer={() => session.layout?.setChat("open")} onspec={() => goto(hrefFor("spec"))} />
+				{:else if tab === "spec"}
 					<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-spec-tab>{@render specPane(false)}</div>
 				{:else if tab === "files"}
 					{#if root}
@@ -373,9 +445,9 @@
 		<!-- Closed is a state, not an error: everything is kept, and one button brings it back. -->
 		<div class="grid h-full place-items-center overflow-auto p-[24px]">
 			<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-container-state="closed">
-				<span class="rounded-full bg-surface-hover px-[9px] py-[3px] font-mono text-small text-fg-muted">CLOSED{closed.closedAt ? ` · ${relativeTime(closed.closedAt).toUpperCase()}` : ""}</span>
+				<Status label={closed.closedAt ? `Closed ${relativeTime(closed.closedAt)}` : "Closed"} tone="neutral" />
 				<h1 class="m-0 text-h3 font-semibold">{closed.title}</h1>
-				<p class="m-0 text-small text-fg-muted">This project is closed. Its spec, canvas, chat and files are archived in the workspace, and nothing was deleted. Reopening brings it back to the canvas and the sidebar and checks its worktrees out again.</p>
+				<p class="m-0 text-small text-fg-muted">This project is closed. Its spec, context, chat and files are archived in the workspace, and nothing was deleted. Reopening brings it back to the board and the projects list and checks its worktrees out again.</p>
 				<div class="flex flex-wrap items-center justify-center gap-[8px] pt-[4px]">
 					{#if canEdit}
 						<Button variant="primary" size="sm" loading={containers.isBusy(closed.id, "reopen")} onclick={() => void reopen()}>Reopen project</Button>
@@ -383,7 +455,7 @@
 					<Button variant="secondary" size="sm" href={base}>Back to the workspace</Button>
 				</div>
 				{#if canEdit}
-					<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-danger-text" disabled={containers.isBusy(closed.id)} onclick={() => session.deleteContainer(closed.id, closed.slug)}>Delete forever…</button>
+					<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline decoration-line-strong underline-offset-2 hover:text-danger-text" disabled={containers.isBusy(closed.id)} onclick={() => session.deleteContainer(closed.id, closed.slug)}>Delete forever</button>
 				{:else}
 					<p class="m-0 text-small text-fg-muted">{session.runnerOnline ? "Someone who can edit this workspace can reopen it." : "It can be reopened when the runner is back online."}</p>
 				{/if}
@@ -414,7 +486,7 @@
 	{@const anchor = menuAnchor}
 	<Menu {anchor} placement="bottom-end" width={248} label="Project menu" onclose={() => (menuAnchor = null)}>
 		<MenuItem onselect={() => (renaming = true)}>Rename</MenuItem>
-		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on canvas" : "Add chat log to canvas"}</MenuItem>
+		<MenuItem onselect={() => void session.chatLogToCanvas(target.id)}>{target.chatLogBlockId ? "Show chat log on the board" : "Add chat log to the board"}</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => session.takeFiles(target.id)}>Take files into the workspace…</MenuItem>
 		<MenuItem disabled={target.status === "creating"} onselect={() => (shotAnchor = anchor)}>Take a screenshot…</MenuItem>
 		<MenuDivider />

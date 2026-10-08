@@ -3,7 +3,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, SidebarPin, SidebarToggle, Spinner, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, Spinner, Status, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -25,17 +25,19 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** Width in px, or a CSS length when the sidebar lies over the canvas. */
-		width: string;
-		/** The button in the header row was pressed: the chat goes away. */
-		onhide: () => void;
-		/** Docked beside the canvas (true) or floating over it. */
-		pinned?: boolean;
-		/** The pin beside the hide button was pressed. Left out where sidebars always float (small windows). */
-		onpin?: () => void;
+		/** The minimise button (or ⇧⌘J): the window shrinks to its bar. */
+		onminimise: () => void;
+		/** A press on the head, outside its buttons: the window that holds the chat starts a move. */
+		ondragstart?: (event: PointerEvent) => void;
+		/** The shortcut that minimises it, as this machine writes it. */
+		shortcut?: string;
+		/** Minimised: the small bar that says what the agent is doing and still takes a message. */
+		minimised?: boolean;
+		/** The bar's expand button (or ⇧⌘J): the window opens again. */
+		onexpand?: () => void;
 	}
 
-	let { session, width, onhide, pinned = true, onpin }: Props = $props();
+	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -90,8 +92,8 @@
 		return () => clearInterval(timer);
 	});
 	/** Pinned blocks are always in the context, whatever is selected; with nothing selected on the workspace canvas they are all of it. */
-	const pinnedText = $derived(session.pinned.length ? ` · ${session.pinned.length} pinned` : "");
-	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned · select blocks to add` : "nothing selected · select blocks to give context");
+	const pinnedText = $derived(session.pinned.length ? ` and ${session.pinned.length} pinned` : "");
+	const noneText = $derived(session.pinned.length ? `${session.pinned.length} pinned. Select blocks to add more.` : "Nothing selected. Select blocks to give context.");
 
 	// Which agent messages go to. The sidebar is recreated with the session, so the workspace is fixed for its lifetime.
 	const agent = untrack(() => new AgentChoiceState(session.workspace!.id, () => ({ provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null })));
@@ -265,9 +267,9 @@
 		};
 	});
 
-	/** Where the chat lies over the page it would cover the file that was just opened. */
+	/** On a small window the chat would cover the file that was just opened: it minimises. */
 	function fileOpened() {
-		if (window.innerWidth < OVERLAY_BELOW) onhide();
+		if (window.innerWidth < OVERLAY_BELOW) onminimise();
 	}
 
 	// The first time someone writes in another person's chat, a line says what that means; once they have, it goes.
@@ -319,7 +321,7 @@
 	const queued = $derived(
 		(chat?.queue ?? []).map((item) => ({
 			id: item.id,
-			text: `${item.held ? "Waiting for AI usage · " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
+			text: `${item.held ? "Waiting for AI usage: " : ""}${item.author.id === me ? item.text : `${item.author.name}: ${item.text}`}`,
 			// People take back their own; owners can clear anyone's.
 			removable: item.author.id === me || session.isOwner,
 			// The same people push one into the running turn, when the turn takes it and it is a plain chat message.
@@ -391,11 +393,44 @@
 	}
 </script>
 
-<aside aria-label="Chat" class="flex min-h-0 flex-none flex-col bg-surface" style="width:{width}" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
-	<div class="flex flex-none items-center gap-[8px] border-b border-line py-[7px] pl-[12px] pr-[10px]" data-chat-header>
-		<span class="text-small font-semibold">Chat</span>
-		<span class="min-w-0 truncate rounded-control bg-surface-hover px-[7px] py-[2px] font-mono text-small text-fg-muted" data-chat-scope>{scope ? `project agent · ${scope.title}` : `workspace agent · ${workspace.name}`}</span>
-		<span class="flex-1"></span>
+{#if minimised}
+	{@const agentName = scope ? "Project agent" : "Workspace agent"}
+	{@const doing = !chat ? "" : chat.openQuestions ? "is waiting for your answer" : chat.running ? "is working" : "is ready"}
+	<div class="flex w-full flex-col gap-2 bg-surface p-3" data-chat-bar data-chat-status={chat?.status} data-chat-id={chat?.id}>
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="flex cursor-grab items-center gap-2" onpointerdown={(event) => !(event.target as Element).closest("button") && ondragstart?.(event)}>
+			{#if chat?.openQuestions}<Status variant="icon" tone="warn" label="Needs input" />{:else if chat?.running}<Status variant="icon" tone="info" label="Working" />{/if}
+			<p class="m-0 min-w-0 flex-1 truncate text-small text-fg-muted" role="status"><b class="font-bold text-fg">{agentName}</b> {doing}</p>
+			<IconButton label="Open chat" {shortcut} onclick={() => onexpand?.()}><Icon name="expand" size={20} /></IconButton>
+		</div>
+		{#if chat && blocked === null}
+			{@const current = chat}
+			<form
+				class="flex items-center gap-2"
+				onsubmit={(event) => {
+					event.preventDefault();
+					if (current.draft.trim()) current.submit(agent.choice);
+				}}
+			>
+				<label class="sr-only" for="chat-bar-input">Message to the agent</label>
+				<input id="chat-bar-input" class="h-9 min-w-0 flex-1 rounded-control border border-gray-9 bg-surface px-3 text-body text-fg outline-none! placeholder:text-fg-muted focus:border-focus" placeholder="Ask the agent" value={current.draft} oninput={(event) => (current.draft = event.currentTarget.value)} />
+				{#if current.context.length}<span class="flex-none text-small text-fg-muted">{current.context.length} in context</span>{/if}
+				<button type="submit" class="h-9 flex-none rounded-control border border-line-strong bg-surface px-3 text-body font-medium text-fg hover:bg-surface-hover">Send</button>
+			</form>
+		{/if}
+	</div>
+{:else}
+<div class="flex h-full min-h-0 w-full flex-col bg-surface" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div
+		class="flex flex-none cursor-grab items-center gap-1 border-b border-line py-1.5 pl-4 pr-2 active:cursor-grabbing"
+		data-chat-header
+		onpointerdown={(event) => {
+			if (!(event.target as Element).closest("button, a, input, [role='button']")) ondragstart?.(event);
+		}}
+	>
+		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope>{scope ? "Project agent" : "Workspace agent"}</h2>
+		<span class="min-w-2 flex-1"></span>
 		{#if chat?.usage}
 			{@const usage = chat.usage}
 			<UsageMeter totals={usage.totals} windows={usage.limits?.windows ?? []} observedAt={usage.limits?.observedAt ?? null} {now} open={usageOpen} ontoggle={(open) => ((usageOpen = open), open && (now = Date.now()))} />
@@ -403,24 +438,23 @@
 		{#if canAct && chat && !chat.mine && chat.loaded}
 			{@const current = chat}
 			<span data-chat-start-own>
-				<IconButton label="Start my own chat from this one" size={26} disabled={blocked !== null || current.forking} onclick={() => current.startOwn(agent.choice)}><Icon name="branch" size={13} /></IconButton>
+				<IconButton label="Start my own chat from this one" disabled={blocked !== null || current.forking} onclick={() => current.startOwn(agent.choice)}><Icon name="branch" size={16} /></IconButton>
 			</span>
 		{/if}
 		{#if canAct && chat?.mine}
 			<span data-chat-clear>
-				<IconButton label="Clear conversation" size={26} disabled={!clearable || tabs.working} onclick={clearChat}><Icon name="trash" size={13} /></IconButton>
+				<IconButton label="Clear conversation" disabled={!clearable || tabs.working} onclick={clearChat}><Icon name="trash" size={16} /></IconButton>
 			</span>
 		{/if}
 		{#if canExport && scopeContainer}
 			{@const target = scopeContainer}
 			<span data-chat-log-button={hasLog ? "show" : "add"}>
-				<IconButton label={hasLog ? "Show chat log on canvas" : "Add chat log to canvas"} size={26} disabled={exporting} onclick={() => void session.chatLogToCanvas(target.id)}>
-					{#if exporting}<Spinner size={9} />{:else}<Icon name={hasLog ? "expand" : "upload"} size={13} />{/if}
+				<IconButton label={hasLog ? "Show chat log on the board" : "Add chat log to the board"} disabled={exporting} onclick={() => void session.chatLogToCanvas(target.id)}>
+					{#if exporting}<Spinner size={9} />{:else}<Icon name={hasLog ? "expand" : "upload"} size={16} />{/if}
 				</IconButton>
 			</span>
 		{/if}
-		{#if onpin}<SidebarPin side="right" {pinned} name="chat" onclick={onpin} />{/if}
-		<SidebarToggle side="right" label="Hide chat" open onclick={onhide} />
+		<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
 	</div>
 
 	{#if tabList.length > 1 || (canAct && tabList.length > 0)}
@@ -464,7 +498,7 @@
 			<Banner tone="red">
 				{chat.problem.message}
 				{#snippet action()}
-					<button type="button" aria-label="Dismiss" class="border-none bg-transparent px-[6px] py-[2px] text-small text-inherit hover:text-fg" onclick={() => chat.dismissProblem()}>×</button>
+					<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
 				{/snippet}
 			</Banner>
 		{/if}
@@ -474,10 +508,10 @@
 			{@const owner = chat.owner?.name ?? "them"}
 			<p class="m-0 flex items-start gap-[6px] text-small text-fg-muted" role="note" data-chat-continue-note>
 				<span class="min-w-0 flex-1">You're continuing {owner}'s chat on your own agent account. The agent sees the messages, not {owner}'s session.</span>
-				<button type="button" aria-label="Got it" class="flex-none border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg" onclick={dismissContinueNote}>×</button>
+				<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 			</p>
 		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? `whole project${pinnedText} · select cards to focus` : noneText} pinned={session.pinned.length} onremove={removeChip} />
+		<ContextChips chips={chat.context} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} onremove={removeChip} />
 		<Composer
 			value={chat.draft}
 			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
@@ -504,7 +538,8 @@
 		/>
 	</div>
 	{/if}
-</aside>
+</div>
+{/if}
 
 <svelte:window onfocus={() => actionsState.refresh()} />
 

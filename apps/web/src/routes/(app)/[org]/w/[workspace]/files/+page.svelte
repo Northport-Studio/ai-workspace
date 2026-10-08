@@ -1,42 +1,29 @@
 <script lang="ts">
-	/* Files of the workspace: its home, the reference clones of its repositories, and each container with its worktrees. */
+	/*
+	 * Files of the workspace: only its own folder (boards, uploads, what the workspace agent writes). Repository files
+	 * are in each project's Files tab, on its branch. An old link to a project's files goes there.
+	 */
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { ConfirmDialog, Select, type SelectOption } from "@yard/shared/ui";
-	import CodeToolbar from "#lib/code/CodeToolbar.svelte";
+	import { ConfirmDialog, Icon } from "@yard/shared/ui";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
-	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
-	import { sourcesOf } from "#lib/code/sources.svelte.ts";
+	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
 
 	const shell = useShell();
 	const workspaceId = $derived(shell.workspace.id);
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 
-	const sources = $derived(sourcesOf(workspaceId));
-	$effect(() => sources.use());
 	$effect(() => untrack(() => shell.setView("files")));
+	const root: CodeRoot = { scope: "workspace" };
 
-	interface RootChoice extends SelectOption {
-		root: CodeRoot;
-	}
-
-	const choices = $derived<RootChoice[]>([
-		{ value: "workspace", label: "Workspace", hint: "~", root: { scope: "workspace" } },
-		...sources.repos.filter((mounted) => mounted.status === "ready").map((mounted) => ({ value: `repo:${mounted.repo.slug}`, label: mounted.repo.fullName, hint: "read-only", root: { scope: "repo", repo: mounted.repo.slug } as CodeRoot })),
-		...sources.containers.flatMap((container) => [
-			{ value: `container:${container.slug}`, label: container.title, hint: "project", root: { scope: "container", container: container.slug } as CodeRoot },
-			...container.repos
-				.filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved)
-				.map((repo) => ({ value: `worktree:${container.slug}:${repo.slug}`, label: `${container.title} › ${repo.slug}`, hint: repo.branch, root: { scope: "worktree", container: container.slug, repo: repo.slug } as CodeRoot })),
-		]),
-	]);
-
-	// The root is in the address, so a reload or a shared link opens the same files.
-	const wanted = $derived(page.url.searchParams.get("root") ?? "workspace");
-	// Until the lists have loaded an unknown root is not yet wrong; after that it falls back to the workspace.
-	const choice = $derived(choices.find((option) => option.value === wanted) ?? (sources.loaded ? choices[0]! : null));
+	// `?root=container:<slug>` or `worktree:<slug>:<repo>` from before: those files live in the project now.
+	$effect(() => {
+		const old = page.url.searchParams.get("root");
+		const project = old?.match(/^(?:container|worktree):([^:]+)(?::(.+))?$/);
+		if (project) untrack(() => void goto(`${base}/c/${project[1]}?tab=files${project[2] ? `&root=${encodeURIComponent(project[2])}` : ""}`, { replaceState: true }));
+	});
 
 	const readOnlyReason = $derived(shell.workspace.role === "viewer" ? "You have view access to this workspace." : !shell.runnerOnline ? "The runner is offline. Files can be edited again when it is back." : undefined);
 
@@ -53,8 +40,6 @@
 	/** Something that would drop unsaved edits, waiting for the person to confirm. */
 	let pending = $state.raw<{ href: string } | null>(null);
 	let confirmed = false;
-
-	const hrefFor = (value: string) => (value === "workspace" ? `${base}/files` : `${base}/files?root=${encodeURIComponent(value)}`);
 
 	beforeNavigate((navigation) => {
 		if (!dirty || confirmed) return;
@@ -74,17 +59,11 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
-	<CodeToolbar canvasHref={base} view="files">
-		<Select size="sm" value={choice?.value ?? ""} options={choices} placeholder="Which files" class="w-[260px] max-w-full" onchange={(value) => goto(hrefFor(value), { reset: false })} />
-	</CodeToolbar>
-
-	{#if choice}
-		{#key rootKey(choice.root)}
-			<FileWorkbench {workspaceId} root={choice.root} target={wantedFile} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
-		{/key}
-	{:else}
-		<div class="paper min-h-0 flex-1 bg-surface"></div>
-	{/if}
+	<div class="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-bg px-4 py-2.5 md:px-6" data-view-bar>
+		<h1 class="m-0 text-h3 font-bold">Workspace files</h1>
+		<p class="m-0 flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="info" size={16} class="flex-none" />Repository files are in each project's Files tab, on its branch.</p>
+	</div>
+	<FileWorkbench {workspaceId} {root} target={wantedFile} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 </div>
 
 {#if pending}

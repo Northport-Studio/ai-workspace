@@ -1206,6 +1206,26 @@ export class CanvasState {
 		return !this.topLevel.some((block) => intersects(this.rectOf(block), clear));
 	});
 
+	/**
+	 * Blocks past each edge of the view, nearest first: the board shows "N more" on that edge, which pans to the
+	 * nearest of them. Empty while nothing is on screen at all (the "Nothing in view" pill says so then).
+	 */
+	readonly offEdges = $derived.by(() => {
+		const out: Record<"left" | "right" | "top" | "bottom", string[]> = { left: [], right: [], top: [], bottom: [] };
+		if (this.lost) return out;
+		const view = this.#clearView;
+		const distance: Record<string, number> = {};
+		for (const block of this.topLevel) {
+			const rect = this.rectOf(block);
+			if (intersects(rect, view)) continue;
+			const side = rect.x >= view.x + view.w ? "right" : rect.x + rect.w <= view.x ? "left" : rect.y >= view.y + view.h ? "bottom" : "top";
+			distance[block.id] = side === "right" ? rect.x - (view.x + view.w) : side === "left" ? view.x - (rect.x + rect.w) : side === "bottom" ? rect.y - (view.y + view.h) : view.y - (rect.y + rect.h);
+			out[side].push(block.id);
+		}
+		for (const side of Object.keys(out) as (keyof typeof out)[]) out[side].sort((a, b) => distance[a]! - distance[b]!);
+		return out;
+	});
+
 	/** Blocks to mount: those on screen (plus a margin), and any that must not lose their state. */
 	readonly visible = $derived.by(() => {
 		const view = this.view;

@@ -7,6 +7,8 @@
 		href?: string;
 		/** Shortcut shown in the tooltip, e.g. "1". */
 		key?: string;
+		/** What the view holds, after the label: "4 of 9", "#214", "1 running". */
+		count?: string;
 	}
 </script>
 
@@ -26,18 +28,19 @@
 
 	let { tabs, value, label = "Views", onselect, class: klass = "" }: Props = $props();
 
-	const ITEM = "flex items-center rounded-control border-none px-[10px] py-[6px] text-small no-underline transition-colors duration-100";
+	const ITEM = "relative flex h-11 flex-none items-center gap-2 border-none bg-transparent px-3 text-body font-medium no-underline transition-colors duration-150";
 </script>
 
-<!-- The same surface as the cursor picker it sits beside at the top left of the canvas. -->
-<nav aria-label={label} class={cx("flex flex-none gap-[2px] rounded-panel border border-line bg-surface p-[3px]", klass)} data-view-tabs>
+<!-- One tab style for the app: the current tab has an orange line under it and `aria-current`. -->
+<nav aria-label={label} class={cx("flex min-w-0 flex-none gap-1 overflow-x-auto", klass)} data-view-tabs>
 	{#each tabs as tab (tab.id)}
 		{@const current = tab.id === value}
-		{@const title = tab.key ? `${tab.label} (${tab.key})` : tab.label}
+		{@const title = tab.key ? `${tab.label} (${tab.key})` : undefined}
+		{@const cls = cx(ITEM, current ? "text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg-muted hover:text-fg")}
 		{#if tab.href}
-			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cx(ITEM, current ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg")} onclick={() => onselect?.(tab.id)}>{tab.label}</a>
+			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</a>
 		{:else}
-			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cx(ITEM, current ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:text-fg")} onclick={() => onselect?.(tab.id)}>{tab.label}</button>
+			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</button>
 		{/if}
 	{/each}
 </nav>

@@ -112,6 +112,19 @@
 	const starred = $derived(new Set(block.highlights.map((highlight) => highlight.path.split("/")[0]!)));
 	const rows = $derived<RepoBlockRow[] | undefined>(tall ? (top?.rows ?? []).map((row) => ({ ...row, highlighted: starred.has(row.path) })) : undefined);
 	const rowsNote = $derived(cloning ? "The files show once the clone is done." : failed ? "No files: the clone failed." : top?.status === "error" ? (top.error ?? "Could not list the files.") : top?.status === "ready" ? "This repository is empty." : "Loading files…");
+
+	/** "New projects get": the workspace repository's read-only setting. */
+	let modeBusy = $state(false);
+	async function setMode(mode: "worktree" | "readonly") {
+		modeBusy = true;
+		try {
+			await canvas.host.setRepoReadOnly?.(block.repoId, mode === "readonly");
+		} catch {
+			canvas.host.toast?.("The setting could not be changed.", "error");
+		} finally {
+			modeBusy = false;
+		}
+	}
 </script>
 
 <RepoBlock
@@ -138,6 +151,8 @@
 	locked={!!mounted?.readOnly}
 	{baseline}
 	onexplore={() => canvas.openRepo(block.id)}
+	onmode={canvas.readOnly || !canvas.host.setRepoReadOnly ? undefined : (mode) => void setMode(mode)}
+	{modeBusy}
 />
 
 {#if branches.open}

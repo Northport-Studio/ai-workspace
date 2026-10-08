@@ -13,6 +13,38 @@ const COMPACT_BELOW = 1150;
 
 export type PanelKind = "terminal" | "git";
 
+/** Where the projects panel is: over the board, beside the workspace files, beside a project's page. */
+export type ProjectsPlace = "board" | "files" | "project";
+/** The floating chat: the window, or the small bar it minimises to. */
+export type ChatMode = "open" | "minimised";
+/** The chat window's place and size, from the bottom right of the view (px). */
+export interface ChatRect {
+	right: number;
+	bottom: number;
+	width: number;
+	height: number;
+}
+
+const BROWSER_KEY = "yard:workspace-frame";
+/** Collapsed to the rail on the board and the files, so they keep their room; open beside a project's page. */
+const PROJECTS_DEFAULT: Record<ProjectsPlace, boolean> = { board: false, files: false, project: true };
+export const CHAT_DEFAULT: ChatRect = { right: 16, bottom: 56, width: 380, height: 560 };
+export const CHAT_MIN = { width: 320, height: 320 };
+
+interface BrowserFrame {
+	projects?: Partial<Record<ProjectsPlace, boolean>>;
+	chat?: ChatMode;
+	chatRect?: ChatRect;
+}
+
+function readFrame(): BrowserFrame {
+	try {
+		return JSON.parse(localStorage.getItem(BROWSER_KEY) ?? "{}") as BrowserFrame;
+	} catch {
+		return {};
+	}
+}
+
 type Stored = NonNullable<Preferences["layout"]>;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(value)));
@@ -49,6 +81,52 @@ export class WorkspaceLayout {
 	/** Width at the start of a drag; the handle reports the distance moved since then. */
 	#origin = 0;
 
+	// ── Kept per browser, not on the account (the preferences schema is closed) ──
+	/** The projects panel per place: open, or collapsed to its rail. */
+	projects = $state<Record<ProjectsPlace, boolean>>({ ...PROJECTS_DEFAULT });
+	/** The chat starts open; minimised to its bar when asked. */
+	chat = $state<ChatMode>("open");
+	chatRect = $state<ChatRect>({ ...CHAT_DEFAULT });
+
+	#saveFrame(): void {
+		try {
+			localStorage.setItem(BROWSER_KEY, JSON.stringify({ projects: this.projects, chat: this.chat, chatRect: this.chatRect } satisfies BrowserFrame));
+		} catch {
+			// Storage is blocked: the choice holds for this page only.
+		}
+	}
+
+	setProjects(place: ProjectsPlace, open: boolean): void {
+		this.projects = { ...this.projects, [place]: open };
+		this.#saveFrame();
+	}
+
+	toggleProjects(place: ProjectsPlace): void {
+		this.setProjects(place, !this.projects[place]);
+	}
+
+	setChat(mode: ChatMode): void {
+		this.chat = mode;
+		this.#saveFrame();
+	}
+
+	toggleChat(): void {
+		this.setChat(this.chat === "open" ? "minimised" : "open");
+	}
+
+	/** Moves or resizes the chat window; `bounds` is the view it floats over, so it never leaves it. */
+	setChatRect(rect: ChatRect, bounds?: { width: number; height: number }): void {
+		const width = clamp(rect.width, CHAT_MIN.width, bounds ? Math.max(CHAT_MIN.width, bounds.width - 16) : 900);
+		const height = clamp(rect.height, CHAT_MIN.height, bounds ? Math.max(CHAT_MIN.height, bounds.height - 16) : 1200);
+		const right = clamp(rect.right, 0, bounds ? Math.max(0, bounds.width - width) : 2000);
+		const bottom = clamp(rect.bottom, 0, bounds ? Math.max(0, bounds.height - 48) : 2000);
+		this.chatRect = { right, bottom, width, height };
+	}
+
+	saveChatRect(): void {
+		this.#saveFrame();
+	}
+
 	constructor() {
 		if (typeof window === "undefined") return;
 		// The spec pane no longer sits beside the canvas, so its width is not kept any more.
@@ -57,6 +135,10 @@ export class WorkspaceLayout {
 		} catch {
 			// Storage is blocked: nothing to tidy.
 		}
+		const frame = readFrame();
+		if (frame.projects) this.projects = { ...PROJECTS_DEFAULT, ...frame.projects };
+		if (frame.chat === "open" || frame.chat === "minimised") this.chat = frame.chat;
+		if (frame.chatRect && typeof frame.chatRect.width === "number") this.chatRect = { ...CHAT_DEFAULT, ...frame.chatRect };
 		const width = window.innerWidth;
 		const stored = read();
 		if (stored) {

@@ -45,7 +45,7 @@
 				new ConflictReview(workspaceId, id, {
 					onresolved: ({ keptAs }) => {
 						conflicts?.settled(id);
-						shell.toast(keptAs ? `Kept both · the incoming version is ${keptAs} · saved to history` : "Conflict resolved · saved to history");
+						shell.toast(keptAs ? `Kept both. The incoming version is ${keptAs}, saved to history.` : "Conflict resolved and saved to history");
 						const next = conflicts?.list.find((item) => item.id !== id);
 						void goto(next ? `${base}/conflicts?id=${next.id}` : `${base}/conflicts`, { replaceState: true });
 					},
@@ -72,10 +72,10 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="conflicts">
 	<div class="flex flex-none items-center gap-[10px] border-b border-line py-[10px] pl-[calc(16px+var(--edge-left,0px))] pr-[calc(16px+var(--edge-right,0px))]">
 		{#if selectedId}
-			<a href="{base}/conflicts" class="hidden items-center gap-[4px] text-small text-fg-muted no-underline hover:text-fg max-[899px]:flex" aria-label="All conflicts"><Icon name="arrow-left" size={14} />All</a>
+			<a href="{base}/conflicts" class="hidden min-h-6 items-center gap-[4px] text-small text-fg-muted no-underline hover:text-fg max-[899px]:flex" aria-label="All conflicts"><Icon name="arrow-left" size={16} />All</a>
 		{/if}
-		<h1 class="m-0 text-small font-semibold text-fg">Conflicts</h1>
-		<span class="font-mono text-small text-fg-muted">{items.length} open</span>
+		<h1 class="m-0 text-body font-semibold text-fg">Conflicts</h1>
+		<span class="text-small text-fg-muted">{items.length} open</span>
 		<span class="flex-1"></span>
 		<Button size="sm" variant="ghost" href={base}>Back to canvas</Button>
 	</div>
