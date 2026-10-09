@@ -46,6 +46,7 @@ import { dataDirProblem } from "./data-dir-mount.ts";
 import { PosixAccounts } from "./posix/accounts.ts";
 import { initialPosixState, PosixAllocator } from "./posix/alloc.ts";
 import { fetchPreview } from "./preview.ts";
+import { queryInsight, runMonitor } from "./monitors.ts";
 import { BoxLoadSampler, boxProcesses, boxUsage, diskUsage, parseGpu } from "./usage.ts";
 import { PtyRegistry } from "./pty/session.ts";
 import { BoxCliRelay } from "./box/cli-relay.ts";
@@ -1090,6 +1091,15 @@ export class Runner {
 		r.method("link.preview", async (p) => {
 			const account = this.account(p.workspaceId);
 			return fetchPreview(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p.url);
+		});
+		r.method("monitor.run", async (p) => {
+			const account = this.account(p.workspaceId);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			return runMonitor(this.driver, spec, p, (step) => this.api.emit("monitor.step", { workspaceId: p.workspaceId, runId: p.runId, step }));
+		});
+		r.method("insight.query", async (p) => {
+			const account = this.account(p.workspaceId);
+			return queryInsight(this.driver, await this.boxes.ensure(this.boxes.spec(account, null)), p);
 		});
 		r.method("container.close", async (p) => {
 			await closeContainer(this.containerDeps(), this.account(p.workspaceId), p);

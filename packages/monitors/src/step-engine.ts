@@ -64,7 +64,7 @@ export async function executeStepRequest(
       resolvedHeaders[key] = resolveTemplates(value, context);
     }
 
-    let resolvedBody: BodyInit | undefined;
+    let resolvedBody: NonNullable<RequestInit["body"]> | undefined;
     if (step.body && step.method !== "GET" && step.method !== "DELETE") {
       if (step.bodyType === "file") {
         throw new Error("File bodies are not supported: paste the body as text");

@@ -155,7 +155,7 @@ export async function assertUrlAllowed(raw: string, policy: NetworkPolicy): Prom
     const cls = classifyAddress(ip);
     if (cls !== "public") {
       throw new Error(
-        `Blocked request to ${hostname} (${cls} address ${ip}): flows on the shared runner pool may not reach private or link-local networks.`,
+        `Blocked request to ${hostname} (${cls} address ${ip}): checks on an official runner may not reach private, loopback or metadata addresses.`,
       );
     }
   }
@@ -187,14 +187,14 @@ async function resolveApprovedAddress(url: URL, resolve: ResolveHost): Promise<L
     const cls = classifyAddress(answer.address);
     if (cls !== "public") {
       throw new Error(
-        `Blocked request to ${hostname} (${cls} address ${answer.address}): flows on the shared runner pool may not reach private or link-local networks.`,
+        `Blocked request to ${hostname} (${cls} address ${answer.address}): checks on an official runner may not reach private, loopback or metadata addresses.`,
       );
     }
   }
   return answers[0]!;
 }
 
-async function bodyBytes(body: BodyInit | null | undefined): Promise<Uint8Array | undefined> {
+async function bodyBytes(body: NonNullable<RequestInit["body"]> | null | undefined): Promise<Uint8Array | undefined> {
   if (body == null) return undefined;
   if (typeof body === "string") return new TextEncoder().encode(body);
   if (body instanceof URLSearchParams) return new TextEncoder().encode(body.toString());

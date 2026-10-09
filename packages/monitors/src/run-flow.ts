@@ -79,6 +79,8 @@ export interface RunFlowOptions {
 	probeEgress?: () => Promise<boolean>;
 	/** Values masked in everything the run returns (secret environment variables). */
 	secrets?: string[];
+	/** Receives the run's final context (step responses, captures): a single-step test builds on it. */
+	onContext?: (context: ExecutionContext) => void;
 	/** Waits between retries; replaced in tests. */
 	sleep?: (ms: number) => Promise<void>;
 }
@@ -214,6 +216,7 @@ export async function runFlow(
 		options.onStep?.(indexed);
 	}
 
+	options.onContext?.(context);
 	const status: TerminalRunStatus = overallStatus === "passed" && sawRunnerFault ? "inconclusive" : overallStatus;
 	return { status, startedAt: new Date(started).toISOString(), durationMs: Date.now() - started, steps: results };
 }
