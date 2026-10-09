@@ -27,8 +27,8 @@ board and in the Files view.
 
 ## Uploading
 
-Choose **Upload** in the board toolbar, drop files on the board, or paste
-an image. Images become image blocks; anything else becomes a file block. A
+Choose **Add**, then **Upload files…** in the board toolbar (or press `U`),
+drop files on the board, or paste an image. Images become image blocks; anything else becomes a file block. A
 file can be at most 200 MB. The block appears at once and fills in when the
 upload finishes. Uploaded files go to the workspace's `uploads/` folder.
 
@@ -55,8 +55,9 @@ back.
 
 ## The Files view
 
-In a workspace, **Files** in the top bar opens the Files view; on a
-project's page it is the **Files** tab. Press `2` on a workspace (`4` on a
+In a workspace, the **Files** tab at the top left of the board's toolbar row
+opens the Files view, under the same row; on a project's page it is the
+**Files** tab. Press `2` on a workspace (`4` on a
 project) to get there. **Open in Files** on a file or image block, and a
 file name in a chat reply, open it too.
 

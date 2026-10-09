@@ -59,7 +59,7 @@ and ends with pull requests for someone to review.
   [files](features/files.md), [link blocks](features/link-blocks.md),
   [repositories and git](features/repositories-and-git.md), [projects and
   specs](features/projects-and-specs.md), [agents](features/agents.md),
-  [chat](features/chat.md), [terminals](features/terminals.md), [groups and
+  [chat](features/chat.md), [terminals](features/terminals.md), [frames and
   contexts](features/groups-and-contexts.md), [history](features/history.md),
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),

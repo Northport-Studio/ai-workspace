@@ -22,14 +22,20 @@ covers:
 
 A **project** is one piece of work handed to an agent. It starts from a
 spec, runs in a container of its own, and ends with pull requests. Projects
-are listed in the left sidebar, under the workspace's **Boards**, and in the
-**Projects** menu in the top bar. The sidebar collapses to a rail: a
-**Boards** button, then one status icon per project (`⌘B`, or `Ctrl+B`).
-Open or collapsed is one setting for the board, the Files view and every
-project page, and it is kept across reloads.
+are listed in the left sidebar, under its **Workspace** row, and in the
+**Projects** menu in the top bar. Each row shows the project's progress, its
+status, how far its task list is and `+N −N`, the lines its branch adds and
+removes. The sidebar sits beside the page, in the same place on the board,
+the Files view and every project page, so going from one to another moves
+only what is right of it. It collapses to a rail: **Workspace**, then one
+status icon per project (`⌘B`, or `Ctrl+B`). Open or collapsed is one setting
+for every page, and it is kept across reloads. A project's views (**Spec**,
+**Context**, **Progress**, **Files**, **Git**, **Apps**) are tabs at the top
+left of the row under its header; on its board that is the board's toolbar row.
 On a window narrower than 900px, a phone or a tablet, there is no sidebar:
 the **Projects** button in the top bar (with the number of projects) opens
-the boards and the projects as a drawer from the left. Pick one to go to it;
+the organisation, the **Workspace** row and the projects as a drawer from
+the left. Pick one to go to it;
 tap outside, press `Esc` or swipe the drawer to the left to close it.
 
 ## Create a spec

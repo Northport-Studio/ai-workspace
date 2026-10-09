@@ -20,13 +20,17 @@ the same board, live, with each other's pointers and selections.
 
 ## Adding blocks
 
-The toolbar sits at the bottom left of the board. On a phone it keeps
-**Select**, **Hand** and **Note**; the other tools, **Fit** and the zoom
-level are under **…**, and a pinch zooms.
+The toolbar is one row above the board. It starts with the view tabs,
+**Board** and **Files**, then **Select** and **Hand**, then the tools, and
+the zoom at its right end. On a phone the view tabs are icons and the row
+keeps **Select**, **Hand**, **Add** and **…**; the other tools, zooming,
+**Fit** and 100% are under **…**, and a pinch zooms.
 
-- **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**.
-- **Upload** picks files from your computer. Images become image blocks,
-  everything else becomes a file block. A file can be at most 200 MB.
+- **Add** opens a menu: **Note** (`N`), **Upload files…** (`U`), **Link…**,
+  **Repository…** (`Shift+R`), **Frame** (`⌘/Ctrl+G`) and **Tree**.
+  `Shift+A` opens it. **Upload files…** picks files from your computer.
+  Images become image blocks, everything else becomes a file block. A file
+  can be at most 200 MB.
 - **Organize…** tidies the board by type or into islands of nearby blocks,
   with a preview before anything moves.
 - **Undo** and **Redo** name the step they take back, for example "Undo move".
@@ -37,8 +41,8 @@ You can also skip the toolbar:
   or text (it becomes a [note](notes.md)).
 - **Drop** files from your computer onto the board, or use **Add to board**
   on a row of the Files view (see [Files](files.md)).
-- **Right-click** an empty spot on the board to add a note, a link, a
-  repository, a group or a tree, or to upload files, right where you clicked. Several
+- **Right-click** an empty spot on the board for the same entries as
+  **Add**, in the same order, adding right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,
   Select all and Fit to screen. On a read-only board the add entries are
   greyed out. Right-clicking a block selects it and opens its own menu
@@ -91,7 +95,7 @@ way from then on.
 
 ## Zoom and pan
 
-The zoom control at the bottom right has **−**, the current percentage (click it to go back to
+The zoom control at the right end of the toolbar row has **−**, the current percentage (click it to go back to
 100%), **+** and **Fit**, which shows every block. `⌘/Ctrl`+scroll or a
 trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
@@ -134,7 +138,9 @@ blocks onto a project's row in the sidebar does the same.
 
 ## The selection bar
 
-The bar centred at the bottom says what is selected ("3 blocks selected").
+The bar at the bottom says what is selected ("3 blocks selected"). It is
+centred on the board, or on the room left of the chat while the chat is
+open, so only opening, expanding or minimising the chat moves it.
 With nothing selected, it reads "No selection, N pinned blocks": a new
 project or a chat message then uses only the pinned blocks. It reads "No
 selection" when nothing is pinned either. On a window narrower than 900px
@@ -147,8 +153,8 @@ nothing selected it is one row with **Write spec**, and **…** for the rest.
   agent goes straight to work. See
   [start without a spec](projects-and-specs.md#start-without-a-spec).
 
-`⌘/Ctrl+G` puts two or more selected blocks in a
-[group](groups-and-contexts.md). A project's Context tab has no selection
+With two or more blocks selected it also has **Frame**, which puts them in a
+[frame](groups-and-contexts.md), as `⌘/Ctrl+G` does. A project's Context tab has no selection
 bar: a project has one spec, and is closed when it is done.
 
 ## Copying and deleting
@@ -177,11 +183,11 @@ restore or archive.
 ## Board tabs
 
 A workspace can have several **boards**: one for Creative, one for Dev, one
-for Leadership. Their tabs run along the bottom of the board, like the sheets
-of a spreadsheet, and the **Boards** section at the top of the left sidebar
-lists them too, on the board, the Files view and every project page, with
-**New board** (in the collapsed sidebar, its **Boards** button). The
-first one, **Board**, is the board the workspace always had.
+for Leadership. Their tabs are on the left of the bar under the board, like
+the sheets of a spreadsheet, on the board, the Files view and every project
+page; the chats are on the right of the same bar (see [chat](chat.md)). The
+first one, **Board**, is the board the workspace always had. The sidebar's
+**Workspace** row opens the board (or the Files view) that was open last.
 
 - **+** adds a board. Double-click a tab to rename it; its menu moves it
   left or right, sets who can open it (**Access…**) and deletes it.

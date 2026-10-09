@@ -24,25 +24,27 @@ covers:
   - apps/api/src/lib/chat/**
 ---
 
-The chat is a floating window over the board, the Files view and every
-project page, at the bottom right. Drag its header to move it, and resize
-it from its top edge, its left edge or its top-left corner, with the pointer
-or, once the handle has focus, the arrow keys. **Expand** in its header
-stretches it to the full height of the view (keeping its width) and
-**Restore** brings back its size. Its minimise
-button (or `⇧⌘J`, `Ctrl+Shift+J` elsewhere) shrinks it to a small bar that
-still shows what the agent is doing and takes a message; the same button or
-key opens it again. Its size, and whether it is open, expanded or minimised,
-are kept per browser. The header's **…** menu holds **Clear conversation**
-and **Start my own chat from this one**.
+The chat is docked on the bar under the board, the Files view and every
+project page, like the chats of a messenger. Each chat is a tab on the right
+of that bar, with a dot while its agent works and a count of messages you
+have not seen; **+** starts a new chat of your own. A tab opens its chat as
+a panel standing on the bar's bottom edge at the right, 340px wide; the
+panel's header takes the tab's place, and the other chats' tabs sit to its
+left. One chat is open at a time: opening another tab shows that one in the
+panel. **Expand** in its header makes it 560px wide, from just under the
+toolbar row to the bottom, and **Shrink** brings it back. **Minimise** (or
+`⇧⌘J`, `Ctrl+Shift+J` elsewhere) takes it back to its tab, and the same key
+opens it again; **Close** closes a chat of your own (it asks first when the
+chat has a conversation). The panel is never moved or resized by hand.
+Whether it is open, expanded or minimised is kept per browser. The header's
+**…** menu holds **Clear conversation** and **Start my own chat from this
+one**.
 
-On a phone the chat is a bar across the bottom of the screen, above the
-footer. Tap it to open the chat as a full-screen sheet with the tabs and the
+On a phone the chat tabs are icons with their counts, and always in view.
+Tap one to open the chat as a full-screen sheet with the tabs and the
 composer; the composer stays above the keyboard while you type, and the sheet
 stays open after you send so you see the reply. **Close chat** at the top
-right takes you back. When the agent asks you something, the bar says
-**Question**. On a tablet or a narrow window (up to 900px wide) it stays a
-floating window you can move and resize with a finger.
+right takes you back.
 
 ## Workspace chat and project chat
 

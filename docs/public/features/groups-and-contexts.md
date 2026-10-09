@@ -1,83 +1,81 @@
 ---
-title: Groups and contexts
+title: Frames and contexts
 slug: features/groups-and-contexts
-description: Gather blocks into named groups, nest them, and decide what an agent sees as context.
+description: Gather blocks into named frames on the board, nest them, and decide what an agent sees as context.
 section: How-to
 group: Plan on the board
 order: 10
 updated: 2026-10-09
 covers:
-  - apps/web/src/lib/canvas/GroupCanvas.svelte
-  - apps/web/src/lib/canvas/group-view.svelte.ts
+  - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/canvas/ExpandOverlay.svelte
-  - packages/shared/ui/canvas/ContextBox.svelte
-  - packages/shared/ui/canvas/BlockTile.svelte
   - packages/shared/src/canvas/ops.ts
   - apps/web/src/lib/workspace/ChatSidebar.svelte
 ---
 
-A **group** gathers blocks that belong together, such as "UI rules" or
-"Customer feedback", into one named card on the [board](canvas.md). The
-card shows a small, read-only map of the blocks inside, each where you put it.
-A group is handy on its own, and it is a
-quick way to hand a whole topic to an agent. Agents make groups too: when
-one puts several notes, code excerpts and pictures on the board, it gathers
-each topic into a titled group.
+A **frame** gathers blocks that belong together, such as "UI rules" or
+"Customer feedback", on the [board](canvas.md) itself, like a frame in Figma:
+a thin border around the blocks, with its name and how many blocks it holds
+just above its top-left corner. The blocks inside keep their own size and
+their place; nothing lines them up, and adding one moves no other. They are
+edited, selected and connected like any block, also to blocks outside the
+frame. A frame is handy on its own, and it is a quick way to hand a whole
+topic to an agent. Agents make frames too: when one puts several notes, code
+excerpts and pictures on the board, it gathers each topic into a titled
+frame. (Frames used to be called groups; the agent's tools still say group.)
 
-## Making a group
+## Making a frame
 
-- Select two or more blocks and press `⌘/Ctrl+G`, or **Group** in the
-  selection bar. The group appears where the blocks were and they move into
-  it.
-- Choose **Add** in the toolbar, then **Group**, or press `⌘/Ctrl+G` with nothing
-  selected, for an empty group. Then drop blocks on it.
+- Select the blocks and press `⌘/Ctrl+G`, or **Frame** in the selection bar.
+  A frame is drawn around them, where they are.
+- Choose **Add** in the toolbar, then **Frame**, or press `⌘/Ctrl+G` with
+  nothing selected, for an empty frame. Then drag blocks into it.
 
 Either way the name field opens straight away: type a name and press
-`Enter`. Grouping is one step, so one Undo takes it back.
+`Enter`. Framing is one step, so one Undo takes it back.
 
-## Adding and taking out blocks
+## Moving blocks in and out
 
-- **Drag blocks onto a group** to move them in. Yard asks first, since they
-  leave the board and live inside the group.
-- **Drag a block out of an opened group's window** and let go on the board
-  to take it out. Yard asks first here too. Let go over another group and it
-  moves there instead.
-- **Drag a block from the board into an opened group's window** to move it
-  in at the spot where you let go.
-- In an opened group, **Move out to board** puts a block back beside the
-  group.
+- **Drag a block into a frame**: let go with its middle inside the frame and
+  it is in it. While you drag, the frame's border turns dashed and it says
+  **Drop to add to** its name.
+- **Drag a block out of its frame** and let go outside it: it is out, on the
+  board where you let go. The frame says **Drop to take it out of** its name.
+- Moving a block inside its frame moves only that block. A frame grows to
+  hold a block let go near its edge.
 
-Projects that linked a block keep the link when it moves in or out of a
-group.
+Nothing asks first: each move is one step, which Undo takes back. Projects
+that linked a block keep the link when it moves in or out of a frame.
 
-## Opening, renaming and ungrouping
+## Moving, resizing, renaming and ungrouping
 
-- **Open**: double-click the group, press `Enter`, or choose **Expand**. The
-  group opens in a window with a board of its own: move its blocks around,
-  click one to read it, or edit a note right there. Drag the window by its
-  header and resize it from its edges; several can be open at once.
-- A block linked to a project shows **In 1 project** inside the group too,
-  and so does every block in a group that a project links.
-- **Rename**: double-click the group's name, or choose **Rename** from its
-  **…** menu. `Esc` keeps the old name.
-- **Ungroup**: press `⌘/Ctrl+Shift+G` with the group selected, or choose
-  **Ungroup** from its **…** menu. Its blocks go back on the board where the
-  group was, and stay selected.
+- **Move**: drag the frame by its name or by its empty area. Everything in it
+  moves along.
+- **Resize**: select the frame and drag one of its corner grips or edges. It
+  never gets smaller than the blocks it holds. **Fit to contents** in its bar
+  (or a double-click on a grip) sizes it to its blocks, with a little room
+  around them.
+- A frame's bar shows its name and how many blocks it holds, then **Fit to
+  contents**, **Ungroup**, **…** and **Make a spec**.
+- A block linked to a project shows **In 1 project**, and so does every block
+  in a frame that a project links.
+- **Rename**: double-click the frame, or choose **Rename** from its **…**
+  menu. `Esc` keeps the old name.
+- **Ungroup**: press `⌘/Ctrl+Shift+G` with the frame selected, or choose
+  **Ungroup**. The frame goes; its blocks stay exactly where they are, and
+  stay selected.
 
-Deleting a group deletes what is inside it. Yard says how many blocks go
+Deleting a frame deletes what is inside it. Yard says how many blocks go
 before you confirm.
 
-## Groups inside groups
+## Frames inside frames
 
-A group can hold another group. Because nested groups are harder to follow,
-Yard warns first and asks you to **Nest anyway**. A group can never go inside
-itself or one of its own members.
-
-Inside a group, a nested group is a single block. Open the outer group, pick
-the inner one to see its contents, and choose **Open this group** to go one
-level in.
+A frame can hold another frame: drag one into another, or select frames and
+press `⌘/Ctrl+G`. A frame can never go inside itself or one of its own
+blocks. Groups made before frames open as frames, with their blocks inside
+them; nothing has to be converted.
 
 ## A project's own context
 
@@ -90,7 +88,7 @@ into the workspace. See [projects and specs](projects-and-specs.md).
 Agents work from context: the blocks you point them at.
 
 - **Your selection.** Select blocks and the chat's context line and
-  **Write spec** use them. A selected group brings everything inside it.
+  **Write spec** use them. A selected frame brings everything inside it.
 - **Nothing selected.** On the workspace board only the pinned blocks are
   the chat's context, and **Write spec** and **Start work without a spec**
   start from them alone. In a project, everything linked to it is.
@@ -104,6 +102,6 @@ See [chat](chat.md) for how context shows in a conversation, and
 
 ## Not available yet
 
-Groups belong to one board. Contexts shared across an entire organization,
+Frames belong to one board. Contexts shared across an entire organization,
 such as a "Branding" set every workspace can use, are planned but not built
 yet.
