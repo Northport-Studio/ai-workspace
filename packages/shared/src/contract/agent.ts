@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
+import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
@@ -139,6 +140,18 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		/** Files under the workspace home (e.g. uploads/logo.png) to attach. */
 		files: z.array(z.string().max(500)).max(20).default([]),
 	}),
+	z.object({
+		kind: z.literal("app"),
+		/** Repository slug (directory name under repos/) the app runs from. */
+		repo: z.string().min(1).max(100),
+		name: AppName,
+		/** The app as the agent proposes it; the person edits it on the card before saving. */
+		spec: AppSpec,
+		/** One line on what the agent saw, e.g. "apps/web/package.json has vite dev". */
+		why: z.string().max(500).optional(),
+		/** Slug of the project the setup was started from: the card then also offers to save to that project. */
+		project: z.string().max(100).optional(),
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
@@ -210,6 +223,12 @@ export const Feedback = z
 		createdAt: z.string(),
 	})
 	.meta({ id: "Feedback" });
+
+/** An app saved from a chat card: which action (`index`), to which layer, by whom. `containerId`: the project, for the project layer. */
+export const ChatAppSaved = z
+	.object({ index: z.number().int(), layer: z.enum(["workspace", "project"]), containerId: z.string().nullable(), name: z.string(), savedBy: z.string(), at: z.string() })
+	.meta({ id: "ChatAppSaved" });
+export type ChatAppSaved = z.infer<typeof ChatAppSaved>;
 
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
 export type ChatContextRef = z.infer<typeof ChatContextRef>;
@@ -305,6 +324,10 @@ export const ChatMessage = z
 		feedbackSent: z.array(z.string()),
 		/** Projects created from this message's spec actions, oldest first: `index` is the action's place in `actions`. */
 		specsCreated: z.array(z.object({ index: z.number().int(), containerId: z.string() })),
+		/** Apps saved from this message's app actions, oldest first: the same card may be saved again (it replaces the config). */
+		appsSaved: z.array(ChatAppSaved).default([]),
+		/** Indexes of app actions the person skipped. */
+		appsSkipped: z.array(z.number().int()).default([]),
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
 		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
@@ -623,6 +646,8 @@ export const Container = z
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
+		/** Enabled apps of the project's own layer, not promoted to the workspace: other projects do not see them. */
+		projectApps: z.number().int().default(0),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		createdAt: z.string(),
 		updatedAt: z.string(),

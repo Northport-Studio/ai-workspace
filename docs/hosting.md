@@ -1,0 +1,525 @@
+# Hosting ("apps")
+
+A project's worktree often holds something you can run: a web app, an API,
+a socket server, a static site, a database. Hosting gives the team a URL for
+that worktree's current state, so a change can be looked at (or tapped
+through on a phone) without checking the branch out.
+
+Hosting is a **feature of a runner**. It is turned on and configured in that
+runner's settings in Yard (Settings → Runners → the runner → **Hosting**),
+and the runner then sets up the routing on its own machine: Traefik, routes
+and certificates. The only step outside Yard is pointing DNS at the server,
+or nothing at all with a free name on the public edge.
+
+Until this change hosting was a separate daemon (`yard hoster`) with its own
+table, token, link and pages. How that was moved over is under
+[Migration from hosters](#migration-from-hosters).
+
+The design draws on the "apps runtime" of Eye of Horus, the product Yard grew
+out of ([eye-of-horus.md](eye-of-horus.md)). Nothing depends on that
+codebase.
+
+## Hosting as a runner feature
+
+| Part | Where it lives |
+| --- | --- |
+| Settings: on/off, domain, TLS mode, max apps, free subdomain, "Use for workspaces" | the `runner` row; edited in Yard, pushed to the runner (`hosting.configure`) on every welcome and after every change. The database is the source of truth. |
+| Machine-local settings: where the proxy listens, certificate files, ACME email, the Cloudflare token file, the sign-in URL, the tunnel port | the runner's `config.json` → `hosting` (or `RUNNER_HOSTING_*` env), changed with `yard runner hosting set`. They never leave the machine. See [runner.md](runner.md#hosting). |
+| Live state: proxy up or down, ports, certificate, Docker, tunnel, last error | reported by the runner (`hosting.state`), shown in the runner's Hosting section and by `yard runner hosting status` |
+
+The runner part is `apps/runner/src/hosting/`:
+`index.ts` (the `Hosting` module on the runner's RPC registry, started and
+stopped by `hosting.configure`, which answers within about 20 seconds and
+reports the rest through `hosting.state`), `proxy.ts` (Traefik), `apps.ts`,
+`auth.ts` (forward-auth), `db.ts` (data browser), `logs.ts`, `preflight.ts`
+(sources), `tunnel.ts` and `tunnel-mux.ts` (the customer's end of an edge
+tunnel), `edge.ts` (the edge server) and `migrate.ts` (old `hoster.json`).
+The API part is `apps/api/src/lib/hosting.ts`
+(settings, live state, edge labels, tunnel tickets, usage),
+`apps/api/src/lib/hosting-domains.ts` (domain
+ownership) and `apps/api/src/lib/apps/` (config, lifecycle,
+URLs).
+
+**What turning it on does.** With Docker on the machine, the runner pulls
+`traefik:v3.4`, starts the `yard-proxy` container on `listen` (default
+`0.0.0.0:443`, plus `:80` for http-01), writes its configuration and serves
+its own pages on the `yard-proxy` network's gateway address only. Without
+Docker it reports "Docker is not available" and runs no apps. Turning it off
+stops the app containers and removes the proxy; volumes stay until the apps
+are reset.
+
+**Which runner runs a workspace's apps** (`hostingRunnerFor` in
+`apps/api/src/lib/apps/lifecycle.ts`):
+
+1. the runner chosen in the workspace's Apps settings
+   (`PUT /v1/workspaces/{ws}/apps/settings` `{ runnerId }`), if it may host
+   for that workspace;
+2. else the workspace's own runner, if hosting is on there;
+3. else an org runner with hosting on (online with Docker first).
+
+Official runners and the edge are **never** chosen. Personal runners serve
+only workspaces on them or workspaces their owner created. With none, a
+start is refused with "No runner of this organization runs apps. Turn on
+hosting on one of your runners (Settings → Runners → Hosting)." Yard does not
+host customer apps itself: `PUT …/hosting` with `enabled: true` on an
+official runner answers `409 official_runs_no_apps` unless it is the edge.
+
+### The trade-off, and hosting-only runners
+
+Hosting puts an internet-facing proxy on a machine that may also hold
+workspace files and, for the length of a turn, agent credentials. That is
+the reason hosters used to be separate. What keeps the two apart on one
+machine:
+
+- App containers join only their project's network (`yard-net-<project>`)
+  and `yard-proxy`, never a box network, and never get the host's Docker
+  socket. The proxy has no Docker socket either: routes are files.
+- Apps never see workspace files. They get a packed copy of the worktree.
+- The runner's own HTTP server for forward-auth and its pages listens only
+  on the `yard-proxy` gateway address, not on the public port.
+
+For an organization that wants the old separation, **Use for workspaces**
+off (`acceptsWorkspaces = false`) makes a **hosting-only** runner: it is
+never picked for a new workspace (`409 runner_hosting_only` when asked by
+name) and takes no agent sign-ins. Every former hoster became such a runner.
+The edge is one too.
+
+### Apps on the same runner as their workspace
+
+When an app runs on the runner that holds its workspace, the runner packs
+the source straight into its hosting directory (`local:<sha>`): no storage
+bucket is needed. On another runner the source travels through the org's
+bucket as before (signed PUT from the workspace's runner, signed GET from
+the hosting one).
+
+## Domains
+
+A runner's hosting serves apps under one domain of its own, say
+`apps.example.com`, once Yard has seen proof that the runner's admins
+control it. Code: `apps/api/src/lib/hosting-domains.ts`.
+
+**Records** shown in the Hosting section, to create at the DNS provider:
+
+| Record | Value | Why |
+| --- | --- | --- |
+| `_yard-verify.<domain>` `TXT` | `"yard-verify=<token>"` | proves control; the token is issued for this runner |
+| `<domain>` `A`/`AAAA` (or `CNAME`) | the server | the runner's own names (`yard.<domain>`, `hello.<domain>`) |
+| `*.<domain>` `A`/`AAAA` (or `CNAME`) | the server | every app gets `<name>.<domain>` without a DNS change |
+
+**Verify** (`POST …/runners/{id}/hosting/verify`) looks the TXT record up
+now. Until a domain is verified it produces no app URLs.
+
+**Which domains can be claimed** (`validateDomain`, `claim`):
+
+- Not Yard's own domain or a parent of it, not the session cookie's
+  domain, and not the edge domain or anything under it.
+- Not a domain that is equal to, a parent of, or a child of one **verified**
+  for a runner of another organization (or another person, for personal
+  runners): `409 domain_taken`. A pending claim blocks nobody.
+- Only one runner holds a verified domain (`hosting_domain_verified_uniq`
+  on `lower(domain)`). Verifying a domain voids other runners' pending
+  claims on it; it never takes one that is verified.
+
+**Rechecks** run on the API's periodic task:
+
+| State | Rechecked | Then |
+| --- | --- | --- |
+| `pending` | every 5 minutes for 7 days | `failed` |
+| `verified` | every 24 hours | after 3 failed checks in a row: `pending` with `graceUntil` = now + 7 days. Routes stay until then and the org's admins are notified; after it, the apps lose those URLs. |
+
+**Admin vouch.** Instance admins can mark an official runner's domain
+verified without DNS (`POST /v1/admin/runners/{id}/hosting/domain/vouch`,
+method `admin`, audited). It is meant for the edge.
+
+App URLs: `<app>[-<port>]-<project>-<repo>.<domain>`, one per public port
+(`hostsOf` / `plannedHosts`), only under a verified domain or one still in
+its grace period.
+
+The domain should be a different registrable domain from Yard's own (or at
+least not a parent of the Yard cookie domain), so app code served from it can
+never read or set Yard's session cookie.
+
+## TLS
+
+Set per runner in Yard (`hostingTls`); the files and tokens it needs stay on
+the machine.
+
+| Mode | How | Needs on the machine |
+| --- | --- | --- |
+| `off` | something in front (a proxy or tunnel) serves https; `listen` is plain http | nothing |
+| `manual` | your certificate and key files, which you renew | `yard runner hosting set --cert … --key …` |
+| `http01` | Let's Encrypt, one certificate per router, asked for when the router appears; `:80` serves the challenge and redirects to https | port 80 free; `--acme-email` recommended |
+| `dns01` | one wildcard certificate for `<domain>` and `*.<domain>` by DNS-01, Cloudflare only | `--dns-token-file <file>` (0600, a token that may edit the zone), mounted read-only into the proxy as `CF_DNS_API_TOKEN_FILE` |
+
+With `dns01` the wildcard is pinned on the entrypoint (`tls.domains`);
+without that Traefik asks for a certificate per router and runs into Let's
+Encrypt's 50-per-week limit (Eye of Horus learned this). Certificates are
+only ever asked for hosts that have a router, and routers exist only for
+hosts under the verified domain or single labels under the edge domain, so
+nobody can make the proxy request certificates for random names.
+
+## The proxy
+
+`yard-proxy` is Traefik v3 in a container (decision 20). The runner writes
+its configuration for the file provider:
+
+- **Entrypoints:** `web` on `listen` (read, write and idle timeouts off, so
+  WebSockets and dev servers are not cut; every app shares that); `http` on
+  `:80` only for http-01, redirecting to https; `tunnel` on
+  `127.0.0.1:<tunnelPort>` (default 7481) for the edge tunnel.
+- **ACME resolver** `yard-acme`: http-01, or dns-01 with Cloudflare.
+- **Routers:** the runner's own names, a catch-all (lowest priority) to a
+  "no app here" page, and one file per running instance with one router per
+  host, written only once the instance passed its health check.
+- **Middlewares:** `yard-team-auth` (forward-auth for `team` hosts),
+  `yard-edge-auth` (proxy mode, below), `yard-strip-headers` (drops the
+  ticket and signature headers before an app sees them).
+
+Lessons from Eye of Horus kept: Traefik v3's catch-all is
+`HostRegexp(`^.+$`)` (the v2 form silently matches nothing); Traefik's own
+config files do not expand environment variables; forward-auth does not
+forward bodies (`forwardBody` off).
+
+## The public edge
+
+The **edge** gives an app a free name, `https://<label>.yrd.sh`, without a
+domain of its own. It is the instance admin's official runner with
+**Public edge** on (`hostingEdge`, `PUT /v1/admin/runners/{id}/hosting/edge`),
+holding the edge domain (`yrd.sh` on the hosted Yard) verified, usually by
+admin vouch, with a `dns01` wildcard certificate.
+
+The edge **forwards only**. It runs no app, holds no source and no database,
+and keeps no response bodies. Its work is TLS for `*.<edge domain>`, the
+label lookup, rate limits and forwarding. It takes no workspaces, has no
+free subdomain of its own, and refuses `app.start` even if one arrived.
+Apps always run on the customer's own runner.
+
+A customer runner turns it on with **Free subdomain on yrd.sh**
+(`hostingPublicSubdomains`), shown while an edge is online, and picks how the
+edge reaches it (`hostingPublicMode`):
+
+### Tunnel (default, no open port)
+
+1. The runner asks the API for a ticket (`hosting.edgeTicket`): signed with
+   the API's direct-ticket Ed25519 key, naming the runner, valid one minute.
+2. It opens a WebSocket to `wss://edge.<edge domain>/__yard/tunnel` (or the
+   API's `EDGE_TUNNEL_URL`) with the ticket in the subprotocol
+   `yard-tunnel.<ticket>`, never in the URL.
+3. The edge checks the signature with the API keys it got in `welcome`, then
+   asks the API once (`tunnel.authorize`), which marks the ticket used and
+   returns the labels this runner may serve now.
+4. Requests travel as multiplexed streams (frames in
+   `packages/shared/src/protocol/tunnel.ts`): 256
+   streams per tunnel, 64 KiB frames, a 1 MiB window per stream, request
+   bodies up to 50 MB, WebSocket messages up to 1 MiB. The runner sends each
+   to its proxy's `tunnel` entrypoint over plain http, with the original
+   `Host` and `X-Forwarded-Proto: https`.
+5. It reconnects with backoff. No inbound port and no domain are needed.
+
+### Proxy (the runner has a public address)
+
+- The runner's `web` entrypoint is reachable at `hostingPublicOrigin` (a
+  host or IP with port). The API checks it like a direct address: it fetches
+  `/.well-known/yard-runner` there and checks the answer is signed by the
+  runner's pinned device key.
+- The proxy's certificate for edge names is self-signed. The runner reports
+  it in `hosting.state`; the API sends it to the edge with the labels, and
+  the edge pins it.
+- The edge signs every forwarded request with `x-yard-edge`: HMAC-SHA256
+  over `"<t>\n<host>\n<method>\n<path>"` with a key the API makes anew on
+  every `hosting.configure`, accepted within ±300 s. The origin's
+  `yard-edge-auth` middleware refuses an edge name without a valid
+  signature, so nobody can skip the edge's limits by calling the origin
+  directly.
+
+### Trust model
+
+- The edge trusts the API for which labels exist, which runner serves them,
+  the limits and suspensions (`edge.labels`, pushed on every app start, stop
+  and suspension, so a change applies within seconds). Unknown, stopped and
+  suspended labels get the same neutral 404.
+- A customer runner trusts the edge only with traffic for its own labels: a
+  ticket for runner A cannot open a tunnel that serves runner B's labels.
+- The edge never sees a Yard session: it strips `x-yard-ticket` and Yard's
+  session cookie (`yard_session`) from requests and responses, and adds
+  `X-Robots-Tag: noindex`.
+- `team` is the default visibility on edge names too: forward-auth runs on
+  the customer's runner, unchanged, with its host-only `__yard_app` cookie.
+  `public` is opt-in per port and shown as such.
+
+## Names on the edge
+
+Each public port of an app gets a `public_host` label once, at its first
+start with free subdomains on:
+
+- `<app>-<8 random characters from [a-z2-9]>` by default;
+- `<app>-<repo>-<org>` when the org opted into readable names
+  (Organization settings → General → Readable free subdomains,
+  `org.public_readable_names`);
+- one DNS label of at most 63 characters, so the single `*.<edge domain>`
+  wildcard covers it; reserved words (`www`, `api`, `admin`, `login`, `auth`,
+  `status`, …) and brand names as any dash-separated part are refused
+  (`RESERVED_EDGE_LABELS`, `RESERVED_EDGE_BRANDS` in
+  `packages/shared/src/protocol/hosting.ts`);
+- unique, and stable for (project, repository, app, port), so a restart
+  keeps the URL; removed when the app is reset without keeping its data.
+
+The app gets both URLs when the runner also has a verified domain; the Apps
+tab marks each as own domain or yrd.sh.
+
+## Rate limits and abuse controls
+
+Limits are token buckets on the edge, the same in tunnel and proxy mode.
+Defaults (`EdgeLimits`), changed on **Admin → Public hosting**
+(`PUT /v1/admin/public-hosting/limits`, instance setting `edge.limits`,
+audited):
+
+| Limit | Default | Over it |
+| --- | --- | --- |
+| Requests per client IP | 300 / min | `429` with `Retry-After` |
+| Requests per label | 1200 / min | `429` with `Retry-After` |
+| Streams per tunnel | 256 | refused |
+| New tunnels per runner | 10 / min | refused |
+| Bytes per org per month (UTC) | 10 GB | `429` until the next month |
+| Labels per org | 10 | a start is refused, `409 public_name_limit` |
+| Request body | 50 MB | `413` |
+
+The edge reports bytes and requests every minute (`edge.usage`); they go
+into `edge_usage` and show in the org's Usage (`GET /v1/orgs/{org}/usage` →
+`publicHosting`: month, bytes, requests, limits, label count).
+
+**Abuse.** **Admin → Public hosting** (`GET /v1/admin/public-hosting`) lists
+every label with its org, app, state and runner, and each org's traffic.
+An instance admin can suspend or unsuspend a label
+(`POST /v1/admin/public-hosting/labels/{label}/suspend|unsuspend`) or a
+whole org (`…/orgs/{org}/suspend|unsuspend`, which also blocks new names),
+with a reason. Every action is audited. The edge answers a neutral 404 for
+it within seconds.
+
+## What an app is
+
+An **app** is one runnable thing in one repository. A repository can have
+several (a web front end, an API, a worker, a database). `AppSpec` in
+`packages/shared/src/protocol/hosting.ts`:
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `repo`, `workdir` | which app, where in the repository |
+| `kind` | `service` (a long-running process in a base image), `static` (build, then serve a directory), `dockerfile`, `database`; `compose` is not built |
+| `setup`, `build`, `start` | commands |
+| `baseImage` | for `service`/`static`; default a Bun + Node image |
+| `ports[]` | `{ name, port, protocol, public, visibility }`; the first public `http` port is the app's URL |
+| `env` | values, `{{secret:NAME}}` references, and references to other apps (`{{app.api.url}}`) |
+| `dependsOn`, `databases` | start order; a `database` app binds its connection URL into the apps that use it |
+| `healthcheck` | HTTP path or TCP probe; the route goes live only when healthy |
+| `restart`, `resources`, `volumes` | on-failure policy; CPU and memory caps; named volumes kept across restarts |
+| `visibility` | `team` (behind a Yard sign-in, the default), `public` per port |
+
+**Web** (`http`) and **sockets** (`ws`) are routed by host name; `PORT`,
+`HOST=0.0.0.0` and `PUBLIC_URL` are set, upgrades pass through, and no
+timeouts cut them. Raw TCP/UDP ports and Expo dev servers are not built (see
+[What is not built](#what-is-not-built)).
+
+## Where settings live
+
+In the database, never in the repository, in three layers. A lower layer
+replaces an app **as a whole** (no field-by-field merge, so what runs is easy
+to read):
+
+| Layer | Scope | Who edits | Purpose |
+| --- | --- | --- | --- |
+| Org default | org + repository | org admins | "Save as org default": every workspace that has the repository inherits these apps |
+| Workspace | workspace + repository | workspace members | **The source of truth.** Every project in the workspace sees the same apps |
+| Project | project + repository | project members (the agent proposes apps as chat cards a person confirms; `yard app config set` when asked) | Try a new app, or change one, on one branch. **Promote to workspace** when it is ready |
+
+All projects read the workspace layer, so an app added from project A shows
+up in project B at once (an `app.config` event on the workspace channel makes
+open Apps tabs reload). When B's worktree lacks the app's `workdir` (or its
+`Dockerfile`), the app is **Not on this branch** and Start is refused
+(`not_on_branch`): the API asks the workspace's runner
+(`container.pathsExist`) when it lists apps, and the hosting runner checks
+the source again (`app.preflight`) when it starts. An app inherited from a
+higher layer is hidden in a lower one by a row with `disabled: true`. The org
+default is inherited live: editing an app in a workspace writes a workspace
+row over it, and never changes the org default or another workspace.
+
+Any workspace member may edit the workspace layer. Its commands run only in
+app containers on the hosting runner, never in a box or on the API.
+
+**Env** resolves per instance, the later winning: what the API injects
+(`PORT`, `HOST`, `PUBLIC_URL`, `PUBLIC_URL_<PORT>`, `YARD_APP_<NAME>_URL` /
+`_HOST` for sibling apps, and each bound database's URL), the app's `env`
+defaults, workspace env, project env (`app_env`; a row may be for every
+repository, one repository, or one app). No value is personal, so whoever
+starts an app gets the same env. Secret values are sealed in `secret`
+(`app-env:<row id>`), never returned by the API (`{ secret: true, set: true }`)
+and redacted from logs by the runner. `{{secret:NAME}}` resolves to a secret
+env value called `NAME` in the workspace or project layer, else to the org
+secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL.
+
+## Previews
+
+One environment per project worktree, started from the project's **Apps**
+tab or by the agent, stopped when the project closes, deleted (with its
+volumes) when the project is deleted.
+
+## Source and builds
+
+The API never builds anything. The **workspace's runner** makes the source:
+`git stash create` gives a commit of the worktree's current state, including
+uncommitted changes, without touching it; `git archive` of that commit (minus
+`.git` and `node_modules`) goes either straight into the hosting directory
+(`local:<sha>`, same runner) or to the org bucket through a signed PUT, which
+the hosting runner fetches through a signed GET. `sourceSha` lets the hosting
+runner skip a rebuild when nothing changed.
+
+Builds run on the hosting runner with `docker build`: the repository's
+`Dockerfile` for `dockerfile` apps, a generated one from the base image and
+the commands for `service` and `static`. Build and run logs stream to the
+Apps tab (`app.log`).
+
+## Databases and volumes
+
+`database` apps (Postgres, MySQL, Redis) get a named volume per
+project. The API generates their credentials once, keeps them sealed
+(`hosted_db_credential`), and sends them with every start; the runner never
+stores them. The apps that use a database get its URL in the variable they
+name. Volumes survive a project closing and a restart, and are deleted with
+the project or by a reset without **Keep data**.
+
+**Data browser.** The Apps tab's **Browse data** lists a database's tables,
+pages through rows and runs read-only queries (`app.db.tables`,
+`app.db.rows`, `app.db.query`); a query that writes is refused.
+
+## Logs
+
+Each instance keeps a ring of recent lines and the last run's log file on the
+hosting runner (`logs.ts`); the Apps tab and `yard app logs` read them
+(`app.logs`) and follow new lines (`app.log` events).
+
+## Who can open an app
+
+`team` apps sit behind forward-auth: the proxy asks the runner, the runner
+asks the API over its link. A visitor without the host's cookie is sent to
+the web app's `/open-app?url=…`, which signs them in if needed and asks
+`POST /v1/hosted/auth/ticket`. The API answers only for someone who can see
+the project that runs the app at that host, with a ticket (HMAC-signed, five
+minutes, for that host only) and a redirect to `<host>/__yard/auth`. The
+runner checks it with the API (`auth.check`) and sets a host-only
+`__yard_app` cookie, so a sibling app's cookie grants nothing. A script sends
+the ticket as the `x-yard-ticket` header instead (`yard app ticket <url>`;
+`yard-shot` does it by itself for the box's own project), and the proxy
+strips that header before the app sees it. Yard's own session cookie never
+reaches an app domain. `public` is per port (`ports[].visibility`).
+
+## Generated with AI
+
+**Set up apps** (workspace settings → Apps, or a project's empty Apps tab)
+opens the workspace chat: the agent reads the repositories and proposes each
+app as an editable chat card. A person confirms each card and picks **This
+project** or **Whole workspace**; apps kept in a project show an "Only in this
+project · Promote to workspace" badge until promoted. Drafting several repositories at once with
+prompt templates is open work in the [roadmap](roadmap.md).
+
+## Data model and names
+
+| Kind | Name | Notes |
+| --- | --- | --- |
+| Tables | `runner` hosting columns | `hosting_enabled`, `hosting_domain`, `hosting_tls` (`off`/`manual`/`http01`/`dns01`), `hosting_max_apps`, `hosting_public_subdomains`, `hosting_public_mode` (`proxy`/`tunnel`, default `tunnel`), `hosting_public_origin` (+ `_status`, `_checked_at`, `_error`), `hosting_edge`, `accepts_workspaces`, `hosting_capabilities` (docker, maxApps, last error) |
+| | `hosting_domain` | id `hdm_…`; runner, domain (lower case), token, status `pending`/`verified`/`failed`, method `txt`/`admin`/`migrated`, verified at, last checked, last error, `failed_checks`, `grace_until`; unique `lower(domain)` where verified |
+| | `public_host` | id `phn_…`; label (unique, one DNS label), org, project, repo, app, port, `suspended_at`, `suspended_reason` |
+| | `edge_usage` | org, month (`YYYY-MM`), bytes, requests |
+| | `org` | `public_readable_names`, `public_suspended_at`, `public_suspended_reason` |
+| | `app_config` | id `app_…`; scope org / workspace / container, the owner ids, repo, name, `spec` (an `AppSpec`), `disabled` |
+| | `app_env` | id `aen_…`; scope workspace / container, optional repo and app, name, value (null when secret), `secret` |
+| | `hosted_instance` | id `hin_…`; project, repo, app name, `runner_id`, subdomain, state, source sha, `urls` (one per public port), error, started by, last activity |
+| | `hosted_db_credential` | id `hdc_…`; per project, repo and database app; sealed in `secret` (`app-db:<id>`) |
+| | `workspace.apps_runner_id` | the runner a workspace's apps run on; null: chosen as above |
+| Routes | `GET\|PUT /v1/orgs/{org}/runners/{id}/hosting`, `POST …/hosting/verify` | org admins; the same under `/v1/me/runners/{id}/…` (owner) and `/v1/admin/runners/{id}/…` (instance admins, official runners) |
+| | `PUT /v1/admin/runners/{id}/hosting/edge`, `POST /v1/admin/runners/{id}/hosting/domain/vouch` | instance admins |
+| | `GET /v1/admin/public-hosting`, `PUT …/limits`, `POST …/labels/{label}/suspend\|unsuspend`, `POST …/orgs/{org}/suspend\|unsuspend` | instance admins, audited (`apps/api/src/v1/public-hosting.ts`) |
+| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`), `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | as before |
+| Methods (API → runner) | `hosting.configure`, `edge.labels`, `app.start`, `app.restart`, `app.stop`, `app.reset`, `app.network.remove`, `app.status`, `app.logs`, `app.preflight`, `app.db.tables`, `app.db.rows`, `app.db.query` | `hostingMethods`, merged into the runner link's methods; also `container.sourceArchive`, `container.pathsExist` |
+| Methods (runner → API) | `auth.check`, `hosting.edgeTicket`, `tunnel.authorize` | `hostingApiMethods` |
+| Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
+| Link | `/ws/runner`, protocol 3 | `RunnerCapabilities.hosting = { docker, maxApps }`; an older runner has no hosting |
+| Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
+| Docker names | `yard-proxy` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
+| Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
+| UI | runner settings → **Hosting**; admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); workspace settings → **Apps**; `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners |
+| Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc` | |
+
+## Migration from hosters
+
+Migration `0047` in `apps/api/drizzle/` moved the
+database over; nothing has to be done by hand:
+
+- Every `hoster` row became a `runner` row with the **same id**, scope, org,
+  name, token hash, device pin and last seen, with hosting on, its domain and
+  TLS mode, and `acceptsWorkspaces = false`. Old `yhs_` tokens keep working,
+  now on `/ws/runner`; `hosted_instance.hoster_id` became `runner_id` and
+  `workspace.apps_hoster_id` became `apps_runner_id`, so existing instances
+  still point at it.
+- Each hoster domain became a `hosting_domain` row, `verified` with method
+  `migrated`: it was already serving apps. The daily recheck applies from
+  then on, so its TXT record has to be added within the grace period. Of two
+  overlapping domains in different orgs the older keeps `verified` and the
+  newer goes `pending`; the migration logs each case
+  (`RAISE NOTICE hosting_domain_overlap`).
+- Official hosters became official runners with hosting on and
+  `acceptsWorkspaces = false`. Under the new rule they serve no customer
+  apps: their running instances keep running until the next stop or
+  restart, after which the workspace needs a runner of its own (the Apps tab
+  says so). A start on another runner resets the old instance there, with
+  its data kept. The admin can turn such a runner into the edge.
+- The `hoster` table is dropped.
+
+On the machine (`apps/runner/src/hosting/migrate.ts`), on
+the first start after `yard update`:
+
+- `<data>/hoster/hoster.json` is read: `listen`, `cert`, `key` and `webUrl`
+  go into the runner's `config.json` → `hosting`; the API URL and token too
+  if the machine had no runner of its own, so it reconnects as the same
+  (hosting-only) runner.
+- The file becomes `hoster.json.migrated` and `<data>/hoster` moves to
+  `<data>/hosting`.
+- `yard hoster up|start|status|doctor` stay for one release as an alias
+  that prints the new command. `start` (what a hoster's service ran) runs
+  `yard runner start`; if the machine also has a runner of its own with a
+  different token, it says that runner hosts now and exits 0, and the former
+  hoster shows as a separate hosting-only runner to remove once its apps
+  have moved.
+
+## Operations tasks (not code)
+
+For the hosted Yard's edge on `yrd.sh`:
+
+- **Public Suffix List.** Submit `yrd.sh` to the PSL. Until it is listed,
+  browsers treat all `*.yrd.sh` names as one site: an app could set a cookie
+  for `.yrd.sh` that every other app's visitors send. Yard's own cookies are
+  safe either way (another domain; host-only `__yard_app`), but customer
+  apps' cookies are not isolated from each other until then. See
+  [security.md](security.md#hosting-and-the-public-edge).
+- **DNS for `yrd.sh`:** `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh` → the edge
+  runner's machine, and the `_yard-verify` record (or an admin vouch).
+- **Wildcard certificate:** the edge runner on `dns01` with a Cloudflare
+  token file for the `yrd.sh` zone (`yard runner hosting set
+  --dns-token-file …`), then **Public edge** on in its admin settings.
+
+## What is not built
+
+Open work is in the [roadmap](roadmap.md); out of scope for this design:
+
+- More than one edge, edges by region, or choosing among edges.
+- Custom domains on the edge (a customer's own domain CNAME'd to `yrd.sh`).
+- DNS providers other than Cloudflare for `dns01`.
+- Raw TCP/UDP through the edge (it carries HTTP and WebSocket only), and raw
+  ports in general.
+- Hosting of customer apps by Yard itself (official runners running apps),
+  and billing beyond the configurable caps.
+- The rest of the old plan: sleeping and waking, `compose`, dev servers with
+  file sync, Expo, branch environments, AI-drafted settings for several
+  repositories with prompt templates.
+- Moving the runner's direct address behind the same Traefik. A direct
+  address and hosting cannot share `:443`; `yard runner doctor` and
+  `yard runner hosting doctor` report the clash.

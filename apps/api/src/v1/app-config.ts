@@ -1,13 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, RequestError } from "@yard/shared";
 import { AppConfig, AppConfigList, Ok, PutAppConfigBody, PutWorkspaceAppsSettingsBody, WorkspaceAppsSettings } from "@yard/shared/contract";
-import { AppName, type AppSpec } from "@yard/shared/protocol";
+import type { AppSpec } from "@yard/shared/protocol";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { appConfig, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { checkSpec, layerOf } from "../lib/apps/resolve.ts";
+import { configsChanged, type ConfigOwner, configToDto, findConfig, ownerWhere, saveConfig } from "../lib/apps/configs.ts";
+import type { AppConfigRow } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -23,8 +24,8 @@ const wsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/{repo}/{
 const wsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/{repo}/{name}", tags, summary: "Create or replace an app in the workspace layer (every project of the workspace sees it); disabled hides an org default", request: { params: WsApp, body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const wsDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/apps/{repo}/{name}", tags, summary: "Remove an app from the workspace layer", request: { params: WsApp }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const saveDefault = createRoute({ method: "post", path: "/workspaces/{ws}/apps/{repo}/save-as-default", tags, summary: "Make the workspace's apps of a repository the org default for it (org admins)", request: { params: z.object({ ws: z.string(), repo: z.string() }) }, responses: { 200: jsonRes(AppConfigList), ...errorResponses } });
-const settingsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/settings", tags, summary: "Which hoster the workspace's apps run on", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
-const settingsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/settings", tags, summary: "Choose the hoster the workspace's apps run on (null: the org's, else an official one)", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutWorkspaceAppsSettingsBody) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
+const settingsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/settings", tags, summary: "Which runner the workspace's apps run on", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
+const settingsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/settings", tags, summary: "Choose the runner the workspace's apps run on (null: its own runner if it hosts, else one of the org's)", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutWorkspaceAppsSettingsBody) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
 const ctrGet = createRoute({ method: "get", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "A project-layer app config", request: { params: CtrApp }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const ctrPut = createRoute({ method: "put", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "Create or replace an app in the project layer (only this project sees it); disabled hides an inherited app here", request: { params: CtrApp, body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const ctrDelete = createRoute({ method: "delete", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "Remove an app from the project layer", request: { params: CtrApp }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -33,41 +34,16 @@ const orgList = createRoute({ method: "get", path: "/orgs/{org}/repos/{repo}/app
 const orgPut = createRoute({ method: "put", path: "/orgs/{org}/repos/{repo}/apps/{name}", tags, summary: "Create or replace an org default app (org admins)", request: { params: OrgRepo.extend({ name: z.string() }), body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const orgDelete = createRoute({ method: "delete", path: "/orgs/{org}/repos/{repo}/apps/{name}", tags, summary: "Remove an org default app (org admins)", request: { params: OrgRepo.extend({ name: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
-type Row = typeof appConfig.$inferSelect;
-type Owner = { scope: "org"; orgId: string } | { scope: "workspace"; orgId: string; workspaceId: string } | { scope: "container"; orgId: string; workspaceId: string; containerId: string };
-
-const ownerWhere = (o: Owner) =>
-	o.scope === "org" ? and(eq(appConfig.scope, "org"), eq(appConfig.orgId, o.orgId)) : o.scope === "workspace" ? and(eq(appConfig.scope, "workspace"), eq(appConfig.workspaceId, o.workspaceId)) : and(eq(appConfig.scope, "container"), eq(appConfig.containerId, o.containerId));
+type Owner = ConfigOwner;
 
 /** Config layers: org defaults per repository, the workspace's (the source of truth), and a project's. */
 export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 	const { db, apps } = deps;
 
-	const toDto = async (row: Row): Promise<z.infer<typeof AppConfig>> => {
-		const [r] = await db.select({ slug: repo.slug }).from(repo).where(eq(repo.id, row.repoId));
-		return { id: row.id, layer: layerOf(row.scope), repo: r?.slug ?? "", repoId: row.repoId, name: row.name, spec: row.spec, disabled: row.disabled, updatedBy: row.updatedBy, updatedAt: row.updatedAt.toISOString() };
-	};
-
-	const find = async (o: Owner, repoId: string, name: string) => (await db.select().from(appConfig).where(and(ownerWhere(o), eq(appConfig.repoId, repoId), eq(appConfig.name, name))))[0] ?? null;
-
-	const save = async (o: Owner, repoId: string, name: string, spec: AppSpec, userId: string): Promise<Row> => {
-		if (!AppName.safeParse(name).success) throw new RequestError(400, "invalid_app", "An app name is lower-case letters, digits and dashes.");
-		checkSpec(spec);
-		const values = { spec, disabled: spec.disabled, updatedBy: userId, updatedAt: new Date() };
-		const existing = await find(o, repoId, name);
-		const [row] = existing
-			? await db.update(appConfig).set(values).where(eq(appConfig.id, existing.id)).returning()
-			: await db
-					.insert(appConfig)
-					.values({ scope: o.scope, orgId: o.orgId, workspaceId: "workspaceId" in o ? o.workspaceId : null, containerId: "containerId" in o ? o.containerId : null, repoId, name, ...values })
-					.returning();
-		return row!;
-	};
-
-	const changed = (o: Owner) => {
-		if (o.scope === "workspace") apps.configChanged(o.workspaceId, null);
-		else if (o.scope === "container") apps.configChanged(o.workspaceId, o.containerId);
-	};
+	const toDto = (row: AppConfigRow) => configToDto(db, row);
+	const find = (o: Owner, repoId: string, name: string) => findConfig(db, o, repoId, name);
+	const save = (o: Owner, repoId: string, name: string, spec: AppSpec, userId: string) => saveConfig(db, o, repoId, name, spec, userId);
+	const changed = (o: Owner) => configsChanged(apps, o);
 
 	/** Every workspace that has this repository: they inherit the org default. */
 	const orgChanged = async (orgId: string, repoId: string) => {
@@ -128,23 +104,24 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ configs: await Promise.all(rows.map(toDto)) }, 200);
 	});
 
-	const settingsOf = async (orgId: string, chosen: string | null) => ({
-		hosterId: chosen,
-		hosters: (await apps.hosterChoices(orgId)).map((h) => ({ id: h.id, name: h.name, domain: h.domain, online: deps.hosters.isOnline(h.id), kind: h.scope })),
+	const settingsOf = async (ws: typeof workspace.$inferSelect, userId: string, chosen: string | null) => ({
+		runnerId: chosen,
+		runners: await Promise.all((await apps.hostingChoices(ws, userId)).map((r) => apps.choiceDto(r))),
 	});
 
 	v1.openapi(settingsGet, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json(await settingsOf(scope.org.id, scope.workspace.appsHosterId), 200);
+		return c.json(await settingsOf(scope.workspace, scope.auth.user.id, scope.workspace.appsRunnerId), 200);
 	});
 
 	v1.openapi(settingsPut, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const { hosterId } = c.req.valid("json");
-		if (hosterId && !(await apps.hosterChoices(scope.org.id)).some((h) => h.id === hosterId)) throw new RequestError(404, "hoster_not_found", "This organization has no such hoster.");
-		await db.update(workspace).set({ appsHosterId: hosterId }).where(eq(workspace.id, scope.workspace.id));
+		const { runnerId } = c.req.valid("json");
+		// Only a runner with hosting of this org (or the caller's own, for their own workspaces): never an official one.
+		if (runnerId && !(await apps.hostingChoices(scope.workspace, scope.auth.user.id)).some((r) => r.id === runnerId)) throw new RequestError(404, "runner_not_found", "No runner with hosting by that id is available to this workspace.");
+		await db.update(workspace).set({ appsRunnerId: runnerId }).where(eq(workspace.id, scope.workspace.id));
 		apps.configChanged(scope.workspace.id, null);
-		return c.json(await settingsOf(scope.org.id, hosterId), 200);
+		return c.json(await settingsOf(scope.workspace, scope.auth.user.id, runnerId), 200);
 	});
 
 	const projectOwner = async (c: Context<AppEnv>, id: string, need: "view" | "edit", slug: string) => {
@@ -186,6 +163,8 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		const row = await save(wsOwner, r.id, name, { ...mine.spec, disabled: mine.disabled }, scope.auth.user.id);
 		await db.delete(appConfig).where(eq(appConfig.id, mine.id));
 		changed(wsOwner);
+		// The project lost an app of its own: its "Only in this project" count changes.
+		changed(owner);
 		return c.json(await toDto(row), 200);
 	});
 

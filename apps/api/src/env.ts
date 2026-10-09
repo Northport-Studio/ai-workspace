@@ -59,6 +59,11 @@ const EnvSchema = z.object({
 	GITHUB_APP_CLIENT_ID: optional,
 	GITHUB_APP_CLIENT_SECRET: optional,
 	GITHUB_APP_WEBHOOK_SECRET: optional,
+	/**
+	 * Where customer runners open their tunnel to the public edge. Default: `wss://edge.<edge domain>/__yard/tunnel`,
+	 * from the edge runner's domain. Tests and edges behind another proxy set it.
+	 */
+	EDGE_TUNNEL_URL: optional,
 	/** Compiled runner archives (scripts/build-runner.ts output) served for download. Default: dist/runner at the repository root. */
 	RUNNER_DIST_DIR: optional,
 	GITHUB_API_URL: z.string().default("https://api.github.com"),

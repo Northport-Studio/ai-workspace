@@ -1,9 +1,9 @@
 /**
- * Apps in projects (docs/hoster.md): the config layers, what a project's Apps
+ * Apps in projects (docs/hosting.md): the config layers, what a project's Apps
  * tab shows, env values and the data browser.
  */
 import { z } from "zod";
-import { AppLogLine, AppName, AppSpec, DbRows, DbTable, HosterInstanceState } from "../protocol/hoster.ts";
+import { AppLogLine, AppName, AppSpec, DbRows, DbTable, HostedInstanceState } from "../protocol/hosting.ts";
 
 export { AppName, AppSpec, DbRows, DbTable };
 
@@ -29,17 +29,18 @@ export type AppConfig = z.infer<typeof AppConfig>;
 
 export const PutAppConfigBody = z.object({ spec: AppSpec }).meta({ id: "PutAppConfigBody" });
 
-export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public"]) }).meta({ id: "AppUrl" });
+/** `domain`: under the runner's own verified domain; `edge`: a free name on the public edge (yrd.sh). */
+export const AppUrl = z.object({ port: z.string(), url: z.string(), visibility: z.enum(["team", "public"]), kind: z.enum(["domain", "edge"]) }).meta({ id: "AppUrl" });
 export type AppUrl = z.infer<typeof AppUrl>;
 
-/** A running (or stopped, or failed) app of one project, on a hoster. */
+/** A running (or stopped, or failed) app of one project, on a runner with hosting. */
 export const AppInstance = z
 	.object({
 		id: z.string(),
-		state: HosterInstanceState,
+		state: HostedInstanceState,
 		urls: z.array(AppUrl),
 		sourceSha: z.string().nullable(),
-		hosterId: z.string(),
+		runnerId: z.string(),
 		startedBy: z.string().nullable(),
 		error: z.string().nullable(),
 		updatedAt: z.string(),
@@ -66,13 +67,29 @@ export const ResolvedApp = z
 	.meta({ id: "ResolvedApp" });
 export type ResolvedApp = z.infer<typeof ResolvedApp>;
 
+/** A runner with hosting, as the Apps tab and the workspace's apps settings list it. */
+export const HostingRunnerChoice = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		kind: z.enum(["org", "personal"]),
+		online: z.boolean(),
+		/** The verified domain apps get URLs under; null: none (yet). */
+		domain: z.string().nullable(),
+		/** Apps also get a free name on the public edge (`<app>-<id>.<edgeDomain>`). */
+		edgeDomain: z.string().nullable(),
+	})
+	.meta({ id: "HostingRunnerChoice" });
+export type HostingRunnerChoice = z.infer<typeof HostingRunnerChoice>;
+
 export const ProjectApps = z
 	.object({
 		apps: z.array(ResolvedApp),
 		/** Apps hidden by a lower layer, so a person can bring them back. */
 		hidden: z.array(z.object({ repo: z.string(), name: z.string(), by: AppConfigLayer })),
-		hoster: z.object({ id: z.string(), name: z.string(), domain: z.string().nullable(), online: z.boolean(), kind: z.enum(["official", "org"]) }).nullable(),
-		/** Why apps cannot start right now (no hoster online, no storage bucket), or null. */
+		/** The runner the apps run on. */
+		runsOn: HostingRunnerChoice.nullable(),
+		/** Why apps cannot start right now (no runner with hosting, offline, no storage bucket), or null. */
 		blocked: z.string().nullable(),
 	})
 	.meta({ id: "ProjectApps" });
@@ -126,14 +143,14 @@ export type PutAppEnvBody = z.infer<typeof PutAppEnvBody>;
 /** The apps a workspace (or an org, per repository) defines, for the settings pages. */
 export const AppConfigList = z.object({ configs: z.array(AppConfig) }).meta({ id: "AppConfigList" });
 
-/** Which hoster a workspace's apps run on; null: the org's, else an official one. */
+/** Which runner a workspace's apps run on; null: the workspace's own runner if it hosts, else one of the org's. */
 export const WorkspaceAppsSettings = z
 	.object({
-		hosterId: z.string().nullable(),
-		hosters: z.array(z.object({ id: z.string(), name: z.string(), domain: z.string().nullable(), online: z.boolean(), kind: z.enum(["official", "org"]) })),
+		runnerId: z.string().nullable(),
+		runners: z.array(HostingRunnerChoice),
 	})
 	.meta({ id: "WorkspaceAppsSettings" });
-export const PutWorkspaceAppsSettingsBody = z.object({ hosterId: z.string().nullable() }).meta({ id: "PutWorkspaceAppsSettingsBody" });
+export const PutWorkspaceAppsSettingsBody = z.object({ runnerId: z.string().nullable() }).meta({ id: "PutWorkspaceAppsSettingsBody" });
 
 export const HostedTicketBody = z.object({ url: z.string().url().max(2000) }).meta({ id: "HostedTicketBody" });
 export const HostedTicket = z
@@ -145,3 +162,12 @@ export const HostedTicket = z
 		expiresAt: z.string(),
 	})
 	.meta({ id: "HostedTicket" });
+
+/**
+ * Saves an app the agent proposed in a chat, as the person edited it on its card, to the layer they chose.
+ * `projectId`: the project, for the project layer. The repository is the one the proposal names.
+ */
+export const ConfirmAppProposalBody = z
+	.object({ layer: z.enum(["workspace", "project"]), projectId: z.string().max(64).optional(), name: AppName, spec: AppSpec })
+	.meta({ id: "ConfirmAppProposalBody" });
+export type ConfirmAppProposalBody = z.infer<typeof ConfirmAppProposalBody>;

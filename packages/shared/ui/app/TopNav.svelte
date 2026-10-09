@@ -9,7 +9,7 @@
 		homeHref: string;
 		/** Organisation / workspace: two `NavMenu` switchers. */
 		switchers: Snippet;
-		/** The menus of the level you are on (`NavMenu`s): Runners, Hosters, Settings, or Board, Projects, Files. */
+		/** The menus of the level you are on (`NavMenu`s): Runners, Settings, or Board, Projects, Files. */
 		menus: Snippet;
 		/** The same places as plain links, for the "Menu" panel on a phone. */
 		links: { label: string; href: string; count?: number; current?: boolean }[];

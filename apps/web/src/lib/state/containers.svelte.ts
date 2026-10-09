@@ -295,6 +295,10 @@ export class ContainersState {
 			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
+		} else if (name === "app.config") {
+			// A project's own apps changed: its count of apps only it has ("Only in this project") is read again.
+			const event = payload as { containerId?: string | null } | null;
+			if (event?.containerId && this.byId(event.containerId)) this.#soon(event.containerId);
 		} else if (name === "container.plan") {
 			const event = payload as { containerId: string; plan: ContainerDto["plan"] };
 			this.#patch(event.containerId, { plan: event.plan });

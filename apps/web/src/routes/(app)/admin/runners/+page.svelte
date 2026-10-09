@@ -10,6 +10,8 @@
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
 	import RunnerLoadSettings from "#lib/runners/RunnerLoadSettings.svelte";
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
+	import RunnerHostingSettings from "#lib/runners/RunnerHostingSettings.svelte";
+	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 
 	onMount(() => {
 		void admin.loadRunners();
@@ -79,6 +81,32 @@
 		} else toasts.show(admin.error ?? "Could not change the limit", "error");
 	}
 
+	/** The official runner whose Hosting (the public edge) is open, followed live. */
+	let hostingId = $state<string | null>(null);
+	const hostingRunner = $derived(hostingId ? (admin.runners?.find((r) => r.id === hostingId) ?? null) : null);
+	let hosting = $state<RunnerHostingState | null>(null);
+	$effect(() => hosting?.watch());
+
+	function openHosting(runner: AdminRunner) {
+		hostingId = runner.id;
+		hosting = new RunnerHostingState(() => ({ kind: "admin", id: runner.id }));
+	}
+
+	async function hostingDone(action: Promise<boolean>, done: string) {
+		if (await action) {
+			toasts.show(done);
+			void admin.loadRunners();
+		} else toasts.show(hosting?.error ?? "Could not change hosting", "error");
+	}
+
+	async function copyRecord(text: string) {
+		if (await copyText(text)) toasts.show("Copied");
+		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
+	}
+
+	const hostingBadge = (runner: AdminRunner): string | undefined =>
+		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
+
 	async function update(runner: AdminRunner) {
 		const started = await admin.updateRunner(runner);
 		if (started) toasts.show(`${runner.name} is updating to ${started.to}. It goes offline for a moment.`);
@@ -105,8 +133,14 @@
 				lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt) || undefined}
 				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
 				problem={runner.capabilities?.dataDirProblem ?? undefined}
+				hosting={hostingBadge(runner)}
+				hostingOnly={!runner.hosting.acceptsWorkspaces}
+				edge={runner.hosting.edge}
 			>
 				{#snippet trailing()}
+					{#if runner.kind === "official" || runner.kind === "official-pro"}
+						<Button variant="ghost" size="sm" onclick={() => openHosting(runner)}>{runner.hosting.edge ? "Public edge" : "Hosting"}</Button>
+					{/if}
 					<Button variant="ghost" size="sm" onclick={() => openLimit(runner)}>{runner.agentConcurrency ?? DEFAULT_AGENT_CONCURRENCY} at once, {runner.load.cpuThreshold}% load</Button>
 					{#if runner.online && runnerUpdateNotice(runner, admin.latestRunner)}
 						<Button variant="primary" size="sm" loading={admin.busy === `update:${runner.id}`} onclick={() => update(runner)}>Update</Button>
@@ -148,6 +182,35 @@
 		<DialogFooter>
 			<Button variant="ghost" size="sm" onclick={() => (limitId = null)}>Cancel</Button>
 			<Button variant="primary" size="sm" loading={admin.busy === `limit:${limitRunner.id}`} disabled={limitValue === undefined || limitValue === limitRunner.agentConcurrency} onclick={() => limitRunner && saveLimit(limitRunner)}>Save limit</Button>
+		</DialogFooter>
+	</Modal>
+{/if}
+
+{#if hostingRunner && hosting}
+	<Modal label="Hosting" width={600} onclose={() => ((hostingId = null), (hosting = null))}>
+		<DialogHeader title="Hosting on {hostingRunner.name}" description="Official runners never run customers' apps. One of them can be the public edge: it forwards free subdomains to customers' own runners." />
+		<DialogBody>
+			{#if hosting.hosting && hosting.form}
+				<RunnerHostingSettings
+					hosting={hosting.hosting}
+					form={hosting.form}
+					busy={hosting.busy}
+					error={hosting.error}
+					official
+					oncopy={(text) => void copyRecord(text)}
+					onsave={() => hostingRunner && void hostingDone(hosting!.save(), `Saved the edge's settings on ${hostingRunner.name}`)}
+					onverify={() => hostingRunner && void hostingDone(hosting!.verify(), "Checked the domain")}
+					onedge={(edge) => hostingRunner && void hostingDone(hosting!.setEdge(edge), edge ? `${hostingRunner.name} is the public edge` : `${hostingRunner.name} is no longer the public edge`)}
+					onvouch={() => hostingRunner && void hostingDone(hosting!.vouch(), "Marked verified (in the audit log)")}
+				/>
+			{:else if hosting.error}
+				<Banner tone="red">{hosting.error}</Banner>
+			{:else}
+				<Skeleton width={240} />
+			{/if}
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="primary" size="sm" onclick={() => ((hostingId = null), (hosting = null))}>Done</Button>
 		</DialogFooter>
 	</Modal>
 {/if}

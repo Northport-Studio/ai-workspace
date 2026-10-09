@@ -1,1 +1,1 @@
-export const covers = ["AppRow", "LogView", "DbTableView", "EnvEditor"];
+export const covers = ["AppRow", "AppProposalCard", "LogView", "DbTableView", "EnvEditor"];

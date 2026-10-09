@@ -1,29 +1,81 @@
 ---
 title: Apps
 slug: features/apps
-description: Run a project's web front end, API or database on a hoster, read its logs, browse its data and open its URLs.
+description: Run a project's web front end, API or database on one of your runners with hosting on, read its logs, browse its data and open its URLs.
 section: How-to
 group: Run a project
 order: 16
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/api/src/lib/apps/**
+  - apps/api/src/lib/hosting.ts
+  - apps/api/src/lib/hosting-domains.ts
   - apps/api/src/v1/apps.ts
   - apps/api/src/v1/app-config.ts
   - apps/api/src/v1/app-env.ts
+  - apps/api/src/v1/app-proposals.ts
+  - apps/api/src/v1/runners.ts
+  - apps/api/src/v1/public-hosting.ts
+  - apps/runner/src/hosting/**
   - packages/shared/src/contract/apps.ts
+  - packages/shared/src/protocol/hosting.ts
   - docker/box/yard.ts
 ---
 
 A project's repositories often hold something you can run: a web front end,
 an API, a worker, a database. The **Apps** tab of a project runs them on a
-**hoster**, from the project's worktree as it is right now (uncommitted
-changes included), and gives each one a URL.
+**runner with hosting on**, from the project's worktree as it is right now
+(uncommitted changes included), and gives each one a URL.
 
-A hoster is a machine with a domain of its own, registered on the
-organization's **Hosters** page (see the CLI reference, `yard hoster`). Apps
-never run on the runner that holds your files: the hoster gets a packed copy
-of the worktree, which travels through the organization's storage bucket.
+## Turn on hosting
+
+Hosting is a feature of a runner. An organization admin (or the owner of a
+personal runner) turns it on in **Settings → Runners →** the runner →
+**Hosting**. The runner needs Docker; it then starts a proxy (Traefik) on its
+machine by itself.
+
+- **A domain of your own.** Enter a domain, say `apps.example.com`, and
+  create the records Yard shows at your DNS provider:
+
+  | Record | Value |
+  | --- | --- |
+  | `_yard-verify.apps.example.com` `TXT` | `"yard-verify=<token>"` |
+  | `apps.example.com` `A`/`AAAA` (or `CNAME`) | your server |
+  | `*.apps.example.com` `A`/`AAAA` (or `CNAME`) | your server |
+
+  Then press **Verify**. The status shows **pending**, **verified** or
+  **failed** with the last error. Apps get URLs on the domain only once it is
+  verified. Yard checks the record again every day; if it is gone three days
+  in a row, the domain goes back to pending, its URLs keep working for seven
+  more days, and the organization's admins are told. A domain someone else
+  has verified, or a parent or subdomain of it, cannot be added.
+- **TLS:** `http01` (Let's Encrypt; port 80 must be open), `dns01` (one
+  wildcard certificate through Cloudflare; needs a token file on the machine),
+  `manual` (your own certificate files), or `off` (something in front serves
+  https). The machine's side is set with
+  [`yard runner hosting set`](../reference/cli.md#hosting).
+- **Free subdomain on yrd.sh.** No domain needed: each app gets
+  `https://<app>-<id>.yrd.sh`. Choose **Tunnel (no open port)**, where the
+  runner connects out to Yard's edge, or **Proxy to this address**, where the
+  edge connects to your server's public address. The edge only forwards
+  traffic: your apps always run on your runner. An org admin can switch to readable names,
+  `<app>-<repo>-<org>.yrd.sh`, in Organization settings → General.
+- **Max apps** caps how many apps the runner runs at once. The section also
+  shows the live state: proxy, ports, certificate, Docker, tunnel.
+- **Use for workspaces** off makes a **hosting-only** runner: it gets no
+  workspaces. Use it when you would rather not have an internet-facing
+  proxy on the machine that holds your workspaces' files.
+
+Yard's own runners never run your apps. A workspace's apps run on the runner
+picked under **Runs on** in the workspace's Apps settings; without a choice,
+on the workspace's own runner if it hosts, else on another of the
+organization's runners with hosting. With none, the Apps tab says to turn on
+hosting on one of your runners. A personal runner runs apps only for
+workspaces on it or created by its owner.
+
+When the app runs on the same runner as its workspace, the source is copied
+on the machine. On another runner it travels through the organization's
+storage bucket.
 
 ## Running apps
 
@@ -41,10 +93,27 @@ In the Apps tab:
 - Each public port of an app has its own URL:
   `https://<app>-<project>-<repo>.<domain>`, or
   `https://<app>-<port>-<project>-<repo>.<domain>` when an app has several.
+  With free subdomains on, it also has a name on `yrd.sh` that stays the same
+  across restarts. Each URL says whether it is on your domain or on yrd.sh.
 
-An app is **team** by default: opening its URL asks for a Yard sign-in, and
-only people who can see the project get in. A port can be made **public**
-instead.
+An app is **team** by default, on yrd.sh too: opening its URL asks for a Yard
+sign-in, and only people who can see the project get in. A port can be made
+**public** instead.
+
+### Limits on yrd.sh
+
+Free names are limited per organization: 10 names, and 10 GB a month through
+the edge (the organization's **Usage** page shows it). Each name takes up to
+1200 requests a minute, and each visitor's address up to 300; over a limit
+the answer is `429` and the visitor retries later. Request bodies are capped
+at 50 MB. Starting an app that would need an eleventh name is refused: reset
+an app you no longer need first (resetting without keeping data frees its
+name). Yard's admins can suspend a name or an organization that is used for
+abuse; it then answers "not found".
+
+Names on yrd.sh share one domain, so until `yrd.sh` is on the Public Suffix
+List an app there should not rely on its cookies being private from other
+apps on yrd.sh. Use a domain of your own for apps with sign-ins of their own.
 
 Closing a project stops its apps. Deleting a project removes them, with
 their data.
@@ -58,13 +127,19 @@ lower layer replaces an app of a higher one as a whole.
 | --- | --- | --- |
 | Org default | org admins | **Save as org default** in a workspace's settings: every workspace with the repository starts with these apps. |
 | Workspace | workspace members | The source of truth: every project of the workspace sees the same apps. |
-| Project | project members, the agent | Try a new app, or a change to one, on one branch. **Promote to workspace** when it is ready. |
+| Project | project members | Try a new app, or a change to one, on one branch. **Promote to workspace** when it is ready. |
 
 Since every project sees the workspace's apps, an app added in one project
 shows up in the others at once. A project whose branch does not have the
 app's folder (or its `Dockerfile`) shows it as **Not on this branch**, and it
 cannot be started there until that branch has the change. An inherited app
 can be hidden in a workspace or a project.
+
+A project with apps of its own says so: its **Apps** tab is marked **Only
+here**, and the tab opens with a banner, "N apps only in this project",
+and **Promote to workspace**, which moves all of them to the workspace layer
+(each app's row keeps its own button too). Once they are promoted, every
+project of the workspace sees them and the marker goes away.
 
 An app's kind says how it runs: `service` (setup, build and start commands
 in a base image), `static` (build once, then serve a folder), `dockerfile`,
@@ -89,11 +164,29 @@ masked, never sent back by Yard, and kept out of logs. In a value,
 
 ## The agent
 
+**Set up apps** asks the agent to propose the apps. Start it from the
+workspace settings' **Apps** tab (**Set up with the agent**) or from a
+project's empty Apps tab: either way the message goes to your chat in the
+**workspace**, not to a project, and no project is created for it. Started
+from a project, the message names that project.
+
+The agent reads the repositories, checks what the workspace already has
+(`yard app config show`), and proposes each app as a card in the chat: its
+name, repository and kind, the setup, build and start commands, the ports and
+who may open each URL (**Team** or **Public**), the health check, what it
+depends on and which databases it binds. Edit any field on the card, or
+**Edit as JSON** for the rest. Nothing is saved until you press **Confirm**,
+which saves the card as you edited it to **This project** (offered when the
+setup named one) or the **Whole workspace**. **Skip** leaves it out; **Confirm
+all** saves every card still open. What was saved or skipped stays on the
+cards, for everyone in the chat and after a reload; viewers see the cards
+without the buttons.
+
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,
-`db tables`, `db rows` and `db query`. It can propose an app with
-`yard app config set <repo> <file.json>`, which saves it for that project
-only; a person promotes it. **Set up apps** in an empty Apps tab asks the
-agent to do that. `yard-shot url <app url>` signs in to a team app by
+`db tables`, `db rows` and `db query`. To set up or change an app it proposes
+a card the same way; it saves one directly with
+`yard app config set <repo> <file.json>` (project layer only) only when you
+ask it to. `yard-shot url <app url>` signs in to a team app by
 itself, and `yard app ticket <url>` prints a header for `curl`. The agent
 can only reach its own project's apps.

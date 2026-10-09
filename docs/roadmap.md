@@ -39,7 +39,7 @@ below (the number in brackets is how those checks refer to it).
 - **Admin panel** (137)
 - **A Feedback button: an icon in the workspace's top bar, and on a phone a "Send feedback" row in its Menu panel…** (138)
 - **The `yard` CLI beyond runners (`apps/runner/src/cli/`; `cli.ts` stays the entry point and dispatches to it): `yard login [--api] [--scopes] [--no-browser]` (the device code from step 134: prints…** (139)
-- **Hosters, first slice (hoster.md, Order of work 1)** (140)
+- **Hosting on runners: domains by TXT, TLS (manual, http-01, dns-01), apps, the public edge with tunnels and proxy mode (hosting.md)** (140)
 - **Comments** (141)
 - **Scale-out API, first part** (142)
 - **Legal pages from Markdown** (143)
@@ -71,14 +71,16 @@ below (the number in brackets is how those checks refer to it).
 
 - **(130)** Org contexts. An org-wide context ("Branding") is a canvas of blocks and files stored with the organization (in the org's bucket, a copy on each runner that uses it). It can be added to any workspace's canvas, where it shows as a nested canvas (step 122). Dragging a block or file into it in one workspace adds it for every workspace that has it, also on other runners; removing works the same. Updates may lag by seconds (the API relays changes, each runner applies them to its copy), edits to the same file are merged as in step 115, and a workspace whose runner is offline catches up when it is back. Org settings list the contexts, who may edit them and where they are used
 
-### Hosters, the rest
+### Hosting, the rest
 
-- **(144)** Hosters 2, the rest: `dns01` and `http01` TLS; `yard hoster service`; an approval queue for a hoster on a new machine (as runners have); sources without a bucket. Built: app config in three layers (org default, workspace, project) with promote, env layers with sealed secrets, `hosted_instance`, the hoster link's RPC (protocol 2), source tarballs from the runner (runner 0.10.0), the `service`, `static` and `dockerfile` kinds in Docker behind Traefik with forward-auth, logs, preflight, the Apps tab, workspace and org settings, `/open-app`, and `yard app …` in boxes
-- **(145)** Hosters 3: sockets, dev servers with file sync, Expo, raw TCP/UDP ports
-- **(146)** Hosters 4: sleeping and waking, org caps, disk care
-- **(147)** Hosters 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
-- **(148)** Hosters 6: app settings drafted by an agent for several repositories at once, with prompt templates
-- **(149)** Hosters 7: branch environments
+- **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); remove the `yard hoster` alias (`apps/runner/src/cli/hoster.ts`) one release after hosting shipped
+- **(145)** Hosting 3: dev servers with file sync, Expo, raw TCP/UDP ports
+- **(146)** Hosting 4: sleeping and waking, org caps, disk care
+- **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser
+- **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates
+- **(149)** Hosting 7: branch environments
+- **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
+- **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
 ### Test baselines, the rest
 
@@ -174,16 +176,13 @@ Asked for by the product owner on 2026-10-03. Each entry says what it is,
 why, a design sketch, what it needs first, and what is still open. Ideas
 taken from Eye of Horus are described in [eye-of-horus.md](eye-of-horus.md).
 
-### Hosters, separate from runners
+### Hosting on runners
 
-Runners are the workspace environment; hosters run builds and preview
-environments, under a wildcard domain (`yard.domain.com` points at the
-hoster, `*.domain.com` at `yard.domain.com`). The first slice is built
-(enrolment, link, `yard hoster`, the Hosters page, a built-in static app
-proving DNS, TLS and routing); apps, builds, sockets, sleeping, databases,
-AI-drafted settings and branch environments are steps 144–149. The full plan
-is in [hoster.md](hoster.md). Needs a machine with a public IP and a
-wildcard domain to prove.
+Hosting is a feature of a runner, turned on in its settings, with domains
+proven by a DNS TXT record and free names on the public edge (`yrd.sh`)
+reached by a tunnel or by proxy. Built; what is left is steps 144–149 and the edge items above,
+the `yrd.sh` operations tasks, and the manual check (140) below. The design is
+in [hosting.md](hosting.md).
 
 ## Next: the workspace, reworked
 
@@ -444,10 +443,9 @@ service; they are listed so they are picked up where those exist.
   member with a terminal in the same project. Needs root and Docker.
 - **Live view** — stream a project's display (noVNC) into the app. Needs the
   Docker box image with its virtual display.
-- **Hosted apps ("hoster")** — builds and preview environments, separate
-  from runners. Planned under "Next" above; the design is in
-  [hoster.md](hoster.md). Proving it needs a host with a public IP and a
-  wildcard domain.
+- **Hosting and the public edge** — proving it needs a host with a public
+  IP and a wildcard domain, and for the edge `yrd.sh` itself (see the manual
+  check 140 below and [hosting.md](hosting.md)).
 - **Integrations** — Luma (image/video generation), Figma frames as context,
   Linear issues. Each needs an account with the service.
 - **Billing** — plans, metered official GPU runners. Needs a payment
@@ -602,8 +600,10 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **Several API processes on a real Postgres (142).** Two or three API containers with `CLUSTER=postgres`, the same `MASTER_KEY` and `DATABASE_URL`, `INTERNAL_URL` on a private network, behind a load balancer with sticky sessions: a runner connects to one; from a browser held on another, list workspaces, open files, send a chat message (it runs where the runner is; the streaming reply must appear through the bus), check the admin overview counts the runner online; stop the process holding the runner and see it reconnect and be served by another. PGlite here cannot test `LISTEN/NOTIFY` between processes; only the in-process bus was run. (The bus itself is settled: the round of 2026-10-04 ran `PgBus` between two processes on a real Postgres, inline and through `bus_payload`. What is left is the rest of this entry — the load balancer, the runner and the streaming reply.)
 - **Comments in a browser (141).** Two people on one workspace: comment on a block from its "…" menu, see the badge appear for the other, answer, resolve; select a sentence in a project's spec and "Comment on the selected text"; mention someone with `@first-name` and check their bell, and their email once they turn on **Mentions and replies** in Account → Email (off by default). Also check that a viewer sees the threads without an answer box. Not run here (no browser).
 - **The workspace rework in a browser (116, 117, 119, 120).** None of it could be looked at here (no browser). Run `bun run e2e:changed --base main` (it runs canvas, canvas-tools, groups, webview, spec-flow, workspace, frame, files and org, whose selectors were changed for the Add menu and the "…" menu without being run) and `bun run capture --stack` for the canvas targets; by hand: the icons' tooltips, the "…" menu next to the bar on a narrow window, Hide preview on a PDF, copying a group with a note into another workspace and pasting it, and Ctrl+C on selected text in a note's preview still copying the text.
-- **A hoster on a public host (140).** A VPS with a public IP, DNS `yard.<domain>` → it and `*.<domain>` → `yard.<domain>`: `yard hoster up --api … --token … --domain <domain> --tls manual --cert … --key …` with a real wildcard certificate (or `--tls off` behind Caddy), then `yard hoster doctor` (both names resolve to the machine), `https://hello.<domain>` shows "It works" with a valid certificate in a browser, and the Hosters page shows it online and pinned. Here only `127.0.0.1` with a `Host` header was possible.
-- **Apps on a real hoster with Docker (144, 147).** Here the hoster's Docker paths ran only against a fake Docker. On a hoster with Docker: add a `service` app and a Postgres `database` to a repository, start it from the Apps tab, open its URL (sign-in through `/open-app`, then the app), watch the logs, browse the tables, change an env value and restart, reset the database with and without data.
+- **Hosting on a public host (140).** A VPS with a public IP and Docker, enrolled as a runner: turn on Hosting in its settings with a domain, create the records shown (`_yard-verify.<domain>` TXT, `<domain>` and `*.<domain>` → the machine), press **Verify** and see it go verified; `yard runner hosting doctor` is all ticks. Once with TLS `http01` (port 80 open) and once with `dns01` and a Cloudflare token file: `https://hello.<domain>` shows "It works" with a valid certificate in a browser. Turn hosting off and check `yard-proxy` and the app containers are gone and the volumes kept. Here only `127.0.0.1` with a `Host` header and a fake Docker were possible.
+- **Apps on a real hosting runner with Docker (144, 147).** On that runner: add a `service` app and a Postgres `database` to a repository, start it from the Apps tab (no bucket needed when the workspace is on the same runner), open its URL (sign-in through `/open-app`, then the app), watch the logs, browse the tables, change an env value and restart, reset the database with and without data.
+- **The public edge (140).** An official runner on `yrd.sh` with **Public edge** on and a dns-01 wildcard: a customer runner behind NAT with **Free subdomain on yrd.sh** in tunnel mode serves `https://<app>-<id>.yrd.sh` (with a Yard sign-in for a `team` app); the same in proxy mode at its public address, and a request straight to that address for an edge name is refused. Suspend the label on Admin → Public hosting: 404 within seconds. Here the edge only ran in the full-stack test on localhost.
+- **A former hoster after `yard update` (140).** A machine that ran `yard hoster` with a service: after the update it reconnects as a hosting-only runner with its old token, `<data>/hoster/hoster.json` is now `hoster.json.migrated` and the settings are in `config.json` → `hosting`, and its apps keep their URLs.
 - **`yard` CLI on real machines (139).** On macOS: `yard login --api <real API>` opens the browser, the key lands in Keychain Access under "yard-cli" (not in `~/.config/yard/credentials.json`), `yard logout` removes it. On a Linux desktop the same with `secret-tool` (GNOME Keyring), and on a server without a desktop session the 0600 file. On Windows (the file store). `yard workspace shell <ws>` in a real terminal: colours, resizing the window, Ctrl-C to the shell, `exit` returns to the local prompt. None of these exist here (no keychain, no TTY).
 - **The Feedback button in a browser (138).** Capture the workspace header and the organization page at both sizes with the button (`bun run capture --stack --target workspace` and the organization page), open the dialog on a phone, send one of each kind and see it on `/admin/feedback` with the page it came from. No browser runs here.
 - **Bucket registry and moves with real buckets (132).** With a Cloudflare R2 and an AWS S3 bucket (and a GCS bucket with HMAC keys): add both on `/admin/storage` and in Settings → Storage & git, Test each, make a workspace in each, then move a workspace with a few hundred files from R2 to S3 while someone uploads into it: the move finishes, the upload made during the catch-up is retried and lands, the files open, and the old bucket still has its copy. Check the bucket CORS rule allows the web origin for both. Only in-memory buckets were available here.

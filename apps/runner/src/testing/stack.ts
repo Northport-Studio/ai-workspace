@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { RunnerOptions } from "../runner.ts";
 import { createTestRunner, type TestRunner } from "./harness.ts";
 
 const apiSrc = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..", "..", "api", "src");
@@ -26,7 +27,9 @@ export interface TestStack {
 	signUp(email: string, name?: string): Promise<Person>;
 	/** Registers an org runner through the API and connects a real runner process-driver instance to it. */
 	/** `env`: the runner's own settings (`RUNNER_*`). */
-	startRunner(owner: Person, orgId: string, name?: string, env?: Record<string, string>): Promise<{ runnerId: string; token: string; test: TestRunner }>;
+	startRunner(owner: Person, orgId: string, name?: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting">): Promise<{ runnerId: string; token: string; test: TestRunner }>;
+	/** Connects a real runner with a token registered some other way (an official runner, say). */
+	connectRunner(token: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting">): Promise<TestRunner>;
 	/** Stops the HTTP server and starts a new one on the same port and database, as a deploy would. */
 	restartApi(): Promise<void>;
 	/** Boots another API process on the same database (several processes behind one load balancer). */
@@ -85,13 +88,16 @@ export async function bootStack(extraEnv: Record<string, string> = {}): Promise<
 				},
 			};
 		},
-		async startRunner(owner, orgId, name = `runner-${runners.length + 1}`, env = {}) {
+		async startRunner(owner, orgId, name = `runner-${runners.length + 1}`, env = {}, options = {}) {
 			const created = await owner.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name } });
-			const test = createTestRunner(env);
+			return { runnerId: created.runner.id, token: created.token, test: await stack.connectRunner(created.token, env, options) };
+		},
+		async connectRunner(token, env = {}, options = {}) {
+			const test = createTestRunner(env, options);
 			runners.push(test);
-			const link = test.runner.connect(api.url, created.token, { backoffMinMs: 40 });
+			const link = test.runner.connect(api.url, token, { backoffMinMs: 40 });
 			await link.waitUntilConnected(10_000);
-			return { runnerId: created.runner.id, token: created.token, test };
+			return test;
 		},
 		async addApi(more = {}) {
 			const probe = Bun.serve({ port: 0, fetch: () => new Response() });

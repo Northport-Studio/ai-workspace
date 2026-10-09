@@ -1,6 +1,6 @@
 /**
- * The Apps tab of the workspace settings: which hoster the workspace's apps
- * run on, the workspace layer of app configs per repository (with the org
+ * The Apps tab of the workspace settings: which runner the workspace's apps
+ * run on (one with hosting on), the workspace layer of app configs per repository (with the org
  * defaults it inherits, which it can hide), workspace env, and "Save as org
  * default".
  */
@@ -11,6 +11,8 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { appsApi, type WorkspaceAppsSettingsDto } from "./client.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
+import { closeSettings } from "#lib/settings/tabs.ts";
+import { askToSetUpApps } from "./setup.ts";
 
 export interface RepoApps {
 	repo: string;
@@ -27,11 +29,13 @@ export class WorkspaceAppsState {
 	orgDefaults = $state.raw<AppConfig[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
-	/** What is in flight: "hoster", a repository (save as default) or a config id. */
+	/** What is in flight: "runner", a repository (save as default) or a config id. */
 	busy = $state<string | null>(null);
 	/** Per repository: what "Save as org default" answered. */
 	notices = $state.raw<Record<string, { tone: "info" | "red"; text: string }>>({});
 	editor = $state.raw<ConfigEditor | null>(null);
+	/** "Set up with the agent" is on its way to the workspace chat. */
+	asking = $state(false);
 	readonly env: EnvLayer;
 
 	constructor(private readonly session: WorkspaceSession) {
@@ -74,10 +78,22 @@ export class WorkspaceAppsState {
 		this.env.ensure();
 	}
 
-	async setHoster(hosterId: string | null): Promise<void> {
-		this.busy = "hoster";
+	/** Closes the settings and asks the agent in this person's workspace chat to propose the apps, as cards. */
+	async setUpWithAgent(): Promise<void> {
+		if (this.asking) return;
+		this.asking = true;
 		try {
-			this.settings = await appsApi.putSettings(this.#ws, hosterId);
+			await closeSettings();
+			if (await askToSetUpApps(this.session)) this.session.toast("Asked the agent in the workspace chat to propose apps");
+		} finally {
+			this.asking = false;
+		}
+	}
+
+	async setRunner(runnerId: string | null): Promise<void> {
+		this.busy = "runner";
+		try {
+			this.settings = await appsApi.putSettings(this.#ws, runnerId);
 		} catch (err) {
 			this.session.toast(errorText(err), "error");
 		} finally {

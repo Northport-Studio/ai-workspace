@@ -1,11 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, randomToken, RequestError, sha256Hex } from "@yard/shared";
-import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerQueue, type RunnerLoadSettings, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { CreatedRunner, CreateRunnerBody, Ok, RetryFailedBody, RetryFailedResult, RotatedRunnerToken, Runner, RunnerEdgeBody, RunnerHosting, RunnerHostingBody, RunnerQueue, type RunnerLoadSettings, RunnerUpdateStarted, SetRunnerDirectBody, UpdatePersonalRunnerBody, UpdateRunnerBody } from "@yard/shared/contract";
+import { directProofMessage } from "@yard/shared/protocol";
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { chat, chatMessage, chatQueue, container, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
+import { domainStatus, validateDomain } from "../lib/hosting-domains.ts";
 import { installCommands, runnerCompose } from "../lib/install-scripts.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { loadPolicyOf } from "../lib/chat/engine.ts";
@@ -99,6 +101,38 @@ const meDevice = (action: "approve" | "reject" | "reset") =>
 const meSetDirect = createRoute({ method: "put", path: "/me/runners/{id}/direct", tags, summary: "Give a pinned personal runner its own https address; checked at once", request: { params: MeParam, body: jsonBody(SetRunnerDirectBody) }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const meClearDirect = createRoute({ method: "delete", path: "/me/runners/{id}/direct", tags, summary: "Stop using the personal runner's own address", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
 const meVerifyDirect = createRoute({ method: "post", path: "/me/runners/{id}/direct/verify", tags, summary: "Check now that the personal runner's address answers as this runner", request: { params: MeParam }, responses: { 200: jsonRes(Runner), ...errorResponses } });
+// Hosting (docs/hosting.md): the same three for an org's runner, a personal one and an official one, with the permissions of the runner's other settings.
+const hostingRoutes = <P extends z.ZodObject>(prefix: string, who: string, params: P) => ({
+	get: createRoute({ method: "get", path: `${prefix}/hosting`, tags, summary: `A runner's hosting: settings, its domain's status and DNS records, and its live state (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
+	put: createRoute({
+		method: "put",
+		path: `${prefix}/hosting`,
+		tags,
+		summary: `Turn hosting on or off and configure it: domain, TLS, max apps, free subdomains, hosting-only (${who}). A new domain starts pending until its TXT record is seen`,
+		request: { params, body: jsonBody(RunnerHostingBody) },
+		responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
+	}),
+	verify: createRoute({ method: "post", path: `${prefix}/hosting/verify`, tags, summary: `Check the runner's hosting domain (its TXT record) and proxy address now (${who})`, request: { params }, responses: { 200: jsonRes(RunnerHosting), ...errorResponses } }),
+});
+const orgHosting = hostingRoutes("/orgs/{org}/runners/{id}", "org admins", OrgParam.extend({ id: z.string() }));
+const meHosting = hostingRoutes("/me/runners/{id}", "its owner", z.object({ id: z.string() }));
+const adminHosting = hostingRoutes("/admin/runners/{id}", "instance admins, official runners", z.object({ id: z.string() }));
+const setEdge = createRoute({
+	method: "put",
+	path: "/admin/runners/{id}/hosting/edge",
+	tags,
+	summary: "Make an official runner the public edge, or stop (instance admins). The edge forwards free subdomains to customer runners and runs no apps",
+	request: { params: z.object({ id: z.string() }), body: jsonBody(RunnerEdgeBody) },
+	responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
+});
+const vouchDomain = createRoute({
+	method: "post",
+	path: "/admin/runners/{id}/hosting/domain/vouch",
+	tags,
+	summary: "Mark an official runner's hosting domain verified without DNS (instance admins; audited)",
+	request: { params: z.object({ id: z.string() }) },
+	responses: { 200: jsonRes(RunnerHosting), ...errorResponses },
+});
 const createOfficial = createRoute({
 	method: "post",
 	path: "/admin/runners",
@@ -167,6 +201,14 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		othersCanEdit: row.scope === "personal" && row.othersCanEdit,
 		agentConcurrency: row.agentConcurrency,
 		load: loadPolicyOf(row),
+		hosting: {
+			enabled: row.hostingEnabled,
+			domain: row.hostingDomain,
+			domainStatus: row.hostingDomain ? ((await deps.hosting.domains.rowFor(row.id, row.hostingDomain))?.status ?? null) : null,
+			publicSubdomains: row.hostingPublicSubdomains,
+			edge: row.hostingEdge,
+			acceptsWorkspaces: row.acceptsWorkspaces,
+		},
 	});
 
 	const newToken = () => `yrn_${randomToken(32)}`;
@@ -607,6 +649,193 @@ export function registerRunnerRoutes(v1: App, deps: AppDeps): void {
 		const result = await updateRunner(row);
 		await audit(deps, c, { actorId: auth.user.id, action: "runner.updated", targetKind: "runner", targetId: row.id, payload: { from: result.from, to: result.to } });
 		return c.json(result, 200);
+	});
+
+	// ---- hosting ----
+
+	/** A proxy-mode origin: `host:port` or `https://host:port`, as an https origin; never Yard's own. */
+	const publicOrigin = (raw: string): string => {
+		let url: URL;
+		try {
+			url = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`);
+		} catch {
+			throw new RequestError(400, "invalid_request", "Not an address. Use 203.0.113.7:443 or runner-1.example.com:8443.");
+		}
+		if (url.protocol !== "https:") throw new RequestError(400, "invalid_request", "The edge reaches a runner over https only.");
+		if (url.pathname !== "/" || url.search || url.hash || url.username) throw new RequestError(400, "invalid_request", "Only the host and port, without a path.");
+		const host = url.hostname.replace(/^\[|\]$/g, "");
+		const internal = /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.)/.test(host) || host === "localhost" || host === "::1" || /^f[cd]/i.test(host) || /^fe80:/i.test(host);
+		if (internal && env.NODE_ENV === "production") throw new RequestError(400, "invalid_request", "The edge reaches a runner on a public address, not a private or loopback one.");
+		if ([env.PUBLIC_API_URL, env.PUBLIC_WEB_URL].some((o) => new URL(o).host === url.host)) throw new RequestError(400, "invalid_request", "That is the app's own address.");
+		return url.origin;
+	};
+
+	/** The runner answers at its proxy-mode origin as itself: a fresh nonce signed with its device key, like a direct address. */
+	const verifyOrigin = async (row: RunnerRow): Promise<void> => {
+		if (!row.hostingPublicOrigin) return;
+		let status: "ok" | "unreachable" = "unreachable";
+		let error: string | null = null;
+		try {
+			if (!row.devicePublicKey) throw new Error("the runner is not pinned to a machine");
+			const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(18))).toString("base64url");
+			// The origin's certificate is the proxy's own (self-signed): the edge pins it, and the device key proves who answers.
+			const res = await fetch(`${row.hostingPublicOrigin}/.well-known/yard-runner?nonce=${nonce}`, { signal: AbortSignal.timeout(5_000), tls: { rejectUnauthorized: false } } as RequestInit);
+			if (!res.ok) throw new Error(`answered ${res.status}`);
+			const body = (await res.json()) as { runnerId?: string; signature?: string };
+			if (body.runnerId !== row.id || !body.signature) throw new Error("answered as another runner");
+			const key = await crypto.subtle.importKey("raw", Buffer.from(row.devicePublicKey, "base64"), { name: "Ed25519" }, false, ["verify"]);
+			if (!(await crypto.subtle.verify({ name: "Ed25519" }, key, Buffer.from(body.signature, "base64"), new TextEncoder().encode(directProofMessage(nonce))))) throw new Error("the signature is not this runner's");
+			status = "ok";
+		} catch (err) {
+			error = err instanceof Error ? err.message : String(err);
+		}
+		await db.update(runner).set({ hostingPublicStatus: status, hostingPublicCheckedAt: new Date(), hostingPublicError: error }).where(eq(runner.id, row.id));
+		deps.hosting.scheduleEdgeSync();
+	};
+
+	const hostingOf = async (id: string): Promise<z.infer<typeof RunnerHosting>> => {
+		const [row] = await db.select().from(runner).where(eq(runner.id, id));
+		const d = row!.hostingDomain ? await deps.hosting.domains.rowFor(row!.id, row!.hostingDomain) : null;
+		return {
+			enabled: row!.hostingEnabled,
+			supported: deps.hosting.supported(row!),
+			domain: d ? domainStatus(d) : null,
+			tls: row!.hostingTls,
+			maxApps: row!.hostingMaxApps,
+			publicSubdomains: row!.hostingPublicSubdomains,
+			publicMode: row!.hostingPublicMode,
+			publicOrigin: row!.hostingPublicOrigin,
+			publicOriginStatus: row!.hostingPublicOrigin ? (row!.hostingPublicStatus ?? "unverified") : null,
+			publicOriginError: row!.hostingPublicError,
+			acceptsWorkspaces: row!.acceptsWorkspaces,
+			edge: row!.hostingEdge,
+			edgeDomain: await deps.hosting.edgeDomain(),
+			state: deps.hosting.state(row!.id),
+		};
+	};
+
+	/** Saves a runner's hosting settings, claims its domain, checks a proxy address, and tells the runner. */
+	const applyHosting = async (row: RunnerRow, body: z.infer<typeof RunnerHostingBody>) => {
+		if (row.scope === "official" && body.enabled && !row.hostingEdge) throw new RequestError(409, "official_runs_no_apps", "Official runners never run customer apps. An official runner hosts only as the public edge (Public edge below).");
+		if (body.enabled && links.isOnline(row.id) && deps.hosting.supported(row) === false) throw new RequestError(409, "runner_update_required", `This runner (${row.version ?? "an older build"}) cannot host apps yet. Update it (yard update) first.`);
+		if (body.publicSubdomains && row.hostingEdge) throw new RequestError(409, "invalid_request", "The edge gives out free subdomains; it does not take one.");
+		let domain = row.hostingDomain;
+		if (body.domain !== undefined) {
+			domain = body.domain ? validateDomain(env, body.domain, row.hostingEdge ? null : await deps.hosting.edgeDomain({ online: false })) : null;
+			if (domain) await deps.hosting.domains.claim(row, domain);
+		}
+		const proxy = body.publicSubdomains && body.publicMode === "proxy";
+		const origin = body.publicOrigin === undefined ? row.hostingPublicOrigin : body.publicOrigin ? publicOrigin(body.publicOrigin) : null;
+		if (proxy && !origin) throw new RequestError(400, "invalid_request", "Proxy mode needs the address the edge reaches this runner at.");
+		const originChanged = origin !== row.hostingPublicOrigin;
+		const [saved] = await db
+			.update(runner)
+			.set({
+				hostingEnabled: body.enabled,
+				hostingDomain: domain,
+				hostingTls: body.tls,
+				...(body.maxApps !== undefined ? { hostingMaxApps: body.maxApps } : {}),
+				hostingPublicSubdomains: body.publicSubdomains,
+				hostingPublicMode: body.publicMode,
+				hostingPublicOrigin: origin,
+				...(originChanged ? { hostingPublicStatus: origin ? ("unverified" as const) : null, hostingPublicCheckedAt: null, hostingPublicError: null } : {}),
+				acceptsWorkspaces: row.hostingEdge ? false : body.acceptsWorkspaces,
+			})
+			.where(eq(runner.id, row.id))
+			.returning();
+		// The hosting proxy must be up before the origin can answer: configure first, then check.
+		await deps.hosting.configure(row.id).catch((err) => console.error(JSON.stringify({ tag: "hosting_configure_failed", runnerId: row.id, error: String(err) })));
+		if (proxy && origin && (originChanged || saved!.hostingPublicStatus !== "ok")) await verifyOrigin(saved!);
+		deps.hosting.scheduleEdgeSync();
+	};
+
+	const checkHosting = async (row: RunnerRow) => {
+		if (!row.hostingDomain && !row.hostingPublicOrigin) throw new RequestError(409, "no_domain", "This runner has no hosting domain to check.");
+		if (row.hostingDomain) {
+			const d = await deps.hosting.domains.rowFor(row.id, row.hostingDomain);
+			if (d) await deps.hosting.domains.verify(d, { manual: true });
+		}
+		if (row.hostingPublicOrigin && row.hostingPublicSubdomains && row.hostingPublicMode === "proxy") await verifyOrigin(row);
+	};
+
+	v1.openapi(orgHosting.get, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		return c.json(await hostingOf((await orgRunner(c, orgRef, id)).id), 200);
+	});
+	v1.openapi(orgHosting.put, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		const row = await orgRunner(c, orgRef, id);
+		await applyHosting(row, c.req.valid("json"));
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(orgHosting.verify, async (c) => {
+		const { org: orgRef, id } = c.req.valid("param") as { org: string; id: string };
+		const row = await orgRunner(c, orgRef, id);
+		await checkHosting(row);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(meHosting.get, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(meHosting.put, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		await applyHosting(row, c.req.valid("json"));
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(meHosting.verify, async (c) => {
+		const { row } = await myRunner(c, (c.req.valid("param") as { id: string }).id);
+		await checkHosting(row);
+		return c.json(await hostingOf(row.id), 200);
+	});
+
+	const officialRunner = async (id: string) => {
+		const [row] = await db.select().from(runner).where(and(eq(runner.id, id), eq(runner.scope, "official")));
+		if (!row) throw new RequestError(404, "runner_not_found");
+		return row;
+	};
+	v1.openapi(adminHosting.get, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json(await hostingOf((await officialRunner((c.req.valid("param") as { id: string }).id)).id), 200);
+	});
+	v1.openapi(adminHosting.put, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
+		const body = c.req.valid("json");
+		await applyHosting(row, body);
+		await audit(deps, c, { actorId: auth.user.id, action: "runner.hosting", targetKind: "runner", targetId: row.id, payload: { enabled: body.enabled, domain: body.domain ?? null, tls: body.tls } });
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(adminHosting.verify, async (c) => {
+		requireInstanceAdmin(c);
+		const row = await officialRunner((c.req.valid("param") as { id: string }).id);
+		await checkHosting(row);
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(vouchDomain, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const row = await officialRunner(c.req.valid("param").id);
+		if (!row.hostingDomain) throw new RequestError(409, "no_domain", "This runner has no hosting domain.");
+		const d = (await deps.hosting.domains.rowFor(row.id, row.hostingDomain)) ?? (await deps.hosting.domains.claim(row, row.hostingDomain));
+		await deps.hosting.domains.markVerified(d);
+		await audit(deps, c, { actorId: auth.user.id, action: "hosting.domain_vouched", targetKind: "runner", targetId: row.id, payload: { domain: d.domain } });
+		return c.json(await hostingOf(row.id), 200);
+	});
+	v1.openapi(setEdge, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const row = await officialRunner(c.req.valid("param").id);
+		const { edge } = c.req.valid("json");
+		if (edge) {
+			const other = await deps.hosting.edgeRow();
+			if (other && other.id !== row.id) throw new RequestError(409, "edge_exists", `${other.name} is the public edge already. One edge per instance.`);
+		}
+		// The edge forwards only: hosting on, no workspaces, no free subdomain of its own. Off again, an official runner hosts nothing.
+		await db.update(runner).set({ hostingEdge: edge, hostingEnabled: edge, acceptsWorkspaces: edge ? false : row.acceptsWorkspaces, hostingPublicSubdomains: false }).where(eq(runner.id, row.id));
+		await audit(deps, c, { actorId: auth.user.id, action: edge ? "hosting.edge_on" : "hosting.edge_off", targetKind: "runner", targetId: row.id });
+		await deps.hosting.configure(row.id).catch(() => null);
+		// Every runner with free subdomains learns where (or that there is no edge any more).
+		for (const r of await db.select({ id: runner.id }).from(runner).where(eq(runner.hostingPublicSubdomains, true))) await deps.hosting.configure(r.id).catch(() => null);
+		return c.json(await hostingOf(row.id), 200);
 	});
 
 	v1.openapi(createOfficial, async (c) => {

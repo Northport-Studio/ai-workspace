@@ -16,7 +16,7 @@ import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
-import { HosterLinks } from "./ws/hoster-link.ts";
+import { Hosting } from "./lib/hosting.ts";
 import { Cluster } from "./lib/cluster/cluster.ts";
 import { loadMasterKey } from "./lib/master-key.ts";
 import { unsubscribeKey } from "./lib/email-preferences.ts";
@@ -57,8 +57,8 @@ export interface AppDeps {
 	direct: DirectTickets;
 	/** Workspaces moving from one storage bucket to another. */
 	storageMoves: StorageMigrations;
-	/** Connected hosters. */
-	hosters: HosterLinks;
+	/** Hosting on runners: settings pushed to them, their state, domains, and the public edge. */
+	hosting: Hosting;
 	/** Several API processes: the bus, the process registry, forwarding and job locks. Inert with CLUSTER=off. */
 	cluster: Cluster;
 	/** Realtime fan-out to browsers. */
@@ -83,7 +83,7 @@ export interface AppDeps {
 	runnerDist: RunnerDist;
 	/** Throw to stop a repository being removed from a workspace (e.g. containers still use it). */
 	repoUnmountGuards: ((workspaceId: string, repoId: string) => Promise<void>)[];
-	/** Apps of projects on hosters. */
+	/** Apps of projects on runners with hosting. */
 	apps: Apps;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
@@ -132,7 +132,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		devices: null as never,
 		direct: null as never,
 		storageMoves: null as never,
-		hosters: new HosterLinks(),
+		hosting: null as never,
 		cluster,
 		github: new GithubApp(env),
 		githubUsers: new GithubUsers(db, env, secrets),
@@ -173,12 +173,6 @@ export function createDeps(env: Env, db: Db): AppDeps {
 			void cluster.publish("runner.disconnect", { runnerId, reason });
 		};
 		cluster.on("runner.disconnect", (body, from) => from !== cluster.instanceId && disconnectHere((body as { runnerId: string }).runnerId, (body as { reason: string }).reason));
-		const hosterHere = deps.hosters.disconnect.bind(deps.hosters);
-		deps.hosters.disconnect = (hosterId, reason) => {
-			hosterHere(hosterId, reason);
-			void cluster.publish("hoster.disconnect", { hosterId, reason });
-		};
-		cluster.on("hoster.disconnect", (body, from) => from !== cluster.instanceId && hosterHere((body as { hosterId: string }).hosterId, (body as { reason: string }).reason));
 		deps.broker.relay = (channel, name, payload) => void cluster.publish("hub", { channel, name, payload });
 		cluster.on("hub", (body, from) => {
 			if (from === cluster.instanceId) return;
@@ -203,6 +197,8 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.mergeQueue = new MergeQueue(deps);
 	deps.mergeQueue.install();
 	deps.chats.install();
+	deps.hosting = new Hosting(deps);
+	deps.hosting.install();
 	deps.apps = new Apps(deps, masterKey);
 	deps.apps.install();
 	deps.testBaselines = new TestBaselines(deps);

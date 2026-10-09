@@ -26,6 +26,21 @@ const PersistedConfig = z.object({
 	replacedTokens: z.array(z.string()).optional(),
 	/** Direct runner domain: where this runner listens for browsers (`yard runner direct set`). */
 	direct: z.object({ listen: z.string(), cert: z.string().optional(), key: z.string().optional() }).optional(),
+	/**
+	 * Hosting's machine-local parts (`yard runner hosting set`); everything else comes from the API. They never leave
+	 * this machine: the listen address, certificate files, the ACME email, the DNS provider's token file.
+	 */
+	hosting: z
+		.object({
+			listen: z.string().optional(),
+			cert: z.string().optional(),
+			key: z.string().optional(),
+			acmeEmail: z.string().optional(),
+			dnsTokenFile: z.string().optional(),
+			webUrl: z.string().optional(),
+			tunnelPort: z.number().int().optional(),
+		})
+		.optional(),
 });
 export type PersistedConfig = z.infer<typeof PersistedConfig>;
 

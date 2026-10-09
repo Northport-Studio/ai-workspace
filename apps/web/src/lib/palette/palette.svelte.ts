@@ -110,8 +110,7 @@ export class CommandPalette {
 		for (const page of ACCOUNT_SECTIONS) {
 			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
 		}
-		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines", run: () => void goto(`/${orgSlug}/runners`) });
-		commands.push({ id: "hosters", section: "Settings", title: "Hosters", keywords: "organization apps hosting", run: () => void goto(`/${orgSlug}/hosters`) });
+		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 
 		// ── Actions ────────────────────────────────────────────────────
 		const action = (id: string, title: string, run: () => void, extra: Partial<PaletteCommand> = {}) => commands.push({ id: `action:${id}`, section: "Actions", title, suggested: true, run, ...extra });
@@ -147,8 +146,7 @@ export class CommandPalette {
 		for (const page of ACCOUNT_SECTIONS) {
 			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
 		}
-		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines", run: () => void goto(`/${orgSlug}/runners`) });
-		commands.push({ id: "hosters", section: "Settings", title: "Hosters", keywords: "organization apps hosting", run: () => void goto(`/${orgSlug}/hosters`) });
+		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 		commands.push({ id: "action:new-workspace", section: "Actions", title: "Create workspace", suggested: true, run: () => this.context.newWorkspace() });
 		commands.push({ id: "action:shortcuts", section: "Actions", title: "Keyboard shortcuts", keywords: "hotkeys keys help", run: () => void goto(HOTKEYS_DOCS) });
 		commands.push({ id: "action:signout", section: "Actions", title: "Sign out", keywords: "log out logout", run: () => this.context.signOut() });

@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -230,7 +230,7 @@ last reply, with a **Stop** button for each.
   which they are followed like any other process).
 
 A process that clears its own environment, or a service started outside the
-container (an app run by Yard's hosting), is not followed.
+container (an app the runner's hosting runs), is not followed.
 
 ## When an account runs out of usage
 

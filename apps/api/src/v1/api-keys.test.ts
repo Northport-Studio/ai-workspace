@@ -63,7 +63,7 @@ describe("API keys", () => {
 		expect(row!.lastUsedAt).not.toBeNull();
 	});
 
-	test("a key cannot change who belongs, storage credentials, hosters, people as an admin, or delete an org", async () => {
+	test("a key cannot change who belongs, storage credentials, people as an admin, or delete an org", async () => {
 		const { secret } = await createKey(owner, "/v1/me/api-keys", { name: "full", scopes: ["read", "write", "runners"] });
 		const refused = async (method: string, path: string, json?: unknown) => {
 			const res = await withKey(secret, path, { method, json });
@@ -77,7 +77,6 @@ describe("API keys", () => {
 			["PUT", `/v1/workspaces/${wsId}/share/members/${admin.id}`, { role: "owner" }],
 			["PUT", `/v1/orgs/${orgId}/storage`, { kind: "managed" }],
 			["POST", `/v1/orgs/${orgId}/storage/buckets`, { name: "x", provider: "r2", bucket: "xxx", accessKeyId: "a", secretAccessKey: "b" }],
-			["POST", `/v1/orgs/${orgId}/hosters`, { name: "preview-01" }],
 			["DELETE", `/v1/orgs/${orgId}`],
 		] as const) expect(await refused(method, path, json)).toEqual([path, 403, "key_not_allowed"]);
 		// Reading them is fine.

@@ -8,7 +8,7 @@ import { projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
-import { chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
+import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
 import { criteriaLines, setCriterion, tickByText, ticksToReapply } from "./criteria.ts";
 import { readOnlyError } from "./repos.ts";
 import type { AppDeps } from "../deps.ts";
@@ -254,6 +254,7 @@ export class Containers {
 			})),
 			additions: row.additions,
 			deletions: row.deletions,
+			projectApps: (await db.select({ n: count() }).from(appConfig).where(and(eq(appConfig.scope, "container"), eq(appConfig.containerId, row.id), eq(appConfig.disabled, false))))[0]?.n ?? 0,
 			createdBy: creator ?? null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),

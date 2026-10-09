@@ -1,5 +1,5 @@
 /**
- * The hoster's one way to Docker: the `docker` CLI on this machine
+ * Hosting's one way to Docker: the `docker` CLI on this machine
  * (decision 2). Every argument is its own argv element, never a shell
  * string; commands from an app spec only ever run inside a container as
  * `sh -c <command>`.
@@ -183,7 +183,7 @@ export async function imageExists(docker: Docker, image: string): Promise<boolea
 /** Creates a bridge network unless it exists. */
 export async function ensureNetwork(docker: Docker, name: string): Promise<void> {
 	if ((await docker.run(["network", "inspect", "--format", "{{.Id}}", name])).code === 0) return;
-	const r = await docker.run(["network", "create", "--driver", "bridge", "--label", "yard.hoster=1", name]);
+	const r = await docker.run(["network", "create", "--driver", "bridge", "--label", "yard.hosting=1", name]);
 	// Another start may have created it in between.
 	if (r.code !== 0 && !/already exists/i.test(r.stderr)) throw new Error(`docker network create ${name}: ${r.stderr.trim()}`);
 }

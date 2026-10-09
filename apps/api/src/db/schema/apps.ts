@@ -5,12 +5,12 @@ import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
-import { hoster } from "./hoster.ts";
 import { org } from "./org.ts";
+import { runner } from "./runner.ts";
 import { workspace } from "./workspace.ts";
 
 /**
- * One app of one repository, in one config layer (docs/hoster.md, Where
+ * One app of one repository, in one config layer (docs/hosting.md, Where
  * settings live): an org default, a workspace's (the source of truth), or a
  * project's (trying something on one branch). A lower layer replaces an app
  * of a higher one as a whole; `disabled` hides an inherited one.
@@ -70,9 +70,10 @@ export const appEnv = pgTable(
 	(t) => [index("app_env_workspace_idx").on(t.workspaceId), index("app_env_container_idx").on(t.containerId)],
 );
 
-export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public" };
+/** `kind`: under the runner's own domain, or a free name on the public edge (rows from before have none: `domain`). */
+export type HostedUrl = { port: string; host: string; url: string; visibility: "team" | "public"; kind?: "domain" | "edge" };
 
-/** One app of one project, on a hoster. */
+/** One app of one project, on a runner with hosting on. */
 export const hostedInstance = pgTable(
 	"hosted_instance",
 	{
@@ -84,9 +85,9 @@ export const hostedInstance = pgTable(
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
 		appName: text("app_name").notNull(),
-		hosterId: text("hoster_id")
+		runnerId: text("runner_id")
 			.notNull()
-			.references(() => hoster.id, { onDelete: "cascade" }),
+			.references(() => runner.id, { onDelete: "cascade" }),
 		subdomain: text("subdomain").notNull(),
 		state: text("state", { enum: ["pending", "fetching", "building", "starting", "running", "sleeping", "stopped", "error"] }).notNull().default("pending"),
 		sourceSha: text("source_sha"),
@@ -97,7 +98,7 @@ export const hostedInstance = pgTable(
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [uniqueIndex("hosted_instance_app_uniq").on(t.containerId, t.repoId, t.appName), index("hosted_instance_hoster_idx").on(t.hosterId)],
+	(t) => [uniqueIndex("hosted_instance_app_uniq").on(t.containerId, t.repoId, t.appName), index("hosted_instance_runner_idx").on(t.runnerId)],
 );
 
 /** A database app's credentials, generated once per project; the value is sealed in `secret` (`app-db:<id>`). */

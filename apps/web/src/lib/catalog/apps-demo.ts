@@ -1,6 +1,6 @@
 /**
  * Demo data for apps: the /design-system entries and the API answers the
- * screenshot capture stands in for (there is no hoster in the capture stack).
+ * screenshot capture stands in for (there is no runner with hosting in the capture stack).
  * Plain data, so bun scripts can import it.
  */
 
@@ -30,22 +30,22 @@ const spec = (over: Record<string, unknown>) => ({
 	...over,
 });
 
-const instance = (id: string, state: string, urls: { port: string; url: string; visibility: "team" | "public" }[] = [], error: string | null = null) => ({
+const instance = (id: string, state: string, urls: { port: string; url: string; visibility: "team" | "public"; kind?: "domain" | "edge" }[] = [], error: string | null = null) => ({
 	id,
 	state,
-	urls,
+	urls: urls.map((u) => ({ kind: "domain" as const, ...u })),
 	sourceSha: "4f2c9e1",
-	hosterId: "hst_preview01",
+	runnerId: "rnr_preview01",
 	startedBy: "usr_alex",
 	error,
 	updatedAt: new Date(T0 - HOUR).toISOString(),
 });
 
-const HOSTER = { id: "hst_preview01", name: "preview-01", domain: "preview.northport.dev", online: true, kind: "org" as const };
+const RUNS_ON = { id: "rnr_preview01", name: "preview-01", domain: "preview.northport.dev", edgeDomain: "yrd.sh", online: true, kind: "org" as const };
 
 /** `GET /v1/containers/{id}/apps` for a project whose apps run. */
 export const DEMO_PROJECT_APPS = {
-	hoster: HOSTER,
+	runsOn: RUNS_ON,
 	blocked: null,
 	hidden: [{ repo: "atlas", name: "storybook", by: "workspace" as const }],
 	apps: [
@@ -58,7 +58,10 @@ export const DEMO_PROJECT_APPS = {
 			missing: [],
 			noWorktree: false,
 			spec: spec({ workdir: "apps/web", build: "bun install && bun run build", start: "bun run preview --port 3000", ports: [{ name: "web", port: 3000, protocol: "http", public: true }], dependsOn: ["api"] }),
-			instance: instance("ins_web", "running", [{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" }]),
+			instance: instance("ins_web", "running", [
+				{ port: "web", url: "https://web-bulk-select-atlas.preview.northport.dev", visibility: "team" },
+				{ port: "web", url: "https://web-k3j2m1x9.yrd.sh", visibility: "team", kind: "edge" },
+			]),
 		},
 		{
 			repo: "atlas",
@@ -111,7 +114,7 @@ export const DEMO_PROJECT_APPS = {
 };
 
 /** The same project before any app is set up. */
-export const DEMO_PROJECT_APPS_EMPTY = { hoster: HOSTER, blocked: null, hidden: [], apps: [] };
+export const DEMO_PROJECT_APPS_EMPTY = { runsOn: RUNS_ON, blocked: null, hidden: [], apps: [] };
 
 const LOG_TEXT: [stream: "build" | "run" | "system", text: string][] = [
 	["system", "fetching source 4f2c9e1 (2.1 MB)"],

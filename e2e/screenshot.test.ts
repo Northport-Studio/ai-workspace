@@ -25,7 +25,7 @@ beforeAll(async () => {
 	// The box's script finds the browser by this variable (the process driver passes it through).
 	if (browser && !process.env.CHROMIUM_PATH && !process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = browser;
 	e2e = await startE2E();
-	page = await e2e.open("alex", "/:org/w/:workspace/c/:container");
+	page = await e2e.open("alex", "/:org/w/:workspace/c/:container?tab=context");
 	// The project's own board, where the picture lands: behind "Arrange on a board" on its Context tab.
 	await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 	await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
