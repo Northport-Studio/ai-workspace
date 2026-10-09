@@ -23,7 +23,13 @@ const focused = (p: Page) =>
 		const el = document.activeElement as HTMLElement | null;
 		if (!el || el === document.body) return null;
 		const style = getComputedStyle(el);
-		const ring = (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2) || style.boxShadow !== "none" || !!el.closest("label, [class*='focus-within']");
+		const ring = (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2) || style.boxShadow !== "none" || !!el.closest("label, [class*='focus-within']") || (() => {
+			// A field wrapper (`data-field`) draws the ring on its own edge for the input inside it.
+			const field = el.closest<HTMLElement>("[data-field]");
+			if (!field) return false;
+			const own = getComputedStyle(field);
+			return own.outlineStyle !== "none" && parseFloat(own.outlineWidth) >= 2;
+		})();
 		return { tag: el.tagName.toLowerCase(), text: (el.getAttribute("aria-label") ?? el.innerText ?? "").trim().slice(0, 60), ring };
 	});
 

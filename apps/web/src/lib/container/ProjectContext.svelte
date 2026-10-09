@@ -211,7 +211,8 @@
 				ondrop={(event) => canEdit && dropped(event)}
 			>
 				<div class="flex flex-wrap items-center gap-2">
-					<h2 id="context-files" class="m-0 flex-1 text-h3 font-bold">Files</h2>
+					<!-- The button sits by the heading: the right end of the page is where the chat's bar floats. -->
+					<h2 id="context-files" class="m-0 text-h3 font-bold">Files</h2>
 					{#if canEdit}
 						<Button variant="secondary" onclick={() => picker?.click()}><Icon name="upload" size={16} />Upload files</Button>
 						<input

@@ -171,15 +171,17 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await note(alex, "Bulk select in the asset library").first().click({ position: { x: 40, y: 12 } });
 			await top(alex).filter({ hasText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
 			await alex.getByText("2 blocks selected").waitFor(T);
+			// The sidebar is one setting for every page: open it here, and the new project's row shows on its page too.
+			await showProjects(alex);
 			await alex.getByRole("button", { name: "Write spec" }).click();
 			const dialog = alex.locator("[role='dialog'][aria-label='Write spec']");
 			await dialog.waitFor(T);
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(2);
 
 			const field = dialog.locator("textarea");
-			await field.fill(`${TITLE_A}. Cmd+A selects all visible assets and Escape clears the selection. See `);
-			await dialog.getByRole("button", { name: "@ Block" }).click();
-			expect(await field.inputValue()).toMatch(/See @(Bulk select in the asset library|Support thread #4471) $/);
+			// The input is the chat composer: no format toolbar, and Enter would create the project, so the text is filled in.
+			expect(await dialog.getByRole("button", { name: "Bold" }).count()).toBe(0);
+			await field.fill(`${TITLE_A}. Cmd+A selects all visible assets and Escape clears the selection. See @Bulk select in the asset library `);
 
 			const atlas = dialog.locator("label").filter({ hasText: "northport/atlas" }).getByRole("checkbox");
 			expect(await atlas.getAttribute("aria-checked")).toBe("false");
@@ -203,9 +205,10 @@ describe("a project from selection to merged pull request, then closed, reopened
 			await row(hannah, slugA).waitFor(T);
 			await fit(hannah);
 			expect(await projectFrames(hannah).count()).toBe(0);
-			expect(await top(hannah).filter({ hasText: TITLE_A }).count()).toBe(0);
+			// (A repository block lists the project among its worktrees: that is not a block of the project.)
+			expect(await top(hannah).filter({ hasText: TITLE_A }).filter({ hasNotText: "Repository" }).count()).toBe(0);
 			expect(await row(hannah, slugA).innerText()).not.toContain("CONTAINER");
-			expect(await hannah.locator("[data-sidebar='left'] h2").innerText()).toMatch(/Projects\s+\d+/);
+			expect(await hannah.locator("[data-sidebar='left'] h2").last().innerText()).toMatch(/Projects\s+\d+/);
 
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
 			await specEditor(alex).locator(".paper-doc h1").filter({ hasText: TITLE_A }).waitFor(T);

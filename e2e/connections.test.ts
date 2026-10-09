@@ -18,16 +18,16 @@ describe("agent accounts", () => {
 			await page.waitForSelector("[data-agent-list]", T);
 			await page.click("text=Add agent");
 			await page.click("[role='menu'] >> text=Scripted agent");
-			await page.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-login-phase='awaiting_code']", T);
 			await page.fill("input[name='agent-login-code']", "nope");
-			await page.click("[role='dialog'] >> text=Submit");
-			await page.waitForSelector("[role='dialog'] [data-login-phase='verifying']", T);
+			await page.click("[role='dialog']:not([aria-label='Account settings']) >> text=Submit");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-login-phase='verifying']", T);
 			expect(await page.locator("input[name='agent-login-code']").isDisabled()).toBe(false);
 			await page.fill("input[name='agent-login-code']", "letmein");
-			await page.click("[role='dialog'] >> text=Submit");
-			await page.waitForSelector("[role='dialog'] [data-login-phase='authorized']", T);
-			await page.click("[role='dialog'] >> text=Done");
-			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			await page.click("[role='dialog']:not([aria-label='Account settings']) >> text=Submit");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-login-phase='authorized']", T);
+			await page.click("[role='dialog']:not([aria-label='Account settings']) >> text=Done");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings'])", { state: "detached", ...T });
 			await page.waitForSelector("[data-agent-list] >> text=Signed in", T);
 			await page.waitForSelector("[data-agent-list] >> text=In use", T);
 		} catch (err) {
@@ -42,16 +42,16 @@ describe("agent accounts", () => {
 			await page.waitForSelector("[data-agent-list]", T);
 			await page.click("text=Add agent");
 			await page.click("[role='menu'] >> text=Scripted agent");
-			await page.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-login-phase='awaiting_code']", T);
 			await page.keyboard.press("Escape");
-			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings'])", { state: "detached", ...T });
 			await page.waitForSelector("[data-agent-list] >> text=Not signed in", T);
 			expect(await page.locator("[data-agent-list] li").count()).toBe(1);
 			await page.click("[data-agent-list] >> text=Sign in");
-			await page.waitForSelector("[role='dialog'] [data-login-phase='awaiting_code']", T);
-			await page.click("[role='dialog'] >> text=Cancel");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-login-phase='awaiting_code']", T);
+			await page.click("[role='dialog']:not([aria-label='Account settings']) >> text=Cancel");
 			await page.click("[data-agent-list] >> text=Remove");
-			await page.click("[role='dialog'] button:has-text('Remove')");
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Remove')");
 			await page.waitForSelector("text=No agents connected", T);
 		} catch (err) {
 			await snapshotFailure("agent-cancel", [page]);
@@ -81,21 +81,21 @@ describe("agent accounts", () => {
 			await page.click("text=Add agent");
 			// The scripted test agent takes no key; the real ones offer both ways side by side.
 			await page.click("[role='menu'] >> text=Claude Code");
-			await page.waitForSelector("[role='dialog'] [data-agent-add-way='login'] >> text=Sign in with Claude Code", T);
-			await page.waitForSelector("[role='dialog'] [data-agent-add-way='key'] >> text=Use an API key", T);
-			await page.waitForSelector("[role='dialog'] >> text=/Anthropic API key \\(sk-ant-…\\)/", T);
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-agent-add-way='login'] >> text=Sign in with Claude Code", T);
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-agent-add-way='key'] >> text=Use an API key", T);
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) >> text=/Anthropic API key \\(sk-ant-…\\)/", T);
 			const field = page.locator("input[name='agent-api-key']");
 			expect(await field.getAttribute("type")).toBe("password");
 
 			// Not a key: said under the field, and nothing was sent.
 			await field.fill("too short");
-			await page.click("[role='dialog'] button:has-text('Add key')");
-			await page.waitForSelector("[role='dialog'] >> text=A key has no spaces or line breaks. Paste it again.", T);
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Add key')");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) >> text=A key has no spaces or line breaks. Paste it again.", T);
 			expect((await e2e.api<{ accounts: unknown[] }>("hannah", "/v1/agent-accounts")).accounts).toEqual([]);
 
 			await field.fill(KEY);
-			await page.click("[role='dialog'] button:has-text('Add key')");
-			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Add key')");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings'])", { state: "detached", ...T });
 			// Ready at once: no sign-in, in use, and marked as a key.
 			const row = page.locator("[data-agent-list] li [data-agent-auth='api_key']");
 			await row.waitFor(T);
@@ -112,12 +112,12 @@ describe("agent accounts", () => {
 
 			// Replace key: a new account takes the old one's place and stays the one in use.
 			await page.click("[data-agent-list] >> text=Replace key");
-			await page.waitForSelector("[role='dialog'] [data-agent-add-way='key']", T);
-			expect(await page.locator("[role='dialog'] [data-agent-add-way='login']").count()).toBe(0);
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) [data-agent-add-way='key']", T);
+			expect(await page.locator("[role='dialog']:not([aria-label='Account settings']) [data-agent-add-way='login']").count()).toBe(0);
 			expect(await field.inputValue()).toBe("");
 			await field.fill(NEXT);
-			await page.click("[role='dialog'] button:has-text('Replace key')");
-			await page.waitForSelector("[role='dialog']", { state: "detached", ...T });
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Replace key')");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings'])", { state: "detached", ...T });
 			const after = (await e2e.api<{ accounts: { id: string; auth: string; status: string; isActive: boolean }[] }>("hannah", "/v1/agent-accounts")).accounts;
 			expect(after.length).toBe(1);
 			expect(after[0]!.id).not.toBe(account!.id);
@@ -130,8 +130,8 @@ describe("agent accounts", () => {
 
 			// Removing asks first, and says it is a key that goes.
 			await page.click("[data-agent-list] >> text=Remove");
-			await page.waitForSelector("[role='dialog'] >> text=/deletes the stored key/", T);
-			await page.click("[role='dialog'] button:has-text('Remove')");
+			await page.waitForSelector("[role='dialog']:not([aria-label='Account settings']) >> text=/deletes the stored key/", T);
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Remove')");
 			await page.waitForSelector("text=No agents connected", T);
 		} catch (err) {
 			await snapshotFailure("agent-api-key", [page]);
@@ -158,12 +158,12 @@ describe("GitHub and repositories", () => {
 			await page.click("[data-repo-add] li >> text=Connect");
 			await page.waitForSelector("[data-repo-list] >> text=northport/billing-api", T);
 			await page.click("[data-repo-list] li:has-text('billing-api') >> text=Disconnect");
-			await page.click("[role='dialog'] button:has-text('Disconnect')");
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
 			await page.waitForFunction(() => !document.querySelector("[data-repo-list]")?.textContent?.includes("billing-api"), null, T);
 			// atlas is mounted in a workspace: the API refuses and the page says why.
 			await page.fill("input[name='repo-search']", "");
 			await page.click("[data-repo-list] li:has-text('northport/atlas') >> text=Disconnect");
-			await page.click("[role='dialog'] button:has-text('Disconnect')");
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
 			await page.waitForSelector("text=Remove this repository from its workspaces first.", T);
 		} catch (err) {
 			await snapshotFailure("repositories", [page]);
@@ -178,9 +178,9 @@ describe("GitHub and repositories", () => {
 		try {
 			await page.waitForSelector("text=@samortiz", T);
 			await page.click("text=Disconnect");
-			await page.click("[role='dialog'] button:has-text('Continue')");
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Continue')");
 			// A second step lists the repositories only this token could read, when there are any.
-			const removeRepos = page.locator("[role='dialog'] button:has-text('Disconnect')");
+			const removeRepos = page.locator("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
 			const gone = page.locator("text=GitHub is not connected");
 			await Promise.race([removeRepos.waitFor(T), gone.waitFor(T)]);
 			if (await removeRepos.isVisible()) await removeRepos.click();
