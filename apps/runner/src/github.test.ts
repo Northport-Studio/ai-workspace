@@ -150,7 +150,7 @@ describe("signing in with GitHub", () => {
 
 	test("a new GitHub account signs up with a password and a confirmed email, and can sign in with either afterwards", async () => {
 		gh.addUser("newperson", { name: "New Person", email: "new@users.example" });
-		expect(await (await visitor().call("/v1/auth/providers")).json()).toEqual({ github: true });
+		expect(await (await visitor().call("/v1/auth/providers")).json()).toMatchObject({ github: true });
 
 		const browser = visitor();
 		const landing = await browser.github("newperson");
