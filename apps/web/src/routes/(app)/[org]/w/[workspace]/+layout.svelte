@@ -311,7 +311,7 @@
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
 					<!-- The page and the bottom bar under it; the chat panel stands on the bar's bottom edge. -->
-					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:this={frameEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-frame>
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:this={frameEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--chat-cover:{cover}px" data-content>
 							{#if workspace.status === "provisioning"}
 								<div class="grid h-full place-items-center p-6">

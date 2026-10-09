@@ -567,7 +567,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.type("Sketches");
 			await alex.keyboard.press("Enter");
 			for (const page of both()) {
-				await until("the frame, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("Sketches · 0 blocks"));
+				await until("the frame, with its name and nothing inside", () => byId(page, groupId).locator("[data-group-title]").getAttribute("data-group-title").catch(() => ""), (t) => t === "Sketches");
 				expect(await members(page, groupId).count()).toBe(0);
 			}
 			expect(await alex.locator(`${TOP}:has([data-group-title])`).count()).toBe(groupsBefore + 1);

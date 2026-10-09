@@ -254,7 +254,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		}
 		if (gesture) return;
 		const target = event.target instanceof Element ? event.target : null;
-		const blockId = target?.closest<HTMLElement>("[data-bid]")?.dataset.bid ?? null;
+		// A frame's action bar is drawn apart from the frame (over everything): a press on it is a press on the frame.
+		const blockId = target?.closest<HTMLElement>("[data-bid]")?.dataset.bid ?? target?.closest<HTMLElement>("[data-frame-bar]")?.dataset.frameBar ?? null;
 		const noDrag = !!target?.closest(NO_DRAG) || onScrollbar(event);
 		const control = !!target?.closest(PRESSABLE);
 		const start = local(event);
@@ -323,7 +324,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		event.preventDefault();
 		abort();
 		const point = local(event);
-		const blockId = target?.closest<HTMLElement>("[data-bid]")?.dataset.bid;
+		const blockId = target?.closest<HTMLElement>("[data-bid]")?.dataset.bid ?? target?.closest<HTMLElement>("[data-frame-bar]")?.dataset.frameBar;
 		if (blockId && canvas.openBlockMenuAt(blockId, point)) return;
 		canvas.canvasMenu = point;
 		canvas.addAt = canvas.toCanvas(point);

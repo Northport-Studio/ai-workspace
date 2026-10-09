@@ -405,7 +405,7 @@
 						<WorkspaceCanvas canvas={view.canvas} tabs={viewTabs}>
 							{#snippet heading()}
 								<span class="flex items-center gap-1">
-									<span data-spec-overlay-toggle><Button variant={specOverlay ? "secondary" : "ghost"} size="sm" onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={16} />{specOverlay ? "Hide spec" : "Show spec"}</Button></span>
+									<span data-spec-overlay-toggle><Button variant={specOverlay ? "secondary" : "ghost"} size="sm" onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={16} /><span class="max-sm:sr-only">{specOverlay ? "Hide spec" : "Show spec"}</span></Button></span>
 								</span>
 							{/snippet}
 							{#snippet bar()}

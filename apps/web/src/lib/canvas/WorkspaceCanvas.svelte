@@ -299,7 +299,8 @@
 	<!-- On a phone: the view tabs and Select and Hand as icons, Add, and "…" for the rest (Fit and 100% too; a pinch zooms). It never clips. -->
 	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
 		{#if tabs}
-			<div class="flex flex-none" data-view-row-tabs>{@render tabs()}</div>
+			<!-- Where the row is short of room (a project's six views on a phone) the tabs scroll sideways; the tools never do. -->
+			<div class="flex min-w-[88px] shrink overflow-x-auto" data-view-row-tabs>{@render tabs()}</div>
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
 		<div class="flex flex-none" data-canvas-mode-switch>

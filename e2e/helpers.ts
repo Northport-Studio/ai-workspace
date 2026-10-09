@@ -28,6 +28,8 @@ export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number;
 export const topCount = (page: Page) => page.locator(`${TOP}:not([data-frame-member])`).count();
 export const blockWith = (page: Page, text: string) => page.locator(TOP, { hasText: text }).first();
 export const byId = (page: Page, id: string) => page.locator(`${TOP}[data-bid="${id}"]`);
+/** A selected block's action bar: in the block, or for a frame drawn over everything just above it. */
+export const barOf = (page: Page, id: string) => page.locator(`[data-canvas-layer] > :is([data-bid="${id}"], [data-frame-bar="${id}"])`).getByRole("toolbar", { name: "Block actions" });
 export const idOf = async (page: Page, text: string) => (await blockWith(page, text).getAttribute("data-bid"))!;
 
 /** Where a block is on the canvas, in canvas units (not screen pixels). */

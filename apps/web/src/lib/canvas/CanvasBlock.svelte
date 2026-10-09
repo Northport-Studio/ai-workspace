@@ -84,7 +84,7 @@
 	ondblclick={dblclick}
 	onresizestart={(handle, event) => startResize(canvas, block.id, handle, event)}
 	onresizereset={() => canvas.resetSize(block.id)}
-	toolbar={actions.length ? toolbar : undefined}
+	toolbar={actions.length && !frame ? toolbar : undefined}
 >
 	{#if (canvas.comments.openByBlock.get(block.id) ?? 0) > 0}
 		<div class="absolute right-[6px] top-[6px] z-10">
@@ -115,3 +115,11 @@
 		<Tree {canvas} {block} depth={far ? 2 : undefined} />
 	{/if}
 </BlockFrame>
+
+{#if frame && actions.length}
+	<!--
+		A frame lies under the blocks around it too: its bar is drawn over everything, above its top edge (and its badge), so no block
+		covers it. Not part of the frame's own box, so it neither lifts the frame over its blocks nor takes their clicks.
+	-->
+	<div class="absolute cursor-default" style="left:{rect.x}px;top:{rect.y - 50}px;z-index:20" data-nodrag="1" data-frame-bar={block.id}>{@render toolbar()}</div>
+{/if}

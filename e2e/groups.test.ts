@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -257,7 +257,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Its bar: its name and count, Fit to contents, Ungroup, "…" and Make a spec.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			const bar = byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" });
+			const bar = barOf(alex, ids.research);
 			expect(await bar.locator("[data-action-label]").innerText()).toBe("Research · 2 blocks");
 			expect(await bar.locator("button").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["fit", "ungroup", "more", "spec"]);
 			expect(await blockActionNames(bar)).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
@@ -378,7 +378,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.keyboard.press("Escape");
 			const wide = await boxOf(byId(alex, ids.rules));
 			await pick(alex, ids.rules);
-			await blockAction(byId(alex, ids.rules).getByRole("toolbar", { name: "Block actions" }), "Fit to contents");
+			await blockAction(barOf(alex, ids.rules), "Fit to contents");
 			await until("the frame fits its two blocks again", () => boxOf(byId(alex, ids.rules)), (b) => b.width < wide.width - 50);
 			expect(await inside(alex, ids.rules)).toBe(true);
 			await alex.keyboard.press("Escape");
@@ -431,7 +431,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// Into a project from the block's action bar. The block stays where it is; the project gets a copy, with what is inside the group.
 			await pick(alex, ids.rules);
-			const bar = byId(alex, ids.rules).getByRole("toolbar", { name: "Block actions" });
+			const bar = barOf(alex, ids.rules);
 			await blockAction(bar, "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			expect(await projectsMenu(alex).innerText()).toContain("Link this block into");
@@ -476,7 +476,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Link to project");
+			await blockAction(barOf(alex, ids.research), "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			expect(await projectsMenu(alex).innerText()).toContain("Link this block into");
 			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range"]);
@@ -557,7 +557,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("bigger", () => boxOf(byId(alex, ids.research)), (b) => b.width > tight.width + 100);
 			// Fit to contents: its blocks and 16px around them.
 			await pick(alex, ids.research);
-			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Fit to contents");
+			await blockAction(barOf(alex, ids.research), "Fit to contents");
 			const { zoom } = await viewOf(alex);
 			const held2 = await membersBox(alex, ids.research);
 			await until("fitted", () => boxOf(byId(alex, ids.research)), (b) => Math.abs(b.x - (held2.x - 16 * zoom)) < 2 && Math.abs(b.width - (held2.width + 32 * zoom)) < 2 && Math.abs(b.height - (held2.height + 32 * zoom)) < 2);
@@ -754,7 +754,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 					const at = (await onProject(id).locator("[data-group-title]").count()) ? await frameGrip(onProject(id)) : await grip(onProject(id));
 					await project.mouse.click(at.x, at.y);
 				};
-				const actions = (id: string) => onProject(id).getByRole("toolbar", { name: "Block actions" });
+				const actions = (id: string) => project.locator(`[data-container-canvas] [data-canvas-layer] > :is([data-bid="${id}"], [data-frame-bar="${id}"])`).getByRole("toolbar", { name: "Block actions" });
 
 				// A block linked from the workspace is there already: it can be unlinked, not taken.
 				await pickOn(ids.thread);
@@ -810,14 +810,14 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				// Taken again after it changed here: the workspace's block is updated where it is, not added a second time.
 				const at = await posOf(alex, reviewed);
 				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
-				await until("the project shows the new name", () => onProject(reviewed).innerText(), (t) => t.includes("Review notes · round 2"));
+				await until("the project shows the new name", () => onProject(reviewed).locator("[data-group-title]").getAttribute("data-group-title"), (t) => t === "Review notes · round 2");
 				await project.keyboard.press("Escape");
 				await pickOn(reviewed);
 				await blockAction(actions(reviewed), "Take into workspace");
 				const again = dialog(project, 'Take "Review notes · round 2" into the workspace?');
 				await again.waitFor({ timeout: 5000 });
 				await again.getByRole("button", { name: "Take into workspace" }).click();
-				for (const page of both()) await until("the workspace's group has the new name", () => byId(page, reviewed).innerText(), (t) => t.includes("Review notes · round 2"), 15_000);
+				for (const page of both()) await until("the workspace's frame has the new name", () => titleOfFrame(page, reviewed), (t) => t === "Review notes · round 2", 15_000);
 				expect(await posOf(alex, reviewed)).toEqual(at);
 				expect(await topCount(alex)).toBe(before + 2);
 			} catch (err) {
@@ -843,7 +843,11 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const before = await topCount(alex);
 			const name = alex.getByRole("textbox", { name: "Frame name" });
 			const plain = async (page: Page, id: string, title: string) => {
-				const text = await until("the empty frame", () => byId(page, id).innerText().catch(() => ""), (t) => t.includes(`${title} · 0 blocks`), 15_000);
+				await until("the empty frame", () => titleOfFrame(page, id).catch(() => ""), (t) => t === title, 15_000);
+				// Named and counted above it, or in its bar while it is selected.
+				const named = await page.locator(`${TOP_BLOCKS}[data-bid="${id}"] [data-frame-label], [data-frame-bar="${id}"] [data-action-label]`).first().innerText();
+				expect(named).toBe(`${title} · 0 blocks`);
+				const text = await byId(page, id).innerText();
 				for (const gone of ["Add a group", "other workspaces", "New group name", "Loading"]) expect(text).not.toContain(gone);
 				expect(await members(page, id).count()).toBe(0);
 				// Nothing to pick from and nothing to fill in: no options, no "Create", no "Cancel".
@@ -892,8 +896,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
-			await blockAction(byId(alex, old).getByRole("toolbar", { name: "Block actions" }), "Rename");
+			expect(await blockActionNames(barOf(alex, old))).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
+			await blockAction(barOf(alex, old), "Rename");
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");
 			await alex.keyboard.press("Enter");

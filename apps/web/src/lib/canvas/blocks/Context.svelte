@@ -70,6 +70,9 @@
 			onblur={(event) => canvas.rename(block.id, (event.currentTarget as HTMLInputElement).value)}
 			data-frame-rename
 		/>
+	{:else if hint}
+		<!-- In place of its name while blocks are held over it (or one of its own is held outside it): what letting go does. -->
+		<div class="pointer-events-none absolute -top-[30px] left-0 max-w-full truncate whitespace-nowrap rounded-control bg-accent px-2 py-0.5 text-small font-medium text-accent-contrast" role="status" data-frame-hint>{hint}</div>
 	{:else if !selected}
 		<div class="absolute -top-[24px] left-0 max-w-full truncate whitespace-nowrap text-small font-medium text-fg-muted" data-frame-label>{block.title} · {caption}</div>
 	{/if}
@@ -77,8 +80,5 @@
 		{#each MIDDLES as place (place)}
 			<span class="pointer-events-none absolute z-[8] size-[8px] rounded-control border border-focus bg-surface {place}" aria-hidden="true" data-frame-handle></span>
 		{/each}
-	{/if}
-	{#if hint}
-		<div class="pointer-events-none absolute left-2 top-2 z-[9] max-w-[calc(100%-16px)] truncate rounded-control bg-accent px-2 py-0.5 text-small font-medium text-accent-contrast" role="status" data-frame-hint>{hint}</div>
 	{/if}
 </div>
