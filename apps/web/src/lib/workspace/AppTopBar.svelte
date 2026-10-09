@@ -11,6 +11,7 @@
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
+	import { notifications } from "#lib/state/notifications.svelte.ts";
 	import NotificationsMenu from "./NotificationsMenu.svelte";
 	import type { WorkspaceNav } from "./nav.svelte.ts";
 
@@ -33,9 +34,13 @@
 		onfeedback?: () => void;
 		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
 		home?: boolean;
+		/** On a narrow window, the button that opens the projects drawer (workspace pages). */
+		projects?: { count: number; needsYou: number; open: boolean; onopen: () => void };
+		/** More rows of the phone's Menu panel (workspace settings); `close` closes the panel. */
+		menuRows?: Snippet<[close: () => void]>;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false, projects, menuRows }: Props = $props();
 
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
@@ -46,7 +51,7 @@
 	}
 </script>
 
-<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare} {onfeedback}>
+<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare} {onfeedback} menuDot={notifications.unread > 0}>
 	{#snippet switchers()}
 		<NavMenu
 			id="org"
@@ -83,6 +88,26 @@
 			empty="No workspaces match."
 			onaction={(action) => action.id === "new" && nav.openNew()}
 		/>
+		{#if projects}
+			<button
+				type="button"
+				class={["relative inline-flex h-11 flex-none items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-body text-fg", projects.open ? "bg-surface-active" : "bg-surface hover:bg-surface-hover"]}
+				aria-label="Projects, {projects.count}{projects.needsYou ? `, ${projects.needsYou} need you` : ''}"
+				aria-haspopup="dialog"
+				aria-expanded={projects.open}
+				data-projects-button
+				onclick={projects.onopen}
+			>
+				<Icon name="layers" size={16} /><span class="max-sm:hidden">Projects</span><span class="text-small text-fg-muted">{projects.count}</span>
+				{#if projects.needsYou}<span class="absolute right-[3px] top-[3px] size-2 rounded-full bg-accent" aria-hidden="true"></span>{/if}
+			</button>
+		{/if}
+	{/snippet}
+	{#snippet rows(close)}
+		<span class="contents sm:hidden">
+			{@render menuRows?.(close)}
+			<NotificationsMenu variant="menu" />
+		</span>
 	{/snippet}
 	{#snippet actions()}
 		{@render extra?.()}
@@ -97,7 +122,7 @@
 		>
 			<Icon name="search" size={16} /><span class="max-lg:hidden">Search</span><kbd class="rounded-control border border-line px-1.5 text-small max-lg:hidden">{searchKeys}</kbd>
 		</button>
-		<NotificationsMenu />
+		<span class="contents max-sm:hidden"><NotificationsMenu /></span>
 		{#if auth.user}
 			<button
 				bind:this={accountAnchor}
@@ -105,7 +130,7 @@
 				aria-label="Account"
 				aria-haspopup="menu"
 				aria-expanded={accountOpen}
-				class={["flex size-10 flex-none items-center justify-center rounded-full border-none transition-colors duration-150", accountOpen ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
+				class={["flex size-10 flex-none items-center justify-center rounded-full max-sm:size-11 border-none transition-colors duration-150", accountOpen ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]}
 				data-account-menu
 				onclick={() => (accountOpen = !accountOpen)}
 			>

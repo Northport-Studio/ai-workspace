@@ -5,7 +5,7 @@ description: How a workspace saves every change to git, and how to save by hand,
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/workspace/WorkspaceFooter.svelte
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
@@ -50,7 +50,8 @@ changes are kept and can be saved once it is back.
 ## Looking back
 
 The footer's left end shows the current entry, for example
-"a1b2c3d on main". Click it to open **Workspace history**: the latest
+"a1b2c3d on main" (on a phone, **History** is also in the footer's **…**
+menu). Click it to open **Workspace history**: the latest
 entries, each with its short id, message and age. Click an entry to see what
 it changed, file by file.
 

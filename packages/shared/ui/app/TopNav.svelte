@@ -24,15 +24,19 @@
 		onshare?: () => void;
 		/** Send feedback, offered in the phone's "Menu" panel (the footer has no room for it there). */
 		onfeedback?: () => void;
+		/** More rows at the end of the "Menu" panel (on a phone: settings, notifications); `close` closes it. */
+		rows?: Snippet<[close: () => void]>;
+		/** A dot on the "Menu" button on a phone: something in the panel is unread. */
+		menuDot?: boolean;
 	}
 
-	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare, onfeedback }: Props = $props();
+	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare, onfeedback, rows, menuDot = false }: Props = $props();
 	const uid = $props.id();
 </script>
 
 <!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
-<header class="@container relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav>
-	<Logo href={homeHref} markOnly size={24} label="Yard home" />
+<header class="@container relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
+	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:size-11 max-sm:justify-center" />
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}
 	</nav>
@@ -44,13 +48,14 @@
 	<div class="flex-1 @3xl:hidden"></div>
 	<button
 		type="button"
-		class={cx("inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg @3xl:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
+		class={cx("relative inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg max-sm:h-11 max-sm:px-2.5 @3xl:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
 		aria-expanded={menuOpen}
 		aria-controls={menuOpen ? `${uid}-menu` : undefined}
 		data-top-nav-menu
 		onclick={() => onmenu(!menuOpen)}
 	>
 		<Icon name="menu" size={16} />Menu
+		{#if menuDot}<span class="absolute right-[3px] top-[3px] size-2 rounded-full bg-accent sm:hidden" aria-label="Unread notifications" data-menu-dot></span>{/if}
 	</button>
 	<div class="flex flex-none items-center gap-1">
 		{@render actions()}
@@ -83,6 +88,10 @@
 					{#if link.count !== undefined}<span class="text-small text-fg-muted">{link.count}</span>{/if}
 				</a>
 			{/each}
+			{#if rows}
+				<span class="my-1 h-px flex-none bg-line sm:hidden" aria-hidden="true"></span>
+				{@render rows(() => onmenu(false))}
+			{/if}
 		</nav>
 	{/if}
 </header>

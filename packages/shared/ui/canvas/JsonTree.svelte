@@ -139,7 +139,7 @@
 		<button type="button" data-nodrag class="h-6 flex-none rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => setFold("all")}>Expand all</button>
 		<button type="button" data-nodrag class="h-6 flex-none rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => setFold("none")}>Collapse all</button>
 	</div>
-	<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain px-2.5 py-2 font-mono text-small text-fg-muted" data-json-body>
+	<div class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain px-2.5 py-2 font-mono text-small text-fg-muted" data-json-body data-scroll>
 		{#if matches && !matches.has("")}
 			<span class="font-sans text-fg-muted">Nothing matches “{query.trim()}”.</span>
 		{:else}

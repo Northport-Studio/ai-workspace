@@ -121,7 +121,7 @@
 						data-chat-tab-close={tab.id}
 						class={cx(
 							"mr-0.5 inline-grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50",
-							!active && "opacity-0 group-hover:opacity-100",
+							!active && "opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
 						)}
 						onclick={() => onclose?.(tab.id)}
 					>

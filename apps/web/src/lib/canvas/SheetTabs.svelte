@@ -129,7 +129,7 @@
 					{#if tab.id && (tab.canEdit || tab.canManage)}
 						<button
 							type="button"
-							class={["grid size-6 place-items-center rounded-control text-fg-muted hover:bg-surface-active hover:text-fg", selected || menu?.id === tab.id ? "visible" : "invisible group-hover:visible"]}
+							class={["grid size-6 place-items-center rounded-control text-fg-muted hover:bg-surface-active hover:text-fg", selected || menu?.id === tab.id ? "visible" : "invisible group-hover:visible [@media(hover:none)]:visible"]}
 							aria-label={`Board ${tab.name}: more`}
 							aria-hidden="true"
 							tabindex="-1"

@@ -110,6 +110,7 @@
 		bind:this={body}
 		bind:clientWidth={bodyWidth}
 		class={cx("relative -mx-[14px] min-h-0 flex-1 px-[14px]", maxLines === undefined ? "overflow-y-auto overflow-x-hidden overscroll-contain" : "overflow-hidden")}
+		data-scroll={maxLines === undefined ? "" : undefined}
 		style={maxLines === undefined ? undefined : `max-height:${Math.round(maxLines * LINE_PX)}px`}
 	>
 		{#if children}

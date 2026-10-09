@@ -14,6 +14,7 @@
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	const shell = useShell();
 	const session = useSession();
@@ -63,7 +64,7 @@
 	$effect(() => {
 		const first = items[0];
 		if (wanted || !first || !conflicts?.loaded) return;
-		if (window.matchMedia("(min-width: 900px)").matches) untrack(() => void goto(`${base}/conflicts?id=${first.id}`, { replaceState: true }));
+		if (!viewport.narrow) untrack(() => void goto(`${base}/conflicts?id=${first.id}`, { replaceState: true }));
 	});
 
 	const open = (id: string) => void goto(`${base}/conflicts?id=${id}`);

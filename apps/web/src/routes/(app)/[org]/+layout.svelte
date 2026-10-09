@@ -106,7 +106,7 @@
 </script>
 
 {#if org.notFound}
-	<div class="grid min-h-screen place-items-center bg-bg p-6 text-fg" data-page="org-not-found">
+	<div class="grid min-h-dvh place-items-center bg-bg p-6 text-fg pad-safe" data-page="org-not-found">
 		<div class="flex max-w-[400px] flex-col items-center gap-4 text-center">
 			<Logo href="/" />
 			<h1 class="m-0 mt-2 text-h2 font-bold">Organisation not found</h1>
@@ -117,7 +117,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="flex min-h-screen flex-col bg-bg text-fg">
+	<div class="flex min-h-dvh flex-col bg-bg text-fg pad-safe">
 		{#if !inWorkspace}
 			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()}>
 				{#snippet menus()}

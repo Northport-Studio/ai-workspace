@@ -36,7 +36,7 @@
 <Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
 <!-- One column, plain words and the real product: no gradients, no fake cursor, no step numbers. -->
-<div class="min-h-screen bg-bg text-fg">
+<div class="min-h-dvh bg-bg text-fg">
 	<SiteHeader {signedIn} />
 	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
 		<main class="text-reading">

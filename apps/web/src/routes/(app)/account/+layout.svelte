@@ -37,9 +37,9 @@
 </script>
 
 {#if standalone}
-	<div class="min-h-screen bg-bg"></div>
+	<div class="min-h-dvh bg-bg"></div>
 	<AccountSettingsDialog {tab} ontab={(next) => goto(`${page.url.pathname}?${ACCOUNT_PARAM}=${next}`, { replaceState: true })} onclose={() => goto("/app")} />
 {:else}
-	<div class="grid min-h-screen place-items-center bg-bg"><Spinner size={20} /></div>
+	<div class="grid min-h-dvh place-items-center bg-bg"><Spinner size={20} /></div>
 {/if}
 <div class="hidden">{@render children()}</div>

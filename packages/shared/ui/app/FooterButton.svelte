@@ -33,11 +33,12 @@
 	type="button"
 	{onclick}
 	aria-pressed={active}
+	title={label}
 	class={cx(
-		"flex h-7 flex-none items-center gap-1.5 whitespace-nowrap rounded-control border-none px-2 text-small transition-colors duration-150",
+		"flex h-7 min-w-0 flex-none items-center gap-1.5 whitespace-nowrap rounded-control border-none px-2 text-small transition-colors duration-150 max-sm:h-11 max-sm:flex-initial",
 		warn ? "bg-warn-bg text-warn-text hover:bg-warn-bg" : active ? "bg-surface-active text-fg" : "bg-transparent text-fg hover:bg-surface-hover",
 	)}
 >
 	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{:else if icon}<Icon name={icon} size={16} class="flex-none text-fg-muted" />{/if}
-	{label}
+	<span class="min-w-0 truncate">{label}</span>
 </button>

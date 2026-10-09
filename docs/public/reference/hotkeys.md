@@ -33,7 +33,7 @@ and on the Files view. Inside a terminal or the code editor,
 | `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a block's title, a settings page or an action (New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to a bar, or open it again. |
-| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (boards and projects) to a rail, or expand it. The choice holds on every page and is kept across reloads. |
+| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (boards and projects) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close the projects drawer). |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
@@ -75,6 +75,16 @@ chat.
 | hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
 | wheel | Pan; over a selected block that scrolls, scroll it. |
+
+On a touch screen:
+
+| Gesture | What it does |
+| --- | --- |
+| one finger, drag | Pan the board; on a selected block, move it; up and down on text longer than its block, scroll it. |
+| tap | Select a block, or clear the selection on empty board. |
+| two fingers, pinch | Zoom. |
+| long press on empty board, then drag | Select the blocks the box crosses. |
+| long press on a block | Open its menu. |
 
 Try the selection and group keys in the [board basics
 tutorial](../tutorials/canvas-basics.md).

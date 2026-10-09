@@ -4,3 +4,24 @@
 
 /* Shared components live outside this app; tell Tailwind to scan them. */
 @source "../../../packages/shared/ui";
+
+/* A page clear of a phone's notch, rounded corners and home indicator (the --safe-* tokens). */
+@utility pad-safe {
+	padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+
+/*
+ * On a phone, what a thumb uses in the frame's drawer and full-screen sheets (the projects, the chat, the terminal,
+ * git) is at least 44px. Links inside running text are inline, and keep their line height. A project row's quick
+ * actions (stop, close) are on its page there: the drawer has no room to make them that big.
+ */
+@media (max-width: 639.98px) {
+	:is([data-sheet-panel], [data-drawer]) :is(button, [role="button"], [role="tab"], a[href], select, summary, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+		min-height: 44px;
+		min-width: 44px;
+	}
+	[data-drawer] [data-row-actions] {
+		display: none;
+	}
+}

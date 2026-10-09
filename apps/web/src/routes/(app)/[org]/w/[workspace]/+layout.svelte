@@ -3,7 +3,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AvatarStack, Button, Icon, IconButton, NavMenu, OfflineBanner, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Button, Drawer, Icon, IconButton, NavMenu, OfflineBanner, Spinner } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
@@ -12,6 +12,7 @@
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import { OVERLAY_BELOW, viewport } from "#lib/state/viewport.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
@@ -128,19 +129,33 @@
 	const floatsOver = $derived(place === "board" && path === viewBase);
 	// One setting for every page: collapsed beside a project, it is collapsed on the board and the files too.
 	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
+	/** A narrow window has no room for the panel or its rail: the projects are a drawer from the top bar. */
+	const drawerMode = $derived(viewport.narrow);
+	// Going somewhere (a project picked in the drawer, Back) closes the drawer.
+	$effect(() => {
+		void page.url.pathname;
+		untrack(() => {
+			if (layout?.drawer) layout.drawer = false;
+		});
+	});
 	let contentWidth = $state(0);
 	let contentHeight = $state(0);
 	/** The board centres its selection bar in what the panel (or its 56px rail, 12px in) and the chat leave free. */
-	const insetLeft = $derived(!floatsOver ? 0 : projectsOpen && contentWidth > 900 ? 300 + 24 : 56 + 12);
+	const insetLeft = $derived(!floatsOver || drawerMode ? 0 : projectsOpen && contentWidth >= OVERLAY_BELOW ? 300 + 24 : 56 + 12);
 	let chatHeight = $state(0);
-	/** A narrow view has no room beside the chat: the selection bar goes above it. */
-	const insetBottom = $derived(contentWidth > 0 && contentWidth <= 900 && layout ? chatHeight + layout.chatRect.bottom + 4 : 0);
-	// Open or minimised to its bar, the chat sits at the bottom right: what floats at the bottom keeps clear of it.
-	/** On a narrow view the chat's bar lies across the bottom: a page (not the board, which keeps its selection bar clear itself) ends above it, so nothing is hidden under it. */
-	const reserveBottom = $derived(!floatsOver && layout && layout.chat === "minimised" && contentWidth > 0 && contentWidth <= 900 ? chatHeight + layout.chatRect.bottom + 4 : 0);
-	const insetRight = $derived(layout && contentWidth > 900 ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
+	/**
+	 * What lies over the bottom of the view, worked out once for the board, the project pages and the files. The
+	 * footer and the board tabs are in the flow; so is a phone's chat bar (it sits right above the footer). Between
+	 * 640 and 900px the chat floats: its bar lies across the bottom, so what is at the bottom keeps above it.
+	 */
+	const bottomInset = $derived(!layout || viewport.phone || contentWidth === 0 || contentWidth >= OVERLAY_BELOW ? 0 : chatHeight + layout.chatRect.bottom + 4);
+	/** The board lifts its selection bar above that. */
+	const insetBottom = $derived(bottomInset);
+	/** A page (not the board, which keeps its selection bar clear itself) ends above the minimised chat, so nothing is hidden under it. */
+	const reserveBottom = $derived(!floatsOver && layout?.chat === "minimised" ? bottomInset : 0);
+	const insetRight = $derived(layout && contentWidth >= OVERLAY_BELOW ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
 	$effect(() =>
-		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => layout?.toggleSidebar() }]),
+		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) }]),
 	);
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
@@ -200,7 +215,7 @@
 <svelte:head><title>{workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
 
 <!-- Covers the org layout: the workspace is a full-window surface. -->
-<div class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg text-fg" data-page="workspace">
+<div class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg pl-[var(--safe-left)] pr-[var(--safe-right)] pt-[var(--safe-top)] text-fg" data-page="workspace">
 	{#key session}
 		{#if !session || session.loading}
 			<div class="grid h-full place-items-center"><Spinner size={18} /></div>
@@ -241,6 +256,7 @@
 					{ label: "Files", href: `${base}/files`, current: place === "files" },
 				]}
 				onsearch={() => palette.show()}
+				projects={drawerMode && !settingUp ? { count: session.containers.length, needsYou, open: layout.drawer, onopen: () => (layout.drawer = true) } : undefined}
 			>
 				{#snippet menus()}
 					<NavMenu
@@ -287,8 +303,16 @@
 				{/snippet}
 				{#snippet extra()}
 					<span class="hidden md:flex" data-presence><AvatarStack people={session!.everyone} /></span>
-					<IconButton label="Workspace settings" onclick={() => openSettings("general")}><Icon name="gear" size={20} /></IconButton>
+					<!-- A phone has this as a row of the Menu panel instead (`menuRows`). -->
+					<span class="contents max-sm:hidden">
+						<IconButton label="Workspace settings" onclick={() => openSettings("general")}><Icon name="gear" size={20} /></IconButton>
+					</span>
 					<Button variant="secondary" size="md" class="max-sm:hidden" onclick={() => (shareOpen = true)}>Share</Button>
+				{/snippet}
+				{#snippet menuRows(close)}
+					<button type="button" class="flex min-h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" data-menu-settings onclick={() => (close(), openSettings("general"))}>
+						<Icon name="gear" size={16} class="text-fg-muted" />Workspace settings
+					</button>
 				{/snippet}
 			</AppTopBar>
 
@@ -297,7 +321,7 @@
 			{/if}
 
 			<div class="relative flex min-h-0 flex-1">
-				{#if !settingUp && !floatsOver}
+				{#if !settingUp && !floatsOver && !drawerMode}
 					<ContainersSidebar {session} open={projectsOpen} place="beside" ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
@@ -328,16 +352,20 @@
 						{:else}
 							{@render children()}
 						{/if}
-						{#if !settingUp && floatsOver}
+						{#if !settingUp && floatsOver && !drawerMode}
 							<!-- Over the board's left edge, under its toolbar row: the board keeps its full width. -->
 							<div class={["absolute left-3 top-[60px] z-30 flex", projectsOpen ? "bottom-3" : "max-h-[calc(100%-72px)]"]} data-sidebar-frame="left" data-floating="true">
 								<ContainersSidebar {session} open={projectsOpen} place="float" ontoggle={(open) => layout.setSidebar(open)} />
 							</div>
 						{/if}
-						{#if !settingUp}
+						{#if !settingUp && !viewport.phone}
 							<ChatWindow {session} {layout} bounds={{ width: contentWidth, height: contentHeight }} bind:height={chatHeight} />
 						{/if}
 					</div>
+					{#if !settingUp && viewport.phone}
+						<!-- A phone's chat bar lies across the bottom, above the footer, so nothing is under it. -->
+						<ChatWindow {session} {layout} bounds={{ width: contentWidth, height: contentHeight }} bind:height={chatHeight} />
+					{/if}
 
 					{#if panel}
 						<BottomArea {session} {panel} />
@@ -346,6 +374,11 @@
 				</div>
 			</div>
 
+			{#if drawerMode && layout.drawer && !settingUp}
+				<Drawer label="Projects" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
+					<ContainersSidebar {session} open place="drawer" ontoggle={(open) => (layout.drawer = open)} />
+				</Drawer>
+			{/if}
 			{#if shareOpen}
 				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
 			{/if}

@@ -27,6 +27,10 @@ are listed in the left sidebar, under the workspace's **Boards**, and in the
 **Boards** button, then one status icon per project (`⌘B`, or `Ctrl+B`).
 Open or collapsed is one setting for the board, the Files view and every
 project page, and it is kept across reloads.
+On a window narrower than 900px, a phone or a tablet, there is no sidebar:
+the **Projects** button in the top bar (with the number of projects) opens
+the boards and the projects as a drawer from the left. Pick one to go to it;
+tap outside, press `Esc` or swipe the drawer to the left to close it.
 
 ## Create a spec
 

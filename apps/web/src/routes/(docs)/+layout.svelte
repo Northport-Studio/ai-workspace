@@ -14,7 +14,7 @@
 	const currentTitle = $derived(nav.flatMap((s) => s.groups.flatMap((g) => g.pages)).find((p) => p.slug === current)?.title ?? "Docs");
 </script>
 
-<div class="min-h-screen bg-bg text-fg">
+<div class="min-h-dvh bg-bg text-fg pad-safe">
 	<header class="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg px-4 md:gap-6 md:px-6" data-docs-header>
 		<a href="/docs" class="flex flex-none items-center gap-2 text-fg no-underline" aria-label="Yard docs">
 			<Logo markOnly size={24} />
@@ -33,7 +33,7 @@
 	<div class="mx-auto flex max-w-[1440px]">
 		<!-- Wide screens: the list beside the page. Narrow ones: a "Menu" disclosure above it, which works without scripts. -->
 		<aside class="hidden w-[272px] flex-none border-r border-line lg:block">
-			<div class="sticky top-16 max-h-[calc(100vh-64px)] overflow-y-auto px-4 py-8">
+			<div class="sticky top-16 max-h-[calc(100dvh-64px)] overflow-y-auto px-4 py-8">
 				<DocsSidebar {nav} {current} />
 			</div>
 		</aside>

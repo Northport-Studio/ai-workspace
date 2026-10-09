@@ -21,8 +21,10 @@ Yard's servers.
 
 ## Open a terminal
 
-Choose **Terminal** in the footer of a workspace. A panel opens at the
-bottom of the page with the terminal of what you have open:
+Choose **Terminal** in the footer of a workspace (on a phone, it is in the
+footer's **…** menu, and the terminal fills the screen with a close button).
+A panel opens at the bottom of the page with the terminal of what you have
+open:
 
 - in the workspace, the workspace's own container, in the workspace's
   files;

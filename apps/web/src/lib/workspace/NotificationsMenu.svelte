@@ -6,6 +6,13 @@
 	import { notifications, type NotificationDto } from "#lib/state/notifications.svelte.ts";
 	import { relativeTime } from "./time.ts";
 
+	interface Props {
+		/** `icon` in the top bar; `menu`, a row of the phone's Menu panel. */
+		variant?: "icon" | "menu";
+	}
+
+	let { variant = "icon" }: Props = $props();
+
 	let open = $state(false);
 	let anchor = $state<HTMLElement | null>(null);
 
@@ -25,6 +32,12 @@
 	}
 </script>
 
+{#if variant === "menu"}
+	<button bind:this={anchor} type="button" class={["flex min-h-11 w-full items-center gap-2 rounded-control border-none px-3 text-left text-body text-fg", open ? "bg-surface-active" : "bg-transparent hover:bg-surface-hover"]} aria-expanded={open} data-notifications="menu" data-unread={notifications.unread} onclick={() => (open = !open)}>
+		<Icon name="bell" size={16} class="text-fg-muted" /><span class="flex-1">Notifications</span>
+		{#if notifications.unread > 0}<span class="flex items-center gap-1.5 text-small text-fg-muted"><span class="size-2 rounded-full bg-accent" aria-hidden="true"></span>{notifications.unread} unread</span>{/if}
+	</button>
+{:else}
 <span bind:this={anchor} class="relative flex flex-none" data-notifications data-unread={notifications.unread}>
 	<IconButton label={notifications.unread ? `Notifications, ${notifications.unread} unread` : "Notifications"} active={open} onclick={() => (open = !open)}>
 		<Icon name="bell" size={20} />
@@ -33,9 +46,10 @@
 		<span class="pointer-events-none absolute right-[5px] top-[5px] h-[7px] w-[7px] rounded-full border border-bg bg-accent" data-unread-dot></span>
 	{/if}
 </span>
+{/if}
 
 {#if open}
-	<Popover {anchor} placement="bottom-end" width={360} padding={8} maxHeight={420} label="Notifications" onclose={() => (open = false)}>
+	<Popover {anchor} placement={variant === "menu" ? "bottom-start" : "bottom-end"} width={360} padding={8} maxHeight={420} label="Notifications" onclose={() => (open = false)}>
 		<div class="flex items-center gap-[8px] px-[8px] pb-[8px] pt-[4px]">
 			<span class="flex-1 text-small font-medium text-fg-muted">Notifications{notifications.unread ? ` (${notifications.unread} unread)` : ""}</span>
 			{#if notifications.unread > 0}

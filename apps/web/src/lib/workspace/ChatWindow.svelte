@@ -4,10 +4,13 @@
 	 * its top edge, its left edge and its top-left corner (by pointer or arrow keys), expanded to the full height of the
 	 * view (its width kept) and minimised to a small bar (⇧⌘J) that still shows what the agent does and takes a message.
 	 * It never covers the focused element: when focus lands under it, it minimises (WCAG 2.2 Focus Not Obscured).
+	 * On a phone it is a 48px bar across the bottom, above the footer, that opens the chat as a full-screen sheet.
 	 */
 	import { untrack } from "svelte";
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { Icon, Sheet, Status } from "@yard/shared/ui";
 	import { CHAT_MIN, type WorkspaceLayout } from "#lib/state/layout.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ChatSidebar from "./ChatSidebar.svelte";
 
@@ -101,7 +104,7 @@
 	$effect(() => {
 		const onFocus = (event: FocusEvent) => {
 			const target = event.target as HTMLElement | null;
-			if (!windowEl || !target || windowEl.contains(target) || layout.chat === "minimised" || !(target instanceof HTMLElement)) return;
+			if (viewport.phone || !windowEl || !target || windowEl.contains(target) || layout.chat === "minimised" || !(target instanceof HTMLElement)) return;
 			const a = target.getBoundingClientRect();
 			const b = windowEl.getBoundingClientRect();
 			// Entirely under the window (what WCAG 2.2 Focus Not Obscured forbids); a large element only partly behind it is still seen.
@@ -115,6 +118,29 @@
 	});
 </script>
 
+{#if viewport.phone}
+	{@const chat = session.chat}
+	{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
+	{@const asking = !!chat?.openQuestions}
+	{#if minimised}
+		<!-- One full-width bar of 48px; the frame puts it right above the footer. Open, the sheet covers the screen instead. -->
+		<section bind:clientHeight={shown} aria-label="Chat" class="flex h-12 flex-none border-t border-line bg-surface" data-chat-window="minimised" data-chat-bar-phone data-tap-region="chat bar">
+			<div class="flex min-w-0 flex-1" data-chat-bar data-chat-status={chat?.status}>
+				<button type="button" class="flex min-w-0 flex-1 items-center gap-2 border-none bg-transparent px-4 text-left text-body text-fg hover:bg-surface-hover" aria-haspopup="dialog" aria-label="Open chat: {agentName} {!chat ? '' : asking ? 'is waiting for your answer' : chat.running ? 'is working' : 'is ready'}" onclick={() => layout.setChat("open")}>
+					{#if asking}<Status variant="icon" tone="warn" label="Needs input" />{:else if chat?.running}<Status variant="icon" tone="info" label="Working" />{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
+					<span class="min-w-0 flex-1 truncate"><b class="font-bold">{agentName}</b> <span class="text-fg-muted">{!chat ? "" : asking ? "is waiting for your answer" : chat.running ? "is working" : "is ready"}</span></span>
+					{#if asking}<span class="flex-none rounded-control bg-warn-bg px-2 text-small font-medium text-warn-text" data-chat-question-badge>Question</span>{/if}
+					<Icon name="chevron-up" size={16} class="flex-none text-fg-muted" />
+				</button>
+			</div>
+		</section>
+		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} />
+	{:else}
+		<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
+			<ChatSidebar {session} {shortcut} sheet onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} />
+		</Sheet>
+	{/if}
+{:else}
 <section
 	bind:this={windowEl}
 	bind:clientHeight={shown}
@@ -136,7 +162,7 @@
 			aria-valuemax={Math.round(room)}
 			aria-valuenow={Math.round(height)}
 			aria-valuetext="{Math.round(height)} pixels high"
-			class="group absolute inset-x-4 top-0 z-10 flex h-2 cursor-ns-resize justify-center focus-visible:-outline-offset-2"
+			class="group absolute inset-x-4 top-0 z-10 flex h-2 cursor-ns-resize touch-none justify-center focus-visible:-outline-offset-2"
 			data-chat-resize="top"
 			onpointerdown={(event) => resize("top", event)}
 			onkeydown={(event) => resizeKey("top", event)}
@@ -151,7 +177,7 @@
 			aria-valuemax={Math.round(Math.max(CHAT_MIN.width, bounds.width - 16))}
 			aria-valuenow={Math.round(width)}
 			aria-valuetext="{Math.round(width)} pixels wide"
-			class="group absolute inset-y-4 left-0 z-10 flex w-2 cursor-ew-resize items-center focus-visible:-outline-offset-2"
+			class="group absolute inset-y-4 left-0 z-10 flex w-2 cursor-ew-resize touch-none items-center focus-visible:-outline-offset-2"
 			data-chat-resize="left"
 			onpointerdown={(event) => resize("left", event)}
 			onkeydown={(event) => resizeKey("left", event)}
@@ -163,7 +189,7 @@
 			aria-label="Resize the chat"
 			aria-valuenow={Math.round(width)}
 			aria-valuetext="{Math.round(width)} by {Math.round(height)} pixels"
-			class="absolute left-0 top-0 z-10 size-4 cursor-nwse-resize focus-visible:-outline-offset-2"
+			class="absolute left-0 top-0 z-10 size-4 cursor-nwse-resize touch-none pointer-coarse:size-6 focus-visible:-outline-offset-2"
 			data-chat-resize="corner"
 			onpointerdown={(event) => resize("corner", event)}
 			onkeydown={(event) => resizeKey("corner", event)}
@@ -171,3 +197,4 @@
 	{/if}
 	<ChatSidebar {session} {shortcut} {minimised} {expanded} onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} ontogglefull={() => layout.toggleChatExpanded()} ondragstart={move} />
 </section>
+{/if}

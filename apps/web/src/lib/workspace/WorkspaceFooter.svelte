@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { ConfirmDialog, FooterBar, Icon, FooterButton, HealthCard, HistoryList, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
+	import { ConfirmDialog, FooterBar, Icon, IconButton, FooterButton, HealthCard, HistoryList, Menu, MenuDivider, MenuItem, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
 	import { loadSource } from "@yard/shared";
 	import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { errorText } from "#lib/state/nav.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
@@ -60,6 +61,9 @@
 		return { label: "Connected", dot: "ok" };
 	});
 	let healthAnchor = $state<HTMLElement | null>(null);
+	/** A phone's "…" menu: History, Git, Terminal and conflicts, which do not fit in its footer. */
+	let moreAnchor = $state<HTMLElement | null>(null);
+	let moreButton = $state<HTMLElement | null>(null);
 	let healthTab = $state<HealthTab>("connection");
 
 	// The chip goes away once everything is saved, and its popover with it.
@@ -73,11 +77,11 @@
 		healthAnchor = healthAnchor ? null : (event.currentTarget as HTMLElement);
 	}
 
-	function toggleHistory(event: MouseEvent) {
+	function toggleHistory(event: MouseEvent | HTMLElement) {
 		saveAnchor = null;
 		healthAnchor = null;
 		if (historyAnchor) return void (historyAnchor = null);
-		historyAnchor = event.currentTarget as HTMLElement;
+		historyAnchor = event instanceof HTMLElement ? event : (event.currentTarget as HTMLElement);
 		if (session.runnerOnline) void history?.load();
 	}
 
@@ -149,13 +153,23 @@
 				{/if}
 			</span>
 		{/if}
-		{#if conflictCount > 0}
+		{#if viewport.phone}
+			<!-- A phone's footer has room for the branch, the unsaved pill and the status: the rest is in "…". -->
+			<span class="contents" data-footer-more>
+				<IconButton label={conflictCount ? `More, ${conflictCount} conflict${conflictCount === 1 ? "" : "s"}` : "More"} size={44} active={moreAnchor !== null} class="relative" onclick={(event) => ((moreButton = event.currentTarget as HTMLElement), (moreAnchor = moreAnchor ? null : moreButton))}>
+					<Icon name="dots" size={20} />
+					{#if conflictCount > 0}<span class="absolute right-[8px] top-[8px] size-2 rounded-full bg-danger" aria-hidden="true"></span>{/if}
+				</IconButton>
+			</span>
+		{:else if conflictCount > 0}
 			<!-- Two changes to one file that could not be merged wait for someone to decide. -->
 			<span class="contents" data-footer-conflicts><FooterButton label={`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`} dot="danger" active={session.view === "conflicts"} onclick={() => session.openConflict()} /></span>
 		{/if}
-		<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
-		{#if terminal}
-			<FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={() => layout.togglePanel("terminal")} />
+		{#if !viewport.phone}
+			<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
+			{#if terminal}
+				<FooterButton label="Terminal" active={layout.panel === "terminal"} onclick={() => layout.togglePanel("terminal")} />
+			{/if}
 		{/if}
 	{/snippet}
 	{#snippet right()}
@@ -165,6 +179,18 @@
 		<span class="contents" data-footer-status data-lagging={lag ?? undefined} data-load={load?.level ?? "normal"} data-load-source={loadSource(load) ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
 	{/snippet}
 </FooterBar>
+
+{#if moreAnchor}
+	<Menu anchor={moreAnchor} placement="top-start" width={240} label="More" onclose={() => (moreAnchor = null)}>
+		<MenuItem onselect={() => ((moreAnchor = null), moreButton && toggleHistory(moreButton))}>History</MenuItem>
+		<MenuItem onselect={() => ((moreAnchor = null), layout.togglePanel("git"))}>Git</MenuItem>
+		{#if terminal}<MenuItem onselect={() => ((moreAnchor = null), layout.togglePanel("terminal"))}>Terminal</MenuItem>{/if}
+		{#if conflictCount > 0}
+			<MenuDivider />
+			<MenuItem tone="danger" onselect={() => ((moreAnchor = null), session.openConflict())}>{conflictCount} conflict{conflictCount === 1 ? "" : "s"}</MenuItem>
+		{/if}
+	</Menu>
+{/if}
 
 {#if historyAnchor}
 	<!-- 5px above the footer and 8px in from its left end, as in the design. -->

@@ -140,6 +140,12 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
  * choice is kept per browser, so it stays open on later visits to the same kind of page.
  */
 export async function showProjects(page: Page): Promise<void> {
+	// A narrow window has no panel: the top bar's Projects button opens them as a drawer.
+	if ((page.viewportSize()?.width ?? 1440) < 900) {
+		await page.locator("[data-projects-button]").click();
+		await page.locator("[data-projects-panel='drawer']").waitFor({ timeout: 20_000 });
+		return;
+	}
 	const panel = page.locator("[data-projects-panel]").first();
 	await panel.waitFor({ timeout: 20_000 });
 	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show projects" }).click();

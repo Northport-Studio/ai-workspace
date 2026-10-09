@@ -22,6 +22,7 @@ instance. Use it for an idea, something that went wrong, or anything else.
 
 In a workspace, choose **Send feedback** (the megaphone) at the right end of
 the footer, the bar along the bottom. It opens the **Send feedback** dialog.
+On a phone it is the **Send feedback** row in the top bar's **Menu**.
 
 ## Send feedback
 

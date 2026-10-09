@@ -1,5 +1,6 @@
 import type { Preferences } from "@yard/shared/contract";
 import { preferences } from "./preferences.svelte.ts";
+import { OVERLAY_BELOW, viewport } from "./viewport.svelte.ts";
 
 /** Where the layout was kept before it followed the account; read once so nobody loses theirs. */
 const LEGACY_KEY = "yard:workspace-layout";
@@ -7,8 +8,7 @@ const LEGACY_KEY = "yard:workspace-layout";
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 520;
 export const PANEL_MIN = 120;
-/** Under this width the sidebars lie over the canvas instead of squeezing it. */
-export const OVERLAY_BELOW = 900;
+export { OVERLAY_BELOW };
 const COMPACT_BELOW = 1150;
 
 export type PanelKind = "terminal" | "git";
@@ -90,6 +90,8 @@ export class WorkspaceLayout {
 	/** The chat starts open; minimised to its bar when asked. */
 	chat = $state<ChatMode>("open");
 	chatRect = $state<ChatRect>({ ...CHAT_DEFAULT });
+	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
+	drawer = $state(false);
 
 	#saveFrame(): void {
 		try {
@@ -145,18 +147,12 @@ export class WorkspaceLayout {
 			// Storage is blocked: nothing to tidy.
 		}
 		const frame = readFrame();
-		// A small window keeps its room for the page: the projects panel starts as its rail and the chat as its bar.
-		const small = window.innerWidth < OVERLAY_BELOW;
-		if (small) {
-			this.sidebarOpen = false;
-			this.chat = "minimised";
-		}
 		if (typeof frame.sidebarOpen === "boolean") this.sidebarOpen = frame.sidebarOpen;
 		// Kept per place before: open if it was open anywhere.
 		else if (frame.projects) this.sidebarOpen = Object.values(frame.projects).some((open) => open === true);
 		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
 		if (frame.chatRect && typeof frame.chatRect.width === "number") this.chatRect = { ...CHAT_DEFAULT, ...frame.chatRect };
-		const width = window.innerWidth;
+		const width = viewport.width;
 		const stored = read();
 		if (stored) {
 			this.#apply(stored);
@@ -166,10 +162,9 @@ export class WorkspaceLayout {
 			this.rightWidth = 300;
 		}
 		// Overlaid sidebars would hide the canvas, so a small window always starts with them closed.
-		if (width < OVERLAY_BELOW) {
-			this.leftOpen = false;
-			this.rightOpen = false;
-		}
+		if (viewport.narrow) this.#narrowed(true);
+		// Rotating a phone or resizing the window re-applies the layout: overlays close when it becomes narrow, the saved layout comes back when it becomes wide.
+		this.#stopFollowing = viewport.onNarrowChange((narrow) => (narrow ? this.#narrowed(true) : this.#widened()));
 		// The account's copy arrives a moment later; it wins unless the layout was changed meanwhile.
 		preferences.onLoad((value) => {
 			if (!this.#touched && value.layout) this.#apply(value.layout);
@@ -178,6 +173,41 @@ export class WorkspaceLayout {
 	}
 
 	#touched = false;
+	#stopFollowing: (() => void) | null = null;
+	/** Where the projects panel and the chat were before the window became narrow, to give them back when it widens. */
+	#wide: { sidebarOpen: boolean; chat: ChatMode } | null = null;
+
+	/** The window became (or starts) narrow: overlays would hide the page, so they close and the chat minimises. */
+	#narrowed(remember = false): void {
+		if (remember) this.#wide = { sidebarOpen: this.sidebarOpen, chat: this.chat };
+		this.leftOpen = false;
+		this.rightOpen = false;
+		this.leftPeek = false;
+		this.rightPeek = false;
+		this.sidebarOpen = false;
+		this.chat = "minimised";
+	}
+
+	/** The window became wide again: the saved layout comes back. */
+	#widened(): void {
+		this.drawer = false;
+		const frame = readFrame();
+		this.sidebarOpen = this.#wide?.sidebarOpen ?? frame.sidebarOpen === true;
+		this.chat = this.#wide?.chat ?? (frame.chat === "minimised" || frame.chat === "expanded" ? frame.chat : "open");
+		this.#wide = null;
+		const stored = read();
+		if (stored) this.#apply(stored);
+		else {
+			this.leftOpen = true;
+			this.rightOpen = true;
+		}
+	}
+
+	/** Stops following the window's size (the workspace closed). */
+	dispose(): void {
+		this.#stopFollowing?.();
+		this.#stopFollowing = null;
+	}
 
 	#apply(stored: Stored): void {
 		if (typeof stored.leftWidth === "number") this.leftWidth = clamp(stored.leftWidth, SIDEBAR_MIN, SIDEBAR_MAX);
@@ -187,7 +217,7 @@ export class WorkspaceLayout {
 		if (typeof stored.leftPinned === "boolean") this.leftPinned = stored.leftPinned;
 		if (typeof stored.rightPinned === "boolean") this.rightPinned = stored.rightPinned;
 		// Overlaid sidebars would hide the canvas, so a small window keeps them closed.
-		if (window.innerWidth < OVERLAY_BELOW) return;
+		if (viewport.narrow) return;
 		if (typeof stored.leftOpen === "boolean") this.leftOpen = stored.leftOpen;
 		if (typeof stored.rightOpen === "boolean") this.rightOpen = stored.rightOpen;
 	}
@@ -195,7 +225,7 @@ export class WorkspaceLayout {
 	#save(): void {
 		this.#touched = true;
 		// Open/closed is remembered from wide windows only: closing an overlay on a phone says nothing about the desktop.
-		const wide = window.innerWidth >= OVERLAY_BELOW;
+		const wide = !viewport.narrow;
 		preferences.update({
 			layout: {
 				...(wide ? { leftOpen: this.leftOpen, rightOpen: this.rightOpen } : {}),
@@ -226,7 +256,7 @@ export class WorkspaceLayout {
 	/** Whether the sidebar floats over the canvas instead of docking: unpinned, on a window wide enough to dock at all. */
 	floats(side: "left" | "right"): boolean {
 		const pinned = side === "left" ? this.leftPinned : this.rightPinned;
-		return !pinned && typeof window !== "undefined" && window.innerWidth >= OVERLAY_BELOW;
+		return !pinned && !viewport.narrow;
 	}
 
 	/** Shows or hides an unpinned sidebar over the canvas. */
@@ -239,7 +269,7 @@ export class WorkspaceLayout {
 		if (this.floats("left")) return this.peek("left", !this.leftPeek);
 		this.leftOpen = !this.leftOpen;
 		// Two overlays do not fit on a small window.
-		if (this.leftOpen && window.innerWidth < OVERLAY_BELOW) this.rightOpen = false;
+		if (this.leftOpen && viewport.narrow) this.rightOpen = false;
 		this.#save();
 	}
 
@@ -262,7 +292,7 @@ export class WorkspaceLayout {
 		delta = Math.round(delta);
 		if (part === "left") this.leftWidth = clamp(this.#origin + delta, SIDEBAR_MIN, SIDEBAR_MAX);
 		else if (part === "right") this.rightWidth = clamp(this.#origin - delta, SIDEBAR_MIN, SIDEBAR_MAX);
-		else this.panelHeight = clamp(this.#origin - delta, PANEL_MIN, Math.max(PANEL_MIN, window.innerHeight - 220));
+		else this.panelHeight = clamp(this.#origin - delta, PANEL_MIN, Math.max(PANEL_MIN, viewport.height - 220));
 	}
 
 	endResize(): void {

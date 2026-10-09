@@ -34,9 +34,11 @@
 		class?: string;
 		/** A column of icon buttons, each with a tooltip to its right naming it and its keys (the canvas's bottom-left corner). */
 		vertical?: boolean;
+		/** 44px buttons (a phone). */
+		large?: boolean;
 	}
 
-	let { tools, ontool, class: klass = "", vertical = false }: Props = $props();
+	let { tools, ontool, class: klass = "", vertical = false, large = false }: Props = $props();
 </script>
 
 <div
@@ -95,7 +97,8 @@
 			aria-expanded={tool.expanded}
 			aria-pressed={tool.pressed}
 			class={cx(
-				"flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-control border-none text-body font-medium text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 disabled:hover:bg-transparent",
+				"flex items-center justify-center gap-1.5 rounded-control border-none text-body font-medium text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 disabled:hover:bg-transparent",
+				large ? "h-11 min-w-11" : "h-9 min-w-9",
 				tool.iconOnly ? "px-2" : "px-3",
 				tool.primary || tool.expanded || tool.pressed ? "bg-surface-active" : "bg-transparent",
 			)}

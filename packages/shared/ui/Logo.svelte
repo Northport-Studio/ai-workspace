@@ -9,9 +9,11 @@
 		label?: string;
 		/** `accent` draws the mark in the orange accent; `current` in the text colour, where colour is not wanted. */
 		tone?: "accent" | "current";
+		/** More classes for the link (a larger tap target on a phone). */
+		class?: string;
 	}
 
-	let { href, markOnly = false, size = 24, label = "Yard", tone = "accent" }: Props = $props();
+	let { href, markOnly = false, size = 24, label = "Yard", tone = "accent", class: klass = "" }: Props = $props();
 
 	/** The mark: a three-by-three yard of plots, the full ones drawing a Y. One colour, `currentColor`. */
 	const LIT = [true, false, true, false, true, false, false, true, false];
@@ -27,7 +29,7 @@
 {/snippet}
 
 {#if href}
-	<a {href} class="flex flex-none items-center gap-2 rounded-control text-fg no-underline" aria-label={label}>{@render mark()}</a>
+	<a {href} class={["flex flex-none items-center gap-2 rounded-control text-fg no-underline", klass]} aria-label={label}>{@render mark()}</a>
 {:else}
 	<span class="flex items-center gap-2">{@render mark()}</span>
 {/if}

@@ -68,6 +68,11 @@ contexts](../features/groups-and-contexts.md).
 - Press `H` for the hand and drag the board, or hold `Space` and drag in
   any mode. `V` goes back to selecting.
 - Scroll to pan; `⌘/Ctrl` + scroll or a pinch zooms.
+- On a phone or a tablet, drag with one finger to pan and pinch to zoom.
+  A tap selects a block and a drag on the selected block moves it. Hold a
+  finger still on empty board, then drag, to select several; hold it on a
+  block for its menu. On a phone the toolbar keeps Select, Hand and
+  **Note**; the other tools are under **…**.
 - `Enter` opens the selected block: a note to write in, a group, a picture.
 - Each board and project opens where you last left it on this
   browser. If nothing would be in view there any more, it opens fitted

@@ -36,6 +36,14 @@ key opens it again. Its size, and whether it is open, expanded or minimised,
 are kept per browser. The header's **…** menu holds **Clear conversation**
 and **Start my own chat from this one**.
 
+On a phone the chat is a bar across the bottom of the screen, above the
+footer. Tap it to open the chat as a full-screen sheet with the tabs and the
+composer; the composer stays above the keyboard while you type, and the sheet
+stays open after you send so you see the reply. **Close chat** at the top
+right takes you back. When the agent asks you something, the bar says
+**Question**. On a tablet or a narrow window (up to 900px wide) it stays a
+floating window you can move and resize with a finger.
+
 ## Workspace chat and project chat
 
 What the chat talks to depends on the page you are on:

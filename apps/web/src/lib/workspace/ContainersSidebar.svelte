@@ -22,8 +22,8 @@
 		session: WorkspaceSession;
 		/** Open (the list), or collapsed to the rail. */
 		open: boolean;
-		/** `float` over the board (an overlay with a shadow), `beside` the page. */
-		place: "float" | "beside";
+		/** `float` over the board (an overlay with a shadow), `beside` the page, or a phone's `drawer` (always open). */
+		place: "float" | "beside" | "drawer";
 		ontoggle: (open: boolean) => void;
 	}
 
@@ -41,6 +41,8 @@
 		event?.preventDefault();
 		if (onBoard) session.openSheet(id);
 		else void goto(boardHref(id));
+		// Picking a board in the drawer is going there: the drawer closes.
+		if (place === "drawer") ontoggle(false);
 	}
 
 	async function newBoard() {
@@ -120,6 +122,8 @@
 		else {
 			selection.clear();
 			session.openContainer(container.id, container.slug);
+			// Picking a project in the drawer is going there: the drawer closes.
+			if (place === "drawer") ontoggle(false);
 		}
 	}
 
@@ -203,12 +207,16 @@
 		{/if}
 	</nav>
 {:else}
-<aside aria-label="Projects" class={["box-border flex min-h-0 w-[300px] max-w-[calc(100vw-24px)] flex-none flex-col overflow-hidden bg-surface", place === "float" ? "rounded-panel border border-line shadow-overlay" : "border-r border-line"]} data-sidebar="left" data-projects-panel="open">
+<aside aria-label="Projects" class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", place === "drawer" ? "h-full w-full" : "w-[300px] max-w-[calc(100vw-24px)]", place === "float" ? "rounded-panel border border-line shadow-overlay" : place === "beside" && "border-r border-line"]} data-sidebar="left" data-projects-panel={place === "drawer" ? "drawer" : "open"}>
 	<section class="flex max-h-[35%] flex-none flex-col border-b border-line pb-2" aria-labelledby="sidebar-boards" data-sidebar-section="boards">
 		<div class="flex flex-none items-center gap-1 px-3 pb-1 pt-3">
 			<h2 id="sidebar-boards" class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-h3 font-bold">Boards</h2>
-			{#if canEdit}<IconButton label="New board" onclick={() => void newBoard()}><Icon name="plus" size={20} /></IconButton>{/if}
-			<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
+			{#if canEdit}<IconButton label="New board" size={place === "drawer" ? 44 : 32} onclick={() => void newBoard()}><Icon name="plus" size={20} /></IconButton>{/if}
+			{#if place === "drawer"}
+				<IconButton label="Close projects" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
+			{:else}
+				<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
+			{/if}
 		</div>
 		<ul class="m-0 flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto p-0 px-2">
 			{#each boards as board (board.id ?? "main")}
@@ -216,7 +224,7 @@
 				<li>
 					<a
 						href={boardHref(board.id)}
-						class={["flex min-h-9 items-center gap-2 rounded-control px-2 text-body text-fg no-underline", current ? "bg-surface-active font-medium" : "hover:bg-surface-hover"]}
+						class={["flex items-center gap-2 rounded-control px-2 text-body text-fg no-underline", place === "drawer" ? "min-h-11" : "min-h-9", current ? "bg-surface-active font-medium" : "hover:bg-surface-hover"]}
 						aria-current={current ? "page" : undefined}
 						data-board-item={board.id ?? "main"}
 						onclick={(event) => openBoard(event, board.id)}
@@ -230,7 +238,7 @@
 	</section>
 	<div class="flex flex-none items-center gap-1 px-3 pb-2 pt-3">
 		<h2 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-h3 font-bold">Projects <span class="text-body font-normal text-fg-muted">{containers.length}</span></h2>
-		{#if canEdit}<span data-new-project><IconButton label="New project" onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
+		{#if canEdit}<span data-new-project><IconButton label="New project" size={place === "drawer" ? 44 : 32} onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
 	</div>
 	{#if containers.length > 3}
 		<label data-field="box" class="mx-3 mb-2 flex h-10 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">

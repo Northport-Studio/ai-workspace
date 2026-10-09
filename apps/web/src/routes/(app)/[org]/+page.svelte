@@ -15,6 +15,7 @@
 	import { getOrgNav } from "#lib/workspace/nav.svelte.ts";
 	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	const org = getOrgState();
 	const base = $derived(`/${page.params.org ?? ""}`);
@@ -163,6 +164,27 @@
 							<Button variant="primary" size="lg" onclick={openNew}>Create workspace</Button>
 						{/if}
 					</div>
+				{:else if viewport.phone}
+					<!-- A phone: one card per workspace, the name and its repositories, then the runner and the status. -->
+					<ul class="m-0 flex list-none flex-col overflow-hidden rounded-panel border border-line p-0" data-workspace-grid="cards">
+						{#each shown as w (w.id)}
+							{@const status = statusOf(w)}
+							<li class="border-t border-line first:border-t-0" data-workspace={w.slug} data-status={w.status}>
+								<a href="{base}/w/{w.slug}" class="flex min-w-0 flex-col gap-1 px-4 py-3 text-fg no-underline hover:bg-bg-subtle">
+									<span class="flex min-w-0 items-baseline gap-2">
+										<span class="min-w-0 truncate text-body font-bold">{w.name}</span>
+										<span class="ml-auto flex-none text-small text-fg-muted">{w.repoCount ? plural(w.repoCount, "repository", "repositories") : "No repositories"}</span>
+									</span>
+									<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
+										<Icon name="server" size={16} class="flex-none" /><span class="min-w-0 truncate font-mono">{w.runner?.name ?? "None"}</span>
+										<span class="ml-auto flex-none"><Status label={status.label} tone={status.tone} title={status.title} /></span>
+									</span>
+								</a>
+							</li>
+						{:else}
+							<li class="px-4 py-4 text-small text-fg-muted">No workspace matches "{filter}".</li>
+						{/each}
+					</ul>
 				{:else}
 					<div class="overflow-x-auto rounded-panel border border-line">
 						<table class="w-full min-w-[640px] border-collapse text-left text-small" data-workspace-grid>

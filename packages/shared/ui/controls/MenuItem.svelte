@@ -24,7 +24,7 @@
 	{disabled}
 	onclick={() => onselect()}
 	class={cx(
-		"flex min-h-9 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2",
+		"flex min-h-9 items-center gap-2.5 max-sm:min-h-11 rounded-control px-2.5 py-1.5 text-left text-body transition-colors duration-150 hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:-outline-offset-2",
 		checked && "bg-surface-active hover:bg-surface-active",
 		tone === "danger" ? "text-danger-text" : "text-fg",
 		disabled && "opacity-50",

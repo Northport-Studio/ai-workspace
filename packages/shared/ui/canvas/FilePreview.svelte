@@ -130,7 +130,7 @@
 			{@render message(reason, true)}
 		{:else}
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} role={full || scroll ? "region" : undefined} aria-label={full || scroll ? name : undefined} tabindex={full || scroll ? 0 : undefined} data-file-preview-body>
+			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} role={full || scroll ? "region" : undefined} aria-label={full || scroll ? name : undefined} tabindex={full || scroll ? 0 : undefined} data-scroll={full || scroll ? "" : undefined} data-file-preview-body>
 				{#if sheet}
 					<div class="flex flex-col" data-file-preview-sheet>
 						<table class="w-full border-collapse text-left text-small">

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -311,6 +311,7 @@
 
 	// Footer
 	let histOpen = $state(false);
+	let drawerOpen = $state(false);
 	let healthTab = $state<HealthTab>("connection");
 	let saveOpen = $state(false);
 	let panel = $state<"git" | "term" | null>("git");
@@ -959,6 +960,30 @@
 				<FooterButton label="Healthy" dot="green" onclick={() => {}} />
 			{/snippet}
 		</FooterBar>
+	</div>
+</Demo>
+
+<Demo name="Drawer" note="a phone's navigation panel from the left over a scrim: closes on the scrim, Escape, a swipe to the left or a pick, and keeps the focus inside" column>
+	<div>
+		<Button variant="secondary" size="sm" onclick={() => (drawerOpen = true)}>Open the drawer</Button>
+		{#if drawerOpen}
+			<Drawer label="Projects" onclose={() => (drawerOpen = false)}>
+				<div class="flex flex-col gap-1 p-3">
+					<h2 class="m-0 px-2 pb-2 text-h3 font-bold">Projects</h2>
+					{#each ["Bulk select for assets", "Faster thumbnails", "Undo in the editor"] as name (name)}
+						<button type="button" class="flex min-h-11 items-center rounded-control border-none bg-transparent px-2 text-left text-body text-fg hover:bg-surface-hover" onclick={() => (drawerOpen = false)}>{name}</button>
+					{/each}
+				</div>
+			</Drawer>
+		{/if}
+	</div>
+</Demo>
+
+<Demo name="Sheet" note="a phone's full-screen sheet with a header and a close button (the chat, the terminal, git); it ends above the on-screen keyboard" column>
+	<div class="h-[320px] w-[390px] max-w-full overflow-hidden rounded-panel border border-line">
+		<Sheet title="Workspace agent" inline onclose={() => {}}>
+			<p class="m-0 p-4 text-body text-fg-muted">The conversation, and the composer at the bottom.</p>
+		</Sheet>
 	</div>
 </Demo>
 

@@ -1536,7 +1536,7 @@
 		data-nodrag="1"
 		data-slash-menu
 		bind:this={slashPanel}
-		class="fixed z-[60] flex max-h-[min(392px,calc(100vh-24px))] w-[208px] flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay"
+		class="fixed z-[60] flex max-h-[min(392px,calc(100dvh-24px))] w-[208px] flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay"
 		style="left:{Math.max(8, Math.min(slash.left, window.innerWidth - 216))}px;{slash.top + 400 > window.innerHeight && slash.top > 420 ? `bottom:${window.innerHeight - slash.top + 28}px` : `top:${slash.top + 6}px`}"
 		onmousedown={(event) => event.preventDefault()}
 	>

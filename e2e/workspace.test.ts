@@ -318,18 +318,20 @@ describe("the workspace frame", () => {
 						await page.waitForSelector(ready, { timeout: 20_000 });
 						// Collapsed where it was open (beside a project's page on a wide window).
 						if (await page.locator("[data-projects-panel='open']").count()) await page.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
-						await page.locator("[data-projects-panel='rail']").waitFor(T);
+						// A phone has no rail: the projects are a drawer from the top bar.
+						if (viewport.width >= 900) await page.locator("[data-projects-panel='rail']").waitFor(T);
+						else expect(await page.locator("[data-projects-panel]").count()).toBe(0);
 						await page.locator("[data-chat-window='minimised']").waitFor(T);
 						expect({ view: path || "/", width: viewport.width, covered: await covered(page) }).toEqual({ view: path || "/", width: viewport.width, covered: [] });
 					}
 					// On a phone each opens over the view, and closes again.
 					if (viewport.width < 900) {
-						await page.getByRole("button", { name: "Show projects" }).click();
-						await page.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
-						await page.locator("[data-chat-bar]").getByRole("button", { name: "Open chat" }).click();
-						await page.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+						await page.locator("[data-projects-button]").click();
+						await page.locator("[data-projects-drawer]").getByRole("button", { name: "Close projects" }).click();
+						await page.locator("[data-chat-bar-phone] [data-chat-bar]").click();
+						await page.locator("[data-chat-sheet] [data-chat-header]").getByRole("button", { name: "Close chat" }).click();
 						expect(await page.locator("[data-sidebar='right']").count()).toBe(0);
-						expect(await page.locator("[data-projects-panel='open']").count()).toBe(0);
+						expect(await page.locator("[data-projects-drawer]").count()).toBe(0);
 					}
 				} finally {
 					await page.context().close();
