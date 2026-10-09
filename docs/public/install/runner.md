@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -554,8 +554,9 @@ and the Runners page shows that the runner connected from another machine:
 
 ### Moving a runner to another machine
 
-Open the runner's **Settings** on the Runners page and choose **Reset
-device**. The runner forgets its machine, and the next machine that
+Open the runner's settings (choose the runner in the **Runners** menu of
+the top bar, or **Settings** on it on the Runners page; they open as a
+dialog over the page you are on) and choose **Reset device**. The runner forgets its machine, and the next machine that
 connects with its token is pinned without asking. Then install the runner
 on the new machine with the same token, or rotate the token first and use
 the new one.
@@ -588,7 +589,8 @@ own, which is faster when the runner is far from the API.
    yard runner service restart
    ```
 
-2. On the Runners page, open the runner's **Settings** and enter the
+2. Open the runner's settings (from the **Runners** menu, or **Settings**
+   on the Runners page) and enter the
    address under **Own address**, for example
    `https://runner-1.example.com`. Yard checks that the address answers as
    this runner, and checks again every hour. Only a pinned runner can have

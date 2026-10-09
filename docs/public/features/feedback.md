@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the people who run Yard
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -20,8 +20,8 @@ instance. Use it for an idea, something that went wrong, or anything else.
 
 ## Where to find it
 
-In a workspace, choose the **Send feedback** icon in the top bar, next to
-**Notifications**. It opens the **Send feedback** dialog.
+In a workspace, choose **Send feedback** (the megaphone) at the right end of
+the footer, the bar along the bottom. It opens the **Send feedback** dialog.
 
 ## Send feedback
 

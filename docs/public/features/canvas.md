@@ -5,7 +5,7 @@ description: Add, select, move and arrange blocks on a workspace's board, and wh
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -116,7 +116,7 @@ Select one block and a bar of icons appears above it, such as **Expand** (or
 **Expand** opens the block in a large panel over the board: a note to
 write in, a file's full preview, a link's page, a group's contents or a
 repository's explorer. Double-click or `Enter` does the same; **Close**,
-`Esc` or a click outside the panel puts it away. The projects sidebar, the
+`Esc` or a click outside the panel puts it away. The left sidebar, the
 chat and the footer stay usable while it is open. On a narrow screen the block takes
 the whole board instead.
 
@@ -170,7 +170,9 @@ restore or archive.
 
 A workspace can have several **boards**: one for Creative, one for Dev, one
 for Leadership. Their tabs run along the bottom of the board, like the sheets
-of a spreadsheet, and the **Board** menu in the top bar lists them too. The
+of a spreadsheet, and the **Boards** section at the top of the left sidebar
+lists them too, on the board, the Files view and every project page, with
+**New board** (in the collapsed sidebar, its **Boards** button). The
 first one, **Board**, is the board the workspace always had.
 
 - **+** adds a board. Double-click a tab to rename it; its menu moves it
