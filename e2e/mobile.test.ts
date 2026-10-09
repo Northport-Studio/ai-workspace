@@ -163,9 +163,18 @@ test(
 		const { containers } = await e2e.api<{ containers: { slug: string; title: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`);
 		const title = containers.find((c) => c.slug === project.slug)!.title;
 		await drawer.locator(`[data-container-row='${project.slug}']`).getByText(title).waitFor(T);
+		// The focus stays inside while it is open.
+		for (let i = 0; i < 40; i++) await p.keyboard.press("Tab");
+		expect(await drawer.evaluate((el) => el.contains(document.activeElement))).toBe(true);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		expect(await projectsButton.evaluate((el) => el === document.activeElement)).toBe(true);
+		// A tap on the scrim beside it closes it.
+		await projectsButton.tap();
+		await drawer.waitFor(T);
+		await p.touchscreen.tap(PHONE.width - 12, PHONE.height / 2);
+		await drawer.waitFor({ state: "detached", ...T });
+		await p.waitForTimeout(400);
 		// A swipe to the left closes it too.
 		await projectsButton.tap();
 		await drawer.waitFor(T);
