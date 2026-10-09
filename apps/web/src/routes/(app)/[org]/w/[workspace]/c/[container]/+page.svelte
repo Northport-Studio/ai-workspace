@@ -10,7 +10,8 @@
 	import { doneBar } from "#lib/container/done-bar.ts";
 	import { nextStep, projectStatus } from "#lib/workspace/project-groups.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
-	import { AppsView, askInProjectChat } from "#lib/apps/apps.svelte.ts";
+	import { AppsView } from "#lib/apps/apps.svelte.ts";
+	import { askToSetUpApps } from "#lib/apps/setup.ts";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import GitView from "#lib/code/GitView.svelte";
@@ -140,14 +141,14 @@
 
 	// ── Apps ────────────────────────────────────────────────────────────
 	// One state per project while its Apps tab shows; it follows the project's and the workspace's realtime channels.
-	const appsTarget = $derived(tab === "apps" && container ? { id: container.id, workspaceId: container.workspaceId } : null);
+	const appsTarget = $derived(tab === "apps" && container ? { id: container.id, workspaceId: container.workspaceId, slug: container.slug, title: container.title } : null);
 	const appsKey = $derived(appsTarget ? `${appsTarget.workspaceId}/${appsTarget.id}` : null);
 	let apps = $state.raw<AppsView | null>(null);
 	$effect(() => {
 		void appsKey;
 		const target = untrack(() => appsTarget);
 		if (!target) return;
-		apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: (text) => askInProjectChat(session, target.id, text) }));
+		apps = untrack(() => new AppsView({ containerId: target.id, workspaceId: target.workspaceId, toast: (text, tone) => session.toast(text, tone), ask: () => askToSetUpApps(session, { project: { slug: target.slug, title: target.title } }) }));
 		return () => (apps = null);
 	});
 

@@ -14,21 +14,12 @@ import { SvelteMap } from "svelte/reactivity";
 import { channels } from "@yard/shared/protocol";
 import { hub } from "#lib/realtime/hub.ts";
 import { copyText, errorText } from "#lib/state/nav.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { appsApi, type AppAction } from "./client.ts";
 import { ConfigEditor, type ConfigLayer } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
 
 export type AppRef = { repo: string; name: string };
 export type AppsDrawer = { kind: "logs" | "data"; repo: string; name: string } | { kind: "env" } | null;
-
-/** The one prompt "Set up apps" sends (prompt templates are a later step). */
-export const SET_UP_APPS_PROMPT = [
-	"Set up apps for this project so they can run on the hoster.",
-	"Look at each repository and propose one app per web front end, API, worker or database it needs.",
-	"For each app, write a JSON file with its name and spec and save it as a project-layer app with `yard app config set <repo> <file.json>`.",
-	"Check the result with `yard app config show`. Do not start the apps: tell me what you set up, so I can try them and promote them to the workspace.",
-].join(" ");
 
 const REFRESH_MS = 250;
 const PAGE = 50;
@@ -41,8 +32,8 @@ export interface AppsViewOptions {
 	containerId: string;
 	workspaceId: string;
 	toast: (text: string, tone?: "default" | "error") => void;
-	/** Sends a message to the project's chat; resolves to whether it was sent. */
-	ask?: (text: string) => Promise<boolean>;
+	/** "Set up apps": asks the agent in the workspace chat; resolves to whether it was sent. */
+	ask?: () => Promise<boolean>;
 }
 
 export class AppsView {
@@ -284,7 +275,7 @@ export class AppsView {
 		if (!this.options.ask || this.asking) return;
 		this.asking = true;
 		try {
-			if (await this.options.ask(SET_UP_APPS_PROMPT)) this.options.toast("Asked the agent to propose apps");
+			if (await this.options.ask()) this.options.toast("Asked the agent in the workspace chat to propose apps");
 		} finally {
 			this.asking = false;
 		}
@@ -473,23 +464,4 @@ export class AppsView {
 			this.queryRunning = false;
 		}
 	}
-}
-
-/** Sends `text` to this person's chat in the project and opens the chat, as "Resolve with the agent" does. */
-export async function askInProjectChat(session: WorkspaceSession, containerId: string, text: string): Promise<boolean> {
-	const tabs = session.chats.tabs(containerId);
-	if (!tabs.loaded) await tabs.load();
-	if (!tabs.mineId) {
-		session.toast("Your chat in this project could not be opened.", "error");
-		return false;
-	}
-	tabs.select(tabs.mineId);
-	const chat = session.chats.controller(tabs.mineId, containerId);
-	const sent = await chat.send(text);
-	if (!sent) {
-		session.toast(chat.problem?.message ?? "The agent could not be asked.", "error");
-		return false;
-	}
-	session.layout.setRightOpen(true);
-	return true;
 }

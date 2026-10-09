@@ -90,7 +90,7 @@
 			{:else if view.apps.length === 0}
 				<div class="flex flex-1 items-start justify-center pt-[24px]" data-apps-empty>
 					<EmptyState size="page" title="No apps yet" class="max-w-[440px]">
-						Apps run this project's repositories on a hoster: a web front end, an API, a worker, a database. The agent can look at the code and propose them; you try them here and promote them to the workspace.
+						Apps run this project's repositories on a hoster: a web front end, an API, a worker, a database. The agent looks at the code in the workspace chat and proposes each app as a card; you check it and save it to this project or the whole workspace.
 						{#snippet action()}
 							{#if !readOnly}
 								<div class="flex flex-wrap gap-[8px]">
