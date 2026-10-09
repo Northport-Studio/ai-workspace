@@ -17,7 +17,7 @@
  * actions (stop, close) are on its page there: the drawer has no room to make them that big.
  */
 @media (max-width: 639.98px) {
-	:is([data-sheet], [data-drawer]) :is(button, [role="button"], [role="tab"], a[href], select, summary, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+	:is([data-sheet-panel], [data-drawer]) :is(button, [role="button"], [role="tab"], a[href], select, summary, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
 		min-height: 44px;
 		min-width: 44px;
 	}

@@ -122,11 +122,6 @@ test(
 		const marquee = await selectionOf(p);
 		expect(marquee).toContain(brief);
 
-		// A long press on a block opens its menu (iOS sends no contextmenu).
-		await finger(cdp, [{ x: block.x + block.width / 2, y: block.y + block.height / 3 }], 650);
-		await p.getByRole("menu", { name: "More block actions" }).waitFor(T);
-		await p.keyboard.press("Escape");
-
 		// Text longer than its note scrolls with a finger: at 100%, the note made short from its corner, then a swipe up in it.
 		await p.locator("[data-tool='overflow']").click();
 		await p.getByRole("menuitem", { name: /Zoom to 100%/ }).click();
@@ -141,6 +136,12 @@ test(
 			await finger(cdp, line(from, { x: from.x + dx, y: from.y + dy }));
 			box = await boxOf(note);
 		}
+		// A long press on a block opens its menu (iOS sends no contextmenu).
+		await finger(cdp, [{ x: box.x + box.width / 2, y: box.y + 40 }], 650);
+		await p.getByRole("menu", { name: "More block actions" }).waitFor(T);
+		await p.keyboard.press("Escape");
+		await p.getByRole("menu", { name: "More block actions" }).waitFor({ state: "detached", ...T });
+
 		await p.touchscreen.tap(box.x + box.width / 2, box.y + 16);
 		const grip = await boxOf(note.locator("[data-resize='sw']"));
 		await finger(cdp, line({ x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 }, { x: grip.x + grip.width / 2, y: box.y + 150 }));

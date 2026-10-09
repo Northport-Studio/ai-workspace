@@ -75,7 +75,7 @@
 	tabindex="-1"
 	class={[inline ? "relative h-full" : "fixed inset-x-0 top-0", "flex flex-col bg-surface pl-[var(--safe-left)] pr-[var(--safe-right)] pt-[var(--safe-top)] text-fg outline-none", visible ? "" : "bottom-0 pb-[var(--safe-bottom)]"]}
 	style="z-index:{z}{visible ? `;height:${visible}px` : ''}"
-	data-sheet
+	data-sheet-panel
 	data-tap-region={title}
 	{...data}
 >
