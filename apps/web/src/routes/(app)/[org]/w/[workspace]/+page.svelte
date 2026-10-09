@@ -70,10 +70,11 @@
 	$effect(() => {
 		const state = canvas;
 		if (!state || state.sync !== "synced") return;
-		const pinned = state.pinned.map((block) => ({ id: block.id, label: state.titleOf(block) || "Untitled" }));
+		// A pinned repository (or a file of one) brings its repository: "Create spec" shows it checked.
+		const pinned = state.pinned.map((block) => ({ id: block.id, label: state.titleOf(block) || "Untitled", ...((block.type === "repo" || block.type === "code") && block.repoId ? { repoId: block.repoId } : {}) }));
 		untrack(() => {
 			const now = session.pinned;
-			if (now.length !== pinned.length || now.some((entry, i) => entry.id !== pinned[i]!.id || entry.label !== pinned[i]!.label)) session.pinned = pinned;
+			if (now.length !== pinned.length || now.some((entry, i) => entry.id !== pinned[i]!.id || entry.label !== pinned[i]!.label || entry.repoId !== pinned[i]!.repoId)) session.pinned = pinned;
 		});
 	});
 

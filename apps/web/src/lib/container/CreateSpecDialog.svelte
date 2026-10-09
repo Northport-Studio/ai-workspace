@@ -88,8 +88,10 @@
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
 
+	/** Repositories of pinned blocks: every new project gets them (the API adds them), so they show checked and locked. */
+	const pinnedRepos = $derived(session.pinned.flatMap((pin) => (pin.repoId ? [pin.repoId] : [])));
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
-	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
+	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : [])).concat(pinnedRepos)));
 	/** A pull request is worked on in a worktree on its own branch: never read-only. */
 	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
 	/** Repositories marked read-only in the workspace: the project only ever reads them. */
@@ -112,7 +114,7 @@
 				disabled: mounted.status !== "ready",
 				locked: (contextRepos.has(mounted.repo.id) || source?.repoId === mounted.repo.id) && mounted.status === "ready",
 				readOnly: mounted.readOnly,
-				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : pinnedRepos.includes(mounted.repo.id) && !chips.some((chip) => chip.repoId === mounted.repo.id) ? "pinned" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
