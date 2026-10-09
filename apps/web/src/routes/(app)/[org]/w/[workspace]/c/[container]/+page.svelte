@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { scrollBehavior } from "#lib/motion.ts";
-	/* One project: its context, spec.md, progress, files, git state and apps, as tabs. A closed one says so and offers to reopen it. */
+	/* One project: its spec.md, context, progress, files, git state and apps, as tabs. A closed one says so and offers to reopen it. */
 	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
