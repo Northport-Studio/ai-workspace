@@ -1,0 +1,2 @@
+ALTER TABLE "chat_queue" ADD COLUMN "from_container_id" text;--> statement-breakpoint
+ALTER TABLE "chat_queue" ADD CONSTRAINT "chat_queue_from_container_id_container_id_fk" FOREIGN KEY ("from_container_id") REFERENCES "public"."container"("id") ON DELETE set null ON UPDATE no action;

@@ -68,7 +68,7 @@ export function memoryText(notice: ChatMemoryNotice): string {
 const USAGE_SWEEP_MS = 30_000;
 
 /** A queued chat message, not held and not a "carry on": one that can be pushed into a running turn. */
-const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat";
+const steerableItem = (item: QueueRow) => !!item.text.trim() && !item.resumesTurnId && !item.heldBy && item.mode === "chat" && !item.fromContainerId;
 
 /** The load gate's settings saved for a runner, as the runner takes them. */
 export function loadPolicyOf(row: typeof runner.$inferSelect): LoadPolicy {
@@ -244,6 +244,8 @@ export interface SendInput extends AgentChoice {
 	attachments?: string[];
 	/** The queue item's id, chosen by the caller: the merge queue records it before the turn can start (and end). */
 	id?: string;
+	/** Sent by another project's agent (`yard project message`): that project's id. */
+	fromContainerId?: string;
 }
 
 /**
@@ -496,6 +498,15 @@ export class ChatEngine {
 		return null;
 	}
 
+	/**
+	 * The project whose agent sent the message a running turn was started by (`yard project message`), by the turn's id
+	 * (a box session's `ref`): null for any other turn, and once it has ended.
+	 */
+	turnFromProject(turnId: string): string | null {
+		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.item?.fromContainerId ?? null;
+		return null;
+	}
+
 	/** The chat a running turn is in, by the turn's id (a box session's `ref`): null once it has ended. */
 	chatOfTurn(turnId: string): string | null {
 		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return chatId;
@@ -680,6 +691,8 @@ export class ChatEngine {
 			agent: meta.agent ?? null,
 			git: meta.git ?? null,
 			...(meta.followUp ? { followUp: meta.followUp } : {}),
+			...(meta.fromProject ? { fromProject: meta.fromProject } : {}),
+			...(meta.sentTo ? { sentTo: meta.sentTo } : {}),
 			...(meta.steered ? { steered: true } : {}),
 			...(meta.continued ? { continued: true } : {}),
 			...(meta.resume ? { resume: true } : {}),
@@ -807,7 +820,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null })
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		void this.drain(row.id);
@@ -838,11 +851,11 @@ export class ChatEngine {
 	 * Queues the continuation of a turn that was cut off, ahead of what was sent meanwhile (it sorts by the cut-off
 	 * turn's start). False when the chat is closed, or its turns were carried on too many times in a row.
 	 */
-	private async queueResume(row: ChatRow, input: { userId: string; mode: TurnMode; turnId: string; provider?: QueueRow["provider"]; model?: string | null; effort?: string | null; at: Date }, always = false): Promise<boolean> {
+	private async queueResume(row: ChatRow, input: { userId: string; mode: TurnMode; turnId: string; provider?: QueueRow["provider"]; model?: string | null; effort?: string | null; at: Date; fromContainerId?: string | null }, always = false): Promise<boolean> {
 		const count = this.resumes.get(row.id) ?? 0;
 		if ((count >= MAX_AUTO_RESUMES && !always) || row.closedAt) return false;
 		const { db } = this.deps;
-		await db.insert(chatQueue).values({ chatId: row.id, userId: input.userId, text: "", mode: input.mode, resumesTurnId: input.turnId, provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, createdAt: input.at });
+		await db.insert(chatQueue).values({ chatId: row.id, userId: input.userId, text: "", mode: input.mode, resumesTurnId: input.turnId, provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, createdAt: input.at, fromContainerId: input.fromContainerId ?? null });
 		this.resumes.set(row.id, count + 1);
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		return true;
@@ -998,6 +1011,9 @@ export class ChatEngine {
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
 		if (!sender || !ws) return;
+		// Sent by another project's agent: that project, as the message is marked and the prompt names it.
+		const [fromCtr] = item.fromContainerId ? await db.select().from(container).where(eq(container.id, item.fromContainerId)) : [];
+		const fromProject = fromCtr ? { containerId: fromCtr.id, slug: fromCtr.slug, title: fromCtr.title, href: await this.deps.containers.href(fromCtr) } : null;
 
 		// Someone other than whoever wrote last carries the chat on: a new agent session on their account, told so.
 		const handover = !item.resumesTurnId && !!item.text.trim() && (await this.handoverFrom(row, sender.id)) !== null;
@@ -1009,7 +1025,7 @@ export class ChatEngine {
 			if (handover) await this.post(row, { role: "system", text: handoverText(sender.name), meta: { mode: item.mode, handover: { userId: sender.id } } });
 			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -1086,6 +1102,7 @@ export class ChatEngine {
 				handover,
 				sender: item.resumesTurnId ? "Yard" : sender.name,
 				message: item.resumesTurnId ? item.text || RESUME_MESSAGE : item.text,
+				...(fromProject && !item.resumesTurnId ? { fromProject: { slug: fromProject.slug, title: fromProject.title } } : {}),
 				environment,
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
 			});
@@ -1345,7 +1362,7 @@ export class ChatEngine {
 			const continues =
 				!!error &&
 				(turn.interrupted || paused) &&
-				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt) }, paused).catch(() => false));
+				(await this.queueResume(row, { userId: turn.userId, mode: turn.mode, turnId: turn.turnId, provider: turn.agent?.provider, model: turn.agent?.model, effort: turn.agent?.effort, at: new Date(turn.startedAt), fromContainerId: turn.item?.fromContainerId }, paused).catch(() => false));
 			// The line that says how carrying it on goes, posted after the reply (or rewritten where it is).
 			let attempt: string | null = null;
 			const keepAttempt = this.attemptLines.has(row.id);

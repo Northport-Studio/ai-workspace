@@ -1,5 +1,5 @@
 import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -354,6 +354,10 @@ export interface ChatMessageMeta {
 	resources?: ChatResourcesNotice;
 	/** A system line linking to a follow-up project an agent created from this chat (`yard project create`). */
 	followUp?: ChatFollowUp;
+	/** A user message another project's agent sent (`yard project message`): that project. */
+	fromProject?: ChatProjectRef;
+	/** A system line saying an agent of this chat sent a message to another project: which one. */
+	sentTo?: ChatProjectRef;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";
@@ -399,6 +403,8 @@ export const chatQueue = pgTable(
 		resumesTurnId: text("resumes_turn_id"),
 		/** Held while its agent account is out of AI usage: the `agent_usage_limit` key. Nothing after it in its chat runs meanwhile. */
 		heldBy: text("held_by"),
+		/** Sent by another project's agent (`yard project message`): that project. A turn it starts never wakes another agent. */
+		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],
