@@ -29,7 +29,7 @@
 		<li class="flex min-w-0 flex-col gap-1.5 rounded-panel border border-line bg-bg px-3 py-2.5" data-dns-record={record.type}>
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
 				<Tag>{record.type === "A" ? "A / AAAA or CNAME" : record.type}</Tag>
-				<span class="min-w-0 flex-1 truncate font-mono text-small text-fg">{record.name}</span>
+				<span class="min-w-0 flex-1 break-all font-mono text-small text-fg">{record.name}</span>
 				{#if oncopy}<Button variant="ghost" size="sm" onclick={() => oncopy?.(record.name)}>Copy name</Button>{/if}
 			</div>
 			<div class="flex min-w-0 flex-wrap items-center gap-2">

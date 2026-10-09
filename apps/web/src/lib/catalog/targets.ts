@@ -4,6 +4,7 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
+import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
@@ -50,6 +51,9 @@ export const THEMES = ["light", "dark"] as const;
 
 type Steps = NonNullable<CaptureTarget["steps"]>;
 type Mocks = NonNullable<CaptureTarget["mocks"]>;
+
+/** The admin pages without claiming the instance first: the signed-in person is its admin. */
+const ADMIN_CLAIMED = { path: "^/v1/admin/claim$", method: "GET" as const, body: { open: false, method: "code", isAdmin: true, isOwner: true } };
 
 /** The workspace's container list for the merge-queue shots: open projects, none closed. */
 const QUEUE_MOCKS: Mocks = [
@@ -171,6 +175,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-settings]" }],
 	},
 	{
+		// A runner's Hosting section: on, its domain waiting for the TXT record, a free subdomain through the tunnel.
+		id: "org-runners-hosting",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_RUNNER_HOSTING }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
+	},
+	{
 		id: "org-runners-rotate-confirm",
 		path: "/:org/runners",
 		waitFor: "[data-runner-list]",
@@ -235,6 +249,22 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-claim", path: "/admin", waitFor: "[data-page='admin-claim']", needsStack: true, as: "sam" },
 	{ id: "admin-overview", path: "/admin", waitFor: "[data-admin-overview]", needsStack: true, as: "alex" },
 	{ id: "admin-users", path: "/admin/users", waitFor: "[data-admin-users]", needsStack: true, as: "alex" },
+	{ id: "admin-public-hosting", path: "/admin/public-hosting", waitFor: "[data-page='admin-public-hosting'] [data-public-labels]", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, { path: "^/v1/admin/public-hosting$", method: "GET", body: DEMO_PUBLIC_HOSTING }] },
+	{
+		// An official runner as the public edge: its settings in Admin → Runners.
+		id: "admin-runners-edge",
+		path: "/admin/runners",
+		waitFor: "[data-admin-runners]",
+		needsStack: true,
+		as: "alex",
+		mocks: [
+			ADMIN_CLAIMED,
+			{ path: "^/v1/admin/runners$", method: "GET", body: DEMO_ADMIN_RUNNERS },
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "" } },
+			{ path: "^/v1/admin/runners/[^/]+/hosting$", method: "GET", body: DEMO_EDGE_HOSTING },
+		],
+		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],
+	},
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },

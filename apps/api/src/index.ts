@@ -84,7 +84,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
-			deps.hosting.domains.stop();
+			deps.hosting.stop();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);

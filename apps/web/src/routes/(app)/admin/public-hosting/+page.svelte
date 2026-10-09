@@ -102,7 +102,7 @@
 					{#each view.orgs as org (org.id)}
 						<SettingsListRow
 							title={org.name}
-							meta="{org.usage.labels} of {org.usage.labelLimit} names · {org.usage.requests} requests{org.suspendedReason ? ` · suspended: ${org.suspendedReason}` : ''}"
+							meta="{org.usage.labels} of {org.usage.labelLimit} names · {org.usage.requests.toLocaleString("en-US")} requests{org.suspendedReason ? ` · suspended: ${org.suspendedReason}` : ''}"
 							value="{bytesText(org.usage.bytes)} of {bytesText(org.usage.limitBytes)} this month"
 							busy={hosting.busy === `org:${org.id}`}
 						>

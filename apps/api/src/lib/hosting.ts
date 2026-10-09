@@ -66,6 +66,13 @@ export class Hosting {
 		this.domains.start();
 	}
 
+	/** The API is stopping: no recheck and no edge sync runs after this. */
+	stop(): void {
+		this.domains.stop();
+		if (this.syncTimer) clearTimeout(this.syncTimer);
+		this.syncTimer = null;
+	}
+
 	/** What the runner reported last, or null. */
 	state(runnerId: string): HostingState | null {
 		return this.states.get(runnerId) ?? null;
