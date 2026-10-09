@@ -7,6 +7,7 @@ import { z } from "zod";
 import { defineMethod, RunnerCapabilities } from "./link.ts";
 import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
+import { FlowRunResult, FlowStep, InsightResult, InsightSslMode, StepResult } from "../contract/monitors.ts";
 import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
 import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
@@ -412,6 +413,55 @@ export const runnerMethods = {
 		}),
 	),
 
+	/**
+	 * Runs a flow (or one step of it, `only`) inside the workspace's box with `yard-check` (docs/monitors.md). The
+	 * environment's values, secrets included, travel in these params only: never written to a file, and masked in
+	 * the result and in logs. `allowPrivate` is false on official runners: private and metadata addresses are
+	 * blocked. Emits `monitor.step` per finished step.
+	 */
+	"monitor.run": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			runId: z.string(),
+			steps: z.array(FlowStep).max(50),
+			/** Index of the one step to test; earlier steps run first when `withPrevious`. */
+			only: z.number().int().min(0).max(50).optional(),
+			withPrevious: z.boolean().optional(),
+			env: z.record(z.string(), z.string()),
+			/** Names in `env` whose values are secret. */
+			secretNames: z.array(z.string()).max(500),
+			allowPrivate: z.boolean(),
+			/** A URL the box can reach when the network works (the API's health URL): failures are blamed on the runner when it cannot. */
+			probeUrl: z.string().max(2000).optional(),
+			timeoutMs: z.number().int().min(1000).max(15 * 60_000),
+		}),
+		FlowRunResult,
+	),
+	/**
+	 * Talks to an insight source (a Postgres database) from inside the workspace's box: `introspect` lists its tables
+	 * and columns, `query` runs one validated SELECT in a READ ONLY transaction with a statement timeout, then rolls
+	 * back. The connection URL travels in these params only.
+	 */
+	"insight.query": defineMethod(
+		z.object({
+			workspaceId: z.string(),
+			mode: z.enum(["introspect", "query"]),
+			url: z.string().max(2000),
+			sslMode: InsightSslMode,
+			allowSelfSigned: z.boolean(),
+			allowPrivate: z.boolean(),
+			sql: z.string().max(20_000).optional(),
+			maxRows: z.number().int().min(1).max(10_000).default(10_000),
+			timeoutMs: z.number().int().min(1000).max(60_000).default(60_000),
+		}),
+		z.object({
+			result: InsightResult.optional(),
+			tables: z
+				.array(z.object({ schema: z.string(), name: z.string(), columns: z.array(z.object({ name: z.string(), type: z.string(), nullable: z.boolean() })) }))
+				.optional(),
+		}),
+	),
+
 	/** Creates a container: its directory, history repo, worktrees and box. */
 	"container.create": defineMethod(
 		z.object({
@@ -725,6 +775,8 @@ export const runnerEvents = {
 	 * is the bash command it happened in, when the box's hook recorded one; `turnId` the turn running in that box then.
 	 */
 	"box.oom": z.object({ workspaceId: z.string(), container: z.string().nullable(), at: z.string(), command: z.string().max(400).nullable(), limitBytes: z.number().nullable(), peakBytes: z.number().nullable(), turnId: z.string().nullable() }),
+	/** A step of a `monitor.run` call finished (live progress; the call's result is what counts). */
+	"monitor.step": z.object({ workspaceId: z.string(), runId: z.string(), step: StepResult }),
 	/** The load gate changed state (`load.ts`). */
 	"runner.load": z.object({ state: LoadState, cpuPercent: z.number().nullable(), memPercent: z.number().nullable(), running: z.number().int(), queued: z.number().int() }),
 	"fs.changed": z.object({ workspaceId: z.string(), container: z.string().nullable(), paths: z.array(z.string()) }),

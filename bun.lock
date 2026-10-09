@@ -75,6 +75,9 @@
         "vite": "^8.3.2",
       },
     },
+    "packages/monitors": {
+      "name": "@yard/monitors",
+    },
     "packages/shared": {
       "name": "@yard/shared",
       "dependencies": {
@@ -391,6 +394,8 @@
     "@xterm/xterm": ["@xterm/xterm@6.0.0", "", {}, "sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg=="],
 
     "@yard/api": ["@yard/api@workspace:apps/api"],
+
+    "@yard/monitors": ["@yard/monitors@workspace:packages/monitors"],
 
     "@yard/runner": ["@yard/runner@workspace:apps/runner"],
 
