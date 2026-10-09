@@ -281,6 +281,91 @@ describe("the yard command in a box", () => {
 		expect(await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No", repos: ["nope"] } })).toMatchObject({ ok: false, code: "repo_not_found" });
 	}, 120_000);
 
+	test("yard project message and note: delivered to another project's chat and canvas; its answer never wakes the sender back", async () => {
+		const sender = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Menu" } });
+		const receiver = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Kitchen" } });
+		await until(async () => (await container(sender.id)).status === "draft" && (await container(receiver.id)).status === "draft", 30_000, "the drafts");
+		await until(async () => (await container(sender.id)).agentState === "idle" && (await container(receiver.id)).agentState === "idle", 30_000, "idle agents");
+		const home = runner.test.runner.account(wsA).home;
+		const box = boxOf(wsA, sender.slug);
+		const yard = async (argv: string[], stdin?: string) => {
+			const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), ...argv], {
+				env: { ...process.env, YARD_BOX_SESSION: session(alex.id, wsA, sender.slug), YARD_RUN_DIR: box.runDir, YARD_CONTAINER: sender.slug },
+				cwd: join(home, sender.slug),
+				...(stdin !== undefined ? { stdin: new Blob([stdin]) } : {}),
+				stdout: "pipe",
+				stderr: "pipe",
+			});
+			const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+			return { code: await proc.exited, out, err };
+		};
+		type Msg = { role: string; text: string; fromProject?: { slug: string; href: string }; sentTo?: { slug: string; href: string } };
+		const chatOf = (id: string) => alex.json<{ status: string; live: unknown; queue: unknown[]; messages: Msg[] }>(`/v1/chats/${id}`);
+		const settledChat = async (id: string) => {
+			await until(async () => {
+				const c = await chatOf(id);
+				return c.status !== "running" && c.queue.length === 0 && !c.live;
+			}, 30_000, "the turn to end");
+			return chatOf(id);
+		};
+
+		// Refused before anything is sent: no project named, or this one.
+		expect((await yard(["project", "message", "--file", "m.md"])).err).toContain("usage: yard project message <project>");
+		expect((await yard(["project", "message", sender.slug, "-"], "Hi")).err).toContain(`${sender.slug} is this project`);
+		expect((await yard(["project", "note", receiver.slug, "-"], "Hi")).err).toContain("usage: yard project note");
+		expect((await yard(["project", "message", "nope", "-"], "Hi")).err).toContain("There is no open project nope");
+
+		// The receiver is started and idle: the message starts a turn there, whose prompt names the sending project and person.
+		const prompts: string[] = [];
+		const links = stack.api.deps.links;
+		const open = links.openStream.bind(links);
+		links.openStream = ((runnerId, method, params, options) => {
+			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+			return open(runnerId, method, params, options);
+		}) as typeof links.openStream;
+		try {
+			writeFileSync(join(home, sender.slug, "m.md"), `Please take the oven API.\n@@write reply.md\nThanks, on it.\n@@end\n@@yard project message ${sender.slug} --file reply.md\n`);
+			const sent = await yard(["project", "message", receiver.slug, "--file", "m.md"]);
+			expect(sent.code).toBe(0);
+			expect(sent.out).toContain(`Sent to ${receiver.slug}: delivered; its agent is on it`);
+			expect(sent.out).toContain(`/c/${receiver.slug}`);
+			const theirs = await settledChat(receiver.chatId!);
+			const delivered = theirs.messages.find((m) => m.text.startsWith("Please take the oven API."))!;
+			expect(delivered).toMatchObject({ role: "user", fromProject: { slug: sender.slug, href: expect.stringContaining(`/c/${sender.slug}`) } });
+			const prompt = prompts.find((p) => p.includes("Please take the oven API."))!;
+			expect(prompt).toContain(`The agent of the project “${sender.title}” (${sender.slug}) sends you this, on behalf of Alex K.`);
+			// Its answer, from the turn that message started, is delivered but does not wake the sender.
+			const answer = theirs.messages.filter((m) => m.role === "agent").map((m) => m.text).join("\n");
+			expect(answer).toContain("exit 0");
+			expect(answer).toContain("it was not woken, because this turn was itself started by a message from another project");
+			const mine = await settledChat(sender.chatId!);
+			expect(mine.messages.find((m) => m.sentTo)).toMatchObject({ role: "system", text: `Message sent to ${receiver.title}.`, sentTo: { slug: receiver.slug } });
+			expect(mine.messages.at(-1)).toMatchObject({ role: "user", text: "Thanks, on it.", fromProject: { slug: receiver.slug } });
+			expect(prompts.some((p) => p.includes(`The agent of the project “${receiver.title}”`))).toBe(false);
+
+			// --no-wake only delivers it.
+			const before = (await chatOf(receiver.chatId!)).messages.length;
+			expect((await yard(["project", "message", receiver.slug, "--no-wake", "-"], "@@say I should not run.")).out).toContain(`Sent to ${receiver.slug}: delivered`);
+			const quiet = await settledChat(receiver.chatId!);
+			expect(quiet.messages.length).toBe(before + 1);
+			expect(quiet.messages.at(-1)).toMatchObject({ role: "user", fromProject: { slug: sender.slug } });
+		} finally {
+			links.openStream = open;
+		}
+
+		// A note on the receiver's canvas, written to its canvas/ as a file of its own.
+		const noted = await yard(["project", "note", receiver.slug, "--title", "Findings", "-"], "- The oven API leaks\n- The timer drifts\n");
+		expect(noted.code).toBe(0);
+		const file = noted.out.match(/^Added (canvas\/blk_[a-z0-9]+\.md) to /m)?.[1];
+		expect(file).toBeTruthy();
+		const path = join(home, receiver.slug, file!);
+		await until(() => existsSync(path) && readFileSync(path, "utf8").includes("From the project"), 15_000, "the note's file");
+		const text = readFileSync(path, "utf8");
+		expect(text).toStartWith("# Findings");
+		expect(text).toContain("The oven API leaks");
+		expect(text).toContain(`From the project [${sender.title}]`);
+	}, 120_000);
+
 	test("a session only works in the workspace and project it was handed out for", async () => {
 		// Workspace A's project session, dropped into workspace B's box: B is not A.
 		const boxB = boxOf(wsB, null);

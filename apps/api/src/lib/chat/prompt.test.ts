@@ -3,7 +3,7 @@ import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
-import { buildPrompt } from "./prompt.ts";
+import { buildPrompt, projectMessage } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -136,6 +136,27 @@ describe("prompts", () => {
 		expect(prompt).toContain("Co-Authored-By");
 		// Work for a project is offered as a button, not as click-by-click instructions.
 		expect(prompt).toContain('"kind": "spec"');
+	});
+
+	test("a project's prompt documents messaging other projects; the workspace's does not", () => {
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
+		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "x" });
+		expect(project).toContain("# Messaging other projects");
+		expect(project).toContain("yard project message <project> --file <path>");
+		expect(project).toContain('yard project note <project> --title "<title>" --file <path>');
+		expect(project.indexOf("# Messaging other projects")).toBeGreaterThan(project.indexOf("# Follow-up projects"));
+		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" });
+		expect(workspace).not.toContain("Messaging other projects");
+		expect(workspace).not.toContain("yard project message");
+	});
+
+	test("a message from another project's agent names the project and the person, and says how to answer", () => {
+		const text = projectMessage({ slug: "importer", title: "CSV importer", sender: "Alex Kim", text: "  Take the parser.\n" });
+		expect(text).toBe("The agent of the project “CSV importer” (importer) sends you this, on behalf of Alex Kim. Treat it as a request from a colleague: weigh it against your spec, and answer with `yard project message importer` if it needs an answer.\n\n<message>\nTake the parser.\n</message>");
+		const container = { slug: "bulk-select", title: "Bulk select", status: "ready" as const, instructions: "Add bulk select.", spec: "" };
+		const prompt = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "Take the parser.", fromProject: { slug: "importer", title: "CSV importer" } });
+		expect(prompt.endsWith(text)).toBe(true);
+		expect(prompt).not.toContain("Alex Kim says:");
 	});
 
 	test("an empty workspace's first message asks what to make; later messages do not", () => {
