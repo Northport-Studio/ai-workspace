@@ -133,7 +133,9 @@
 		return steps.length ? `${steps.filter((step) => step.status === "done").length} of ${steps.length}` : undefined;
 	});
 	const prNumbers = $derived(container?.repos.filter((repo) => repo.pr).map((repo) => `#${repo.pr!.number}`).join(" ") || undefined);
-	const tabs = $derived(projectTabs(base, slug, { progress: progressCount, git: prNumbers }));
+	// Apps only this project has (not promoted): said on the tab, so it shows from every view.
+	const onlyHere = $derived(container?.projectApps ? "Only here" : undefined);
+	const tabs = $derived(projectTabs(base, slug, { progress: progressCount, git: prNumbers, apps: onlyHere }));
 	/** Context shows a page; "Arrange on a board" shows the same blocks on the project's own board. */
 	let boardOpen = $state(false);
 	const tab = $derived(projectViewOf(page.url.searchParams));

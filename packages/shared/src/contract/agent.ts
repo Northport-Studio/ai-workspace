@@ -646,6 +646,8 @@ export const Container = z
 		mergeQueue: z.object({ state: MergeQueueState, position: z.number().int(), error: z.string().nullable(), paused: z.boolean() }).nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
+		/** Enabled apps of the project's own layer, not promoted to the workspace: other projects do not see them. */
+		projectApps: z.number().int().default(0),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		createdAt: z.string(),
 		updatedAt: z.string(),

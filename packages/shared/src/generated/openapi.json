@@ -7847,6 +7847,10 @@
 					"deletions": {
 						"type": "integer"
 					},
+					"projectApps": {
+						"type": "integer",
+						"default": 0
+					},
 					"createdBy": {
 						"type": [
 							"object",

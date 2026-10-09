@@ -33028,6 +33028,8 @@ export interface components {
             } | null;
             additions: number;
             deletions: number;
+            /** @default 0 */
+            projectApps: number;
             createdBy: {
                 id: string;
                 name: string;

@@ -114,6 +114,17 @@ describe("app proposals", () => {
 		expect(missing.status).toBe(404);
 	});
 
+	test("the project counts the apps only it has, until they are promoted", async () => {
+		const count = async () => ((await (await alex.get(`/v1/containers/${ctrId}`)).json()) as { projectApps: number }).projectApps;
+		expect(await count()).toBe(1);
+		expect((await alex.post(`/v1/containers/${ctrId}/apps/config/shop/db/promote`)).status).toBe(200);
+		expect(await count()).toBe(0);
+		const listed = (await (await alex.get(`/v1/workspaces/${wsId}/apps`)).json()) as { configs: AppConfig[] };
+		expect(listed.configs.map((c) => c.name).sort()).toEqual(["db", "storefront"]);
+		// Back in the project for the tests below.
+		await t.deps.db.update(appConfig).set({ scope: "container", containerId: ctrId }).where(eq(appConfig.name, "db"));
+	});
+
 	test("skipping records the index", async () => {
 		const res = await alex.post(`${confirmPath(1)}/skip`);
 		expect(res.status).toBe(200);

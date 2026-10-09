@@ -44,6 +44,10 @@ export class AppsView {
 	readonly busy = new SvelteMap<string, AppRowBusy>();
 	allBusy = $state<"start" | "stop" | "reset" | null>(null);
 	asking = $state(false);
+	/** "Promote to workspace" for all of the project's own apps is on its way. */
+	promotingAll = $state(false);
+	/** Why an app was not promoted by that, by `<repo>/<name>`. */
+	promoteErrors = $state.raw<Record<string, string>>({});
 
 	drawer = $state.raw<AppsDrawer>(null);
 
@@ -256,6 +260,34 @@ export class AppsView {
 			this.options.toast(errorText(err), "error");
 		} finally {
 			this.busy.delete(key);
+		}
+	}
+
+	/** Apps of this project's own layer: other projects of the workspace do not see them. */
+	get projectOnly(): ResolvedApp[] {
+		return this.apps.filter((app) => app.source === "project");
+	}
+
+	/** "Promote to workspace" for every app only this project has, one by one; the ones that fail stay, with why. */
+	async promoteAll(): Promise<void> {
+		if (this.promotingAll) return;
+		this.promotingAll = true;
+		const failed: Record<string, string> = {};
+		let moved = 0;
+		try {
+			for (const app of this.projectOnly) {
+				try {
+					await appsApi.promote(this.options.containerId, app.repo, app.name);
+					moved++;
+				} catch (err) {
+					failed[appKey(app)] = errorText(err);
+				}
+			}
+			this.promoteErrors = failed;
+			if (moved) this.options.toast(moved === 1 ? "1 app is now a workspace app" : `${moved} apps are now workspace apps`);
+			await this.load();
+		} finally {
+			this.promotingAll = false;
 		}
 	}
 

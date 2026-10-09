@@ -77,6 +77,19 @@
 		</div>
 
 		<div bind:this={list} class="flex min-h-0 flex-1 flex-col gap-[14px] overflow-auto px-[16px] py-[14px]">
+			{#if view.projectOnly.length}
+				{@const only = view.projectOnly}
+				{@const errors = only.flatMap((app) => (view.promoteErrors[`${app.repo}/${app.name}`] ? [`${app.name}: ${view.promoteErrors[`${app.repo}/${app.name}`]}`] : []))}
+				<div data-apps-project-only={only.length}>
+					<Banner tone="info">
+						<span class="font-semibold">{only.length === 1 ? "1 app only in this project" : `${only.length} apps only in this project`}</span> · other projects of the workspace don't see {only.length === 1 ? "it" : "them"}.
+						{#if errors.length}<span class="mt-1 block text-small text-danger-text" data-apps-promote-errors>{errors.join(" · ")}</span>{/if}
+						{#snippet action()}
+							{#if !readOnly}<Button variant="secondary" size="sm" loading={view.promotingAll} onclick={() => void view.promoteAll()}>Promote to workspace</Button>{/if}
+						{/snippet}
+					</Banner>
+				</div>
+			{/if}
 			{#if view.blocked}
 				<div data-apps-blocked><Banner tone="amber">{view.blocked}</Banner></div>
 			{/if}

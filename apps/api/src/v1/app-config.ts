@@ -162,6 +162,8 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		const row = await save(wsOwner, r.id, name, { ...mine.spec, disabled: mine.disabled }, scope.auth.user.id);
 		await db.delete(appConfig).where(eq(appConfig.id, mine.id));
 		changed(wsOwner);
+		// The project lost an app of its own: its "Only in this project" count changes.
+		changed(owner);
 		return c.json(await toDto(row), 200);
 	});
 
