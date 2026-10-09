@@ -53,7 +53,8 @@ async function itemsOf(page: Page): Promise<OrganizeItem[]> {
 			// Being written.
 		}
 	}
-	const boxes = await page.locator(TOP).evaluateAll((els) =>
+	// The blocks on the canvas itself: a frame's members move with it.
+	const boxes = await page.locator(`${TOP}:not([data-frame-member])`).evaluateAll((els) =>
 		els.map((el) => {
 			const html = el as HTMLElement;
 			return { id: html.dataset.bid!, type: html.dataset.kind!, x: parseFloat(html.style.left), y: parseFloat(html.style.top), w: parseFloat(html.style.width), h: html.offsetHeight };
@@ -61,6 +62,9 @@ async function itemsOf(page: Page): Promise<OrganizeItem[]> {
 	);
 	return boxes.map((box) => ({ ...box, type: box.type as OrganizeItem["type"], repoBlockId: repos.get(box.id) }));
 }
+
+/** The blocks on the canvas itself with their places (a frame's blocks go where the frame goes). */
+const topLayout = (page: Page) => page.locator(`${TOP}:not([data-frame-member])`).evaluateAll((els) => els.map((el) => `${el.getAttribute("data-bid")}@${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`).sort());
 
 /** A point on the open canvas with nothing on it or near it. */
 async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
@@ -279,9 +283,10 @@ describe("canvas tools", () => {
 			expect(area.y + area.height - (centred.y + centred.height)).toBeLessThan(40);
 			const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 			for (const beside of ["[data-chat-window]", "[data-sidebar='left']"]) expect({ beside, apart: apart(centred, await boxOf(alex.locator(beside).first())) }).toEqual({ beside, apart: true });
-			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
+			// Several blocks can be put in a frame from here (as Ctrl+G does).
+			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-selection-action")))).toEqual(["frame"]);
 			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-			expect(labels).toEqual(["Start work without a spec", "Write spec"]);
+			expect(labels).toEqual(["Frame", "Start work without a spec", "Write spec"]);
 			// The toolbar row above the canvas: cursor mode at its left, zoom at its right.
 			const modeBox = await boxOf(alex.getByRole("radiogroup", { name: "Cursor mode" }));
 			expect(modeBox.x + modeBox.width / 2).toBeLessThan(area.x + area.width / 2);
@@ -321,7 +326,7 @@ describe("canvas tools", () => {
 		"Organize… by type puts each kind in a grid of its own, for both people, and one Undo puts everything back",
 		journey("tools-organize-type", both, async () => {
 			await alex.keyboard.press("Escape");
-			const before = await layout(alex);
+			const before = await topLayout(alex);
 			const items = await itemsOf(alex);
 			const plan = organize(items, { mode: "type" });
 			expect(plan.moves.length).toBeGreaterThan(0);
@@ -335,23 +340,23 @@ describe("canvas tools", () => {
 			// Cancel moves nothing.
 			await dialog.getByRole("button", { name: "Cancel" }).click();
 			await dialog.waitFor({ state: "detached", timeout: 5000 });
-			expect(await layout(alex)).toEqual(before);
+			expect(await topLayout(alex)).toEqual(before);
 
 			await tool(alex, "organize").click();
 			await dialog.getByRole("button", { name: `Organize ${plan.moves.length} blocks` }).click();
 			const want = plan.after.map((rect) => `${rect.id}@${rect.x}px,${rect.y}px`).sort();
-			for (const page of both()) await until("every block where the plan put it", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
-			// Blocks inside the group stayed inside it.
-			expect(await alex.locator("[data-context-item]").count()).toBeGreaterThan(0);
+			for (const page of both()) await until("every block where the plan put it", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
+			// Blocks inside the frame stayed inside it, and moved with it.
+			expect(await alex.locator("[data-frame-member]").count()).toBeGreaterThan(0);
 			expect(await titleOf(alex, "undo")).toStartWith("Undo organize");
 
 			await tool(alex, "undo").click();
-			for (const page of both()) await until("one undo put everything back", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
+			for (const page of both()) await until("one undo put everything back", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
 			expect(await titleOf(alex, "redo")).toStartWith("Redo organize");
 			await tool(alex, "redo").click();
-			for (const page of both()) await until("redo organized again", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
+			for (const page of both()) await until("redo organized again", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
 			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("and back once more", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
+			for (const page of both()) await until("and back once more", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
 		}),
 		90_000,
 	);
@@ -365,7 +370,7 @@ describe("canvas tools", () => {
 			const spot = await emptySpot(alex);
 			await drag(alex, handle, { x: spot.x, y: spot.y });
 			await until("moved off on its own", () => posOf(alex, thread), (p) => p.x !== start.x || p.y !== start.y);
-			const before = await layout(alex);
+			const before = await topLayout(alex);
 			const items = await itemsOf(alex);
 			const plan = organize(items, { mode: "proximity", distance: 120 });
 			expect(plan.loose).toBeGreaterThan(0);
@@ -383,10 +388,10 @@ describe("canvas tools", () => {
 			expect(await dialog.locator("[data-organize-distance]").count()).toBe(1);
 			await dialog.getByRole("button", { name: /^Organize \d+ blocks?$/ }).click();
 			const want = plan.after.map((rect) => `${rect.id}@${rect.x}px,${rect.y}px`).sort();
-			for (const page of both()) await until("islands tidied in place, loose blocks collected", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
+			for (const page of both()) await until("islands tidied in place, loose blocks collected", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(want));
 
 			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("one undo put everything back", () => layout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
+			for (const page of both()) await until("one undo put everything back", () => topLayout(page), (got) => JSON.stringify(got) === JSON.stringify(before));
 			await alex.keyboard.press("Control+z");
 			for (const page of both()) await until("and the move before it", () => posOf(page, thread), (p) => p.x === start.x && p.y === start.y);
 		}),
@@ -454,16 +459,17 @@ describe("canvas tools", () => {
 				await menu.waitFor({ timeout: 5000 });
 			};
 
-			// A group, at the point and straight into its name. Its name field keeps the browser's own menu.
+			// A frame, at the point and straight into its name. Its name field keeps the browser's own menu.
 			const g = await emptySpot(alex);
 			const wantGroup = await canvasPoint(alex, g);
 			await openMenu(g);
 			await menu.locator("[data-canvas-command='add-group']").click();
-			const name = alex.getByRole("textbox", { name: "Group name" });
+			const name = alex.getByRole("textbox", { name: "Frame name" });
 			await name.waitFor({ timeout: 5000 });
 			const group = (await selectionOf(alex))[0]!;
 			expect(near(await posOf(alex, group), wantGroup)).toBe(true);
-			await name.click({ button: "right" });
+			// (By its left end: the open chat may lie over the rest of it.)
+			await name.click({ button: "right", position: { x: 12, y: 8 } });
 			await settle(alex);
 			expect(await menu.count()).toBe(0);
 			await name.press("Escape");

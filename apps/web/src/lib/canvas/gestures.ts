@@ -5,6 +5,7 @@
  */
 import type { ResizeGrip } from "@yard/shared/ui";
 import { normalizeUrl, type CanvasState } from "./canvas.svelte.ts";
+import { framesAround } from "./frames.ts";
 import { formatKeys, hotkeys, isTyping, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
 import { rectFromPoints, intersects, type Point, type Rect, type Viewport } from "./geometry.ts";
 import { MIN_SIZE } from "@yard/shared/canvas";
@@ -47,8 +48,7 @@ type Gesture =
 	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean; tap?: { blockId: string | null } }
 	| { kind: "marquee"; pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean }
 	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; shift: boolean; fromControl: boolean; moved: boolean }
-	/** A tile is being pulled out of a group. */
-	| { kind: "extract"; pointerId: number; start: Point; childId: string; moved: boolean }
+	
 	| { kind: "pinch"; distance: number; middle: Point; viewport: Viewport };
 
 /** The press landed on a scrollbar of the element under it, not on its content. */
@@ -81,7 +81,11 @@ export function canvasHasFocus(root: HTMLElement): boolean {
 /** What a dragged or resized block snaps to: the other blocks on screen, in canvas px. */
 function snapTargets(canvas: CanvasState, skip: ReadonlySet<string>): Rect[] {
 	const view = canvas.view;
-	return canvas.visible.filter((block) => !skip.has(block.id)).map((block) => canvas.rectOf(block)).filter((rect) => intersects(rect, view));
+	// What moves along (the members of a frame that moves) is not something to line up with either.
+	return canvas.visible
+		.filter((block) => !skip.has(block.id) && !(block.parent && framesAround(canvas.byId, block.id).some((id) => skip.has(id))))
+		.map((block) => canvas.rectOf(block))
+		.filter((rect) => intersects(rect, view));
 }
 
 /** How a move or a resize snaps right now, or null when it does not (snapping is off, or Alt is held). */
@@ -216,7 +220,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		dragSnap = null;
 		guides.clear();
 		if (gesture?.kind === "drag") canvas.endDrag(false);
-		if (gesture?.kind === "extract") canvas.endExtract(false);
+		
 		if (gesture?.kind === "marquee") canvas.marquee = null;
 		end();
 	}
@@ -294,18 +298,13 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		// Fields and floating bars keep the press for themselves. Everything else on a block is a handle: its
 		// label row, its body (a note's text included: it is written in the pane beside the canvas), its buttons.
 		if (noDrag) return;
-		const childId = target?.closest<HTMLElement>("[data-child]")?.dataset.child;
-		if (childId) {
-			// A tile inside a group: a press that travels pulls it out; one that does not is a click on the tile.
-			begin({ kind: "extract", pointerId: event.pointerId, start, childId, moved: false });
-			return;
-		}
+		
 		if (!control) {
 			// The press is ours: no text selection, no browser drag of an image or a link, no focus left in a field.
 			event.preventDefault();
 			focusCanvas();
 		}
-		const ids = canvas.selection.has(blockId) ? [...canvas.selection].filter((id) => !canvas.byId.get(id)?.parent) : [blockId];
+		const ids = canvas.selection.has(blockId) ? [...canvas.selection] : [blockId];
 		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, shift: event.shiftKey, fromControl: control, moved: false });
 		// A finger held still on a selected block opens its menu.
 		if (event.pointerType === "touch") holdFor(event, blockId);
@@ -366,7 +365,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 					// Across: what a finger does elsewhere on the block, from where it went down.
 					const selected = canvas.selection.has(g.blockId);
 					gesture = selected
-						? { kind: "drag", pointerId: g.pointerId, start: g.start, blockId: g.blockId, ids: [...canvas.selection].filter((id) => !canvas.byId.get(id)?.parent), shift: false, fromControl: false, moved: false }
+						? { kind: "drag", pointerId: g.pointerId, start: g.start, blockId: g.blockId, ids: [...canvas.selection], shift: false, fromControl: false, moved: false }
 						: { kind: "pan", pointerId: g.pointerId, start: g.start, origin: { x: canvas.viewport.x, y: canvas.viewport.y }, moved: false, tap: { blockId: g.blockId } };
 					return onMove(event);
 				}
@@ -390,7 +389,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				canvas.beginDrag(g.ids);
 				const box = bounds(g.ids.map((id) => canvas.byId.get(id)).filter((block) => !!block).map((block) => canvas.rectOf(block)));
 				dragSnap = box ? { box, others: snapTargets(canvas, new Set(g.ids)) } : null;
-			} else if (g.kind === "extract" && !canvas.beginExtract(g.childId)) return abort();
+			}
 		}
 		if (g.kind === "pan") {
 			perFrame(() => canvas.panTo(g.origin.x + dx, g.origin.y + dy));
@@ -404,8 +403,6 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				const hits = canvas.topLevel.filter((block) => intersects(canvas.rectOf(block), area)).map((block) => block.id);
 				canvas.select([...g.base, ...hits]);
 			});
-		} else if (g.kind === "extract") {
-			perFrame(() => canvas.extractTo(canvas.toCanvas(at)));
 		} else {
 			// Off the canvas, over a project's row in the sidebar: letting go there links the blocks into that project.
 			const row = projectRowAt(event);
@@ -450,11 +447,6 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			swallowClick();
 		} else if (g.kind === "marquee") {
 			canvas.marquee = null;
-		} else if (g.kind === "extract") {
-			if (g.moved) {
-				canvas.endExtract(true);
-				swallowClick();
-			}
 		} else if (g.kind === "drag") {
 			hover(null);
 			dragSnap = null;
@@ -582,7 +574,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			run: (event) => {
 				// The one selected block opens: a note in the pane to write in, a group, a picture, a repository.
 				const block = canvas.singleSelection;
-				if (!block || block.parent || event.target instanceof HTMLButtonElement) return false;
+				if (!block || event.target instanceof HTMLButtonElement) return false;
 				if (block.type === "link" || block.type === "file") canvas.expand(block.id);
 				else canvas.activate(block.id);
 			},

@@ -24,7 +24,8 @@ export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number;
 	return page;
 }
 
-export const topCount = (page: Page) => page.locator(TOP).count();
+/** Blocks on the canvas itself: a frame's members are drawn on it too, inside their frame. */
+export const topCount = (page: Page) => page.locator(`${TOP}:not([data-frame-member])`).count();
 export const blockWith = (page: Page, text: string) => page.locator(TOP, { hasText: text }).first();
 export const byId = (page: Page, id: string) => page.locator(`${TOP}[data-bid="${id}"]`);
 export const idOf = async (page: Page, text: string) => (await blockWith(page, text).getAttribute("data-bid"))!;
@@ -39,7 +40,7 @@ export const layout = (page: Page) =>
 
 /** The ids of the selected blocks. */
 export const selectionOf = (page: Page) =>
-	page.locator(TOP).evaluateAll((els) => els.filter((el) => el.classList.contains("shadow-selected")).map((el) => el.getAttribute("data-bid")!).sort());
+	page.locator(TOP).evaluateAll((els) => els.filter((el) => el.hasAttribute("data-selected")).map((el) => el.getAttribute("data-bid")!).sort());
 
 /** Pan and zoom of the canvas. */
 export async function viewOf(page: Page): Promise<{ x: number; y: number; zoom: number }> {

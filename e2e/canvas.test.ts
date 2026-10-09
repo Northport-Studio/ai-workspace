@@ -47,7 +47,8 @@ const selectionBar = (page: Page) => page.locator("[data-canvas]").innerText();
 const editable = (page: Page, id: string) => byId(page, id).locator(".ProseMirror").getAttribute("contenteditable");
 /** The expanded block's pane beside the canvas: where a note is written. */
 const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
-const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
+/** The blocks drawn in a frame (directly in it). */
+const members = (page: Page, frameId: string) => page.locator(`${TOP}[data-frame-member="${frameId}"]`);
 /** The size a block's frame is held at, as written on it: `auto` while its content decides the height. */
 const frameOf = (page: Page, id: string) => byId(page, id).evaluate((el) => ({ w: (el as HTMLElement).style.width, h: (el as HTMLElement).style.height }));
 const gripOf = async (page: Page, id: string, where: string) => {
@@ -131,7 +132,8 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
 
 			for (const page of both()) {
-				const inContext = await tiles(page, ids.rules);
+				// The group from before frames is a frame, with its two notes drawn in it.
+				const inContext = await members(page, ids.rules).allInnerTexts();
 				expect(inContext.length).toBe(2);
 				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
 
@@ -269,7 +271,10 @@ describe("the workspace canvas, shared by two people", () => {
 			const from = await grip(byId(alex, ids.questions));
 			// To a place nothing else is: right of the seeded blocks, below the chat log the seeded project put on the canvas.
 			const delta = { x: 640, y: 400 };
+			// Alt: exactly where the pointer goes, not onto the edge of a block in line.
+			await alex.keyboard.down("Alt");
 			await drag(alex, from, { x: from.x + delta.x, y: from.y + delta.y });
+			await alex.keyboard.up("Alt");
 			const moved = { x: before.x + delta.x, y: before.y + delta.y };
 			expect(await posOf(alex, ids.questions)).toEqual(moved);
 			await until("hannah sees the move", () => posOf(hannah, ids.questions), (p) => p.x === moved.x && p.y === moved.y);
@@ -413,14 +418,15 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
 			expect(await selectionBar(alex)).toMatch(/No selection/);
 
-			// A marquee from empty canvas over the brief and the context below it. It starts right of them: their left edge is near the projects rail, which floats over the board.
+			// A marquee from empty canvas over the brief and the frame below it, from above the brief's right end (the
+			// frame reaches a little further right, under the questions; a marquee takes what it crosses).
 			const brief = await boxOf(byId(alex, ids.brief));
 			const rules = await boxOf(byId(alex, ids.rules));
-			const start = { x: Math.max(brief.x + brief.width, rules.x + rules.width) + 12, y: brief.y - 20 };
+			const start = { x: brief.x + brief.width - 10, y: brief.y - 20 };
 			const end = { x: Math.min(brief.x, rules.x) - 10, y: rules.y + rules.height + 10 };
 			await alex.mouse.move(start.x, start.y);
 			await alex.mouse.down();
-			await alex.mouse.move(start.x - 150, start.y + 200, { steps: 6 });
+			await alex.mouse.move(start.x - 100, start.y + 200, { steps: 6 });
 			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(1);
 			await alex.mouse.move(end.x, end.y, { steps: 6 });
 			await alex.mouse.up();
@@ -488,44 +494,35 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"dropping a note on a context asks first, then shows it as a tile for both",
+		"dropping a note on a frame puts it in, without asking, for both; one undo step takes it out again",
 		journey("canvas-drop-on-context", both, async () => {
 			const before = await topCount(alex);
 			const start = await posOf(alex, ids.questions);
 			const from = await grip(byId(alex, ids.questions));
-			const target = await boxOf(byId(alex, ids.rules));
+			const [note, target] = [await boxOf(byId(alex, ids.questions)), await boxOf(byId(alex, ids.rules))];
+			// Let go with its centre in the frame.
+			const to = { x: from.x + (target.x + target.width / 2 - (note.x + note.width / 2)), y: from.y + (target.y + target.height / 2 - (note.y + note.height / 2)) };
 			await alex.mouse.move(from.x, from.y);
 			await alex.mouse.down();
 			await alex.mouse.move(from.x - 20, from.y + 20, { steps: 3 });
-			await alex.mouse.move(target.x + target.width / 2, target.y + target.height - 50, { steps: 14 });
-			await until("the context shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-focus(\s|$)/.test(c));
+			await alex.mouse.move(to.x, to.y, { steps: 14 });
+			await until("the frame says it would take it", () => byId(alex, ids.rules).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to add to UI rules");
+			expect(await byId(alex, ids.rules).locator("[data-frame-drop]").count()).toBe(1);
 			await alex.mouse.up();
-			const dialog = alex.getByRole("dialog", { name: 'Move 1 block(s) into "UI rules"?' });
-			await dialog.waitFor({ timeout: 5000 });
-			// Until confirmed nothing has moved, and the note is back where it started.
-			expect(await posOf(alex, ids.questions)).toEqual(start);
-			expect(await topCount(hannah)).toBe(before);
-			expect((await tiles(hannah, ids.rules)).length).toBe(2);
-
-			// Cancel leaves everything as it was.
-			await dialog.getByRole("button", { name: "Cancel" }).click();
-			await dialog.waitFor({ state: "detached", timeout: 5000 });
-			expect(await topCount(alex)).toBe(before);
-			expect(await posOf(alex, ids.questions)).toEqual(start);
-
-			const again = await grip(byId(alex, ids.questions));
-			await alex.mouse.move(again.x, again.y);
-			await alex.mouse.down();
-			await alex.mouse.move(again.x - 20, again.y + 20, { steps: 3 });
-			await alex.mouse.move(target.x + target.width / 2, target.y + target.height - 50, { steps: 14 });
-			await alex.mouse.up();
-			await dialog.waitFor({ timeout: 5000 });
-			await dialog.getByRole("button", { name: "Move into group" }).click();
+			expect(await alex.getByRole("dialog").count()).toBe(0);
 			for (const page of both()) {
-				await until("the note left the canvas", () => topCount(page), (n) => n === before - 1);
-				await until("the context has three tiles", () => tiles(page, ids.rules), (t) => t.length === 3 && t.some((x) => x.includes("Open questions")));
-				expect(await byId(page, ids.rules).innerText()).toContain("3 blocks");
+				await until("the note is in the frame", () => byId(page, ids.questions).getAttribute("data-frame-member"), (v) => v === ids.rules);
+				await until("one block fewer on the canvas itself", () => topCount(page), (n) => n === before - 1);
+				expect(await members(page, ids.rules).count()).toBe(3);
 			}
+			await alex.keyboard.press("Escape");
+			await until("the frame counts it", () => byId(alex, ids.rules).locator("[data-frame-label]").innerText(), (t) => t === "UI rules · 3 blocks");
+			// One undo step, one redo step.
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("undo took it out", () => posOf(page, ids.questions), (p) => p.x === start.x && p.y === start.y);
+			expect(await byId(alex, ids.questions).getAttribute("data-frame-member")).toBeNull();
+			await alex.keyboard.press("Control+y");
+			for (const page of both()) await until("redo put it in", () => byId(page, ids.questions).getAttribute("data-frame-member"), (v) => v === ids.rules);
 			onCanvas -= 1;
 		}),
 		60_000,
@@ -554,15 +551,15 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await posOf(alex, ids.repo)).toEqual({ x: repo.x, y: repo.y - 30 });
 			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
 
-			// The Group tool makes a plain group, named in place: no placeholder, nothing to pick from, nothing from other workspaces.
-			const groupsBefore = await alex.locator(`${TOP}:has([data-group-title], input[aria-label='Group name'])`).count();
+			// The Frame tool makes a plain frame, named in place: no placeholder, nothing to pick from, nothing from other workspaces.
+			const groupsBefore = await alex.locator(`${TOP}:has([data-group-title], input[aria-label='Frame name'])`).count();
 			await addOnCanvas(tools(alex), "Frame");
-			const naming = alex.locator(`${TOP} input[aria-label='Group name']`);
+			const naming = alex.locator(`${TOP} input[aria-label='Frame name']`);
 			await naming.waitFor({ timeout: 5000 });
-			const groupId = (await alex.locator(`${TOP}:has(input[aria-label='Group name'])`).getAttribute("data-bid"))!;
+			const groupId = (await alex.locator(`${TOP}:has(input[aria-label='Frame name'])`).getAttribute("data-bid"))!;
 			expect(await selectionOf(alex)).toEqual([groupId]);
 			// Its name is selected, ready to be typed over.
-			expect(await naming.inputValue()).toBe("Group");
+			expect(await naming.inputValue()).toBe("Frame");
 			expect(await naming.evaluate((el) => document.activeElement === el && (el as HTMLInputElement).selectionEnd === (el as HTMLInputElement).value.length && (el as HTMLInputElement).selectionStart === 0)).toBe(true);
 			const fresh = await byId(alex, groupId).innerText();
 			for (const gone of ["Add a group", "other workspaces", "Create", "Loading"]) expect(fresh).not.toContain(gone);
@@ -570,8 +567,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.type("Sketches");
 			await alex.keyboard.press("Enter");
 			for (const page of both()) {
-				await until("the group, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("Group") && t.includes("Sketches") && t.includes("0 blocks"));
-				expect(await tiles(page, groupId)).toEqual([]);
+				await until("the frame, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("Sketches · 0 blocks"));
+				expect(await members(page, groupId).count()).toBe(0);
 			}
 			expect(await alex.locator(`${TOP}:has([data-group-title])`).count()).toBe(groupsBefore + 1);
 			// It covers nothing: it went to a free place.
@@ -781,70 +778,63 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a block dragged out of a group is, once that is confirmed, a block on the canvas again, for both; a click on its tile still opens it",
+		"a block dragged out of a frame is a block on the canvas again, for both, without a question; it is drawn and opened on the canvas like any other",
 		journey("canvas-drag-out-of-context", both, async () => {
 			await alex.keyboard.press("Escape");
-			// The repositories added before brought the right of the board into view: the group comes out from under the projects rail.
+			// The repositories added before brought the right of the board into view: the frame comes back into view.
 			const group = await boxOf(byId(alex, ids.rules));
 			if (group.x < 160) {
 				const area = await boxOf(alex.locator("[data-canvas-surface]"));
 				await alex.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
 				await alex.mouse.wheel(group.x - 160, 0);
-				await until("the group is clear of the rail", () => boxOf(byId(alex, ids.rules)), (box) => box.x >= 150);
+				await until("the frame is in view", () => boxOf(byId(alex, ids.rules)), (box) => box.x >= 150);
 			}
 			const before = await topCount(alex);
-			const tile = byId(alex, ids.rules).locator("[data-context-item]", { hasText: "Tokens only" });
-			const child = (await tile.getAttribute("data-context-item"))!;
-			// The tile is a preview of the note: its title and its text.
-			expect(await tile.innerText()).toContain("Never raw hex");
-
-			// A click that does not travel opens the context on that block.
-			await tile.click();
-			const overlay = alex.getByRole("dialog", { name: /^Group: / });
-			await overlay.waitFor({ timeout: 5000 });
+			const member = members(alex, ids.rules).filter({ hasText: "Tokens only" });
+			const child = (await member.getAttribute("data-bid"))!;
+			// It is the note itself, drawn on the canvas: its title and its text, at its own size.
+			expect(await member.innerText()).toContain("Never raw hex");
+			// A double-click opens it as it opens any note.
+			const held = await grip(member);
+			await alex.mouse.dblclick(held.x, held.y);
+			await alex.locator("[data-expand-pane]").first().waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
-			await until("the overlay closed", () => overlay.count(), (n) => n === 0);
+			await until("closed", () => alex.locator("[data-expand-pane]").count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
 
-			// Let go over its own context: nothing changes.
-			const from = await boxOf(tile);
-			const home = await boxOf(byId(alex, ids.rules));
-			await drag(alex, { x: from.x + 30, y: from.y + 20 }, { x: home.x + home.width / 2, y: home.y + home.height - 30 });
+			// Moved inside its frame: still in it.
+			const place = await posOf(alex, child);
+			await drag(alex, held, { x: held.x + 10, y: held.y + 10 });
+			await until("moved inside", () => posOf(alex, child), (p) => p.x !== place.x);
+			expect(await byId(alex, child).getAttribute("data-frame-member")).toBe(ids.rules);
 			expect(await topCount(alex)).toBe(before);
-			expect((await tiles(alex, ids.rules)).length).toBe(3);
-			expect(await overlay.count()).toBe(0);
 
-			// Pulled outside: a ghost shows where it would land, and letting go puts it there.
+			// Pulled outside: the frame says what letting go does, and letting go puts it there.
 			const free = await emptySpot(alex);
-			await alex.mouse.move(from.x + 30, from.y + 20);
+			const from = await grip(byId(alex, child));
+			const held2 = await boxOf(byId(alex, child));
+			await alex.mouse.move(from.x, from.y);
 			await alex.mouse.down();
-			await alex.mouse.move(from.x + 40, from.y + 30, { steps: 2 });
+			await alex.mouse.move(from.x + 10, from.y + 10, { steps: 2 });
 			await alex.mouse.move(free.x, free.y, { steps: 12 });
-			const ghost = alex.locator("[data-drop-ghost]");
-			await until("the ghost says what letting go does", () => ghost.innerText().catch(() => ""), (t) => t.includes("Tokens only") && t.includes("Release to take it out onto the canvas"));
-			// Nothing has moved yet for the other person.
-			expect(await topCount(hannah)).toBe(before);
+			await until("the frame says it would lose it", () => byId(alex, ids.rules).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to take it out of UI rules");
 			await alex.mouse.up();
-			expect(await ghost.count()).toBe(0);
-			// Leaving a group is asked first (the journey of that question is in `groups.test.ts`).
-			const leave = alex.getByRole("dialog", { name: 'Take "Tokens only" out of "UI rules"?' });
-			await leave.waitFor({ timeout: 5000 });
-			expect(await topCount(alex)).toBe(before);
-			await leave.getByRole("button", { name: "Take out" }).click();
+			expect(await alex.getByRole("dialog").count()).toBe(0);
 			for (const page of both()) {
 				await until("the note is on the canvas again", () => topCount(page), (n) => n === before + 1);
-				await until("the context has one tile fewer", () => tiles(page, ids.rules), (t) => t.length === 2 && !t.some((x) => x.includes("Tokens only")));
-				expect(await byId(page, child).innerText()).toContain("Tokens only");
+				expect(await byId(page, child).getAttribute("data-frame-member")).toBeNull();
+				await until("the frame holds one fewer", () => members(page, ids.rules).count(), (n) => n === 2);
 			}
 			onCanvas += 1;
-			// It landed under the pointer, held by its label row, and is the selection.
-			const dropped = toCanvas(free, await viewOf(alex));
-			expect(await posOf(alex, child)).toEqual({ x: Math.round(dropped.x - 24), y: Math.round(dropped.y - 16) });
+			// It landed under the pointer, held where it was grabbed (or lined up with a neighbour a few pixels off), and is the selection.
+			const box = await boxOf(byId(alex, child));
+			expect(Math.abs(box.x + (from.x - held2.x) - free.x)).toBeLessThan(10);
+			expect(Math.abs(box.y + (from.y - held2.y) - free.y)).toBeLessThan(10);
 			expect(await selectionOf(alex)).toEqual([child]);
-			await until("the runner's metadata has it out of the context", runnerBlocks, (blocks) => blocks.some((b) => b.id === child && !b.parent), 15_000);
+			await until("the runner's metadata has it out of the frame", runnerBlocks, (blocks) => blocks.some((b) => b.id === child && !b.parent), 15_000);
 			// One step to undo, one to redo.
 			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("undo put it back inside", () => tiles(page, ids.rules), (t) => t.length === 3);
+			for (const page of both()) await until("undo put it back inside", () => members(page, ids.rules).count(), (n) => n === 3);
 			await alex.keyboard.press("Control+y");
 			for (const page of both()) await until("redo took it out again", () => topCount(page), (n) => n === before + 1);
 			await alex.keyboard.press("Escape");
@@ -1114,7 +1104,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await until(
 				"Fit shows every block inside the canvas",
 				() =>
-					alex.locator(TOP).evaluateAll((els) => {
+					// The blocks on the canvas itself (a frame's blocks are inside it).
+					alex.locator(`${TOP}:not([data-frame-member])`).evaluateAll((els) => {
 						const frame = document.querySelector("[data-canvas-area]")!.getBoundingClientRect();
 						return els.filter((el) => {
 							const r = el.getBoundingClientRect();

@@ -8,7 +8,7 @@
 		CanvasSettings,
 		CanvasToolbar,
 		ConfirmDialog,
-		DropGhost,
+		
 		EdgeLayer,
 		Icon,
 		LostViewPill,
@@ -69,8 +69,7 @@
 	const docked = $derived(viewport.narrow && !canvas.host.container);
 	const overlay = $derived(!viewport.narrow && (width === 0 || width >= OVERLAY_MIN));
 
-	/** Said wherever a group is about to go inside a group. */
-	const NESTING = "Groups inside groups are harder to follow: what is in the inner group no longer shows on the canvas, only its name. It works, and you can take it out again.";
+	
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
 	/** Height of the offline pill while it shows: the "Nothing in view" pill goes under it. */
 	let offlineHeight = $state(0);
@@ -162,20 +161,6 @@
 		if (canvas.readOnly && repoMenu.open) repoMenu.close();
 	});
 
-	/** A block being pulled out of a group: its title, and what letting go would do. */
-	const ghost = $derived.by(() => {
-		const extract = canvas.extract;
-		if (!extract) return null;
-		const over = extract.over ? canvas.byId.get(extract.over) : null;
-		// Over the group it came from (for a block deep in nested groups, the outermost one): nothing would change.
-		const home = !!over && canvas.dropTargetId === null;
-		return {
-			...extract,
-			tone: home ? ("idle" as const) : ("drop" as const),
-			hint: home ? "Drag it outside the group to take it out" : over ? `Release to move it into ${canvas.titleOf(over)}` : "Release to take it out onto the canvas",
-		};
-	});
-
 	/** Blocks dragged off the canvas onto a project's row in the sidebar: the project letting go there links them into. */
 	const linkTarget = $derived(canvas.projectDropId ? (canvas.projects.find((project) => project.id === canvas.projectDropId) ?? null) : null);
 
@@ -201,7 +186,15 @@
 
 	const selected = $derived(canvas.contextualSelection);
 	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
-	const sheetActions = $derived(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []);
+	const sheetActions = $derived([
+		// Several blocks go into a new frame, as Ctrl+G puts them.
+		...(!canvas.readOnly && canvas.groupableSelection.length >= 2 ? [{ id: "frame", label: "Frame" }] : []),
+		...(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []),
+	]);
+	function selectionAction(id: string, anchor: HTMLElement) {
+		if (id === "frame") canvas.groupSelection();
+		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
+	}
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
 	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
 	const summary = $derived(
@@ -227,7 +220,7 @@
 	let blockPoint = $state<HTMLElement | null>(null);
 	/** Where the repository picker opened from the canvas menu hangs: the menu itself is gone by then. */
 	let addPoint = $state<HTMLElement | null>(null);
-	const moving = $derived(canvas.drag !== null || canvas.extract !== null);
+	const moving = $derived(canvas.drag !== null);
 	/** The runner is offline (or the connection lagging): nothing here can be changed, and the pointer says so. Panning and zooming still work. */
 	const offline = $derived(canvas.offline);
 	const cursor = $derived(offline ? "not-allowed" : moving ? "grabbing" : canvas.mode === "hand" || canvas.spaceHeld ? "grab" : "default");
@@ -260,7 +253,7 @@
 						const el = entry.target as HTMLElement;
 						const id = el.dataset.bid;
 						const height = el.offsetHeight;
-						if (id && height > 0 && canvas.heights.get(id) !== height) canvas.heights.set(id, height);
+						if (id && height > 0) canvas.measured(id, height);
 					}
 				});
 
@@ -349,9 +342,7 @@
 				{#each canvas.visible as block (block.id)}
 					<CanvasBlock {canvas} {block} />
 				{/each}
-				{#if ghost}
-					<DropGhost x={ghost.x} y={ghost.y} width={ghost.w} height={ghost.h} title={ghost.title} hint={ghost.hint} tone={ghost.tone} />
-				{/if}
+				
 			</div>
 		</div>
 
@@ -426,7 +417,7 @@
 							{summary}
 							disabled={canvas.readOnly}
 							actions={sheetActions}
-							onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
+							onaction={selectionAction}
 							oncreate={() => canvas.host.createSpec(selected)}
 							onstart={() => canvas.host.createSpec(selected, "direct")}
 						/>
@@ -473,7 +464,7 @@
 				{summary}
 				disabled={canvas.readOnly}
 				actions={sheetActions}
-				onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
+				onaction={selectionAction}
 				oncreate={() => canvas.host.createSpec(selected)}
 				onstart={() => canvas.host.createSpec(selected, "direct")}
 			/>
@@ -636,51 +627,6 @@
 			onconnect={() => void repoMenu.connect()}
 		/>
 	</Popover>
-{/if}
-
-{#if canvas.pendingMove}
-	{@const move = canvas.pendingMove}
-	{#if move.groups.length}
-		<ConfirmDialog
-			title={move.groups.length === 1 ? `Put the group "${move.groups[0]}" inside "${move.title}"?` : `Put ${move.groups.length} groups inside "${move.title}"?`}
-			body={`${NESTING}${move.ids.length > move.groups.length ? `\n\nThe other ${plural(move.ids.length - move.groups.length)} you dragged ${move.ids.length - move.groups.length === 1 ? "moves" : "move"} in as well.` : ""}`}
-			confirmLabel="Nest anyway"
-			onconfirm={() => canvas.confirmMove()}
-			oncancel={() => canvas.cancelMove()}
-		/>
-	{:else}
-		<ConfirmDialog
-			title={`Move ${move.ids.length} block(s) into "${move.title}"?`}
-			body="They leave the canvas and live inside this group. Projects that linked them keep the link."
-			confirmLabel="Move into group"
-			onconfirm={() => canvas.confirmMove()}
-			oncancel={() => canvas.cancelMove()}
-		/>
-	{/if}
-{/if}
-
-{#if canvas.pendingGroup}
-	{@const pending = canvas.pendingGroup}
-	<ConfirmDialog
-		title={pending.groups.length === 1 ? `Put the group "${pending.groups[0]}" inside a new group?` : `Put ${pending.groups.length} groups inside a new group?`}
-		body={NESTING}
-		confirmLabel="Nest anyway"
-		onconfirm={() => canvas.confirmGroup()}
-		oncancel={() => canvas.cancelGroup()}
-	/>
-{/if}
-
-{#if canvas.pendingExtract}
-	{@const out = canvas.pendingExtract}
-	<ConfirmDialog
-		title={`Take "${out.title}" out of "${out.fromTitle}"?`}
-		body={out.to
-			? `It moves into "${out.toTitle}" instead.${out.nesting ? `\n\n${NESTING}` : ""}`
-			: "It becomes a block on the canvas again, where you let it go. Projects that linked it keep the link."}
-		confirmLabel={out.nesting ? "Nest anyway" : out.to ? "Move it" : "Take out"}
-		onconfirm={() => canvas.confirmExtract()}
-		oncancel={() => canvas.cancelExtract()}
-	/>
 {/if}
 
 {#if canvas.sheetMenu}

@@ -41,12 +41,19 @@
 	});
 
 	const have = $derived(new Set(linked));
-	const blocks = $derived(canvas.topLevel.filter((block) => block.type !== "setup"));
+	// A frame's blocks are drawn in it, after it; a frame is picked whole.
+	const blocks = $derived(
+		canvas.blocks
+			.filter((block) => block.type !== "setup")
+			.map((block) => ({ block, depth: canvas.depthOf(block) }))
+			.sort((a, b) => a.depth - b.depth)
+			.map((entry) => entry.block),
+	);
 	const rects = $derived(blocks.map((block) => canvas.rectOf(block)));
 	$effect(() => board.settle(rects));
 
 	let picked = $state.raw<string[]>([]);
-	const pickable = (block: Block) => isContextual(block) && !have.has(block.id);
+	const pickable = (block: Block) => isContextual(block) && !have.has(block.id) && !block.parent;
 
 	function toggle(block: Block) {
 		if (board.panned || !pickable(block)) return;
@@ -74,7 +81,7 @@
 				<div class="pointer-events-none absolute left-0 top-0 h-px w-px origin-top-left" style="transform:translate({board.viewport.x}px,{board.viewport.y}px) scale({board.viewport.zoom})" aria-hidden="true">
 					{#each blocks as block (block.id)}
 						<div class={["contents", have.has(block.id) && "[&>*]:opacity-40"]}>
-							<CanvasBlock {canvas} {block} nested={{ rect: canvas.rectOf(block), picked: picked.includes(block.id) }} />
+							<CanvasBlock {canvas} {block} preview={{ picked: picked.includes(block.id) }} />
 						</div>
 					{/each}
 				</div>

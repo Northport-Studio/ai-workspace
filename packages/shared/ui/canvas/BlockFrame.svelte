@@ -88,6 +88,10 @@
 		/** What the block is called, for that far view. */
 		title?: string;
 		farContent?: boolean;
+		/** A frame around other blocks (a group): no selection shadow, its content draws its own border. */
+		plain?: boolean;
+		/** The frame this block sits in, written to `data-frame-member`. */
+		member?: string;
 		children: Snippet;
 	}
 
@@ -118,6 +122,8 @@
 		zoom = 1,
 		title,
 		farContent = false,
+		plain = false,
+		member,
 		children,
 	}: Props = $props();
 
@@ -140,13 +146,15 @@
 <div
 	data-bid={id}
 	data-kind={kind}
+	data-frame-member={member}
+	data-selected={selected ? "" : undefined}
 	data-dragging={dragging ? "" : undefined}
 	data-pinned={pinned ? "" : undefined}
 	data-far={far ? "" : undefined}
 	class={cx(
 		"group/frame absolute rounded-panel transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
-		selected ? "shadow-selected" : dragging ? "shadow-overlay" : "",
+		plain ? "" : selected ? "shadow-selected" : dragging ? "shadow-overlay" : "",
 	)}
 	style="left:{x}px;top:{y}px;width:{width}px;height:{height === undefined ? 'auto' : `${height}px`};z-index:{z}"
 	{onpointerdown}

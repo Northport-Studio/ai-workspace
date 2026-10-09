@@ -13,47 +13,50 @@
 	import Setup from "./blocks/Setup.svelte";
 	import Tree from "./blocks/Tree.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
-	import type { Rect } from "./geometry.ts";
 	import { startResize } from "./gestures.ts";
 
 	interface Props {
 		canvas: CanvasState;
 		block: Block;
-		/**
-		 * Drawn inside a group's window, at `rect` in the group's space: picked there rather than selected, with no
-		 * action bar and no resizing (the window moves it), and its badge only says how it is used.
-		 */
-		nested?: { rect: Rect; picked: boolean; dragging?: boolean };
+		/** Drawn small to be picked from (a dialog's copy of the board): picked rather than selected, with no action bar, no resizing and no menus. */
+		preview?: { picked: boolean };
 	}
 
-	let { canvas, block, nested }: Props = $props();
+	let { canvas, block, preview }: Props = $props();
 
 	/** A block whose action bar is open is lifted above its neighbours: the bar reaches past its edges and must not go under them. */
 	const ACTION_BAR_LIFT = 10;
 
-	const rect = $derived(nested?.rect ?? canvas.rectOf(block));
+	const rect = $derived(canvas.rectOf(block));
 	/**
 	 * Zoomed out below 50%, a block shows only its title, a tree its top two levels, and a picture stays a picture (it reads
-	 * from afar better than its name) (`BlockFrame`). Not inside a group's window.
+	 * from afar better than its name) (`BlockFrame`). A frame stays a frame.
 	 */
-	const zoom = $derived(nested ? 1 : canvas.viewport.zoom);
+	const zoom = $derived(preview ? 1 : canvas.viewport.zoom);
 	const far = $derived(zoom < 0.5);
-	const selected = $derived(nested ? nested.picked : canvas.selection.has(block.id));
+	const frame = $derived(block.type === "context");
+	const selected = $derived(preview ? preview.picked : canvas.selection.has(block.id));
 	const conflict = $derived(canvas.conflictOf(block));
-	const dragging = $derived(nested ? !!nested.dragging : (canvas.drag?.ids.has(block.id) ?? false));
+	const dragging = $derived(canvas.drag?.ids.has(block.id) ?? false);
 	// The action bar belongs to a single selection, in Select mode, while nothing is being dragged.
-	const actions = $derived(!nested && selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing ? canvas.actionsFor(block) : []);
+	// Not while a frame's name is being typed: the field is where its bar would be.
+	const actions = $derived(!preview && selected && canvas.selection.size === 1 && canvas.mode === "select" && !canvas.drag && !canvas.resizing && canvas.renamingId !== block.id ? canvas.actionsFor(block) : []);
+	/** A frame's bar names it and counts what it holds. */
+	const label = $derived(frame ? `${canvas.titleOf(block)} · ${canvas.childrenOf(block.id).length} ${canvas.childrenOf(block.id).length === 1 ? "block" : "blocks"}` : undefined);
+	/**
+	 * A frame lies under the blocks in it, also when selected (its bar floats above its top edge, outside it): lifted over
+	 * them it would take the clicks meant for them.
+	 */
+	const z = $derived(zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length && !frame ? ACTION_BAR_LIFT : 0));
 
 	function dblclick(event: MouseEvent) {
 		if (event.target instanceof Element && event.target.closest("[data-nodrag], button, input, a[href], [contenteditable='true']")) return;
-		// In a group's window a block is opened at the side of the window, which a click already did.
-		if (nested) return;
-		canvas.activate(block.id);
+		if (!preview) canvas.activate(block.id);
 	}
 </script>
 
 {#snippet toolbar()}
-	<BlockActionBar {actions} moreOpen={canvas.blockMenu?.blockId === block.id} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
+	<BlockActionBar {actions} {label} moreOpen={canvas.blockMenu?.blockId === block.id} onaction={(id, anchor) => canvas.runAction(block.id, id, anchor)} />
 {/snippet}
 
 <BlockFrame
@@ -65,17 +68,19 @@
 	height={canvas.fixedHeight(block) ?? (far && block.type !== "tree" && block.type !== "image" ? rect.h : undefined)}
 	{zoom}
 	title={canvas.titleOf(block)}
-	farContent={block.type === "tree" || block.type === "image"}
-	z={zIndexOf(block.type) + (selected ? 1 : 0) + (actions.length ? ACTION_BAR_LIFT : 0)}
+	farContent={block.type === "tree" || block.type === "image" || frame}
+	plain={frame}
+	member={block.parent}
+	{z}
 	{selected}
 	badge={canvas.badgeFor(block)}
 	badgeTone={canvas.badgeTone(block)}
 	badgeLabel={canvas.badgeTitle(block)}
-	onbadge={nested ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && block.type !== "mirror" && canvas.projectsOf(block.id).length > 0 ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
+	onbadge={preview ? undefined : conflict && canvas.host.openConflict ? () => canvas.host.openConflict?.(conflict.id) : !block.localEdit && block.type !== "mirror" && canvas.projectsOf(block.id).length > 0 ? (anchor) => canvas.openProjectMenu([block.id], anchor, "badge") : undefined}
 	pinned={!!block.pinned && !canvas.host.container}
-	owner={nested ? undefined : (canvas.ownerOf(block) ?? undefined)}
+	owner={preview ? undefined : (canvas.ownerOf(block) ?? undefined)}
 	{dragging}
-	resizable={!nested && canvas.canResize(block)}
+	resizable={!preview && canvas.canResize(block)}
 	ondblclick={dblclick}
 	onresizestart={(handle, event) => startResize(canvas, block.id, handle, event)}
 	onresizereset={() => canvas.resetSize(block.id)}
@@ -95,7 +100,7 @@
 	{:else if block.type === "link"}
 		<Link {canvas} {block} />
 	{:else if block.type === "context"}
-		<Context {canvas} {block} />
+		<Context {canvas} {block} {selected} />
 	{:else if block.type === "chatlog"}
 		<ChatLog {canvas} {block} />
 	{:else if block.type === "repo"}
