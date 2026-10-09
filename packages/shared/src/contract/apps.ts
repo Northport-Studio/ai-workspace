@@ -145,3 +145,12 @@ export const HostedTicket = z
 		expiresAt: z.string(),
 	})
 	.meta({ id: "HostedTicket" });
+
+/**
+ * Saves an app the agent proposed in a chat, as the person edited it on its card, to the layer they chose.
+ * `projectId`: the project, for the project layer. The repository is the one the proposal names.
+ */
+export const ConfirmAppProposalBody = z
+	.object({ layer: z.enum(["workspace", "project"]), projectId: z.string().max(64).optional(), name: AppName, spec: AppSpec })
+	.meta({ id: "ConfirmAppProposalBody" });
+export type ConfirmAppProposalBody = z.infer<typeof ConfirmAppProposalBody>;

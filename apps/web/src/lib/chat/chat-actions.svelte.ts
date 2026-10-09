@@ -19,6 +19,7 @@ export type ConnectTarget = ConnectAction["target"];
 export type SpecAction = Extract<ChatAction, { kind: "spec" }>;
 export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
 export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
+export type AppAction = Extract<ChatAction, { kind: "app" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */

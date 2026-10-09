@@ -5,7 +5,8 @@ import { appConfig, container, containerRepo, org, repo, user, workspaceRepo } f
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
 import { repoState } from "./repos.ts";
-import { checkSpec } from "./apps/resolve.ts";
+import { configsChanged, saveConfig } from "./apps/configs.ts";
+import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
@@ -114,11 +115,27 @@ export class BoxCli {
 				work.catch((err) => console.error(JSON.stringify({ tag: "box_worktree_add_failed", containerId: row.id, repo: request.repo, error: String(err instanceof Error ? err.message : err) })));
 				return Promise.race([work, late]);
 			}
-			case "apps.list":
 			case "apps.config.show": {
+				// The workspace box, with no project named: the workspace's own apps over the org defaults, so an agent
+				// setting up apps sees what exists already.
+				if (params.container || request.project) {
+					const row = await projectOf(request.project);
+					const view = await this.deps.apps.view(row);
+					return request.repo ? { ...view, apps: view.apps.filter((a) => a.repo === request.repo) } : view;
+				}
+				const mounted = await db.select({ id: repo.id, slug: repo.slug }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
+				const wanted = request.repo ? mounted.filter((r) => r.slug === request.repo) : mounted;
+				const slugOf = new Map(wanted.map((r) => [r.id, r.slug]));
+				const merged = mergeLayers(await layerRows(db, { orgId: ws.orgId, workspaceId: ws.id, containerId: null, repoIds: wanted.map((r) => r.id) }));
+				return {
+					workspace: ws.slug,
+					apps: merged.apps.map((a) => ({ repo: slugOf.get(a.repoId) ?? "", name: a.name, source: layerOf(a.row.scope), overrides: a.overrides, spec: a.spec, missing: [] })).sort((a, b) => `${a.repo}/${a.name}`.localeCompare(`${b.repo}/${b.name}`)),
+					hidden: merged.hidden.map((h) => ({ repo: slugOf.get(h.repoId) ?? "", name: h.name, by: h.by })),
+				};
+			}
+			case "apps.list": {
 				const row = await projectOf(request.project);
-				const view = await this.deps.apps.view(row);
-				return request.op === "apps.config.show" && request.repo ? { ...view, apps: view.apps.filter((a) => a.repo === request.repo) } : view;
+				return this.deps.apps.view(row);
 			}
 			case "apps.start":
 			case "apps.restart":
@@ -161,12 +178,9 @@ export class BoxCli {
 				const row = await projectOf(request.project);
 				const [mounted] = await db.select({ id: repo.id }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(and(eq(containerRepo.containerId, row.id), eq(repo.slug, request.repo)));
 				if (!mounted) throw new RequestError(404, "repo_not_found", `The project ${row.slug} has no checkout of ${request.repo} (yard worktree list shows them).`);
-				checkSpec(request.spec);
-				const values = { spec: request.spec, disabled: request.spec.disabled, updatedBy: claims.userId, updatedAt: new Date() };
-				const [existing] = await db.select({ id: appConfig.id }).from(appConfig).where(and(eq(appConfig.scope, "container"), eq(appConfig.containerId, row.id), eq(appConfig.repoId, mounted.id), eq(appConfig.name, request.name)));
-				if (existing) await db.update(appConfig).set(values).where(eq(appConfig.id, existing.id));
-				else await db.insert(appConfig).values({ scope: "container", orgId: ws.orgId, workspaceId: ws.id, containerId: row.id, repoId: mounted.id, name: request.name, ...values });
-				this.deps.apps.configChanged(ws.id, row.id);
+				const owner = { scope: "container", orgId: ws.orgId, workspaceId: ws.id, containerId: row.id } as const;
+				await saveConfig(db, owner, mounted.id, request.name, request.spec, claims.userId);
+				configsChanged(this.deps.apps, owner);
 				return { project: row.slug, repo: request.repo, name: request.name, layer: "project" };
 			}
 			case "apps.ticket": {

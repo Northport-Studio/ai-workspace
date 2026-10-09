@@ -11,7 +11,7 @@
 	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
-	import { actionKey, connectLabel, integrationName, type ChatAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
+	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
 
 	interface Props {
 		message: ChatMessageDto;
@@ -30,7 +30,7 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction>): { title: string; summary: string; area?: "environment" } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? action
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };

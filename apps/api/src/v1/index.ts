@@ -2,6 +2,7 @@ import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
 import { registerAdminRoutes } from "./admin.ts";
 import { registerAppConfigRoutes } from "./app-config.ts";
+import { registerAppProposalRoutes } from "./app-proposals.ts";
 import { registerTestRoutes } from "./tests.ts";
 import { registerAppEnvRoutes } from "./app-env.ts";
 import { registerAppRoutes } from "./apps.ts";
@@ -65,6 +66,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	// Static segments (`env`, `settings`, `config`) before the `{repo}/{name}` routes they would otherwise look like.
 	registerAppEnvRoutes(v1, deps);
 	registerAppConfigRoutes(v1, deps);
+	registerAppProposalRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
 	registerTestRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
