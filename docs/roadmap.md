@@ -37,7 +37,7 @@ below (the number in brackets is how those checks refer to it).
 - **Runner device pinning** (135)
 - **Direct runner domains: terminals and file downloads** (136)
 - **Admin panel** (137)
-- **A Feedback button: an icon in the workspace header and the organization's phone header, a "Feedback" row above the account in the organization's sidebar…** (138)
+- **A Feedback button: an icon in the workspace's top bar, and on a phone a "Send feedback" row in its Menu panel…** (138)
 - **The `yard` CLI beyond runners (`apps/runner/src/cli/`; `cli.ts` stays the entry point and dispatches to it): `yard login [--api] [--scopes] [--no-browser]` (the device code from step 134: prints…** (139)
 - **Hosters, first slice (hoster.md, Order of work 1)** (140)
 - **Comments** (141)
@@ -100,7 +100,6 @@ below (the number in brackets is how those checks refer to it).
 - Capture targets whose steps run in one shared demo stack depend on what the targets before them left (blocks piling up on the board, a chat already busy, a setup step already passed): give each target a fresh workspace, or reset the board between targets, so `capture --audit` reaches every one. The admin targets (`admin-overview`, `admin-users`, `admin-usage`) need an admin in the demo seed, which `admin-claim` must not have: a second seeded instance, or a step that claims admin first.
 - `capture --audit` takes about 70 s per process to boot its stack; on a box with 8 GB the run has to be split into batches of about six targets (`--target a,b,…`), because one process for all of them runs out of memory. A lighter stack, or one browser context per theme, would let it run as one command.
 - PDF blocks show the first page and the file size, not the page count: the count needs the file parsed.
-- The projects panel and the chat float over the board; a phone has little room left between them. Check the board at 390×844 with both open on a real phone.
 - `code.test.ts`'s "same keys everywhere" journey failed once in five runs (flaky: a Monaco tab not yet selected).
 
 ## From the product owner, 2026-10-04

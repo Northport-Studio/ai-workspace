@@ -5,7 +5,7 @@ description: Ways teams use Yard, each with a prompt you can copy into Write spe
 section: How-to
 group: Examples and tips
 order: 1
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - apps/web/src/lib/chat/**

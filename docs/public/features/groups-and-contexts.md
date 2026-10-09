@@ -5,7 +5,7 @@ description: Gather blocks into named groups, nest them, and decide what an agen
 section: How-to
 group: Plan on the board
 order: 10
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/canvas/GroupCanvas.svelte
   - apps/web/src/lib/canvas/group-view.svelte.ts

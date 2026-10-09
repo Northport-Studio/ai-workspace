@@ -5,7 +5,7 @@ description: Upload files, preview them on the board, browse and edit a workspac
 section: How-to
 group: Plan on the board
 order: 3
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts

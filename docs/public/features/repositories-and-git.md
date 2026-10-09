@@ -5,7 +5,7 @@ description: Add GitHub repositories to a workspace, highlight and extract code,
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -287,7 +287,7 @@ you collapsed, per workspace, project and repository.
 ## The Git panel
 
 **Git** in the footer opens a panel with every project worktree in the
-workspace. Each row has **View diff**, which opens that project's Git tab,
+workspace (on a phone it is in the footer's **…** menu, and fills the screen). Each row has **View diff**, which opens that project's Git tab,
 or **Open PR** when a finished project's branch is pushed but has no pull
 request yet.
 

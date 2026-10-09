@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan on the board
 order: 2
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -29,7 +29,9 @@ On the board a note shows its text, but you do not type there: a click
 selects it. Double-click it, press `Enter`, or choose **Edit** in its action
 bar, and the note opens in a large panel over the board. **Close**, `Esc`
 or a click outside the panel puts it away.
-On a narrow screen the note takes the whole board.
+On a narrow screen the note takes the whole board. When a note's text is
+longer than its block, scroll it with the wheel once it is selected, or on a
+touch screen swipe up and down on the text.
 
 Under the text, **+ Text**, **+ Heading**, **+ List**, **+ To-do** and
 **+ Image or file** add a block at the end. **Close** or `Esc` puts the note

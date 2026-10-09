@@ -159,7 +159,9 @@ test(
 		const drawer = p.locator("[data-projects-drawer]");
 		await drawer.waitFor(T);
 		const project = e2e.seeded.container!;
-		await drawer.locator(`[data-container-row='${project.slug}']`).getByText(project.title).waitFor(T);
+		const { containers } = await e2e.api<{ containers: { slug: string; title: string }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`);
+		const title = containers.find((c) => c.slug === project.slug)!.title;
+		await drawer.locator(`[data-container-row='${project.slug}']`).getByText(title).waitFor(T);
 		await p.keyboard.press("Escape");
 		await drawer.waitFor({ state: "detached", ...T });
 		expect(await projectsButton.evaluate((el) => el === document.activeElement)).toBe(true);
@@ -227,4 +229,33 @@ test(
 		expect(e2e.errors).toEqual([]);
 	}),
 	180_000,
+);
+
+test(
+	"resizing across 900px re-applies the layout without a reload: overlays close when narrow, the saved layout comes back when wide",
+	journey("mobile-resize", () => [page], async () => {
+		page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
+		const p = page;
+		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
+		// Wide: the projects panel open over the board, the chat open.
+		const rail = p.locator("[data-projects-panel='rail']");
+		if (await rail.count()) await rail.getByRole("button", { name: "Show projects" }).click();
+		await p.locator("[data-projects-panel='open']").waitFor(T);
+		await p.locator("[data-chat-window='open']").waitFor(T);
+
+		// Narrow: no panel, no rail, the chat minimised to its bar; the drawer is the way to the projects.
+		await p.setViewportSize({ width: 600, height: 900 });
+		await p.locator("[data-chat-window='minimised']").waitFor(T);
+		expect(await p.locator("[data-projects-panel]").count()).toBe(0);
+		await p.locator("[data-projects-button]").click();
+		await p.locator("[data-projects-drawer]").waitFor(T);
+
+		// Wide again: the drawer goes, the panel and the chat are back as they were.
+		await p.setViewportSize({ width: 1440, height: 900 });
+		await p.locator("[data-projects-drawer]").waitFor({ state: "detached", ...T });
+		await p.locator("[data-projects-panel='open']").waitFor(T);
+		await p.locator("[data-chat-window='open']").waitFor(T);
+		await p.context().close();
+	}),
+	90_000,
 );

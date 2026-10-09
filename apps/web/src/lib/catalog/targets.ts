@@ -23,8 +23,8 @@ export interface CaptureTarget {
 	/** `shiftClick` clicks with Shift held (adds a block to the canvas selection); `press` presses a key or a chord (`Control+g`). */
 	/** `ctrlClick` clicks with Control held (adds a project to the sidebar selection). */
 	/** `rightClick` presses the secondary button (a context menu). */
-	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already); `clickIfVisible` only when it shows (a control only one size has, such as a phone's "…"). */
-	steps?: { click?: string; clickIfPresent?: string; clickIfVisible?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already); `clickIfVisible` only when it shows (a control only one size has, such as a phone's "…"); `clickThrough` clicks even where a neighbour's edge lies over the control. */
+	steps?: { click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
@@ -268,7 +268,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='organize'] [data-organize-preview='after'] rect",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='organize']" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='organize'], [role='menuitem']:has-text('Organize the board')" }],
 	},
 	{
 		id: "workspace-canvas-organize-proximity",
@@ -276,7 +276,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='organize'] [data-organize-distance]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='organize']" }, { click: "[data-dialog='organize'] [role='radio'] >> text=By proximity" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='organize'], [role='menuitem']:has-text('Organize the board')" }, { click: "[data-dialog='organize'] [role='radio'] >> text=By proximity" }],
 	},
 	{
 		id: "workspace-canvas-menu",
@@ -292,7 +292,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-bid]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add='repo']" }, { waitFor: "[data-repo-connect]" }],
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" }, { clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='add'], [role='menuitem']:has-text('Repository, group or tree')" }, { click: "[data-add='repo']" }, { waitFor: "[data-repo-connect]" }],
 	},
 	{
 		id: "workspace-connect-repos",
@@ -407,7 +407,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='link'], [role='menuitem']:has-text('Link')" },
 			{ fill: ["input[name='link-url']", "{fixture}/article?from={viewport}"] },
 			{ click: "button:text-is('Add link')" },
 		],
@@ -421,7 +421,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='link'], [role='menuitem']:has-text('Link')" },
 			{ fill: ["input[name='link-url']", "{fixture}/article?page={viewport}"] },
 			{ click: "button:text-is('Add link')" },
 			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected [data-link-description]" },
@@ -437,7 +437,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='link'], [role='menuitem']:has-text('Link')" },
 			{ fill: ["input[name='link-url']", "{fixture}/private?from={viewport}"] },
 			{ click: "button:text-is('Add link')" },
 			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected [data-link-site]" },
@@ -455,7 +455,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='link'], [role='menuitem']:has-text('Link')" },
 			{ fill: ["input[name='link-url']", "{fixture}/article?expanded={viewport}"] },
 			{ click: "button:text-is('Add link')" },
 			{ waitFor: "[data-canvas-layer] > [data-bid].shadow-selected [data-link-description]" },
@@ -521,7 +521,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-dialog='workspace-settings'] input[name='workspace-name']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Workspace settings']" }],
+		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[aria-label='Workspace settings']:visible, [data-menu-settings]" }],
 	},
 	// The other tabs, each by its address (`?settings=<tab>`). The test stack's runner works in direct mode: Resources shows the disk and says why the rest is missing.
 	{ id: "workspace-settings-runner", path: "/:org/w/:workspace?settings=runner", waitFor: "[data-dialog='workspace-settings'] [data-runner-spec]", needsStack: true, as: "alex" },
@@ -555,7 +555,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-repo-explorer] [data-explorer-code] [data-code-editor][data-ready='true'] .view-line",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { click: "[data-bid] >> text=Explore & extract files" }],
+		// On a phone's shorter board the file block below lies over the button's lower edge: the click goes through to the button.
+		steps: [{ waitFor: "[data-canvas][data-sync='synced'] [data-bid]" }, { clickThrough: "[data-bid] >> text=Explore & extract files" }],
 	},
 	// The Files view with hidden files shown, from its own "…".
 	{
@@ -872,7 +873,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		only: "desktop",
 		steps: [
 			{ waitFor: "[data-canvas][data-sync='synced'] [data-bid] .paper-doc" },
-			{ click: "[aria-label='Canvas tools'] >> text=Link" },
+			{ clickIfVisible: "[data-tool='overflow']" }, { click: "[aria-label='Canvas tools'] [data-tool='link'], [role='menuitem']:has-text('Link')" },
 			{ fill: ["input[name='link-url']", "example.com/{viewport}"] },
 			{ fill: ["input[name='link-title']", "Reference {viewport}"] },
 			{ click: "button:text-is('Add link')" },
@@ -898,7 +899,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-panel='terminal'] .xterm-rows",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-view='container'] [data-spec-pane]" }, { click: "[data-view='container'] button:text-is('Terminal')" }],
+		steps: [{ waitFor: "[data-view='container'] [data-spec-pane]" }, { clickIfVisible: "[data-footer-more] button" }, { click: "[data-view='container'] button:text-is('Terminal'):visible, [role='menuitem']:has-text('Terminal')" }],
 	},
 
 	// Containers. `:container` is the seeded "Bulk select for assets" (a drafted spec, one worktree). The last two start the
@@ -1241,6 +1242,13 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-merge-queue-confirm", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[data-projects-button]" }, ...QUEUE_PICK, { click: "[data-queue-selected]" }] },
 	// A project's own limits, as a chat's Resources button opens them: /dev/shm beside CPU and memory, and the Projects list with the override open.
 	{ id: "workspace-settings-resources-project", path: "/:org/w/:workspace?settings=resources&project=:container", waitFor: "[data-dialog='workspace-settings'] [data-project-limits-form]", needsStack: true, as: "alex" },
+
+	// ── A phone: the frame's drawer, sheets and menus, a project's header and the organization's workspaces ──
+	{ id: "workspace-projects-drawer-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-projects-drawer] [data-container-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-projects-button]" }] },
+	{ id: "workspace-chat-sheet-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-chat-sheet] textarea:not([disabled])", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-chat-bar-phone] [data-chat-bar]" }] },
+	{ id: "workspace-footer-menu-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='More'] [role='menuitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-more] button" }] },
+	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }] },
+	{ id: "org-workspaces-mobile", only: "mobile", path: "/:org", waitFor: "[data-workspace-grid='cards'] [data-workspace]", needsStack: true, as: "alex" },
 ];
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */

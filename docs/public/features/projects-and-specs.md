@@ -5,7 +5,7 @@ description: Turn a selection on the board into a spec, let an agent build it in
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -24,6 +24,10 @@ A **project** is one piece of work handed to an agent. It starts from a
 spec, runs in a container of its own, and ends with pull requests. Projects
 are listed in the projects sidebar, and in the **Projects** menu in the top
 bar. The sidebar collapses to a rail of status icons (`⌘B`, or `Ctrl+B`).
+On a window narrower than 900px, a phone or a tablet, there is no sidebar:
+the **Projects** button in the top bar (with the number of projects) opens
+the list as a drawer from the left. Pick a project to go to it; tap outside,
+press `Esc` or swipe the drawer to the left to close it.
 
 ## Create a spec
 

@@ -5,7 +5,7 @@ description: Add, select, move and arrange blocks on a workspace's board, and wh
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -20,7 +20,9 @@ the same board, live, with each other's pointers and selections.
 
 ## Adding blocks
 
-The toolbar sits at the bottom left of the board.
+The toolbar sits at the bottom left of the board. On a phone it keeps
+**Select**, **Hand** and **Note**; the other tools, **Fit** and the zoom
+level are under **…**, and a pinch zooms.
 
 - **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**.
 - **Upload** picks files from your computer. Images become image blocks,
@@ -131,7 +133,9 @@ blocks onto a project's row in the sidebar does the same.
 The bar centred at the bottom says what is selected ("3 blocks selected").
 With nothing selected, it reads "No selection, N pinned blocks": a new
 project or a chat message then uses only the pinned blocks. It reads "No
-selection" when nothing is pinned either.
+selection" when nothing is pinned either. On a window narrower than 900px
+the bar is a strip across the bottom of the board, above the chat; with
+nothing selected it is one row with **Write spec**, and **…** for the rest.
 
 - **Write spec** starts a project from the selection. See
   [projects and specs](projects-and-specs.md).

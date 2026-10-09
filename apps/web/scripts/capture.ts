@@ -10,7 +10,12 @@
  * Without --base-url it serves the production build (`bun run build:web`
  * first). Output goes to test-results/screenshots/<runId>/ (not tracked) with a manifest.
  * Fails on console errors or horizontal overflow, so a plausible-looking
- * screenshot of a broken page cannot slip through.
+ * screenshot of a broken page cannot slip through. It also fails when a bar
+ * that must not scroll (the top bar, a toolbar, the footer, a header: marked
+ * `data-no-clip`) is wider inside than it is, and, on the mobile viewport, on a
+ * control under 44×44px in the parts of the frame a thumb uses on a phone
+ * (marked `data-tap-region`: the top bar and its Menu, the footer, the projects
+ * drawer, the sheets), inline links in running text aside.
  *
  * `--stack` also boots the API in-process on a free port (in-memory
  * Postgres), points the served build at it, seeds the demo org and captures
@@ -97,6 +102,10 @@ interface Shot {
 	designIssues: string[];
 	/** Visible text set below 14px (the board's zoomed layer aside, which follows the zoom). */
 	smallText: string[];
+	/** Bars marked `data-no-clip` whose content is wider than they are, and by how much. */
+	clipped: string[];
+	/** On the mobile viewport: controls under 44×44px inside a `data-tap-region`. */
+	smallTargets: string[];
 	/** axe's findings, with `--audit`: rule, impact and where. */
 	violations: { id: string; impact: string | null; help: string; targets: string[] }[];
 }
@@ -138,6 +147,7 @@ for (const target of targets) {
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
 				if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
 				if (step.clickIfVisible && (await page.locator(step.clickIfVisible).first().isVisible())) await page.click(step.clickIfVisible);
+				if (step.clickThrough) await page.locator(step.clickThrough).dispatchEvent("click");
 				if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", shot), { modifiers: ["Shift"] });
 				if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", shot), { modifiers: ["Control"] });
 				if (step.rightClick) await page.click(step.rightClick, { button: "right" });
@@ -151,12 +161,40 @@ for (const target of targets) {
 		} catch (err) {
 			const file = `${target.id}.${viewport.id}.${theme}.png`;
 			await page.screenshot({ path: join(outDir, file) }).catch(() => {});
-			shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors: [`not reached: ${String(err).split("\n")[0]}`, ...consoleErrors], overflowPx: 0, smallText: [], designIssues: [], violations: [] });
+			shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors: [`not reached: ${String(err).split("\n")[0]}`, ...consoleErrors], overflowPx: 0, clipped: [], smallTargets: [], smallText: [], designIssues: [], violations: [] });
 			await context.close();
 			continue;
 		}
 		await page.evaluate(() => document.fonts.ready);
 		const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		// The page-wide check above misses content cut off inside a bar: each bar that must not scroll is checked on its own.
+		const clipped = await page.evaluate(() =>
+			[...document.querySelectorAll<HTMLElement>("[data-no-clip]")]
+				.filter((el) => el.getClientRects().length > 0 && el.scrollWidth > el.clientWidth + 1)
+				.map((el) => `${el.dataset.noClip || el.tagName.toLowerCase()} clips ${el.scrollWidth - el.clientWidth}px`),
+		);
+		// The design-system catalog shows every component at its own size, a phone's or not: it is a gallery, not a view of the product.
+		const smallTargets =
+			viewport.id === "mobile" && !path.startsWith("/design-system")
+				? await page.evaluate(() => {
+						const found: string[] = [];
+						for (const region of document.querySelectorAll<HTMLElement>("[data-tap-region]")) {
+							if (region.getClientRects().length === 0) continue;
+							for (const el of region.querySelectorAll<HTMLElement>("button, a[href], [role='button'], [role='tab'], [role='menuitem'], [role='radio'], summary, input:not([type='hidden']), select, textarea")) {
+								const r = el.getBoundingClientRect();
+								const style = getComputedStyle(el);
+								if (r.width === 0 || r.height === 0 || style.visibility === "hidden" || Number(style.opacity) === 0 || el.closest("[inert], [hidden]")) continue;
+								// A link inside running text is sized by its text.
+								if (el.tagName === "A" && el.parentElement?.closest("p, li, dd, td, blockquote, figcaption") && !el.closest("nav")) continue;
+								if (r.width < 43.5 || r.height < 43.5) {
+									const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+									found.push(`${region.dataset.tapRegion}: <${el.tagName.toLowerCase()}> "${name}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+								}
+							}
+						}
+						return [...new Set(found)].slice(0, 16);
+					})
+				: [];
 		// No text below 14px: the smallest step of the type scale. The board's layer is scaled by its zoom, so it is left out.
 		const smallText = await page.evaluate(() => {
 			const found: string[] = [];
@@ -252,7 +290,7 @@ for (const target of targets) {
 				await el.screenshot({ path: join(dir, `${name}.png`) });
 			}
 		}
-		shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors, overflowPx, smallText, designIssues, violations });
+		shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors, overflowPx, clipped, smallTargets, smallText, designIssues, violations });
 		await context.close();
 	}
 	}
@@ -267,12 +305,14 @@ writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl,
 mkdirSync(join(root, "test-results", "screenshots"), { recursive: true });
 writeFileSync(join(root, "test-results", "screenshots", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
 
-const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1 || s.violations.length > 0 || s.smallText.length > 0 || (audit && s.designIssues.length > 0));
+const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1 || s.clipped.length > 0 || s.smallTargets.length > 0 || s.violations.length > 0 || s.smallText.length > 0 || (audit && s.designIssues.length > 0));
 for (const s of shots) {
-	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below 14px" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
+	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.clipped.length ? `${s.clipped.length} clipped bar(s)` : "", s.smallTargets.length ? `${s.smallTargets.length} tap target(s) under 44px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below 14px" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
 	console.log(`${flags.length ? "✗" : "✓"} ${s.file}${flags.length ? `: ${flags.join(", ")}` : ""}`);
 	for (const e of s.consoleErrors.slice(0, 3)) console.log(`    ${e}`);
 	for (const t of s.smallText) console.log(`    ${t}`);
+	for (const c of s.clipped) console.log(`    ${c}`);
+	for (const t of s.smallTargets) console.log(`    ${t}`);
 	if (audit) for (const d of s.designIssues) console.log(`    ${d}`);
 	for (const v of s.violations) console.log(`    ${v.id} (${v.impact}): ${v.help}\n      ${v.targets.join("\n      ")}`);
 }

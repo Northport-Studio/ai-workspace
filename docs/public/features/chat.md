@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -29,6 +29,14 @@ project page, at the bottom right. You can move and resize it. Its minimise
 button (or `⇧⌘J`, `Ctrl+Shift+J` elsewhere) shrinks it to a small bar that
 still shows what the agent is doing and takes a message; the same button or
 key opens it again. Whether it is open or minimised is kept per browser.
+
+On a phone the chat is a bar across the bottom of the screen, above the
+footer. Tap it to open the chat as a full-screen sheet with the tabs and the
+composer; the composer stays above the keyboard while you type, and the sheet
+stays open after you send so you see the reply. **Close chat** at the top
+right takes you back. When the agent asks you something, the bar says
+**Question**. On a tablet or a narrow window (up to 900px wide) it stays a
+floating window you can move and resize with a finger.
 
 ## Workspace chat and project chat
 
