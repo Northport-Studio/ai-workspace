@@ -24,6 +24,7 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectTabs, projectViewHref, projectViewOf, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -297,10 +298,13 @@
 	{#if container && status}
 		{@const repo = container.repos.find((r) => r.mode === "worktree" && !r.worktreeRemoved)}
 		<header class="flex flex-none flex-col gap-2 border-b border-line bg-bg px-4 pt-3 md:px-6" data-project-header>
-			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+			<!-- A phone shows the title alone (truncated, whole in its tooltip), the status as a dot, the next step and More. -->
+			<div class={["flex items-center gap-x-3 gap-y-2", viewport.phone ? "flex-nowrap" : "flex-wrap"]} data-no-clip="project header">
 				<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-2">
-					<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 text-body text-fg-muted hover:text-fg" data-project-crumb onclick={openProjects}>Projects</button>
-					<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+					{#if !viewport.phone}
+						<button type="button" class="flex-none rounded-control border-none bg-transparent px-1 text-body text-fg-muted hover:text-fg" data-project-crumb onclick={openProjects}>Projects</button>
+						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+					{/if}
 					{#if renaming}
 						<input
 							bind:this={titleInput}
@@ -314,12 +318,12 @@
 							onblur={() => (renaming = false)}
 						/>
 					{:else}
-						<h1 class="m-0 min-w-0 truncate text-h3 font-bold" data-project-title>{container.title}</h1>
+						<h1 class="m-0 min-w-0 truncate text-h3 font-bold" title={container.title} data-tip={viewport.phone ? container.title : undefined} data-project-title>{container.title}</h1>
 					{/if}
-					<span title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-pill={status.kind}><Status label={status.label} tone={status.tone} /></span>
+					<span class="flex flex-none" title={container.agentState === "error" ? (container.error ?? undefined) : undefined} data-status-pill={status.kind}><Status label={status.label} tone={status.tone} variant={viewport.phone ? "icon" : "chip"} /></span>
 				</nav>
 				<div class="flex flex-none items-center gap-2">
-					{#if canEdit}<span><IconButton label="More" variant="outline" onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>{/if}
+					{#if canEdit}<span><IconButton label="More" variant="outline" size={viewport.phone ? 44 : 32} onclick={(event) => (menuAnchor = menuAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>{/if}
 					{#if next}<span class="contents" data-project-next><!-- The Spec and Git tabs carry the same step in their own bar, and Apps has its own main action: there the header's is secondary, so a view has one primary. -->
 						<Button variant={tab === "spec" || tab === "git" || tab === "apps" ? "secondary" : "primary"} loading={busyStart} onclick={next.run}>{next.label}</Button></span>{/if}
 				</div>
@@ -377,7 +381,14 @@
 					{/key}
 					{#if specOverlay}
 						<!-- Over the board, never beside it: the board keeps its size. -->
-						<div class="absolute bottom-4 right-4 top-16 z-30 flex w-[min(480px,calc(100%-32px))] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-overlay" bind:clientWidth={specOverlayWidth} data-spec-overlay>
+						<!-- A narrow window (as ExpandShell): the whole board, with a close button of its own. -->
+						<div class={["absolute z-30 flex flex-col overflow-hidden bg-surface", viewport.narrow ? "inset-0" : "bottom-4 right-4 top-16 w-[min(480px,calc(100%-32px))] rounded-panel border border-line shadow-overlay"]} bind:clientWidth={specOverlayWidth} data-spec-overlay={viewport.narrow ? "full" : ""}>
+							{#if viewport.narrow}
+								<div class="flex min-h-12 flex-none items-center gap-2 border-b border-line pl-4 pr-1">
+									<span class="min-w-0 flex-1 truncate text-body font-semibold">Spec</span>
+									<IconButton label="Close the spec" size={44} onclick={() => (specOverlay = false)}><Icon name="close" size={20} /></IconButton>
+								</div>
+							{/if}
 							{@render specPane(true)}
 						</div>
 					{/if}

@@ -33,7 +33,7 @@
 </script>
 
 <!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
-<header class="@container relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav>
+<header class="@container relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav data-no-clip="top bar" data-tap-region="top bar">
 	<Logo href={homeHref} markOnly size={24} label="Yard home" class="max-sm:size-11 max-sm:justify-center" />
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}

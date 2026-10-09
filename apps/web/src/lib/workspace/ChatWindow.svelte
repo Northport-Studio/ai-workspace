@@ -104,17 +104,21 @@
 	{@const chat = session.chat}
 	{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
 	{@const asking = !!chat?.openQuestions}
-	<!-- One full-width bar of 48px; the frame puts it right above the footer. -->
-	<section bind:clientHeight={shown} aria-label="Chat" class="flex h-12 flex-none border-t border-line bg-surface" data-chat-window="minimised" data-chat-bar-phone>
-		<button type="button" class="flex min-w-0 flex-1 items-center gap-2 border-none bg-transparent px-4 text-left text-body text-fg hover:bg-surface-hover" aria-haspopup="dialog" data-chat-bar data-chat-status={chat?.status} onclick={() => layout.setChat("open")}>
-			{#if asking}<Status variant="icon" tone="warn" label="Needs input" />{:else if chat?.running}<Status variant="icon" tone="info" label="Working" />{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
-			<span class="min-w-0 flex-1 truncate"><b class="font-bold">{agentName}</b> <span class="text-fg-muted">{!chat ? "" : asking ? "is waiting for your answer" : chat.running ? "is working" : "is ready"}</span></span>
-			{#if asking}<span class="flex-none rounded-control bg-warn-bg px-2 text-small font-medium text-warn-text" data-chat-question-badge>Question</span>{/if}
-			<Icon name="chevron-up" size={16} class="flex-none text-fg-muted" />
-		</button>
-	</section>
-	{#if !minimised}
-		<Sheet title={agentName} bare data={{ "data-chat-sheet": "" }} onclose={() => layout.setChat("minimised")}>
+	{#if minimised}
+		<!-- One full-width bar of 48px; the frame puts it right above the footer. Open, the sheet covers the screen instead. -->
+		<section bind:clientHeight={shown} aria-label="Chat" class="flex h-12 flex-none border-t border-line bg-surface" data-chat-window="minimised" data-chat-bar-phone data-tap-region="chat bar">
+			<div class="flex min-w-0 flex-1" data-chat-bar data-chat-status={chat?.status}>
+				<button type="button" class="flex min-w-0 flex-1 items-center gap-2 border-none bg-transparent px-4 text-left text-body text-fg hover:bg-surface-hover" aria-haspopup="dialog" aria-label="Open chat: {agentName} {!chat ? '' : asking ? 'is waiting for your answer' : chat.running ? 'is working' : 'is ready'}" onclick={() => layout.setChat("open")}>
+					{#if asking}<Status variant="icon" tone="warn" label="Needs input" />{:else if chat?.running}<Status variant="icon" tone="info" label="Working" />{:else}<Icon name="chat" size={16} class="flex-none text-fg-muted" />{/if}
+					<span class="min-w-0 flex-1 truncate"><b class="font-bold">{agentName}</b> <span class="text-fg-muted">{!chat ? "" : asking ? "is waiting for your answer" : chat.running ? "is working" : "is ready"}</span></span>
+					{#if asking}<span class="flex-none rounded-control bg-warn-bg px-2 text-small font-medium text-warn-text" data-chat-question-badge>Question</span>{/if}
+					<Icon name="chevron-up" size={16} class="flex-none text-fg-muted" />
+				</button>
+			</div>
+		</section>
+		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} />
+	{:else}
+		<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
 			<ChatSidebar {session} {shortcut} sheet onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} />
 		</Sheet>
 	{/if}

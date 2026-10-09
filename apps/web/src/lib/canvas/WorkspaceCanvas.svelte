@@ -297,7 +297,7 @@
 >
 	<!-- One toolbar row above the board: the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
 	<!-- On a phone: Select and Hand as icons, Note, and "…" for the rest; zoom is out and in (and a pinch). It never clips. -->
-	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-no-clip={viewport.phone ? "" : undefined}>
+	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
 		<div class="flex flex-none" data-canvas-mode-switch>
 			<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
 		</div>

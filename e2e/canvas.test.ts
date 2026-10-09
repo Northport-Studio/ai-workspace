@@ -584,7 +584,7 @@ describe("the workspace canvas, shared by two people", () => {
 	);
 
 	test(
-		"a finger drags a block by its text too",
+		"a finger pans the board from a block, and drags the selected block by its text too",
 		journey("canvas-touch-drag", both, async () => {
 			// A touch screen: the browser would take a finger on scrolling text for itself unless every part of a block says it may not.
 			const context = await e2e.browser.newContext({ viewport: WIDE, deviceScaleFactor: 1, hasTouch: true });
@@ -603,7 +603,15 @@ describe("the workspace canvas, shared by two people", () => {
 				};
 				const start = await posOf(phone, ids.brief);
 				const text = await boxOf(byId(phone, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
+				// A finger on a block that is not selected pans the board; a tap selects it, and then a drag moves it.
+				const view = await viewOf(phone);
 				await finger({ x: text.x + 80, y: text.y + 10 }, { x: 40, y: 80 });
+				await until("the board panned", () => viewOf(phone), (v) => Math.round(v.x - view.x) === 40 && Math.round(v.y - view.y) === 80);
+				expect(await posOf(phone, ids.brief)).toEqual(start);
+				const moved = await boxOf(byId(phone, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
+				await phone.touchscreen.tap(moved.x + 80, moved.y + 10);
+				await until("selected", () => selectionOf(phone), (ids) => ids.length === 1);
+				await finger({ x: moved.x + 80, y: moved.y + 10 }, { x: 40, y: 80 });
 				await until("the note followed the finger", () => posOf(phone, ids.brief), (p) => p.x === start.x + 40 && p.y === start.y + 80);
 				await until("alex sees it moved", () => posOf(alex, ids.brief), (p) => p.x === start.x + 40 && p.y === start.y + 80);
 				// And back, by its label row.

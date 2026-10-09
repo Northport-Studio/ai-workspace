@@ -29,6 +29,8 @@
 		onminimise: () => void;
 		/** Shown as a phone's full-screen sheet: no dragging, and a close button in place of Minimise. */
 		sheet?: boolean;
+		/** Nothing on screen: the chat keeps loading and following its agent behind a phone's chat bar, which draws itself. */
+		headless?: boolean;
 		/** A press on the head, outside its buttons: the window that holds the chat starts a move. */
 		ondragstart?: (event: PointerEvent) => void;
 		/** The shortcut that minimises it, as this machine writes it. */
@@ -39,7 +41,7 @@
 		onexpand?: () => void;
 	}
 
-	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand, sheet = false }: Props = $props();
+	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand, sheet = false, headless = false }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -395,7 +397,9 @@
 	}
 </script>
 
-{#if minimised}
+{#if headless}
+	<!-- A phone's chat bar is drawn by ChatWindow; this keeps the chat loaded behind it. -->
+{:else if minimised}
 	{@const agentName = scope ? "Project agent" : "Workspace agent"}
 	{@const doing = !chat ? "" : chat.openQuestions ? "is waiting for your answer" : chat.running ? "is working" : "is ready"}
 	<div class="flex w-full flex-col gap-2 bg-surface p-3" data-chat-bar data-chat-status={chat?.status} data-chat-id={chat?.id}>
