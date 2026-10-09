@@ -883,7 +883,7 @@ export class WorkspaceSession {
 	 * being written, so it stays closed there and "Show chat" shows that the agent is working instead.
 	 */
 	showAgentWork(): void {
-		if (this.layout.chat === "open" || window.innerWidth < OVERLAY_BELOW) return;
+		if (this.layout.chat !== "minimised" || window.innerWidth < OVERLAY_BELOW) return;
 		this.layout.setChat("open");
 	}
 

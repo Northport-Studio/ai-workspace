@@ -4,6 +4,7 @@
 	 * switchers, the menus of the level you are on, then Search, Notifications and the account. The workspace
 	 * adds who is here and Share through `extra`.
 	 */
+	import { openAccount } from "#lib/account/tabs.ts";
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, TopNav } from "@yard/shared/ui";
@@ -115,8 +116,8 @@
 						<span class="truncate text-small text-fg-muted">{auth.user.email}</span>
 					</div>
 					<MenuDivider />
-					<MenuItem onselect={() => goto("/account")}>Account settings</MenuItem>
-					<MenuItem onselect={() => goto("/account/appearance")}>Appearance</MenuItem>
+					<MenuItem onselect={() => openAccount("profile")}>Account settings</MenuItem>
+					<MenuItem onselect={() => openAccount("appearance")}>Appearance</MenuItem>
 					{#if admin}<MenuItem onselect={() => goto(`/${orgSlug}/settings`)}>Organisation settings</MenuItem>{/if}
 					<MenuDivider />
 					<MenuItem onselect={signOut}>Sign out</MenuItem>

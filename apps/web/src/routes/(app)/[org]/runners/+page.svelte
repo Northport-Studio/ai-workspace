@@ -1,15 +1,14 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, TextField } from "@yard/shared/ui";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { type CreatedRunner, DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
+	import { type CreatedRunner, type Runner, runnerSpec, RunnersState, runnerUpdateNotice } from "#lib/state/runners.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
-	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
-	import RunnerLoadSettings from "#lib/runners/RunnerLoadSettings.svelte";
-	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
+	import { runnerSettingsUrl } from "#lib/runners/settings-param.ts";
 	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "#lib/runners/register-steps.ts";
 
 	const org = getOrgState();
@@ -50,15 +49,8 @@
 	const slug = $derived(runnerName(name));
 	const nameHint = $derived(name.trim() ? (slug ? `It will be registered as ${slug}` : "Use letters or numbers") : "Lowercase letters, numbers and dashes. Spaces become dashes.");
 
-	/** The runner whose settings dialog is open; read from the live list so its status follows. */
-	let settingsId = $state<string | null>(null);
-	const settingsRunner = $derived(settingsId ? (runners.runners.find((r) => r.id === settingsId) ?? null) : null);
 	/** The runner whose update request is on its way. */
 	let updateBusy = $state<string | null>(null);
-	let confirmRotate = $state(false);
-	let rotating = $state(false);
-	/** Set once the token is rotated: the new one is shown this one time. */
-	let rotated = $state<RotatedRunnerToken | null>(null);
 
 	const PLATFORMS = [
 		{ value: "unix", label: "Terminal" },
@@ -72,17 +64,6 @@
 	const createdRunner = $derived(created ? runners.runners.find((r) => r.id === created!.runner.id) : undefined);
 	const createdPhase = $derived(waitPhase(createdRunner));
 	const createdStuck = $derived(stillNotOnline(createdRunner, now));
-	/** The rotate dialog keeps a single command: the machine is set up already. */
-	const commandFor = (result: CreatedRunner) => (platform === "unix" ? result.installCommand : platform === "windows" ? result.installCommandWindows : platform === "compose" ? result.compose.env : result.command);
-	const commandHint = $derived(
-		platform === "unix"
-			? "Paste into a terminal on the machine. It downloads the runner and connects it with the new token."
-			: platform === "windows"
-				? "Paste into PowerShell on the machine, with Docker Desktop running. Windows support is experimental."
-				: platform === "compose"
-					? "Set these two variables where the compose file is deployed, and redeploy it."
-					: "On a machine that already has the yard CLI.",
-	);
 	const latest = $derived(runners.releases?.latest ?? null);
 
 	function openRegister() {
@@ -105,11 +86,6 @@
 		if (!created) nameError = runners.error;
 	}
 
-	async function copyCommand(result: CreatedRunner) {
-		if (await copyText(commandFor(result))) toasts.show(platform === "compose" ? "Variables copied" : "Command copied");
-		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
-	}
-
 	async function copyStep(code: NonNullable<RegisterStep["code"]>) {
 		if (await copyText(code.text)) toasts.show(code.copied);
 		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
@@ -120,67 +96,6 @@
 		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
 	}
 
-	async function copyCompose(result: CreatedRunner) {
-		if (await copyText(result.compose.file)) toasts.show("Compose file copied");
-		else toasts.show("Copy failed. Select the file and copy it by hand.", "error");
-	}
-
-	/** The load settings being typed, and the queue, of the runner whose Settings are open. */
-	let loadForm = $state<LoadForm | null>(null);
-	let loadBusy = $state(false);
-	let queue = $state<RunnerQueueState | null>(null);
-
-	async function saveLoad(runner: Runner, value: LoadSettings) {
-		loadBusy = true;
-		const ok = await runners.setLoad(runner.id, value);
-		loadBusy = false;
-		if (ok) {
-			loadForm?.reset(value);
-			toasts.show(`${runner.name}: new agent turns wait above ${value.cpuThreshold}% CPU or ${value.memoryThreshold}% memory`);
-		} else toasts.show(runners.error ?? "Could not change the load settings", "error");
-	}
-
-	async function retryAll() {
-		const result = await queue?.retryAll();
-		if (result) toasts.show(retriedText(result));
-		else if (queue?.error) toasts.show(queue.error, "error");
-	}
-
-	function openSettings(runner: Runner) {
-		settingsId = runner.id;
-		loadForm = new LoadForm(runner.load);
-		const scope = runners.queueScope(runner.id);
-		queue = scope ? new RunnerQueueState(scope) : null;
-		void queue?.load();
-		directUrl = runner.direct?.url ?? "";
-		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
-		rotated = null;
-		confirmRotate = false;
-	}
-
-	// `?settings=<runner>` (the chat's "Change limit" link) opens that runner's settings, once, for someone who manages it.
-	let linked = false;
-	$effect(() => {
-		const wanted = page.url.searchParams.get("settings");
-		if (linked || !wanted || !runners.loaded) return;
-		linked = true;
-		const runner = runners.runners.find((r) => r.id === wanted);
-		if (runner && manages(runner)) openSettings(runner);
-	});
-
-	/** "Agents at once" being typed in a runner's Settings; empty is the runner's own setting. */
-	let limitText = $state("");
-	let limitBusy = $state(false);
-	const limitValue = $derived(parseAgentConcurrency(limitText));
-
-	async function saveLimit(runner: Runner) {
-		if (limitValue === undefined) return;
-		limitBusy = true;
-		const ok = await runners.setAgentConcurrency(runner.id, limitValue);
-		limitBusy = false;
-		if (ok) toasts.show(limitValue === null ? `${runner.name} uses its own limit again` : `${runner.name} now runs up to ${limitValue} agents at once`);
-		else toasts.show(runners.error ?? "Could not change the limit", "error");
-	}
 
 	async function update(runner: Runner) {
 		updateBusy = runner.id;
@@ -196,74 +111,25 @@
 		runners.stuck = null;
 	});
 
-	async function rotate() {
-		if (!settingsRunner) return;
-		rotating = true;
-		const result = await runners.rotateToken(settingsRunner.id);
-		rotating = false;
-		confirmRotate = false;
-		if (result) {
-			rotated = result;
-			// The machine already has the CLI: the enrol command is what reconnects it.
-			platform = "installed";
-		}
-		else toasts.show(runners.error ?? "Could not rotate the token", "error");
-	}
-
-	const rotateBody = (runner: Runner) =>
-		runner.online
-			? `${runner.name} is online. It gets the new token over its connection, saves it and stays connected: there is nothing to do on the machine.\n\nThe old token stops working right away.`
-			: `${runner.name} is offline. The old token stops working right away, so the machine cannot connect again until you run the command shown next on it (or set the new RUNNER_TOKEN in its compose file).`;
-
-	/** The runner's own address being typed in its Settings, and whether a change to it is in flight. */
-	let directUrl = $state("");
-	let directBusy = $state(false);
-	const DIRECT_STATUS = { ok: "answers as this runner", unverified: "not checked yet", unreachable: "does not answer as this runner" } as const;
-
-	async function saveDirect(runner: Runner, value: string | null | "verify") {
-		directBusy = true;
-		const ok = await runners.setDirect(runner.id, value);
-		directBusy = false;
-		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's address", "error");
-		const now = runners.runners.find((r) => r.id === runner.id)?.direct;
-		if (value === null) toasts.show(`${runner.name} is reached through the API again`);
-		else if (now?.status === "ok") toasts.show(`Terminals and downloads now go straight to ${runner.name}`);
-		else toasts.show(`${runner.name}'s address ${now?.error ? `did not answer: ${now.error}` : "did not answer"}`, "error");
-	}
-
-	let accessBusy = $state(false);
-
-	async function setOthersCanEdit(runner: Runner, value: boolean) {
-		accessBusy = true;
-		const ok = await runners.setOthersCanEdit(runner.id, value);
-		accessBusy = false;
-		if (!ok) return toasts.show(runners.error ?? "Could not change who can edit", "error");
-		toasts.show(value ? `Others can now edit workspaces on ${runner.name}` : `Others can only view workspaces on ${runner.name}`);
-	}
-
 	/** Which device decision is in flight, as `<runner id>:<action>`. */
 	let deviceBusy = $state<string | null>(null);
-	let confirmReset = $state(false);
 
 	async function decideDevice(runner: Runner, action: "approve" | "reject" | "reset") {
 		deviceBusy = `${runner.id}:${action}`;
 		const ok = await runners.decideDevice(runner.id, action);
 		deviceBusy = null;
-		confirmReset = false;
 		if (!ok) return toasts.show(runners.error ?? "Could not change the runner's machine", "error");
 		toasts.show(action === "approve" ? `${runner.name} is pinned to its new machine` : action === "reject" ? `Refused the other machine. Rotate ${runner.name}'s token if it may have leaked.` : `${runner.name} will be pinned to the next machine it connects from`);
 	}
 
-	const deviceLine = (runner: Runner) =>
-		!runner.device
-			? "None"
-			: runner.device.state === "unpinned"
-				? runner.version && runner.online
-					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
-					: "Not pinned: the next machine that connects with its token is pinned."
-				: [runner.device.hostname ?? "Unknown machine", runner.device.os].filter(Boolean).join(", ");
-
-	const DEVICE_STATE: Record<string, string> = { pinned: "Pinned", unpinned: "Not pinned", pending: "Another machine waits" };
+	// `?settings=<runner>` (older links to this page) is the runner settings dialog now: `?runner=<runner>`.
+	$effect(() => {
+		const wanted = page.url.searchParams.get("settings");
+		if (!wanted) return;
+		const url = new URL(page.url.href);
+		url.searchParams.delete("settings");
+		void goto(runnerSettingsUrl(url, wanted), { replace: true });
+	});
 
 	async function confirmRemove() {
 		if (!removing) return;
@@ -335,7 +201,7 @@
 							{#if runner.kind === "org" && runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
 								<Button variant="primary" size="sm" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
 							{/if}
-							<Button variant="ghost" size="sm" onclick={() => openSettings(runner)}>Settings</Button>
+							<Button variant="ghost" size="sm" href={runnerSettingsUrl(page.url.href, runner.id)}>Settings</Button>
 						{/if}
 					{/snippet}
 				</RunnerRow>
@@ -409,25 +275,6 @@
 	</div>
 {/snippet}
 
-{#snippet commandBlock(result: CreatedRunner)}
-	<div class="flex flex-col gap-[10px]" data-runner-command>
-		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
-		<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{commandFor(result)}</code>
-		<div class="flex items-start gap-[10px]">
-			<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyCommand(result)}>{platform === "compose" ? "Copy variables" : "Copy command"}</Button>
-			<span class="text-small text-fg-muted">{commandHint}</span>
-		</div>
-		{#if platform === "compose"}
-			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<code tabindex="0" aria-label="Docker Compose file" class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{result.compose.file}</code>
-			<div class="flex items-center gap-[10px]">
-				<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyCompose(result)}>Copy compose file</Button>
-				<a class="truncate font-mono text-small text-accent-text underline-offset-2 hover:underline" href={result.compose.url} target="_blank" rel="noreferrer">{result.compose.url}</a>
-			</div>
-		{/if}
-	</div>
-{/snippet}
-
 {#if registerOpen}
 	<Modal label="Register runner" width={600} onclose={() => (registerOpen = false)}>
 		{#if !created}
@@ -468,121 +315,5 @@
 		busy={removeBusy}
 		onconfirm={confirmRemove}
 		oncancel={() => (removing = null)}
-	/>
-{/if}
-
-{#if settingsRunner}
-	<Modal label="Runner settings" width={600} onclose={() => !rotating && (settingsId = null)}>
-		{#if !rotated}
-			<DialogHeader title={settingsRunner.name} description={settingsRunner.kind === "personal" ? "Your personal runner. Only you can put workspaces on it." : "An organization runner. Its token connects the machine to Yard."} />
-			<DialogBody>
-				<div class="flex flex-col gap-[10px]" data-runner-settings>
-					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "Online" : "Offline"} />
-					{#if settingsRunner.capabilities?.dataDirProblem}
-						<div data-runner-settings-problem><Banner tone="red">{settingsRunner.capabilities.dataDirProblem}</Banner></div>
-					{/if}
-					{#if settingsRunner.kind === "personal"}
-						<SettingRow label="Let others edit" description="Off: everyone else can only view the workspaces on this runner, even organization admins. On: they can edit them, but never manage them. Agents and terminals they start run on your machine.">
-							<Toggle checked={settingsRunner.othersCanEdit} label="Let others edit workspaces on this runner" disabled={accessBusy} onchange={(v) => settingsRunner && setOthersCanEdit(settingsRunner, v)} />
-						</SettingRow>
-					{/if}
-					<SettingRow label="Agents at once" description="How many agent turns this runner runs at the same time. Further ones wait in a queue (the chat shows their position). Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
-						<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
-							<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
-							<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
-						</div>
-					</SettingRow>
-					{#if loadForm}
-						<SettingRow label="Load" description="Above either threshold, new agent turns wait in this runner's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish." />
-						<RunnerLoadSettings form={loadForm} busy={loadBusy} onsave={(value) => settingsRunner && saveLoad(settingsRunner, value)} />
-					{/if}
-					{#if queue}
-						<SettingRow label="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other." />
-						<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
-					{/if}
-					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device ? DEVICE_STATE[settingsRunner.device.state] : undefined}>
-						{#if settingsRunner.device?.state === "pinned"}
-							<Button variant="secondary" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
-						{/if}
-					</SettingRow>
-					<SettingRow
-						label="Own address"
-						description={settingsRunner.direct
-							? `${settingsRunner.direct.url} ${DIRECT_STATUS[settingsRunner.direct.status]}${settingsRunner.direct.error ? ` (${settingsRunner.direct.error})` : ""}. Terminals and downloads go straight there from browsers that can reach it.`
-							: "Optional. An https address this runner answers on (yard runner direct set on the machine, behind your proxy or with a certificate), so terminals and downloads do not pass through the API."}
-					>
-						<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
-							<TextField size="sm" mono placeholder="https://runner-1.example.com" value={directUrl} oninput={(v) => (directUrl = v)} />
-							<Button variant="secondary" size="sm" loading={directBusy} disabled={!directUrl.trim() || directUrl.trim() === settingsRunner.direct?.url} onclick={() => settingsRunner && saveDirect(settingsRunner, directUrl.trim())}>Save</Button>
-							{#if settingsRunner.direct}
-								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, "verify")}>Check</Button>
-								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, null)}>Remove</Button>
-							{/if}
-						</div>
-					</SettingRow>
-					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
-						<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
-					</SettingRow>
-					<SettingRow label="Remove runner" description="Disconnects the machine and revokes its token. Files on the machine are not deleted." tone="danger">
-						<Button variant="ghost" size="sm" class="text-danger-text" onclick={() => ((removing = settingsRunner), (settingsId = null))}>Remove</Button>
-					</SettingRow>
-				</div>
-			</DialogBody>
-			<DialogFooter>
-				<Button variant="primary" size="sm" onclick={() => (settingsId = null)}>Done</Button>
-			</DialogFooter>
-		{:else if rotated.delivered}
-			<DialogHeader title="Token rotated" description="The old token no longer works." />
-			<DialogBody>
-				<div class="flex flex-col gap-[10px]" data-runner-rotated="delivered">
-					<Banner>{settingsRunner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
-					{#if rotated.fromEnv}
-						<p class="text-small text-fg-muted">
-							This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value in its compose file or environment when convenient. It is shown only now.
-						</p>
-						<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotated.compose.env}</code>
-					{/if}
-				</div>
-			</DialogBody>
-			<DialogFooter>
-				<Button variant="primary" size="sm" onclick={() => (settingsId = null)}>Done</Button>
-			</DialogFooter>
-		{:else}
-			<DialogHeader title="Reconnect {settingsRunner.name}" description="The old token no longer works. Run this on the machine to connect it with the new one. The token is shown only now." />
-			<DialogBody>
-				<div class="flex flex-col gap-[10px]" data-runner-rotated="command">
-					{@render commandBlock(rotated)}
-				</div>
-				<div class="flex items-center gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait>
-					<span class="flex-none {settingsRunner.online ? 'text-ok-text' : 'text-warn-text'}"><Icon name={settingsRunner.online ? "check-circle" : "clock"} size={16} /></span>
-					<span class={settingsRunner.online ? "text-fg" : "text-fg-muted"}>{settingsRunner.online ? "Connected with the new token." : "Waiting for the runner to connect…"}</span>
-				</div>
-			</DialogBody>
-			<DialogFooter>
-				<Button variant="primary" size="sm" onclick={() => (settingsId = null)}>Done</Button>
-			</DialogFooter>
-		{/if}
-	</Modal>
-{/if}
-
-{#if confirmReset && settingsRunner}
-	<ConfirmDialog
-		title={`Reset the machine of "${settingsRunner.name}"?`}
-		body="The runner forgets which machine it belongs to. The next machine that connects with its token is pinned without asking, as when it was new. Use it when you move the runner and cannot approve the move from here."
-		confirmLabel="Reset device"
-		busy={deviceBusy === `${settingsRunner.id}:reset`}
-		onconfirm={() => settingsRunner && decideDevice(settingsRunner, "reset")}
-		oncancel={() => (confirmReset = false)}
-	/>
-{/if}
-
-{#if confirmRotate && settingsRunner}
-	<ConfirmDialog
-		title={`Rotate the token of "${settingsRunner.name}"?`}
-		body={rotateBody(settingsRunner)}
-		confirmLabel="Rotate token"
-		busy={rotating}
-		onconfirm={rotate}
-		oncancel={() => (confirmRotate = false)}
 	/>
 {/if}

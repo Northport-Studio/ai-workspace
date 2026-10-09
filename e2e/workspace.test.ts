@@ -150,7 +150,7 @@ describe("the workspace frame", () => {
 			const chat = alex.locator("[data-chat-window='open']");
 			await chat.waitFor(T);
 			const start = await chatBox();
-			const corner = await boxOf(chat.getByRole("slider", { name: "Resize the chat" }));
+			const corner = await boxOf(chat.getByRole("slider", { name: "Resize the chat", exact: true }));
 			await drag(alex, { x: corner.x + 4, y: corner.y + 4 }, { x: corner.x + 4 - 60, y: corner.y + 4 - 40 });
 			await until("the chat is bigger", () => chatBox(), (box) => Math.round(box.width) === Math.round(start.width) + 60 && Math.round(box.height) === Math.round(start.height) + 40);
 			const head = await boxOf(chat.locator("[data-chat-header]"));
@@ -244,14 +244,14 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the projects panel floats over the board and sits beside a project's page, open or collapsed in each place on its own",
+		"the projects panel floats over the board and sits beside a project's page; collapsing it holds on every page and across a reload",
 		journey("workspace-sidebar-pins", pages, async () => {
 			const wide = { width: 1440, height: 900 };
 			const page = await e2e.open("alex", "/:org/w/:workspace", wide);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
 				const canvasWidth = () => boxOf(page.locator("[data-canvas]").first()).then((b) => b.width);
-				// A new browser: a rail over the board, the list beside a project's page.
+				// A new browser: a rail over the board.
 				await page.locator("[data-sidebar-frame='left'][data-floating='true'] [data-projects-panel='rail']").waitFor(T);
 				const full = await canvasWidth();
 				await showProjects(page);
@@ -261,6 +261,7 @@ describe("the workspace frame", () => {
 				expect(floating.x).toBeGreaterThanOrEqual(canvas.x);
 				expect(floating.x + floating.width).toBeGreaterThan(canvas.x + 100);
 
+				// Opened on the board, it is open beside a project's page too.
 				const project = e2e.seeded.container!;
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				const beside = page.locator("[data-projects-panel='open']");
@@ -269,14 +270,20 @@ describe("the workspace frame", () => {
 				expect(await page.locator("[data-sidebar-frame='left'][data-floating='true']").count()).toBe(0);
 				const [list, content] = [await boxOf(beside), await boxOf(page.locator("[data-content]"))];
 				expect(list.x + list.width).toBeLessThanOrEqual(content.x + 1);
-				// Collapsed there, it stays open on the board.
+				// Collapsed there, it is collapsed on the board and the files too, also after a reload.
 				await beside.getByRole("button", { name: "Collapse" }).click();
 				await page.locator("[data-projects-panel='rail']").waitFor(T);
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
-				await page.locator("[data-sidebar-frame='left'] [data-projects-panel='open']").waitFor(T);
-				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
+				await page.locator("[data-sidebar-frame='left'] [data-projects-panel='rail']").waitFor(T);
+				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-projects-panel='rail']").waitFor(T);
+				await page.reload({ waitUntil: "domcontentloaded" });
+				await page.locator("[data-projects-panel='rail']").waitFor(T);
+				// The boards are in it: the rail's board button lists them.
+				await page.locator("[data-projects-panel='rail']").getByRole("button", { name: "Boards" }).click();
+				await page.getByRole("menu", { name: "Boards" }).getByRole("menuitem").first().waitFor(T);
+				await page.keyboard.press("Escape");
 			} finally {
 				await page.context().close();
 			}
@@ -524,16 +531,22 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Escape");
 			await menuOf(alex).waitFor({ state: "detached", ...T });
 
-			for (const [item, path] of [
-				["Account settings", "/account"],
-				["Appearance", "/account/appearance"],
-				["Organisation settings", `/${org}/settings`],
+			// Account settings and Appearance open the account dialog over the workspace, on their tab.
+			for (const [item, tab] of [
+				["Account settings", "profile"],
+				["Appearance", "appearance"],
 			] as const) {
 				menu = await open(alex);
 				await menu.getByRole("menuitem", { name: item }).click();
-				await alex.waitForURL((url) => url.pathname === path || url.pathname.startsWith(`${path}/`), T);
-				await back();
+				await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && url.searchParams.get("account") === tab, T);
+				await alex.locator(`[data-dialog='account-settings'][data-account-tab='${tab}']`).waitFor(T);
+				await alex.getByRole("button", { name: "Close account settings" }).click();
+				await alex.locator("[data-dialog='account-settings']").waitFor({ state: "detached", ...T });
 			}
+			menu = await open(alex);
+			await menu.getByRole("menuitem", { name: "Organisation settings" }).click();
+			await alex.waitForURL((url) => url.pathname === `/${org}/settings` || url.pathname.startsWith(`/${org}/settings/`), T);
+			await back();
 
 			// A member who is not an admin of the organization has no "Organisation settings".
 			menu = await open(hannah);

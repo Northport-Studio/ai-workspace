@@ -108,7 +108,8 @@ describe("chats with several people", () => {
 			// Clearing asks first, then the tab starts over with nothing in it.
 			await own.nth(1).click();
 			await until("the second chat", shown, (id) => id === second, 20_000);
-			await alex!.click(`${SIDEBAR} [data-chat-clear] button`);
+			await alex!.click(`${SIDEBAR} [data-chat-more] button`);
+			await alex!.getByRole("menuitem", { name: "Clear conversation" }).click();
 			await alex!.getByRole("button", { name: "Clear", exact: true }).click();
 			const fresh = await until("the cleared chat", shown, (id) => !!id && id !== first && id !== second, 20_000);
 			expect(await own.count()).toBe(2);
@@ -159,7 +160,8 @@ describe("chats with several people", () => {
 
 			// "Start my own chat" is still there: it asks first, then the message goes to a chat of her own.
 			await hannah.fill(`${SIDEBAR} textarea`, "@@say Colours too, then.");
-			await hannah.click(`${SIDEBAR} [data-chat-start-own] button`);
+			await hannah.click(`${SIDEBAR} [data-chat-more] button`);
+			await hannah.getByRole("menuitem", { name: "Start my own chat from this one" }).click();
 			const confirm = hannah.locator(`${SIDEBAR} [data-chat-fork]`);
 			await confirm.waitFor(T);
 			expect(await confirm.innerText()).toContain("This is Alex Kim's chat");
@@ -167,7 +169,8 @@ describe("chats with several people", () => {
 			await confirm.waitFor({ state: "detached", ...T });
 			expect(await hannah.inputValue(`${SIDEBAR} textarea`)).toBe("@@say Colours too, then.");
 
-			await hannah.click(`${SIDEBAR} [data-chat-start-own] button`);
+			await hannah.click(`${SIDEBAR} [data-chat-more] button`);
+			await hannah.getByRole("menuitem", { name: "Start my own chat from this one" }).click();
 			await confirm.getByRole("button", { name: "Start my chat" }).click();
 			// Her new chat opens, says where it came from, and her agent answers there.
 			await hannah.waitForSelector(`${SIDEBAR}[data-chat-mine] [data-chat-message='agent']`, { timeout: 30_000 });

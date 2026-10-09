@@ -7,13 +7,13 @@ import { HostersState } from "#lib/state/hosters.svelte.ts";
 import { errorText, ROLE_LABEL } from "#lib/state/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
-import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
+import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS, type AccountSection } from "#lib/state/settings-sections.ts";
 import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 import { GROUP_HEADING, groupProjects, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
 
 /** The top bar's menus: the two switchers, then the level's own (Runners, Hosters, Settings; Board, Projects, Files). */
-export type MenuName = "org" | "workspace" | "runners" | "hosters" | "settings" | "board" | "projects" | "files";
+export type MenuName = "org" | "workspace" | "runners" | "hosters" | "settings" | "projects" | "files";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const matches = (query: string, ...text: (string | null | undefined)[]) => {
@@ -40,7 +40,7 @@ export class WorkspaceNav {
 	menu = $state<MenuName | null>(null);
 	/** The phone's "Menu" panel. */
 	mobileOpen = $state(false);
-	queries = $state<Record<MenuName, string>>({ org: "", workspace: "", runners: "", hosters: "", settings: "", board: "", projects: "", files: "" });
+	queries = $state<Record<MenuName, string>>({ org: "", workspace: "", runners: "", hosters: "", settings: "", projects: "", files: "" });
 	/** "New workspace…" was chosen: the dialog is open. */
 	newOpen = $state(false);
 	creating = $state(false);
@@ -184,14 +184,15 @@ export class WorkspaceNav {
 
 	// ── Organisation menus ─────────────────────────────────────────────────
 
-	runnerGroups(): NavMenuGroup[] {
+	/** The organisation's runners; each opens its settings dialog over the page on screen (`settingsHref`). */
+	runnerGroups(settingsHref: (runnerId: string) => string): NavMenuGroup[] {
 		const query = this.queries.runners;
 		const items: NavMenuItem[] = this.runners.runners
 			.filter((r) => matches(query, r.name))
 			.map((r) => ({
 				id: r.id,
 				name: r.name,
-				href: `/${this.orgSlug()}/runners#${r.id}`,
+				href: settingsHref(r.id),
 				status: r.online ? { label: "Online", tone: "ok" as const } : { label: "Offline", tone: "danger" as const },
 				detail: plural(r.workspaceCount, "workspace"),
 				meta: r.capabilities ? `${r.capabilities.cpus} CPU, ${Math.round(r.capabilities.memBytes / 2 ** 30)} GB${r.capabilities.gpu.length ? `, ${r.capabilities.gpu.length} GPU` : ""}` : "Waiting for its first connection",
@@ -207,38 +208,27 @@ export class WorkspaceNav {
 		return [{ items }];
 	}
 
-	settingsGroups(admin: boolean, currentPath: string): NavMenuGroup[] {
+	settingsGroups(admin: boolean, currentPath: string, accountHref: (tab: AccountSection) => string): NavMenuGroup[] {
 		const query = this.queries.settings;
 		const org: NavMenuItem[] = SETTINGS_SECTIONS.filter((s) => (!s.admin || admin) && matches(query, s.label)).map((s) => {
 			const href = `/${this.orgSlug()}/settings/${s.id}`;
 			return { id: `org:${s.id}`, name: s.label, href, icon: "gear" as const, current: currentPath.startsWith(href) };
 		});
-		const account: NavMenuItem[] = ACCOUNT_SECTIONS.filter((s) => matches(query, s.label)).map((s) => ({ id: `account:${s.id}`, name: s.label, href: s.path, icon: "user" as const, current: currentPath === s.path }));
+		// Each account section is a tab of the account dialog, opened over the page on screen.
+		const account: NavMenuItem[] = ACCOUNT_SECTIONS.filter((s) => matches(query, s.label, ...(s.id === "appearance" ? ["theme", "text size"] : []))).map((s) => ({
+			id: `account:${s.id}`,
+			name: s.label,
+			href: accountHref(s.id),
+			icon: s.id === "appearance" ? ("sun" as const) : ("user" as const),
+		}));
 		return [
 			{ heading: "Organisation", items: org },
-			{ heading: "Your account", items: [...account, ...(matches(query, "Appearance", "theme", "text size") ? [{ id: "account:appearance", name: "Appearance", href: "/account/appearance", icon: "sun" as const, current: currentPath === "/account/appearance" }] : [])] },
+			{ heading: "Your account", items: account },
 		];
 	}
 
-	// ── Workspace menus ────────────────────────────────────────────────────
 
-	boardGroups(session: WorkspaceSession, boardHref: (sheetId: string | null) => string): NavMenuGroup[] {
-		const query = this.queries.board;
-		const sheets = session.sheets?.items ?? [];
-		const items: NavMenuItem[] = sheets
-			.filter((sheet) => matches(query, sheet.name))
-			.map((sheet) => ({
-				id: sheet.id ?? "main",
-				name: sheet.name,
-				href: boardHref(sheet.id),
-				icon: sheet.access === "restricted" ? ("lock" as const) : ("board" as const),
-				detail: sheet.access === "restricted" ? "Private: only the people it is shared with" : "Everyone in the workspace",
-				meta: sheet.createdBy ? `Made by ${sheet.createdBy.name}` : undefined,
-				current: session.sheetId === sheet.id,
-			}));
-		if (!sheets.length && matches(query, "Board")) items.push({ id: "main", name: "Board", href: boardHref(null), icon: "board", current: true });
-		return [{ items }];
-	}
+	// ── Workspace menus ────────────────────────────────────────────────────
 
 	projectMenuGroups(session: WorkspaceSession, base: string, currentSlug: string | null): NavMenuGroup[] {
 		const query = this.queries.projects;

@@ -128,10 +128,10 @@ async function openProjectBoard(page: Page) {
 	await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 	await page.locator("[data-container-canvas]").waitFor(T);
 }
-/** The top bar's Board menu, then the first board in it. */
+/** The first board in the left sidebar. */
 async function boardFromNav(page: Page) {
-	await page.locator("[data-nav-menu='board']").click();
-	await page.locator("[data-nav-panel='board'] [data-nav-item]").first().click();
+	await showProjects(page);
+	await page.locator("[data-sidebar='left'] [data-board-item]").first().click();
 	await page.waitForSelector(CANVAS_READY, T);
 }
 /** Opens a project from its row in the projects panel, then its Spec tab (where these journeys work). */
@@ -544,13 +544,14 @@ describe("a project from selection to merged pull request, then closed, reopened
 	);
 
 	test(
-		"the chat log goes on the canvas when someone asks: from the chat's header, with Show; asked again it shows the one that is there",
+		"the chat log goes on the canvas when someone asks: from the project's More menu, with Show; asked again it shows the one that is there",
 		journey("spec-chat-log", pages, async () => {
 			expect(await chatLogBlock(hannah, TITLE_A).count()).toBe(0);
-			const button = alex.locator("[data-sidebar='right'] [data-chat-log-button]");
-			await button.waitFor(T);
-			expect(await button.getAttribute("data-chat-log-button")).toBe("add");
-			await button.getByRole("button", { name: "Add chat log to the board" }).click();
+			// The chat's head has no chat-log button: it is in the project page's More menu.
+			expect(await alex.locator("[data-sidebar='right'] [data-chat-log-button]").count()).toBe(0);
+			const more = alex.locator("[data-project-header]").getByRole("button", { name: "More", exact: true });
+			await more.click();
+			await alex.getByRole("menu", { name: "Project menu" }).getByRole("menuitem", { name: "Add chat log to the board" }).click();
 			// On the project's page the canvas is elsewhere: the toast offers to go there.
 			const added = toast(alex, "Chat log added to the workspace canvas");
 			await added.waitFor(T);
@@ -562,7 +563,6 @@ describe("a project from selection to merged pull request, then closed, reopened
 			const blockId = (await containerOf(idA)).chatLogBlockId;
 			expect(blockId).not.toBeNull();
 			expect(await log.getAttribute("data-bid")).toBe(blockId);
-			await until("the button now shows it", () => button.getAttribute("data-chat-log-button"), (state) => state === "show");
 
 			await added.getByRole("button", { name: "Show" }).click();
 			await alex.waitForURL(new RegExp(`/w/${e2e.seeded.workspace!.slug}$`), T);
@@ -1150,8 +1150,7 @@ describe("the other ways a project can go", () => {
 			expect(await specEditor(hannah).locator(".ProseMirror").getAttribute("contenteditable")).toBe("false");
 			for (const label of ["Start work", "Discard", "Stop", "Close project", "More", "More actions", "Project menu", "Push branch", "Continue working"]) expect(await view.getByRole("button", { name: label }).count()).toBe(0);
 			expect(await hannah.locator("input[aria-label='Project name']").count()).toBe(0);
-			// Nor may a viewer put the chat log on the canvas, or reach a row's menu.
-			expect(await hannah.locator("[data-chat-log-button]").count()).toBe(0);
+			// Nor may a viewer reach a row's menu.
 			expect(await row(hannah, slugB).getByRole("button").count()).toBe(1);
 
 			// While the agent works the viewer watches, without a Stop.

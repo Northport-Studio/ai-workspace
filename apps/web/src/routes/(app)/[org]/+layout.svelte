@@ -11,6 +11,10 @@
 	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
+	import RunnerSettingsDialog from "#lib/runners/RunnerSettingsDialog.svelte";
+	import { RUNNER_PARAM, runnerSettingsUrl } from "#lib/runners/settings-param.ts";
+	import { ACCOUNT_PARAM, accountUrl, closeAccount, openAccount, parseAccountTab } from "#lib/account/tabs.ts";
 	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 
@@ -68,7 +72,18 @@
 
 	const onRunners = $derived(path.startsWith(`${base}/runners`));
 	const onHosters = $derived(path.startsWith(`${base}/hosters`));
-	const onSettings = $derived(path.startsWith(`${base}/settings`) || path.startsWith("/account"));
+	const onSettings = $derived(path.startsWith(`${base}/settings`));
+	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
+	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
+	// A runner's settings: a dialog over any page of the organization (`?runner=<id>`), from the Runners menu and page.
+	const runnerId = $derived(page.url.searchParams.get(RUNNER_PARAM));
+	const settingsRunner = $derived(runnerId ? (nav.runners.runners.find((r) => r.id === runnerId) ?? null) : null);
+	$effect(() => {
+		// "New workspace" watches them too while it is open.
+		if (runnerId && !nav.newOpen && org.org?.id) return nav.runners.watch();
+	});
+	/** An organization's admins manage its runners; a person manages their own personal ones. */
+	const managesRunner = (runner: { kind: string; mine?: boolean }) => (runner.kind === "org" && org.isAdmin) || (runner.kind === "personal" && !!runner.mine);
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
 		{ label: "Runners", href: `${base}/runners`, count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
@@ -119,7 +134,7 @@
 						current={onRunners}
 						open={nav.menu === "runners"}
 						ontoggle={(open) => nav.toggle("runners", open)}
-						groups={nav.runnerGroups()}
+						groups={nav.runnerGroups((id) => runnerSettingsUrl(page.url.href, id))}
 						actions={[
 							{ id: "all", label: "All runners", href: `${base}/runners`, icon: "server" },
 							...(admin ? [{ id: "connect", label: "Connect a runner", href: `${base}/runners?register=1`, icon: "plus" as const }] : []),
@@ -154,10 +169,10 @@
 						current={onSettings}
 						open={nav.menu === "settings"}
 						ontoggle={(open) => nav.toggle("settings", open)}
-						groups={nav.settingsGroups(admin, path)}
+						groups={nav.settingsGroups(admin, path, (tab) => accountUrl(page.url.href, tab))}
 						actions={[
-							{ id: "account", label: "Account settings", href: "/account", icon: "user" },
-							{ id: "appearance", label: "Appearance", href: "/account/appearance", icon: "sun" },
+							{ id: "account", label: "Account settings", href: accountUrl(page.url.href, "profile"), icon: "user" },
+							{ id: "appearance", label: "Appearance", href: accountUrl(page.url.href, "appearance"), icon: "sun" },
 						]}
 						description="Settings of the organisation (members, repositories, storage) and of your own account."
 						searchLabel="Find a setting"
@@ -184,6 +199,14 @@
 		</main>
 	</div>
 	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />{/if}
+	{#if settingsRunner}
+		{#key settingsRunner.id}
+			<RunnerSettingsDialog runners={nav.runners} runner={settingsRunner} canManage={managesRunner(settingsRunner)} onclose={() => goto(runnerSettingsUrl(page.url.href, null), { replace: true, reset: false })} />
+		{/key}
+	{/if}
+	{#if accountTab}
+		<AccountSettingsDialog tab={accountTab} ontab={(tab) => openAccount(tab)} onclose={() => closeAccount()} />
+	{/if}
 	{#if nav.newOpen}
 		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{slug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 	{/if}
