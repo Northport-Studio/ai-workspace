@@ -6,7 +6,7 @@ import { $, Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc, type OpenCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, snapshotFailure, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, toast, topCount, viewOf, WIDE, barOf } from "./helpers.ts";
 
 /**
  * Groups, projects without a frame on the canvas (linked into from a block's
@@ -37,7 +37,6 @@ interface Ctr {
 }
 
 const OFFLINE = "The runner is offline — changes cannot be saved right now";
-const NESTING = "Groups inside groups are harder to follow";
 
 beforeAll(async () => {
 	e2e = await startE2E();
@@ -60,8 +59,27 @@ const both = () => [alex, hannah];
 /** Blocks on the workspace canvas itself. */
 const TOP_BLOCKS = "[data-canvas-layer] > [data-bid]";
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
-const tiles = (page: Page, id: string) => byId(page, id).locator("[data-context-item]").allInnerTexts();
-const tile = (page: Page, groupId: string, text: string) => byId(page, groupId).locator("[data-context-item]", { hasText: text }).first();
+/** The blocks on the canvas itself with their places, as `layout` gives them: a frame's blocks are culled with the view, not with it. */
+const topLayout = (page: Page) => page.locator(`${TOP_BLOCKS}:not([data-frame-member])`).evaluateAll((els) => els.map((el) => `${el.getAttribute("data-bid")}@${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`).sort());
+/** The blocks drawn in a frame (directly in it). */
+const members = (page: Page, frameId: string) => page.locator(`${TOP_BLOCKS}[data-frame-member="${frameId}"]`);
+/** A frame's name. */
+const titleOfFrame = (page: Page, frameId: string) => byId(page, frameId).locator("[data-group-title]").getAttribute("data-group-title");
+/** The id of the frame of that name. */
+const frameIdOf = (page: Page, title: string) => page.locator(`${TOP_BLOCKS}:has([data-group-title="${title}"])`).first().getAttribute("data-bid").then((id) => id!);
+/** The box around a frame's blocks, on screen. */
+const membersBox = async (page: Page, frameId: string) => {
+	const boxes = await members(page, frameId).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+	const x = Math.min(...boxes.map((b) => b.x));
+	const y = Math.min(...boxes.map((b) => b.y));
+	return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y };
+};
+/** Every block of a frame lies inside its border (with `margin` screen px to spare, a pixel of rounding allowed). */
+const inside = async (page: Page, frameId: string, margin = 0) => {
+	const frame = await boxOf(byId(page, frameId));
+	const held = await membersBox(page, frameId);
+	return held.x >= frame.x + margin - 1 && held.y >= frame.y + margin - 1 && held.x + held.width <= frame.x + frame.width - margin + 1 && held.y + held.height <= frame.y + frame.height - margin + 1;
+};
 /** A block's `In N projects` badge, or "" when it has none. */
 const badge = (page: Page, id: string) => byId(page, id).locator("[data-block-badge]").innerText({ timeout: 500 }).catch(() => "");
 /** The projects menu ("Link to project ▾", or a block's badge). */
@@ -104,9 +122,17 @@ const runnerBlocks = async () =>
 		}
 	});
 
-/** Selects a block by its label row, or adds it to the selection. */
+/** A point on a frame that is the frame itself: its name above it, or (selected, when its bar names it) just inside its top edge. */
+async function frameGrip(block: Locator): Promise<{ x: number; y: number }> {
+	const label = block.locator("[data-frame-label]");
+	if (await label.count()) return centre(label);
+	const box = await boxOf(block);
+	return { x: box.x + 40, y: box.y + 7 };
+}
+
+/** Selects a block by its label row (a frame by its top edge), or adds it to the selection. */
 async function pick(page: Page, id: string, add = false) {
-	const at = await grip(byId(page, id));
+	const at = (await byId(page, id).locator("[data-group-title]").count()) ? await frameGrip(byId(page, id)) : await grip(byId(page, id));
 	if (add) await page.keyboard.down("Shift");
 	await page.mouse.click(at.x, at.y);
 	if (add) await page.keyboard.up("Shift");
@@ -161,19 +187,6 @@ async function carry(page: Page, from: { x: number; y: number }, to: { x: number
 	await page.mouse.move(to.x, to.y, { steps: 12 });
 }
 
-/** The window an expanded group opens in (a window on the page, not inside the canvas). */
-const groupWindow = (page: Page) => page.getByRole("dialog", { name: /^Group: / });
-/** The blocks drawn on a group's mini canvas, with their boxes on screen and their badges. */
-const miniBlocks = (page: Page, id: string) =>
-	byId(page, id)
-		.locator("[data-mini-canvas] [data-context-item]")
-		.evaluateAll((els) =>
-			els.map((el) => {
-				const box = el.getBoundingClientRect();
-				return { id: el.getAttribute("data-context-item")!, x: box.x, y: box.y, w: box.width, h: box.height, badge: el.parentElement?.querySelector("[data-mini-badge]")?.textContent?.trim() ?? "" };
-			}),
-		);
-
 const centre = async (locator: Locator) => {
 	const box = await boxOf(locator);
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -181,201 +194,193 @@ const centre = async (locator: Locator) => {
 
 describe("groups, projects without a frame, the old placeholders, a repo's branch and a runner that goes away", () => {
 	test(
-		"Ctrl+G puts the selected blocks in a new group, named on the spot; Ctrl+Shift+G takes them out where the group was; each is one undo step",
+		"Ctrl+G wraps the selected blocks in a frame where they are, named on the spot; Ctrl+Shift+G takes them out where they are; each is one undo step",
 		journey("groups-group-ungroup", both, async () => {
 			ids.brief = await idOf(alex, "Teams with big libraries");
 			ids.questions = await idOf(alex, "Open questions");
 			ids.thread = await idOf(alex, "support.northport.dev");
-			ids.rules = await idOf(alex, "UI rules");
+			ids.rules = await frameIdOf(alex, "UI rules");
 			ids.repo = await idOf(alex, "Explore & extract files");
 			seededProject = e2e.seeded.container!;
-			// The Add menu and the badge call it a group.
+			// The Add menu calls it a frame.
 			await tools(alex).locator("[data-tool='add']").click();
-			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Link", "Repository", "Group", "Tree"]);
+			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree"]);
 			await alex.keyboard.press("Escape");
-			expect(await byId(alex, ids.rules).innerText()).toContain("Group");
-			expect(await byId(alex, ids.rules).innerText()).not.toContain("CONTEXT");
+			// The seeded group, from before frames, is a frame: its name and count above it, no tiles, and its two blocks drawn
+			// on the canvas inside it at their own size.
+			for (const page of both()) {
+				expect(await byId(page, ids.rules).locator("[data-frame-label]").innerText()).toBe("UI rules · 2 blocks");
+				expect(await byId(page, ids.rules).locator("[data-context-item], [data-mini-canvas]").count()).toBe(0);
+				expect(await members(page, ids.rules).count()).toBe(2);
+				expect(await inside(page, ids.rules)).toBe(true);
+			}
 
 			const before = { count: await topCount(alex), layout: await layout(alex) };
+			const places = { brief: await posOf(alex, ids.brief), questions: await posOf(alex, ids.questions) };
 			await pick(alex, ids.brief);
 			await pick(alex, ids.questions, true);
 			expect(await selectionOf(alex)).toEqual([ids.brief, ids.questions].sort());
-			// The selection bar has no Group button: the key groups them.
-			expect(await alex.locator("[data-canvas]").getByTitle(/^Group the selected blocks/).count()).toBe(0);
+			// The selection bar offers it too.
+			expect(await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: "Frame" }).count()).toBe(1);
 
 			await alex.keyboard.press("Control+g");
-			// The group is there with its name being typed.
-			const name = alex.getByRole("textbox", { name: "Group name" });
+			// The frame is there with its name being typed.
+			const name = alex.getByRole("textbox", { name: "Frame name" });
 			await name.waitFor({ timeout: 5000 });
-			expect(await name.inputValue()).toBe("Group");
+			expect(await name.inputValue()).toBe("Frame");
 			await until("the name field has focus", () => name.evaluate((el) => el === document.activeElement), Boolean);
 			await alex.keyboard.type("Research");
 			await alex.keyboard.press("Enter");
-			await blockWith(alex, "Research").waitFor({ timeout: 5000 });
-			ids.research = await idOf(alex, "Research");
+			ids.research = (await selectionOf(alex))[0]!;
 			for (const page of both()) {
-				await until("two blocks became one group", () => topCount(page), (n) => n === before.count - 1);
-				await until("the group shows both as tiles", () => tiles(page, ids.research), (t) => t.length === 2 && t.some((x) => x.includes("Bulk select")) && t.some((x) => x.includes("Open questions")));
-				expect(await byId(page, ids.research).innerText()).toContain("Group");
-				expect(await byId(page, ids.brief).count()).toBe(0);
+				await until("two blocks went into one frame", () => topCount(page), (n) => n === before.count - 1);
+				await until("both are in it", () => members(page, ids.research).count(), (n) => n === 2);
+				await until("named", () => titleOfFrame(page, ids.research), (t) => t === "Research");
+				// Where they were, at their own size: nothing was laid out again.
+				expect(await posOf(page, ids.brief)).toEqual(places.brief);
+				expect(await posOf(page, ids.questions)).toEqual(places.questions);
+				expect(await inside(page, ids.research)).toBe(true);
 			}
-			// It took the place of the top-left block and is the selection.
-			expect(await posOf(alex, ids.research)).toEqual({ x: 40, y: 60 });
 			expect(await selectionOf(alex)).toEqual([ids.research]);
-			await until("the runner has both inside the group", runnerBlocks, (blocks) => [ids.brief, ids.questions].every((id) => blocks.some((b) => b.id === id && b.parent === ids.research)), 15_000);
+			await until("the runner has both inside the frame", runnerBlocks, (blocks) => [ids.brief, ids.questions].every((id) => blocks.some((b) => b.id === id && b.parent === ids.research)), 15_000);
 
-			// Undo: the name first, then the grouping as one step. Everything is back exactly where it was.
+			// Undo: the name first, then the framing as one step. Everything is back exactly where it was.
 			await alex.keyboard.press("Control+z");
-			await until("undo took the name back", () => byId(alex, ids.research).locator("[data-group-title]").innerText(), (t) => t === "Group");
+			await until("undo took the name back", () => titleOfFrame(alex, ids.research), (t) => t === "Frame");
 			await alex.keyboard.press("Control+z");
 			for (const page of both()) await until("undo put the blocks back where they were", () => layout(page), (l) => JSON.stringify(l) === JSON.stringify(before.layout));
 			await alex.keyboard.press("Control+y");
 			await alex.keyboard.press("Control+y");
-			for (const page of both()) await until("redo grouped them again", () => tiles(page, ids.research).catch(() => []), (t) => t.length === 2);
-			await until("with its name", () => byId(hannah, ids.research).locator("[data-group-title]").innerText(), (t) => t === "Research");
+			for (const page of both()) await until("redo framed them again", () => members(page, ids.research).count(), (n) => n === 2);
+			await until("with its name", () => titleOfFrame(hannah, ids.research), (t) => t === "Research");
 
-			// Ungroup: the group goes, its blocks are on the canvas from where the group was, and selected.
+			// Its bar: its name and count, Fit to contents, Ungroup, "…" and Make a spec.
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			expect(await blockActionNames(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent", "Rename", "Ungroup", "Comment", "Pin", "Link to project", "Delete…"]);
-			const group = await posOf(alex, ids.research);
+			const bar = barOf(alex, ids.research);
+			expect(await bar.locator("[data-action-label]").innerText()).toBe("Research · 2 blocks");
+			expect(await bar.locator("button").evaluateAll((els) => els.map((el) => el.getAttribute("data-action")))).toEqual(["fit", "ungroup", "more", "spec"]);
+			expect(await blockActionNames(bar)).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
+			// Ungroup: the frame goes, its blocks stay where they are, on the canvas, selected.
 			await alex.keyboard.press("Control+Shift+G");
 			for (const page of both()) {
-				await until("the group is gone", () => byId(page, ids.research).count(), (n) => n === 0);
+				await until("the frame is gone", () => byId(page, ids.research).count(), (n) => n === 0);
 				await until("its blocks are on the canvas again", () => topCount(page), (n) => n === before.count);
-				expect(await posOf(page, ids.brief)).toEqual(group);
-				const beside = await posOf(page, ids.questions);
-				expect(beside.y).toBe(group.y);
-				expect(beside.x).toBeGreaterThan(group.x + 200);
+				expect(await posOf(page, ids.brief)).toEqual(places.brief);
+				expect(await posOf(page, ids.questions)).toEqual(places.questions);
 			}
 			expect(await selectionOf(alex)).toEqual([ids.brief, ids.questions].sort());
-			await until("the runner has them out of the group", runnerBlocks, (blocks) => [ids.brief, ids.questions].every((id) => blocks.some((b) => b.id === id && !b.parent)) && !blocks.some((b) => b.id === ids.research), 15_000);
-			// One step back: the group and its two blocks.
+			await until("the runner has them out of the frame", runnerBlocks, (blocks) => [ids.brief, ids.questions].every((id) => blocks.some((b) => b.id === id && !b.parent)) && !blocks.some((b) => b.id === ids.research), 15_000);
+			// One step back: the frame and its two blocks.
 			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("undo brought the group back", () => tiles(page, ids.research).catch(() => []), (t) => t.length === 2);
+			for (const page of both()) await until("undo brought the frame back", () => members(page, ids.research).count(), (n) => n === 2);
 			await alex.keyboard.press("Escape");
 		}),
 		90_000,
 	);
 
 	test(
-		"a group can go inside a group, after a warning: from the group key, and by dragging one onto another",
+		"frames hold frames: Ctrl+G around two frames, and a frame dragged into another, with no question; each is one undo step",
 		journey("groups-nested", both, async () => {
-			const before = await topCount(alex);
+			const before = { count: await topCount(alex), layout: await layout(alex) };
 			await pick(alex, ids.research);
 			await pick(alex, ids.rules, true);
 			await alex.keyboard.press("Control+g");
-			const warning = dialog(alex, "Put 2 groups inside a new group?");
-			await warning.waitFor({ timeout: 5000 });
-			expect(await warning.innerText()).toContain(NESTING);
-			// Cancel: nothing happened.
-			await warning.getByRole("button", { name: "Cancel" }).click();
-			await warning.waitFor({ state: "detached", timeout: 5000 });
-			expect(await topCount(alex)).toBe(before);
-
-			await alex.keyboard.press("Control+g");
-			await warning.waitFor({ timeout: 5000 });
-			await warning.getByRole("button", { name: "Nest anyway" }).click();
-			const name = alex.getByRole("textbox", { name: "Group name" });
+			const name = alex.getByRole("textbox", { name: "Frame name" });
 			await name.waitFor({ timeout: 5000 });
+			expect(await alex.getByRole("dialog").count()).toBe(0);
 			// Escape keeps the name it was given.
 			await name.press("Escape");
 			await until("the name field closed", () => name.count(), (n) => n === 0);
 			const outer = (await selectionOf(alex))[0]!;
 			for (const page of both()) {
-				await until("the two groups are one block now", () => topCount(page), (n) => n === before - 1);
-				// Each inner group is one tile that says what it is and how much it holds.
-				const inner = await until("the outer group shows the inner ones as tiles", () => tiles(page, outer), (t) => t.length === 2);
-				expect(inner.every((t) => t.includes("Group") && t.includes("2 blocks"))).toBe(true);
-				expect(inner.some((t) => t.includes("Research")) && inner.some((t) => t.includes("UI rules"))).toBe(true);
+				await until("the two frames are in one", () => topCount(page), (n) => n === before.count - 1);
+				await until("both inside it", () => members(page, outer).count(), (n) => n === 2);
+				// Each keeps what it holds, drawn where it was.
+				expect(await members(page, ids.research).count()).toBe(2);
+				expect(await members(page, ids.rules).count()).toBe(2);
+				expect(await inside(page, outer)).toBe(true);
 			}
 			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("undo took the nesting back", () => topCount(page), (n) => n === before);
+			for (const page of both()) await until("undo took the nesting back", () => layout(page), (l) => JSON.stringify(l) === JSON.stringify(before.layout));
 			await alex.keyboard.press("Escape");
 
-			// Dragging a group onto a group warns too, in place of the usual question.
-			const from = await grip(byId(alex, ids.research));
-			const target = await boxOf(byId(alex, ids.rules));
-			await carry(alex, from, { x: target.x + target.width / 2, y: target.y + target.height - 40 });
-			await until("the group shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-focus(\s|$)/.test(c));
+			// Dragged by its empty top onto another frame: that one says it would take it, and letting go puts it in, without a question.
+			const from = await frameGrip(byId(alex, ids.research));
+			const [mine, target] = [await boxOf(byId(alex, ids.research)), await boxOf(byId(alex, ids.rules))];
+			const to = { x: from.x + (target.x + target.width / 2 - (mine.x + mine.width / 2)), y: from.y + (target.y + target.height / 2 - (mine.y + mine.height / 2)) };
+			await carry(alex, from, to);
+			await until("the frame says it would take it", () => byId(alex, ids.rules).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to add to UI rules");
+			expect(await byId(alex, ids.rules).locator("[data-frame-drop]").count()).toBe(1);
 			await alex.mouse.up();
-			const nest = dialog(alex, 'Put the group "Research" inside "UI rules"?');
-			await nest.waitFor({ timeout: 5000 });
-			expect(await nest.innerText()).toContain(NESTING);
-			expect(await topCount(hannah)).toBe(before);
-			await nest.getByRole("button", { name: "Nest anyway" }).click();
+			expect(await alex.getByRole("dialog").count()).toBe(0);
 			for (const page of both()) {
-				await until("the group moved into the other", () => topCount(page), (n) => n === before - 1);
-				const inside = await until("it is a tile there", () => tiles(page, ids.rules), (t) => t.length === 3);
-				expect(inside.some((t) => t.includes("Group") && t.includes("Research") && t.includes("2 blocks"))).toBe(true);
-				expect(await byId(page, ids.rules).innerText()).toContain("3 blocks");
+				await until("the frame moved into the other", () => byId(page, ids.research).getAttribute("data-frame-member"), (v) => v === ids.rules);
+				expect(await topCount(page)).toBe(before.count - 1);
+				await until("the other counts it", () => byId(page, ids.rules).locator("[data-frame-label]").innerText().catch(() => ""), (t) => t === "UI rules · 3 blocks");
+				expect(await members(page, ids.research).count()).toBe(2);
+				expect(await inside(page, ids.rules)).toBe(true);
 			}
-			await until("the runner has the group inside the group", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.research && b.parent === ids.rules) && blocks.some((b) => b.id === ids.brief && b.parent === ids.research), 15_000);
-
-			// Its tile opens the outer group on it, with what the inner group holds listed.
-			await tile(alex, ids.rules, "Research").click();
-			const overlay = groupWindow(alex);
-			await overlay.waitFor({ timeout: 5000 });
-			expect(await overlay.getAttribute("aria-label")).toStartWith("Group: UI rules");
-			const nested = await until("the inner group's blocks are listed", () => overlay.locator(`[data-nested-group="${ids.research}"] > span`).allInnerTexts(), (t) => t.length === 2);
-			expect(nested.some((t) => t.includes("Bulk select")) && nested.some((t) => t.includes("Open questions"))).toBe(true);
-			await alex.keyboard.press("Escape");
-			await until("the overlay closed", () => overlay.count(), (n) => n === 0);
+			await until("the runner has the frame inside the frame", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.research && b.parent === ids.rules) && blocks.some((b) => b.id === ids.brief && b.parent === ids.research), 15_000);
+			// One step back, one step forward.
+			await alex.keyboard.press("Control+z");
+			for (const page of both()) await until("undo took it out again", () => byId(page, ids.research).getAttribute("data-frame-member"), (v) => v === null);
+			await alex.keyboard.press("Control+y");
+			for (const page of both()) await until("redo put it in again", () => byId(page, ids.research).getAttribute("data-frame-member"), (v) => v === ids.rules);
 			await alex.keyboard.press("Escape");
 		}),
 		90_000,
 	);
 
 	test(
-		"dragging a block out of its group asks first: Cancel keeps it in, Take out puts it on the canvas, as one undo step",
+		"a member moves inside its frame, which grows to hold it; dragged out of the frame it is out of it, without a question, as one undo step",
 		journey("groups-drag-out", both, async () => {
 			const before = await topCount(alex);
-			const research = tile(alex, ids.rules, "Research");
-			const leave = dialog(alex, 'Take "Research" out of "UI rules"?');
-
-			// Let go over its own group: no question, nothing changes.
-			const start = await centre(research);
-			const home = await boxOf(byId(alex, ids.rules));
-			await drag(alex, start, { x: home.x + home.width / 2, y: home.y + home.height - 24 });
-			expect(await leave.count()).toBe(0);
-			expect((await tiles(alex, ids.rules)).length).toBe(3);
-			expect(await groupWindow(alex).count()).toBe(0);
-
-			// Outside: a ghost says what letting go does, and then it asks.
-			const free = await emptySpot(alex);
-			await carry(alex, await centre(research), free);
-			await until("the ghost says it would leave", () => alex.locator("[data-drop-ghost]").innerText().catch(() => ""), (t) => t.includes("Research") && t.includes("Release to take it out onto the canvas"));
-			await alex.mouse.up();
-			await leave.waitFor({ timeout: 5000 });
-			// Until it is answered nothing has moved, for anyone.
-			expect(await topCount(alex)).toBe(before);
-			expect(await topCount(hannah)).toBe(before);
-			await leave.getByRole("button", { name: "Cancel" }).click();
-			await leave.waitFor({ state: "detached", timeout: 5000 });
-			expect((await tiles(alex, ids.rules)).length).toBe(3);
-			expect(await topCount(alex)).toBe(before);
-			expect((await runnerBlocks()).some((b) => b.id === ids.research && b.parent === ids.rules)).toBe(true);
-
-			// Again, and this time it leaves.
-			await carry(alex, await centre(research), free);
-			await alex.mouse.up();
-			await leave.waitFor({ timeout: 5000 });
-			await leave.getByRole("button", { name: "Take out" }).click();
+			// Moved inside its frame: still in it, and the frame grows to hold it.
+			const frame = await boxOf(byId(alex, ids.rules));
+			const was = { alex: await posOf(alex, ids.research), hannah: await posOf(hannah, ids.research) };
+			const start = await frameGrip(byId(alex, ids.research));
+			await drag(alex, start, { x: start.x + 60, y: start.y + 20 });
 			for (const page of both()) {
-				await until("the group is on the canvas again", () => topCount(page), (n) => n === before + 1);
-				await until("and out of the other group", () => tiles(page, ids.rules), (t) => t.length === 2);
-				expect((await tiles(page, ids.research)).length).toBe(2);
+				const from = page === alex ? was.alex : was.hannah;
+				await until("it moved", () => posOf(page, ids.research), (p) => p.x > from.x && p.y > from.y);
+				expect(await byId(page, ids.research).getAttribute("data-frame-member")).toBe(ids.rules);
+				await until("the frame holds it", () => inside(page, ids.rules), Boolean);
 			}
-			const view = await viewOf(alex);
-			const area = await boxOf(alex.locator("[data-canvas-area]"));
-			expect(await posOf(alex, ids.research)).toEqual({ x: Math.round((free.x - area.x - view.x) / view.zoom - 24), y: Math.round((free.y - area.y - view.y) / view.zoom - 16) });
+			expect((await boxOf(byId(alex, ids.rules))).width).toBeGreaterThan(frame.width);
+			await alex.keyboard.press("Control+z");
+			await until("undo put it back", () => boxOf(byId(alex, ids.rules)), (b) => Math.abs(b.width - frame.width) < 1);
+
+			// Out: the frame says so while it is held outside, and letting go takes it out, for everyone, with no question.
+			const free = await emptySpot(alex);
+			const held = await frameGrip(byId(alex, ids.research));
+			const box = await boxOf(byId(alex, ids.research));
+			// Its top-left corner goes to the free spot.
+			await carry(alex, held, { x: free.x + (held.x - box.x), y: free.y + (held.y - box.y) });
+			await until("the frame says it would lose it", () => byId(alex, ids.rules).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to take it out of UI rules");
+			await alex.mouse.up();
+			expect(await alex.getByRole("dialog").count()).toBe(0);
+			for (const page of both()) {
+				await until("the frame is on the canvas again", () => topCount(page), (n) => n === before + 1);
+				expect(await byId(page, ids.research).getAttribute("data-frame-member")).toBeNull();
+				await until("and out of the other frame", () => members(page, ids.rules).count(), (n) => n === 2);
+			}
+			// It keeps what it holds. (Off screen a block is not drawn, so the document says.)
+			expect(workspaceDoc.blocks().filter((b) => b.parent === ids.research).length).toBe(2);
 			expect(await selectionOf(alex)).toEqual([ids.research]);
 			await until("the runner has it out", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.research && !b.parent), 15_000);
 
 			await alex.keyboard.press("Control+z");
-			for (const page of both()) await until("one undo put it back inside", () => tiles(page, ids.rules), (t) => t.length === 3);
+			for (const page of both()) await until("one undo put it back inside", () => members(page, ids.rules).count(), (n) => n === 3);
 			await alex.keyboard.press("Control+y");
 			for (const page of both()) await until("one redo took it out again", () => topCount(page), (n) => n === before + 1);
+			// A frame does not shrink when a block leaves it: "Fit to contents" does that.
+			await alex.keyboard.press("Escape");
+			const wide = await boxOf(byId(alex, ids.rules));
+			await pick(alex, ids.rules);
+			await blockAction(barOf(alex, ids.rules), "Fit to contents");
+			await until("the frame fits its two blocks again", () => boxOf(byId(alex, ids.rules)), (b) => b.width < wide.width - 50);
+			expect(await inside(alex, ids.rules)).toBe(true);
 			await alex.keyboard.press("Escape");
 		}),
 		90_000,
@@ -385,7 +390,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 		"a project is a row in the sidebar, not a frame on the canvas: blocks go into it from “Link to project”, come out by their badge, and can be dropped on its row",
 		journey("groups-project-links", both, async () => {
 			await alex.keyboard.press("Escape");
-			const before = { count: await topCount(alex), layout: await layout(alex) };
+			const before = { count: await topCount(alex), layout: await topLayout(alex) };
 			// Nothing on the canvas is a project. (A chat log names its project; it is the conversation, not the project.)
 			const noFrame = async (page: Page) => {
 				expect(await page.locator("[data-canvas-layer] [data-project-canvas], [data-canvas-layer] [data-project-item]").count()).toBe(0);
@@ -396,7 +401,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			/** What is on the canvas that was not there at the start of this test, chat logs aside. */
 			const added = async (page: Page) => {
 				const was = new Set(before.layout);
-				const now = (await layout(page)).filter((entry) => !was.has(entry)).map((entry) => entry.split("@")[0]!);
+				const now = (await topLayout(page)).filter((entry) => !was.has(entry)).map((entry) => entry.split("@")[0]!);
 				const kinds = await Promise.all(now.map((id) => byId(page, id).innerText()));
 				return now.filter((_, i) => !kinds[i]!.includes("Chat log"));
 			};
@@ -416,7 +421,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("the badge counts both projects", () => badge(page, ids.thread), (t) => t === "In 2 projects", 15_000);
 				expect(await byId(page, ids.thread).locator("[data-block-badge]").getAttribute("title")).toBe(`Linked into "${SEEDED_TITLE}", "Shift range"`);
 				// Everything is where it was, and nothing was added for the project.
-				expect((await layout(page)).filter((entry) => before.layout.includes(entry)).length).toBe(before.count);
+				expect((await topLayout(page)).filter((entry) => before.layout.includes(entry)).length).toBe(before.count);
 				expect(await added(page)).toEqual([]);
 				await noFrame(page);
 			}
@@ -426,7 +431,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// Into a project from the block's action bar. The block stays where it is; the project gets a copy, with what is inside the group.
 			await pick(alex, ids.rules);
-			const bar = byId(alex, ids.rules).getByRole("toolbar", { name: "Block actions" });
+			const bar = barOf(alex, ids.rules);
 			await blockAction(bar, "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			expect(await projectsMenu(alex).innerText()).toContain("Link this block into");
@@ -459,7 +464,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("the badge is gone", () => badge(page, ids.rules), (t) => t === "", 15_000);
 				// Unlinking is not deleting: the block is still on the workspace canvas, with what is inside it.
 				expect(await byId(page, ids.rules).count()).toBe(1);
-				expect((await tiles(page, ids.rules)).length).toBe(2);
+				expect(await members(page, ids.rules).count()).toBe(2);
 			}
 			await until("the project let go of it", () => containerOf(seededProject.id), (c) => !c.links.includes(ids.rules), 15_000);
 			await until("and of its copy", async () => projectDoc.blocks(), (blocks) => !blocks.some((b) => b.id === ids.rules), 15_000);
@@ -471,7 +476,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[data-canvas] [data-selection-action='link']").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.research);
-			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Link to project");
+			await blockAction(barOf(alex, ids.research), "Link to project");
 			await projectsMenu(alex).waitFor({ timeout: 5000 });
 			expect(await projectsMenu(alex).innerText()).toContain("Link this block into");
 			expect(await projectsMenu(alex).getByRole("menuitem").allInnerTexts()).toEqual([SEEDED_TITLE, "Shift range"]);
@@ -494,7 +499,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const start = await posOf(alex, ids.rules);
 			const row = alex.locator(`[data-sidebar='left'] [data-project-drop="${seededProject.id}"]`);
 			const other = alex.locator(`[data-sidebar='left'] [data-project-drop="${made.id}"]`);
-			await carry(alex, await grip(byId(alex, ids.rules)), await centre(row));
+			await carry(alex, await frameGrip(byId(alex, ids.rules)), await centre(row));
 			await until("the row shows it would take the block", () => row.getAttribute("data-project-drop-over"), (v) => v === "");
 			expect(await other.getAttribute("data-project-drop-over")).toBeNull();
 			expect(await alex.locator("[data-project-drop-hint]").innerText()).toContain(`Release to link it into ${SEEDED_TITLE}`);
@@ -518,19 +523,45 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		"a group is a canvas of its own: a mini canvas on its block, a window to work in; blocks go in and out of the window; a linked note says so everywhere",
-		journey("groups-nested-canvas", both, async () => {
+		"a frame moves with everything in it, never gets smaller than what it holds and fits to it; a linked note dropped in says so",
+		journey("groups-frame-canvas", both, async () => {
 			await alex.keyboard.press("Escape");
-			// "Research" is linked into "Shift range": what it holds is used there too, and its mini canvas says so.
+			// Everything in view again, with room around it.
+			await makeRoom(alex);
+			// Dragged by its empty top, the frame takes its blocks along; their places in it do not change.
+			const stored = workspaceDoc.blocks().find((b) => b.id === ids.brief)!;
+			const [frame, brief] = [await posOf(alex, ids.research), await posOf(alex, ids.brief)];
+			const held = await frameGrip(byId(alex, ids.research));
+			await drag(alex, held, { x: held.x + 80, y: held.y + 60 });
+			const done = await until("the frame moved", () => posOf(alex, ids.research), (p) => p.x !== frame.x);
 			for (const page of both()) {
-				// (One of them is linked into the seeded project of its own: it says two.)
-				const minis = await until("the mini canvas draws both blocks, each badged", () => miniBlocks(page, ids.research), (m) => m.length === 2 && m.every((b) => /^In [12] projects?$/.test(b.badge)), 15_000);
-				// At their own places: side by side or one under the other, never on top of each other.
-				const [a, b] = minis as [(typeof minis)[0], (typeof minis)[0]];
-				expect(a.x + a.w <= b.x + 1 || b.x + b.w <= a.x + 1 || a.y + a.h <= b.y + 1 || b.y + b.h <= a.y + 1).toBe(true);
-				// The tiles are smaller than the blocks would be: it is the group drawn scaled down.
-				expect(Math.max(a.w, b.w)).toBeLessThan(280);
+				const moved = await until("the frame is where it was let go", () => posOf(page, ids.research), (p) => p.x === done.x && p.y === done.y);
+				const along = await posOf(page, ids.brief);
+				expect({ x: Math.round(along.x - brief.x), y: Math.round(along.y - brief.y) }).toEqual({ x: Math.round(moved.x - frame.x), y: Math.round(moved.y - frame.y) });
 			}
+			await until("the frame's new place is stored", async () => workspaceDoc.blocks().find((b) => b.id === ids.research)!, (b) => b.x !== frame.x, 15_000);
+			const after = workspaceDoc.blocks().find((b) => b.id === ids.brief)!;
+			expect({ parent: after.parent, x: after.x, y: after.y }).toEqual({ parent: ids.research, x: stored.x, y: stored.y });
+			await alex.keyboard.press("Control+z");
+			await until("undo moved it back", () => posOf(alex, ids.research), (p) => p.x === frame.x && p.y === frame.y);
+
+			// Its corner grips resize it, but never smaller than what it holds.
+			await pick(alex, ids.research);
+			expect(await byId(alex, ids.research).locator("[data-frame-handle]").count()).toBe(4);
+			const corner = await centre(byId(alex, ids.research).locator("[data-resize='se']"));
+			await drag(alex, corner, { x: corner.x - 600, y: corner.y - 600 });
+			await until("still holds its blocks", () => inside(alex, ids.research, 0), Boolean);
+			const tight = await boxOf(byId(alex, ids.research));
+			const grown = await centre(byId(alex, ids.research).locator("[data-resize='se']"));
+			await drag(alex, grown, { x: grown.x + 160, y: grown.y + 120 });
+			await until("bigger", () => boxOf(byId(alex, ids.research)), (b) => b.width > tight.width + 100);
+			// Fit to contents: its blocks and 16px around them.
+			await pick(alex, ids.research);
+			await blockAction(barOf(alex, ids.research), "Fit to contents");
+			const { zoom } = await viewOf(alex);
+			const held2 = await membersBox(alex, ids.research);
+			await until("fitted", () => boxOf(byId(alex, ids.research)), (b) => Math.abs(b.x - (held2.x - 16 * zoom)) < 2 && Math.abs(b.width - (held2.width + 32 * zoom)) < 2 && Math.abs(b.height - (held2.height + 32 * zoom)) < 2);
+			await alex.keyboard.press("Escape");
 
 			// A note on the canvas, linked into one project: "In 1 project" on its block (the reported case).
 			const note = { id: workspaceDoc.add({ type: "note", ...(await freePlace(alex)), title: "Keyboard first" }, "Keyboard first\n\nEvery bulk action has a key.") };
@@ -539,82 +570,30 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await e2e.api("alex", `/v1/containers/${seededProject.id}/links`, { json: { blockIds: [note.id] } });
 			for (const page of both()) await until("the linked note is badged", () => badge(page, note.id), (t) => t === "In 1 project", 15_000);
 
-			// Expanding the group opens a window with the group as a canvas: its blocks, badged as on the canvas.
-			await pick(alex, ids.research);
-			await blockAction(byId(alex, ids.research).getByRole("toolbar", { name: "Block actions" }), "Expand");
-			const win = groupWindow(alex);
-			await win.waitFor({ timeout: 5000 });
-			expect(await win.getAttribute("aria-label")).toStartWith("Group: Research");
-			const inside = win.locator(`[data-group-canvas="${ids.research}"] [data-bid]`);
-			await until("the window draws the group's blocks", () => inside.count(), (n) => n === 2);
-			// The same badges as on the mini canvas.
-			const mini = await miniBlocks(alex, ids.research);
-			for (const b of mini) expect(await win.locator(`[data-group-canvas] [data-bid="${b.id}"] [data-block-badge]`).innerText()).toBe(b.badge);
-			// Moved inside the window, a block keeps its new place in the group.
-			const before = workspaceDoc.blocks().find((b) => b.id === ids.brief)!;
-			const held = await grip(win.locator(`[data-bid="${ids.brief}"]`));
-			await drag(alex, held, { x: held.x + 60, y: held.y + 40 });
-			await until("the move is kept in the group's space", async () => workspaceDoc.blocks().find((b) => b.id === ids.brief)!, (b) => b.parent === ids.research && (b.x !== before.x || b.y !== before.y), 15_000);
-
-			// Picking a block shows it at the side of the window, with its badge.
-			await win.locator(`[data-bid="${ids.questions}"]`).click({ position: { x: 40, y: 12 } });
-			await win.locator(`[data-group-picked="${ids.questions}"]`).waitFor({ timeout: 5000 });
-			expect(await win.locator("[data-picked-badge]").innerText()).toBe(mini.find((b) => b.id === ids.questions)!.badge);
-
-			// The window resizes from its corner, as the other windows do (first, while the corner is on screen).
-			const sized = await boxOf(win);
-			const corner = await boxOf(win.locator("[data-window-edge='se']"));
-			await drag(alex, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: corner.x + corner.width / 2 - 260, y: corner.y + corner.height / 2 - 40 });
-			await until("the window is smaller", () => boxOf(win), (b) => Math.abs(b.width - (sized.width - 260)) <= 1 && Math.abs(b.height - (sized.height - 40)) <= 1 && b.x === sized.x);
-			// And moves aside by its header, so the note is in view beside it.
-			const header = await boxOf(win.locator("[data-window-handle]").first());
-			await drag(alex, { x: header.x + 80, y: header.y + header.height / 2 }, { x: header.x + 80 + 400, y: header.y + header.height / 2 });
-			await until("the window moved", () => boxOf(win), (b) => Math.abs(b.x - (sized.x + 400)) <= 1);
-			const surface = await boxOf(alex.locator("[data-canvas-surface]"));
-			for (let i = 0; i < 20; i++) {
-				const [w, n] = [await boxOf(win), await boxOf(byId(alex, note.id))];
-				if (n.x + n.width < w.x - 20 && n.x > surface.x + 20 && n.y > surface.y + 60 && n.y + 30 < surface.y + surface.height) break;
-				const spot = { x: surface.x + 40, y: surface.y + surface.height / 2 };
-				await alex.mouse.move(spot.x, spot.y);
-				await alex.mouse.wheel(n.x + n.width > w.x - 20 ? n.x + n.width - (w.x - 120) : n.x < surface.x + 20 ? n.x - surface.x - 120 : 0, n.y < surface.y + 60 ? n.y - surface.y - 160 : n.y + 30 > surface.y + surface.height ? 200 : 0);
-			}
-
-			// Dragged from the canvas into the window: the window lights up, and letting go asks first, as a drop on the group does.
-			const area = alex.locator(`[data-group-canvas="${ids.research}"]`);
-			const into = await boxOf(area);
-			await carry(alex, await grip(byId(alex, note.id)), { x: into.x + into.width / 2, y: into.y + into.height / 2 });
-			await until("the window shows it would take the note", () => area.getAttribute("data-drop-active"), (v) => v === "");
+			// Dropped into "Research", which "Shift range" links: two projects use it now, and its badge says so.
+			const into = await boxOf(byId(alex, ids.research));
+			const from = await grip(byId(alex, note.id));
+			const box = await boxOf(byId(alex, note.id));
+			await carry(alex, from, { x: from.x + (into.x + into.width / 2 - (box.x + box.width / 2)), y: from.y + (into.y + into.height / 2 - (box.y + box.height / 2)) });
+			await until("the frame says it would take it", () => byId(alex, ids.research).locator("[data-frame-hint]").innerText().catch(() => ""), (t) => t === "Drop to add to Research");
 			await alex.mouse.up();
-			const move = dialog(alex, 'Move 1 block(s) into "Research"?');
-			await move.waitFor({ timeout: 5000 });
-			await move.getByRole("button", { name: "Move into group" }).click();
 			for (const page of both()) {
-				await until("the note left the canvas", () => byId(page, note.id).count(), (n) => n === 0);
-				// Linked itself and inside a linked group: two projects use it, and its tile says so.
-				await until("its tile in the group's mini canvas is badged", () => miniBlocks(page, ids.research), (m) => m.length === 3 && m.find((b) => b.id === note.id)?.badge === "In 2 projects", 15_000);
+				await until("the note is in the frame", () => byId(page, note.id).getAttribute("data-frame-member"), (v) => v === ids.research);
+				await until("badged for both projects", () => badge(page, note.id), (t) => t === "In 2 projects", 15_000);
 			}
-			await until("the window draws it", () => inside.count(), (n) => n === 3);
-			expect(await win.locator(`[data-bid="${note.id}"] [data-block-badge]`).innerText()).toBe("In 2 projects");
-			await until("the runner has it in the group", runnerBlocks, (blocks) => blocks.some((b) => b.id === note.id && b.parent === ids.research), 15_000);
+			await until("the runner has it in the frame", runnerBlocks, (blocks) => blocks.some((b) => b.id === note.id && b.parent === ids.research), 15_000);
 
-			// Dragged out of the window onto the canvas: asked first, then it is a block on the canvas again.
+			// Dragged out onto the canvas: a block on the canvas again, with its own badge.
 			const free = await emptySpot(alex);
-			// Held by the left of its label row: the picked block's panel can cover its right side.
-			const inWindow = await boxOf(win.locator(`[data-bid="${note.id}"]`));
-			await carry(alex, { x: inWindow.x + 120, y: inWindow.y + 14 }, free);
-			await alex.mouse.up();
-			const leave = dialog(alex, /^Take ".*" out of "Research"\?$/);
-			await leave.waitFor({ timeout: 5000 });
-			await leave.getByRole("button", { name: "Take out" }).click();
+			const out = await grip(byId(alex, note.id));
+			const outBox = await boxOf(byId(alex, note.id));
+			await drag(alex, out, { x: free.x + (out.x - outBox.x), y: free.y + (out.y - outBox.y) });
 			for (const page of both()) {
-				await until("the note is on the canvas again", () => byId(page, note.id).count(), (n) => n === 1);
+				await until("the note is out of the frame", () => byId(page, note.id).getAttribute("data-frame-member"), (v) => v === null);
 				await until("with its own badge", () => badge(page, note.id), (t) => t === "In 1 project", 15_000);
 			}
-			await until("the window lost it", () => inside.count(), (n) => n === 2);
 
-			// Put back as it was: the window closed, the note unlinked.
-			await alex.keyboard.press("Escape");
-			await until("the window closed", () => groupWindow(alex).count(), (n) => n === 0);
+			// Put back as it was: the note unlinked.
 			await e2e.api("alex", `/v1/containers/${seededProject.id}/links/${note.id}`, { method: "DELETE" });
 			for (const page of both()) await until("the note's badge is gone", () => badge(page, note.id), (t) => t === "", 15_000);
 			await alex.keyboard.press("Escape");
@@ -772,10 +751,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 				expect(await byId(alex, found).count()).toBe(0);
 				const pickOn = async (id: string) => {
-					const at = await grip(onProject(id));
+					const at = (await onProject(id).locator("[data-group-title]").count()) ? await frameGrip(onProject(id)) : await grip(onProject(id));
 					await project.mouse.click(at.x, at.y);
 				};
-				const actions = (id: string) => onProject(id).getByRole("toolbar", { name: "Block actions" });
+				const actions = (id: string) => project.locator(`[data-container-canvas] [data-canvas-layer] > :is([data-bid="${id}"], [data-frame-bar="${id}"])`).getByRole("toolbar", { name: "Block actions" });
 
 				// A block linked from the workspace is there already: it can be unlinked, not taken.
 				await pickOn(ids.thread);
@@ -823,22 +802,22 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await takeGroup.getByRole("button", { name: "Take into workspace" }).click();
 				for (const page of both()) {
 					await until("the group is on the workspace canvas", () => byId(page, reviewed).count(), (n) => n === 1, 15_000);
-					await until("with its block inside", () => tiles(page, reviewed), (t) => t.length === 1 && t[0]!.includes("Check the focus ring"), 15_000);
-					expect(await byId(page, focus).count()).toBe(0);
+					await until("with its block inside it, drawn in it", () => members(page, reviewed).allInnerTexts(), (t) => t.length === 1 && t[0]!.includes("Check the focus ring"), 15_000);
+					expect(await byId(page, focus).getAttribute("data-frame-member")).toBe(reviewed);
 					expect(await topCount(page)).toBe(before + 2);
 				}
 
 				// Taken again after it changed here: the workspace's block is updated where it is, not added a second time.
 				const at = await posOf(alex, reviewed);
 				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
-				await until("the project shows the new name", () => onProject(reviewed).innerText(), (t) => t.includes("Review notes · round 2"));
+				await until("the project shows the new name", () => onProject(reviewed).locator("[data-group-title]").getAttribute("data-group-title"), (t) => t === "Review notes · round 2");
 				await project.keyboard.press("Escape");
 				await pickOn(reviewed);
 				await blockAction(actions(reviewed), "Take into workspace");
 				const again = dialog(project, 'Take "Review notes · round 2" into the workspace?');
 				await again.waitFor({ timeout: 5000 });
 				await again.getByRole("button", { name: "Take into workspace" }).click();
-				for (const page of both()) await until("the workspace's group has the new name", () => byId(page, reviewed).innerText(), (t) => t.includes("Review notes · round 2"), 15_000);
+				for (const page of both()) await until("the workspace's frame has the new name", () => titleOfFrame(page, reviewed), (t) => t === "Review notes · round 2", 15_000);
 				expect(await posOf(alex, reviewed)).toEqual(at);
 				expect(await topCount(alex)).toBe(before + 2);
 			} catch (err) {
@@ -852,7 +831,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		"the Group tool, and Ctrl+G with nothing selected, make an empty group named in place; a group placeholder from an older canvas is an empty group too; nothing is offered from other workspaces",
+		"the Frame tool, and Ctrl+G with nothing selected, make an empty frame named in place; a group placeholder from an older canvas is an empty frame too; nothing is offered from other workspaces",
 		journey("groups-plain", both, async () => {
 			// There is no library of groups: no page may ever ask for one.
 			const asked: string[] = [];
@@ -862,11 +841,15 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			for (const page of both()) page.on("request", watch);
 			await alex.keyboard.press("Escape");
 			const before = await topCount(alex);
-			const name = alex.getByRole("textbox", { name: "Group name" });
+			const name = alex.getByRole("textbox", { name: "Frame name" });
 			const plain = async (page: Page, id: string, title: string) => {
-				const text = await until("the empty group", () => byId(page, id).innerText().catch(() => ""), (t) => t.includes("Group") && t.includes(title) && t.includes("0 blocks"), 15_000);
+				await until("the empty frame", () => titleOfFrame(page, id).catch(() => ""), (t) => t === title, 15_000);
+				// Named and counted above it, or in its bar while it is selected.
+				const named = await page.locator(`${TOP_BLOCKS}[data-bid="${id}"] [data-frame-label], [data-frame-bar="${id}"] [data-action-label]`).first().innerText();
+				expect(named).toBe(`${title} · 0 blocks`);
+				const text = await byId(page, id).innerText();
 				for (const gone of ["Add a group", "other workspaces", "New group name", "Loading"]) expect(text).not.toContain(gone);
-				expect(await tiles(page, id)).toEqual([]);
+				expect(await members(page, id).count()).toBe(0);
 				// Nothing to pick from and nothing to fill in: no options, no "Create", no "Cancel".
 				expect(await byId(page, id).getByRole("button", { name: /^(Create|Cancel)$/ }).count()).toBe(0);
 				expect(await byId(page, id).locator("input[placeholder]").count()).toBe(0);
@@ -875,7 +858,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// The key, with nothing selected.
 			await alex.keyboard.press("Control+g");
 			await name.waitFor({ timeout: 5000 });
-			expect(await name.inputValue()).toBe("Group");
+			expect(await name.inputValue()).toBe("Frame");
 			await until("the name field has focus", () => name.evaluate((el) => el === document.activeElement), Boolean);
 			await alex.keyboard.type("Loose ends");
 			await alex.keyboard.press("Enter");
@@ -887,15 +870,15 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// The tool: the same, in another free place. Escape keeps the name it was given.
 			await alex.keyboard.press("Escape");
-			await addOnCanvas(tools(alex), "Group");
+			await addOnCanvas(tools(alex), "Frame");
 			await name.waitFor({ timeout: 5000 });
-			expect(await name.inputValue()).toBe("Group");
+			expect(await name.inputValue()).toBe("Frame");
 			await name.press("Escape");
 			await until("the name field closed", () => name.count(), (n) => n === 0);
 			const tooled = (await selectionOf(alex))[0]!;
 			expect(tooled).not.toBe(keyed);
 			for (const page of both()) {
-				await plain(page, tooled, "Group");
+				await plain(page, tooled, "Frame");
 				expect(await topCount(page)).toBe(before + 2);
 			}
 			const [a, b] = [await boxOf(byId(alex, keyed)), await boxOf(byId(alex, tooled))];
@@ -913,8 +896,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// And it is one: it has a group's actions, takes a name, and the runner stores it as a group from then on.
 			await alex.keyboard.press("Escape");
 			await pick(alex, old);
-			expect(await blockActionNames(byId(alex, old).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent", "Rename", "Ungroup", "Comment", "Pin", "Link to project", "Delete…"]);
-			await blockAction(byId(alex, old).getByRole("toolbar", { name: "Block actions" }), "Rename");
+			expect(await blockActionNames(barOf(alex, old))).toEqual(["Fit to contents", "Ungroup", "Make a spec", "Rename", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
+			await blockAction(barOf(alex, old), "Rename");
 			await name.waitFor({ timeout: 5000 });
 			await alex.keyboard.type("From an older canvas");
 			await alex.keyboard.press("Enter");
@@ -1250,7 +1233,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await cursorOf(alex.locator("[data-canvas-surface]"))).toBe("not-allowed");
 			expect(await cursorOf(byId(alex, ids.thread))).toBe("not-allowed");
 			expect(await cursorOf(byId(alex, ids.repo).getByRole("button", { name: /Explore/ }))).toBe("not-allowed");
-			expect(await cursorOf(byId(alex, ids.rules).locator("[data-context-item]").first())).toBe("not-allowed");
+			expect(await cursorOf(byId(alex, ids.rules).locator("[data-frame]"))).toBe("not-allowed");
+			expect(await cursorOf(members(alex, ids.rules).first())).toBe("not-allowed");
 			// The drag was cancelled with the pointer still down: the block is back, and it was said why.
 			await until("the block is back where it was", () => posOf(alex, ids.thread), (p) => p.x === start.x && p.y === start.y);
 			expect(await byId(alex, ids.thread).getAttribute("data-dragging")).toBeNull();
@@ -1273,7 +1257,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: OFFLINE }).count()).toBe(1);
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			expect(await byId(alex, ids.thread).count()).toBe(1);
-			for (const id of ["note", "upload", "link", "add"]) expect(await tools(alex).locator(`[data-tool='${id}']`).isDisabled()).toBe(true);
+			for (const id of ["add"]) expect(await tools(alex).locator(`[data-tool='${id}']`).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge's menu only follows the projects, the branch cannot be chosen.
 			await pick(alex, ids.thread);
@@ -1291,12 +1275,20 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.keyboard.press("Escape");
 			// Looking around still works: the wheel pans, and the zoom buttons zoom.
 			const viewBefore = await viewOf(alex);
-			const middle = await centre(alex.locator("[data-canvas-surface]"));
+			// Over open canvas: a block with text longer than it scrolls its text instead.
+			const middle = await alex.evaluate(() => {
+				const surface = document.querySelector("[data-canvas-surface]")!;
+				const frame = surface.getBoundingClientRect();
+				for (let y = frame.top + frame.height / 2; y < frame.bottom - 40; y += 20) for (let x = frame.left + frame.width / 2; x < frame.right - 40; x += 20) if (document.elementFromPoint(x, y) === surface) return { x, y };
+				return { x: frame.left + frame.width / 2, y: frame.top + frame.height / 2 };
+			});
 			await alex.mouse.move(middle.x, middle.y);
 			await alex.mouse.wheel(0, 120);
-			await until("the wheel panned the canvas", () => viewOf(alex), (v) => v.y === viewBefore.y - 120 && v.x === viewBefore.x);
+			// (The view may sit at a fraction of a pixel.)
+			const at = (v: { x: number; y: number }, x: number, y: number) => Math.abs(v.x - x) < 0.01 && Math.abs(v.y - y) < 0.01;
+			await until("the wheel panned the canvas", () => viewOf(alex), (v) => at(v, viewBefore.x, viewBefore.y - 120));
 			await alex.mouse.wheel(0, -120);
-			await until("and panned back", () => viewOf(alex), (v) => v.y === viewBefore.y && v.x === viewBefore.x);
+			await until("and panned back", () => viewOf(alex), (v) => at(v, viewBefore.x, viewBefore.y));
 			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom in" }).click();
 			await until("zoomed in", () => viewOf(alex), (v) => v.zoom > viewBefore.zoom);
 			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" }).click();

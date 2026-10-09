@@ -66,7 +66,7 @@ test(
 		await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", T);
 
 		// Select every block on the board and write a spec from them.
-		await tabTo(page, "[data-tool='note']");
+		await tabTo(page, "[data-tool='add']");
 		await page.locator("[data-canvas]").focus();
 		await page.keyboard.press("Control+a");
 		await until("blocks selected", () => page.locator("[data-canvas-selection-bar]").innerText(), (text) => /\d+ blocks? selected/.test(text));

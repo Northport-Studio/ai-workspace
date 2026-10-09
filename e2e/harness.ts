@@ -343,8 +343,9 @@ export async function blockActionNames(bar: Locator): Promise<string[]> {
 	return names;
 }
 
-/** "More ▾" (the Add menu) in a canvas toolbar, then what to add: Note, Link, Repository or Group. */
-export async function addOnCanvas(tools: Locator, what: "Note" | "Link" | "Repository" | "Group"): Promise<void> {
+/** "Add ▾" in a canvas toolbar, then what to add: Note, Upload (the file chooser), Link, Repository, Frame or Tree. */
+export async function addOnCanvas(tools: Locator, what: "Note" | "Upload" | "Link" | "Repository" | "Frame" | "Tree"): Promise<void> {
+	const kind = { Note: "note", Upload: "upload", Link: "link", Repository: "repo", Frame: "group", Tree: "tree" }[what];
 	await tools.locator("[data-tool='add']").click();
-	await tools.page().getByRole("menu", { name: "Add" }).getByRole("menuitem", { name: what, exact: true }).click();
+	await tools.page().getByRole("menu", { name: "Add" }).locator(`[data-add='${kind}']`).click();
 }

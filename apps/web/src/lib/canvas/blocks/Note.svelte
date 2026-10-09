@@ -25,9 +25,9 @@
 	canvas to be written in. Always mounted, so other people's edits show. Its links and attachments still open, and
 	blocks dragged over it from the canvas (an image, a link, a note) still go into it.
 -->
-{#if canvas.expandedId === block.id || (canvas.expandedChildId === block.id && canvas.expanded?.type === "context")}
+{#if canvas.expandedId === block.id}
 	<!--
-		Being written in the pane beside the canvas (or at the side of its group's window): shown here as its lines, still live. One editor per note on a page:
+		Being written in the pane beside the canvas : shown here as its lines, still live. One editor per note on a page:
 		two editors of one note share its undo history, and each spoils the other's Redo.
 	-->
 	<NoteBlock author={block.by ?? "You"} {time} preview={canvas.noteLines(block.id)} placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS} />

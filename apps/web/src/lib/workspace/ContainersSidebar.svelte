@@ -1,11 +1,12 @@
 <script lang="ts">
 	/*
-	 * The left sidebar: the workspace's boards at the top, then every open project grouped by what it needs (Needs
-	 * you, Ready for review, Running, Drafts), a field to find one, and the closed projects folded away at the bottom.
-	 * Collapsed, it is a rail: one button that lists the boards, then one status icon per project. It floats over the
-	 * board and sits beside the files and a project's page (the frame places it). ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
+	 * The left sidebar: one nav row, Workspace (the board and the files), then every open project grouped by what it
+	 * needs (Needs you, Ready for review, Running, Drafts), a field to find one, and the closed projects folded away at
+	 * the bottom. Collapsed, it is a rail: Workspace, then one status icon per project. It sits beside the page on every
+	 * page of the workspace, so switching pages never moves it; boards are picked from the tabs under the canvas.
+	 * ⌘/Ctrl- and Shift-click select several projects; with Done ones among them, a bar queues them for merge.
 	 */
-	import { untrack } from "svelte";
+	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Icon, IconButton, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
@@ -22,32 +23,25 @@
 		session: WorkspaceSession;
 		/** Open (the list), or collapsed to the rail. */
 		open: boolean;
-		/** `float` over the board (an overlay with a shadow), `beside` the page, or a phone's `drawer` (always open). */
-		place: "float" | "beside" | "drawer";
+		/** `beside` the page, or a phone's `drawer` (always open). */
+		place: "beside" | "drawer";
+		/** Where Workspace goes: the workspace on the view and the board that were open last. */
+		workspaceHref: string;
+		/** The workspace's Board or Files view is on screen: Workspace is the current row. */
+		onWorkspace: boolean;
 		ontoggle: (open: boolean) => void;
+		/** Shown at the top of a phone's drawer: the organization switcher, which its top bar has no room for. */
+		header?: Snippet;
 	}
 
-	let { session, open, place, ontoggle }: Props = $props();
+	let { session, open, place, workspaceHref, onWorkspace, ontoggle, header }: Props = $props();
 
-	// ── Boards: the sheets of the workspace root ─────────────────────────
-	const boardBase = $derived(`/${session.orgSlug}/w/${session.workspace!.slug}`);
-	const boardHref = (sheet: string | null) => (sheet ? `${boardBase}?sheet=${encodeURIComponent(sheet)}` : boardBase);
-	const boards = $derived(session.sheets?.items.length ? session.sheets.items.map((sheet) => ({ id: sheet.id, name: sheet.name, restricted: sheet.access === "restricted" })) : [{ id: null, name: "Board", restricted: false }]);
-	/** Only the board itself shows one as current (it floats there); other pages are not on a board. */
-	const onBoard = $derived(place === "float");
-	let boardsMenu = $state.raw<HTMLElement | null>(null);
-
-	function openBoard(event: MouseEvent | null, id: string | null) {
-		event?.preventDefault();
-		if (onBoard) session.openSheet(id);
-		else void goto(boardHref(id));
-		// Picking a board in the drawer is going there: the drawer closes.
+	function openWorkspace(event: MouseEvent) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+		event.preventDefault();
+		void goto(workspaceHref);
+		// Going there from the drawer closes it.
 		if (place === "drawer") ontoggle(false);
-	}
-
-	async function newBoard() {
-		const sheet = await session.sheets?.create(`Board ${(session.sheets?.items.length ?? 0) + 1}`);
-		if (sheet) openBoard(null, sheet.id);
 	}
 	const toggleKeys = formatKeys("Mod+B");
 
@@ -180,10 +174,20 @@
 
 {#if !open}
 	<!-- Collapsed: a rail with one status icon per project, named in its tooltip. -->
-	<nav aria-label="Projects" class={["flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto bg-surface py-2", place === "float" ? "rounded-panel border border-line shadow-overlay" : "border-r border-line"]} data-sidebar="left" data-projects-panel="rail">
+	<nav aria-label="Projects" class="flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line bg-surface py-2" data-sidebar="left" data-projects-panel="rail">
 		<IconButton label="Show projects" shortcut={toggleKeys} onclick={() => ontoggle(true)}><Icon name="panel-left" size={20} /></IconButton>
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
-		<span class="contents" data-rail-boards><IconButton label="Boards" onclick={(event) => (boardsMenu = boardsMenu ? null : (event.currentTarget as HTMLElement))}><Icon name="board" size={20} /></IconButton></span>
+		<a
+			href={workspaceHref}
+			class={["grid size-10 flex-none place-items-center rounded-control text-fg no-underline", onWorkspace ? "bg-surface-active" : "hover:bg-surface-hover"]}
+			aria-label="Workspace"
+			title="Workspace"
+			aria-current={onWorkspace ? "page" : undefined}
+			data-sidebar-nav="workspace"
+			onclick={openWorkspace}
+		>
+			<Icon name="home" size={20} />
+		</a>
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each containers as container (container.id)}
 			{@const status = projectStatus(container)}
@@ -207,35 +211,26 @@
 		{/if}
 	</nav>
 {:else}
-<aside aria-label="Projects" class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", place === "drawer" ? "h-full w-full" : "w-[300px] max-w-[calc(100vw-24px)]", place === "float" ? "rounded-panel border border-line shadow-overlay" : place === "beside" && "border-r border-line"]} data-sidebar="left" data-projects-panel={place === "drawer" ? "drawer" : "open"}>
-	<section class="flex max-h-[35%] flex-none flex-col border-b border-line pb-2" aria-labelledby="sidebar-boards" data-sidebar-section="boards">
-		<div class="flex flex-none items-center gap-1 px-3 pb-1 pt-3">
-			<h2 id="sidebar-boards" class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-h3 font-bold">Boards</h2>
-			{#if canEdit}<IconButton label="New board" size={place === "drawer" ? 44 : 32} onclick={() => void newBoard()}><Icon name="plus" size={20} /></IconButton>{/if}
-			{#if place === "drawer"}
-				<IconButton label="Close projects" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
-			{:else}
-				<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
-			{/if}
-		</div>
-		<ul class="m-0 flex min-h-0 list-none flex-col gap-0.5 overflow-y-auto p-0 px-2">
-			{#each boards as board (board.id ?? "main")}
-				{@const current = onBoard && session.sheetId === board.id}
-				<li>
-					<a
-						href={boardHref(board.id)}
-						class={["flex items-center gap-2 rounded-control px-2 text-body text-fg no-underline", place === "drawer" ? "min-h-11" : "min-h-9", current ? "bg-surface-active font-medium" : "hover:bg-surface-hover"]}
-						aria-current={current ? "page" : undefined}
-						data-board-item={board.id ?? "main"}
-						onclick={(event) => openBoard(event, board.id)}
-					>
-						<Icon name={board.restricted ? "lock" : "board"} size={16} class="flex-none text-fg-muted" />
-						<span class="min-w-0 flex-1 truncate">{board.name}</span>
-					</a>
-				</li>
-			{/each}
-		</ul>
-	</section>
+<aside aria-label="Projects" class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", place === "drawer" ? "h-full w-full" : "w-[300px] max-w-[calc(100vw-24px)] border-r border-line"]} data-sidebar="left" data-projects-panel={place === "drawer" ? "drawer" : "open"}>
+	{#if header}<div class="flex flex-none items-center border-b border-line px-2 py-2" data-sidebar-header>{@render header()}</div>{/if}
+	<!-- The nav: one row, Workspace. It opens the board or the files, whichever was open last. -->
+	<nav aria-label="Workspace" class="flex flex-none items-center gap-1 border-b border-line px-2 py-2" data-sidebar-section="nav">
+		<a
+			href={workspaceHref}
+			class={["flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body text-fg no-underline", place === "drawer" ? "min-h-11" : "min-h-9", onWorkspace ? "bg-surface-active font-medium" : "hover:bg-surface-hover"]}
+			aria-current={onWorkspace ? "page" : undefined}
+			data-sidebar-nav="workspace"
+			onclick={openWorkspace}
+		>
+			<Icon name="home" size={16} class="flex-none text-fg-muted" />
+			<span class="min-w-0 flex-1 truncate">Workspace</span>
+		</a>
+		{#if place === "drawer"}
+			<IconButton label="Close projects" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
+		{:else}
+			<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
+		{/if}
+	</nav>
 	<div class="flex flex-none items-center gap-1 px-3 pb-2 pt-3">
 		<h2 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-h3 font-bold">Projects <span class="text-body font-normal text-fg-muted">{containers.length}</span></h2>
 		{#if canEdit}<span data-new-project><IconButton label="New project" size={place === "drawer" ? 44 : 32} onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
@@ -350,18 +345,6 @@
 		</div>
 	{/if}
 </aside>
-{/if}
-
-{#if boardsMenu && !open}
-	<Menu anchor={boardsMenu} placement="right-start" width={240} label="Boards" onclose={() => (boardsMenu = null)}>
-		{#each boards as board (board.id ?? "main")}
-			<MenuItem checked={onBoard && session.sheetId === board.id} onselect={() => openBoard(null, board.id)}>{board.name}</MenuItem>
-		{/each}
-		{#if canEdit}
-			<MenuDivider />
-			<MenuItem onselect={() => void newBoard()}>New board</MenuItem>
-		{/if}
-	</Menu>
 {/if}
 
 {#if menu}

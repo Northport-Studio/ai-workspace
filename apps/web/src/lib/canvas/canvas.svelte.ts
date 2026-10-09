@@ -24,21 +24,14 @@ import {
 	type Edge,
 	type TreeNode,
 	getBlock,
-	groupBlocks,
-	groupLayout,
-	groupSize,
 	isContextual,
 	isGroupable,
 	isOnCanvas,
 	moveBlocks,
-	moveIntoContext,
-	moveOutOfContext,
 	noteFragmentName,
 	organize,
 	ORGANIZE_DISTANCE,
-	placeInGroup,
 	readBlocks,
-	ungroupBlocks,
 	updateBlock,
 	DEFAULT_HEIGHT,
 	DEFAULT_WIDTH,
@@ -48,7 +41,6 @@ import {
 	WEB_VIEW_SIZE,
 	type BlockOf,
 	type CanvasSnapshot,
-	type GroupRect,
 	type NewBlock,
 	type OrganizeItem,
 	type OrganizeMode,
@@ -56,14 +48,15 @@ import {
 } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
-import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
+import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type CanvasEdge, type CanvasMode, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
 import { API_URL } from "#lib/env.ts";
 import { CommentsState } from "#lib/comments/comments.svelte.ts";
 import { FRAME_NOTICE, frameTarget } from "./frame.ts";
+import { boundsOf, FRAME_PAD, frameAt, frameFixes, framesAround, growToHold, layoutFrames, type Box, type FrameLayout } from "./frames.ts";
 import { personColor } from "#lib/editor/caret.ts";
 import { planTakeFiles, type TakeFilesPlan } from "#lib/files/take-blocks.ts";
-import { clampZoom, contains, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
+import { clampZoom, ESTIMATED_HEIGHT, intersects, nearestRect, toCanvas, toScreen, zoomAbout, ZOOM_STEPS, type Point, type Rect, type Viewport } from "./geometry.ts";
 import { authorsOf, blockAuthor, needsMembers, type Member } from "./ownership.ts";
 import { remoteDragTargets } from "./remote-drag.ts";
 import { Smoother } from "./smooth.svelte.ts";
@@ -75,54 +68,6 @@ import { nextUndo, type TimelineCommit } from "./timeline.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
-
-/** A drop onto a group waits for this to be confirmed: moving in takes the blocks off the canvas. */
-export interface PendingMove {
-	contextId: string;
-	title: string;
-	ids: string[];
-	/** Where in the group they go (its own space): they were let go over its open window. Unset: beside what it holds. */
-	at?: Point;
-	/** Titles of the groups among `ids`: putting a group inside a group gets a warning of its own. */
-	groups: string[];
-}
-
-/** Ctrl/Cmd+G on a selection that holds groups waits for this: the new group would have groups inside it. */
-export interface PendingGroup {
-	ids: string[];
-	groups: string[];
-}
-
-/** A block being pulled out of a group: where it would land, and what it is over. */
-export interface Extraction {
-	id: string;
-	/** The group it is leaving. */
-	from: string;
-	/** What it is called, for the ghost that follows the pointer. */
-	title: string;
-	/** Its box on the canvas if it were let go now. */
-	x: number;
-	y: number;
-	w: number;
-	h: number;
-	/** The group under the pointer (its own included), or null over open canvas. */
-	over: string | null;
-}
-
-/** A block was dragged out of its group and let go: it leaves once this is confirmed. */
-export interface PendingExtract {
-	id: string;
-	title: string;
-	from: string;
-	fromTitle: string;
-	/** The other group it was let go on, or null for the open canvas. */
-	to: string | null;
-	toTitle: string | null;
-	/** A group is moving into another group. */
-	nesting: boolean;
-	x: number;
-	y: number;
-}
 
 /** "Take into workspace" on a project's own canvas: the blocks go into the workspace once this is confirmed. */
 export interface PendingTake {
@@ -308,14 +253,6 @@ export function fileKind(name: string, mime?: string): string {
 	return (extension || mime?.split("/").pop() || "file").toUpperCase().slice(0, 8);
 }
 
-const hostOf = (url: string): string => {
-	try {
-		return new URL(url).hostname.replace(/^www\./, "");
-	} catch {
-		return displayUrl(url);
-	}
-};
-
 /**
  * One canvas: its collaborative document, what is selected, where the
  * viewport is, and every action a person can take. Created per canvas view
@@ -356,8 +293,7 @@ export class CanvasState {
 	size = $state.raw({ w: 0, h: 0 });
 
 	expandedId = $state<string | null>(null);
-	/** The block inside an expanded context that is picked out. */
-	expandedChildId = $state<string | null>(null);
+	
 	/** Zoom of an expanded image; 1 = 100%. */
 	expandZoom = $state(1);
 	/** Where the repository explorer starts when it was opened from a code block. */
@@ -408,19 +344,16 @@ export class CanvasState {
 	drag = $state.raw<{ ids: ReadonlySet<string>; dx: number; dy: number; pointer: Point | null; into: boolean; projectId: string | null } | null>(null);
 	/** A block being resized and its box so far. `auto`: only its width is changing and its height still follows its content. */
 	resizing = $state.raw<(Rect & { id: string; auto: boolean }) | null>(null);
-	/** A block being pulled out of a group by its tile. */
-	extract = $state.raw<Extraction | null>(null);
-	/** The group the dragged blocks would be dropped into. */
+	/** The frame the dragged blocks would be dropped into: it shows a dashed border. */
 	dropTargetId = $state<string | null>(null);
+	/** What letting go of the dragged blocks would do to a frame ("Drop to add to …", "Drop to take it out of …"), said on that frame. */
+	dropHint = $state.raw<{ frameId: string; text: string } | null>(null);
 	/** The project (a container id) whose sidebar row the dragged blocks are over: letting go links them into it. */
 	projectDropId = $state<string | null>(null);
 	/** The projects menu, while it is open. */
 	projectMenu = $state.raw<ProjectMenu | null>(null);
 	/** A link or an unlink is on its way to the runner. */
 	linkBusy = $state(false);
-	pendingMove = $state.raw<PendingMove | null>(null);
-	pendingGroup = $state.raw<PendingGroup | null>(null);
-	pendingExtract = $state.raw<PendingExtract | null>(null);
 	pendingTake = $state.raw<PendingTake | null>(null);
 	/** Blocks a Delete was asked for, waiting to be confirmed. */
 	pendingDelete = $state.raw<PendingDelete | null>(null);
@@ -521,7 +454,7 @@ export class CanvasState {
 				untrack(() => {
 					if (offline === this.#wasOffline) return;
 					this.#wasOffline = offline;
-					if (offline && (this.drag || this.resizing || this.extract)) this.refused();
+					if (offline && (this.drag || this.resizing)) this.refused();
 					if (!offline && this.#shown && !this.#shown.snapshot) this.#shown.provider?.resync();
 				});
 			});
@@ -773,6 +706,18 @@ export class CanvasState {
 	}
 
 	/** One refresh per animation frame, however many changes arrive. */
+	/**
+	 * A block that sizes itself to its content was measured on the canvas. A frame's member makes the frames be laid out
+	 * again: a frame holds its blocks at their real size, and an older one lays them out by it.
+	 */
+	measured(id: string, height: number): void {
+		if (this.heights.get(id) === height) return;
+		this.heights.set(id, height);
+		if (!this.#stored.get(id)?.parent) return;
+		this.#blocksDirty = true;
+		this.#schedule();
+	}
+
 	#schedule(): void {
 		if (this.#frame) return;
 		this.#frame = requestAnimationFrame(() => {
@@ -793,7 +738,15 @@ export class CanvasState {
 		// A mirror turned off on this sheet is not drawn either, unless "Show hidden" is on.
 		const archived = archivedIds(all);
 		const blocks = all.filter((block) => !archived.has(block.id) && (this.host.showHidden || !(block.type === "mirror" && block.hidden)));
-		this.blocks = blocks;
+		// Members of a frame are drawn on the canvas, at the frame's place plus their own: the blocks hold where they are drawn.
+		const frames = layoutFrames(blocks, this.heightOf);
+		this.#frames = frames;
+		this.#stored = new Map(blocks.map((block) => [block.id, block]));
+		this.blocks = blocks.map((block) => {
+			const box = frames.abs.get(block.id);
+			if (!box || (!block.parent && block.type !== "context")) return block;
+			return { ...block, x: box.x, y: box.y, ...(block.type === "context" ? { w: box.w, h: box.h } : {}) } as Block;
+		});
 		this.connectors = readEdges(this.doc);
 		this.layout = readSettings(this.doc).layout;
 		const ids = new Set<string>();
@@ -801,7 +754,7 @@ export class CanvasState {
 		// Archived notes too: undoing a change to one, or restoring it, needs its text in the history's scope.
 		for (const block of all) if (block.type === "note") this.#scope(block.id);
 		// Things that pointed at a block someone removed, or moved into a context (it is no longer on the canvas to be selected).
-		const selectable = (id: string) => ids.has(id) && !this.byId.get(id)?.parent;
+		const selectable = (id: string) => ids.has(id);
 		if ([...this.selection].some((id) => !selectable(id))) this.select([...this.selection].filter(selectable));
 		if (this.expandedId && !ids.has(this.expandedId)) this.collapse();
 		for (const id of this.heights.keys()) if (!ids.has(id)) this.heights.delete(id);
@@ -943,17 +896,14 @@ export class CanvasState {
 	#halt(): void {
 		if (this.drag) this.endDrag(false);
 		if (this.resizing) this.endResize(false);
-		if (this.extract) this.endExtract(false);
 		this.dropTargetId = null;
+		this.dropHint = null;
 		this.projectDropId = null;
 		this.projectMenu = null;
 		this.pendingOrganize = null;
 		this.canvasMenu = null;
 		this.addAt = null;
 		this.renamingId = null;
-		this.pendingMove = null;
-		this.pendingGroup = null;
-		this.pendingExtract = null;
 		if (!this.takeBusy) this.pendingTake = null;
 		this.pendingDelete = null;
 		this.linkDialogOpen = false;
@@ -1103,8 +1053,16 @@ export class CanvasState {
 	#allBlocks = $state.raw<Block[]>([]);
 	/** Some mirror here is turned off: the toolbar offers "Show hidden". */
 	readonly hasHidden = $derived(this.#allBlocks.some((block) => block.type === "mirror" && block.hidden));
-	/** Blocks drawn on the canvas itself (not inside a context). */
+	/** Blocks on the canvas itself, not in a frame. A frame's members are drawn too, inside it (`visible`). */
 	readonly topLevel = $derived(this.blocks.filter((block) => !block.parent));
+	/** Where frames and their members are drawn, as the document was last read. */
+	#frames: FrameLayout = { abs: new Map(), rel: new Map(), legacy: new Set() };
+	/** The blocks as the document holds them: a member's place is relative to its frame there. */
+	#stored = new Map<string, Block>();
+	/** How many frames a block sits in. */
+	depthOf(block: Block): number {
+		return framesAround(this.byId, block.id).length;
+	}
 
 	/** The workspace's members, read once some block only has a first name to tell whose it is (see `blockAuthor`). */
 	members = $state.raw<Member[] | null>(null);
@@ -1166,15 +1124,27 @@ export class CanvasState {
 		const resizing = this.resizing;
 		if (resizing?.id === block.id) return resizing.auto ? { ...resizing, h: this.heights.get(block.id) ?? resizing.h } : resizing;
 		const drag = this.drag;
-		const moved = drag?.ids.has(block.id) ? drag : null;
-		// Someone else is dragging it (and it is not in this person's own drag): shown where their drag has it.
-		const remote = moved ? undefined : this.remoteMoved.get(block.id);
+		// A member moves with its frame.
+		const moved = drag && (drag.ids.has(block.id) || (block.parent && framesAround(this.byId, block.id).some((id) => drag.ids.has(id)))) ? drag : null;
+		// Someone else is dragging it, or the frame it is in (and it is not in this person's own drag): shown where their drag has it.
+		const remote = moved ? undefined : (this.remoteMoved.get(block.id) ?? this.#remoteAlong(block));
 		return {
 			x: remote ? remote.x : block.x + (moved?.dx ?? 0),
 			y: remote ? remote.y : block.y + (moved?.dy ?? 0),
 			w: block.w,
 			h: block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : (this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type])),
 		};
+	}
+
+	/** Where someone else's drag of a frame this block is in has it, if one does. */
+	#remoteAlong(block: Block): Point | undefined {
+		if (!block.parent || this.remoteMoved.size === 0) return undefined;
+		for (const id of framesAround(this.byId, block.id)) {
+			const at = this.remoteMoved.get(id);
+			const frame = this.byId.get(id);
+			if (at && frame) return { x: block.x + at.x - frame.x, y: block.y + at.y - frame.y };
+		}
+		return undefined;
 	}
 
 	/** The height a block's frame is held at; undefined while its content decides. */
@@ -1233,7 +1203,12 @@ export class CanvasState {
 	readonly visible = $derived.by(() => {
 		const view = this.view;
 		const area = { x: view.x - CULL_MARGIN, y: view.y - CULL_MARGIN, w: view.w + CULL_MARGIN * 2, h: view.h + CULL_MARGIN * 2 };
-		return this.topLevel.filter((block) => this.drag?.ids.has(block.id) || this.resizing?.id === block.id || intersects(this.rectOf(block), area));
+		// Members too, after their frames: drawn over the frame's faint fill.
+		return this.blocks
+			.filter((block) => this.drag?.ids.has(block.id) || this.resizing?.id === block.id || intersects(this.rectOf(block), area))
+			.map((block) => ({ block, depth: block.parent ? this.depthOf(block) : 0 }))
+			.sort((a, b) => a.depth - b.depth)
+			.map((entry) => entry.block);
 	});
 
 	readonly edges = $derived.by((): CanvasEdge[] => {
@@ -1297,72 +1272,8 @@ export class CanvasState {
 	}
 
 	/** A block as a tile. `text` gives a note's lines, `inside` what a group holds, `fileUrl` where a picture loads from. */
-	#tile(block: Block, source: { title: string; text: (noteId: string) => string[]; inside: (groupId: string) => number; fileUrl: (path: string) => string }): BlockTileItem {
-		const base = { id: block.id, title: source.title };
-		switch (block.type) {
-			case "note":
-				return { ...base, kind: "note", text: source.text(block.id).slice(1, 4).join("\n") || undefined };
-			case "image":
-				return { ...base, kind: "image", src: block.file && !block.uploading ? source.fileUrl(block.file) : undefined };
-			case "file":
-				return { ...base, kind: "file", meta: `${formatBytes(block.size)}, ${fileKind(block.title, block.mime)}` };
-			case "link":
-				// The site's own name once the page has been read; its host until then.
-				return { ...base, kind: "link", meta: block.site || hostOf(block.url) };
-			case "repo":
-				return { ...base, kind: "repo", meta: block.branch };
-			case "code":
-				return { ...base, kind: "code", meta: `${block.path}${block.from === undefined ? "" : `:${rangeText(block.from, block.to)}`}` };
-			case "context": {
-				const count = source.inside(block.id);
-				return { ...base, kind: "group", meta: `${count} ${count === 1 ? "block" : "blocks"}` };
-			}
-			default:
-				return { ...base, kind: "file" };
-		}
-	}
-
-	/** The tiles of a group: one per block directly inside it. A group inside it is one tile. */
-	contextItems(contextId: string): ContextBoxItem[] {
-		const extracting = this.extract?.id ?? null;
-		const layout = this.groupLayout(contextId);
-		return this.childrenOf(contextId).map((child) => ({
-			...this.#tile(child, { title: this.titleOf(child), text: (id) => this.notePreview(id).lines, inside: (id) => this.childrenOf(id).length, fileUrl: (path) => this.host.fileUrl(path) }),
-			...layout.get(child.id),
-			badge: this.badgeFor(child),
-			lifted: child.id === extracting,
-		}));
-	}
-
 	/** How tall a block is drawn: its own height, else as last measured on the canvas, else a guess for its kind. */
 	heightOf = (block: Block): number => block.h ?? (isWebView(block) ? WEB_VIEW_SIZE.h : (this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type]));
-
-	/** Where each block inside a group is drawn, in the group's own space (`groupLayout`: members without a place of their own get one). */
-	groupLayout(groupId: string): Map<string, GroupRect> {
-		return groupLayout(this.childrenOf(groupId), this.heightOf);
-	}
-
-	/**
-	 * A block was moved inside a group's window. Members that were drawn at a place the document does not hold (an older
-	 * document's) are written where they were drawn, so nothing else jumps. One undo step.
-	 */
-	moveInGroup(groupId: string, blockId: string, x: number, y: number): void {
-		if (this.readOnly) return this.refused();
-		const moves = [...this.groupLayout(groupId)].flatMap(([id, rect]) => {
-			if (id === blockId) return [{ id, x, y }];
-			const block = this.byId.get(id);
-			return block && (block.x !== rect.x || block.y !== rect.y) ? [{ id, x: rect.x, y: rect.y }] : [];
-		});
-		this.#edit((doc) => moveBlocks(doc, moves, this.#origin), "move");
-	}
-
-	/**
-	 * The open window of a group, while one is open: `hit` tells whether a point on the canvas lies over the window, and
-	 * where in the group's space. Blocks dragged there go into the group.
-	 */
-	groupDrop: { id: string; hit: (pointer: Point) => Point | null } | null = null;
-	/** Where the dragged blocks would land in the open group window. */
-	#groupDropAt: Point | null = null;
 
 	// ── Projects ───────────────────────────────────────────────────────────
 
@@ -1606,7 +1517,14 @@ export class CanvasState {
 				];
 			}
 			case "context":
-				return [expand(), ask, ...(edit ? [{ id: "rename", label: "Rename", overflow: true } satisfies BlockAction, { id: "ungroup", label: "Ungroup", overflow: true } satisfies BlockAction] : []), ...more, ...del];
+				// A frame: its name and count head the bar (`CanvasBlock`), then Fit to contents, Ungroup, "…" and Make a spec.
+				return [
+					...(edit ? [{ id: "fit", label: "Fit to contents" } satisfies BlockAction, { id: "ungroup", label: "Ungroup" } satisfies BlockAction, { id: "rename", label: "Rename", overflow: true } satisfies BlockAction] : []),
+					{ ...ask, overflow: true },
+					...more,
+					...del,
+					...(edit ? [{ id: "spec", label: "Make a spec", trailing: true } satisfies BlockAction] : []),
+				];
 			case "link":
 				// Reading the page again takes the runner: not offered to a viewer or while it is away.
 				return [
@@ -1786,6 +1704,10 @@ export class CanvasState {
 				return this.startRenaming(blockId);
 			case "ungroup":
 				return void this.ungroup(blockId);
+			case "fit":
+				return this.fitFrame(blockId);
+			case "spec":
+				return this.host.createSpec([block]);
 			case "unlink":
 				this.select([]);
 				return void this.host.unlinkBlock?.(blockId).then(
@@ -1821,8 +1743,10 @@ export class CanvasState {
 			// A file shows its preview whole; the expanded view has its download.
 			case "image":
 			case "file":
-			case "context":
 				return this.expand(blockId);
+			// A frame's blocks are on the canvas: a double-click on the frame names it.
+			case "context":
+				return this.startRenaming(blockId);
 			case "chatlog":
 				return this.#openContainerOf(block);
 		}
@@ -1905,16 +1829,15 @@ export class CanvasState {
 
 	/**
 	 * Opens a block in the pane beside the canvas (full screen on a narrow one): a note to be written in, a picture,
-	 * a file, a link, a group's blocks. The canvas stays usable beside it. A block on the canvas itself is selected.
+	 * a file, a link. The canvas stays usable beside it. The block is selected. A frame does not open: its blocks are on the canvas.
 	 */
-	expand(blockId: string, childId: string | null = null): void {
+	expand(blockId: string): void {
 		const block = this.byId.get(blockId);
 		if (!block) return;
 		if (block.type === "repo" || block.type === "code") return this.openRepo(blockId);
-		if (block.type === "setup" || block.type === "chatlog" || block.type === "container") return;
-		if (!block.parent) this.select([blockId]);
+		if (block.type === "setup" || block.type === "chatlog" || block.type === "container" || block.type === "context") return;
+		this.select([blockId]);
 		this.expandedId = blockId;
-		this.expandedChildId = childId;
 		this.expandedFocus = null;
 		this.expandZoom = 1;
 		this.focusTitle = null;
@@ -1931,9 +1854,8 @@ export class CanvasState {
 			return;
 		}
 		if (repo?.type !== "repo") return;
-		if (!repo.parent) this.select([repo.id]);
+		this.select([repo.id]);
 		this.expandedId = repo.id;
-		this.expandedChildId = null;
 		this.expandedFocus = block?.type === "code" ? { path: block.path, from: block.from, to: block.to } : null;
 	}
 
@@ -1982,7 +1904,6 @@ export class CanvasState {
 
 	collapse(): void {
 		this.expandedId = null;
-		this.expandedChildId = null;
 		this.expandedFocus = null;
 		this.focusTitle = null;
 	}
@@ -1995,8 +1916,6 @@ export class CanvasState {
 		this.size = { w, h };
 		// On a narrow screen the controls span the top edge: start with the first blocks (and their action bar) below them.
 		if (first && w < NARROW_PX && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: -24, y: 48, zoom: 1 };
-		// A panel floating over the left edge (the projects rail on the board): the first blocks, and their action bars, start clear of it.
-		else if (first && this.coverLeft > 0 && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: this.coverLeft, y: 0, zoom: 1 };
 		this.#placeInitial();
 	}
 
@@ -2033,8 +1952,6 @@ export class CanvasState {
 
 	/** Screen px along the right edge that a panel over the canvas covers (the project's spec.md): Fit keeps blocks out of it. */
 	coverRight = $state(0);
-	/** Screen px along the left edge that a panel over the canvas covers (the projects rail on the board): the first view and Fit keep blocks out of it. */
-	coverLeft = $state(0);
 
 	/** Shows every block, zooming out as far as needed (never in past 100%). */
 	fit(): void {
@@ -2049,8 +1966,7 @@ export class CanvasState {
 		const bottom = Math.max(...rects.map((r) => r.y + r.h));
 		const { h } = this.size;
 		// Beside a panel over the canvas, unless that would leave too little room to show anything.
-		const covered = this.coverLeft + this.coverRight;
-		const left0 = this.size.w - covered >= 320 ? this.coverLeft : 0;
+		const covered = this.coverRight;
 		const w = this.size.w - covered >= 320 ? this.size.w - covered : this.size.w;
 		// Room for the mode switch above and the toolbars below.
 		const padX = 40;
@@ -2059,7 +1975,7 @@ export class CanvasState {
 		const zoom = clampZoom(Math.min(1, (w - padX * 2) / Math.max(1, right - left), (h - padTop - padBottom) / Math.max(1, bottom - top)));
 		this.viewport = {
 			zoom,
-			x: left0 + padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
+			x: padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
 			y: padTop + (h - padTop - padBottom - (bottom - top) * zoom) / 2 - top * zoom,
 		};
 	}
@@ -2444,13 +2360,14 @@ export class CanvasState {
 	}
 
 	nudge(dx: number, dy: number): void {
-		const moves = this.selectedBlocks.filter((block) => !block.parent).map((block) => ({ id: block.id, x: block.x + dx, y: block.y + dy }));
+		// A member moves inside its frame (which grows to hold it); a member of a selected frame moves with the frame.
+		const moves = this.selectedBlocks.filter((block) => !framesAround(this.byId, block.id).some((id) => this.selection.has(id))).map((block) => ({ id: block.id, x: block.x + dx, y: block.y + dy, parent: block.parent ?? null }));
 		if (moves.length === 0) return;
 		if (this.readOnly) return this.refused();
 		// Not through #edit: a run of arrow presses is one undo step.
 		this.#label = "move";
 		try {
-			this.doc.transact(() => moveBlocks(this.doc, moves, this.#origin), this.#origin);
+			this.doc.transact(() => this.#place(this.doc, moves), this.#origin);
 		} finally {
 			this.#label = null;
 		}
@@ -2463,38 +2380,31 @@ export class CanvasState {
 	}
 
 	/**
-	 * Moves the dragged blocks by `dx`,`dy` (canvas px) from where they started; `pointer` picks the group they
-	 * would drop into. `projectId`: the pointer is off the canvas, over that project's row in the sidebar.
-	 * `into`: Alt is held; only then does a note the blocks are over take them.
+	 * Moves the dragged blocks by `dx`,`dy` (canvas px) from where they started. A block whose centre comes to lie in
+	 * a frame would go into it, a member whose centre leaves its frame would come out: the frame says so.
+	 * `projectId`: the pointer is off the canvas, over that project's row in the sidebar. `into`: Alt is held; only
+	 * then does a note the blocks are over take them.
 	 */
 	dragTo(dx: number, dy: number, pointer: Point, projectId: string | null = null, into = false): void {
 		if (!this.drag) return;
 		this.drag = { ids: this.drag.ids, dx, dy, pointer, into, projectId };
 		this.#presence();
 		this.projectDropId = projectId && this.canLink && this.projects.some((project) => project.id === projectId && !project.closed) && [...this.drag.ids].some((id) => this.#linkable(this.byId.get(id))) ? projectId : null;
+		this.dropTargetId = null;
+		this.dropHint = null;
 		if (this.projectDropId) {
 			this.noteDrop?.cancel();
-			this.dropTargetId = null;
 			return;
 		}
-		// Over an open group window: the group takes them, whatever lies under the window.
-		const open = this.groupDrop;
-		const group = open ? this.byId.get(open.id) : undefined;
-		const at = open && group ? open.hit(pointer) : null;
-		const above = group ? new Set(ancestorsOf(this.doc, group.id)) : null;
-		const takes = (id: string) => {
-			const block = this.byId.get(id);
-			return !!block && !!group && this.#accepts(group, block) && !above?.has(id);
-		};
-		if (at && group && [...this.drag.ids].some(takes)) {
-			this.noteDrop?.cancel();
-			this.#groupDropAt = at;
-			this.dropTargetId = group.id;
-			return;
-		}
-		this.#groupDropAt = null;
-		// Over a note that would take the block, the note is the target and no group is.
-		this.dropTargetId = this.noteDrop?.aim(this.drag.ids, pointer, into) ? null : this.#dropTargetAt(pointer, this.drag.ids);
+		// Over a note that would take the block, the note is the target and no frame is.
+		if (this.noteDrop?.aim(this.drag.ids, pointer, into)) return;
+		const plan = this.#dropPlan(this.drag.ids, dx, dy);
+		const joining = plan.find((place) => place.parent && place.parent !== place.from);
+		const leaving = plan.find((place) => place.from && place.parent !== place.from);
+		if (joining?.parent) {
+			this.dropTargetId = joining.parent;
+			this.dropHint = { frameId: joining.parent, text: `Drop to add to ${this.titleOf(this.byId.get(joining.parent)!)}` };
+		} else if (leaving?.from) this.dropHint = { frameId: leaving.from, text: `Drop to take ${plan.length === 1 ? "it" : "them"} out of ${this.titleOf(this.byId.get(leaving.from)!)}` };
 	}
 
 	/** Alt was pressed or let go mid-drag: aims again where the blocks are held, so the note's line shows or goes at once. */
@@ -2505,10 +2415,9 @@ export class CanvasState {
 	}
 
 	/**
-	 * Ends a drag. Dropping on a group moves the blocks into it (after a
-	 * confirm), dropping on a project's row in the sidebar links them into that
-	 * project; either way they go back where they started. Otherwise the new
-	 * positions are written as one change.
+	 * Ends a drag. Dropping on a project's row in the sidebar links the blocks into that project (they go back where
+	 * they started). Otherwise the new positions are written as one change: a block let go with its centre in a frame
+	 * is in that frame, one let go outside its frame is out of it, without asking.
 	 */
 	endDrag(commit: boolean): void {
 		const had = !!this.drag;
@@ -2519,11 +2428,9 @@ export class CanvasState {
 
 	#endDrag(commit: boolean): void {
 		const drag = this.drag;
-		const target = this.dropTargetId;
 		const project = this.projectDropId;
-		const at = this.#groupDropAt;
-		this.#groupDropAt = null;
 		this.dropTargetId = null;
+		this.dropHint = null;
 		this.projectDropId = null;
 		if (!drag) return;
 		if (commit && project) {
@@ -2538,144 +2445,205 @@ export class CanvasState {
 			this.drag = null;
 			return;
 		}
-		if (commit && target) {
-			this.drag = null;
-			this.dropOn(target, [...drag.ids], at ?? undefined);
-			return;
-		}
 		if (commit && (drag.dx !== 0 || drag.dy !== 0)) {
-			const moves = [...drag.ids].flatMap((id) => {
-				const block = this.byId.get(id);
-				return block ? [{ id, x: block.x + drag.dx, y: block.y + drag.dy }] : [];
-			});
-			this.#edit((doc) => moveBlocks(doc, moves, this.#origin), "move");
+			const plan = this.#dropPlan(drag.ids, drag.dx, drag.dy);
+			const joined = plan.filter((place) => place.parent && place.parent !== place.from);
+			const left = plan.filter((place) => place.from && place.parent !== place.from);
+			this.drag = null;
+			this.#edit((doc) => this.#place(doc, plan), joined.length ? "move into frame" : left.length ? "take out of frame" : "move");
+			return;
 		}
 		this.drag = null;
 	}
 
-	/** A group takes anything that can be grouped, another group included (after a warning). */
-	#accepts(target: Block, block: Block): boolean {
-		return block.id !== target.id && target.type === "context" && isGroupable(block);
-	}
+	// ── Frames ─────────────────────────────────────────────────────────────
 
-	#dropTargetAt(pointer: Point, ids: ReadonlySet<string>): string | null {
-		const dragged = [...ids].flatMap((id) => this.byId.get(id) ?? []);
-		let found: string | null = null;
-		for (const block of this.topLevel) {
-			if (block.type !== "context" || ids.has(block.id)) continue;
-			if (contains(this.rectOf(block), pointer) && dragged.some((b) => this.#accepts(block, b))) found = block.id;
-		}
-		return found;
+	/** The frames on the canvas that blocks could go into, with where they are drawn (a drag in progress included). */
+	#frameTargets(without: ReadonlySet<string>): { id: string; box: Box; depth: number }[] {
+		return this.blocks.filter((block) => block.type === "context" && !without.has(block.id)).map((block) => ({ id: block.id, box: this.rectOf(block), depth: this.depthOf(block) }));
 	}
 
 	/**
-	 * Blocks were dropped on a group. It asks first, because moving in takes
-	 * them off the canvas. Returns the pending confirm.
+	 * Where moving `ids` by `dx`,`dy` puts each of them: its place on the canvas and the frame it is then in (the
+	 * innermost one its centre lies in, never itself or one inside it). Members of a frame that moves too go with it
+	 * and are left out. A block that cannot be in a frame stays where it is (on the canvas).
 	 */
-	dropOn(targetId: string, ids: string[], at?: Point): PendingMove | null {
-		const target = this.byId.get(targetId);
-		if (target?.type !== "context" || this.readOnly) return null;
-		const blocks = ids.flatMap((id) => this.byId.get(id) ?? []).filter((block) => this.#accepts(target, block));
-		if (blocks.length === 0) return null;
-		this.pendingMove = { contextId: targetId, title: target.title, ids: blocks.map((b) => b.id), groups: blocks.filter((b) => b.type === "context").map((b) => b.title), ...(at ? { at } : {}) };
-		return this.pendingMove;
+	#dropPlan(ids: ReadonlySet<string>, dx: number, dy: number): { id: string; x: number; y: number; from: string | null; parent: string | null }[] {
+		const roots = [...ids].filter((id) => this.byId.has(id) && !framesAround(this.byId, id).some((frame) => ids.has(frame)));
+		// What moves along: the dragged blocks and everything inside them.
+		const moving = new Set(this.blocks.filter((block) => ids.has(block.id) || framesAround(this.byId, block.id).some((frame) => ids.has(frame))).map((block) => block.id));
+		const frames = this.#frameTargets(moving);
+		return roots.map((id) => {
+			const block = this.byId.get(id)!;
+			const rect = this.rectOf(block);
+			const x = Math.round(block.x + dx);
+			const y = Math.round(block.y + dy);
+			const parent = isGroupable(block) ? frameAt({ x: x + rect.w / 2, y: y + rect.h / 2 }, frames) : (block.parent ?? null);
+			return { id, x, y, from: block.parent ?? null, parent };
+		});
 	}
 
-	confirmMove(): void {
-		const move = this.pendingMove;
-		this.pendingMove = null;
-		if (!move) return;
-		this.#edit((doc) => {
-			moveIntoContext(doc, move.ids, move.contextId, this.#origin);
-			placeInGroup(doc, move.ids, move.contextId, this.heightOf, move.at, this.#origin);
-		}, "move into group");
-		this.select([]);
+	/** Writes the older frames' members where they are drawn, before a change that touches a frame (`frameFixes`). */
+	#fixFrames(doc: Y.Doc): void {
+		for (const fix of frameFixes([...this.#stored.values()], this.#frames)) {
+			const current = getBlock(doc, fix.id);
+			if (current) blocksMap(doc).set(fix.id, { ...current, ...fix.patch } as Block);
+		}
 	}
 
-	// ── Groups ─────────────────────────────────────────────────────────────
-
-	/** The selected blocks a new group would take: everything but placeholders and chat logs. */
-	readonly groupableSelection = $derived(this.selectedBlocks.filter((block) => !block.parent && isGroupable(block)));
+	/** Where a frame is drawn now, from the document as it is in the change being made. */
+	#frameBox(doc: Y.Doc, frameId: string): Box | null {
+		const frame = getBlock(doc, frameId);
+		if (frame?.type !== "context") return null;
+		const outer = frame.parent ? this.#frameBox(doc, frame.parent) : null;
+		return { x: (outer?.x ?? 0) + frame.x, y: (outer?.y ?? 0) + frame.y, w: frame.w, h: frame.h ?? 0 };
+	}
 
 	/**
-	 * Ctrl/Cmd+G: a new group around the selected blocks, which move into it.
-	 * One undo step. A selection that holds a group asks first: groups inside
-	 * groups are allowed, and harder to follow. With nothing selected it is
-	 * the Group tool: an empty group.
+	 * Puts blocks at places on the canvas, each in the frame the plan says (or on the canvas itself), then lets every
+	 * frame they left or joined grow to hold its members. Part of a change (`#edit`).
+	 */
+	#place(doc: Y.Doc, plan: { id: string; x: number; y: number; parent: string | null }[]): void {
+		this.#fixFrames(doc);
+		const touched = new Set<string>();
+		for (const place of plan) {
+			const current = getBlock(doc, place.id);
+			if (!current) continue;
+			const frame = place.parent ? this.#frameBox(doc, place.parent) : null;
+			const { parent: _parent, ...rest } = current;
+			const next = frame ? { ...rest, parent: place.parent!, x: Math.round(place.x - frame.x), y: Math.round(place.y - frame.y) } : { ...rest, x: Math.round(place.x), y: Math.round(place.y) };
+			blocksMap(doc).set(place.id, next as Block);
+			if (current.parent) touched.add(current.parent);
+			if (place.parent) touched.add(place.parent);
+		}
+		this.#grow(doc, touched);
+	}
+
+	/**
+	 * Frames grow to hold their members with some room around them, never shrink: one whose member reaches past its
+	 * top or left edge moves out that way (its members move back by as much, so nothing else moves on screen). The
+	 * frames around a frame that grew grow too.
+	 */
+	#grow(doc: Y.Doc, frameIds: Iterable<string>): void {
+		const queue = new Set(frameIds);
+		const depth = (id: string) => ancestorsOf(doc, id).length;
+		while (queue.size) {
+			const id = [...queue].sort((a, b) => depth(b) - depth(a))[0]!;
+			queue.delete(id);
+			const frame = getBlock(doc, id);
+			if (frame?.type !== "context") continue;
+			const members = readBlocks(doc).filter((block) => block.parent === id);
+			const boxes = members.map((block) => ({ x: block.x, y: block.y, w: block.w, h: block.type === "context" ? (block.h ?? 0) : this.heightOf(block) }));
+			const grown = growToHold({ w: frame.w, h: frame.h ?? 0 }, boxes);
+			if (!grown) continue;
+			blocksMap(doc).set(id, { ...frame, x: Math.round(frame.x + grown.dx), y: Math.round(frame.y + grown.dy), w: grown.w, h: grown.h });
+			if (grown.dx || grown.dy) for (const member of members) blocksMap(doc).set(member.id, { ...member, x: Math.round(member.x - grown.dx), y: Math.round(member.y - grown.dy) });
+			if (frame.parent) queue.add(frame.parent);
+		}
+	}
+
+	/** The selected blocks a new frame would take: everything but placeholders and chat logs, members of a selected frame left out. */
+	readonly groupableSelection = $derived(this.selectedBlocks.filter((block) => isGroupable(block) && !framesAround(this.byId, block.id).some((id) => this.selection.has(id))));
+
+	/**
+	 * Ctrl/Cmd+G: a new frame around the selected blocks, which go into it where they are. One undo step. Frames can
+	 * hold frames. With nothing selected it is the Frame tool: an empty frame.
 	 */
 	groupSelection(): void {
 		if (this.readOnly) return this.refused();
-		const blocks = this.groupableSelection;
 		if (this.selection.size === 0) return void this.addGroup();
-		if (blocks.length < 2) {
-			this.host.toast("Select two or more blocks to group them.");
+		const blocks = this.groupableSelection;
+		if (blocks.length === 0) {
+			this.host.toast("Select the blocks to put in a frame.");
 			return;
 		}
-		const groups = blocks.filter((block) => block.type === "context").map((block) => block.title);
-		const ids = blocks.map((block) => block.id);
-		if (groups.length) this.pendingGroup = { ids, groups };
-		else this.#group(ids);
-	}
-
-	confirmGroup(): void {
-		const pending = this.pendingGroup;
-		this.pendingGroup = null;
-		if (pending) this.#group(pending.ids);
-	}
-
-	cancelGroup(): void {
-		this.pendingGroup = null;
+		this.#group(blocks.map((block) => block.id));
 	}
 
 	#group(ids: string[]): void {
-		// Where the blocks were: at the top-left corner of what they covered or, when the group would lie over
-		// something there, the nearest place where it does not.
 		const members = ids.flatMap((id) => this.byId.get(id) ?? []);
-		const size = groupSize(members.length);
-		const spot = this.#spot(size.w, size.h, undefined, { x: Math.min(...members.map((block) => block.x)), y: Math.min(...members.map((block) => block.y)) }, new Set(ids));
-		let group: Block | null = null;
+		const box = boundsOf(members.map((block) => this.rectOf(block)));
+		if (!box) return;
+		// In the frame they shared, if they all were in one; otherwise on the canvas.
+		const parents = new Set(members.map((block) => block.parent ?? null));
+		const parent = parents.size === 1 ? [...parents][0]! : null;
+		const rect = { x: Math.round(box.x - FRAME_PAD), y: Math.round(box.y - FRAME_PAD), w: Math.round(box.w + 2 * FRAME_PAD), h: Math.round(box.h + 2 * FRAME_PAD) };
+		let made: Block | null = null;
 		const ok = this.#edit((doc) => {
-			group = groupBlocks(doc, ids, { title: this.#groupName(), ...this.#author, ...spot }, this.#origin);
-		}, "group");
-		if (!ok || !group) return;
-		const made = group as Block;
-		this.select([made.id]);
-		this.#reveal(this.rectOf(made));
-		// Straight into its name: "Group 3" is a placeholder, not what anyone would call it.
-		this.renamingId = made.id;
+			this.#fixFrames(doc);
+			const outer = parent ? this.#frameBox(doc, parent) : null;
+			made = addBlock(doc, { type: "context", title: this.#groupName(), ...this.#author, x: rect.x - (outer?.x ?? 0), y: rect.y - (outer?.y ?? 0), w: rect.w, h: rect.h, ...(parent ? { parent } : {}) } as NewBlock, this.#origin);
+			this.#place(
+				doc,
+				members.map((block) => ({ id: block.id, x: block.x, y: block.y, parent: made!.id })),
+			);
+		}, "frame");
+		if (!ok || !made) return;
+		const frame = made as Block;
+		this.select([frame.id]);
+		// Straight into its name: "Frame 3" is a placeholder, not what anyone would call it.
+		this.renamingId = frame.id;
 	}
 
-	/** `Group`, `Group 2`, …: the first that no group on this canvas is called yet. */
+	/** `Frame`, `Frame 2`, …: the first that no frame on this canvas is called yet. */
 	#groupName(): string {
 		const taken = new Set(this.blocks.filter((block) => block.type === "context").map((block) => block.title));
 		for (let n = 1; ; n++) {
-			const name = n === 1 ? "Group" : `Group ${n}`;
+			const name = n === 1 ? "Frame" : `Frame ${n}`;
 			if (!taken.has(name)) return name;
 		}
 	}
 
-	/** Ctrl/Cmd+Shift+G on one selected group: its blocks go back on the canvas where the group was, and are selected. */
+	/** Ctrl/Cmd+Shift+G on one selected frame: its blocks stay where they are, out of it, and are selected. */
 	ungroupSelection(): void {
 		if (this.readOnly) return this.refused();
 		const group = this.singleSelection;
 		if (group?.type !== "context") {
-			this.host.toast("Select one group to ungroup it.");
+			this.host.toast("Select one frame to ungroup it.");
 			return;
 		}
 		this.ungroup(group.id);
 	}
 
+	/** The frame goes; every block in it stays where it is on screen, in the frame around it (or on the canvas). */
 	ungroup(groupId: string): boolean {
 		const group = this.byId.get(groupId);
 		if (group?.type !== "context") return false;
-		let members: string[] = [];
+		const members = this.childrenOf(groupId);
 		const ok = this.#edit((doc) => {
-			members = ungroupBlocks(doc, groupId, this.#origin, (block) => block.h ?? this.heights.get(block.id) ?? ESTIMATED_HEIGHT[block.type]);
+			this.#place(
+				doc,
+				members.map((block) => ({ id: block.id, x: block.x, y: block.y, parent: group.parent ?? null })),
+			);
+			blocksMap(doc).delete(groupId);
 		}, "ungroup");
 		if (!ok) return false;
-		if (this.expandedId === groupId) this.collapse();
-		this.select(members.filter((id) => !this.byId.get(id)?.parent));
+		this.select(members.map((block) => block.id));
 		return true;
+	}
+
+	/** "Fit to contents": the frame takes the size of what it holds, with some room around it. Its blocks stay where they are. */
+	fitFrame(frameId: string): void {
+		const frame = this.byId.get(frameId);
+		const members = this.childrenOf(frameId);
+		const box = boundsOf(members.map((block) => this.rectOf(block)));
+		if (frame?.type !== "context" || !box) return;
+		const rect = { x: Math.round(box.x - FRAME_PAD), y: Math.round(box.y - FRAME_PAD), w: Math.round(box.w + 2 * FRAME_PAD), h: Math.round(box.h + 2 * FRAME_PAD) };
+		this.#edit((doc) => this.#setFrameRect(doc, frameId, rect), "fit frame");
+	}
+
+	/** Gives a frame a new box on the canvas, its members staying where they are on screen. Part of a change. */
+	#setFrameRect(doc: Y.Doc, frameId: string, rect: Box): void {
+		this.#fixFrames(doc);
+		const frame = getBlock(doc, frameId);
+		const before = this.#frameBox(doc, frameId);
+		if (frame?.type !== "context" || !before) return;
+		const outer = frame.parent ? this.#frameBox(doc, frame.parent) : null;
+		blocksMap(doc).set(frameId, { ...frame, x: Math.round(rect.x - (outer?.x ?? 0)), y: Math.round(rect.y - (outer?.y ?? 0)), w: Math.round(rect.w), h: Math.round(rect.h) });
+		const dx = Math.round(rect.x - before.x);
+		const dy = Math.round(rect.y - before.y);
+		if (dx || dy) for (const member of readBlocks(doc).filter((block) => block.parent === frameId)) blocksMap(doc).set(member.id, { ...member, x: member.x - dx, y: member.y - dy });
+		if (frame.parent) this.#grow(doc, [frame.parent]);
 	}
 
 	startRenaming(groupId: string): void {
@@ -2685,123 +2653,13 @@ export class CanvasState {
 		this.renamingId = groupId;
 	}
 
-	/** Ends renaming a group. `null` (Escape) and an empty name keep the one it had. */
+	/** Ends renaming a frame. `null` (Escape) and an empty name keep the one it had. */
 	rename(groupId: string, title: string | null): void {
 		if (this.renamingId === groupId) this.renamingId = null;
 		const group = this.byId.get(groupId);
 		const next = title?.trim().slice(0, 80);
 		if (group?.type !== "context" || !next || next === group.title) return;
 		this.#edit((doc) => void updateBlock(doc, groupId, { title: next } as Partial<Block>, this.#origin), "rename");
-	}
-
-	cancelMove(): void {
-		this.pendingMove = null;
-	}
-
-	/** Takes a block back out of its group and puts it beside the group ("Move out to canvas" in the expanded group). */
-	moveOut(blockId: string): void {
-		const block = this.byId.get(blockId);
-		// Beside the group that is drawn on the canvas: the one it sits in may itself be inside another.
-		const context = block?.parent ? this.byId.get(this.#frameOf(blockId) ?? block.parent) : null;
-		if (!block || !context) return;
-		const rect = this.rectOf(context);
-		const spot = this.#spot(block.w, block.h ?? ESTIMATED_HEIGHT[block.type], undefined, { x: rect.x + rect.w + 40, y: rect.y });
-		this.#edit((doc) => moveOutOfContext(doc, blockId, spot.x, spot.y, this.#origin), "move out of group");
-		if (this.expandedChildId === blockId) this.expandedChildId = null;
-	}
-
-	/** The group under a point, the topmost when they overlap. */
-	#contextAt(pointer: Point): string | null {
-		let found: string | null = null;
-		for (const block of this.topLevel) if (block.type === "context" && contains(this.rectOf(block), pointer)) found = block.id;
-		return found;
-	}
-
-	/** The outermost group a block sits in: the one that is drawn on the canvas. */
-	#frameOf(blockId: string): string | null {
-		return ancestorsOf(this.doc, blockId).at(-1) ?? null;
-	}
-
-	/** Starts pulling a block out of its group. False when that is not possible. */
-	beginExtract(childId: string): boolean {
-		const child = this.byId.get(childId);
-		const context = child?.parent ? this.byId.get(child.parent) : null;
-		if (!child || context?.type !== "context") return false;
-		if (this.readOnly) {
-			this.refused();
-			return false;
-		}
-		this.extract = { id: childId, from: context.id, title: this.titleOf(child), x: child.x, y: child.y, w: child.w, h: child.h ?? ESTIMATED_HEIGHT[child.type], over: this.#frameOf(childId) };
-		return true;
-	}
-
-	/** Where a block being pulled out counts as "still at home": its group as drawn on the canvas (the outermost one around it). */
-	#homeOf(extract: Extraction): string {
-		return this.#frameOf(extract.id) ?? extract.from;
-	}
-
-	/** The pulled-out block follows the pointer (canvas px), held by its label row. */
-	extractTo(pointer: Point): void {
-		const extract = this.extract;
-		if (!extract) return;
-		const home = this.#homeOf(extract);
-		const homeBlock = this.byId.get(home);
-		// Still over the group it came from: nothing would change. Otherwise a group under the pointer takes it.
-		const over = homeBlock && contains(this.rectOf(homeBlock), pointer) ? home : this.#contextAt(pointer);
-		this.extract = { ...extract, x: Math.round(pointer.x - 24), y: Math.round(pointer.y - 16), over };
-		this.dropTargetId = over && over !== home ? over : null;
-	}
-
-	/**
-	 * Lets go of the pulled-out block. Back on its own group nothing changes.
-	 * Anywhere else it leaves, once that is confirmed: onto the canvas, or
-	 * into the group it was let go on.
-	 */
-	endExtract(commit: boolean): void {
-		const extract = this.extract;
-		this.extract = null;
-		this.dropTargetId = null;
-		if (!extract || !commit || extract.over === this.#homeOf(extract)) return;
-		if (this.readOnly) return this.refused();
-		const block = this.byId.get(extract.id);
-		const from = this.byId.get(extract.from);
-		const to = extract.over ? this.byId.get(extract.over) : null;
-		if (!block || from?.type !== "context") return;
-		// Let go on a group that sits inside the block itself: not a move that can be made.
-		if (to && (to.id === block.id || ancestorsOf(this.doc, to.id).includes(block.id))) return;
-		this.pendingExtract = {
-			id: block.id,
-			title: this.titleOf(block),
-			from: from.id,
-			fromTitle: from.title,
-			to: to?.id ?? null,
-			toTitle: to ? this.titleOf(to) : null,
-			nesting: !!to && block.type === "context",
-			x: extract.x,
-			y: extract.y,
-		};
-	}
-
-	/** "Take out": the block leaves its group, as one undo step. */
-	confirmExtract(): void {
-		const pending = this.pendingExtract;
-		this.pendingExtract = null;
-		if (!pending) return;
-		const target = pending.to;
-		if (target) {
-			this.#edit((doc) => {
-				moveIntoContext(doc, [pending.id], target, this.#origin);
-				placeInGroup(doc, [pending.id], target, this.heightOf, undefined, this.#origin);
-			}, "move into group");
-			return;
-		}
-		if (!this.#edit((doc) => moveOutOfContext(doc, pending.id, pending.x, pending.y, this.#origin), "take out of group")) return;
-		if (this.expandedChildId === pending.id) this.expandedChildId = null;
-		this.select([pending.id]);
-	}
-
-	cancelExtract(): void {
-		this.pendingExtract = null;
 	}
 
 	// ── Pinning ────────────────────────────────────────────────────────────
@@ -2972,6 +2830,16 @@ export class CanvasState {
 			h = Math.max(min.h, origin.h - dy);
 			y = origin.y + origin.h - h;
 		}
+		// A frame never gets smaller than the blocks it holds.
+		const held = block.type === "context" ? boundsOf(this.childrenOf(block.id).map((member) => this.rectOf(member))) : null;
+		if (held) {
+			const left = Math.min(x, held.x);
+			const top = Math.min(y, held.y);
+			w = Math.max(x + w, held.x + held.w) - left;
+			h = Math.max(y + h, held.y + held.h) - top;
+			x = left;
+			y = top;
+		}
 		this.resizing = { id: current.id, x, y, w, h, auto: current.auto };
 	}
 
@@ -2983,15 +2851,24 @@ export class CanvasState {
 		// A press that never travelled is not a resize: the block keeps the size (and the automatic height) it had.
 		if (commit && moved) {
 			const size = rect.auto ? { w: Math.round(rect.w) } : { w: Math.round(rect.w), h: Math.round(rect.h) };
-			this.#edit((doc) => void updateBlock(doc, rect.id, { x: Math.round(rect.x), y: Math.round(rect.y), ...size }, this.#origin), "resize");
+			const block = this.byId.get(rect.id);
+			this.#edit((doc) => {
+				// A frame's blocks stay where they are; a member's place is kept relative to its frame, which grows to hold it.
+				if (block?.type === "context") return this.#setFrameRect(doc, rect.id, rect);
+				this.#fixFrames(doc);
+				const frame = block?.parent ? this.#frameBox(doc, block.parent) : null;
+				updateBlock(doc, rect.id, { x: Math.round(rect.x - (frame?.x ?? 0)), y: Math.round(rect.y - (frame?.y ?? 0)), ...size }, this.#origin);
+				if (block?.parent) this.#grow(doc, [block.parent]);
+			}, "resize");
 		}
 		this.resizing = null;
 	}
 
-	/** Double-click on a grip: the height goes back to what the content asks for (a group's to its default). */
+	/** Double-click on a grip: the height goes back to what the content asks for (a frame fits its blocks). */
 	resetSize(blockId: string): void {
 		const block = this.byId.get(blockId);
 		if (!block || !this.canResize(block)) return;
+		if (block.type === "context") return this.fitFrame(blockId);
 		const h = DEFAULT_HEIGHT[block.type];
 		if (block.h === h) return;
 		this.#edit((doc) => void updateBlock(doc, blockId, { h } as Partial<Block>, this.#origin), "resize");

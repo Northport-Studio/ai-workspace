@@ -6,14 +6,21 @@
 	import { untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { ConfirmDialog, Icon } from "@yard/shared/ui";
+	import { ConfirmDialog, Icon, ViewTabs } from "@yard/shared/ui";
 	import FileWorkbench from "#lib/code/FileWorkbench.svelte";
 	import { fileTarget, type CodeRoot } from "#lib/code/roots.ts";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
+	import ViewRow from "#lib/workspace/ViewRow.svelte";
+	import { workspaceTabs } from "#lib/workspace/views.svelte.ts";
 
 	const shell = useShell();
 	const workspaceId = $derived(shell.workspace.id);
 	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
+	const session = useSession();
+	// Board goes back to the board that was open.
+	const tabsList = $derived(workspaceTabs(base, session.sheetId));
 
 	$effect(() => untrack(() => shell.setView("files")));
 	const root: CodeRoot = { scope: "workspace" };
@@ -59,10 +66,12 @@
 </script>
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="files">
-	<div class="flex flex-none flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-bg px-4 py-2.5 md:px-6" data-view-bar>
-		<h1 class="m-0 text-h3 font-bold">Workspace files</h1>
-		<p class="m-0 flex min-w-0 items-center gap-1.5 text-small text-fg-muted"><Icon name="info" size={16} class="flex-none" />Repository files are in each project's Files tab, on its branch.</p>
-	</div>
+	<!-- The same row, in the same place, as the board's toolbar row: the view tabs, then what this view is. -->
+	<ViewRow>
+		{#snippet tabs()}<ViewTabs tabs={tabsList} value="files" label="Workspace views" compact={viewport.phone} />{/snippet}
+		<h1 class="m-0 flex-none text-body font-semibold" data-view-bar>Workspace files</h1>
+		<p class="m-0 flex min-w-0 items-center gap-1.5 truncate text-small text-fg-muted max-sm:hidden"><Icon name="info" size={16} class="flex-none" /><span class="truncate">Repository files are in each project's Files tab, on its branch.</span></p>
+	</ViewRow>
 	<FileWorkbench {workspaceId} {root} target={wantedFile} readOnly={!shell.canEdit} {readOnlyReason} toast={(text, tone) => shell.toast(text, tone)} ondirtychange={(value) => (dirty = value)} onconflict={(id) => shell.openConflict(id)} />
 </div>
 

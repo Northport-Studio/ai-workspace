@@ -5,8 +5,7 @@
 	import RichEditor, { type AppendKind } from "#lib/editor/RichEditor.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import FileExpanded from "./blocks/FileExpanded.svelte";
-	import GroupCanvas from "./GroupCanvas.svelte";
-	import { GroupView } from "./group-view.svelte.ts";
+	
 	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "./note-dnd.ts";
 
 	interface Props {
@@ -20,11 +19,7 @@
 	const block = $derived(canvas.expanded);
 	// Block objects are replaced on every document change; the text they point at is not. Deriving it keeps the editors mounted.
 	const fragment = $derived(block?.type === "note" ? canvas.noteFragment(block.id) : null);
-	/** A group opens as a canvas of its own. One per canvas: a page shows one canvas for as long as it lives. */
-	const groupView = $derived(new GroupView(canvas));
-	/** Inside the canvas's root (the window itself is moved to the page): finds the canvas the window belongs to. */
-	let anchor = $state<HTMLElement>();
-	const surface = () => anchor?.closest("[data-canvas]")?.querySelector<HTMLElement>("[data-canvas-surface]") ?? null;
+	
 
 	let editor = $state<RichEditor>();
 
@@ -35,13 +30,13 @@
 		{ kind: "todo", label: "Add to-do" },
 	];
 
-	const KIND: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", link: "Link", file: "File", context: "Group", repo: "Repository", code: "File" };
+	const KIND: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", link: "Link", file: "File", repo: "Repository", code: "File" };
 	const kindOf = (type: Block["type"]): string => KIND[type] ?? type.charAt(0).toUpperCase() + type.slice(1);
 	/** The status a block's badge stands for, in the tone `Status` takes; the neutral usage badge is a tag. */
 	const STATUS_TONE = { amber: "warn", red: "danger", green: "ok" } as const;
 </script>
 
-<span bind:this={anchor} hidden></span>
+
 {#if block}
 	<ExpandShell kind={kindOf(block.type)} title={canvas.titleOf(block)} {variant} oncollapse={() => canvas.collapse()} data-expand-pane={variant === "overlay" ? "overlay" : undefined}>
 		{#snippet tools()}
@@ -52,9 +47,6 @@
 				<ZoomButtons zoom={canvas.expandZoom} onzoomin={() => canvas.zoomExpanded(0.25)} onzoomout={() => canvas.zoomExpanded(-0.25)} />
 			{:else if block.type === "repo"}
 				<span class={["hidden text-small text-fg-muted", variant === "full" ? "" : "2xl:inline"]}>Highlight files or lines with notes, and extract any file as its own read-only block</span>
-			{:else if block.type === "context"}
-				<ZoomButtons zoom={groupView.viewport.zoom} onzoomin={() => groupView.zoomIn()} onzoomout={() => groupView.zoomOut()} />
-				<Button variant="secondary" size="sm" onclick={() => groupView.fit(canvas.groupLayout(block.id))}>Fit</Button>
 			{/if}
 		{/snippet}
 
@@ -132,8 +124,6 @@
 					/>
 				{/key}
 			{/key}
-		{:else if block.type === "context"}
-			<GroupCanvas {canvas} group={block} view={groupView} {surface} />
 		{/if}
 	</ExpandShell>
 {/if}

@@ -13,28 +13,30 @@ const COMPACT_BELOW = 1150;
 
 export type PanelKind = "terminal" | "git";
 
-/** The floating chat: the window, the window at the full height of the view (its width kept), or the bar it minimises to. */
+/**
+ * The chat, docked on the bottom bar: a panel standing on the bottom edge, the same panel from just under the
+ * toolbar row to the bottom edge, or only its tab in the bar.
+ */
 export type ChatMode = "open" | "expanded" | "minimised";
-/** The chat window's place and size, from the bottom right of the view (px). */
-export interface ChatRect {
-	right: number;
-	bottom: number;
-	width: number;
-	height: number;
+
+/** The docked chat panel's size, open and expanded (px). It is never moved or resized by hand. */
+export const CHAT_PANEL = { open: { width: 340, height: 480 }, expanded: { width: 560 }, margin: 8 } as const;
+
+/** How much of the right edge of the view the chat panel takes in a mode (its width and margin), 0 when it is only a tab. */
+export function chatCover(mode: ChatMode, viewWidth: number): number {
+	if (mode === "minimised" || viewWidth <= 0) return 0;
+	const width = mode === "expanded" ? CHAT_PANEL.expanded.width : CHAT_PANEL.open.width;
+	return Math.min(width, Math.max(0, viewWidth - 2 * CHAT_PANEL.margin)) + 2 * CHAT_PANEL.margin;
 }
 
 const BROWSER_KEY = "yard:workspace-frame";
-/** Low enough at 1440×900 that the toolbars at the top of a view (a project's Files and Git, the board) stay clear. */
-export const CHAT_DEFAULT: ChatRect = { right: 16, bottom: 56, width: 380, height: 440 };
-export const CHAT_MIN = { width: 320, height: 320 };
 
 interface BrowserFrame {
-	/** The left sidebar (boards and projects): open, or collapsed to its rail. One setting for every page. */
+	/** The left sidebar (Workspace and the projects): open, or collapsed to its rail. One setting for every page. */
 	sidebarOpen?: boolean;
 	/** Before `sidebarOpen`: one choice per place (`board`, `files`, `project`). Read once, never written. */
 	projects?: Partial<Record<string, boolean>>;
 	chat?: ChatMode;
-	chatRect?: ChatRect;
 }
 
 function readFrame(): BrowserFrame {
@@ -83,19 +85,18 @@ export class WorkspaceLayout {
 
 	// ── Kept per browser, not on the account (the preferences schema is closed) ──
 	/**
-	 * The left sidebar (boards and projects), the same on the board, the files and a project: open, or its rail.
+	 * The left sidebar (Workspace and the projects), the same on the board, the files and a project: open, or its rail.
 	 * A new browser starts with the rail, so the board keeps its room.
 	 */
 	sidebarOpen = $state(false);
-	/** The chat starts open; minimised to its bar when asked. */
+	/** The chat starts open; minimised to its tab in the bottom bar when asked. */
 	chat = $state<ChatMode>("open");
-	chatRect = $state<ChatRect>({ ...CHAT_DEFAULT });
 	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
 	drawer = $state(false);
 
 	#saveFrame(): void {
 		try {
-			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, chat: this.chat, chatRect: this.chatRect } satisfies BrowserFrame));
+			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, chat: this.chat } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -119,23 +120,9 @@ export class WorkspaceLayout {
 		this.setChat(this.chat === "minimised" ? "open" : "minimised");
 	}
 
-	/** Full height and back to the size it had (`chatRect` is kept while expanded). */
+	/** Expanded (wider, from under the toolbar row) and back to open. */
 	toggleChatExpanded(): void {
 		this.setChat(this.chat === "expanded" ? "open" : "expanded");
-	}
-
-	/** Moves or resizes the chat window; `bounds` is the view it floats over, so it never leaves it. */
-	setChatRect(rect: ChatRect, bounds?: { width: number; height: number }): void {
-		const width = clamp(rect.width, CHAT_MIN.width, bounds ? Math.max(CHAT_MIN.width, bounds.width - 16) : 900);
-		const right = clamp(rect.right, 0, bounds ? Math.max(0, bounds.width - width) : 2000);
-		const bottom = clamp(rect.bottom, 0, bounds ? Math.max(0, bounds.height - 48) : 2000);
-		// The same room the window takes on screen (`ChatWindow`): up to 8px under the top of the view.
-		const height = clamp(rect.height, CHAT_MIN.height, bounds ? Math.max(CHAT_MIN.height, bounds.height - bottom - 8) : 1200);
-		this.chatRect = { right, bottom, width, height };
-	}
-
-	saveChatRect(): void {
-		this.#saveFrame();
 	}
 
 	constructor() {
@@ -151,7 +138,6 @@ export class WorkspaceLayout {
 		// Kept per place before: open if it was open anywhere.
 		else if (frame.projects) this.sidebarOpen = Object.values(frame.projects).some((open) => open === true);
 		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
-		if (frame.chatRect && typeof frame.chatRect.width === "number") this.chatRect = { ...CHAT_DEFAULT, ...frame.chatRect };
 		const width = viewport.width;
 		const stored = read();
 		if (stored) {
@@ -277,7 +263,7 @@ export class WorkspaceLayout {
 		this.setRightOpen(this.floats("right") ? !this.rightPeek : !this.rightOpen);
 	}
 
-	/** Opens the chat window, or minimises it to its bar (what "show the chat" means since the chat floats). */
+	/** Opens the chat panel, or minimises it to its tab (what "show the chat" means since the chat is docked). */
 	setRightOpen(open: boolean): void {
 		this.setChat(open ? "open" : "minimised");
 	}

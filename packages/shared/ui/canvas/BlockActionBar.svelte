@@ -14,6 +14,8 @@
 		menu?: boolean;
 		/** Its menu is open. */
 		expanded?: boolean;
+		/** After the "…" button, at the end of the bar (a frame's Make a spec). */
+		trailing?: boolean;
 	}
 </script>
 
@@ -27,13 +29,37 @@
 		onaction: (id: string, anchor: HTMLElement) => void;
 		/** The "…" menu is open. */
 		moreOpen?: boolean;
+		/** What the bar is for, before its buttons: a frame's name and how many blocks it holds. */
+		label?: string;
 	}
 
-	let { actions, onaction, moreOpen = false }: Props = $props();
+	let { actions, onaction, moreOpen = false, label }: Props = $props();
 
-	const quick = $derived(actions.filter((a) => !a.overflow));
+	const quick = $derived(actions.filter((a) => !a.overflow && !a.trailing));
+	const trailing = $derived(actions.filter((a) => !a.overflow && a.trailing));
 	const hasMore = $derived(actions.some((a) => a.overflow));
 </script>
+
+{#snippet button(action: BlockAction)}
+	<button
+		type="button"
+		data-action={action.id}
+		title={action.icon ? action.label : undefined}
+		aria-label={action.icon ? action.label : undefined}
+		aria-haspopup={action.menu ? "menu" : undefined}
+		aria-expanded={action.menu ? (action.expanded ?? false) : undefined}
+		class={cx(
+			"flex h-8 min-w-8 items-center justify-center gap-1 rounded-control border-none text-small font-medium transition-colors duration-150 hover:bg-surface-hover",
+			action.icon ? "px-2" : "px-2.5",
+			action.expanded ? "bg-surface-active" : "bg-transparent",
+			action.tone === "danger" ? "text-danger-text" : "text-fg",
+		)}
+		onclick={(event) => onaction(action.id, event.currentTarget)}
+	>
+		{#if action.icon}<Icon name={action.icon} size={16} />{:else}{action.label}{/if}
+		{#if action.menu}<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />{/if}
+	</button>
+{/snippet}
 
 <div
 	role="toolbar"
@@ -41,25 +67,9 @@
 	data-nodrag="1"
 	class="flex gap-0.5 whitespace-nowrap rounded-panel border border-line bg-surface p-1 shadow-overlay"
 >
+	{#if label}<span class="flex h-8 max-w-[240px] items-center truncate px-2 text-small font-medium text-fg" data-action-label>{label}</span>{/if}
 	{#each quick as action (action.id)}
-		<button
-			type="button"
-			data-action={action.id}
-			title={action.icon ? action.label : undefined}
-			aria-label={action.icon ? action.label : undefined}
-			aria-haspopup={action.menu ? "menu" : undefined}
-			aria-expanded={action.menu ? (action.expanded ?? false) : undefined}
-			class={cx(
-				"flex h-8 min-w-8 items-center justify-center gap-1 rounded-control border-none text-small font-medium transition-colors duration-150 hover:bg-surface-hover",
-				action.icon ? "px-2" : "px-2.5",
-				action.expanded ? "bg-surface-active" : "bg-transparent",
-				action.tone === "danger" ? "text-danger-text" : "text-fg",
-			)}
-			onclick={(event) => onaction(action.id, event.currentTarget)}
-		>
-			{#if action.icon}<Icon name={action.icon} size={16} />{:else}{action.label}{/if}
-			{#if action.menu}<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />{/if}
-		</button>
+		{@render button(action)}
 	{/each}
 	{#if hasMore}
 		<button
@@ -75,4 +85,7 @@
 			<Icon name="dots" size={16} />
 		</button>
 	{/if}
+	{#each trailing as action (action.id)}
+		{@render button(action)}
+	{/each}
 </div>

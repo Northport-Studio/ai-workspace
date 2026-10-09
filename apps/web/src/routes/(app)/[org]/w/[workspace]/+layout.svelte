@@ -12,8 +12,12 @@
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
-	import { OVERLAY_BELOW, viewport } from "#lib/state/viewport.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
+	import { chatCover } from "#lib/state/layout.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+	import BoardTabs from "#lib/canvas/BoardTabs.svelte";
+	import SheetTabs from "#lib/canvas/SheetTabs.svelte";
+	import CanvasDock from "#lib/workspace/CanvasDock.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -34,7 +38,7 @@
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
-	import { projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
+	import { projectTabs, viewSwitch, workspaceTabs } from "#lib/workspace/views.svelte.ts";
 
 	let { children } = $props();
 
@@ -109,11 +113,11 @@
 	const layout = $derived(session?.layout ?? null);
 	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
 	const settingUp = $derived(workspace?.status === "provisioning");
-	// The view tabs of the page on screen (Canvas · Spec · Files · Git), for the keys 1–4.
+	// The view tabs of the page on screen (Board · Files, or Spec · Context · Progress · Files · Git), for the keys 1–4.
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
 	$effect(() => {
-		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : [];
+		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : place === "board" || place === "files" ? workspaceTabs(viewBase, session?.sheetId ?? null) : [];
 	});
 	// Untracked: registering reads the table of keys it changes.
 	$effect(() => untrack(() => viewSwitch.bindKeys()));
@@ -121,12 +125,9 @@
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
 
-	// ── Where the projects panel is, and the room the floating panels take ──
+	// ── The frame: the projects sidebar beside the page, the bottom bar under it, the chat docked on that bar ──
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
-	const place = $derived<"board" | "files" | "project">(containerSlug ? "project" : path.endsWith("/files") ? "files" : "board");
-	/** On the board the panel floats over its left edge (the board keeps its width); elsewhere it sits beside the page. */
-	// Only the board itself: another page of the workspace (Conflicts) keeps its left column clear.
-	const floatsOver = $derived(place === "board" && path === viewBase);
+	const place = $derived<"board" | "files" | "project" | "other">(containerSlug ? "project" : path === viewBase ? "board" : path === `${viewBase}/files` ? "files" : "other");
 	// One setting for every page: collapsed beside a project, it is collapsed on the board and the files too.
 	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
 	/** A narrow window has no room for the panel or its rail: the projects are a drawer from the top bar. */
@@ -138,22 +139,24 @@
 			if (layout?.drawer) layout.drawer = false;
 		});
 	});
-	let contentWidth = $state(0);
-	let contentHeight = $state(0);
-	/** The board centres its selection bar in what the panel (or its 56px rail, 12px in) and the chat leave free. */
-	const insetLeft = $derived(!floatsOver || drawerMode ? 0 : projectsOpen && contentWidth >= OVERLAY_BELOW ? 300 + 24 : 56 + 12);
-	let chatHeight = $state(0);
+	/** The workspace's view and board on screen, for the sidebar's Workspace row to come back to. */
+	$effect(() => {
+		const href = place === "board" ? (session?.sheetId ? `${viewBase}?sheet=${encodeURIComponent(session.sheetId)}` : viewBase) : place === "files" ? `${viewBase}/files` : null;
+		if (href && session) untrack(() => (session!.workspaceHref = href));
+	});
+	const workspaceHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
+	let frameEl = $state<HTMLElement>();
+	let frameWidth = $state(0);
+	let frameHeight = $state(0);
 	/**
-	 * What lies over the bottom of the view, worked out once for the board, the project pages and the files. The
-	 * footer and the board tabs are in the flow; so is a phone's chat bar (it sits right above the footer). Between
-	 * 640 and 900px the chat floats: its bar lies across the bottom, so what is at the bottom keeps above it.
+	 * How much of the right edge the open chat panel takes, from its mode and the width alone: what is centred along
+	 * the bottom (the selection bar, a project's unsynced edits) centres left of it, so the chat never moves anything
+	 * else. A phone's chat is a sheet over everything.
 	 */
-	const bottomInset = $derived(!layout || viewport.phone || contentWidth === 0 || contentWidth >= OVERLAY_BELOW ? 0 : chatHeight + layout.chatRect.bottom + 4);
-	/** The board lifts its selection bar above that. */
-	const insetBottom = $derived(bottomInset);
-	/** A page (not the board, which keeps its selection bar clear itself) ends above the minimised chat, so nothing is hidden under it. */
-	const reserveBottom = $derived(!floatsOver && layout?.chat === "minimised" ? bottomInset : 0);
-	const insetRight = $derived(layout && contentWidth >= OVERLAY_BELOW ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
+	const cover = $derived(!layout || viewport.phone ? 0 : chatCover(layout.chat, frameWidth));
+	/** The project whose board the bottom bar's tab opens. */
+	const projectBoardHref = $derived(containerSlug ? `${viewBase}/c/${containerSlug}?tab=context&board` : null);
+	const onProjectBoard = $derived(place === "project" && page.url.searchParams.get("tab") === "context" && page.url.searchParams.has("board"));
 	$effect(() =>
 		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) }]),
 	);
@@ -251,10 +254,7 @@
 				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
 				{workspace}
 				admin={orgAdmin}
-				links={[
-					{ label: "Projects", href: session.containers[0] ? `${base}/c/${session.containers[0].slug}` : base, count: session.containers.length, current: place === "project" },
-					{ label: "Files", href: `${base}/files`, current: place === "files" },
-				]}
+				links={[{ label: "Projects", href: session.containers[0] ? `${base}/c/${session.containers[0].slug}` : base, count: session.containers.length, current: place === "project" }]}
 				onsearch={() => palette.show()}
 				projects={drawerMode && !settingUp ? { count: session.containers.length, needsYou, open: layout.drawer, onopen: () => (layout.drawer = true) } : undefined}
 			>
@@ -283,24 +283,7 @@
 							if (action.id === "closed") void openSettings("projects");
 						}}
 					/>
-					<NavMenu
-						id="files"
-						label="Files"
-						current={place === "files"}
-						open={nav.menu === "files"}
-						ontoggle={(open) => nav.toggle("files", open)}
-						groups={[]}
-						actions={[
-							{ id: "all", label: "All files", href: `${base}/files`, icon: "folder" },
-							...(session!.canEdit ? [{ id: "upload", label: "Upload", href: `${base}/files?upload=1`, icon: "upload" as const }] : []),
-						]}
-						description="The workspace folder: boards, uploads and what the workspace agent writes. Repository files are in each project's Files tab."
-						searchLabel="Find a file"
-						query={nav.queries.files}
-						onquery={(q) => nav.setQuery("files", q)}
-						empty="Open All files to browse the workspace folder."
-					/>
-				{/snippet}
+					{/snippet}
 				{#snippet extra()}
 					<span class="hidden md:flex" data-presence><AvatarStack people={session!.everyone} /></span>
 					<!-- A phone has this as a row of the Menu panel instead (`menuRows`). -->
@@ -321,51 +304,49 @@
 			{/if}
 
 			<div class="relative flex min-h-0 flex-1">
-				{#if !settingUp && !floatsOver && !drawerMode}
-					<ContainersSidebar {session} open={projectsOpen} place="beside" ontoggle={(open) => layout.setSidebar(open)} />
+				<!-- Beside the page on every page, so going from the board to a project and back changes only what is right of it. -->
+				{#if !settingUp && !drawerMode}
+					<ContainersSidebar {session} open={projectsOpen} place="beside" {workspaceHref} onWorkspace={place === "board" || place === "files"} ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<div
-						class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-						style="--board-inset-left:{insetLeft}px;--board-inset-right:{insetRight}px;--board-inset-bottom:{insetBottom}px;padding-bottom:{reserveBottom}px"
-						bind:clientWidth={contentWidth}
-						bind:clientHeight={contentHeight}
-						data-content
-					>
-						{#if workspace.status === "provisioning"}
-							<div class="grid h-full place-items-center p-6">
-								<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
-									<Spinner size={20} />
-									<p class="m-0 text-body text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span></p>
-									<p class="m-0 text-body text-fg-muted">The board opens as soon as it is ready.</p>
+					<!-- The page and the bottom bar under it; the chat panel stands on the bar's bottom edge. -->
+					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:this={frameEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
+						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--chat-cover:{cover}px" data-content>
+							{#if workspace.status === "provisioning"}
+								<div class="grid h-full place-items-center p-6">
+									<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
+										<Spinner size={20} />
+										<p class="m-0 text-body text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span></p>
+										<p class="m-0 text-body text-fg-muted">The board opens as soon as it is ready.</p>
+									</div>
 								</div>
-							</div>
-						{:else if workspace.status === "error"}
-							<div class="grid h-full place-items-center p-6">
-								<div class="flex max-w-[440px] flex-col items-center gap-3 text-center" data-workspace-state="error">
-									<h1 class="m-0 text-h3 font-bold">This workspace could not be set up</h1>
-									<p class="m-0 break-words text-body text-fg-muted">{workspace.error ?? "The runner reported a failure while creating it."}</p>
-									{#if session.isOwner}<Button variant="primary" loading={session.retrying} onclick={() => session!.retry()}>Retry setup</Button>{/if}
+							{:else if workspace.status === "error"}
+								<div class="grid h-full place-items-center p-6">
+									<div class="flex max-w-[440px] flex-col items-center gap-3 text-center" data-workspace-state="error">
+										<h1 class="m-0 text-h3 font-bold">This workspace could not be set up</h1>
+										<p class="m-0 break-words text-body text-fg-muted">{workspace.error ?? "The runner reported a failure while creating it."}</p>
+										{#if session.isOwner}<Button variant="primary" loading={session.retrying} onclick={() => session!.retry()}>Retry setup</Button>{/if}
+									</div>
 								</div>
-							</div>
-						{:else}
-							{@render children()}
-						{/if}
-						{#if !settingUp && floatsOver && !drawerMode}
-							<!-- Over the board's left edge, under its toolbar row: the board keeps its full width. -->
-							<div class={["absolute left-3 top-[60px] z-30 flex", projectsOpen ? "bottom-3" : "max-h-[calc(100%-72px)]"]} data-sidebar-frame="left" data-floating="true">
-								<ContainersSidebar {session} open={projectsOpen} place="float" ontoggle={(open) => layout.setSidebar(open)} />
-							</div>
-						{/if}
-						{#if !settingUp && !viewport.phone}
-							<ChatWindow {session} {layout} bounds={{ width: contentWidth, height: contentHeight }} bind:height={chatHeight} />
+							{:else}
+								{@render children()}
+							{/if}
+						</div>
+						{#if !settingUp}
+							<CanvasDock session={session!} {layout} {cover}>
+								{#snippet boards()}
+									{#if place === "project" && projectBoardHref}
+										<!-- A project has one board. -->
+										<SheetTabs tabs={[{ id: null, name: "Board", restricted: false, canEdit: false, canManage: false }]} active={onProjectBoard ? null : undefined} canCreate={false} onselect={() => void goto(projectBoardHref)} oncreate={() => {}} onrenamestart={() => {}} onrename={() => {}} onmove={() => {}} onaccess={() => {}} ondelete={() => {}} />
+									{:else}
+										<BoardTabs session={session!} onBoard={place === "board"} base={viewBase} />
+									{/if}
+								{/snippet}
+							</CanvasDock>
+							<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} />
 						{/if}
 					</div>
-					{#if !settingUp && viewport.phone}
-						<!-- A phone's chat bar lies across the bottom, above the footer, so nothing is under it. -->
-						<ChatWindow {session} {layout} bounds={{ width: contentWidth, height: contentHeight }} bind:height={chatHeight} />
-					{/if}
 
 					{#if panel}
 						<BottomArea {session} {panel} />
@@ -376,7 +357,16 @@
 
 			{#if drawerMode && layout.drawer && !settingUp}
 				<Drawer label="Projects" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
-					<ContainersSidebar {session} open place="drawer" ontoggle={(open) => (layout.drawer = open)} />
+					<ContainersSidebar {session} open place="drawer" {workspaceHref} onWorkspace={place === "board" || place === "files"} ontoggle={(open) => (layout.drawer = open)}>
+						{#snippet header()}
+							<!-- A phone's top bar has room for the workspace switcher only: the organization is here. -->
+							<a href="/{orgSlug}" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-surface-hover" data-drawer-org>
+								<Icon name="users" size={16} class="flex-none text-fg-muted" />
+								<span class="min-w-0 flex-1 truncate"><span class="text-fg-muted">Organisation</span> {org.org?.name ?? orgSlug}</span>
+								<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+							</a>
+						{/snippet}
+					</ContainersSidebar>
 				</Drawer>
 			{/if}
 			{#if shareOpen}

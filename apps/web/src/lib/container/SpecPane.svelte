@@ -298,7 +298,7 @@
 </script>
 
 {#snippet bar()}
-	<!-- `--spec-bar-inset`: the room the floating chat takes on the right, so it never covers the next step. -->
+	<!-- `--spec-bar-inset`: the room the open chat panel takes on the right, so it never covers the next step. -->
 	<div class="flex flex-col gap-[8px]" style="padding-right:var(--spec-bar-inset, 0px)" data-spec-actions>
 		{#if failure}
 			<Banner tone="red">

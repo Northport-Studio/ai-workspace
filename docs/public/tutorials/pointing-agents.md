@@ -54,9 +54,9 @@ No new colours: use the tokens.
 
 ## Group what belongs together
 
-A group is one piece of context. Gather the note, the mockups and the
-research for one feature into a group, and selecting the group selects all
-of it. See [groups and contexts](../features/groups-and-contexts.md).
+A frame is one piece of context. Gather the note, the mockups and the
+research for one feature into a frame, and selecting the frame selects all
+of it. See [frames and contexts](../features/groups-and-contexts.md).
 
 ## Next
 

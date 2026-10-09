@@ -24,13 +24,14 @@ The quickest ways to add a block:
   with a preview, and plain text becomes a note.
 - **Drop.** Drag files from your computer onto the board: images, PDFs,
   spreadsheets, anything. They upload into the workspace.
-- **The toolbar.** The column of buttons at the bottom left adds blocks
-  (`Shift+A`), a note (`N`) or an upload (`U`), tidies the board
-  (`Shift+O`), undoes and redoes, and opens the board settings. Hover a
-  button to see its key; `?` lists them all.
-- **Right-click.** Right-click an empty spot and pick Add note, Add link…,
-  Add repository…, Add group or Upload files…. The block lands where you
-  clicked. Right-click a block for everything it offers.
+- **The toolbar.** The row above the board starts with the **Board** and
+  **Files** tabs. Its **Add** menu (`Shift+A`) adds a note (`N`), files
+  (`U`), a link, a repository, a frame or a tree; the row also tidies the
+  board (`Shift+O`), undoes and redoes, and opens the board settings. Hover
+  a button to see its key; `?` lists them all.
+- **Right-click.** Right-click an empty spot for the same entries as
+  **Add**. The block lands where you clicked. Right-click a block for
+  everything it offers.
 
 Blocks can be grabbed anywhere to move them and resized from their corners
 and edges. While you drag, guide lines show when a block lines up with
@@ -55,12 +56,13 @@ The bar at the bottom centre says what is selected. It is also
 where you start a project from the selection with **Write spec**; see
 [your first project](first-project.md).
 
-## 3. Group
+## 3. Frame
 
-Select two or more blocks and press **Group** in the selection bar, or
-`⌘/Ctrl+G`. The blocks gather into one group block with a name. A group
-moves as one, opens to show what it holds, and goes to an agent as one piece
-of context. `⌘/Ctrl+Shift+G` ungroups it again. More in [groups and
+Select two or more blocks and press **Frame** in the selection bar, or
+`⌘/Ctrl+G`. A named frame is drawn around them, where they are. A frame
+moves with everything in it, takes blocks dragged into it and lets go of
+blocks dragged out, and goes to an agent as one piece of context.
+`⌘/Ctrl+Shift+G` ungroups it again. More in [frames and
 contexts](../features/groups-and-contexts.md).
 
 ## 4. Move around

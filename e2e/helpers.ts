@@ -24,9 +24,12 @@ export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number;
 	return page;
 }
 
-export const topCount = (page: Page) => page.locator(TOP).count();
+/** Blocks on the canvas itself: a frame's members are drawn on it too, inside their frame. */
+export const topCount = (page: Page) => page.locator(`${TOP}:not([data-frame-member])`).count();
 export const blockWith = (page: Page, text: string) => page.locator(TOP, { hasText: text }).first();
 export const byId = (page: Page, id: string) => page.locator(`${TOP}[data-bid="${id}"]`);
+/** A selected block's action bar: in the block, or for a frame drawn over everything just above it. */
+export const barOf = (page: Page, id: string) => page.locator(`[data-canvas-layer] > :is([data-bid="${id}"], [data-frame-bar="${id}"])`).getByRole("toolbar", { name: "Block actions" });
 export const idOf = async (page: Page, text: string) => (await blockWith(page, text).getAttribute("data-bid"))!;
 
 /** Where a block is on the canvas, in canvas units (not screen pixels). */
@@ -39,7 +42,7 @@ export const layout = (page: Page) =>
 
 /** The ids of the selected blocks. */
 export const selectionOf = (page: Page) =>
-	page.locator(TOP).evaluateAll((els) => els.filter((el) => el.classList.contains("shadow-selected")).map((el) => el.getAttribute("data-bid")!).sort());
+	page.locator(TOP).evaluateAll((els) => els.filter((el) => el.hasAttribute("data-selected")).map((el) => el.getAttribute("data-bid")!).sort());
 
 /** Pan and zoom of the canvas. */
 export async function viewOf(page: Page): Promise<{ x: number; y: number; zoom: number }> {
@@ -139,6 +142,15 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
  * Opens the projects panel where it is a rail (on the board and the workspace files it starts collapsed). The
  * choice is kept per browser, so it stays open on later visits to the same kind of page.
  */
+/** Back to the workspace's first board from anywhere in it: the sidebar's Workspace row, then the Board view and the first board's tab. */
+export async function toFirstBoard(page: Page): Promise<void> {
+	await showProjects(page);
+	await page.locator("[data-sidebar='left'] [data-sidebar-nav='workspace']").first().click();
+	await page.locator("[data-view-tab='board']").first().click();
+	await page.locator("[data-canvas-dock] [data-sheet-tab='first'] [role='tab']").click();
+	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 15_000 });
+}
+
 export async function showProjects(page: Page): Promise<void> {
 	// A narrow window has no panel: the top bar's Projects button opens them as a drawer.
 	if ((page.viewportSize()?.width ?? 1440) < 900) {
