@@ -18,9 +18,15 @@ const machine = (cpuPercent: number) => e2e.stack.runner.forceLoad({ cpuPercent,
 
 async function send(text: string) {
 	await alex.fill(`${SIDEBAR} textarea`, text);
-	await alex.click(`${SIDEBAR} button:text-is('Send')`);
+	await alex.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
 }
-const lastAgent = () => alex.evaluate(() => [...document.querySelectorAll("[data-chat-message='agent']")].pop()?.textContent?.trim() ?? "");
+/** The last agent reply as read: without what its turn used, which shows only while the pointer rests on it. */
+const lastAgent = () =>
+	alex.evaluate(() => {
+		const last = [...document.querySelectorAll("[data-chat-message='agent']")].pop()?.cloneNode(true) as HTMLElement | undefined;
+		last?.querySelectorAll("[data-chat-turn-usage]").forEach((el) => el.remove());
+		return last?.textContent?.trim() ?? "";
+	});
 
 beforeAll(async () => {
 	e2e = await startE2E();

@@ -16,4 +16,4 @@
 </script>
 
 <!-- Made taller, it has room to show each line whole. -->
-<ChatLogBlock title={log?.deleted ? `${block.title} · deleted` : block.title} count={log?.messages ?? 0} {lines} wrap={canvas.fixedHeight(block) !== undefined} />
+<ChatLogBlock title={log?.deleted ? `${block.title} (deleted)` : block.title} count={log?.messages ?? 0} {lines} wrap={canvas.fixedHeight(block) !== undefined} />

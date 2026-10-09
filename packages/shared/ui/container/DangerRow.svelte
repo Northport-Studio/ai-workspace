@@ -13,17 +13,17 @@
 	let { title, description, actionLabel, busy = false, onaction }: Props = $props();
 </script>
 
-<div class="flex items-center gap-[12px] rounded-[9px] border border-red-tint/30 px-[12px] py-[10px]">
-	<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-		<span class="text-[13px] text-red-text">{title}</span>
-		<span class="text-[11.5px] text-fg-5">{description}</span>
+<div class="flex flex-wrap items-center gap-3 rounded-panel border border-danger px-4 py-3">
+	<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
+		<span class="text-body font-medium text-danger-text">{title}</span>
+		<span class="text-small text-fg-muted">{description}</span>
 	</div>
 	<button
 		type="button"
 		disabled={busy}
-		class="inline-flex flex-none items-center gap-[7px] rounded-[7px] border border-red-tint/40 bg-transparent px-[11px] py-[6px] text-[12px] text-red-text transition-colors duration-100 hover:bg-red-tint/10 disabled:opacity-55"
+		class="inline-flex h-9 flex-none items-center gap-2 rounded-control border border-danger bg-transparent px-3.5 text-body font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg disabled:opacity-55"
 		onclick={() => onaction()}
 	>
-		{#if busy}<Spinner size={10} tone="current" />{/if}{actionLabel}
+		{#if busy}<Spinner size={12} tone="current" />{/if}{actionLabel}
 	</button>
 </div>

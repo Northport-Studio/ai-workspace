@@ -46,13 +46,13 @@
 
 	/** Colours by kind, from the avatar palette: the same kind reads the same in both pictures. */
 	const FILL: Record<OrganizePreviewRect["kind"], string> = {
-		note: "var(--color-avatar-5)",
-		image: "var(--color-avatar-2)",
-		file: "var(--color-avatar-6)",
-		link: "var(--color-avatar-1)",
-		repo: "var(--color-avatar-3)",
-		group: "var(--color-avatar-4)",
-		other: "var(--color-fg-6)",
+		note: "var(--avatar-5)",
+		image: "var(--avatar-2)",
+		file: "var(--avatar-6)",
+		link: "var(--avatar-1)",
+		repo: "var(--avatar-3)",
+		group: "var(--avatar-4)",
+		other: "var(--text-muted)",
 	};
 	const LEGEND: { kind: OrganizePreviewRect["kind"]; label: string }[] = [
 		{ kind: "note", label: "Notes" },
@@ -79,12 +79,12 @@
 </script>
 
 {#snippet picture(rects: OrganizePreviewRect[], caption: string, which: string)}
-	<figure class="m-0 flex min-w-0 flex-1 flex-col gap-[6px]">
-		<figcaption class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{caption}</figcaption>
+	<figure class="m-0 flex min-w-0 flex-1 flex-col gap-1.5">
+		<figcaption class="text-small font-medium text-fg-muted">{caption}</figcaption>
 		<svg
 			viewBox="{frame.x} {frame.y} {frame.w} {frame.h}"
 			preserveAspectRatio="xMidYMid meet"
-			class="aspect-[4/3] w-full rounded-[9px] border border-line bg-bg"
+			class="aspect-[4/3] w-full rounded-panel border border-line bg-bg-subtle"
 			role="img"
 			aria-label="{caption}: {rects.length} blocks"
 			data-organize-preview={which}
@@ -96,34 +96,34 @@
 	</figure>
 {/snippet}
 
-<Modal width={560} label="Organize the canvas" sheet onclose={() => oncancel()}>
+<Modal width={560} label="Organize the board" sheet onclose={() => oncancel()}>
 	<div class="contents" data-dialog="organize">
-		<DialogHeader title="Organize the canvas" description="Tidies the blocks on the canvas into grids. Blocks inside groups stay in their group. One Undo puts everything back." />
-		<DialogBody class="gap-[14px] py-[10px]">
-			<div class="grid grid-cols-1 gap-[8px] sm:grid-cols-2" role="radiogroup" aria-label="How to organize">
-				<OptionCard title="By type" description="A grid per kind: notes, images, files, links, repos with their code, groups. From the top-left of the canvas." selected={mode === "type"} onselect={() => onmode("type")} />
+		<DialogHeader title="Organize the board" description="Tidies the blocks on the board into grids. Blocks inside groups stay in their group. One Undo puts everything back." />
+		<DialogBody class="gap-4 py-2.5">
+			<div class="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="How to organize">
+				<OptionCard title="By type" description="A grid per kind: notes, images, files, links, repos with their code, groups. From the top-left of the board." selected={mode === "type"} onselect={() => onmode("type")} />
 				<OptionCard title="By proximity" description="Blocks batched together stay where they are as an island, each tidied by type. Loose blocks are collected together." selected={mode === "proximity"} onselect={() => onmode("proximity")} />
 			</div>
 			{#if mode === "proximity"}
-				<div class="flex flex-wrap items-center justify-between gap-[8px]" data-organize-distance>
-					<span class="text-[12.5px] text-fg-3">Blocks count as together when they are</span>
+				<div class="flex flex-wrap items-center justify-between gap-2" data-organize-distance>
+					<span class="text-small text-fg-muted">Blocks count as together when they are</span>
 					<Segmented label="Island distance" items={distances.map((choice) => ({ value: String(choice.value), label: choice.label }))} value={String(distance)} onchange={(value) => ondistance(Number(value))} />
 				</div>
 			{/if}
-			<div class="flex gap-[10px]">
-				{@render picture(before, "NOW", "before")}
-				{@render picture(after, "AFTER", "after")}
+			<div class="flex gap-2.5">
+				{@render picture(before, "Now", "before")}
+				{@render picture(after, "After", "after")}
 			</div>
-			<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[4px]">
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 				{#each present as entry (entry.kind)}
-					<span class="flex items-center gap-[5px] text-[11.5px] text-fg-4"><span class="h-[8px] w-[8px] rounded-[2px]" style="background:{FILL[entry.kind]}" aria-hidden="true"></span>{entry.label}</span>
+					<span class="flex items-center gap-1.5 text-small text-fg-muted"><span class="h-2.5 w-2.5 rounded-control" style="background:{FILL[entry.kind]}" aria-hidden="true"></span>{entry.label}</span>
 				{/each}
 			</div>
-			<p class="m-0 text-[13px] text-fg-2" role="status" data-organize-summary>{summary}</p>
+			<p class="m-0 text-body text-fg" role="status" data-organize-summary>{summary}</p>
 		</DialogBody>
 		<DialogFooter>
-			<Button variant="ghost" size="sm" onclick={() => oncancel()}>Cancel</Button>
-			<Button variant="ink" size="sm" class="!px-[14px]" disabled={moves === 0} onclick={() => onapply()}>{moves === 0 ? "Already organized" : `Organize ${moves === 1 ? "1 block" : `${moves} blocks`}`}</Button>
+			<Button variant="ghost" size="lg" onclick={() => oncancel()}>Cancel</Button>
+			<Button variant="primary" size="lg" disabled={moves === 0} onclick={() => onapply()}>{moves === 0 ? "Already organized" : `Organize ${moves === 1 ? "1 block" : `${moves} blocks`}`}</Button>
 		</DialogFooter>
 	</div>
 </Modal>

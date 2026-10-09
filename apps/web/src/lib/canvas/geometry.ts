@@ -69,7 +69,8 @@ export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
 	image: 165,
 	file: 84,
 	link: 84,
-	repo: 132,
+	// Cloned, on a board that can edit it: label row, branch, "New projects get" and its choice, counts, Explore.
+	repo: 216,
 	code: 130,
 	context: 220,
 	container: 270,

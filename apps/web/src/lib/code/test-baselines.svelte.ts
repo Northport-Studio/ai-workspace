@@ -78,11 +78,11 @@ export const testBaselines = new TestBaselines();
 export function baselineLine(view: TestBaselineView | undefined, now: number): { text: string; tone: "plain" | "warn" | "busy" } | null {
 	const b = view?.baseline;
 	if (!view || !view.configured) return null;
-	if (!b) return { text: "no test baseline yet", tone: "plain" };
+	if (!b) return { text: "No test baseline yet", tone: "plain" };
 	const sha = b.sha.slice(0, 7);
-	if (b.status === "running") return { text: `taking test baseline at ${sha}…`, tone: "busy" };
-	if (b.status === "failed") return { text: `no test baseline at ${sha}: ${b.error ?? "it failed"}`, tone: "warn" };
+	if (b.status === "running") return { text: `Taking test baseline at ${sha}…`, tone: "busy" };
+	if (b.status === "failed") return { text: `No test baseline at ${sha}: ${b.error ?? "it failed"}`, tone: "warn" };
 	const s = Math.max(0, Math.round((now - Date.parse(b.finishedAt ?? b.startedAt)) / 1000));
 	const age = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m old` : s < 86_400 ? `${Math.floor(s / 3600)}h old` : `${Math.floor(s / 86_400)}d old`;
-	return { text: `baseline ${sha} · ${age} · ${b.failures.length} failing${b.stale ? " · stale" : ""}`, tone: b.stale ? "warn" : "plain" };
+	return { text: `Baseline ${sha}, ${age}, ${b.failures.length} failing${b.stale ? ", stale" : ""}`, tone: b.stale ? "warn" : "plain" };
 }

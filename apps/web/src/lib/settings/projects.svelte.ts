@@ -43,9 +43,9 @@ export class ProjectsSettings {
 
 	/** "agent running · step 2/5", "waiting for an answer", or nothing while it is idle. */
 	agentText(container: ContainerDto): string {
-		if (container.agentState === "awaiting_input") return "agent waiting for an answer";
-		if (container.agentState === "error") return "agent stopped with an error";
-		return agentLine(container) ?? "agent idle";
+		if (container.agentState === "awaiting_input") return "Agent waiting for an answer";
+		if (container.agentState === "error") return "Agent stopped with an error";
+		return agentLine(container) ?? "Agent idle";
 	}
 
 	/** Reads both lists and the disk again: the tab was opened, or something was deleted. */

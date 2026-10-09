@@ -2,7 +2,9 @@
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { NoteBlock } from "@yard/shared/ui";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
+	import { relativeTime } from "#lib/code/roots.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
+	import { clock } from "../repo-status.svelte.ts";
 	import { noteDnd, noteFiles } from "../note-dnd.ts";
 
 	interface Props {
@@ -14,6 +16,8 @@
 
 	// The block object is replaced on every document change; the text it points at is not.
 	const fragment = $derived(canvas.noteFragment(block.id));
+	/** "2d ago": when the note was made, after its author. */
+	const time = $derived(block.createdAt ? relativeTime(block.createdAt, clock.now) || undefined : undefined);
 </script>
 
 <!--
@@ -26,10 +30,11 @@
 		Being written in the pane beside the canvas (or at the side of its group's window): shown here as its lines, still live. One editor per note on a page:
 		two editors of one note share its undo history, and each spoils the other's Redo.
 	-->
-	<NoteBlock author={block.by ?? "You"} preview={canvas.noteLines(block.id)} />
+	<NoteBlock author={block.by ?? "You"} {time} preview={canvas.noteLines(block.id)} />
 {:else}
-	<NoteBlock author={block.by ?? "You"}>
+	<NoteBlock author={block.by ?? "You"} {time}>
 		<RichEditor
+			label="Note"
 			{fragment}
 			provider={canvas.provider}
 			user={canvas.user}
@@ -39,7 +44,7 @@
 			files={noteFiles(canvas)}
 			dnd={noteDnd(canvas)}
 			compact
-			placeholder={canvas.readOnly ? undefined : "Empty note · double-click to write"}
+			placeholder={canvas.readOnly ? undefined : "Empty note. Double-click to write."}
 			onfilesover={() => (canvas.filesOver = false)}
 		/>
 	</NoteBlock>

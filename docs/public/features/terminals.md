@@ -2,9 +2,10 @@
 title: Terminals
 slug: features/terminals
 description: Open a shell in a workspace or a project's container from the footer panel, and connect terminals straight to a runner.
-section: Features
+section: How-to
+group: Run a project
 order: 9
-updated: 2026-10-04
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -99,7 +100,7 @@ The settings say whether the address "answers as this runner". This works
 only for runners that are pinned to their machine. File downloads use the
 same address.
 
-A terminal that connects directly shows "direct". When the address cannot
+A terminal that connects directly shows "Direct". When the address cannot
 be reached, the terminal falls back to the usual route through the API by
 itself, so nothing breaks for people outside your network.
 

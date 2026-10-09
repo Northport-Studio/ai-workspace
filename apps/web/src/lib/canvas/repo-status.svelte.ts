@@ -11,7 +11,7 @@ export type RepoState = WorkspaceRepo["state"];
 
 export interface RepoStatus {
 	state: RepoState | null;
-	/** A clone or fetch is running: `cloning…` or `fetching…`. */
+	/** A clone or fetch is running: `Cloning…` or `Fetching…`. */
 	busy: string | null;
 	/** What is wrong, in place of the branch line. */
 	error: string | null;
@@ -24,15 +24,15 @@ export function repoStatus(mounted: Pick<WorkspaceRepo, "state" | "error" | "err
 	if (!mounted) return { state: null, busy: null, error: null, detail: null };
 	switch (mounted.state) {
 		case "cloning":
-			return { state: "cloning", busy: "cloning…", error: null, detail: null };
+			return { state: "cloning", busy: "Cloning…", error: null, detail: null };
 		case "fetching":
-			return { state: "fetching", busy: "fetching…", error: null, detail: null };
+			return { state: "fetching", busy: "Fetching…", error: null, detail: null };
 		case "error": {
 			const happened = mounted.errorAt ? relativeTime(mounted.errorAt, now) : null;
 			const checked = mounted.checkedAt ? relativeTime(mounted.checkedAt, now) : null;
 			// "checked …" only says something once it differs from when the error happened.
 			const parts = [happened, checked && checked !== happened ? `checked ${checked}` : null].filter(Boolean);
-			return { state: "error", busy: null, error: mounted.error ?? "The repository could not be cloned.", detail: parts.length ? parts.join(" · ") : null };
+			return { state: "error", busy: null, error: mounted.error ?? "The repository could not be cloned.", detail: parts.length ? parts.join(", ") : null };
 		}
 		default:
 			return { state: mounted.state, busy: null, error: null, detail: null };

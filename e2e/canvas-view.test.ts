@@ -76,8 +76,10 @@ async function openWorkspace() {
 	await alex.goto(wsUrl, { waitUntil: "domcontentloaded" });
 	await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 }
+/** The project's own board: behind "Arrange on a board" on its Context tab. */
 async function openProject() {
 	await alex.goto(projectUrl, { waitUntil: "domcontentloaded" });
+	await alex.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 	await alex.waitForSelector(PROJECT_READY, { timeout: 20_000 });
 }
 

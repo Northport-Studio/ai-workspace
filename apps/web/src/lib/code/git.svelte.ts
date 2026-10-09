@@ -429,7 +429,7 @@ export class WorktreeGit {
 		try {
 			const before = this.behindBase;
 			this.status = await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: this.#params }));
-			if (!quiet) this.#toast(this.behindBase > before ? `${this.baseLabel} has ${this.behindBase} new commit(s)` : `Fetched · ${this.behindBase ? `${this.behindBase} behind ${this.baseLabel}` : `up to date with ${this.baseLabel}`}`);
+			if (!quiet) this.#toast(this.behindBase > before ? `${this.baseLabel} has ${this.behindBase} new commit(s)` : `Fetched, ${this.behindBase ? `${this.behindBase} behind ${this.baseLabel}` : `up to date with ${this.baseLabel}`}`);
 			this.conflicts = null;
 			await this.load();
 			return true;
@@ -466,7 +466,7 @@ export class WorktreeGit {
 			if (result.result === "conflict") {
 				this.conflicts = { files: result.files, loading: false };
 				this.#toast(`${this.baseLabel} conflicts with this branch in ${result.files.length} file(s). Nothing was changed.`, "error");
-			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch${result.renumbered?.length ? ` · ${renumberedLine(result.renumbered)}` : ""}` : `Already up to date with ${this.baseLabel}`);
+			} else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch${result.renumbered?.length ? `, ${renumberedLine(result.renumbered)}` : ""}` : `Already up to date with ${this.baseLabel}`);
 			this.#reset();
 			await this.load();
 		} catch (err) {
@@ -515,6 +515,8 @@ export class WorktreeGit {
 			const pr = await unwrap(api.POST("/v1/workspaces/{ws}/git/pr", { params: this.#params, body: { title: this.options.container.title, body: "" } }));
 			this.pr = pr;
 			this.#toast(pr ? `Opened pull request #${pr.number}` : "Opened the pull request");
+			// Whether it merges is GitHub's to say: asked now, and again until it has an answer.
+			void this.load();
 		} catch (err) {
 			this.#toast(failure(err, "Could not open the pull request."), "error");
 		} finally {
@@ -538,8 +540,8 @@ export class WorktreeGit {
 	}
 }
 
-/** `renumbered migration 0042_a → 0043_a`: what renumbering after a merge moved, in one line. */
+/** `renumbered migration 0042_a to 0043_a`: what renumbering after a merge moved, in one line. */
 export function renumberedLine(moved: { from: string; to: string }[]): string {
 	const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.sql$/, "");
-	return `renumbered ${moved.length === 1 ? "migration" : "migrations"} ${moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", ")}`;
+	return `renumbered ${moved.length === 1 ? "migration" : "migrations"} ${moved.map((m) => `${name(m.from)} to ${name(m.to)}`).join(", ")}`;
 }

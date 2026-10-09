@@ -10,6 +10,7 @@
 		ConfirmDialog,
 		DropGhost,
 		EdgeLayer,
+		Icon,
 		LostViewPill,
 		Marquee,
 		CommentThread,
@@ -45,13 +46,11 @@
 		canvas: CanvasState;
 		/** A project's page brings its own selection bar (and what goes above it); it is placed where the workspace's goes. */
 		bar?: Snippet;
-		/** The view tabs (Canvas · Spec · Files · Git), top left before the pointer mode. */
-		tabs?: Snippet;
-		/** After the pointer mode in the same row: a project's title and menu. */
+		/** After the tools in the toolbar row: a project's title and menu. */
 		heading?: Snippet;
 	}
 
-	let { canvas, bar, tabs, heading }: Props = $props();
+	let { canvas, bar, heading }: Props = $props();
 
 	let root = $state<HTMLDivElement>();
 	let layer = $state<HTMLDivElement>();
@@ -70,14 +69,10 @@
 	/** Said wherever a group is about to go inside a group. */
 	const NESTING = "Groups inside groups are harder to follow: what is in the inner group no longer shows on the canvas, only its name. It works, and you can take it out again.";
 	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
-	/** Below this width the top controls leave no room beside them: the offline pill goes under them, however many rows they take. */
-	const PILL_BESIDE_FROM = 860;
-	/** Height of the controls along the top edge (they wrap onto two rows on a phone). */
-	let controlsHeight = $state(0);
 	/** Height of the offline pill while it shows: the "Nothing in view" pill goes under it. */
 	let offlineHeight = $state(0);
 	/** Top centre, as the offline pill: beside the controls where there is room, under them where not. */
-	const pillTop = $derived(width < PILL_BESIDE_FROM ? 14 + controlsHeight + 8 : 14);
+	const pillTop = 14;
 	/** No block is on screen: offer the way back, once the press that took the view away has ended. */
 	const lost = $derived(canvas.lost && !canvas.pressing && !canvas.expanded);
 
@@ -86,19 +81,8 @@
 	// The cursor mode sits in the corner where a block near the top-left opens its action bar, and the canvas's own
 	// layer cannot paint over it: the switch makes way while the two would overlap (V and H still switch).
 	let area = $state<HTMLDivElement>();
-	let modeEl = $state<HTMLDivElement>();
-	const modeYields = $derived.by(() => {
-		if (!area || !modeEl || canvas.selection.size !== 1 || canvas.mode !== "select" || canvas.drag || canvas.resizing) return false;
-		const block = canvas.selectedBlocks[0];
-		if (!block || block.parent) return false;
-		const { x, y, zoom } = canvas.viewport;
-		const rect = canvas.rectOf(block);
-		// Where the action bar is on screen: 40px above the block, from its left edge, about this wide.
-		const bar = { left: rect.x * zoom + x, top: (rect.y - 40) * zoom + y, right: (rect.x + 320) * zoom + x, bottom: (rect.y - 4) * zoom + y };
-		const origin = area.getBoundingClientRect();
-		const box = modeEl.getBoundingClientRect();
-		return bar.left < box.right - origin.left + 6 && bar.right > box.left - origin.left - 6 && bar.top < box.bottom - origin.top + 6 && bar.bottom > box.top - origin.top - 6;
-	});
+	/** The pointer mode lives in the toolbar row above the board now: it never has to make way for a block. */
+	const modeYields = false;
 
 	// ── The toolbar (bottom left) and its keys ─────────────────────────
 	const toolbar = $derived(new CanvasToolbarState(canvas, repoMenu, { root: () => root, fileInput: () => fileInput }));
@@ -208,8 +192,8 @@
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
 	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
 	const summary = $derived(
-		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : pinnedCount ? `No selection · uses ${pinnedCount} pinned` : "Start from instructions alone") +
-			(selected.length && pinnedCount ? ` · ${pinnedCount} pinned` : ""),
+		(selected.length ? selected.map((block) => canvas.titleOf(block)).join(", ") : pinnedCount ? `Uses the ${pinnedCount === 1 ? "pinned block" : `${pinnedCount} pinned blocks`}` : "Start from instructions alone") +
+			(selected.length && pinnedCount ? `, plus ${pinnedCount} pinned` : ""),
 	);
 
 	// ── Organize ────────────────────────────────────────────────────────
@@ -225,19 +209,11 @@
 	 * The tools hold the bottom-left corner and the zoom the bottom-right one; the selection bar is centred between
 	 * them or, where the three do not fit in a row, centred above them. Neither moves the other.
 	 */
-	let toolbarWidth = $state(0);
-	let toolbarHeight = $state(0);
-	let zoomWidth = $state(0);
-	let zoomHeight = $state(0);
 	let barWidth = $state(0);
 	/** Where the tools take the whole edge (a phone), zoom goes above them. */
-	const zoomLifted = $derived(width > 0 && toolbarWidth + zoomWidth + 12 + 28 > width);
-	const zoomBottom = $derived(zoomLifted ? 14 + toolbarHeight + 8 : 14);
-	/** Centred, the bar needs the wider of its two neighbours free on both sides. */
-	const lifted = $derived(width > 0 && barWidth + 2 * (Math.max(toolbarWidth, zoomWidth) + 14 + 12) > width);
-	/** The tools are a narrow column: a centred bar that clears it sideways only has to rise above zoom, not above the whole column. */
-	const barClearsTools = $derived(width > 0 && (width - barWidth) / 2 >= 14 + toolbarWidth + 8);
-	const barBottom = $derived(!lifted ? 14 : zoomLifted || barClearsTools ? zoomBottom + zoomHeight + 8 : 14 + toolbarHeight + 8);
+	/** The selection bar sits at the bottom of the board, centred in the room the floating panels leave. */
+	const barBottom = 14;
+	const lifted = false;
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
 	let menuPoint = $state<HTMLElement | null>(null);
@@ -260,7 +236,7 @@
 		if (offline) return null;
 		if (canvas.sync === "connecting") return { text: "Connecting…", tone: "busy" };
 		if (canvas.sync === "unavailable") return { text: "Canvas unavailable", tone: "plain" };
-		if (canvas.showingSnapshot || canvas.host.snapshot) return { text: "Read-only · last synced copy", tone: "plain" };
+		if (canvas.showingSnapshot || canvas.host.snapshot) return { text: "Read-only, last synced copy", tone: "plain" };
 		if (canvas.refreshing) return { text: "Reconnecting…", tone: "busy" };
 		if (canvas.host.readOnly) return { text: "Read-only", tone: "plain" };
 		return null;
@@ -317,9 +293,30 @@
 	data-detail={canvas.viewport.zoom < 0.5 ? "titles" : undefined}
 	data-canvas-offline={offline ? "" : undefined}
 	data-expanded={canvas.expanded ? (overlay ? "overlay" : "full") : undefined}
-	class="relative flex h-full w-full overflow-hidden bg-bg text-fg outline-none"
+	class="relative flex h-full w-full flex-col overflow-hidden bg-bg text-fg outline-none"
 >
+	<!-- One toolbar row above the board: the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
+	<div class="flex h-12 flex-none items-center gap-1 overflow-x-auto border-b border-line bg-bg px-2" data-canvas-topbar>
+		<div class="flex flex-none" data-canvas-mode-switch>
+			<ModeSwitch mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
+		</div>
+		<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+		<div class="flex flex-none" data-canvas-toolbar>
+			<CanvasToolbar tools={toolbar.tools} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
+		</div>
+		{#if heading}<div class="flex min-w-0">{@render heading()}</div>{/if}
+		<span class="min-w-2 flex-1"></span>
+		{#if status}
+			<div class="flex h-8 flex-none items-center gap-2 px-2 text-small font-medium text-fg-muted" role="status" data-canvas-status={status.tone}>
+				{#if status.tone === "busy"}<Spinner size={14} />{/if}{status.text}
+			</div>
+		{/if}
+		<div class="flex flex-none" data-canvas-zoom>
+			<ZoomControl zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
+		</div>
+	</div>
 	<!-- The canvas itself. An opened block lies over it; the canvas keeps its width. -->
+	<div class="relative flex min-h-0 flex-1">
 	<div bind:this={area} class="relative h-full min-w-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height} data-canvas-area>
 		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block's text drags the block instead of being taken by the browser. -->
 		<div
@@ -347,7 +344,7 @@
 		{#each canvas.people as person (person.key)}
 			{#each person.outlines as outline (outline.id)}
 				<span
-					class="pointer-events-none absolute z-[4] rounded-[14px] border-2"
+					class="pointer-events-none absolute z-[4] rounded-panel border-2"
 					style="left:{outline.x - 4}px;top:{outline.y - 4}px;width:{outline.w + 8}px;height:{outline.h + 8}px;border-color:{person.tint}"
 					aria-hidden="true"
 				></span>
@@ -363,22 +360,6 @@
 			<Marquee x={canvas.marquee.x} y={canvas.marquee.y} width={canvas.marquee.w} height={canvas.marquee.h} />
 		{/if}
 
-		<!-- `--edge-*`: room the workspace frame asks for at the top corners (its "show sidebar" buttons). The pointer mode is top left; what the canvas has to say about itself is top right. -->
-		<div bind:clientHeight={controlsHeight} class="pointer-events-none absolute left-[calc(14px+var(--edge-left,0px))] right-[calc(14px+var(--edge-right,0px))] top-[14px] z-20 flex flex-wrap items-center justify-between gap-[8px]">
-			<div class="flex min-w-0 flex-wrap items-center gap-[8px]">
-				{#if tabs}<div class="pointer-events-auto flex-none" data-canvas-view-tabs>{@render tabs()}</div>{/if}
-				<div bind:this={modeEl} class={["transition-opacity duration-100", modeYields ? "pointer-events-none opacity-0" : "pointer-events-auto"]} data-canvas-mode-switch={modeYields ? "yielding" : ""} inert={modeYields}>
-					<ModeSwitch mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
-				</div>
-				{#if heading}<div class="pointer-events-auto flex min-w-0 max-w-full">{@render heading()}</div>{/if}
-			</div>
-			{#if status}
-				<div class="flex items-center gap-[7px] rounded-[8px] border border-line-soft bg-surface-3 px-[9px] py-[6px] font-mono text-[10.5px] text-fg-3" role="status" data-canvas-status={status.tone}>
-					{#if status.tone === "busy"}<Spinner size={9} />{/if}{status.text}
-				</div>
-			{/if}
-		</div>
-
 		{#if offline}
 			<!-- Top centre, and red: the banner above the page is easy to miss; this one is where the work is. Under the controls where they take the whole edge. -->
 			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="top:{pillTop}px">
@@ -393,23 +374,33 @@
 			</div>
 		{/if}
 
+		<!-- "N more" on an edge with blocks past it: it pans to the nearest of them. -->
+		{#each [["right", "right-3 top-1/2 -translate-y-1/2", "chevron-right"], ["left", "left-3 top-1/2 -translate-y-1/2", "chevron-left"], ["bottom", "bottom-16 left-1/2 -translate-x-1/2", "chevron-down"], ["top", "left-1/2 top-3 -translate-x-1/2", "chevron-up"]] as const as [side, place, icon] (side)}
+			{@const ids = canvas.offEdges[side]}
+			<!-- On a short board (a phone with the terminal open) the side ones would sit under the selection bar: only top and bottom. -->
+			{#if ids.length > 0 && !canvas.pressing && (side === "top" || side === "bottom" || canvas.size.h >= 480)}
+				<button
+					type="button"
+					class="absolute z-[15] flex h-9 items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
+					style={side === "right" ? "right:calc(12px + var(--board-inset-right, 0px))" : side === "left" ? `left:max(${12 + canvas.coverLeft}px, calc(12px + var(--board-inset-left, 0px)))` : undefined}
+					aria-label="{ids.length} more {ids.length === 1 ? 'block' : 'blocks'} to the {side}: show the nearest"
+					data-off-edge={side}
+					onclick={() => canvas.revealBlock(ids[0]!)}
+				>
+					{ids.length} more<Icon name={icon} size={16} class="text-fg-muted" />
+				</button>
+			{/if}
+		{/each}
+
 		{#if linkTarget}
-			<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-[9px] border border-accent bg-surface-4 px-[11px] py-[8px] text-[12px] leading-[1.4] text-fg shadow-toolbar" role="status" data-project-drop-hint>
+			<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-panel border border-line bg-surface px-3 py-2 text-body text-fg shadow-overlay" role="status" data-project-drop-hint>
 				Release to link {canvas.drag?.ids.size === 1 ? "it" : `${canvas.drag?.ids.size ?? 0} blocks`} into <b class="font-semibold">{linkTarget.title}</b>
 			</div>
 		{/if}
 
-		<!-- The tools hold the bottom-left corner. Nothing else is in their flow: what appears and goes beside or above them (the selection bar) never moves them. -->
-		<div class="pointer-events-none absolute bottom-[14px] left-[14px] z-20 flex max-w-[calc(100%-28px)]" bind:clientWidth={toolbarWidth} bind:clientHeight={toolbarHeight} data-canvas-toolbar>
-			<CanvasToolbar vertical tools={toolbar.tools} ontool={(id) => toolbar.tool(id)} />
-		</div>
-		<!-- Zoom holds the bottom-right corner; where the tools take the whole edge (a phone) it goes above them. -->
-		<div class="pointer-events-none absolute right-[14px] z-20 flex" style="bottom:{zoomBottom}px" bind:clientWidth={zoomWidth} bind:clientHeight={zoomHeight} data-canvas-zoom>
-			<ZoomControl class="pointer-events-auto" zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
-		</div>
 		<!-- The selection bar. Always centred: between the tools and zoom where there is room, floating above them where there is not. A project's page shows only its unsynced edits there. -->
 		{#if bar || !canvas.host.container}
-			<div class="pointer-events-none absolute inset-x-[14px] z-20 flex justify-center" style="bottom:{barBottom}px" data-canvas-selection-bar={lifted ? "above" : "beside"}>
+			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:calc({barBottom}px + var(--board-inset-bottom, 0px));left:calc(14px + var(--board-inset-left, 0px));right:calc(14px + var(--board-inset-right, 0px))" data-canvas-selection-bar="beside">
 				<div class="flex w-max max-w-full flex-col items-center gap-[8px]" bind:clientWidth={barWidth}>
 					{#if bar}
 						{@render bar()}
@@ -440,7 +431,7 @@
 		{#each guides as guide (`${guide.axis}${guide.at}`)}
 			{@const { x, y, zoom } = canvas.viewport}
 			<span
-				class="pointer-events-none absolute z-[5] bg-accent"
+				class="pointer-events-none absolute z-[5] bg-focus"
 				style={guide.axis === "x"
 					? `left:${guide.at * zoom + x}px;top:${guide.from * zoom + y - 8}px;width:1px;height:${(guide.to - guide.from) * zoom + 16}px`
 					: `top:${guide.at * zoom + y}px;left:${guide.from * zoom + x - 8}px;height:1px;width:${(guide.to - guide.from) * zoom + 16}px`}
@@ -450,6 +441,7 @@
 		{/each}
 
 		<UploadDropzone visible={canvas.filesOver} hint="Images become image blocks. Other files become file blocks." />
+	</div>
 	</div>
 
 	{#if canvas.expanded}
@@ -463,10 +455,10 @@
 </div>
 
 {#if toolbar.addOpen && toolbar.anchor}
-	<Menu anchor={toolbar.anchor} placement="right-start" width={220} label="Add" onclose={() => (toolbar.addOpen = false)}>
-		<MenuItem onselect={() => toolbar.add("note")}><span class="flex w-full justify-between gap-[12px]" data-add="note">Note<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.addNote)}</kbd></span></MenuItem>
+	<Menu anchor={toolbar.anchor} placement="bottom-start" width={220} label="Add" onclose={() => (toolbar.addOpen = false)}>
+		<MenuItem onselect={() => toolbar.add("note")}><span class="flex w-full justify-between gap-[12px]" data-add="note">Note<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(KEYS.addNote)}</kbd></span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("link")}><span data-add="link">Link</span></MenuItem>
-		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-[10.5px] text-fg-4">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
+		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("group")}><span data-add="group">Group</span></MenuItem>
 		<MenuItem onselect={() => toolbar.add("tree")}><span data-add="tree">Tree</span></MenuItem>
 	</Menu>
@@ -502,9 +494,9 @@
 					onreply={() => void canvas.comments.startThread({ kind: "block", blockId: open.blockId }, `new:${open.blockId}`)}
 				/>
 			{:else if threads.length === 0}
-				<span class="text-[12.5px] text-fg-4">No comments on this block.</span>
+				<span class="text-small text-fg-muted">No comments on this block.</span>
 			{/if}
-			{#if canvas.comments.error}<span class="text-[12px] text-red-text" role="alert">{canvas.comments.error}</span>{/if}
+			{#if canvas.comments.error}<span class="text-small text-danger-text" role="alert">{canvas.comments.error}</span>{/if}
 		</div>
 	</Popover>
 {/if}
@@ -533,8 +525,8 @@
 		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>
 		<MenuDivider />
-		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-[10.5px] text-fg-4">{UNDO_KEYS}</kbd></span></MenuItem>
-		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-[10.5px] text-fg-4">{REDO_KEYS}</kbd></span></MenuItem>
+		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-small text-fg-muted">{UNDO_KEYS}</kbd></span></MenuItem>
+		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-small text-fg-muted">{REDO_KEYS}</kbd></span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.topLevel.length === 0} onselect={() => canvas.selectAll()}><span data-canvas-command="select-all">Select all</span></MenuItem>
 		<MenuItem onselect={() => canvas.fit()}><span data-canvas-command="fit">Fit to screen</span></MenuItem>
@@ -558,7 +550,7 @@
 {/if}
 
 {#if toolbar.settingsOpen && toolbar.anchor}
-	<Popover anchor={toolbar.anchor} placement="right-start" width={280} label="Canvas settings" onclose={() => (toolbar.settingsOpen = false)}>
+	<Popover anchor={toolbar.anchor} placement="bottom-end" width={280} label="Board settings" onclose={() => (toolbar.settingsOpen = false)}>
 		<CanvasSettings value={settings} onchange={(change) => toolbar.setSettings(change)} />
 	</Popover>
 {/if}
@@ -572,7 +564,7 @@
 {/if}
 
 {#if repoMenu.open}
-	<Popover anchor={repoAnchor} placement={repoAnchor === addPoint ? "bottom-start" : "top-start"} width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
+	<Popover anchor={repoAnchor} placement="bottom-start" width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
 		<RepoPicker
 			items={repoMenu.items}
 			query={repoMenu.query}
@@ -645,7 +637,7 @@
 {#if canvas.sheetMenu}
 	{@const count = canvas.sheetMenu?.ids.length ?? 0}
 	<Menu anchor={canvas.sheetMenu?.anchor ?? null} placement="bottom-start" width={236} label="Show on sheet" onclose={() => (canvas.sheetMenu = null)}>
-		<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">SHOW {count === 1 ? "IT" : `${count} BLOCKS`} ON</span>
+		<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Show {count === 1 ? "it" : `${count} blocks`} on</span>
 		{#each canvas.otherSheets as sheet (sheet.docId)}
 			<MenuItem onselect={() => void canvas.showOnSheet(sheet, canvas.sheetMenu?.ids ?? [])}><span class="block truncate" data-show-on-sheet={sheet.id ?? "first"}>{sheet.name}</span></MenuItem>
 		{/each}
@@ -657,24 +649,24 @@
 		{#if menu.from === "badge"}
 			<!-- From the badge: where the block went. Each project opens; a done one also links its pull requests. -->
 			{#if choices.active.length}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">IN PROJECTS</span>
+				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">In projects</span>
 				{#each choices.active as project (project.id)}
 					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
 						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
 							<span class="min-w-0 flex-1 truncate">{project.title}</span>
-							<span class="shrink-0 text-[11.5px] text-fg-4" data-project-status>{project.statusLabel}</span>
+							<span class="shrink-0 text-small text-fg-muted" data-project-status>{project.statusLabel}</span>
 						</span>
 					</MenuItem>
 				{/each}
 			{/if}
 			{#if choices.done.length}
 				{#if choices.active.length}<MenuDivider />{/if}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">DONE IN</span>
+				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Done in</span>
 				{#each choices.done as project (project.id)}
 					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
 						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
 							<span class="min-w-0 flex-1 truncate">{project.title}</span>
-							<span class="shrink-0 text-[11.5px] text-green" data-project-status>{project.statusLabel}</span>
+							<span class="shrink-0 text-small text-ok-text" data-project-status>{project.statusLabel}</span>
 						</span>
 					</MenuItem>
 					{#each project.prs as pr (pr.url)}
@@ -683,11 +675,11 @@
 							href={pr.url}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="flex items-center gap-[9px] rounded-[7px] py-[6px] pl-[20px] pr-[8px] text-[12px] text-accent-link outline-none hover:bg-hover-3 focus-visible:bg-hover-3"
+							class="flex min-h-8 items-center gap-2 rounded-control py-1.5 pl-5 pr-2 text-small text-fg hover:bg-surface-hover focus-visible:bg-surface-hover"
 							data-project-pr={pr.number}
 						>
-							<span class="min-w-0 flex-1 truncate">PR #{pr.number} · {pr.state}</span>
-							<span aria-hidden="true">↗</span>
+							<span class="min-w-0 flex-1 truncate">PR #{pr.number}, {pr.state}</span>
+							<Icon name="external" size={16} class="flex-none text-fg-muted" />
 						</a>
 					{/each}
 				{/each}
@@ -703,17 +695,17 @@
 				{/each}
 			{/if}
 		{:else if canvas.projects.every((project) => project.closed)}
-			<span class="px-[8px] py-[7px] text-[12px] leading-[1.45] text-fg-4" data-project-menu-empty>No project yet. “Create spec →” or “Work →” starts one from the blocks you select.</span>
+			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. “Write spec” or “Start work without a spec” starts one from the blocks you select.</span>
 		{:else}
 			{#if choices.link.length}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINK {menuWhat.toUpperCase()} INTO</span>
+				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Link {menuWhat} into</span>
 				{#each choices.link as project (project.id)}
 					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.linkTo(project.id, menu.ids)}><span class="block truncate" data-project-link={project.id}>{project.title}</span></MenuItem>
 				{/each}
 			{/if}
 			{#if choices.unlink.length}
 				{#if choices.link.length}<MenuDivider />{/if}
-				<span class="px-[8px] pb-[3px] pt-[5px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-4">LINKED INTO</span>
+				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Linked into</span>
 				{#each choices.unlink as project (project.id)}
 					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.unlinkFrom(project.id, menu.ids)}><span class="block truncate" data-project-unlink={project.id}>Unlink from {project.title}</span></MenuItem>
 				{/each}
@@ -723,7 +715,7 @@
 {/if}
 
 {#if toolbar.archivedOpen && toolbar.anchor && archivedItems.length}
-	<Popover anchor={toolbar.anchor} placement="right-start" width={320} padding={8} maxHeight={360} label="Archived blocks" onclose={() => (toolbar.archivedOpen = false)}>
+	<Popover anchor={toolbar.anchor} placement="bottom-start" width={320} padding={8} maxHeight={360} label="Archived blocks" onclose={() => (toolbar.archivedOpen = false)}>
 		<ArchivedList items={archivedItems} onrestore={canvas.readOnly ? undefined : (id) => canvas.restore(id)} />
 	</Popover>
 {/if}

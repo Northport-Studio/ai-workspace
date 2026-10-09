@@ -2,9 +2,10 @@
 title: Sharing and roles
 slug: features/sharing-and-roles
 description: Organization and workspace roles, the Share dialog, organization-wide access, invites and allowed email domains.
-section: Features
+section: How-to
+group: Work together
 order: 12
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/canvas/SheetAccessDialog.svelte
@@ -32,13 +33,15 @@ your role on each **workspace**.
 An organization always keeps at least one owner. To leave as the last
 owner, make someone else an owner first.
 
-Change roles in **Settings → Members** with the select next to each person.
+Change roles under **Settings**, **Members**, with the select next to each
+person.
 **Remove** takes someone out of the organization; **Leave** is on your own
 row.
 
 ## Invite people to the organization
 
-Admins invite people from **Settings → Members → Invite people**:
+Admins invite people under **Settings**, **Members**, with **Invite
+people**:
 
 - Enter an email address, pick **Member** or **Admin**, and choose
   **Invite**. Yard emails them a link.
@@ -55,7 +58,7 @@ address in on the signup and sign-in forms.
 
 ## Allowed email domains
 
-Under **Who can join** in **Settings → Members**, add **Allowed email
+Under **Who can join** in **Settings**, **Members**, add **Allowed email
 domains** such as `example.com`. From then on, only addresses at those
 domains can accept an invite or use an invite link; an invite to another
 address is refused, and the field warns you before you send it. People who
@@ -66,8 +69,8 @@ invite join again.
 
 | Role | Can |
 | --- | --- |
-| **Viewer** | Open the canvas, files, projects and every chat, read only. |
-| **Editor** | Everything a viewer can, plus edit the canvas and files, chat with agents, run projects, push and open pull requests, and use [terminals](terminals.md). |
+| **Viewer** | Open the board, files, projects and every chat, read only. |
+| **Editor** | Everything a viewer can, plus edit the board and files, chat with agents, run projects, push and open pull requests, and use [terminals](terminals.md). |
 | **Owner** | Everything an editor can, plus decide who has access and change the workspace's settings, such as its name, runner, limits and archiving. |
 
 Organization owners and admins are always owners of every workspace. Other
@@ -76,28 +79,28 @@ people get their role in this order:
 1. a role given to them on the workspace;
 2. otherwise, what **Anyone in** the organization gets on it.
 
-## Sheets
+## Boards
 
-A [sheet](canvas.md#sheets) of the workspace canvas is open to everyone in
+Each [board](canvas.md#board-tabs) of the workspace is open to everyone in
 the workspace, or, from its tab's **Access…**, to **Only these people**:
 
 - Workspace owners (and so organization owners and admins) can always open
-  every sheet.
-- Everyone else needs to be on the sheet's list, as an **Editor** or a
-  **Viewer**. Their role on the sheet is never more than their role in the
+  every board.
+- Everyone else needs to be on the board's list, as an **Editor** or a
+  **Viewer**. Their role on the board is never more than their role in the
   workspace: a workspace viewer listed as an editor still only views it.
-- People not on the list do not see the sheet's tab, and blocks of it shown
-  on other sheets read **No access** to them. Their chats are not given its
+- People not on the list do not see the board's tab, and blocks of it shown
+  on other boards read **No access** to them. Their chats are not given its
   content either.
-- Workspace owners and whoever made the sheet change its access and list.
+- Workspace owners and whoever made the board change its access and list.
 
-A restricted sheet is hidden in Yard, not on disk: the workspace's agent and
+A restricted board is hidden in Yard, not on disk: the workspace's agent and
 anyone with a [terminal](terminals.md) in the workspace can still read its
 files.
 
 ## The Share dialog
 
-Choose **Share** in the workspace header. The dialog lists everyone with
+Choose **Share** in the top bar of the workspace. The dialog lists everyone with
 access and their role.
 
 - **Invite**: enter an email address, pick **Editor** or **Viewer**, and

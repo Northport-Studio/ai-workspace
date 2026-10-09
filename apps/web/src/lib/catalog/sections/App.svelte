@@ -1,87 +1,5 @@
 <script lang="ts">
-	import {
-		AgentAccountRow,
-		FeedbackDialog,
-		FilePeek,
-		GithubPeek,
-		GithubPill,
-		type FeedbackKind,
-		AgentAddPanel,
-		AgentLoginPanel,
-		ConnectionCard,
-		RepoRow,
-		type AgentLoginView,
-		AppHeader,
-		AuthShell,
-		AvatarStack,
-		BottomPanel,
-		Button,
-		CardRow,
-		ChatActionCard,
-		ChatActivity,
-		SubagentList,
-		type SubagentRow,
-		BackgroundWorkList,
-		type BackgroundRow,
-		SubagentThread,
-		ChatForkConfirm,
-		ChatMessage,
-		ChatTabs,
-		type ChatTab,
-		Composer,
-		ComposerSuggest,
-		DictationButton,
-		type ComposerCommand,
-		ContextChips,
-		FeatureCard,
-		FooterBar,
-		FooterButton,
-		GitPanelRow,
-		HealthCard,
-		HistoryList,
-		IconButton,
-		Icon,
-		MarketingNav,
-		MemberRow,
-		ModelPicker,
-		ModeSwitch,
-		NavSwitcher,
-		NotificationItem,
-		OfflineBanner,
-		OrgSwitcher,
-		PageHeader,
-		Pill,
-		QuestionsCard,
-		RunnerDeviceChange,
-		HosterRow,
-		IntegrationCard,
-		RunnerRow,
-		SavePanel,
-		SidebarClosedRow,
-		SidebarContainerRow,
-		SidebarPin,
-		SidebarSectionLabel,
-		SidebarToggle,
-		SidebarWorkspaceRow,
-		TextField,
-		UsageMeter,
-		type UsageTotals,
-		type UsageWindow,
-		UserBadge,
-		ViewTabs,
-		WorkspaceCard,
-		containerStatusInfo,
-		type ContainerAgentState,
-		type ActivityStep,
-		type ComposerAttachment,
-		type HealthTab,
-		type ContainerStatus,
-		type NavSwitcherItem,
-		type PickerAgent,
-		type Question,
-		type QuestionAnswer,
-		type ViewTab,
-	} from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, HosterRow, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -113,38 +31,105 @@
 		{ id: "files", label: "Files", key: "3" },
 		{ id: "git", label: "Git", key: "4" },
 	];
-	// AppHeader
-	let headerEvent = $state("—");
+	// TopNav, NavMenu: one open menu at a time; only the light copy of a demo opens its panel (it portals to the page).
+	let topMenu = $state<string | null>(null);
+	let topQuery = $state<Record<string, string>>({});
+	let topMobile = $state(false);
+	let topEvent = $state("None");
+	const topQueryOf = (id: string) => topQuery[id] ?? "";
+	const setTopQuery = (id: string, query: string) => (topQuery = { ...topQuery, [id]: query });
+	const toggleTop = (id: string, open: boolean) => (topMenu = open ? id : topMenu === id ? null : topMenu);
+	const filterGroups = (groups: NavMenuGroup[], query: string): NavMenuGroup[] =>
+		groups.map((group) => ({ ...group, items: group.items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase())) }));
+	const ORG_GROUPS: NavMenuGroup[] = [
+		{
+			items: [
+				{ id: "o1", name: "Northport", detail: "4 workspaces, 12 members", current: true },
+				{ id: "o2", name: "Harbor Labs", detail: "1 workspace, 3 members" },
+			],
+		},
+	];
+	const ORG_ACTIONS: NavMenuAction[] = [
+		{ id: "settings", label: "Organisation settings", icon: "gear" },
+		{ id: "new", label: "New organisation", icon: "plus" },
+	];
+	const WORKSPACE_GROUPS: NavMenuGroup[] = [
+		{
+			heading: "Needs you",
+			items: [{ id: "w1", name: "Asset library", detail: "3 projects, northport/atlas", status: { label: "Needs input", tone: "warn" }, current: true }],
+		},
+		{
+			heading: "Running",
+			items: [
+				{ id: "w2", name: "Billing revamp", detail: "2 projects, northport/billing", status: { label: "Working", tone: "info" } },
+				{ id: "w3", name: "Marketing site", detail: "1 project, northport/site", status: { label: "Runner offline", tone: "danger" }, icon: "lock" },
+			],
+		},
+	];
+	const WORKSPACE_ACTIONS: NavMenuAction[] = [
+		{ id: "new", label: "New workspace", icon: "plus" },
+		{ id: "all", label: "All workspaces", icon: "grid" },
+	];
+	const PROJECT_GROUPS: NavMenuGroup[] = [
+		{
+			heading: "Needs you",
+			items: [{ id: "p1", name: "Upload retry with backoff", detail: "Answer 1 question", meta: "ctr/upload-retry", mono: true, status: { label: "Needs input", tone: "warn" } }],
+		},
+		{
+			heading: "Running",
+			items: [
+				{ id: "p2", name: "Bulk select in the asset grid", detail: "Step 3 of 5: arrow keys move the focus ring", meta: "ctr/bulk-select, PR #12", mono: true, status: { label: "Working", tone: "info" } },
+				{ id: "p3", name: "Undo for bulk delete", detail: "5 of 5 criteria met", meta: "ctr/undo-delete", mono: true, status: { label: "Done", tone: "ok" } },
+			],
+		},
+	];
+	const PROJECT_ACTIONS: NavMenuAction[] = [{ id: "new", label: "Write spec", icon: "plus" }];
+	const RUNNER_GROUPS: NavMenuGroup[] = [
+		{
+			items: [
+				{ id: "r1", name: "northport-gpu-01", detail: "2 workspaces, 41% CPU", status: { label: "Online", tone: "ok" } },
+				{ id: "r2", name: "yard-server-01", detail: "Last seen 3h ago", status: { label: "Offline", tone: "danger" } },
+			],
+		},
+	];
+	const TOP_LINKS = [
+		{ label: "Board", href: "#TopNav", current: true },
+		{ label: "Projects", href: "#TopNav", count: 3 },
+		{ label: "Files", href: "#TopNav" },
+	];
 
-	// NavSwitcher
-	let navOpen = $state<string | null>(null);
-	let navOrg = $state("o1");
-	let navWorkspace = $state("w1");
-	let navEvent = $state("—");
-	const navOrgs: NavSwitcherItem[] = [
-		{ id: "o1", name: "Northport" },
-		{ id: "o2", name: "Harbor Labs" },
-		{ id: "o3", name: "Alex Kim's organization" },
+	// CommandPalette
+	let paletteOpen = $state(false);
+	let paletteQuery = $state("");
+	let paletteSelected = $state(0);
+	let paletteEvent = $state("None");
+	const PALETTE: CommandPaletteSection[] = [
+		{
+			section: "Projects",
+			items: [
+				{ id: "p2", title: "Bulk select in the asset grid", hint: "Working" },
+				{ id: "p4", title: "Billing banner copy", hint: "Closed" },
+			],
+		},
+		{
+			section: "Actions",
+			items: [
+				{ id: "spec", title: "Write spec", shortcut: "⌘⇧S" },
+				{ id: "note", title: "Add a note", hint: "Board", shortcut: "N" },
+				{ id: "theme", title: "Switch to dark theme" },
+			],
+		},
 	];
-	const navWorkspaces: NavSwitcherItem[] = [
-		{ id: "w1", name: "Asset library", online: true, working: true, logo: "/icon-192.png" },
-		{ id: "w2", name: "Billing revamp", online: true },
-		{ id: "w3", name: "Marketing site with a very long workspace name that is cut short", online: false },
-		{ id: "w4", name: "Mobile onboarding", online: true, note: "setting up" },
-	];
-	const navMany: NavSwitcherItem[] = ["Asset library", "Billing revamp", "Checkout", "Design tokens", "Docs", "Growth experiments", "Infra", "Marketing site", "Mobile onboarding", "Notifications", "Search", "Support tools"].map((name, i) => ({
-		id: `m${i}`,
-		name,
-		online: i % 4 !== 3,
-		working: i === 2 || i === 8,
-	}));
-	let navManyId = $state("m0");
+	const paletteSections = $derived(
+		PALETTE.map((section) => ({ ...section, items: section.items.filter((item) => item.title.toLowerCase().includes(paletteQuery.trim().toLowerCase())) })).filter((section) => section.items.length > 0),
+	);
+	const paletteCount = $derived(paletteSections.reduce((n, section) => n + section.items.length, 0));
 
 	// Sidebar
 	let sidebarView = $state("ws");
 	let closedOpen = $state(false);
-	let closedAction = $state("—");
-	let rowMenu = $state("—");
+	let closedAction = $state("None");
+	let rowMenu = $state("None");
 	const containers: { id: string; title: string; status: ContainerStatus; agent: ContainerAgentState; direct?: boolean; error?: string; add: number; del: number; progress?: { done: number; total: number; source?: "plan" | "criteria" }; criteria?: { done: number; total: number }; caption?: string }[] = [
 		{ id: "c0", title: "Bulk select in the asset grid", status: "creating", agent: "running", add: 0, del: 0, caption: "writing spec.md" },
 		{ id: "c1", title: "Billing banner copy", status: "draft", agent: "idle", add: 0, del: 0 },
@@ -173,7 +158,7 @@
 
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
-	const table = `<p>Where each screen stands:</p><div class="md-table"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
+	const table = `<p>Where each screen stands:</p><div class="md-table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
 	const peekLines = [
 		'<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">BulkActionBar</span>(<span class="hljs-params">{ count, onclear }</span>) {',
@@ -220,7 +205,7 @@
 		{ id: "evc_1:4125", command: "docker compose up postgres", state: "stopped", startedAt: "2026-10-05T09:48:30Z", endedAt: "2026-10-05T09:58:00Z", stoppedBy: "Hannah Lee" },
 	];
 	let backgroundStopping = $state<string[]>(["evc_1:4302"]);
-	let subagentOpened = $state("—");
+	let subagentOpened = $state("None");
 	let subagentStepsOpen = $state(true);
 	const subagentSteps: ActivityStep[] = [
 		{ id: "t1", kind: "search", label: "Searched useSelection", detail: "northport/atlas" },
@@ -243,7 +228,7 @@
 		{ id: "a2", name: "support-thread-export-2026-03.csv", progress: 0.45 },
 	]);
 	let queued = $state([{ id: "q1", text: "Also keep Undo working after a bulk delete" }]);
-	let sent = $state("—");
+	let sent = $state("None");
 	let pickerOpen = $state(false);
 	let nextId = 0;
 	let listening = $state(false);
@@ -273,7 +258,7 @@
 	let model = $state("opus");
 	let effort = $state("high");
 	const modelLabel = $derived(
-		`${agents.find((a) => a.id === agent)?.models.find((m) => m.id === model)?.label ?? "Model"} · ${effort[0]!.toUpperCase()}${effort.slice(1)}`,
+		`${agents.find((a) => a.id === agent)?.models.find((m) => m.id === model)?.label ?? "Model"}, ${effort}`,
 	);
 
 	function send() {
@@ -304,7 +289,7 @@
 	let suggestBody = $state("I wanted a 10-second product teaser from the canvas sketches, rendered by Luma.");
 	let suggestState = $state<"form" | "sent">("form");
 	let suggestSending = $state(false);
-	let actionEvent = $state("—");
+	let actionEvent = $state("None");
 	// ChatTabs / ChatForkConfirm
 	const chatTabs: ChatTab[] = [
 		{ id: "c1", label: "Bulk select for the asset grid", owner: "Hannah Lee", ownerId: "u1", mine: true, closable: true },
@@ -313,8 +298,8 @@
 		{ id: "c3", label: "Sam Ortiz", owner: "Sam Ortiz", ownerId: "u2", mine: false, title: "Why is the upload slow?" },
 	];
 	let chatTab = $state("c1");
-	let chatTabEvent = $state("—");
-	let forkEvent = $state("—");
+	let chatTabEvent = $state("None");
+	let forkEvent = $state("None");
 	// UsageMeter
 	const usageNow = Date.parse("2026-10-05T12:20:00Z");
 	const usageTotals: UsageTotals = { inputTokens: 1840, outputTokens: 6210, cacheReadTokens: 3_920, cacheWriteTokens: 412, costUsd: 0.31, turns: 4 };
@@ -330,7 +315,7 @@
 	let saveOpen = $state(false);
 	let panel = $state<"git" | "term" | null>("git");
 	let saveMessage = $state("");
-	let reverted = $state("—");
+	let reverted = $state("None");
 	const commits = [
 		{ sha: "a91f2c0d", short: "a91f2c", message: "Linked support thread", isHead: true, when: "2m ago" },
 		{ sha: "7be4410a", short: "7be441", message: "Moved the bulk select sketch into the Asset grid context and renamed the frame", isHead: false, when: "1h ago" },
@@ -346,10 +331,10 @@
 	let orgId = $state("northport");
 	let orgOpen = $state(false);
 	let roles = $state<Record<string, string>>({ u3: "Owner", u1: "Editor", u2: "Editor" });
-	let notified = $state("—");
+	let notified = $state("None");
 
 	// Connections: GitHub, repositories, agent accounts
-	let connectionEvent = $state("—");
+	let connectionEvent = $state("None");
 	let loginCode = $state("");
 	let demoKey = $state("");
 	const loginUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a";
@@ -378,180 +363,67 @@
 	];
 </script>
 
-{#snippet headerOrg()}
-	<NavSwitcher
-		label={navOrgs.find((o) => o.id === navOrg)?.name ?? ""}
-		title="Switch organization"
-		tone="muted"
-		tiles
-		class="max-w-[160px] max-[699px]:max-w-[74px]"
-		items={navOrgs}
-		currentId={navOrg}
-		actions={[{ id: "settings", label: "Organization settings" }]}
-		open={navOpen === "header-org"}
-		ontoggle={(open) => (navOpen = open ? "header-org" : null)}
-		onselect={(id) => (navOrg = id)}
-		onaction={(id) => (headerEvent = id)}
+<Demo name="TopNav" note="the one top bar: logo, organisation and workspace switchers, the level's menus, then search, notifications and the account; under 768px the menus fold into a Menu panel ({topEvent})" column>
+	{#snippet children(theme)}
+		<div class="relative overflow-visible rounded-panel border border-line">
+			<TopNav homeHref="#TopNav" links={TOP_LINKS} menuOpen={topMobile && theme === "light"} onmenu={(open) => (topMobile = open)} onsearch={() => (paletteOpen = true)}>
+				{#snippet switchers()}
+					<NavMenu id="demo-top-org" kind="switcher" label="Northport" class="max-w-[180px]" open={topMenu === "top-org" && theme === "light"} ontoggle={(open) => toggleTop("top-org", open)} groups={filterGroups(ORG_GROUPS, topQueryOf("top-org"))} actions={ORG_ACTIONS} description="Organisations hold your workspaces, runners and members." searchLabel="Find an organisation" query={topQueryOf("top-org")} onquery={(q) => setTopQuery("top-org", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
+					<span class="flex-none text-fg-muted" aria-hidden="true">/</span>
+					<NavMenu id="demo-top-workspace" kind="switcher" label="Asset library" class="max-w-[240px]" open={topMenu === "top-ws" && theme === "light"} ontoggle={(open) => toggleTop("top-ws", open)} groups={filterGroups(WORKSPACE_GROUPS, topQueryOf("top-ws"))} actions={WORKSPACE_ACTIONS} description="A workspace is one board, its repositories and the projects agents work on." searchLabel="Find a workspace" query={topQueryOf("top-ws")} onquery={(q) => setTopQuery("top-ws", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
+				{/snippet}
+				{#snippet menus()}
+					<NavMenu id="demo-top-board" label="Board" current open={false} ontoggle={() => (topEvent = "Board")} groups={[]} query="" onquery={() => {}} />
+					<NavMenu id="demo-top-projects" label="Projects" count={3} countLabel="open projects" open={topMenu === "top-projects" && theme === "light"} ontoggle={(open) => toggleTop("top-projects", open)} groups={filterGroups(PROJECT_GROUPS, topQueryOf("top-projects"))} actions={PROJECT_ACTIONS} description="Each project is one task: a spec, its branches and the agent working on it." searchLabel="Find a project" query={topQueryOf("top-projects")} onquery={(q) => setTopQuery("top-projects", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
+					<NavMenu id="demo-top-files" label="Files" open={false} ontoggle={() => (topEvent = "Files")} groups={[]} query="" onquery={() => {}} />
+				{/snippet}
+				{#snippet actions()}
+					<IconButton label="Search" shortcut="⌘K" variant="outline" size={40} onclick={() => (paletteOpen = true)}><Icon name="search" size={16} /></IconButton>
+					<IconButton label="Notifications" size={40}><Icon name="bell" size={20} /></IconButton>
+					<span class="grid size-10 place-items-center"><Avatar name="Hannah Lee" seed="u1" size={28} /></span>
+				{/snippet}
+			</TopNav>
+		</div>
+	{/snippet}
+</Demo>
+
+<Demo name="NavMenu" note="a top bar menu: a switcher (organisation, workspace) or a level's menu (Projects, Runners); opens on click, Enter or Space; search, groups of cards with a status, actions in the side column; loading and empty" surface="deep">
+	{#snippet children(theme)}
+		<NavMenu id="demo-ws" kind="switcher" label="Asset library" open={topMenu === "ws" && theme === "light"} ontoggle={(open) => toggleTop("ws", open)} groups={filterGroups(WORKSPACE_GROUPS, topQueryOf("ws"))} actions={WORKSPACE_ACTIONS} description="A workspace is one board, its repositories and the projects agents work on." searchLabel="Find a workspace" query={topQueryOf("ws")} onquery={(q) => setTopQuery("ws", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
+		<NavMenu id="demo-projects" label="Projects" count={3} countLabel="open projects" current open={topMenu === "projects" && theme === "light"} ontoggle={(open) => toggleTop("projects", open)} groups={filterGroups(PROJECT_GROUPS, topQueryOf("projects"))} actions={PROJECT_ACTIONS} description="Each project is one task: a spec, its branches and the agent working on it." searchLabel="Find a project" query={topQueryOf("projects")} onquery={(q) => setTopQuery("projects", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
+		<NavMenu id="demo-runners" label="Runners" count={2} countLabel="runners" open={topMenu === "runners" && theme === "light"} ontoggle={(open) => toggleTop("runners", open)} groups={filterGroups(RUNNER_GROUPS, topQueryOf("runners"))} description="Runners are the machines that host workspaces." searchLabel="Find a runner" query={topQueryOf("runners")} onquery={(q) => setTopQuery("runners", q)} />
+		<NavMenu id="demo-loading" label="Hosters" open={topMenu === "loading" && theme === "light"} ontoggle={(open) => toggleTop("loading", open)} groups={[]} loading query="" onquery={() => {}} />
+		<NavMenu id="demo-empty" label="Settings" open={topMenu === "empty" && theme === "light"} ontoggle={(open) => toggleTop("empty", open)} groups={[]} empty="No settings match." query="" onquery={() => {}} />
+	{/snippet}
+</Demo>
+
+<Demo name="CommandPalette" note="Search in the top bar, ⌘K or Ctrl K: sections of results, arrows move, Enter picks, Escape closes ({paletteEvent})">
+	<Button variant="secondary" onclick={() => (paletteOpen = true)}>Open the command palette</Button>
+</Demo>
+
+{#if paletteOpen}
+	<CommandPalette
+		query={paletteQuery}
+		sections={paletteSections}
+		selected={Math.min(paletteSelected, Math.max(0, paletteCount - 1))}
+		shortcut="⌘K"
+		oninput={(q) => ((paletteQuery = q), (paletteSelected = 0))}
+		onmove={(delta) => (paletteSelected = Math.max(0, Math.min(paletteCount - 1, paletteSelected + delta)))}
+		onpick={(index) => ((paletteEvent = paletteSections.flatMap((section) => section.items)[index]?.title ?? "None"), (paletteOpen = false))}
+		onclose={() => (paletteOpen = false)}
 	/>
-{/snippet}
-{#snippet headerWorkspace()}
-	<NavSwitcher
-		label={navWorkspaces.find((w) => w.id === navWorkspace)?.name ?? ""}
-		logo={navWorkspaces.find((w) => w.id === navWorkspace)?.logo}
-		title="Switch workspace"
-		class="max-w-[260px]"
-		items={navWorkspaces}
-		currentId={navWorkspace}
-		actions={[
-			{ id: "new", label: "New workspace…" },
-			{ id: "all", label: "All workspaces" },
-		]}
-		open={navOpen === "header-ws"}
-		ontoggle={(open) => (navOpen = open ? "header-ws" : null)}
-		onselect={(id) => (navWorkspace = id)}
-		onaction={(id) => (headerEvent = id)}
-	/>
-{/snippet}
+{/if}
 
-<Demo name="AppHeader" note="50px; the logo goes home; organization and workspace are menu buttons (NavSwitcher) that stay, cut short, on a phone; the runner pill hides under 700px; plain crumbs without the switchers" column>
-	<div class="overflow-hidden rounded-[9px] border border-line">
-		<AppHeader
-			homeHref="#AppHeader"
-			orgName="Northport"
-			orgHref="#AppHeader"
-			workspaceName="Asset library"
-			runnerName="northport-gpu-01"
-			runnerOnline
-			orgSwitcher={headerOrg}
-			workspaceSwitcher={headerWorkspace}
-			onshare={() => (headerEvent = "share")}
-			onsettings={() => (headerEvent = "settings")}
-		>
-			{#snippet center()}<span class="text-[11.5px] text-fg-4">Explore — Draft — Working — Done</span>{/snippet}
-			{#snippet presence()}<AvatarStack {people} />{/snippet}
-		</AppHeader>
-	</div>
-	<div class="overflow-hidden rounded-[9px] border border-line">
-		<AppHeader
-			orgName="Northport"
-			orgHref="#AppHeader"
-			workspaceName="Asset library"
-			runnerName="yard-server-01"
-			runnerOnline={false}
-			containerTitle="Asset grid keyboard navigation and focus rings across every view"
-			onshare={() => (headerEvent = "share")}
-			onsettings={() => (headerEvent = "settings")}
-		>
-			{#snippet center()}<span class="text-[11.5px] text-fg-4">Explore — Draft — Working — Done</span>{/snippet}
-			{#snippet presence()}<AvatarStack {people} />{/snippet}
-			{#snippet actions()}<IconButton label="Notifications" onclick={() => (headerEvent = "notifications")}><Icon name="bell" size={15} /></IconButton>{/snippet}
-		</AppHeader>
-	</div>
-	<div class="max-w-[420px] overflow-hidden rounded-[9px] border border-line">
-		<AppHeader
-			orgName="Northport"
-			orgHref="#AppHeader"
-			workspaceName="Asset library with a very long workspace name"
-			runnerName="northport-gpu-01"
-			runnerOnline
-			onshare={() => (headerEvent = "share")}
-			onsettings={() => (headerEvent = "settings")}
-		/>
-	</div>
-	<span class="font-mono text-[11px] text-fg-5">last: {headerEvent}</span>
-</Demo>
-
-<Demo name="NavSwitcher" note="a crumb that is a menu: current row checked, runner dot, 'working' marker, actions under the list; arrows, Enter, Esc and type-ahead; a search field once there are more than 8 ({navEvent})">
-	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]">
-		<NavSwitcher
-			label={navOrgs.find((o) => o.id === navOrg)?.name ?? ""}
-			title="Switch organization"
-			tone="muted"
-			tiles
-			items={navOrgs}
-			currentId={navOrg}
-			actions={[{ id: "settings", label: "Organization settings" }]}
-			open={navOpen === "org"}
-			ontoggle={(open) => (navOpen = open ? "org" : null)}
-			onselect={(id) => (navOrg = id)}
-			onaction={(id) => (navEvent = id)}
-		/>
-		<span class="font-mono text-[11.5px] text-fg-7">/</span>
-		<NavSwitcher
-			label={navWorkspaces.find((w) => w.id === navWorkspace)?.name ?? ""}
-			title="Switch workspace"
-			class="max-w-[220px]"
-			items={navWorkspaces}
-			currentId={navWorkspace}
-			actions={[
-				{ id: "new", label: "New workspace…" },
-				{ id: "all", label: "All workspaces" },
-			]}
-			open={navOpen === "ws"}
-			ontoggle={(open) => (navOpen = open ? "ws" : null)}
-			onselect={(id) => (navWorkspace = id)}
-			onaction={(id) => (navEvent = id)}
-		/>
-	</div>
-	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]" data-demo="nav-many">
-		<NavSwitcher
-			label={navMany.find((w) => w.id === navManyId)?.name ?? ""}
-			title="Switch workspace (searchable)"
-			items={navMany}
-			currentId={navManyId}
-			actions={[{ id: "all", label: "All workspaces" }]}
-			open={navOpen === "many"}
-			ontoggle={(open) => (navOpen = open ? "many" : null)}
-			onselect={(id) => (navManyId = id)}
-			onaction={(id) => (navEvent = id)}
-		/>
-	</div>
-	<div class="flex items-center gap-[14px] rounded-[9px] bg-header px-[14px] py-[10px]">
-		<NavSwitcher label="Asset library" title="Switch workspace (loading)" items={[]} currentId="" loading open={navOpen === "loading"} ontoggle={(open) => (navOpen = open ? "loading" : null)} onselect={() => {}} />
-	</div>
-</Demo>
-
-<Demo name="SidebarToggle" note="in a sidebar's top row (hides it); floating at the content's edge (brings it back), with the agent's activity; on Show sidebar a small count of the open projects, tinted while an agent runs (pulsing) or waits for an answer">
-	<div class="flex items-center gap-[10px] rounded-[9px] bg-bg-deep p-[10px]">
-		<SidebarToggle side="left" label={leftOpen ? "Hide sidebar" : "Show sidebar"} open={leftOpen} onclick={() => (leftOpen = !leftOpen)} />
-		<SidebarToggle side="right" label={rightOpen ? "Hide chat" : "Show chat"} open={rightOpen} onclick={() => (rightOpen = !rightOpen)} />
-	</div>
-	<div class="canvas-dots flex items-center gap-[12px] rounded-[9px] bg-bg p-[12px]">
-		<SidebarToggle side="left" label="Show sidebar" open={false} floating onclick={() => (leftOpen = !leftOpen)} />
-		<SidebarToggle side="left" label="Show sidebar" open={false} floating count={3} countLabel="3 open projects" onclick={() => (leftOpen = !leftOpen)} />
-		<SidebarToggle side="left" label="Show sidebar" open={false} floating count={2} countLabel="2 open projects" activity="running" onclick={() => (leftOpen = !leftOpen)} />
-		<SidebarToggle side="left" label="Show sidebar" open={false} floating count={12} countLabel="12 open projects" activity="waiting" onclick={() => (leftOpen = !leftOpen)} />
-		<SidebarToggle side="right" label="Show chat" open={false} floating onclick={() => (rightOpen = !rightOpen)} />
-		<SidebarToggle side="right" label="Show chat" open={false} floating activity="running" onclick={() => (rightOpen = !rightOpen)} />
-		<SidebarToggle side="right" label="Show chat" open={false} floating activity="waiting" onclick={() => (rightOpen = !rightOpen)} />
-	</div>
-	<span class="self-center font-mono text-[11px] text-fg-5">left {leftOpen ? "open" : "closed"} · right {rightOpen ? "open" : "closed"}</span>
-</Demo>
-
-<Demo name="SidebarPin" note="beside each sidebar's hide button: pinned, the sidebar is docked beside the canvas; unpinned (tinted), it floats over the canvas and hides when the pointer leaves">
-	<div class="flex items-center gap-[8px] rounded-[9px] bg-bg-deep p-[10px]">
-		<SidebarToggle side="left" label="Hide sidebar" open onclick={() => {}} />
-		<span class="flex-1 font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">WORKSPACE</span>
-		<SidebarPin side="left" pinned={leftPinned} onclick={() => (leftPinned = !leftPinned)} />
-	</div>
-	<div class="flex items-center gap-[8px] rounded-[9px] bg-surface p-[10px]">
-		<span class="flex-1 text-[12.5px] font-semibold">Chat</span>
-		<SidebarPin side="right" name="chat" pinned={rightPinned} onclick={() => (rightPinned = !rightPinned)} />
-		<SidebarToggle side="right" label="Hide chat" open onclick={() => {}} />
-	</div>
-	<span class="self-center font-mono text-[11px] text-fg-5">left {leftPinned ? "docked" : "floating"} · chat {rightPinned ? "docked" : "floating"}</span>
-</Demo>
-
-<Demo name="ViewTabs" note="one tab bar for every view, top left of the canvas area beside the cursor picker: a workspace has Canvas · Files · Git, a project Canvas · Spec · Files · Git; keys 1–4 in the tooltips" column>
-	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-[9px] bg-bg p-[12px]">
+<Demo name="ViewTabs" note="one tab bar for every view, top left of the canvas area beside the cursor picker: a workspace has Canvas, Files and Git, a project Canvas, Spec, Files and Git; keys 1–4 in the tooltips" column>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
 		<ViewTabs tabs={WORKSPACE_VIEWS} value={workspaceView} label="Workspace views" onselect={(id) => (workspaceView = id)} />
 		<ModeSwitch mode="select" onchange={() => {}} />
 	</div>
-	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-[9px] bg-bg p-[12px]">
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
 		<ViewTabs tabs={PROJECT_VIEWS} value={projectView} label="Project views" onselect={(id) => (projectView = id)} />
 		<ModeSwitch mode="select" onchange={() => {}} />
 	</div>
-	<span class="font-mono text-[11px] text-fg-5">workspace: {workspaceView} · project: {projectView}</span>
+	<span class="text-small text-fg-muted">Workspace: {workspaceView}, project: {projectView}</span>
 </Demo>
 
 <Demo name="OfflineBanner" note="runner offline: the workspace is read-only" column>
@@ -561,22 +433,13 @@
 	<OfflineBanner runnerName="alex-macbook" storage={false} />
 </Demo>
 
-<Demo name="SidebarWorkspaceRow" surface="deep">
-	<div class="flex w-[230px] flex-col gap-[6px]">
-		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={sidebarView === "ws"} onselect={() => (sidebarView = "ws")} />
-		<SidebarWorkspaceRow name="Marketing site redesign and launch plan" blockCount={1} active={false} onselect={() => (sidebarView = "ws")} />
-		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={1} activity="Reading canvas/brand-notes.md" onselect={() => (sidebarView = "ws")} />
-		<SidebarWorkspaceRow name="Asset library" blockCount={14} active={false} running={2} onselect={() => (sidebarView = "ws")} />
-	</div>
-</Demo>
-
 <Demo name="SidebarSectionLabel" surface="deep">
 	<div class="flex w-[230px] flex-col">
-		<SidebarSectionLabel label="Projects · 2" />
-		<SidebarSectionLabel label="Projects · 5">
-			{#snippet trailing()}<button type="button" class="border-none bg-transparent p-0 font-mono text-[10px] text-accent-text">+ NEW</button>{/snippet}
+		<SidebarSectionLabel label="Projects (2)" />
+		<SidebarSectionLabel label="Projects (5)">
+			{#snippet trailing()}<button type="button" class="inline-flex min-h-6 items-center gap-1 rounded-control border-none bg-transparent px-1 text-small text-accent-text hover:bg-surface-hover"><Icon name="plus" size={16} />New project</button>{/snippet}
 		</SidebarSectionLabel>
-		<SidebarSectionLabel label="Closed · 3" expanded={closedOpen} ontoggle={() => (closedOpen = !closedOpen)} />
+		<SidebarSectionLabel label="Closed (3)" expanded={closedOpen} ontoggle={() => (closedOpen = !closedOpen)} />
 	</div>
 </Demo>
 
@@ -591,7 +454,7 @@
 
 <Demo
 	name="SidebarContainerRow"
-	note="creating, draft, working in the background (WORKING · IN BACKGROUND, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total · %, the step it is on under it, with the phase when the file has phases, one line with the full text on hover; no commands), blocked (bar and caption in amber), needs input, stopped short (STOPPED), stopped with an error (ERROR, red dot, the reason on hover), setup failed, done (criteria counted), done with a criterion open (2/3 · 1 OPEN, amber bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
+	note="creating, draft, working in the background (Working in background, the command and how long it has run under it), working (the agent's progress file, else its task list, as done/total and a percentage, the step it is on under it, with the phase when the file has phases, one line with the full text on hover; no commands), blocked (bar and caption in yellow), needs input, stopped short (Stopped), stopped with an error (Error, the reason on hover), setup failed, done (criteria counted), done with a criterion open (2/3, 1 open, yellow bar); quick actions on hover or focus (always on touch): Stop while the agent runs, Start/Resume when that is next, Close, and ⋯ for the menu; the last row is one a block is dragged over; selected (⌘/Ctrl- or Shift-click) and the merge queue's states: queued #n, merging, resolving conflicts, waiting for CI, merge failed ({rowMenu})"
 	surface="deep"
 >
 	<div class="flex w-[230px] flex-col gap-[6px]">
@@ -621,44 +484,44 @@
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
-		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="In background: bun run e2e · 12 min · +1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
+		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="In background: bun run e2e, 12 min, 1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
 		<SidebarContainerRow title="Progress file, in phases" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 3, total: 9, source: "file" }} phase={{ current: 2, total: 4, title: "Runner and API" }} caption="Runner reads .yard/progress.md" onselect={() => {}} />
 		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, total: 9, source: "file" }} phase={{ current: 2, total: 3 }} blocked caption="Migration: which column type?" onselect={() => {}} />
 		<div class="h-[26px]"></div>
 		<!-- Selected with ⌘/Ctrl- or Shift-click, and the merge queue's states. -->
 		<SidebarContainerRow title="Selected (⌘-click)" status="done" agentState="idle" additions={40} deletions={6} active={false} selected onselect={() => {}} />
-		<SidebarContainerRow title="Merge queue · queued" status="done" agentState="idle" additions={40} deletions={6} active={false} queue={{ label: "queued #2", tone: "accent" }} onselect={() => {}} />
-		<SidebarContainerRow title="Merge queue · merging" status="done" agentState="idle" additions={88} deletions={12} active={false} queue={{ label: "merging", tone: "accent" }} onselect={() => {}} />
-		<SidebarContainerRow title="Merge queue · resolving" status="done" agentState="running" additions={88} deletions={12} active={false} queue={{ label: "resolving conflicts", tone: "amber" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
-		<SidebarContainerRow title="Merge queue · waiting for CI" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "waiting for CI", tone: "accent" }} onselect={() => {}} />
-		<SidebarContainerRow title="Merge queue · failed" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "merge failed", tone: "red" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue: queued" status="done" agentState="idle" additions={40} deletions={6} active={false} queue={{ label: "Queued, #2", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue: merging" status="done" agentState="idle" additions={88} deletions={12} active={false} queue={{ label: "Merging", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue: resolving conflicts" status="done" agentState="running" additions={88} deletions={12} active={false} queue={{ label: "Resolving conflicts", tone: "amber" }} caption="Merging origin/main into ctr/search" onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue: waiting for CI" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "Waiting for CI", tone: "accent" }} onselect={() => {}} />
+		<SidebarContainerRow title="Merge queue: failed" status="done" agentState="idle" additions={12} deletions={3} active={false} queue={{ label: "Merge failed", tone: "red" }} onselect={() => {}} />
 	</div>
 	<div class="flex flex-col gap-[6px] self-start">
-		<span class="font-mono text-[10px] text-fg-5">containerStatusInfo()</span>
+		<span class="font-mono text-small text-fg-muted">containerStatusInfo()</span>
 		{#each statusCases as [status, agentState, direct, criteria] (`${status} ${agentState} ${direct} ${JSON.stringify(criteria)}`)}
 			{@const info = containerStatusInfo(status, { direct, agentState, criteria })}
-			<span class="flex items-center gap-[8px] font-mono text-[11px] text-fg-4">{status} + {agentState}{direct ? " (direct)" : ""}{criteria ? ` ${criteria.done}/${criteria.total}${criteria.accepted ? " accepted" : ""}` : ""} → <Pill tone={info.tone} round>{info.label}</Pill> stage {info.stageIndex}</span>
+			<span class="flex items-center gap-[8px] font-mono text-small text-fg-muted">{status} + {agentState}{direct ? " (direct)" : ""}{criteria ? ` ${criteria.done}/${criteria.total}${criteria.accepted ? " accepted" : ""}` : ""}: <Status tone={info.tone} label={info.label} /> stage {info.stageIndex}</span>
 		{/each}
 	</div>
 </Demo>
 
 <Demo name="ChatMessage" note="user, other author (with their avatar, in their colour), assistant text, markdown (a file name that opens the file), an image from the workspace, a wide table that scrolls in its own box, streaming, log tones, a git line with a pull request link, a memory kill with the link to the limit">
-	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
+	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
 		<ChatMessage role="assistant" text="Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat." />
 		<ChatMessage role="user" text="Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo." />
 		<ChatMessage role="user" author="Hannah Lee" authorId="usr_hannah" text="And make sure shift-click selects a range." />
-		<ChatMessage role="log" time="09:10" text="spec.md locked · 2 worktrees created" tone="accent" />
+		<ChatMessage role="log" time="09:10" text="spec.md locked, 2 worktrees created" tone="accent" />
 		<ChatMessage role="assistant" html={markdown} />
 		<ChatMessage role="assistant" html={media} />
 		<ChatMessage role="assistant" html={table} />
-		<ChatMessage role="log" time="09:12" text="✓ Billing banner copy done" tone="green" />
+		<ChatMessage role="log" time="09:12" text="Billing banner copy done" tone="green" />
 		<ChatMessage role="log" time="09:14" text="pnpm test failed in northport/atlas" tone="red" />
-		<ChatMessage role="log" time="09:15" text="agent stopped" />
+		<ChatMessage role="log" time="09:15" text="Agent stopped" />
 		<ChatMessage role="log" time="09:20" text="Alex Kim merged PR #12 in atlas" tone="green" href="https://github.com/northport/atlas/pull/12" linkLabel="#12" />
 		<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]">
 			<ChatMessage role="log" time="09:22" text="`bun run check` was killed: the box hit its 4 GB memory limit (peak 4.0 GB)." tone="red" />
-			<a class="font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg" href="?settings=resources">Raise memory limit</a>
+			<a class="font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg" href="?settings=resources">Raise memory limit</a>
 		</div>
 		<ChatMessage role="assistant" text="Looking at how AssetGrid.tsx tracks selection" streaming />
 		<ChatMessage role="assistant" html="<p>Range selection needs the last clicked index, so I am adding <code>anchorIndex</code></p>" streaming />
@@ -666,8 +529,8 @@
 </Demo>
 
 <Demo name="FilePeek" note="the preview a file link shows while the pointer rests on it: an excerpt around the linked line, loading, an image, an error">
-	<div class="flex flex-wrap items-start gap-[14px]">
-		<FilePeek inline anchor={null} name="BulkActionBar.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" meta="tsx · 48 lines · 1.6 KB" status="ready" lines={peekLines} mark={13} />
+	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
+		<FilePeek inline anchor={null} name="BulkActionBar.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" meta="tsx, 48 lines, 1.6 KB" status="ready" lines={peekLines} mark={13} />
 		<FilePeek inline anchor={null} name="AssetGrid.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		<FilePeek inline anchor={null} name="mood-board.png" location="~/uploads" meta="182 KB" status="binary" image="/og.png" />
 		<FilePeek inline anchor={null} name="release.md" location="~/notes" status="error" error="The runner is offline." />
@@ -675,7 +538,7 @@
 </Demo>
 
 <Demo name="GithubPill" note="a GitHub link of a repository the workspace has, as a chip in text: a file and its lines, a pull request by state, an issue, a commit, the repository">
-	<p class="m-0 max-w-[560px] text-[13px] leading-[22px] text-fg-2">
+	<p class="m-0 max-w-[560px] text-small text-fg">
 		The agent stopped in <GithubPill kind="file" label="containers.ts:997–1005" href="https://github.com/northport/atlas/blob/main/apps/api/src/lib/containers.ts#L997-L1005" />, fixed in
 		<GithubPill kind="pull" state="open" label="#12 Keep long fetches open" href="https://github.com/northport/atlas/pull/12" />, after
 		<GithubPill kind="pull" state="merged" label="#9" href="https://github.com/northport/atlas/pull/9" /> and
@@ -687,18 +550,18 @@
 </Demo>
 
 <Demo name="GithubPeek" note="the card a GitHub link shows while the pointer rests on it: a pull request, an issue, a commit, a file excerpt, loading and an error">
-	<div class="flex flex-wrap items-start gap-[14px]">
-		<GithubPeek inline anchor={null} kind="pull" state="open" heading="Keep long git requests open instead of ending in 502" context="northport/atlas · #12" details={["alexkim", "ctr/fetch → main", "+38 −3", "4 comments", "updated 2h ago"]} status="ready" hint="Click to open on GitHub" />
-		<GithubPeek inline anchor={null} kind="issue" state="closed" heading="Could not fetch main: Failed to fetch" context="northport/atlas · #31" details={["sam", "bug", "2 comments"]} status="ready" hint="Click to open on GitHub" />
-		<GithubPeek inline anchor={null} kind="commit" heading="fix(canvas): re-subscribe document after a refused subscription" context="northport/atlas · 36cdd39" details={["alexkim", "Oct 3"]} status="ready" hint="Click to open on GitHub" />
-		<GithubPeek inline anchor={null} kind="file" heading="BulkActionBar.tsx" context="northport/atlas · apps/web/src/components/assets" details={["main", "lines 12–14"]} lines={peekLines} mark={13} status="ready" hint="Click to open in Yard · ⌘-click for GitHub" />
-		<GithubPeek inline anchor={null} kind="pull" heading="" context="northport/atlas · #15" status="loading" />
+	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
+		<GithubPeek inline anchor={null} kind="pull" state="open" heading="Keep long git requests open instead of ending in 502" context="northport/atlas #12" details={["alexkim", "ctr/fetch into main", "+38 −3", "4 comments", "updated 2h ago"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="issue" state="closed" heading="Could not fetch main: Failed to fetch" context="northport/atlas #31" details={["sam", "bug", "2 comments"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="commit" heading="fix(canvas): re-subscribe document after a refused subscription" context="northport/atlas 36cdd39" details={["alexkim", "Oct 3"]} status="ready" hint="Click to open on GitHub" />
+		<GithubPeek inline anchor={null} kind="file" heading="BulkActionBar.tsx" context="northport/atlas, apps/web/src/components/assets" details={["main", "lines 12–14"]} lines={peekLines} mark={13} status="ready" hint="Click to open in Yard, ⌘-click for GitHub" />
+		<GithubPeek inline anchor={null} kind="pull" heading="" context="northport/atlas #15" status="loading" />
 		<GithubPeek inline anchor={null} kind="issue" heading="#40" context="northport/atlas" status="error" error="GitHub did not answer. Connect GitHub under Account to see private repositories." />
 	</div>
 </Demo>
 
 <Demo name="ChatActivity" note="running (open; steps about a file link to it; a read of an image shows it), finished (collapsed), empty">
-	<div class="flex w-[340px] flex-col gap-[11px] rounded-[9px] bg-surface p-[14px]">
+	<div class="flex w-[340px] flex-col gap-[11px] rounded-panel bg-surface p-[14px]">
 		<ChatActivity {steps} running open={activityOpen} ontoggle={() => (activityOpen = !activityOpen)} />
 		<ChatActivity {steps} running={false} summary="Edited 2 files and ran the tests" open={activityDoneOpen} ontoggle={() => (activityDoneOpen = !activityDoneOpen)} />
 		<ChatActivity steps={[]} running open ontoggle={() => {}} />
@@ -706,15 +569,15 @@
 </Demo>
 
 <Demo name="SubagentList" note="the turn's subagents above its steps: running ones count their time up and can be stopped one by one (one is stopping), finished ones open read-only; without onstop (a finished turn) there are no Stop buttons">
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-[9px] bg-surface p-[14px]">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
 		<SubagentList subagents={subagentRows} now={subagentNow} title="Running agents (2)" stopping={subagentStopping} onopen={(id) => (subagentOpened = id)} onstop={(id) => (subagentStopping = [...subagentStopping, id])} />
 		<SubagentList subagents={subagentRows.slice(2)} now={subagentNow} title="Agents (3)" onopen={(id) => (subagentOpened = id)} />
-		<span class="font-mono text-[11px] text-fg-5">opened: {subagentOpened}</span>
+		<span class="text-small text-fg-muted">Opened: {subagentOpened}</span>
 	</div>
 </Demo>
 
 <Demo name="BackgroundWorkList" note="what the agent left running in the box, under its last reply: each command on one line, how long it has run (counting up), Stop on a running one (one is stopping); ended and stopped ones stay until the agent picks up the result; without onstop (read only) there are no Stop buttons">
-	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-[9px] bg-surface p-[14px]">
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
 		<BackgroundWorkList processes={backgroundRows} now={subagentNow} title="In background (2)" note="The agent picks up the result once these end." stopping={backgroundStopping} onstop={(id) => (backgroundStopping = [...backgroundStopping, id])} />
 		<BackgroundWorkList processes={backgroundRows.slice(2)} now={subagentNow} title="Background work (ended)" />
 	</div>
@@ -722,10 +585,10 @@
 
 <Demo name="SubagentThread" note="one subagent's own thread, in place of the feed: what it was asked (collapsed), its steps, its reply; running with Stop, and finished (read-only)">
 	<div class="flex flex-wrap gap-[14px]">
-		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
+		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-panel bg-surface">
 			<SubagentThread subagent={{ ...subagentRows[0]!, prompt: "Find every place that calls useSelection in northport/atlas and list the files with line numbers.", background: true }} steps={subagentSteps} now={subagentNow} stepsOpen={subagentStepsOpen} onsteps={() => (subagentStepsOpen = !subagentStepsOpen)} onback={() => {}} onstop={() => {}} />
 		</div>
-		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-[9px] bg-surface">
+		<div class="flex h-[420px] w-[360px] max-w-full flex-col overflow-hidden rounded-panel bg-surface">
 			<SubagentThread subagent={{ ...subagentRows[2]!, prompt: "Run `ls /etc | wc -l` and report the number.", summary: "104" }} steps={[{ id: "u1", kind: "run", label: "Ran ls /etc | wc -l", output: "104" }]} now={subagentNow} stepsOpen={false} onsteps={() => {}} onback={() => {}}>
 				{#snippet reply()}<ChatMessage role="assistant" html={"<p>There are <strong>104</strong> entries in <code>/etc</code>.</p>"} />{/snippet}
 			</SubagentThread>
@@ -760,16 +623,16 @@
 </Demo>
 
 <Demo name="ContextChips" note="selected blocks, or the empty pill; with pinned blocks (always in the context) counted">
-	<div class="flex w-[340px] flex-col gap-[12px] rounded-[9px] bg-surface p-[12px]">
-		<ContextChips {chips} emptyText="nothing selected · select blocks to give context" onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
-		<ContextChips chips={[]} emptyText="whole project · select cards to focus" onremove={() => {}} />
-		<ContextChips chips={[]} emptyText="2 pinned · select blocks to add" pinned={2} onremove={() => {}} />
-		<ContextChips chips={chips.slice(0, 1)} emptyText="nothing selected · select blocks to give context" pinned={2} onremove={() => {}} />
+	<div class="flex w-[340px] flex-col gap-[12px] rounded-panel bg-surface p-[12px]">
+		<ContextChips {chips} emptyText="Nothing selected. Select blocks to give context." onremove={(id) => (chips = chips.filter((c) => c.id !== id))} />
+		<ContextChips chips={[]} emptyText="Whole project. Select cards to focus." onremove={() => {}} />
+		<ContextChips chips={[]} emptyText="2 pinned. Select blocks to add." pinned={2} onremove={() => {}} />
+		<ContextChips chips={chips.slice(0, 1)} emptyText="Nothing selected. Select blocks to give context." pinned={2} onremove={() => {}} />
 	</div>
 </Demo>
 
 <Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue, Steer (⌘/Ctrl+Enter) and Stop while working; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
-	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-[9px] bg-surface p-[12px]">
+	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value={draft}
 			placeholder="Ask about the workspace or the open project…"
@@ -793,11 +656,11 @@
 			dictation={{ listening, supported: true, ontoggle: () => (listening = !listening) }}
 		/>
 		<div class="flex items-center gap-[8px]">
-			<Button size="xs" variant="outline" onclick={() => (working = !working)}>{working ? "Agent: working" : "Agent: idle"}</Button>
-			<span class="min-w-0 truncate font-mono text-[11px] text-fg-5">sent: {sent}</span>
+			<Button size="sm" variant="secondary" onclick={() => (working = !working)}>{working ? "Agent: working" : "Agent: idle"}</Button>
+			<span class="min-w-0 truncate text-small text-fg-muted">Sent: {sent}</span>
 		</div>
 		{#if pickerOpen}
-			<div class="rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+			<div class="rounded-panel border border-line-strong bg-surface shadow-overlay">
 				<ModelPicker
 					{agents}
 					{agent}
@@ -815,12 +678,12 @@
 			</div>
 		{/if}
 	</div>
-	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+	<div class="w-[340px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value="Then run the e2e suite"
 			placeholder="Ask about the workspace or the open project…"
 			working
-			modelLabel="Claude Opus · High"
+			modelLabel="Claude Opus, high"
 			attachments={[]}
 			queued={[
 				{ id: "s1", text: "Also keep Undo working after a bulk delete", steering: true },
@@ -839,13 +702,13 @@
 			onsteer={() => {}}
 		/>
 	</div>
-	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+	<div class="w-[340px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value=""
-			placeholder="Runner offline — chat is read-only"
+			placeholder="Runner offline: chat is read-only"
 			working={false}
 			disabled
-			modelLabel="Claude Opus · High"
+			modelLabel="Claude Opus, high"
 			attachments={[]}
 			oninput={() => {}}
 			onsend={() => {}}
@@ -855,15 +718,15 @@
 			onpickmodel={() => {}}
 		/>
 	</div>
-	<div class="w-[340px] self-start rounded-[9px] bg-surface p-[12px]">
+	<div class="w-[340px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value=""
 			placeholder="Ask about the workspace or the open project…"
 			working
 			busy="Runner busy"
-			modelLabel="Claude Opus · High"
+			modelLabel="Claude Opus, high"
 			attachments={[]}
-			queued={[{ id: "q1", text: "Waiting for AI usage · Add bulk select to the asset grid" }]}
+			queued={[{ id: "q1", text: "Waiting for AI usage: add bulk select to the asset grid" }]}
 			oninput={() => {}}
 			onsend={() => {}}
 			onstop={() => {}}
@@ -875,7 +738,7 @@
 </Demo>
 
 <Demo name="ModelPicker" note="panel content only; the page positions it above the model pill">
-	<div class="w-[280px] self-start rounded-[10px] border border-line-3 bg-surface-4 shadow-menu">
+	<div class="w-[280px] self-start rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<ModelPicker
 			{agents}
 			{agent}
@@ -910,7 +773,7 @@
 				}, 900);
 			}}
 		/>
-		{#if submitted}<Button size="xs" variant="outline" onclick={() => (submitted = false)}>Reset</Button>{/if}
+		{#if submitted}<Button size="sm" variant="secondary" onclick={() => (submitted = false)}>Reset</Button>{/if}
 	</div>
 	<div class="w-[340px] self-start">
 		<QuestionsCard {questions} answers={{ scope: "Grid only", actions: ["Move", "Tag", "Delete"], limit: "500, then show “Select all 1,204”" }} note="Keep the toolbar where it is today." answered onanswer={() => {}} onsubmit={() => {}} />
@@ -918,20 +781,22 @@
 </Demo>
 
 <Demo name="ChatTabs" note="above the chat: your own chats first, named by how they started, each with a × to close it, then everyone else's by name; + starts another of your own; a dot while the agent works; ↳ started from someone else's. Selected: {chatTab}. Last: {chatTabEvent}">
-	<div class="w-[340px] self-start overflow-hidden rounded-[10px] border border-line bg-surface">
+	<div class="w-[340px] self-start overflow-hidden rounded-panel border border-line bg-surface">
 		<ChatTabs tabs={chatTabs} selected={chatTab} onselect={(id) => (chatTab = id)} onclose={(id) => (chatTabEvent = `close ${id}`)} onnew={() => (chatTabEvent = "new")} />
 	</div>
 </Demo>
 
 <Demo name="UsageMeter" note="in the chat header: what the conversation used, and the 5-hour and weekly windows of the owner's agent account when it reports them (Claude subscriptions). Accent above 80%, red once a window is used up. Press one for the details.">
-	<div class="flex min-w-0 max-w-full flex-col gap-[10px] self-start">
-		{#each [{ id: "tokens", label: "API key, Codex, Cursor: tokens and cost only", windows: [] }, { id: "ok", label: "Claude subscription", windows: usageWindows(42, 18) }, { id: "high", label: "above 80%", windows: usageWindows(86, 61) }, { id: "rejected", label: "window used up", windows: usageWindows(100, 74, true) }] as entry (entry.id)}
-			<div class="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-[4px]">
-				<span class="w-[230px] max-w-full font-mono text-[11px] text-fg-5">{entry.label}</span>
-				<UsageMeter totals={usageTotals} windows={entry.windows} observedAt="2026-10-05T12:17:00Z" now={usageNow} open={usageOpen === entry.id} ontoggle={(open) => (usageOpen = open ? entry.id : null)} />
-			</div>
-		{/each}
-	</div>
+	{#snippet children(theme)}
+		<div class="flex min-w-0 max-w-full flex-col gap-[10px] self-start">
+			{#each [{ id: "tokens", label: "API key, Codex, Cursor: tokens and cost only", windows: [] }, { id: "ok", label: "Claude subscription", windows: usageWindows(42, 18) }, { id: "high", label: "above 80%", windows: usageWindows(86, 61) }, { id: "rejected", label: "window used up", windows: usageWindows(100, 74, true) }] as entry (entry.id)}
+				<div class="flex min-w-0 flex-wrap items-center gap-x-[12px] gap-y-[4px]">
+					<span class="w-[230px] max-w-full text-small text-fg-muted">{entry.label}</span>
+					<UsageMeter totals={usageTotals} windows={entry.windows} observedAt="2026-10-05T12:17:00Z" now={usageNow} open={usageOpen === entry.id && theme === "light"} ontoggle={(open) => (usageOpen = open ? entry.id : null)} />
+				</div>
+			{/each}
+		</div>
+	{/snippet}
 </Demo>
 
 <Demo name="ChatForkConfirm" note="“Start my own chat” on someone else's chat: the message starts a chat of your own that quotes theirs as text. Last: {forkEvent}">
@@ -945,7 +810,7 @@
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state={suggestState}
-			eyebrow={suggestState === "sent" ? "SUGGESTED TO THE YARD TEAM" : "FEEDBACK"}
+			eyebrow={suggestState === "sent" ? "Suggested to the Yard team" : "Feedback"}
 			title={suggestState === "sent" ? suggestTitle : "Suggest this to the Yard team"}
 			text="It goes to the people who build Yard, with your name and email. Add anything that helps."
 			formTitle={suggestTitle}
@@ -961,53 +826,53 @@
 				}, 800);
 			}}
 		/>
-		<ChatActionCard state="form" eyebrow="FEEDBACK" title="Suggest this to the Yard team" formTitle="Connect Luma to Yard" formBody="" error="You are sending too much feedback. Try again in a while." oncancel={() => (actionEvent = "back")} />
-		<ChatActionCard state="sent" eyebrow="SUGGESTED TO THE YARD TEAM" title="Generate videos with Luma" />
+		<ChatActionCard state="form" eyebrow="Feedback" title="Suggest this to the Yard team" formTitle="Connect Luma to Yard" formBody="" error="You are sending too much feedback. Try again in a while." oncancel={() => (actionEvent = "back")} />
+		<ChatActionCard state="sent" eyebrow="Suggested to the Yard team" title="Generate videos with Luma" />
 	</div>
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
-		<ChatActionCard state="offer" eyebrow="CONNECT" title="Set up storage" text="The organization's bucket keeps workspaces backed up, and readable while a runner is offline." actions={[{ id: "go", label: "Set up storage →", primary: true }]} onaction={(id) => (actionEvent = id)} />
-		<ChatActionCard state="connected" eyebrow="CONNECT" title="Connect GitHub" />
-		<ChatActionCard state="offer" eyebrow="CHANGE A SETTING" title="Turn on the GPU" text="This workspace's runner has a GPU: switch on “Use the runner's GPU” in the Runner settings." actions={[{ id: "open", label: "Open settings →", primary: true }]} onaction={(id) => (actionEvent = id)} />
-		<ChatActionCard state="offer" eyebrow="CHANGE A SETTING" title="Move to a runner with a GPU" text={"This runner has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this."} />
-		<ChatActionCard state="form" eyebrow="MISSING IN THE ENVIRONMENT" title="Tell the Yard team what is missing" text="It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." formTitle="ffmpeg is missing in the box" formBody={"ffmpeg -i in.mov out.mp4 → ffmpeg: command not found"} onsend={() => (actionEvent = "send")} />
-		<ChatActionCard state="offer" eyebrow="NOT AVAILABLE YET" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard state="offer" eyebrow="Connect" title="Set up storage" text="The organization's bucket keeps workspaces backed up, and readable while a runner is offline." actions={[{ id: "go", label: "Set up storage", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard state="connected" eyebrow="Connect" title="Connect GitHub" />
+		<ChatActionCard state="offer" eyebrow="Change a setting" title="Turn on the GPU" text="This workspace's runner has a GPU: switch on “Use the runner's GPU” in the Runner settings." actions={[{ id: "open", label: "Open settings", primary: true }]} onaction={(id) => (actionEvent = id)} />
+		<ChatActionCard state="offer" eyebrow="Change a setting" title="Move to a runner with a GPU" text={"This runner has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this."} />
+		<ChatActionCard state="form" eyebrow="Missing in the environment" title="Tell the Yard team what is missing" text="It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." formTitle="ffmpeg is missing in the box" formBody={"ffmpeg -i in.mov out.mp4 failed: ffmpeg: command not found"} onsend={() => (actionEvent = "send")} />
+		<ChatActionCard state="offer" eyebrow="Not available yet" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard
 			state="offer"
-			eyebrow="CREATE SPEC"
+			eyebrow="Write spec"
 			title="Add the Yard logo to assets/"
-			text={"Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks · ai-workspace · 3 files"}
+			text={"Create assets/ at the repository root and add yard-logo.png, yard-mark.png and yard-mark.svg from the attachments.\n2 blocks, ai-workspace, 3 files"}
 			items={[
 				{ id: "b1", label: "Brand guide" },
 				{ id: "b2", label: "logo-sketch.png" },
 			]}
 			onitem={(id) => (actionEvent = `show ${id}`)}
-			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			actions={[{ id: "create", label: "Write spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
 		<ChatActionCard
 			state="offer"
-			eyebrow="CREATE SPEC"
+			eyebrow="Write spec"
 			title="Add the Yard logo to assets/"
-			text="Put the logo under assets/.\n2 blocks · ai-workspace"
+			text="Put the logo under assets/.\n2 blocks, ai-workspace"
 			items={[
 				{ id: "b1", label: "Brand guide" },
 				{ id: "b3", label: "missing", missing: true },
 			]}
 			onitem={(id) => (actionEvent = `show ${id}`)}
 			error="1 named block is not on the workspace canvas, so the dialog leaves it out."
-			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			actions={[{ id: "create", label: "Write spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
 		<ChatActionCard
 			state="created"
-			eyebrow="SPEC CREATED"
+			eyebrow="Spec created"
 			title="Add the Yard logo to assets/"
-			text="Put the logo under assets/.\n1 block · ai-workspace"
+			text="Put the logo under assets/.\n1 block, ai-workspace"
 			items={[{ id: "b1", label: "Brand guide" }]}
 			onitem={(id) => (actionEvent = `show ${id}`)}
-			createdText={'Project "Add the Yard logo" created · 2 projects created'}
+			createdText={'Project "Add the Yard logo" created, 2 projects created'}
 			actions={[
-				{ id: "open", label: "Open project →", primary: true },
+				{ id: "open", label: "Open project", primary: true },
 				{ id: "create", label: "Create again…" },
 			]}
 			onaction={(id) => (actionEvent = id)}
@@ -1016,7 +881,7 @@
 	<div class="flex w-[340px] flex-col gap-[8px] self-start">
 		<ChatActionCard
 			state="offer"
-			eyebrow="NO AGENT CONNECTED"
+			eyebrow="No agent connected"
 			title="Connect an agent to chat"
 			text="Messages are answered by your own agent account. Sign in to one, or use an API key. Your message stays in the composer."
 			actions={[
@@ -1030,7 +895,7 @@
 		/>
 		<ChatActionCard
 			state="connected"
-			eyebrow="AGENT CONNECTED"
+			eyebrow="Agent connected"
 			title="Send your message now?"
 			text="“Make a teaser video of the canvas” is still in the composer."
 			connectedText="Claude Code is connected ✓"
@@ -1042,11 +907,11 @@
 		/>
 		<ChatActionCard
 			state="connected"
-			eyebrow="AGENT CONNECTED"
+			eyebrow="Agent connected"
 			title="Send your message now?"
 			text="“Make a teaser video of the canvas” is still in the composer."
 			connectedText="Claude Code is connected ✓"
-			error="Sign in to that agent first (Account → Agents)."
+			error="Sign in to that agent first, under Account, Agents."
 			actions={[
 				{ id: "dismiss", label: "Not now" },
 				{ id: "send", label: "Send it now", primary: true },
@@ -1056,12 +921,12 @@
 	</div>
 </Demo>
 
-<Demo name="FooterBar" note="32px mono footer; popovers anchor to it" column>
+<Demo name="FooterBar" note="the footer; popovers anchor to it" column>
 	<div class="pt-[150px]">
 		<FooterBar>
 			{#snippet left()}
 				<FooterButton
-					label="a91f2c · main ▾"
+					label="a91f2c on main"
 					dot="accent"
 					active={histOpen}
 					onclick={() => {
@@ -1070,7 +935,7 @@
 					}}
 				/>
 				<FooterButton
-					label="● 3 unsaved"
+					label="3 unsaved changes"
 					tone="amber"
 					onclick={() => {
 						saveOpen = !saveOpen;
@@ -1080,12 +945,12 @@
 				<FooterButton label="Git" active={panel === "git"} onclick={() => (panel = panel === "git" ? null : "git")} />
 				<FooterButton label="Terminal" active={panel === "term"} onclick={() => (panel = panel === "term" ? null : "term")} />
 				{#if histOpen}
-					<div class="absolute bottom-[38px] left-[8px] z-[25] max-h-[320px] w-[380px] overflow-auto rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
+					<div class="absolute bottom-[38px] left-[8px] z-[25] max-h-[320px] w-[380px] overflow-auto rounded-panel border border-line-strong bg-surface p-[8px] shadow-overlay">
 						<HistoryList {commits} onrevert={(sha) => (reverted = sha)} />
 					</div>
 				{/if}
 				{#if saveOpen}
-					<div class="absolute bottom-[38px] left-[120px] z-[26] w-[340px] rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+					<div class="absolute bottom-[38px] left-[120px] z-[26] w-[340px] rounded-panel border border-line-strong bg-surface p-[12px] shadow-overlay">
 						<SavePanel {changes} message={saveMessage} oninput={(v) => (saveMessage = v)} onsave={() => (saveOpen = false)} />
 					</div>
 				{/if}
@@ -1098,22 +963,22 @@
 </Demo>
 
 <Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine whose new agent turns wait, a workspace at its own CPU limit (with its used / limit meters and the link to Settings → Resources)">
-	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
 	</div>
-	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab="connection" ontab={() => {}} apiMs={920} runnerMs={null} lastReply="14 s ago" replyAge="late" trips={[24, 26, 180, 420, 920]} runner="online" readOnly lag="no reply from the API" persisted lastSync="3m ago" />
 	</div>
-	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab="runner" ontab={() => {}} apiMs={24} runnerMs={null} lastReply="1 s ago" runner="offline" readOnly persisted lastSync="yesterday" />
 	</div>
-	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
 	</div>
-	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover">
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 94, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3, load: "pressured", queueLength: 12, runningTurns: 4 }} load={{ level: "high", reasons: ["cpu", "memory"] }} persisted lastSync="1m ago" />
 	</div>
-	<div class="w-[300px] rounded-[12px] border border-line-2 bg-surface-3 shadow-popover" data-demo-limits>
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay" data-demo-limits>
 		<HealthCard
 			tab="runner"
 			ontab={() => {}}
@@ -1131,11 +996,11 @@
 	</div>
 </Demo>
 
-<Demo name="FooterButton" note="default, active, dots (the health status: healthy, runner offline, lagging, not set up), amber unsaved chip" surface="deep">
-	<FooterButton label="a91f2c · main ▾" dot="accent" onclick={() => {}} />
+<Demo name="FooterButton" note="default, active, dots (the health status: healthy, runner offline, lagging, not set up), yellow unsaved chip" surface="deep">
+	<FooterButton label="a91f2c on main" dot="accent" onclick={() => {}} />
 	<FooterButton label="Git" onclick={() => {}} />
 	<FooterButton label="Terminal" active onclick={() => {}} />
-	<FooterButton label="● 3 unsaved" tone="amber" onclick={() => {}} />
+	<FooterButton label="3 unsaved changes" tone="amber" onclick={() => {}} />
 	<FooterButton label="Healthy" dot="green" onclick={() => {}} />
 	<FooterButton label="Runner offline" dot="red" onclick={() => {}} />
 	<FooterButton label="Lagging" dot="amber" onclick={() => {}} />
@@ -1143,31 +1008,31 @@
 </Demo>
 
 <Demo name="HistoryList" note="head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty">
-	<div class="w-[380px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[8px] shadow-popover">
+	<div class="w-[380px] self-start rounded-panel border border-line-strong bg-surface p-[8px] shadow-overlay">
 		<HistoryList {commits} onrevert={(sha) => (reverted = sha)} onopen={(sha) => (reverted = `open ${sha}`)} />
 	</div>
 	<div class="flex w-[300px] flex-col gap-[10px] self-start">
-		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
+		<div class="rounded-panel border border-line-strong bg-surface p-[8px]">
 			<HistoryList {commits} canRevert={false} onrevert={() => {}} />
 		</div>
-		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
+		<div class="rounded-panel border border-line-strong bg-surface p-[8px]">
 			<HistoryList commits={[]} loading onrevert={() => {}} />
 		</div>
-		<div class="rounded-[12px] border border-line-2 bg-surface-3 p-[8px]">
-			<HistoryList commits={[]} title="PROJECT HISTORY" empty="No commits yet. The first save creates one." onrevert={() => {}} />
+		<div class="rounded-panel border border-line-strong bg-surface p-[8px]">
+			<HistoryList commits={[]} title="Project history" empty="No commits yet. The first save creates one." onrevert={() => {}} />
 		</div>
-		<span class="font-mono text-[11px] text-fg-5">reverted: {reverted}</span>
+		<span class="text-small text-fg-muted">Reverted: {reverted}</span>
 	</div>
 </Demo>
 
 <Demo name="SavePanel" note="save popover content; busy; the runner is offline (Save disabled, the reason said)">
-	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+	<div class="w-[340px] self-start rounded-panel border border-line-strong bg-surface p-[12px] shadow-overlay">
 		<SavePanel {changes} message={saveMessage} oninput={(v) => (saveMessage = v)} onsave={() => (saveMessage = "")} />
 	</div>
-	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+	<div class="w-[340px] self-start rounded-panel border border-line-strong bg-surface p-[12px] shadow-overlay">
 		<SavePanel changes={["Edited note “Bulk select”"]} message="Tighten the bulk select note" busy oninput={() => {}} onsave={() => {}} />
 	</div>
-	<div class="w-[340px] self-start rounded-[12px] border border-line-2 bg-surface-3 p-[12px] shadow-popover">
+	<div class="w-[340px] self-start rounded-panel border border-line-strong bg-surface p-[12px] shadow-overlay">
 		<SavePanel changes={["Moved 2 blocks", "Edited note “Bulk select”"]} message="" blocked="The runner is offline. These changes are kept and can be saved once it is back." oninput={() => {}} onsave={() => {}} />
 	</div>
 </Demo>
@@ -1180,7 +1045,7 @@
 					<button
 						type="button"
 						onclick={() => (panel = id)}
-						class="whitespace-nowrap rounded-[6px] border-none px-[10px] py-[4px] font-mono text-[11.5px] {panel === id ? 'bg-hover-2 text-fg' : 'bg-transparent text-fg-4'}"
+						class="whitespace-nowrap rounded-control border-none px-[10px] py-[4px] font-mono text-small {panel === id ? 'bg-surface-hover text-fg' : 'bg-transparent text-fg-muted'}"
 					>
 						{label}
 					</button>
@@ -1192,11 +1057,11 @@
 					<GitPanelRow repo="northport/design-system" container="Asset grid keyboard navigation" branch="ctr/asset-grid-keyboard-navigation" additions={184} deletions={37} actionLabel="View diff" onaction={() => {}} />
 				</div>
 			{:else}
-				<div class="px-[12px] py-[8px] font-mono text-[12px] leading-[1.6] text-fg-6">Workspace shell on northport-gpu-01</div>
+				<div class="px-[12px] py-[8px] font-mono text-small text-fg-muted">Workspace shell on northport-gpu-01</div>
 			{/if}
 		</BottomPanel>
 	{:else}
-		<Button size="sm" variant="outline" class="self-start" onclick={() => (panel = "git")}>Open panel</Button>
+		<Button size="sm" variant="secondary" class="self-start" onclick={() => (panel = "git")}>Open panel</Button>
 	{/if}
 </Demo>
 
@@ -1217,32 +1082,13 @@
 </Demo>
 
 <Demo name="NotificationItem" note="needs input, done, error; unread and read">
-	<div class="flex w-[340px] flex-col gap-[2px] rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu">
+	<div class="flex w-[340px] flex-col gap-[2px] rounded-panel border border-line-strong bg-surface p-[5px] shadow-overlay">
 		<NotificationItem kind="needs_input" unread text="Upload retry with backoff needs your input: 2 questions about retry limits" when="2m ago" onselect={() => (notified = "needs_input")} />
-		<NotificationItem kind="done" unread text="Undo for bulk delete is done · 2 PRs ready to open" when="18m ago" onselect={() => (notified = "done")} />
+		<NotificationItem kind="done" unread text="Undo for bulk delete is done, 2 PRs ready to open" when="18m ago" onselect={() => (notified = "done")} />
 		<NotificationItem kind="error" unread={false} text="pnpm test failed in northport/atlas" when="1h ago" onselect={() => (notified = "error")} />
 		<NotificationItem kind="done" unread={false} text="Billing banner copy is done" when="Yesterday" onselect={() => (notified = "done")} />
 	</div>
-	<span class="font-mono text-[11px] text-fg-5">selected: {notified}</span>
-</Demo>
-
-<Demo name="OrgSwitcher" note="button + inline dropdown; arrows and Escape" surface="deep">
-	<div class="h-[170px] w-[220px] self-start">
-		<OrgSwitcher
-			{orgs}
-			currentId={orgId}
-			open={orgOpen}
-			ontoggle={() => (orgOpen = !orgOpen)}
-			onselect={(id) => {
-				orgId = id;
-				orgOpen = false;
-			}}
-			oncreate={() => (orgOpen = false)}
-		/>
-	</div>
-	<div class="w-[220px] self-start">
-		<OrgSwitcher orgs={[{ id: "long", name: "Northport International Holdings" }]} currentId="long" open={false} ontoggle={() => {}} onselect={() => {}} oncreate={() => {}} />
-	</div>
+	<span class="text-small text-fg-muted">Selected: {notified}</span>
 </Demo>
 
 <Demo name="UserBadge" note="static, or a button when onclick is set" surface="deep">
@@ -1252,73 +1098,51 @@
 
 <Demo name="PageHeader" note="title, description, trailing action" column>
 	<PageHeader title="Workspaces" description="One per product or team. The canvas persists like a design file; projects come and go for each task.">
-		{#snippet action()}<Button>+ New workspace</Button>{/snippet}
+		{#snippet action()}<Button variant="primary">New workspace</Button>{/snippet}
 	</PageHeader>
 	<PageHeader title="Settings" />
 </Demo>
 
-<Demo name="WorkspaceCard" note="online, agent working, busy (under high load), read-only (75%), long title, being set up, setup failed" column>
-	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
-		<WorkspaceCard href="#WorkspaceCard" title="Asset library" runner="northport-gpu-01" runnerOnline blocks={14} repos={3} containers={2} agentWorking updated="Edited 2m ago" logo="/icon-192.png" />
-		<WorkspaceCard href="#WorkspaceCard" title="Data pipeline" runner="northport-gpu-01" runnerOnline runnerLoad="high" blocks={11} repos={2} containers={3} agentWorking updated="Edited just now" />
-		<WorkspaceCard href="#WorkspaceCard" title="Billing" runner="yard-standard" runnerOnline blocks={9} repos={2} containers={1} agentWorking={false} updated="Edited 1h ago" />
-		<WorkspaceCard href="#WorkspaceCard" title="Marketing site" runner="yard-server-01" runnerOnline={false} blocks={6} repos={1} containers={0} agentWorking={false} updated="Last week" />
-		<WorkspaceCard
-			href="#WorkspaceCard"
-			title="ML evals for the retrieval ranking experiments, second half"
-			runner="yard-gpu"
-			runnerOnline
-			blocks={1}
-			repos={1}
-			containers={1}
-			agentWorking
-			updated="Yesterday"
-		/>
-		<WorkspaceCard href="#WorkspaceCard" title="Billing portal" runner="northport-gpu-01" runnerOnline blocks={0} repos={0} containers={0} agentWorking={false} state="provisioning" updated="Setting up on northport-gpu-01…" />
-		<WorkspaceCard href="#WorkspaceCard" title="Mobile app" runner="yard-server-01" runnerOnline={false} blocks={0} repos={0} containers={0} agentWorking={false} state="error" updated="Setup failed: the runner could not create the workspace user" />
-	</div>
-</Demo>
-
 <Demo name="CardRow" note="archived workspace with actions; agent card with model chips" column>
 	<div class="flex w-full max-w-[680px] flex-col gap-[10px]">
-		<CardRow title="Asset library" description="Archived 3 days ago · a read-only copy is kept for the retention period">
+		<CardRow title="Asset library" description="Archived 3 days ago. A read-only copy is kept for the retention period.">
 			{#snippet trailing()}
-				<Button variant="outline" size="xs">View</Button>
-				<Button variant="soft" size="xs">Recover</Button>
-				<Button variant="danger-outline" size="xs">Delete</Button>
+				<Button variant="secondary" size="sm">View</Button>
+				<Button variant="secondary" size="sm">Recover</Button>
+				<Button variant="danger" size="sm">Delete</Button>
 			{/snippet}
 		</CardRow>
 		<CardRow title="Claude Code" description="Sign in with your Claude account">
 			<span class="flex flex-wrap gap-[5px]">
-				<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">Opus</span>
-				<span class="rounded-[6px] bg-input px-[8px] py-[4px] font-mono text-[11.5px] text-fg-2">Sonnet</span>
+				<Tag>Opus</Tag>
+				<Tag>Sonnet</Tag>
 			</span>
-			{#snippet trailing()}<Button variant="soft" size="xs">Connect</Button>{/snippet}
+			{#snippet trailing()}<Button variant="secondary" size="sm">Connect</Button>{/snippet}
 		</CardRow>
 	</div>
 </Demo>
 
 <Demo name="RunnerRow" note="official, pro, org, personal; offline; a data directory problem; trailing actions" column>
-	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU · 16 GB · included in plan" workspaces={1} online />
-	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU · 64 GB · A10G GPU · metered" workspaces={1} online />
-	<RunnerRow name="northport-mac-02" kind="org" spec="macOS · 10 CPU · 32 GB · v0.1.0" workspaces={3} online notice="Update available: 0.1.0 → 0.2.0">
-		{#snippet trailing()}<Button size="xs">Update</Button><Button variant="ghost" size="xs">Settings</Button>{/snippet}
+	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />
+	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU, 64 GB, A10G GPU, metered" workspaces={1} online />
+	<RunnerRow name="northport-mac-02" kind="org" spec="macOS, 10 CPU, 32 GB, v0.1.0" workspaces={3} online notice="Update available: 0.2.0 (you have 0.1.0)">
+		{#snippet trailing()}<Button variant="primary" size="sm">Update</Button><Button variant="ghost" size="sm">Settings</Button>{/snippet}
 	</RunnerRow>
-	<RunnerRow name="alex-desktop" kind="personal" owner="Alex" spec="Windows · 16 CPU · 64 GB · RTX 4080" workspaces={1} online />
-	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux · 32 CPU · 128 GB · RTX 4090" workspaces={2} online>
+	<RunnerRow name="alex-desktop" kind="personal" owner="Alex" spec="Windows, 16 CPU, 64 GB, RTX 4080" workspaces={1} online />
+	<RunnerRow name="northport-gpu-01" kind="org" spec="Linux, 32 CPU, 128 GB, RTX 4090" workspaces={2} online>
 		{#snippet trailing()}<IconButton label="Runner actions" variant="bare"><Icon name="dots" size={15} /></IconButton>{/snippet}
 	</RunnerRow>
-	<RunnerRow name="yard-coolify-02" kind="org" spec="Linux · 8 CPU · 32 GB" workspaces={0} online problem="RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2." />
-	<RunnerRow name="yard-server-01" kind="org" spec="Linux · 16 CPU · 64 GB" workspaces={0} online={false} lastSeen="3h ago">
-		{#snippet trailing()}<Button size="xs" variant="outline">Remove</Button>{/snippet}
+	<RunnerRow name="yard-coolify-02" kind="org" spec="Linux, 8 CPU, 32 GB" workspaces={0} online problem="RUNNER_DATA_DIR is /var/lib/yard-2, but this container only shares /var/lib/yard with the host, so Docker cannot see this runner's files and no workspace can start. Remove RUNNER_DATA_DIR to use /var/lib/yard, or set it to a folder inside it such as /var/lib/yard/runner-2." />
+	<RunnerRow name="yard-server-01" kind="org" spec="Linux, 16 CPU, 64 GB" workspaces={0} online={false} lastSeen="3h ago">
+		{#snippet trailing()}<Button size="sm" variant="secondary">Remove</Button>{/snippet}
 	</RunnerRow>
 </Demo>
 
 <Demo name="HosterRow" note="online with its domain; offline; registered but never connected" column>
-	<HosterRow name="preview-01" domain="preview.northport.dev" detail="tls manual · v0.7.0 · box-a" online device="pinned" />
-	<HosterRow name="preview-02" domain="apps.northport.dev" detail="tls off · v0.7.0 · edge-02" online={false} lastSeen="2h ago" device="pinned" />
+	<HosterRow name="preview-01" domain="preview.northport.dev" detail="TLS manual, v0.7.0, box-a" online device="pinned" />
+	<HosterRow name="preview-02" domain="apps.northport.dev" detail="TLS off, v0.7.0, edge-02" online={false} lastSeen="2h ago" device="pinned" />
 	<HosterRow name="preview-03" domain={null} detail="registered" online={false} device="unpinned">
-		{#snippet trailing()}<Button size="xs" variant="outline">Settings</Button>{/snippet}
+		{#snippet trailing()}<Button size="sm" variant="secondary">Settings</Button>{/snippet}
 	</HosterRow>
 </Demo>
 
@@ -1338,7 +1162,7 @@
 						aria-label="Role for {m.name}"
 						value={roles[m.id]}
 						onchange={(e) => (roles = { ...roles, [m.id]: e.currentTarget.value })}
-						class="rounded-[6px] border border-line-2 bg-input px-[8px] py-[5px] text-[12px] text-fg-2"
+						class="rounded-control border border-line-strong bg-bg px-[8px] py-[5px] text-small text-fg"
 					>
 						<option>Owner</option>
 						<option>Editor</option>
@@ -1348,7 +1172,7 @@
 			</MemberRow>
 		{/each}
 		<MemberRow name="Priya Nair" email="priya.nair.with.a.very.long.address@northport-international-holdings.dev">
-			{#snippet trailing()}<span class="text-[12px] text-fg-4">Invited</span>{/snippet}
+			{#snippet trailing()}<span class="text-small text-fg-muted">Invited</span>{/snippet}
 		</MemberRow>
 	</div>
 </Demo>
@@ -1369,42 +1193,43 @@
 </Demo>
 
 <Demo name="FeedbackDialog" note="the header's Feedback button: kind, title, details, the page it is sent from">
-	<Button variant="outline" onclick={() => (feedbackOpen = true)}>Open feedback</Button>
-	{#if feedbackOpen}
-		<FeedbackDialog {...feedbackDraft} page="/northport/w/asset-library" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
-	{/if}
+	<Button variant="secondary" onclick={() => (feedbackOpen = true)}>Open feedback</Button>
 </Demo>
 
-<Demo name="FeatureCard" note="numbered “how it works” card" surface="deep" column>
+{#if feedbackOpen}
+	<FeedbackDialog {...feedbackDraft} page="/northport/w/asset-library" onchange={(v) => (feedbackDraft = { ...feedbackDraft, ...v })} onsubmit={() => (feedbackOpen = false)} onclose={() => (feedbackOpen = false)} />
+{/if}
+
+<Demo name="FeatureCard" note="a how-it-works card" surface="deep" column>
 	<div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[14px]">
-		<FeatureCard eyebrow="01 · CANVAS" title="Dump context, unstructured" body="Block notes, uploads, links, and live repos you can highlight down to the line. Chat with an agent that can generate assets or try code." />
-		<FeatureCard eyebrow="02 · SPEC" title="Approve every change" body="spec.md is written from a canvas commit. AI edits arrive as added and removed blocks that you approve before anything is committed." />
-		<FeatureCard eyebrow="03 · WORK" title="Worktrees per spec" body="Approval locks the spec and creates fresh worktrees across every repo. Watch tasks progress, queue instructions, or stop and redirect." />
+		<FeatureCard eyebrow="Board" title="Dump context, unstructured" body="Block notes, uploads, links, and live repos you can highlight down to the line. Chat with an agent that can generate assets or try code." />
+		<FeatureCard eyebrow="Spec" title="Approve every change" body="spec.md is written from a canvas commit. AI edits arrive as added and removed blocks that you approve before anything is committed." />
+		<FeatureCard eyebrow="Work" title="Worktrees per spec" body="Approval locks the spec and creates fresh worktrees across every repo. Watch tasks progress, queue instructions, or stop and redirect." />
 	</div>
 </Demo>
 
 <Demo name="AuthShell" note="380px column; wide = 980px wizard with aside" column>
-	<div class="overflow-hidden rounded-[9px] border border-line">
+	<div class="overflow-hidden rounded-panel border border-line">
 		<AuthShell embedded homeHref="#AuthShell">
 			<div class="flex flex-col gap-[8px]">
-				<span class="text-[28px] font-semibold tracking-[-.02em]">Sign in to Yard</span>
-				<span class="text-[14px] text-fg-3">New here? Signing in creates your account.</span>
+				<span class="text-h2 font-semibold">Sign in to Yard</span>
+				<span class="text-small text-fg-muted">New here? Signing in creates your account.</span>
 			</div>
 			<TextField size="lg" inset={false} type="email" placeholder="you@company.com" value="" />
-			<Button size="lg" full>Continue</Button>
+			<Button variant="primary" size="lg" full>Continue</Button>
 		</AuthShell>
 	</div>
-	<div class="overflow-hidden rounded-[9px] border border-line">
+	<div class="overflow-hidden rounded-panel border border-line">
 		<AuthShell embedded wide homeHref="#AuthShell">
 			{#snippet aside()}
-				<div class="flex flex-col gap-[4px] pt-[8px] text-[13.5px]">
-					<span class="rounded-[8px] bg-hover px-[10px] py-[8px] text-fg">1 · Organization</span>
-					<span class="px-[10px] py-[8px] text-fg-4">2 · GitHub</span>
-					<span class="px-[10px] py-[8px] text-fg-4">3 · Storage &amp; history</span>
+				<div class="flex flex-col gap-[4px] pt-[8px] text-small">
+					<span class="rounded-panel bg-surface-hover px-[10px] py-[8px] text-fg">Organization</span>
+					<span class="px-[10px] py-[8px] text-fg-muted">GitHub</span>
+					<span class="px-[10px] py-[8px] text-fg-muted">Storage &amp; history</span>
 				</div>
 			{/snippet}
-			<div class="flex flex-col gap-[14px] rounded-[16px] border border-line bg-surface p-[24px]">
-				<span class="text-[22px] font-semibold">Set up your org</span>
+			<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[24px]">
+				<span class="text-h3 font-semibold">Set up your organization</span>
 				<TextField label="Organization name" value="Northport" />
 				<TextField label="URL" prefix="useyard.app/" mono value="northport" />
 			</div>
@@ -1418,44 +1243,44 @@
 			{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
 		</ConnectionCard>
 		<ConnectionCard service="GitHub" connected name="Alex Kim" login="alexkim" kind="GitHub App" warning="Your GitHub connection needs to be renewed. Yard can no longer use it: connect again to keep pushing and opening pull requests as you.">
-			{#snippet actions()}<Button size="sm" onclick={() => (connectionEvent = "reconnect")}>Reconnect</Button><Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
+			{#snippet actions()}<Button variant="primary" size="sm" onclick={() => (connectionEvent = "reconnect")}>Reconnect</Button><Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
 		</ConnectionCard>
 		<ConnectionCard service="GitHub" connected login="hannah-lee-with-a-long-github-handle" kind="Token">
 			{#snippet actions()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect")}>Disconnect</Button>{/snippet}
 		</ConnectionCard>
 		<ConnectionCard service="GitHub" connected={false} hint="Commits, pushes and pull requests are made as you.">
 			{#snippet actions()}
-				<Button size="sm" onclick={() => (connectionEvent = "connect")}>Connect GitHub</Button>
-				<Button variant="outline" size="sm" onclick={() => (connectionEvent = "token")}>Use a token instead</Button>
+				<Button variant="primary" size="sm" onclick={() => (connectionEvent = "connect")}>Connect GitHub</Button>
+				<Button variant="secondary" size="sm" onclick={() => (connectionEvent = "token")}>Use a token instead</Button>
 			{/snippet}
 		</ConnectionCard>
 		<ConnectionCard service="GitHub" connected={false} hint="Commits, pushes and pull requests are made as you.">
 			<div class="flex items-start gap-[8px] border-t border-line pt-[14px]">
 				<TextField class="min-w-0 flex-1" size="sm" mono type="password" placeholder="github_pat_…" value="" />
-				<Button size="sm" onclick={() => (connectionEvent = "save token")}>Save token</Button>
+				<Button variant="primary" size="sm" onclick={() => (connectionEvent = "save token")}>Save token</Button>
 			</div>
 		</ConnectionCard>
 		<ConnectionCard service="GitHub" connected={false} loading />
-		<span class="font-mono text-[11px] text-fg-4">last event: {connectionEvent}</span>
+		<span class="text-small text-fg-muted">Last event: {connectionEvent}</span>
 	</div>
 </Demo>
 
 <Demo name="RepoRow" note="private and public; long names truncate; trailing action or note" column>
-	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[4px]">
+	<div class="flex max-w-[640px] flex-col rounded-panel border border-line bg-surface px-[13px] py-[4px]">
 		<RepoRow fullName="northport/atlas" description="The Northport web app" private defaultBranch="main">
-			{#snippet trailing()}<Button variant="ghost" size="xs" onclick={() => (connectionEvent = "disconnect atlas")}>Disconnect</Button>{/snippet}
+			{#snippet trailing()}<Button variant="ghost" size="sm" onclick={() => (connectionEvent = "disconnect atlas")}>Disconnect</Button>{/snippet}
 		</RepoRow>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<RepoRow fullName="northport/design-system" description="Components and tokens" private={false} defaultBranch="main">
-				{#snippet trailing()}<span class="text-[12px] text-fg-4">Connected</span>{/snippet}
+				{#snippet trailing()}<span class="text-small text-fg-muted">Connected</span>{/snippet}
 			</RepoRow>
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<RepoRow fullName="northport/billing-api" description="Invoices and plans" private defaultBranch="develop">
-				{#snippet trailing()}<Button variant="soft" size="xs" onclick={() => (connectionEvent = "connect billing-api")}>Connect</Button>{/snippet}
+				{#snippet trailing()}<Button variant="secondary" size="sm" onclick={() => (connectionEvent = "connect billing-api")}>Connect</Button>{/snippet}
 			</RepoRow>
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<RepoRow
 				fullName="northport-international-holdings/customer-data-platform-ingestion-workers"
 				description="Ingestion workers for the customer data platform, including the nightly reconciliation jobs and the replay tooling"
@@ -1463,32 +1288,32 @@
 				defaultBranch="release/2026-03"
 			/>
 		</div>
-		<div class="border-t border-line-dim"><RepoRow fullName="northport/empty" private={false} /></div>
+		<div class="border-t border-line"><RepoRow fullName="northport/empty" private={false} /></div>
 	</div>
 </Demo>
 
 <Demo name="AgentAccountRow" note="signed in and active, signed in (second account), pinned to a workspace, not signed in, expired; busy; on an API key, and a key the provider rejected" column>
-	<div class="flex max-w-[640px] flex-col rounded-[12px] border border-line bg-surface-2 px-[13px] py-[2px]">
+	<div class="flex max-w-[640px] flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]">
 		<AgentAccountRow agentName="Claude Code" label="Claude Code" status="active" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<AgentAccountRow agentName="Claude Code" label="Work account" status="active" onsignin={() => (connectionEvent = "sign in again")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
 		</div>
-		<div class="border-t border-line-dim">
-			<AgentAccountRow agentName="Claude Code" label="Client account" status="active" pinnedTo={["Asset library · Northport"]} onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
+		<div class="border-t border-line">
+			<AgentAccountRow agentName="Claude Code" label="Client account" status="active" pinnedTo={["Asset library, Northport"]} onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<AgentAccountRow agentName="Codex" status="pending" onsignin={() => (connectionEvent = "sign in")} onremove={() => (connectionEvent = "remove")} />
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<AgentAccountRow agentName="Cursor" label="hannah@northport.dev" status="expired" active onsignin={() => (connectionEvent = "sign in again")} onremove={() => (connectionEvent = "remove")} />
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<AgentAccountRow agentName="Codex" label="Removing…" status="active" busy onsignin={() => {}} onuse={() => {}} onremove={() => {}} />
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<AgentAccountRow agentName="Claude Code" label="Claude API key" status="active" auth="api_key" onreplace={() => (connectionEvent = "replace key")} onuse={() => (connectionEvent = "use this")} onremove={() => (connectionEvent = "remove")} />
 		</div>
-		<div class="border-t border-line-dim">
+		<div class="border-t border-line">
 			<AgentAccountRow agentName="Codex" label="Codex API key" status="expired" auth="api_key" active onreplace={() => (connectionEvent = "replace key")} onremove={() => (connectionEvent = "remove")} />
 		</div>
 	</div>
@@ -1496,8 +1321,8 @@
 
 <Demo name="AgentAddPanel" note="add-an-agent dialog body: sign in or paste an API key; with an error; the key half alone when a key is replaced" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
-		<div class="flex min-w-0 flex-col gap-[10px] rounded-[12px] border border-line-2 bg-surface-2 p-[16px] [grid-column:span_2] max-[700px]:[grid-column:auto]">
-			<span class="font-mono text-[10.5px] tracking-[.05em] text-fg-4">TWO WAYS</span>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px] [grid-column:span_2] max-[700px]:[grid-column:auto]">
+			<span class="text-small font-medium text-fg-muted">Two ways</span>
 			<AgentAddPanel
 				agentName="Claude Code"
 				keyHint="An Anthropic API key (sk-ant-…). Usage is billed to that key's account."
@@ -1508,8 +1333,8 @@
 				oncancel={() => (connectionEvent = "cancel")}
 			/>
 		</div>
-		<div class="flex min-w-0 flex-col gap-[10px] rounded-[12px] border border-line-2 bg-surface-2 p-[16px]">
-			<span class="font-mono text-[10.5px] tracking-[.05em] text-fg-4">REPLACE, WITH AN ERROR</span>
+		<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+			<span class="text-small font-medium text-fg-muted">Replace, with an error</span>
 			<AgentAddPanel agentName="Codex" keyHint="An OpenAI API key." apiKey="" error="That is too short to be a key." oninput={() => {}} onsubmit={() => {}} oncancel={() => (connectionEvent = "cancel")} />
 		</div>
 	</div>
@@ -1518,8 +1343,8 @@
 <Demo name="AgentLoginPanel" note="sign-in dialog body: every phase of the paste-the-code and device flows" column>
 	<div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-[14px]">
 		{#each loginStates as item (item.note)}
-			<div class="flex min-w-0 flex-col gap-[10px] rounded-[12px] border border-line-2 bg-surface-2 p-[16px]">
-				<span class="font-mono text-[10.5px] tracking-[.05em] text-fg-4">{item.note.toUpperCase()}</span>
+			<div class="flex min-w-0 flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+				<span class="text-small font-medium text-fg-muted">{item.note.replaceAll("_", " ")}</span>
 				<AgentLoginPanel
 					agentName={item.state.phase === "awaiting_device" ? "Codex" : "Claude Code"}
 					state={item.state}

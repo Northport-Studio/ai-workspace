@@ -37,11 +37,12 @@ md.renderer.rules.fence = (tokens, idx) => {
 	const token = tokens[idx]!;
 	const code = token.content.replace(/\n$/, "");
 	const body = highlighted.get(cacheKey(token.info, code)) ?? escapeHtml(code);
-	return `<pre class="hljs-host"><code>${body}</code></pre>\n`;
+	// Focusable so the keyboard can scroll a long line.
+	return `<pre class="hljs-host" tabindex="0"><code>${body}</code></pre>\n`;
 };
 
-// A wide table scrolls inside its own box instead of widening the whole chat.
-md.renderer.rules.table_open = () => `<div class="md-table"><table>\n`;
+// A wide table scrolls inside its own box instead of widening the whole chat; the box takes focus so the keyboard can scroll it.
+md.renderer.rules.table_open = () => `<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>\n`;
 md.renderer.rules.table_close = () => `</table></div>\n`;
 
 export interface RenderOptions {

@@ -30,10 +30,10 @@ export interface SpecReferenceHost {
 }
 
 const KIND: Partial<Record<Block["type"], ReferenceCardKind>> = { note: "note", image: "image", file: "file", link: "link", repo: "repo", code: "code", context: "context" };
-const LABEL: Partial<Record<Block["type"], string>> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP" };
+const LABEL: Partial<Record<Block["type"], string>> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group" };
 
 const ON_CANVAS = "On this task's canvas";
-const IN_WORKSPACE = "Workspace canvas · linked when added";
+const IN_WORKSPACE = "Workspace canvas, linked when added";
 const REPOS = "Repositories";
 
 /** A block of the workspace canvas that is not in the container. */
@@ -77,7 +77,7 @@ export class SpecReferences implements EditorReferences {
 			case "image":
 				return block.file || undefined;
 			case "file":
-				return block.size === undefined ? fileKind(block.title, block.mime) : `${fileKind(block.title, block.mime)} · ${formatBytes(block.size)}`;
+				return block.size === undefined ? fileKind(block.title, block.mime) : `${fileKind(block.title, block.mime)}, ${formatBytes(block.size)}`;
 			case "link":
 				return displayUrl(block.url);
 			case "repo":
@@ -92,33 +92,34 @@ export class SpecReferences implements EditorReferences {
 		const title = referenceLabel(ref);
 		switch (ref.kind) {
 			case "block": {
-				const block = canvas.byId.get(ref.target);
+				// A block cited by its workspace id is here as the copy linked from it.
+				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
 				// The label it was given is kept: it is all that is left to say what was meant.
-				if (!block || !KIND[block.type]) return { kind: "block", title, label: "BLOCK", meta: "no longer on this canvas", missing: true };
+				if (!block || !KIND[block.type]) return { kind: "block", title, label: "Block", meta: "no longer on this canvas", missing: true };
 				return { kind: KIND[block.type]!, title: canvas.titleOf(block) || title, label: LABEL[block.type], meta: this.#blockFacts(block), src: block.type === "image" && block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined };
 			}
 			case "image":
 				// The address a canvas image block shows its picture from.
-				return { kind: "image", title, label: "IMAGE", meta: ref.target, src: canvas.host.fileUrl(ref.target) };
+				return { kind: "image", title, label: "Image", meta: ref.target, src: canvas.host.fileUrl(ref.target) };
 			case "file": {
 				const block = this.#fileBlock(ref.target);
 				const size = block?.type === "file" ? block.size : this.#sizes.get(ref.target);
 				return { kind: "file", title, label: fileKind(ref.target.split("/").pop() ?? title), meta: size === undefined ? ref.target : formatBytes(size) };
 			}
 			case "link":
-				return { kind: "link", title, label: "LINK", meta: displayUrl(ref.target) };
+				return { kind: "link", title, label: "Link", meta: displayUrl(ref.target) };
 			case "repo": {
 				const attached = this.host.container().repos.find((repo) => repo.slug === ref.target);
 				const block = this.#repoBlock(ref.target);
-				if (attached) return { kind: "repo", title: attached.fullName, label: "REPO", meta: `${attached.branch}${attached.mode === "readonly" ? " · read-only" : ""}` };
-				if (block) return { kind: "repo", title: block.title, label: "REPO", meta: block.branch };
-				return { kind: "repo", title, label: "REPO", meta: "not attached to this task", missing: true };
+				if (attached) return { kind: "repo", title: attached.fullName, label: "Repository", meta: `${attached.branch}${attached.mode === "readonly" ? ", read-only" : ""}` };
+				if (block) return { kind: "repo", title: block.title, label: "Repository", meta: block.branch };
+				return { kind: "repo", title, label: "Repository", meta: "not attached to this task", missing: true };
 			}
 			case "code": {
 				const code = parseCodeTarget(ref.target)!;
 				const where = `${code.repo}/${code.path}${code.from === undefined ? "" : `:${rangeText(code.from, code.to)}`}`;
 				const known = this.host.container().repos.some((repo) => repo.slug === code.repo) || !!this.#repoBlock(code.repo);
-				return known ? { kind: "code", title, label: "CODE", meta: where } : { kind: "code", title, label: "CODE", meta: `${where} · not attached to this task`, missing: true };
+				return known ? { kind: "code", title, label: "Code", meta: where } : { kind: "code", title, label: "Code", meta: `${where}, not attached to this task`, missing: true };
 			}
 		}
 	}
@@ -129,7 +130,7 @@ export class SpecReferences implements EditorReferences {
 		const { canvas } = this.host;
 		switch (ref.kind) {
 			case "block": {
-				const block = canvas.byId.get(ref.target);
+				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
 				if (!block) return canvas.host.toast("That block is no longer on this task's canvas.");
 				this.host.showCanvas();
 				// A code excerpt and a repository open in the explorer; a link in its own tab; everything else in the overlay.
@@ -188,7 +189,7 @@ export class SpecReferences implements EditorReferences {
 			const seen = new Set<string>();
 			for (const repo of this.host.container().repos) {
 				seen.add(repo.slug);
-				out.push({ id: `r:${repo.slug}`, kind: "repo", title: repo.fullName, meta: `${repo.branch}${repo.mode === "readonly" ? " · read-only" : ""}`, group: REPOS, ref: { kind: "repo", target: repo.slug, title: repo.fullName } });
+				out.push({ id: `r:${repo.slug}`, kind: "repo", title: repo.fullName, meta: `${repo.branch}${repo.mode === "readonly" ? ", read-only" : ""}`, group: REPOS, ref: { kind: "repo", target: repo.slug, title: repo.fullName } });
 			}
 			for (const block of canvas.blocks) {
 				if (block.type !== "repo" || seen.has(block.slug)) continue;

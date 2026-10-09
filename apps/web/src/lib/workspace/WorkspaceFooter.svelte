@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ConfirmDialog, FooterBar, FooterButton, HealthCard, HistoryList, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
+	import { ConfirmDialog, FooterBar, Icon, FooterButton, HealthCard, HistoryList, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
 	import { loadSource } from "@yard/shared";
 	import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -27,7 +27,7 @@
 	 */
 	const away = $derived(session.ready && !session.runnerOnline && session.workspace?.role !== "viewer");
 	const AWAY_TEXT = "The runner is offline. These changes are kept and can be saved to history once it is back.";
-	const unsavedLabel = $derived(away ? `● ${dirty.length} ${dirty.length === 1 ? "change" : "changes"} waiting for the runner` : `● ${dirty.length} unsaved`);
+	const unsavedLabel = $derived(away ? `${dirty.length} ${dirty.length === 1 ? "change" : "changes"} waiting for the runner` : `${dirty.length} unsaved`);
 
 	let historyAnchor = $state<HTMLElement | null>(null);
 	let saveAnchor = $state<HTMLElement | null>(null);
@@ -40,7 +40,7 @@
 	let viewing = $state.raw<{ commit: HistoryCommit & { author?: string }; diff: CommitDiff } | null>(null);
 
 	const commits = $derived<(HistoryCommit & { author: string })[]>((history?.commits ?? []).map((commit) => ({ sha: commit.sha, short: commit.short, message: commit.message, author: commit.author, isHead: commit.isHead, when: relativeTime(commit.date) })));
-	const headLabel = $derived(`${history?.shortHead ?? session.head?.slice(0, 7) ?? "no history"} · main ▾`);
+	const headLabel = $derived(`${history?.shortHead ?? session.head?.slice(0, 7) ?? "No history"} on main`);
 	const synced = $derived(relativeTime(session.lastSyncedAt));
 
 	// The connection: how long a ping takes to the API and on to the runner, and how long ago the last one was answered.
@@ -48,15 +48,15 @@
 	const lag = $derived(health.lagReason);
 	/** Close to a limit (the machine's, or the workspace's own CPU and memory); null when it is not. */
 	const load = $derived(session.ready && session.runnerOnline && health.load && health.load.level !== "normal" ? health.load : null);
-	const LAG_TEXT = { reconnecting: "reconnecting", "no-reply": "no reply from the API", "runner-quiet": "runner not responding" };
+	const LAG_TEXT = { reconnecting: "Reconnecting", "no-reply": "No reply from the API", "runner-quiet": "Runner not responding" };
 	/** The one status the footer shows; the card behind it has the numbers. */
-	const status = $derived.by((): { label: string; dot: "green" | "amber" | "red" | "muted" } => {
-		if (!session.ready) return { label: "Not set up", dot: "muted" };
-		if (!session.runnerOnline) return { label: "Runner offline", dot: "red" };
-		if (lag) return { label: "Lagging", dot: "amber" };
+	const status = $derived.by((): { label: string; dot: "ok" | "warn" | "danger" | "neutral" } => {
+		if (!session.ready) return { label: "Not set up", dot: "neutral" };
+		if (!session.runnerOnline) return { label: "Runner offline", dot: "danger" };
+		if (lag) return { label: "Lagging", dot: "warn" };
 		// A warning, not a failure: red stays for offline, and nothing becomes read-only because of it.
-		if (load) return { label: "Under load", dot: "amber" };
-		return { label: "Healthy", dot: "green" };
+		if (load) return { label: "Under load", dot: "warn" };
+		return { label: "Connected", dot: "ok" };
 	});
 	let healthAnchor = $state<HTMLElement | null>(null);
 	let healthTab = $state<HealthTab>("connection");
@@ -141,16 +141,16 @@
 			<span class="contents" data-footer-unsaved data-waiting={away ? "" : undefined} title={away ? AWAY_TEXT : undefined}>
 				{#if away}
 					<!-- A phone has room for the count and a word. -->
-					<span class="contents max-[639px]:hidden"><FooterButton label={unsavedLabel} tone="amber" active={saveAnchor !== null} onclick={toggleSave} /></span>
-					<span class="hidden max-[639px]:contents"><FooterButton label={`● ${dirty.length} waiting`} tone="amber" active={saveAnchor !== null} onclick={toggleSave} /></span>
+					<span class="contents max-[639px]:hidden"><FooterButton label={unsavedLabel} tone="warn" active={saveAnchor !== null} onclick={toggleSave} /></span>
+					<span class="hidden max-[639px]:contents"><FooterButton label={`${dirty.length} waiting`} tone="warn" active={saveAnchor !== null} onclick={toggleSave} /></span>
 				{:else}
-					<FooterButton label={unsavedLabel} tone="amber" active={saveAnchor !== null} onclick={toggleSave} />
+					<FooterButton label={unsavedLabel} tone="warn" active={saveAnchor !== null} onclick={toggleSave} />
 				{/if}
 			</span>
 		{/if}
 		{#if conflictCount > 0}
 			<!-- Two changes to one file that could not be merged wait for someone to decide. -->
-			<span class="contents" data-footer-conflicts><FooterButton label={`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`} dot="red" active={session.view === "conflicts"} onclick={() => session.openConflict()} /></span>
+			<span class="contents" data-footer-conflicts><FooterButton label={`${conflictCount} conflict${conflictCount === 1 ? "" : "s"}`} dot="danger" active={session.view === "conflicts"} onclick={() => session.openConflict()} /></span>
 		{/if}
 		<FooterButton label="Git" active={layout.panel === "git"} onclick={() => layout.togglePanel("git")} />
 		{#if terminal}
@@ -158,6 +158,7 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
+		<span class="hidden items-center gap-1.5 px-2 text-small text-fg-muted sm:inline-flex" data-footer-runner><Icon name="server" size={16} /><span class="font-mono">{session.workspace?.runner?.name ?? "No runner"}</span></span>
 		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the runner's machine is and the rest. -->
 		<span class="contents" data-footer-status data-lagging={lag ?? undefined} data-load={load?.level ?? "normal"} data-load-source={loadSource(load) ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>
 	{/snippet}

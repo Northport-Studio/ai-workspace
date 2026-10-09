@@ -259,7 +259,7 @@ export class ChatActionsState {
 		return this.host.inProject();
 	}
 
-	/** "Create spec…" (or "Create again…") on the spec card at `index` of `message`: the dialog, filled in. */
+	/** "Write spec…" (or "Create again…") on the spec card at `index` of `message`: the dialog, filled in. */
 	openSpec(message: ChatMessageDto, index: number, action: SpecAction): void {
 		const key = actionKey(message.id, index);
 		this.missing = { ...this.missing, [key]: this.host.proposeSpec(action, { chatId: message.chatId, messageId: message.id, index }) };

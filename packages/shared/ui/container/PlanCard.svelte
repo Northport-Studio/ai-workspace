@@ -22,21 +22,22 @@
 </script>
 
 <script lang="ts">
+	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
 	import { cx } from "../cx.ts";
 
 	interface Props {
-		/** Model and effort, e.g. "CLAUDE OPUS · HIGH". */
+		/** Model and effort, e.g. "Claude Opus, high effort". */
 		meta: string;
 		/** The steps of a plan without phases. Ignored when `phases` has any. */
 		steps: PlanStep[];
 		/** The steps grouped by phase, each with its own count and the commit that finished it. */
 		phases?: PlanPhase[];
-		/** What the card reads at its head: "AGENT PLAN", or "PROGRESS" for the progress file. */
+		/** What the card reads at its head: "Agent plan", or "Progress" for the progress file. */
 		label?: string;
 	}
 
-	let { meta, steps, phases = [], label = "AGENT PLAN" }: Props = $props();
+	let { meta, steps, phases = [], label = "Agent plan" }: Props = $props();
 
 	const groups = $derived(phases.length > 0 ? phases : [{ id: "all", title: "", steps, commit: null, current: false }]);
 	const all = $derived(groups.flatMap((group) => group.steps));
@@ -44,30 +45,30 @@
 </script>
 
 {#snippet row(step: PlanStep)}
-	<div class={cx("flex items-center gap-[10px] text-[12.5px]", step.state === "pending" ? "text-fg-4" : step.state === "blocked" ? "text-amber" : "text-fg")} data-plan-step={step.state}>
+	<div class={cx("flex items-center gap-2.5 text-body", step.state === "pending" ? "text-fg-muted" : step.state === "blocked" ? "text-warn-text" : "text-fg")} data-plan-step={step.state}>
 		{#if step.state === "running"}
 			<Spinner />
 		{:else}
-			<span class={cx("w-[12px] flex-none font-mono text-[12px]", step.state === "done" ? "text-green" : step.state === "blocked" ? "text-amber" : "text-fg-7")} aria-hidden="true">{step.state === "done" ? "✓" : step.state === "blocked" ? "!" : "○"}</span>
+			<span class={cx("grid w-4 flex-none place-items-center", step.state === "done" ? "text-ok-text" : step.state === "blocked" ? "text-warn-text" : "text-fg-muted")}><Icon name={step.state === "done" ? "check" : step.state === "blocked" ? "alert" : "circle"} size={16} label={step.state === "done" ? "Done" : step.state === "blocked" ? "Blocked" : "To do"} /></span>
 		{/if}
 		<span class="min-w-0 flex-1">{step.text}</span>
-		{#if step.kind}<span class="flex-none font-mono text-[10.5px] text-fg-4">{step.kind}</span>{/if}
+		{#if step.kind}<span class="flex-none text-small text-fg-muted">{step.kind}</span>{/if}
 	</div>
-	{#if step.note}<div class="-mt-[4px] whitespace-pre-line pl-[22px] text-[11.5px] leading-[1.45] text-fg-4">{step.note}</div>{/if}
+	{#if step.note}<div class="-mt-1 whitespace-pre-line pl-[26px] text-small text-fg-muted">{step.note}</div>{/if}
 {/snippet}
 
-<div class="mb-[6px] flex flex-col gap-[8px] rounded-[12px] bg-paper-panel px-[14px] py-[12px] text-fg">
-	<div class="flex items-center gap-[8px]">
-		<span class="min-w-0 flex-1 truncate font-mono text-[10.5px] font-medium tracking-[.05em] text-accent-text">{label} · {meta}</span>
-		<span class="flex-none font-mono text-[10.5px] text-fg-4">{doneCount}/{all.length} steps</span>
+<div class="mb-1.5 flex flex-col gap-2 rounded-panel border border-line bg-bg-subtle px-4 py-3 text-fg">
+	<div class="flex items-center gap-2">
+		<span class="min-w-0 flex-1 truncate text-small"><span class="font-medium text-fg">{label}</span> <span class="text-fg-muted">({meta})</span></span>
+		<span class="flex-none text-small tabular-nums text-fg-muted">{doneCount}/{all.length} steps</span>
 	</div>
 	{#each groups as group, i (group.id)}
 		{#if group.title}
 			{@const done = group.steps.filter((s) => s.state === "done").length}
-			<div class={cx("flex items-center gap-[8px] font-mono text-[10.5px] tracking-[.03em]", i > 0 && "mt-[4px] border-t border-line-dim pt-[8px]", group.current ? "text-fg-2" : "text-fg-4")} data-plan-phase={i + 1}>
-				<span class="min-w-0 flex-1 truncate">PHASE {i + 1} · {group.title}</span>
-				{#if group.commit && done === group.steps.length}<span class="flex-none text-green" title="Committed as {group.commit}">{group.commit}</span>{/if}
-				<span class="flex-none">{done}/{group.steps.length}</span>
+			<div class={cx("flex items-center gap-2 text-small font-medium", i > 0 && "mt-1 border-t border-line pt-2", group.current ? "text-fg" : "text-fg-muted")} data-plan-phase={i + 1}>
+				<span class="min-w-0 flex-1 truncate">Phase {i + 1}: {group.title}</span>
+				{#if group.commit && done === group.steps.length}<span class="flex-none font-mono font-normal text-ok-text" title="Committed as {group.commit}">{group.commit}</span>{/if}
+				<span class="flex-none tabular-nums">{done}/{group.steps.length}</span>
 			</div>
 		{/if}
 		{#each group.steps as step (step.id)}

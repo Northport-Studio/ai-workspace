@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import type { OrgRole } from "@yard/shared";
-	import { Button, ChipListField, ConfirmDialog, Pill, Select, SettingRow, SettingsHeading, SettingsPanel, TextField, type SelectOption } from "@yard/shared/ui";
+	import { Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, type SelectOption } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { copyText, LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
 	import { emailDomain, getOrgState, MAX_EMAIL_DOMAINS, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
@@ -153,7 +153,7 @@
 <svelte:head><title>Members · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
-	<div class="contents" data-page="settings-members">
+	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-members">
 		<SettingsHeading first title="Members" description="Admins manage runners, repos, members and storage." />
 
 		<!-- One row per person, as in the design: name, address, role. -->
@@ -171,10 +171,10 @@
 							{/if}
 							{#if member.userId === me}
 								<span title={isLastOwner(member) ? "Transfer ownership before leaving" : undefined} class="inline-flex">
-									<Button variant="ghost" size="xs" disabled={isLastOwner(member)} onclick={() => (removing = member)}>Leave</Button>
+									<Button variant="ghost" size="sm" disabled={isLastOwner(member)} onclick={() => (removing = member)}>Leave</Button>
 								</span>
 							{:else if canRemove(member)}
-								<Button variant="ghost" size="xs" onclick={() => (removing = member)}>Remove</Button>
+								<Button variant="ghost" size="sm" onclick={() => (removing = member)}>Remove</Button>
 							{/if}
 						</div>
 					{/if}
@@ -198,12 +198,12 @@
 						value={inviteEmail}
 						oninput={(v) => ((inviteEmail = v), (inviteError = null))}
 					/>
-					<Select class="flex-none [&>button]:h-[45px]" placeholder="Role" value={inviteRole} options={INVITE_ROLES} onchange={(v) => (inviteRole = v as InviteRole)} />
-					<Button type="submit" class="h-[45px] flex-none" loading={inviting === "email"} disabled={!inviteEmail.trim() || inviting !== null}>Invite</Button>
+					<Select class="flex-none [&>button]:h-11" placeholder="Role" value={inviteRole} options={INVITE_ROLES} onchange={(v) => (inviteRole = v as InviteRole)} />
+					<Button variant="primary" type="submit" size="lg" class="flex-none" loading={inviting === "email"} disabled={!inviteEmail.trim() || inviting !== null}>Invite</Button>
 				</form>
 				<div class="flex flex-wrap items-center gap-[10px]">
-					<Button variant="outline" size="sm" loading={inviting === "link"} disabled={inviting !== null} onclick={createLink}>Copy invite link</Button>
-					<span class="text-[12px] text-fg-5">Creates a link that lets anyone join as {inviteRole === "admin" ? "an Admin" : "a Member"}.</span>
+					<Button variant="secondary" size="sm" loading={inviting === "link"} disabled={inviting !== null} onclick={createLink}>Copy invite link</Button>
+					<span class="text-small text-fg-muted">Creates a link that lets anyone join as {inviteRole === "admin" ? "an Admin" : "a Member"}.</span>
 				</div>
 				{#if createdUrl}
 					<OneTimeLink url={createdUrl} ondismiss={() => (createdUrl = null)} />
@@ -216,8 +216,8 @@
 			/>
 			<SettingsPanel data-allowed-domains>
 				<div class="flex flex-col gap-[3px]">
-					<span class="text-[14px] font-medium">Allowed email domains</span>
-					<span class="text-[12px] leading-[1.5] text-fg-4">
+					<span class="text-body font-medium">Allowed email domains</span>
+					<span class="text-small text-fg-muted">
 						{domains.length === 0
 							? "Anyone you invite can join, whatever their address."
 							: `Only addresses at ${domains.map((d) => `@${d}`).join(", ")} can accept an invite or use an invite link.`}
@@ -243,13 +243,13 @@
 			{#if orgState.invites.length > 0}
 				<SettingsPanel variant="list" as="ul">
 					{#each orgState.invites as inv, i (inv.id)}
-						<li class={["flex items-center gap-[10px] py-[8px]", i > 0 && "border-t border-line-dim"]}>
+						<li class={["flex items-center gap-[10px] py-[8px]", i > 0 && "border-t border-line"]}>
 							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="truncate text-[13px]">{inv.email ?? "Invite link"}</span>
-								<span class="text-[11.5px] text-fg-4">Expires {expiry.format(new Date(inv.expiresAt))}</span>
+								<span class="truncate text-body">{inv.email ?? "Invite link"}</span>
+								<span class="text-small text-fg-muted">Expires {expiry.format(new Date(inv.expiresAt))}</span>
 							</span>
-							<Pill>{ROLE_LABEL[inv.role]}</Pill>
-							<Button variant="ghost" size="xs" onclick={() => revoke(inv.id)}>Revoke</Button>
+							<Tag>{ROLE_LABEL[inv.role]}</Tag>
+							<Button variant="ghost" size="sm" onclick={() => revoke(inv.id)}>Revoke</Button>
 						</li>
 					{/each}
 				</SettingsPanel>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Button from "../Button.svelte";
+
 	interface Props {
 		/** `BulkActionBar.tsx:2–4`, or `No lines selected`. */
 		rangeLabel: string;
@@ -12,19 +14,17 @@
 	let { rangeLabel, note, buttonLabel, onnote, onadd }: Props = $props();
 </script>
 
-<div class="flex items-center gap-[8px] border-t border-line-faint px-[14px] py-[9px] leading-[normal]">
-	<span class="whitespace-nowrap font-mono text-[11.5px] text-accent-text">{rangeLabel}</span>
+<div class="flex items-center gap-2 border-t border-line px-[14px] py-2">
+	<span class="whitespace-nowrap font-mono text-small text-fg">{rangeLabel}</span>
 	<input
 		value={note}
 		placeholder="Note (optional)"
 		aria-label="Note"
-		class="min-w-0 flex-1 rounded-[7px] border border-line-2 bg-surface-3 px-[9px] py-[7px] text-[12.5px] text-fg outline-none placeholder:text-fg-4 focus:border-accent/70"
+		class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-surface px-2.5 text-body text-fg placeholder:text-fg-muted"
 		oninput={(e) => onnote(e.currentTarget.value)}
 		onkeydown={(e) => {
 			if (e.key === "Enter") onadd();
 		}}
 	/>
-	<button type="button" class="whitespace-nowrap rounded-[7px] border-none bg-accent px-[11px] py-[7px] text-[12px] font-semibold text-white hover:brightness-110" onclick={() => onadd()}>
-		{buttonLabel}
-	</button>
+	<Button variant="primary" onclick={() => onadd()}>{buttonLabel}</Button>
 </div>

@@ -36,13 +36,13 @@
 </script>
 
 {#if uploading || compact || shown === "other"}
-	<FileAttachmentBlock {name} size={size || "—"} {type} {path} {uploading} {progress} />
+	<FileAttachmentBlock {name} {size} {type} {path} {uploading} {progress} />
 {:else}
-	<div class="flex h-full flex-col gap-[7px] overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 p-[8px] leading-[normal]" data-file-block={shown}>
+	<div class="flex h-full flex-col gap-[7px] overflow-hidden rounded-panel border border-line bg-surface p-[8px]" data-file-block={shown}>
 		<FilePreview kind={shown} {name} {src} {text} {fill} {offline} {onretry} />
-		<span class="flex flex-none items-baseline gap-[8px] px-[2px] font-mono text-[11px] text-fg-3">
+		<span class="flex flex-none items-baseline gap-2 px-0.5 text-small text-fg-muted">
 			<span class="min-w-0 flex-1 truncate" title={path ?? name}>{name}</span>
-			<span class="flex-none text-[10px] text-fg-5">{size ? `${size} · ` : ""}{type}</span>
+			<span class="flex-none text-small text-fg-muted">{size ? `${size}, ` : ""}{type}</span>
 		</span>
 	</div>
 {/if}

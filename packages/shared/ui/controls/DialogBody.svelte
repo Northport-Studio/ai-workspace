@@ -9,10 +9,10 @@
 		children: Snippet;
 	}
 
-	let { class: klass = "gap-[12px] py-[10px]", children }: Props = $props();
+	let { class: klass = "gap-3 py-3", children }: Props = $props();
 </script>
 
 <!-- Scrolls when the dialog is taller than the viewport; header and footer stay put. -->
-<div class={cx("flex min-h-0 flex-col overflow-y-auto px-[20px]", klass)}>
+<div class={cx("flex min-h-0 flex-col overflow-y-auto px-5 text-body", klass)}>
 	{@render children()}
 </div>

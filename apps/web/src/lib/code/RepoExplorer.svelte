@@ -126,24 +126,24 @@
 		role="tab"
 		aria-selected={explorer.sidebar === which}
 		title={`${label} (${keys})`}
-		class={cx("flex items-center gap-[5px] rounded-[5px] border-none px-[7px] py-[3px] font-sans text-[11px] font-semibold", explorer.sidebar === which ? "bg-hover-3 text-fg" : "bg-transparent text-fg-4 hover:text-fg-2")}
+		class={cx("flex h-8 items-center gap-[6px] rounded-control border-none px-[8px] font-sans text-small font-medium", explorer.sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
 		onclick={() => (which === "search" ? openSearch() : (explorer.sidebar = "files"))}
 	>
-		<Icon name={icon} size={11} />{label}
+		<Icon name={icon} size={16} />{label}
 	</button>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="relative flex min-h-0 flex-1 flex-col" bind:clientWidth={width} onkeydown={keydown} data-repo-explorer={repo.slug}>
 	{#if narrow}
-		<div class="flex flex-none border-b border-line-faint px-[10px] py-[8px]">
+		<div class="flex flex-none border-b border-line px-[10px] py-[8px]">
 			<Segmented
 				label="Explorer panes"
 				value={pane}
 				items={[
 					{ value: "files", label: "Files" },
 					{ value: "code", label: "Code" },
-					{ value: "highlights", label: `Highlights · ${list.length}` },
+					{ value: "highlights", label: `Highlights (${list.length})` },
 				]}
 				onchange={(value) => (pane = value as typeof pane)}
 			/>
@@ -152,8 +152,8 @@
 
 	<div class={cx("min-h-0 flex-1", narrow ? "flex flex-col" : "grid grid-cols-[minmax(200px,260px)_minmax(0,1fr)_minmax(200px,280px)]")}>
 		{#if shows("files")}
-			<div class={cx("flex min-h-0 flex-col border-line-faint", narrow ? "flex-1" : "border-r")} data-explorer-tree>
-				<div class="flex flex-none items-center gap-[2px] border-b border-line-faint px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
+			<div class={cx("flex min-h-0 flex-col border-line", narrow ? "flex-1" : "border-r")} data-explorer-tree>
+				<div class="flex flex-none items-center gap-[2px] border-b border-line px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
 					{@render sideTab("files", "folder", "Files", "⌘/Ctrl+P to open by name")}
 					{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
 				</div>
@@ -179,30 +179,30 @@
 							placeholder="Filter files"
 							aria-label="Filter files"
 							spellcheck="false"
-							class="w-full rounded-[6px] border border-line bg-surface px-[7px] py-[5px] font-mono text-[11.5px] text-fg-2 outline-none focus:border-accent/70"
+							class="w-full rounded-control border border-line bg-surface px-[7px] py-[5px] text-small text-fg outline-none focus:border-accent"
 							oninput={(event) => (explorer.filter = event.currentTarget.value)}
 						/>
 					</div>
 					<div class="min-h-0 flex-1 overflow-auto px-[8px] py-[10px]">
 						{#if explorer.listing}
-							<div class="flex items-center gap-[8px] px-[6px] py-[4px] text-[12px] text-fg-4"><Spinner />Listing files…</div>
+							<div class="flex items-center gap-[8px] px-[6px] py-[4px] text-small text-fg-muted"><Spinner />Listing files…</div>
 						{:else if explorer.listError}
-							<div class="flex flex-col items-start gap-[8px] px-[6px] py-[4px] text-[12px] leading-[1.45] text-red-text">
+							<div class="flex flex-col items-start gap-[8px] px-[6px] py-[4px] text-small text-danger-text">
 								{explorer.listError}
 								<div class="flex gap-[6px]">
-									<Button size="xs" variant="outline" onclick={() => void explorer.loadFiles()}>Try again</Button>
-									{#if onclose}<Button size="xs" variant="ghost" onclick={() => onclose()}>Close</Button>{/if}
+									<Button size="sm" variant="secondary" onclick={() => void explorer.loadFiles()}>Try again</Button>
+									{#if onclose}<Button size="sm" variant="ghost" onclick={() => onclose()}>Close</Button>{/if}
 								</div>
 							</div>
 						{:else if explorer.nodes.length === 0}
-							<span class="px-[6px] text-[12px] text-fg-4">{explorer.filter.trim() ? "No file matches." : "This repository has no files yet."}</span>
+							<span class="px-[6px] text-small text-fg-muted">{explorer.filter.trim() ? "No file matches." : "This repository has no files yet."}</span>
 						{:else}
 							<!-- svelte-ignore a11y_no_static_element_interactions -->
 							<div oncontextmenu={treeMenu}>
 								<RepoTree nodes={explorer.nodes} readonly={readOnly} ontoggle={(path) => explorer.toggleDir(path)} onopen={open} onstar={(path) => explorer.toggleStar(path)} onextract={(path) => extract({ path })} />
 							</div>
 							{#if explorer.truncated}
-								<span class="mt-[8px] block px-[6px] text-[11.5px] leading-[1.45] text-fg-5">Only the first files are listed: this repository is large.</span>
+								<span class="mt-[8px] block px-[6px] text-small text-fg-muted">Only the first files are listed: this repository is large.</span>
 							{/if}
 						{/if}
 					</div>
@@ -212,17 +212,18 @@
 
 		{#if shows("code")}
 			<div class={cx("flex min-h-0 min-w-0 flex-col", narrow && "flex-1")} data-explorer-code data-selection={explorer.selection ? `${explorer.selection.from}-${explorer.selection.to}` : undefined}>
-				<div class="flex flex-none items-center gap-[10px] border-b border-line-faint px-[14px] py-[8px] font-mono text-[12px] text-fg-3">
+				<div class="flex flex-none items-center gap-[10px] border-b border-line px-[14px] py-[8px] font-mono text-small text-fg-muted">
 					<span class="min-w-0 flex-1 truncate" title={explorer.path ?? undefined}>{explorer.path ?? repo.title}</span>
 					{#if explorer.path && !readOnly}
-						<button
-							type="button"
-							class="flex-none rounded-[6px] border-none bg-hover-3 px-[9px] py-[3px] font-sans text-[11px] text-fg hover:brightness-115"
+						<Button
+							size="sm"
+							variant="secondary"
+							class="flex-none font-sans"
 							title={explorer.selection ? "Extract the picked lines as a read-only block" : "Extract this file as a read-only block"}
 							onclick={extractOpen}
 						>
 							{explorer.selection ? "Extract these lines" : "Extract this file"}
-						</button>
+						</Button>
 					{/if}
 				</div>
 				<div class="flex min-h-0 flex-1 flex-col" data-explorer-lines>
@@ -233,10 +234,10 @@
 							{#each [62, 48, 71, 39, 55] as size (size)}<Skeleton width="{size}%" />{/each}
 						</div>
 					{:else if !explorer.path}
-						<p class="m-0 p-[14px] text-[12.5px] leading-[1.5] text-fg-4">{explorer.listing ? "" : "Choose a file on the left to read it."}</p>
+						<p class="m-0 p-[14px] text-small text-fg-muted">{explorer.listing ? "" : "Choose a file on the left to read it."}</p>
 					{:else}
 						{#if explorer.notice}
-							<p class="m-0 px-[14px] pt-[12px] text-[12.5px] leading-[1.5] text-fg-4">{explorer.notice}</p>
+							<p class="m-0 px-[14px] pt-[12px] text-small text-fg-muted">{explorer.notice}</p>
 						{/if}
 						{#if explorer.hasText}
 							{@const opened = explorer.path}
@@ -257,7 +258,7 @@
 					{/if}
 				</div>
 				{#if readOnly}
-					<div class="flex-none border-t border-line-faint px-[14px] py-[9px] text-[12px] text-fg-4">Read-only: highlights cannot be changed here.</div>
+					<div class="flex-none border-t border-line px-[14px] py-[9px] text-small text-fg-muted">Read-only: highlights cannot be changed here.</div>
 				{:else}
 					<HighlightComposer rangeLabel={explorer.targetLabel} note={explorer.note} buttonLabel={explorer.targetAction} onnote={(value) => (explorer.note = value)} onadd={() => explorer.add()} />
 				{/if}
@@ -265,8 +266,8 @@
 		{/if}
 
 		{#if shows("highlights")}
-			<div class={cx("flex min-h-0 flex-col gap-[8px] overflow-auto border-line-faint bg-input p-[12px]", narrow ? "flex-1" : "border-l")} data-explorer-highlights>
-				<span class="font-mono text-[10.5px] font-medium text-fg-4">HIGHLIGHTS · {list.length}</span>
+			<div class={cx("flex min-h-0 flex-col gap-[8px] overflow-auto border-line bg-bg p-[12px]", narrow ? "flex-1" : "border-l")} data-explorer-highlights>
+				<span class="text-small font-medium text-fg-muted">Highlights ({list.length})</span>
 				{#each list as highlight (highlight.id)}
 					<HighlightCard
 						kind={highlight.kind}
@@ -278,7 +279,7 @@
 						onopen={() => jump(highlight)}
 					/>
 				{/each}
-				<span class="text-[11.5px] leading-[1.45] text-fg-4">Highlights set priority. The agent can still read the whole repo.</span>
+				<span class="text-small text-fg-muted">Highlights set priority. The agent can still read the whole repo.</span>
 			</div>
 		{/if}
 	</div>

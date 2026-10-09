@@ -1,16 +1,16 @@
 ---
 title: Files
 slug: features/files
-description: Upload files, preview them on the canvas, browse and edit a workspace's files, and download them.
-section: Features
+description: Upload files, preview them on the board, browse and edit a workspace's files, and download them.
+section: How-to
+group: Plan on the board
 order: 3
-updated: 2026-10-05
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/lib/uploads.ts
   - apps/web/src/lib/code/FileWorkbench.svelte
   - apps/web/src/lib/code/CodeEditor.svelte
-  - apps/web/src/lib/code/CodeToolbar.svelte
   - apps/web/src/lib/code/workbench.svelte.ts
   - apps/web/src/lib/code/highlight.ts
   - apps/web/src/lib/canvas/blocks/File.svelte
@@ -23,11 +23,11 @@ covers:
 
 A workspace is a real directory on its runner. Everything you upload lands
 there, and so does anything an agent writes. Yard shows those files on the
-canvas and in the Files view.
+board and in the Files view.
 
 ## Uploading
 
-Choose **Upload** in the canvas toolbar, drop files on the canvas, or paste
+Choose **Upload** in the board toolbar, drop files on the board, or paste
 an image. Images become image blocks; anything else becomes a file block. A
 file can be at most 200 MB. The block appears at once and fills in when the
 upload finishes. Uploaded files go to the workspace's `uploads/` folder.
@@ -35,7 +35,7 @@ upload finishes. Uploaded files go to the workspace's `uploads/` folder.
 You can also drop files into a [note](notes.md), where they become
 attachments.
 
-## Previews on the canvas
+## Previews on the board
 
 A file block shows what is in the file, sized to the block:
 
@@ -55,9 +55,8 @@ back.
 
 ## The Files view
 
-**Files** is one of the view tabs at the top left of the canvas, next to the
-cursor picker: **Canvas · Files · Git** in a workspace, **Canvas · Spec ·
-Files · Git · Apps** on a project's page. Press `2` on a workspace (`3` on a
+In a workspace, **Files** in the top bar opens the Files view; on a
+project's page it is the **Files** tab. Press `2` on a workspace (`4` on a
 project) to get there. **Open in Files** on a file or image block, and a
 file name in a chat reply, open it too.
 
@@ -67,9 +66,10 @@ project's checkouts (its worktrees, and read-only checkouts marked as such).
 The tree is on the left and the open file on the right. It follows changes
 on the runner as they happen.
 
-- Each row has **Add to canvas** (or `⌘`/`Ctrl+Enter` on the row), which
-  puts the file on the canvas of the workspace or project it belongs to; a
-  dot marks files already there, and the toast's **Show on canvas** goes to
+- Each row has **Add to board** (or `⌘`/`Ctrl+Enter` on the row), which
+  puts the file on the workspace board, or into the project's context when it
+belongs to a project; a
+  dot marks files already there, and the toast's **Show on board** goes to
   the block.
 - The row's menu also copies or moves the file between a project and the
   workspace.

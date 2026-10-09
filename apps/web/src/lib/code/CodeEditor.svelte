@@ -11,6 +11,7 @@
 	 * ⌘/Ctrl+Shift+F and ⌘/Ctrl+click on an import are handed to the owner.
 	 */
 	import { onMount, untrack } from "svelte";
+	import { appearance } from "#lib/state/appearance.svelte.ts";
 	import { Spinner } from "@yard/shared/ui";
 	import type { Monaco, MonacoTheme } from "./monaco.ts";
 	import type { SpecifierHit } from "./navigation.ts";
@@ -84,7 +85,7 @@
 					readOnlyMessage: { value: "This file is read-only here." },
 					automaticLayout: true,
 					fontFamily: module.monoFont(),
-					fontSize: 12.5,
+					fontSize: 14,
 					lineHeight: 22,
 					minimap: { enabled: false },
 					scrollBeyondLastLine: false,
@@ -237,12 +238,21 @@
 	$effect(() => {
 		if (editor && api) api.monaco.editor.setTheme(api.themeName(theme));
 	});
+	// Light or dark changed: the theme is rebuilt from the new variables.
+	$effect(() => {
+		const loaded = api;
+		if (!editor || !loaded) return;
+		return appearance.subscribe(() => {
+			loaded.defineThemes();
+			loaded.monaco.editor.setTheme(loaded.themeName(theme));
+		});
+	});
 </script>
 
 <div class="relative min-h-0 min-w-0 flex-1" data-code-editor data-ready={editor ? "true" : "false"}>
 	<div bind:this={host} class="absolute inset-0"></div>
 	{#if failed}
-		<div class="absolute inset-0 grid place-items-center p-[20px] text-center text-[12.5px] text-paper-red">The editor could not be loaded. Check your connection and reload the page.</div>
+		<div class="absolute inset-0 grid place-items-center p-[20px] text-center text-small text-danger-text">The editor could not be loaded. Check your connection and reload the page.</div>
 	{:else if !editor}
 		<div class="absolute inset-0 grid place-items-center"><Spinner size={16} /></div>
 	{/if}
@@ -251,15 +261,15 @@
 <style>
 	/* Monaco draws decorations in its own DOM, outside this component's scope. */
 	:global(.yard-code-found) {
-		border-radius: 2px;
-		background: color-mix(in srgb, var(--color-amber) 38%, transparent);
+		border-radius: var(--radius-control);
+		background: color-mix(in srgb, var(--warn) 38%, transparent);
 	}
 	:global(.yard-code-marked) {
-		background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
 	}
 	:global(.yard-code-marked-gutter) {
 		margin-left: 3px;
 		width: 3px !important;
-		background: var(--color-accent);
+		background: var(--accent);
 	}
 </style>

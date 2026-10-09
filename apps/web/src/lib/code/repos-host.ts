@@ -30,7 +30,7 @@ export interface RepoHostOptions {
 	timeoutMs?: number;
 }
 
-const describe = (repo: Repo): string => repo.description?.trim() || `${repo.private ? "private" : "public"} · ${repo.defaultBranch}`;
+const describe = (repo: Repo): string => repo.description?.trim() || `${repo.private ? "Private" : "Public"}, ${repo.defaultBranch}`;
 
 export function createRepoHost(options: RepoHostOptions): RepoHost {
 	const { workspaceId, org, pollMs = 600, timeoutMs = 10 * 60_000 } = options;

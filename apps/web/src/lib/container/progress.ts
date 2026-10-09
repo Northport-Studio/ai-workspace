@@ -41,7 +41,7 @@ export function backgroundCaption(container: ContainerDto, now = Date.now()): st
 	const first = running[0];
 	if (!first) return "In background";
 	const command = first.command.length > 60 ? `${first.command.slice(0, 59)}…` : first.command;
-	return `In background: ${command} · ${ranFor(first.startedAt, now)}${running.length > 1 ? ` · +${running.length - 1} more` : ""}`;
+	return `In background: ${command}, ${ranFor(first.startedAt, now)}${running.length > 1 ? `, +${running.length - 1} more` : ""}`;
 }
 
 /** What the agent is doing, in the words the toolbar and the canvas block use. Null when it is idle. */
@@ -49,17 +49,17 @@ export function agentLine(container: ContainerDto): string | null {
 	if (container.agentState === "background") return backgroundCaption(container);
 	if (container.agentState !== "running") return null;
 	const live = activityLine(container);
-	if (container.status === "creating") return live ?? (container.flow === "direct" ? "setting up" : "agent writing spec.md");
-	if (container.status === "done") return live ? `${live} · was done` : "agent working · was done";
+	if (container.status === "creating") return live ?? (container.flow === "direct" ? "Setting up" : "Agent writing spec.md");
+	if (container.status === "done") return live ? `${live}, was done` : "Agent working, was done";
 	// Between tools, the progress file says where the work is.
 	const file = container.status === "ready" && !container.activity?.text ? fileProgress(container) : null;
-	if (file) return `agent running · step ${Math.min(file.total, file.done + 1)}/${file.total}${file.current ? ` · ${file.current.text}` : ""}`;
+	if (file) return `Agent running, step ${Math.min(file.total, file.done + 1)}/${file.total}${file.current ? `: ${file.current.text}` : ""}`;
 	if (live) return live;
-	if (container.status !== "ready") return "agent running";
+	if (container.status !== "ready") return "Agent running";
 	const plan = container.plan;
-	if (plan.length === 0) return "agent running";
+	if (plan.length === 0) return "Agent running";
 	const current = plan.findIndex((step) => step.status !== "completed");
-	return `agent running · step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
+	return `Agent running, step ${Math.min(plan.length, (current < 0 ? plan.length - 1 : current) + 1)}/${plan.length}`;
 }
 
 /** What the status label needs of a project's criteria (`containerStatusInfo`): N/M · K OPEN until they are ticked or accepted. */

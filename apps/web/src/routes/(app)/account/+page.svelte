@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, Pill, SettingRow, SettingsHeading, TextField } from "@yard/shared/ui";
+	import { Button, SettingRow, SettingsHeading, Status, TextField } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { accountSectionFromHash } from "#lib/state/settings-sections.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -45,27 +45,27 @@
 {#if user}
 	<div class="contents" data-account-section="profile">
 		<SettingsHeading first title="Profile" description="How you appear to the people you work with." />
-		<form class="flex flex-col gap-[14px] rounded-[12px] border border-line bg-surface-2 p-[16px]" onsubmit={saveProfile}>
+		<form class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[16px]" onsubmit={saveProfile}>
 			<TextField label="Name" name="name" autocomplete="name" value={name} oninput={(v) => (name = v)} />
 			<TextField label="Email" type="email" name="email" autocomplete="email" disabled value={user.email} />
-			<div class="-mt-[6px] flex flex-wrap items-center gap-[8px] text-[12px] text-fg-4">
+			<div class="-mt-[6px] flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
 				{#if user.emailVerified}
-					<Pill tone="green">verified</Pill>
+					<Status tone="ok" label="Verified" />
 					<span>This address is confirmed.</span>
 				{:else}
-					<Pill tone="amber">unverified</Pill>
+					<Status tone="warn" label="Unverified" />
 					<a href="/verify?next=%2Faccount">Verify email</a>
 				{/if}
 			</div>
-			{#if active === "profile" && auth.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{auth.error}</p>{/if}
+			{#if active === "profile" && auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
 			<div class="flex justify-end">
-				<Button type="submit" size="sm" loading={active === "profile" && auth.busy} disabled={!name.trim() || name.trim() === user.name}>Save</Button>
+				<Button variant="primary" type="submit" size="sm" loading={active === "profile" && auth.busy} disabled={!name.trim() || name.trim() === user.name}>Save</Button>
 			</div>
 		</form>
 
 		<SettingsHeading title="Session" />
 		<SettingRow label="Sign out" description="Ends the session on this device. Password, two-step sign-in and passkeys are under Security.">
-			<Button variant="outline" size="sm" loading={active === "signout" && auth.busy} onclick={signOut}>Sign out</Button>
+			<Button variant="secondary" size="sm" loading={active === "signout" && auth.busy} onclick={signOut}>Sign out</Button>
 		</SettingRow>
 	</div>
 {/if}

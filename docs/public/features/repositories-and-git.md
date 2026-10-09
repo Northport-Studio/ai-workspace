@@ -2,9 +2,10 @@
 title: Repositories and git
 slug: features/repositories-and-git
 description: Add GitHub repositories to a workspace, highlight and extract code, and commit, push and open pull requests as yourself.
-section: Features
+section: How-to
+group: Run a project
 order: 5
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -20,11 +21,10 @@ covers:
   - apps/web/src/lib/code/RepoExplorer.svelte
   - apps/web/src/lib/code/explorer.svelte.ts
   - apps/web/src/lib/code/repo-updates.svelte.ts
-  - apps/web/src/lib/code/GitView.svelte
   - apps/web/src/lib/code/WorktreeCard.svelte
   - apps/web/src/lib/code/git.svelte.ts
   - apps/web/src/lib/workspace/BottomArea.svelte
-  - apps/web/src/routes/**/git/+page.svelte
+  - apps/web/src/lib/code/GitView.svelte
   - apps/web/src/lib/state/github.svelte.ts
   - packages/shared/ui/canvas/RepoBlock.svelte
   - packages/shared/ui/container/WorktreeChecklist.svelte
@@ -52,10 +52,10 @@ branch, and go back to GitHub as commits and pull requests made by you.
 Two connections are needed, and Yard asks for each when it is missing:
 
 1. **The Yard GitHub App, once per organization.** An organization admin
-   installs it from **Settings → Repositories** on the GitHub account that
+   installs it under **Settings**, **Repositories**, on the GitHub account that
    owns the repositories. It decides which repositories Yard may see.
-2. **Your own GitHub account, once per person.** Go to **Account → GitHub**
-   and choose **Connect GitHub**, or **Use a token instead** to paste a
+2. **Your own GitHub account, once per person.** Under **Account settings**, **GitHub**,
+   choose **Connect GitHub**, or **Use a token instead** to paste a
    personal access token that can read and write contents and pull requests.
 
 You see only repositories that are both in the organization's installation
@@ -67,19 +67,19 @@ be renewed" with a **Reconnect** button.
 
 ## Adding a repository
 
-Choose **Add → Repository** in the canvas toolbar. Search the list and pick a
-repository to place it on the canvas. **Connect a repository…** adds one from
+Choose **Add** in the board toolbar, then **Repository**. Search the list and pick a
+repository to place it on the board. **Connect a repository…** adds one from
 your GitHub account to the organization, and **Create repository** makes a
 new private repository on GitHub and adds it.
 
 The repository block shows its name, its branch and its files once the copy
 is ready. It always says what is true now, without reloading the page:
 
-- **cloning…** or **fetching…** while the runner copies or updates it.
+- **Cloning…** or **Fetching…** while the runner copies or updates it.
 - **The runner is offline.**, with since when, while the workspace's runner
   is away.
 - If the last copy or update failed, why, when it happened and when it was
-  last tried (for example "4m ago · checked just now").
+  last tried (for example "4m ago, checked just now").
 
 A failure is not the last word. When the runner comes back, Yard tries the
 repository again, and it keeps trying every few minutes while the runner is
@@ -96,7 +96,7 @@ explorer change with it.
 The branch on the repository block is a dropdown. Pick another branch and the
 workspace reads that one from now on: the block's files, its code excerpts
 and the explorer all follow, and new projects start from it and open their
-pull requests against it. It cannot be changed while the canvas is
+pull requests against it. It cannot be changed while the board is
 read-only.
 
 ## Pull requests and branches
@@ -108,7 +108,7 @@ went) or its branches.
 
 Every row has **New project from this**. Pick what the project is for:
 **Work on it**, **Fix conflicts**, **Fix review comments / CI** or **Review**
-(a branch offers **Work on it** and **Review**). The Create project dialog
+(a branch offers **Work on it** and **Review**). The Write spec dialog
 opens with the repository block as context and instructions for that intent,
 which you can change.
 
@@ -131,7 +131,7 @@ team's service, a spec repository) can be marked read-only in a workspace:
 **Mark as read-only** in its block's **…** menu. A lock and "read-only"
 show on the block. From then on:
 
-- New projects only read it. The **Create spec** dialog shows it as
+- New projects only read it. The **Write spec** dialog shows it as
   read-only and cannot switch it to a worktree, and repositories the
   context names are checked out read-only.
 - No worktree of it is made: adding one from a project (or `yard worktree
@@ -153,10 +153,11 @@ branch: see [Test baselines](test-baselines.md).
 
 ## Workspace logo
 
-A workspace shows a small logo next to its name in the header, the
+A workspace shows a small logo next to its name in the top bar, the
 workspace switcher and the list of workspaces; without one it shows its
 initials. When the first repository is added, the picture of its owner on
-GitHub becomes the logo. Change it under **Settings → General → Logo**:
+GitHub becomes the logo. Change it in the workspace settings under
+**General**, **Logo**:
 **From GitHub** takes it from one of the workspace's repositories,
 **Upload…** takes a picture from your computer, and **Remove** goes back to
 the initials. A picture in Files becomes the logo with **Use as workspace
@@ -166,7 +167,7 @@ browser before they are saved.
 ## Browsing and highlighting
 
 Choose **Explore files** on the block, or double-click it, to open the
-explorer in a panel over the canvas. It has three columns:
+explorer in a panel over the board. It has three columns:
 
 - **Files**: the tree, with a filter. A star on a file highlights it.
 - **Code**: the open file with line numbers. Click a line number to pick it;
@@ -183,7 +184,7 @@ repository.
 With a file open, press **Extract this file**, or **Extract these lines**
 with lines picked. The code becomes a read-only block beside the repository
 block, joined to it by a line. Right-clicking a file in the tree offers
-**Extract as code block** too, and **Add to canvas as a file** for a plain
+**Extract as code block** too, and **Add to board as a file** for a plain
 file block.
 
 A Markdown file opens rendered, as a page, and a JSON file as a tree. Two

@@ -34,12 +34,12 @@ them can be changed later in **Settings**.
 1. **Organization**: its name and the address it lives at
    (`useyard.app/<your-org>`).
 2. **GitHub**: install the Yard GitHub App on the account that owns your
-   repositories. You can skip this and do it later from **Settings →
-   Repositories**.
+   repositories. You can skip this and do it later under **Settings**,
+   **Repositories**.
 3. **Storage**: where workspace files are backed up (Cloudflare R2, Amazon
    S3 or storage Yard manages) and how long deleted projects and archived
-   workspaces are kept. Bucket credentials are entered later in **Settings →
-   Storage & git**.
+   workspaces are kept. Bucket credentials are entered later under
+   **Settings**, **Storage & git**.
 4. **Models**: connect an agent. Agents run with each person's own account,
    inside containers: sign in to the one you use (Claude Code, Codex or
    Cursor); teammates connect theirs from their account page.
@@ -48,29 +48,30 @@ them can be changed later in **Settings**.
 ## Connect a runner
 
 A workspace needs a runner: the machine where its files, containers and
-agents live. An organization admin registers one under **Runners** in the
-organization's sidebar. Yard shows a one-line command with a token to run on
+agents live. An organization admin registers one from the **Runners** menu
+in the top bar. Yard shows a one-line command with a token to run on
 the machine; once it connects, the runner shows as online and new workspaces
 can use it. [Connect a runner](install/runner.md) has the details.
 
 ## Open a workspace
 
-From the workspace menu in the header, choose **New workspace…**, give it a
+From the workspace switcher in the top bar, choose **Create workspace**, give it a
 name, pick the runner it lives on (and whether it may use the runner's GPU)
 and, when the organization has several, the storage bucket. The workspace
-opens on its canvas. From there:
+opens on its board. From there:
 
 - paste or drop in images, files and links, or start a note;
 - add a repository from the toolbar;
 - invite people to the workspace from **Share**;
-- select the blocks that describe a task and choose **Create spec →** to
+- select the blocks that describe a task and choose **Write spec** to
   start a project.
 
-**Settings** at the bottom of the left sidebar opens the workspace's
-settings. Your avatar at the top right opens the account menu: your
-account, the organization's settings, its runners and hosters, and
-**Sign out**. `⌘K` (or `Ctrl+K`) searches the workspace's projects, blocks,
-settings and actions ([hotkeys](reference/hotkeys.md)).
+Your avatar at the top right opens the account menu: **Account settings**,
+**Appearance**, **Organisation settings** (for admins) and **Sign out**.
+On organization pages the top bar has the **Runners**, **Hosters** and
+**Settings** menus; in a workspace it has **Board**, **Projects** and
+**Files**, and **Workspace settings** holds the workspace's own settings. **Search** (`⌘K`, or `Ctrl+K`) searches the workspace's
+projects, blocks, settings and actions ([hotkeys](reference/hotkeys.md)).
 
-[Canvas basics](tutorials/canvas-basics.md) and [your first
+[Board basics](tutorials/canvas-basics.md) and [your first
 project](tutorials/first-project.md) walk through both.

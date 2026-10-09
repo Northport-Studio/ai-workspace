@@ -32,7 +32,7 @@
 	});
 	const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 	// Collapsed, git is not read: the header follows what the project knows, which stays live.
-	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(" · "));
+	const summary = $derived([plural(repo.dirty, "changed file"), ...(repo.commits ? [plural(repo.commits, "commit")] : [])].join(", "));
 
 	/** Below this width the commit list sits above the diff instead of beside it. */
 	const NARROW = 640;
@@ -70,7 +70,7 @@
 	});
 
 	const barStatus = $derived(
-		resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? ` · ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null,
+		resolving ? { text: "Resolving conflicts…", tone: "accent" as const } : git.operation ? { text: `A ${operationName(git.operation)} is half done${git.conflicted.length ? `, ${git.conflicted.length} in conflict` : ""}`, tone: "amber" as const } : null,
 	);
 
 	const statusOf = (file: GitFileChange): DiffFileStatus => (file.status === "U" ? "A" : file.status);
@@ -139,7 +139,7 @@
 			/>
 		</div>
 		{#if git.conflicts && (git.conflicts.loading || git.conflicts.files.length > 0 || git.mergeable === "conflicting") && !git.operation}
-			<div class="border-b border-line bg-paper-panel px-[10px] py-[8px]">
+			<div class="border-b border-line bg-bg-subtle px-[10px] py-[8px]">
 				<ConflictCard
 					title={git.pr?.state === "open" && git.mergeable === "conflicting" ? `#${git.pr.number} conflicts with ${git.baseLabel}` : `${git.baseLabel} conflicts with this branch`}
 					files={git.conflicts.files}
@@ -151,18 +151,18 @@
 				/>
 			</div>
 		{/if}
-		<div bind:this={body} class={cx("bg-paper-panel text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
+		<div bind:this={body} class={cx("bg-bg-subtle text-fg", width >= NARROW && "grid grid-cols-[240px_minmax(0,1fr)]")}>
 			<div class={cx("max-h-[320px] overflow-auto border-line p-[8px]", width >= NARROW ? "border-r" : "border-b")}>
 				{#if !git.loaded}
-					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-[12px] text-fg-4"><Spinner />Reading the worktree…</div>
+					<div class="flex items-center gap-[8px] px-[10px] py-[7px] text-small text-fg-muted"><Spinner />Reading the worktree…</div>
 				{:else}
 					<CommitList commits={git.commitItems} selected={git.selected} dirtyCount={git.dirty} onselect={(value) => git.select(value)} />
 				{/if}
 			</div>
 			<div class="flex min-w-0 flex-col gap-[8px] p-[10px]" data-git-diff>
-				<span class="truncate font-mono text-[10.5px] font-medium text-fg-4">{heading.toUpperCase()}</span>
+				<span class="truncate text-small font-medium text-fg-muted">{heading}</span>
 				{#if git.error}
-					<p class="m-0 text-[12px] leading-[1.45] text-red-text">{git.error}</p>
+					<p class="m-0 text-small text-danger-text">{git.error}</p>
 				{/if}
 				{#if uncommitted && !readOnly}
 					<CommitBox message={git.message} busy={git.busy === "commit"} disabled={git.dirty === 0} oninput={(value) => (git.message = value)} oncommit={() => void git.commit()} />
@@ -180,32 +180,32 @@
 						ondiscard={uncommitted && !readOnly ? () => (confirming = { kind: "discard", path: file.path }) : undefined}
 					>
 						{#if diff?.error}
-							<p class="m-0 px-[12px] py-[10px] text-[12px] text-red-text">{diff.error}</p>
+							<p class="m-0 px-[12px] py-[10px] text-small text-danger-text">{diff.error}</p>
 						{:else if file.binary}
-							<p class="m-0 px-[12px] py-[10px] text-[12px] text-fg-4">Binary file</p>
+							<p class="m-0 px-[12px] py-[10px] text-small text-fg-muted">Binary file</p>
 						{:else if diff && !diff.loading}
 							{#if diff.lines.length}
 								{@const rows = git.rowsOf(file.path, diff.lines)}
 								<DiffLines lines={rows} numbers maxHeight={420} />
 								{#if rows.length < diff.lines.length}
-									<div class="flex items-center gap-[10px] border-t border-line px-[12px] py-[8px] text-[12px] text-fg-4" data-diff-budget>
+									<div class="flex items-center gap-[10px] border-t border-line px-[12px] py-[8px] text-small text-fg-muted" data-diff-budget>
 										<span class="flex-1">Showing {rows.length} of {diff.lines.length} lines.</span>
-										<Button size="xs" variant="outline" onclick={() => git.showAll(file.path)}>Show the remaining {diff.lines.length - rows.length}</Button>
+										<Button size="sm" variant="secondary" onclick={() => git.showAll(file.path)}>Show the remaining {diff.lines.length - rows.length}</Button>
 									</div>
 								{/if}
 							{:else}
-								<p class="m-0 px-[12px] py-[10px] text-[12px] text-fg-4">No text changes.</p>
+								<p class="m-0 px-[12px] py-[10px] text-small text-fg-muted">No text changes.</p>
 							{/if}
 							{#if diff.truncated}
-								<p class="m-0 border-t border-line px-[12px] py-[8px] text-[12px] text-fg-4">Large diff: only its first part is shown.</p>
+								<p class="m-0 border-t border-line px-[12px] py-[8px] text-small text-fg-muted">Large diff: only its first part is shown.</p>
 							{/if}
 						{/if}
 					</DiffFileCard>
 				{:else}
 					{#if git.filesLoading || !git.loaded}
-						<div class="flex items-center gap-[8px] text-[12px] text-fg-4"><Spinner />Loading changes…</div>
+						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Loading changes…</div>
 					{:else}
-						<span class="text-[12px] text-fg-5">{git.selected === "all" ? "No changes on this branch yet." : "No changes."}</span>
+						<span class="text-small text-fg-muted">{git.selected === "all" ? "No changes on this branch yet." : "No changes."}</span>
 					{/if}
 				{/each}
 			</div>

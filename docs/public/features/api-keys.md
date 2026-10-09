@@ -2,9 +2,10 @@
 title: API keys
 slug: features/api-keys
 description: Create, rotate and revoke personal and organization API keys, choose their scopes, and approve the yard CLI's sign-in.
-section: Features
+section: How-to
+group: Connect and configure
 order: 14
-updated: 2026-10-03
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
   - apps/web/src/lib/state/api-keys.svelte.ts
@@ -25,11 +26,11 @@ without a browser. How to use one in a request is in the
 
 - A **personal key** acts as you, with the role you have right now in each
   organization. If your role changes, so does what the key can do. Make
-  them in **Account → API keys**.
+  them under **Account settings**, **API keys**.
 - An **organization key** acts for one organization only, for things like a
   deploy pipeline or a shared script. It acts as a **Member** or an
   **Admin**, chosen when it is made, and never more than the admin who made
-  it can do now. Organization admins make them in **Settings → API keys**.
+  it can do now. Organization admins make them under **Settings**, **API keys**.
 
 No key, whatever its scopes, can manage API keys, sessions, passwords,
 passkeys or two-step sign-in, sign in to agents, connect GitHub, or
@@ -40,7 +41,7 @@ approve a CLI sign-in.
 | Scope | Allows |
 | --- | --- |
 | **Read** | Listing and opening organizations, workspaces, files and chats. |
-| **Write** | Changing things: files, canvases, chats, and settings the owner may change. |
+| **Write** | Changing things: files, boards, chats, and settings the owner may change. |
 | **Runners** | Registering and managing runners. |
 
 Give a key only the scopes it needs. A new key starts with **Read**.
@@ -89,7 +90,8 @@ requests a minute.
    **Confirm and sign in**. If you did not just run `yard login`, choose
    **This was not me**.
 
-The CLI receives its key and the key appears in **Account → API keys**,
+The CLI receives its key and the key appears under **Account settings**,
+**API keys**,
 where you can revoke it like any other. `yard logout` revokes it too.
 
 See [installing the CLI](../install/cli.md) and the

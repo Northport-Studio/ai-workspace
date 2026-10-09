@@ -1,27 +1,23 @@
 <script lang="ts">
 	import { untrack } from "svelte";
-	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
-	import { Avatar, Banner, Button, Logo, Menu, MenuDivider, MenuItem, NavRow, OrgSwitcher, Spinner, UserBadge } from "@yard/shared/ui";
+	import { isOrgAdmin } from "@yard/shared";
+	import { Banner, Button, Logo, NavMenu, Spinner } from "@yard/shared/ui";
+	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
+	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { LAST_ORG_KEY, ROLE_LABEL } from "#lib/state/nav.ts";
+	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
+	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { OrgState, setOrgState } from "#lib/state/orgs.svelte.ts";
-	import { RunnersState } from "#lib/state/runners.svelte.ts";
-	import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
+	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+	import { provideOrgNav, WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
+	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 
 	let { children } = $props();
 
 	const org = setOrgState(new OrgState());
 	const slug = $derived(page.params.org ?? "");
-
-	// Below 768px the sidebar becomes a top bar. Only one of the two is rendered.
-	const narrow = new MediaQuery("max-width: 767px");
-
-	let switcherOpen = $state(false);
-	let userMenuOpen = $state(false);
-	let userAnchor = $state<HTMLElement | null>(null);
 
 	$effect(() => {
 		const wanted = slug;
@@ -37,142 +33,158 @@
 
 	const base = $derived(`/${slug}`);
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
-	// A workspace is a full-window surface: while one is open the organization chrome is not rendered,
+	// A workspace is a full-window surface with its own top bar: while one is open this chrome is not rendered,
 	// so nothing behind the workspace frame can be focused or is read out.
 	const inWorkspace = $derived(path.startsWith(`${base}/w/`));
+	const admin = $derived(isOrgAdmin(org.org?.role));
 
-	// The counters next to Workspaces and Runners. Refreshed whenever an organization page is shown.
-	const workspaces = new WorkspacesState(() => org.org?.id);
-	const runners = new RunnersState(() => org.org?.id);
+	// The top bar: switchers, the organisation's menus and their counts, the projects that need you.
+	const nav = provideOrgNav(
+		new WorkspaceNav(
+			() => org.org?.id,
+			() => slug,
+		),
+	);
 	$effect(() => {
-		void path;
+		if (!org.org?.id || inWorkspace) return;
+		return nav.workspaces.watch();
+	});
+	$effect(() => {
 		if (!org.org?.id || inWorkspace) return;
 		untrack(() => {
-			void workspaces.load();
-			void runners.load();
+			void nav.runners.load();
+			void nav.hosters.load();
 		});
 	});
+	// "Needs you": the open projects of every workspace, read again when the list changes.
+	$effect(() => {
+		void nav.workspaces.workspaces;
+		if (!nav.workspaces.loaded || inWorkspace) return;
+		untrack(() => void nav.loadProjects());
+	});
+	$effect(() => {
+		if (nav.newOpen && org.org?.id) return nav.runners.watch();
+	});
 
-	const nav = $derived([
-		{ label: "Workspaces", href: base, active: path === base, count: workspaces.loaded && !workspaces.error ? workspaces.workspaces.length : undefined },
-		{ label: "Runners", href: `${base}/runners`, active: path.startsWith(`${base}/runners`), count: runners.loaded && !runners.error ? runners.runners.length : undefined },
-		{ label: "Hosters", href: `${base}/hosters`, active: path.startsWith(`${base}/hosters`), count: undefined },
-		{ label: "Settings", href: `${base}/settings`, active: path.startsWith(`${base}/settings`), count: undefined },
+	const onRunners = $derived(path.startsWith(`${base}/runners`));
+	const onHosters = $derived(path.startsWith(`${base}/hosters`));
+	const onSettings = $derived(path.startsWith(`${base}/settings`) || path.startsWith("/account"));
+	const links = $derived([
+		{ label: "All workspaces", href: base, current: path === base },
+		{ label: "Runners", href: `${base}/runners`, count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
+		{ label: "Hosters", href: `${base}/hosters`, count: nav.hosters.loaded ? nav.hosters.hosters.length : undefined, current: onHosters },
+		{ label: "Settings", href: `${base}/settings`, current: onSettings },
 	]);
 
-	const orgOptions = $derived(auth.orgs.map((o) => ({ id: o.id, name: o.id === org.org?.id ? org.org.name : o.name })));
-	const currentId = $derived(org.org?.id ?? auth.orgs.find((o) => o.slug === slug)?.id ?? "");
-	const roleLabel = $derived(org.org ? ROLE_LABEL[org.org.role] : "");
+	const palette = new CommandPalette({
+		session: () => null,
+		orgSlug: () => slug,
+		orgAdmin: () => admin,
+		canTerminal: () => false,
+		newWorkspace: () => nav.openNew(),
+		share: () => {},
+		signOut: async () => {
+			if (await auth.signOut()) await goto("/signin");
+		},
+		workspaces: () => nav.workspaces.workspaces,
+	});
 
-	function selectOrg(id: string) {
-		switcherOpen = false;
-		const target = auth.orgs.find((o) => o.id === id);
-		if (target && target.slug !== slug) goto(`/${target.slug}`);
-	}
-
-	function newOrg() {
-		switcherOpen = false;
-		goto("/setup");
-	}
-
-	async function signOut() {
-		if (await auth.signOut()) await goto("/signin");
+	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
+		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
+		if (href) await goto(href);
 	}
 </script>
 
-{#snippet switcher()}
-	<OrgSwitcher orgs={orgOptions} {currentId} open={switcherOpen} ontoggle={() => (switcherOpen = !switcherOpen)} onselect={selectOrg} oncreate={newOrg} />
-{/snippet}
-
-{#snippet userMenu(placement: "top-start" | "bottom-end")}
-	{#if userMenuOpen}
-		<Menu anchor={userAnchor} {placement} width={200} label="Account" onclose={() => (userMenuOpen = false)}>
-			<MenuItem onselect={() => goto("/account")}>Account</MenuItem>
-			<MenuDivider />
-			<MenuItem onselect={signOut}>Sign out</MenuItem>
-		</Menu>
-	{/if}
-{/snippet}
-
 {#if org.notFound}
-	<div class="grid min-h-screen place-items-center bg-bg p-[24px] text-fg" data-page="org-not-found">
-		<div class="flex max-w-[380px] flex-col items-center gap-[14px] text-center">
+	<div class="grid min-h-screen place-items-center bg-bg p-6 text-fg" data-page="org-not-found">
+		<div class="flex max-w-[400px] flex-col items-center gap-4 text-center">
 			<Logo href="/" />
-			<h1 class="m-0 mt-[10px] text-[28px] font-semibold tracking-[-.02em]">Organization not found</h1>
-			<p class="m-0 text-[14px] leading-[1.5] text-fg-3">
-				There is no organization at <span class="break-all font-mono text-[13px] text-fg-2">useyard.app/{slug}</span>, or you are not a member of it.
+			<h1 class="m-0 mt-2 text-h2 font-bold">Organisation not found</h1>
+			<p class="m-0 text-body text-fg-muted">
+				There is no organisation at <span class="break-all font-mono text-small text-fg">useyard.app/{slug}</span>, or you are not a member of it.
 			</p>
-			<Button variant="outline" href="/app">Go to your organizations</Button>
+			<Button variant="secondary" href="/app">Go to your organisations</Button>
 		</div>
 	</div>
 {:else}
-	<div class="flex min-h-screen flex-col bg-bg text-fg md:h-screen md:flex-row md:overflow-hidden">
-		{#if inWorkspace}
-			<!-- The workspace frame covers the window. -->
-		{:else if narrow.current}
-			<header class="sticky top-0 z-20 flex flex-none flex-col gap-[6px] border-b border-line-faint bg-bg-deep px-[10px] pb-[8px] pt-[8px]">
-				<div class="flex items-center gap-[8px]">
-					<Logo href={base} markOnly size={20} label="Yard home" />
-					<div class="min-w-0 max-w-[240px] flex-1">{@render switcher()}</div>
-					<div class="flex-1"></div>
-					<FeedbackButton where={{ orgId: org.org?.id }} />
-					{#if auth.user}
-						<button
-							bind:this={userAnchor}
-							type="button"
-							aria-label="Account menu"
-							aria-haspopup="menu"
-							aria-expanded={userMenuOpen}
-							class={["flex-none rounded-full border-none p-[4px] transition-colors duration-100", userMenuOpen ? "bg-hover" : "bg-transparent hover:bg-white/4"]}
-							onclick={() => (userMenuOpen = !userMenuOpen)}
-						>
-							<Avatar name={auth.user.name} seed={auth.user.id} size={26} />
-						</button>
-						{@render userMenu("bottom-end")}
-					{/if}
-				</div>
-				<nav aria-label="Organization" class="-mx-[10px] flex gap-[4px] overflow-x-auto px-[10px]">
-					{#each nav as item (item.href)}
-						<div class="flex-none"><NavRow label={item.label} href={item.href} active={item.active} count={item.count} /></div>
-					{/each}
-				</nav>
-			</header>
-		{:else}
-			<aside class="flex w-[240px] flex-none flex-col gap-[4px] border-r border-line-faint bg-bg-deep px-[10px] py-[14px]">
-				<div class="flex items-center gap-[6px] pl-[6px]">
-					<Logo href={base} markOnly size={20} label="Yard home" />
-					<div class="min-w-0 flex-1">{@render switcher()}</div>
-				</div>
-				<div class="h-[10px] flex-none"></div>
-				<nav aria-label="Organization" class="flex flex-col gap-[4px]">
-					{#each nav as item (item.href)}
-						<NavRow label={item.label} href={item.href} active={item.active} count={item.count} />
-					{/each}
-				</nav>
-				<div class="flex-1"></div>
-				<FeedbackButton variant="row" where={{ orgId: org.org?.id }} />
-				{#if auth.user}
-					<div bind:this={userAnchor}>
-						<UserBadge name={auth.user.name} role={roleLabel} seed={auth.user.id} onclick={() => (userMenuOpen = !userMenuOpen)} />
-					</div>
-					{@render userMenu("top-start")}
-				{/if}
-			</aside>
+	<div class="flex min-h-screen flex-col bg-bg text-fg">
+		{#if !inWorkspace}
+			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()}>
+				{#snippet menus()}
+					<NavMenu
+						id="runners"
+						label="Runners"
+						count={nav.runners.loaded ? nav.runners.runners.length : undefined}
+						countLabel="runners"
+						current={onRunners}
+						open={nav.menu === "runners"}
+						ontoggle={(open) => nav.toggle("runners", open)}
+						groups={nav.runnerGroups()}
+						actions={[
+							{ id: "all", label: "All runners", href: `${base}/runners`, icon: "server" },
+							...(admin ? [{ id: "connect", label: "Connect a runner", href: `${base}/runners?register=1`, icon: "plus" as const }] : []),
+						]}
+						description="Runners are the machines your workspaces and agents run on: yours, or a server of the organisation."
+						searchLabel="Find a runner"
+						query={nav.queries.runners}
+						onquery={(q) => nav.setQuery("runners", q)}
+						loading={!nav.runners.loaded}
+						empty="No runners yet."
+					/>
+					<NavMenu
+						id="hosters"
+						label="Hosters"
+						count={nav.hosters.loaded && nav.hosters.hosters.length ? nav.hosters.hosters.length : undefined}
+						countLabel="hosters"
+						current={onHosters}
+						open={nav.menu === "hosters"}
+						ontoggle={(open) => nav.toggle("hosters", open)}
+						groups={nav.hosterGroups()}
+						actions={[{ id: "all", label: "All hosters", href: `${base}/hosters`, icon: "globe" }]}
+						description="Hosters run the apps of your projects (a web front end, an API, a database) so people can try them."
+						searchLabel="Find a hoster"
+						query={nav.queries.hosters}
+						onquery={(q) => nav.setQuery("hosters", q)}
+						loading={!nav.hosters.loaded}
+						empty="No hosters yet. An organisation admin registers one on the Hosters page."
+					/>
+					<NavMenu
+						id="settings"
+						label="Settings"
+						current={onSettings}
+						open={nav.menu === "settings"}
+						ontoggle={(open) => nav.toggle("settings", open)}
+						groups={nav.settingsGroups(admin, path)}
+						actions={[
+							{ id: "account", label: "Account settings", href: "/account", icon: "user" },
+							{ id: "appearance", label: "Appearance", href: "/account/appearance", icon: "sun" },
+						]}
+						description="Settings of the organisation (members, repositories, storage) and of your own account."
+						searchLabel="Find a setting"
+						query={nav.queries.settings}
+						onquery={(q) => nav.setQuery("settings", q)}
+					/>
+				{/snippet}
+			</AppTopBar>
 		{/if}
 
-		<main class="min-w-0 flex-1 md:overflow-auto">
-			<div class="mx-auto box-content flex max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]">
+		<main class="min-w-0 flex-1">
+			<div class={inWorkspace ? "contents" : "mx-auto box-content flex max-w-[1100px] flex-col gap-6 px-4 pb-16 pt-6 md:px-8 md:pt-8"}>
 				{#if org.org}
 					{@render children()}
 				{:else if org.error}
 					<Banner tone="red">
 						{org.error}
-						{#snippet action()}<Button variant="outline" size="xs" onclick={() => org.load(slug)}>Try again</Button>{/snippet}
+						{#snippet action()}<Button variant="secondary" size="sm" onclick={() => org.load(slug)}>Try again</Button>{/snippet}
 					</Banner>
 				{:else}
-					<div class="flex justify-center py-[80px]"><Spinner size={18} /></div>
+					<div class="flex justify-center py-20"><Spinner size={20} /></div>
 				{/if}
 			</div>
 		</main>
 	</div>
+	{#if !inWorkspace}<PaletteHost {palette} placeholder="Search workspaces, settings and actions" />{/if}
+	{#if nav.newOpen}
+		<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{slug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
+	{/if}
 {/if}

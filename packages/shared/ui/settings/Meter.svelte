@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		/** What is measured: "CPU", "Memory". The accessible name. */
@@ -19,18 +20,19 @@
 	const fraction = $derived(value === null || Number.isNaN(value) ? 0 : Math.min(1, Math.max(0, value)));
 	/** Severity rides on the fill: calm below 75%, a warning to 90%, then critical. The words beside it say the same. */
 	const level = $derived(stale || value === null ? "none" : fraction >= 0.9 ? "critical" : fraction >= 0.75 ? "warning" : "ok");
-	const FILL = { none: "bg-fg-7", ok: "bg-accent", warning: "bg-amber-solid", critical: "bg-red-solid" };
-	const TRACK = { none: "bg-line-soft", ok: "bg-accent/18", warning: "bg-amber-tint/18", critical: "bg-red-tint/18" };
+	const FILL = { none: "bg-fg-muted", ok: "bg-gray-11", warning: "bg-warn", critical: "bg-danger" };
+	const TRACK = { none: "bg-line", ok: "bg-surface-active", warning: "bg-warn-bg", critical: "bg-danger-bg" };
 </script>
 
-<div class={cx("flex min-w-0 items-center gap-[8px] font-mono text-[11px]", stale ? "text-fg-6" : "text-fg-3")} data-meter={label} data-level={level}>
-	{#if showLabel}<span class="w-[30px] flex-none text-[10px] text-fg-5">{label}</span>{/if}
-	<div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} aria-valuetext={text} class={cx("h-[4px] min-w-[36px] flex-1 overflow-hidden rounded-[2px]", TRACK[level])}>
-		<div class={cx("h-full rounded-[2px] transition-[width] duration-300", FILL[level])} style="width:{fraction * 100}%"></div>
+<div class="flex min-w-0 items-center gap-2 text-small text-fg-muted" data-meter={label} data-level={level}>
+	{#if showLabel}<span class="w-9 flex-none text-small text-fg-muted">{label}</span>{/if}
+	<div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)} aria-valuetext={text} class={cx("h-1 min-w-9 flex-1 overflow-hidden rounded-full", TRACK[level])}>
+		<div class={cx("h-full", FILL[level])} style="width:{fraction * 100}%"></div>
 	</div>
 	{#if text}
-		<span class="flex-none whitespace-nowrap tabular-nums">
-			{text}{#if level === "warning" || level === "critical"}<span class={cx("pl-[5px]", level === "critical" ? "text-red-text" : "text-amber")}>{level === "critical" ? "● near limit" : "▲ high"}</span>{/if}
+		<!-- The status word goes under the reading where the row is narrow, rather than past its edge. -->
+		<span class="flex flex-wrap items-center justify-end gap-x-2 whitespace-nowrap tabular-nums">
+			{text}{#if level === "critical"}<Status variant="plain" tone="danger" label="Near limit" />{:else if level === "warning"}<Status variant="plain" tone="warn" label="High" />{/if}
 		</span>
 	{/if}
 </div>

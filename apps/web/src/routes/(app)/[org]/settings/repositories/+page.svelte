@@ -2,7 +2,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, ConfirmDialog, EmptyState, Icon, Pill, RepoRow, SettingsHeading, SettingsPanel, Skeleton } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, EmptyState, Icon, RepoRow, SettingsHeading, SettingsPanel, Skeleton, Status } from "@yard/shared/ui";
 	import ConfigDialog from "#lib/apps/ConfigDialog.svelte";
 	import { OrgAppsState } from "#lib/apps/org-apps.svelte.ts";
 	import AddRepoPanel from "#lib/repos/AddRepoPanel.svelte";
@@ -104,7 +104,7 @@
 {#snippet skeletonRows(count: number)}
 	<SettingsPanel variant="list" aria-busy="true" aria-label="Loading">
 		{#each { length: count }, i (i)}
-			<div class={["flex flex-col gap-[8px] px-[2px] py-[12px]", i > 0 && "border-t border-line-dim"]}>
+			<div class={["flex flex-col gap-[8px] px-[2px] py-[12px]", i > 0 && "border-t border-line"]}>
 				<Skeleton width={i % 2 ? 150 : 190} />
 				<Skeleton width={i % 2 ? 230 : 170} />
 			</div>
@@ -113,13 +113,13 @@
 {/snippet}
 
 {#if org}
-	<div class="contents" data-page="settings-repositories">
+	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-repositories">
 		<SettingsHeading first title="GitHub App" description="Repos workspaces can mount, via the GitHub App. Install it on the GitHub account that owns your repositories." />
 
 		{#if github.error && !github.status}
 			<Banner tone="red">
 				{github.error}
-				{#snippet action()}<Button variant="outline" size="xs" onclick={() => github.load()}>Try again</Button>{/snippet}
+				{#snippet action()}<Button variant="secondary" size="sm" onclick={() => github.load()}>Try again</Button>{/snippet}
 			</Banner>
 		{:else if !github.status}
 			{@render skeletonRows(1)}
@@ -128,26 +128,26 @@
 		{:else}
 			<SettingsPanel variant="list" data-installations>
 				{#each github.installations as installation, i (installation.id)}
-					<div class={["flex flex-wrap items-center gap-x-[11px] gap-y-[6px] px-[2px] py-[10px]", i > 0 && "border-t border-line-dim"]}>
-						<span class="flex-none text-fg-3"><Icon name="github" size={16} /></span>
+					<div class={["flex flex-wrap items-center gap-x-[11px] gap-y-[6px] px-[2px] py-[10px]", i > 0 && "border-t border-line"]}>
+						<span class="flex-none text-fg-muted"><Icon name="github" size={16} /></span>
 						<span class="flex min-w-[140px] flex-1 flex-wrap items-baseline gap-x-[8px]">
-							<span class="font-mono text-[13px] font-semibold">{installation.accountLogin}</span>
-							<span class="text-[12px] text-fg-4">{ACCOUNT_TYPE[installation.accountType] ?? installation.accountType}</span>
+							<span class="text-body font-semibold">{installation.accountLogin}</span>
+							<span class="text-small text-fg-muted">{ACCOUNT_TYPE[installation.accountType] ?? installation.accountType}</span>
 						</span>
-						{#if installation.suspended}<Pill tone="amber">suspended</Pill>{:else}<Pill tone="green">installed</Pill>{/if}
-						{#if orgState.isAdmin}<Button variant="ghost" size="xs" onclick={() => (removingInstallation = installation)}>Remove</Button>{/if}
+						{#if installation.suspended}<Status tone="warn" label="Suspended" />{:else}<Status tone="ok" label="Installed" />{/if}
+						{#if orgState.isAdmin}<Button variant="ghost" size="sm" onclick={() => (removingInstallation = installation)}>Remove</Button>{/if}
 					</div>
 				{:else}
-					<p class="m-0 px-[2px] py-[12px] text-[13px] leading-[1.5] text-fg-4">
+					<p class="m-0 px-[2px] py-[12px] text-small text-fg-muted">
 						The GitHub App is not installed for {org.name} yet. {orgState.isAdmin ? "Install it to choose which repositories Yard can see." : "Ask an admin to install it."}
 					</p>
 				{/each}
 				{#if orgState.isAdmin}
-					<div class="flex flex-wrap items-center gap-[10px] border-t border-line-dim px-[2px] py-[10px]">
-						<Button variant={github.installations.length ? "outline" : "primary"} size="sm" loading={github.busy === "install"} onclick={install}>
+					<div class="flex flex-wrap items-center gap-[10px] border-t border-line px-[2px] py-[10px]">
+						<Button variant={github.installations.length ? "secondary" : "primary"} size="sm" loading={github.busy === "install"} onclick={install}>
 							{github.installations.length ? "Install on another account" : "Install GitHub App"}
 						</Button>
-						<span class="min-w-[180px] flex-1 text-[12px] text-fg-5">Opens GitHub, where you pick the account and its repositories.</span>
+						<span class="min-w-[180px] flex-1 text-small text-fg-muted">Opens GitHub, where you pick the account and its repositories.</span>
 					</div>
 				{/if}
 			</SettingsPanel>
@@ -160,7 +160,7 @@
 		{#if repos.error && !repos.loaded}
 			<Banner tone="red">
 				{repos.error}
-				{#snippet action()}<Button variant="outline" size="xs" onclick={() => repos.load()}>Try again</Button>{/snippet}
+				{#snippet action()}<Button variant="secondary" size="sm" onclick={() => repos.load()}>Try again</Button>{/snippet}
 			</Banner>
 		{:else if !repos.loaded}
 			{@render skeletonRows(2)}
@@ -169,11 +169,11 @@
 		{:else}
 			<SettingsPanel variant="list" as="ul" data-repo-list>
 				{#each repos.repos as repo, i (repo.id)}
-					<li class={i > 0 ? "border-t border-line-dim" : ""}>
+					<li class={i > 0 ? "border-t border-line" : ""}>
 						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
 							{#snippet trailing()}
 								{#if orgState.isAdmin}
-									<Button variant="ghost" size="xs" disabled={repos.busy === repo.id} onclick={() => (disconnecting = repo)}>Disconnect</Button>
+									<Button variant="ghost" size="sm" disabled={repos.busy === repo.id} onclick={() => (disconnecting = repo)}>Disconnect</Button>
 								{/if}
 							{/snippet}
 						</RepoRow>
@@ -188,22 +188,22 @@
 			<SettingsPanel variant="list" as="ul" data-org-apps>
 				{#each repos.repos as repo, i (repo.id)}
 					{@const configs = orgApps.configs.get(repo.slug) ?? []}
-					<li class={["flex flex-col gap-[4px] px-[2px] py-[10px]", i > 0 && "border-t border-line-dim"]} data-org-apps-repo={repo.slug}>
+					<li class={["flex flex-col gap-[4px] px-[2px] py-[10px]", i > 0 && "border-t border-line"]} data-org-apps-repo={repo.slug}>
 						<div class="flex flex-wrap items-center gap-[8px]">
-							<span class="min-w-0 flex-1 truncate font-mono text-[13px] font-semibold">{repo.fullName}</span>
-							{#if orgState.isAdmin}<Button variant="ghost" size="xs" onclick={() => orgApps.add(repo.slug)}>+ App</Button>{/if}
+							<span class="min-w-0 flex-1 truncate font-mono text-small font-semibold">{repo.fullName}</span>
+							{#if orgState.isAdmin}<Button variant="ghost" size="sm" onclick={() => orgApps.add(repo.slug)}><Icon name="plus" size={16} />Add app</Button>{/if}
 						</div>
 						{#each configs as config (config.id)}
 							<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[4px] pl-[12px]">
-								<span class="font-mono text-[12.5px]">{config.name}</span>
-								<span class="min-w-0 flex-1 truncate text-[12px] text-fg-4">{config.spec.kind === "database" && config.spec.engine ? `database · ${config.spec.engine}` : config.spec.kind}{config.disabled ? " · hidden" : ""}</span>
+								<span class="font-mono text-small">{config.name}</span>
+								<span class="min-w-0 flex-1 truncate text-small text-fg-muted">{config.spec.kind === "database" && config.spec.engine ? `Database, ${config.spec.engine}` : config.spec.kind.charAt(0).toUpperCase() + config.spec.kind.slice(1)}{config.disabled ? ", hidden" : ""}</span>
 								{#if orgState.isAdmin}
-									<Button variant="ghost" size="xs" onclick={() => orgApps.edit(config)}>Edit</Button>
-									<Button variant="ghost" size="xs" loading={orgApps.busy === config.id} onclick={() => void orgApps.remove(config)}>Delete</Button>
+									<Button variant="ghost" size="sm" onclick={() => orgApps.edit(config)}>Edit</Button>
+									<Button variant="ghost" size="sm" loading={orgApps.busy === config.id} onclick={() => void orgApps.remove(config)}>Delete</Button>
 								{/if}
 							</div>
 						{:else}
-							<span class="pl-[12px] text-[12px] text-fg-5">No default apps.</span>
+							<span class="pl-[12px] text-small text-fg-muted">No default apps.</span>
 						{/each}
 					</li>
 				{/each}

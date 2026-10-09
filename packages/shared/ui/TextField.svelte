@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cx } from "./cx.ts";
+	import Icon from "./Icon.svelte";
 
 	interface Props {
 		value: string;
@@ -48,7 +49,8 @@
 		onblur,
 	}: Props = $props();
 
-	const PAD = { sm: "p-[8px] text-[12.5px] rounded-[7px]", md: "p-[11px] text-[14px] rounded-[9px]", lg: "p-[12px] text-[14px] rounded-[10px]" };
+	/** `sm` 32px for toolbars, `md` 40px, `lg` 44px for sign-in forms. */
+	const PAD = { sm: "h-8 px-2.5 text-small", md: "h-10 px-3 text-body", lg: "h-11 px-3 text-body" };
 
 	function keydown(event: KeyboardEvent) {
 		onkeydown?.(event);
@@ -56,17 +58,16 @@
 	}
 </script>
 
-<label class={cx("flex flex-col gap-[7px] text-[12.5px] text-fg-3", klass)}>
-	{#if label}<span>{label}</span>{/if}
+<label class={cx("flex flex-col gap-1.5 text-small text-fg", klass)}>
+	{#if label}<span class="font-medium">{label}</span>{/if}
 	<span
 		class={cx(
-			"flex items-center overflow-hidden border transition-colors duration-100 focus-within:border-accent/70",
-			error ? "border-red-tint/60" : "border-line-3",
-			inset ? "bg-input" : "bg-surface",
-			size === "sm" ? "rounded-[7px]" : size === "lg" ? "rounded-[10px]" : "rounded-[9px]",
+			"flex items-center overflow-hidden rounded-control border transition-colors duration-150 focus-within:border-focus has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-focus",
+			error ? "border-danger" : "border-gray-9",
+			inset ? "bg-surface" : "bg-surface",
 		)}
 	>
-		{#if prefix}<span class="pl-[11px] font-mono text-[13px] text-fg-5">{prefix}</span>{/if}
+		{#if prefix}<span class="pl-3 font-mono text-small text-fg-muted">{prefix}</span>{/if}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			{type}
@@ -81,13 +82,15 @@
 			{onblur}
 			aria-invalid={error ? true : undefined}
 			class={cx(
-				"min-w-0 flex-1 border-none bg-transparent text-fg outline-none",
+				"min-w-0 flex-1 border-none bg-transparent text-fg outline-none! placeholder:text-fg-muted",
 				PAD[size],
 				prefix && "pl-[2px]",
-				mono && "font-mono !text-[13px]",
+				mono && "font-mono",
 				disabled && "opacity-60",
 			)}
 		/>
 	</span>
-	{#if error}<span class="text-[11.5px] text-red-text">{error}</span>{:else if hint}<span class="text-[11.5px] text-fg-5">{hint}</span>{/if}
+	{#if error}
+		<span class="flex items-start gap-1.5 text-small text-danger-text" role="alert"><Icon name="alert" size={16} class="mt-0.5" />{error}</span>
+	{:else if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
 </label>

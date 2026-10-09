@@ -57,29 +57,29 @@
 		onchange(entries.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 	}
 
-	const field = "h-[30px] min-w-0 rounded-[7px] border border-paper-line-3 bg-paper-white px-[9px] font-mono text-[12px] text-ink outline-none placeholder:text-ink-5 focus:border-paper-accent disabled:opacity-60";
+	const field = "h-8 min-w-0 rounded-control border border-line-strong bg-surface px-2 font-mono text-small text-fg placeholder:text-fg-muted disabled:opacity-60";
 </script>
 
-<div class="flex flex-col gap-[8px] text-ink" data-env-editor data-env-count={entries.length}>
+<div class="flex flex-col gap-[8px] text-fg" data-env-editor data-env-count={entries.length}>
 	{#if entries.length}
 		<div class="flex flex-col gap-[6px]">
 			{#each entries as row, i (i)}
-				<div class="flex flex-wrap items-center gap-[6px] rounded-[9px] border border-paper-line bg-paper px-[8px] py-[6px]" data-env-row={row.name}>
-					<input class="{field} flex-[1_1_140px]" aria-label="Name" placeholder="NAME" spellcheck="false" value={row.name} disabled={readOnly} oninput={(event) => update(i, { name: event.currentTarget.value.trim() })} />
+				<div class="flex flex-wrap items-center gap-[6px] rounded-panel border border-line bg-surface px-[8px] py-[6px]" data-env-row={row.name}>
+					<input class="{field} flex-[1_1_140px]" aria-label="Name" placeholder="Name" spellcheck="false" value={row.name} disabled={readOnly} oninput={(event) => update(i, { name: event.currentTarget.value.trim() })} />
 					<input
 						class="{field} flex-[2_1_180px]"
 						aria-label="Value of {row.name || 'the variable'}"
 						type={row.secret ? "password" : "text"}
 						autocomplete="off"
 						spellcheck="false"
-						placeholder={row.secret && row.set && row.value === null ? "set · type to replace" : "value"}
+						placeholder={row.secret && row.set && row.value === null ? "Set. Type to replace it" : "Value"}
 						value={row.value ?? ""}
 						disabled={readOnly}
 						oninput={(event) => update(i, { value: event.currentTarget.value })}
 					/>
-					<span class="flex flex-none items-center gap-[6px] px-[2px] text-[11.5px] text-ink-3">
+					<span class="flex flex-none items-center gap-[6px] px-[2px] text-small text-fg-muted">
 						<Checkbox checked={row.secret} label="Secret" size={14} disabled={readOnly} onchange={(secret) => update(i, secret ? { secret } : { secret, value: row.value ?? "", set: false })} />
-						<span aria-hidden="true">secret</span>
+						<span aria-hidden="true">Secret</span>
 					</span>
 					{#if scoped}
 						<select class="{field} flex-[1_1_110px] pr-[4px] font-sans" aria-label="Repository" value={row.repo ?? ""} disabled={readOnly} onchange={(event) => update(i, { repo: event.currentTarget.value || null, app: null })}>
@@ -92,25 +92,25 @@
 						</select>
 					{/if}
 					{#if !readOnly}
-						<IconButton label="Remove {row.name || 'variable'}" size={26} variant="bare" onclick={() => onchange(entries.filter((_, j) => j !== i))}><Icon name="close" size={12} /></IconButton>
+						<IconButton label="Remove {row.name || 'variable'}" size={28} variant="bare" onclick={() => onchange(entries.filter((_, j) => j !== i))}><Icon name="close" size={16} /></IconButton>
 					{/if}
 				</div>
 			{/each}
 		</div>
 	{:else}
-		<p class="m-0 text-[12px] text-ink-5">No variables.</p>
+		<p class="m-0 text-body text-fg-muted">No variables.</p>
 	{/if}
 
 	{#if error || (dirty && problem)}
-		<p class="m-0 text-[12px] text-paper-red" data-env-problem>{error ?? problem}</p>
+		<p class="m-0 text-small text-danger-text" data-env-problem>{error ?? problem}</p>
 	{/if}
 
 	{#if !readOnly}
 		<div class="flex flex-wrap items-center gap-[8px]">
-			<Button variant="ghost" size="xs" onclick={() => onchange([...entries, { name: "", value: "", secret: false, set: false, repo: null, app: null }])}>+ Add variable</Button>
+			<Button variant="ghost" size="sm" onclick={() => onchange([...entries, { name: "", value: "", secret: false, set: false, repo: null, app: null }])}><Icon name="plus" size={16} />Add variable</Button>
 			<span class="flex-1"></span>
-			{#if dirty}<span class="text-[11.5px] text-ink-5">Unsaved</span>{/if}
-			<Button variant="primary" size="xs" loading={saving} disabled={!dirty || !!problem} onclick={() => onsave()}>Save</Button>
+			{#if dirty}<span class="text-small text-fg-muted">Unsaved</span>{/if}
+			<Button variant="primary" size="sm" loading={saving} disabled={!dirty || !!problem} onclick={() => onsave()}>Save</Button>
 		</div>
 	{/if}
 </div>

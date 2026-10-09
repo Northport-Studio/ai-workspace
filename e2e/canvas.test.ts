@@ -3,7 +3,7 @@ import { Glob } from "bun";
 import type { Page } from "@playwright/test";
 import { PREVIEW_FIXTURE, servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction, blockActionNames } from "./harness.ts";
-import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, drag as dragOver, grip, idOf, journey, layout, openCanvas, posOf, selectionOf, setRole, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The workspace canvas with two people on it. The tests are one journey:
@@ -12,7 +12,7 @@ import { blockWith, boxOf, byId, CANVAS_READY, caretToEnd, drag, grip, idOf, jou
 let e2e: E2E;
 let alex: Page;
 let hannah: Page;
-/** The canvas area on screen (the same for both: same window, same sidebars). */
+/** The canvas area on screen, under the toolbar row (the same for both: same window, same panels). */
 let area: { x: number; y: number; width: number; height: number };
 const ids = { brief: "", questions: "", thread: "", rules: "", repo: "", code: "" };
 /** How many blocks are on the canvas itself by now. The seed puts six there: the seeded project has no block of its own (it is a row in the sidebar). A project made by an API that adds a chat-log block makes it seven. */
@@ -29,7 +29,7 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex", WIDE);
 	hannah = await openCanvas(e2e, "hannah", WIDE);
-	area = await boxOf(alex.locator("[data-canvas]"));
+	area = await boxOf(alex.locator("[data-canvas-area]"));
 	for (const page of [alex, hannah]) {
 		page.on("request", (request) => {
 			if (/\/contexts(\?|$)/.test(request.url())) libraryRequests.push(request.url());
@@ -61,7 +61,7 @@ const gripOf = async (page: Page, id: string, where: string) => {
 const CODE_LABEL = { x: 260, y: 12 };
 const repoMenu = (page: Page) => page.getByRole("dialog", { name: "Add a repository" });
 /** The repo block of a repository (a code block can mention the same name in its text). */
-const repoBlockOf = (page: Page, name: string) => page.locator(TOP, { hasText: "REPO" }).filter({ hasText: name }).first();
+const repoBlockOf = (page: Page, name: string) => page.locator(TOP, { hasText: "Repository" }).filter({ hasText: name }).first();
 /** A point on the canvas with nothing on it or over it, wherever blocks have ended up. */
 async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 	const spot = await page.evaluate(() => {
@@ -115,7 +115,7 @@ describe("the workspace canvas, shared by two people", () => {
 		"both see the seeded blocks, each kind drawn as itself",
 		journey("canvas-seeded", both, async () => {
 			await until("the seeded blocks are on the canvas", () => topCount(alex), (n) => n >= 6);
-			onCanvas = 6 + (await blockWith(alex, "CHAT LOG").count());
+			onCanvas = 6 + (await blockWith(alex, "Chat log").count());
 			for (const page of both()) {
 				await until("the seeded blocks on the canvas", () => topCount(page), (n) => n === onCanvas);
 				for (const text of ["Bulk select in the asset library", "Open questions", "Support thread #4471", "UI rules"]) expect(await blockWith(page, text).isVisible()).toBe(true);
@@ -125,7 +125,7 @@ describe("the workspace canvas, shared by two people", () => {
 			ids.thread = await idOf(alex, "support.northport.dev");
 			ids.rules = await idOf(alex, "UI rules");
 			ids.repo = await idOf(alex, "Explore & extract files");
-			ids.code = await idOf(alex, "FILE · RO");
+			ids.code = (await alex.locator(`${TOP}[data-kind="code"]`).first().getAttribute("data-bid"))!;
 			expect(new Set(Object.values(ids)).size).toBe(6);
 			expect(ids.brief).toBe(e2e.seeded.blocks!.brief);
 			expect(ids.thread).toBe(e2e.seeded.blocks!.thread);
@@ -136,18 +136,23 @@ describe("the workspace canvas, shared by two people", () => {
 				expect(inContext.some((t) => t.includes("Tokens only")) && inContext.some((t) => t.includes("Undo"))).toBe(true);
 
 				const repo = await byId(page, ids.repo).innerText();
-				for (const part of ["REPO", "northport/atlas", "main", "read-only here; edit it in a project", "2 highlight(s)", "Explore & extract files"]) expect(repo).toContain(part);
+				for (const part of ["Repository", "northport/atlas", "main", "2 highlights", "Explore & extract files"]) expect(repo).toContain(part);
+				// Cloned and ready: it offers what new projects get of it (a worktree to edit it in, or read-only), one of the two chosen.
+				const mode = byId(page, ids.repo).getByRole("radiogroup", { name: "New projects get" });
+				expect(await mode.getByRole("radio").allInnerTexts()).toEqual(["Worktree", "Read-only"]);
+				expect(await mode.locator("[role='radio'][aria-checked='true']").count()).toBe(1);
 				const code = await byId(page, ids.code).innerText();
-				for (const part of ["FILE · RO", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "from northport/atlas"]) expect(code).toContain(part);
-				// The seeded project is a row in the sidebar and nothing on the canvas: no frame, no tiles, no "drop to link".
-				await page.locator(`[data-sidebar='left'] [data-container-row='${e2e.seeded.container!.slug}']`).waitFor({ timeout: 10_000 });
+				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
+				// The seeded project is in the projects panel (a rail on the board) and nothing on the canvas: no frame, no tiles, no "drop to link".
+				const slug = e2e.seeded.container!.slug;
+				await page.locator(`[data-sidebar='left'] :is([data-container-row='${slug}'], [data-rail-project='${slug}'])`).waitFor({ timeout: 10_000 });
 				const canvas = await page.locator("[data-canvas-layer]").innerText();
-				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktree(s)\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
+				for (const gone of ["PROJECT CANVAS", "LINKED FROM THE WORKSPACE", "drop to link", "worktrees\nBulk select", "DRAFT"]) expect(canvas).not.toContain(gone);
 				// No block is the project: every block on the canvas is one of the kinds that were put there (a chat log names its project, and is not it).
 				expect(await page.locator(TOP).evaluateAll((els) => els.filter((el) => (el as HTMLElement).innerText.trimStart().startsWith("PROJECT")).length)).toBe(0);
 				expect(await page.locator("[data-canvas-layer] [data-project-item], [data-canvas-layer] [data-project-canvas]").count()).toBe(0);
 				// The two blocks the project was made from carry its badge, counted from the project's links; nothing else does.
-				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "IN 1 PROJECT"), 15_000);
+				await until("the badges", () => page.locator(`${TOP} [data-block-badge]`).allInnerTexts(), (b) => b.length === 2 && b.every((t) => t === "In 1 project"), 15_000);
 				// The repo → file edge is drawn.
 				expect(await page.locator("[data-canvas-layer] > svg path").count()).toBeGreaterThanOrEqual(1);
 				// Groups sit under ordinary blocks.
@@ -338,14 +343,21 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("hannah: block is back", () => byId(hannah, added).count(), (n) => n === 1);
 			onCanvas += 1;
 
-			// Hannah's undo is her own history: it does not take Alex's block away.
+			// Hannah's undo is her own history: it takes back her step, not Alex's block or his nudge.
 			const at = await posOf(alex, ids.thread);
 			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
 			await alex.keyboard.press("ArrowRight");
 			await until("hannah sees the nudge", () => posOf(hannah, ids.thread), (p) => p.x === at.x + 1);
+			// A step of her own, newer than every saved change: with none, Undo would go on into the saved history (`timeline.ts`).
+			const hers = await posOf(hannah, ids.questions);
+			const handle = await grip(byId(hannah, ids.questions));
+			await hannah.mouse.click(handle.x, handle.y);
+			await hannah.keyboard.press("ArrowDown");
+			await until("alex sees hannah's nudge", () => posOf(alex, ids.questions), (p) => p.y === hers.y + 1);
 			const free = await emptySpot(hannah);
 			await hannah.mouse.click(free.x, free.y);
 			await hannah.keyboard.press("Control+z");
+			await until("hannah's own step is undone", () => posOf(alex, ids.questions), (p) => p.x === hers.x && p.y === hers.y);
 			// Something only Alex can have done after her undo: by the time it arrives, the undo has been applied everywhere.
 			await alex.keyboard.press("Shift+ArrowDown");
 			await until("hannah sees the second nudge", () => posOf(hannah, ids.thread), (p) => p.y === at.y + 10);
@@ -368,13 +380,13 @@ describe("the workspace canvas, shared by two people", () => {
 			// The other person sees an outline around it.
 			await until("hannah sees what alex selected", () => hannah.locator("[data-canvas-area] > span.border-2").count(), (n) => n === 1);
 
-			expect(await selectionBar(alex)).toContain("SELECTION · 1 BLOCK");
-			expect(await selectionBar(alex)).not.toContain("SELECTION · 1 BLOCKS");
+			expect(await selectionBar(alex)).toContain("1 block selected");
+			expect(await selectionBar(alex)).not.toContain("1 blocks selected");
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread, ids.code].sort());
 			// No action bar for more than one block; the bar counts both.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
-			expect(await selectionBar(alex)).toContain("SELECTION · 2 BLOCKS");
+			expect(await selectionBar(alex)).toContain("2 blocks selected");
 			await byId(alex, ids.code).click({ modifiers: ["Shift"], position: CODE_LABEL });
 			expect(await selectionOf(alex)).toEqual([ids.thread]);
 
@@ -383,23 +395,23 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			expect(await selectionBar(alex)).toMatch(/NO SELECTION|PINNED · /);
+			expect(await selectionBar(alex)).toMatch(/No selection/);
 
-			// A marquee from empty canvas over the brief and the context below it.
+			// A marquee from empty canvas over the brief and the context below it. It starts right of them: their left edge is near the projects rail, which floats over the board.
 			const brief = await boxOf(byId(alex, ids.brief));
 			const rules = await boxOf(byId(alex, ids.rules));
-			const start = { x: brief.x - 20, y: brief.y - 20 };
-			const end = { x: brief.x + brief.width + 12, y: rules.y + rules.height + 10 };
+			const start = { x: Math.max(brief.x + brief.width, rules.x + rules.width) + 12, y: brief.y - 20 };
+			const end = { x: Math.min(brief.x, rules.x) - 10, y: rules.y + rules.height + 10 };
 			await alex.mouse.move(start.x, start.y);
 			await alex.mouse.down();
-			await alex.mouse.move(start.x + 150, start.y + 200, { steps: 6 });
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(1);
+			await alex.mouse.move(start.x - 150, start.y + 200, { steps: 6 });
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(1);
 			await alex.mouse.move(end.x, end.y, { steps: 6 });
 			await alex.mouse.up();
 			await until("the marquee's selection", () => selectionOf(alex), (s) => JSON.stringify(s) === JSON.stringify([ids.brief, ids.rules].sort()));
-			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-accent").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
 			const bar = await selectionBar(alex);
-			expect(bar).toContain("SELECTION · 2 BLOCKS");
+			expect(bar).toContain("2 blocks selected");
 			expect(bar).toContain("UI rules");
 			await alex.keyboard.press("Escape");
 		}),
@@ -414,7 +426,10 @@ describe("the workspace canvas, shared by two people", () => {
 			const a0 = await posOf(alex, ids.thread);
 			const b0 = await posOf(alex, ids.code);
 			const box = await boxOf(byId(alex, ids.thread));
+			// With Alt the blocks move by exactly what the pointer did: no snapping to whatever neighbour happens to be in line.
+			await alex.keyboard.down("Alt");
 			await drag(alex, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 130, y: box.y + 72 });
+			await alex.keyboard.up("Alt");
 			const a1 = { x: a0.x + 30, y: a0.y + 60 };
 			const b1 = { x: b0.x + 30, y: b0.y + 60 };
 			const at = (page: Page) => Promise.all([posOf(page, ids.thread), posOf(page, ids.code)]);
@@ -447,7 +462,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.mouse.down();
 			await alex.mouse.move(from.x - 20, from.y + 20, { steps: 3 });
 			await alex.mouse.move(target.x + target.width / 2, target.y + target.height - 50, { steps: 14 });
-			await until("the context shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-accent(\s|$)/.test(c));
+			await until("the context shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-focus(\s|$)/.test(c));
 			await alex.mouse.up();
 			const dialog = alex.getByRole("dialog", { name: 'Move 1 block(s) into "UI rules"?' });
 			await dialog.waitFor({ timeout: 5000 });
@@ -496,7 +511,10 @@ describe("the workspace canvas, shared by two people", () => {
 			// By a button: the block moves and the button is not pressed.
 			const repo = await posOf(alex, ids.repo);
 			const explore = await boxOf(byId(alex, ids.repo).getByRole("button", { name: /Explore/ }));
+			// Alt held: the block moves by exactly what the pointer did, not to the edge of a neighbour in line.
+			await alex.keyboard.down("Alt");
 			await drag(alex, { x: explore.x + 30, y: explore.y + 10 }, { x: explore.x + 30, y: explore.y - 20 });
+			await alex.keyboard.up("Alt");
 			expect(await posOf(alex, ids.repo)).toEqual({ x: repo.x, y: repo.y - 30 });
 			expect(await alex.locator("[data-repo-explorer]").count()).toBe(0);
 
@@ -516,7 +534,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.type("Sketches");
 			await alex.keyboard.press("Enter");
 			for (const page of both()) {
-				await until("the group, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("GROUP") && t.includes("Sketches") && t.includes("0 blocks"));
+				await until("the group, with its name and nothing inside", () => byId(page, groupId).innerText().catch(() => ""), (t) => t.includes("Group") && t.includes("Sketches") && t.includes("0 blocks"));
 				expect(await tiles(page, groupId)).toEqual([]);
 			}
 			expect(await alex.locator(`${TOP}:has([data-group-title])`).count()).toBe(groupsBefore + 1);
@@ -530,7 +548,9 @@ describe("the workspace canvas, shared by two people", () => {
 			// It moves like any block, by its label row.
 			const placed = await posOf(alex, groupId);
 			const label = await grip(byId(alex, groupId));
+			await alex.keyboard.down("Alt");
 			await drag(alex, label, { x: label.x + 30, y: label.y + 20 });
+			await alex.keyboard.up("Alt");
 			expect(await posOf(alex, groupId)).toEqual({ x: placed.x + 30, y: placed.y + 20 });
 			await until("hannah sees the group where it was left", () => posOf(hannah, groupId).catch(() => null), (p) => !!p && p.x === placed.x + 30 && p.y === placed.y + 20);
 			// Each of those was one undo step (the move, the name, the group itself): undone, it is gone, for both.
@@ -575,10 +595,11 @@ describe("the workspace canvas, shared by two people", () => {
 				await phone.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
 				await phone.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 				const cdp = await context.newCDPSession(phone);
+				// With Alt held (modifier 1) the note moves by exactly what the finger did: no snapping to a neighbour in line.
 				const finger = async (from: { x: number; y: number }, by: { x: number; y: number }) => {
-					await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
-					for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (by.x * i) / 8, y: from.y + (by.y * i) / 8 }] });
-					await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+					await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from], modifiers: 1 });
+					for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + (by.x * i) / 8, y: from.y + (by.y * i) / 8 }], modifiers: 1 });
+					await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], modifiers: 1 });
 				};
 				const start = await posOf(phone, ids.brief);
 				const text = await boxOf(byId(phone, ids.brief).locator("p", { hasText: "Teams with big libraries" }));
@@ -599,6 +620,15 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"a block resizes from its corners and edges, never below its minimum, for both; a double-click on a grip gives the height back to the content",
 		journey("canvas-resize", both, async () => {
+			// Alt held: a frame goes exactly where its grip is let go, not to the edge of a neighbour in line.
+			const drag = async (page: Page, from: { x: number; y: number }, to: { x: number; y: number }) => {
+				await page.keyboard.down("Alt");
+				try {
+					await dragOver(page, from, to);
+				} finally {
+					await page.keyboard.up("Alt");
+				}
+			};
 			await byId(alex, ids.thread).click({ position: { x: 100, y: 12 } });
 			expect(await frameOf(alex, ids.thread)).toEqual({ w: "230px", h: "auto" });
 			// Far past the minimum: the corner stops at the smallest a link block can be.
@@ -649,10 +679,10 @@ describe("the workspace canvas, shared by two people", () => {
 			const listed = await until("the organization's repositories are listed", options, (o) => o.length === 2);
 			// Each row says what it is; the one that has a block already is marked.
 			expect(listed[0]).toContain("northport/atlas");
-			expect(listed[0]).toContain("On canvas");
-			expect(listed[0]).toContain("PRIVATE");
+			expect(listed[0]).toContain("On the board");
+			expect(listed[0]).toContain("Private");
 			expect(listed[1]).toContain("northport/design-system");
-			expect(listed[1]).not.toContain("On canvas");
+			expect(listed[1]).not.toContain("On the board");
 			// No placeholder block: the canvas is untouched until something is picked.
 			expect(await topCount(alex)).toBe(before);
 
@@ -669,7 +699,7 @@ describe("the workspace canvas, shared by two people", () => {
 			const added = (await repoBlockOf(alex, "northport/design-system").getAttribute("data-bid"))!;
 			expect(await selectionOf(alex)).toEqual([added]);
 			// The block is there while the runner clones, and says when it is done.
-			for (const page of both()) await until("the clone finished", () => byId(page, added).innerText(), (t) => t.includes("read-only here; edit it in a project"), 30_000);
+			for (const page of both()) await until("the clone finished", () => byId(page, added).locator("[data-repo-mode]").count(), (n) => n === 1, 30_000);
 			// It took a free place: it covers no other block.
 			const mine = await boxOf(byId(alex, added));
 			const others = await alex.locator(`${TOP}:not([data-bid="${added}"])`).evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height })));
@@ -678,7 +708,7 @@ describe("the workspace canvas, shared by two people", () => {
 			// A repository that is on the canvas already is shown, not added twice.
 			await addOnCanvas(tools(alex), "Repository");
 			await menu.waitFor({ timeout: 5000 });
-			await until("both are marked as on the canvas", options, (o) => o.length === 2 && o.every((text) => text.includes("On canvas")));
+			await until("both are marked as on the canvas", options, (o) => o.length === 2 && o.every((text) => text.includes("On the board")));
 			await menu.getByRole("option", { name: /northport\/atlas/ }).click();
 			await menu.waitFor({ state: "detached", timeout: 5000 });
 			expect(await selectionOf(alex)).toEqual([ids.repo]);
@@ -698,7 +728,7 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) await repoBlockOf(page, "/canvas-made").waitFor({ timeout: 10_000 });
 			onCanvas += 1;
 			const created = (await repoBlockOf(alex, "/canvas-made").getAttribute("data-bid"))!;
-			for (const page of both()) await until("the new repository is cloned", () => byId(page, created).innerText(), (t) => t.includes("read-only here; edit it in a project"), 30_000);
+			for (const page of both()) await until("the new repository is cloned", () => byId(page, created).locator("[data-repo-mode]").count(), (n) => n === 1, 30_000);
 			// Never a setup block for a repository.
 			expect(await blockWith(alex, "Add a repository").count()).toBe(0);
 			await alex.keyboard.press("Escape");
@@ -718,7 +748,7 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// A click that does not travel opens the context on that block.
 			await tile.click();
-			const overlay = alex.getByRole("dialog", { name: /^GROUP · / });
+			const overlay = alex.getByRole("dialog", { name: /^Group: / });
 			await overlay.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await until("the overlay closed", () => overlay.count(), (n) => n === 0);
@@ -802,7 +832,7 @@ describe("the workspace canvas, shared by two people", () => {
 			for (const page of both()) {
 				const link = blockWith(page, shown("/article?pasted"));
 				await link.waitFor({ timeout: 5000 });
-				expect(await link.innerText()).toContain("LINK");
+				expect(await link.innerText()).toContain("Link");
 			}
 			// The link, the pasted note and the pasted address.
 			onCanvas += 3;
@@ -1033,7 +1063,7 @@ describe("the workspace canvas, shared by two people", () => {
 				"Fit shows every block inside the canvas",
 				() =>
 					alex.locator(TOP).evaluateAll((els) => {
-						const frame = document.querySelector("[data-canvas]")!.getBoundingClientRect();
+						const frame = document.querySelector("[data-canvas-area]")!.getBoundingClientRect();
 						return els.filter((el) => {
 							const r = el.getBoundingClientRect();
 							return r.left >= frame.left && r.top >= frame.top && r.right <= frame.right && r.bottom <= frame.bottom;
@@ -1052,14 +1082,14 @@ describe("the workspace canvas, shared by two people", () => {
 			await byId(alex, ids.brief).locator("h2").click();
 			const bar = byId(alex, ids.brief).getByRole("toolbar", { name: "Block actions" });
 			await bar.waitFor({ timeout: 5000 });
-			expect(await bar.getByRole("button").allInnerTexts()).toEqual(["Edit", "Ask AI", "Pin", "Link to project"]);
+			expect(await blockActionNames(bar)).toEqual(["Edit", "Ask the agent", "Comment", "Pin", "Link to project", "Delete…"]);
 			await bar.getByRole("button", { name: "Edit" }).click();
-			const overlay = alex.locator("[data-canvas] [role='dialog']");
+			const overlay = pane(alex);
 			await overlay.waitFor({ timeout: 5000 });
-			expect(await overlay.getAttribute("aria-label")).toStartWith("NOTE · Bulk select");
+			expect(await overlay.getAttribute("aria-label")).toStartWith("Note: Bulk select");
 			expect(await overlay.locator(".ProseMirror").innerText()).toContain("ALEX-WAS-HERE");
 			// It is the same text: typing here reaches hannah's canvas.
-			await overlay.getByRole("button", { name: "+ To-do" }).click();
+			await overlay.getByRole("button", { name: "Add to-do" }).click();
 			// The new to-do takes the caret a frame later; typing waits for it.
 			await until(
 				"the caret is in the new to-do",
@@ -1075,7 +1105,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("Escape");
 			await until("Esc closed Expand", () => overlay.count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
-			await until("selection cleared", () => selectionBar(alex), (t) => /NO SELECTION|PINNED · /.test(t));
+			await until("selection cleared", () => selectionBar(alex), (t) => /No selection/.test(t));
 		}),
 		60_000,
 	);
@@ -1083,7 +1113,8 @@ describe("the workspace canvas, shared by two people", () => {
 	test(
 		"after everyone leaves and comes back the canvas is the same, and the runner holds it as files",
 		journey("canvas-reload", both, async () => {
-			const texts = async (page: Page) => (await page.locator(TOP).allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).sort();
+			// A block's byline says how long ago it was made ("Alex, just now", "Alex, 1m ago"): that moves on with the clock, the rest may not.
+			const texts = async (page: Page) => (await page.locator(TOP).allInnerTexts()).map((t) => t.replace(/\s+/g, " ").replace(/, (just now|\d+\s?[a-z]+ ago)\b/g, "").trim()).sort();
 			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
 			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			// Fit mounts every block; the canvas only keeps what is near the view in the page.
@@ -1130,11 +1161,11 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
-			for (const name of ["Add", "Upload"]) expect(await tools(hannah).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
-			expect(await hannah.getByRole("button", { name: "Create spec →" }).isDisabled()).toBe(true);
+			for (const tool of ["note", "upload", "link", "add"]) expect(await tools(hannah).locator(`[data-tool='${tool}']`).isDisabled()).toBe(true);
+			expect(await hannah.getByRole("button", { name: "Write spec" }).isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too.
-			const free = await boxOf(hannah.locator("[data-canvas-surface]"));
-			await hannah.mouse.click(free.x + free.width - 40, free.y + free.height - 140, { button: "right" });
+			const free = await emptySpot(hannah);
+			await hannah.mouse.click(free.x, free.y, { button: "right" });
 			const menu = hannah.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
 			const entry = (command: string) => menu.getByRole("menuitem").filter({ has: hannah.locator(`[data-canvas-command='${command}']`) });
@@ -1150,7 +1181,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await drag(hannah, { x: box.x + 100, y: box.y + 12 }, { x: box.x + 200, y: box.y + 100 });
 			expect(await posOf(hannah, ids.thread)).toEqual(start);
 			expect(await selectionOf(hannah)).toEqual([ids.thread]);
-			expect(await blockActionNames(byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask AI"]);
+			expect(await blockActionNames(byId(hannah, ids.thread).getByRole("toolbar", { name: "Block actions" }))).toEqual(["Expand", "Ask the agent"]);
 			const count = await topCount(hannah);
 			await hannah.keyboard.press("Delete");
 			// The two clicks that would start editing a note.
@@ -1171,7 +1202,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await setRole(e2e, "hannah", "editor");
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-			await until("tools enabled again", () => tools(hannah).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled);
+			await until("tools enabled again", () => tools(hannah).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled);
 			expect(await hannah.locator("[data-canvas-status]").count()).toBe(0);
 		}),
 		90_000,

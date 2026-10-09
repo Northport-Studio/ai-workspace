@@ -44,7 +44,7 @@
 
 <svelte:head><title>Storage · {org?.name ?? "Yard"}</title></svelte:head>
 
-<div class="flex min-w-0 flex-col gap-[12px]" data-page="settings-storage">
+<div class="flex w-full min-w-0 max-w-[640px] flex-col gap-3" data-page="settings-storage">
 	<SettingsHeading first title="Persistent storage" description="Where workspace files live durably. Runners write here continuously; the API hands out signed upload URLs." />
 
 	{#if !orgState.isAdmin}
@@ -58,7 +58,7 @@
 						role="radio"
 						aria-checked={storage.draft.kind === p.kind}
 						onclick={() => storage.setKind(p.kind)}
-						class="rounded-[8px] border-[1.5px] px-[13px] py-[8px] text-[13px] text-fg {storage.draft.kind === p.kind ? 'border-accent bg-accent/12' : 'border-line-2 bg-transparent hover:bg-white/4'}"
+						class="h-9 rounded-control border px-3 text-body text-fg transition-colors duration-150 {storage.draft.kind === p.kind ? 'border-accent bg-accent-subtle' : 'border-line-strong bg-surface hover:bg-surface-hover'}"
 					>
 						{p.label}
 					</button>
@@ -66,7 +66,7 @@
 			</div>
 
 			{#if storage.draft.kind === "managed"}
-				<span class="text-[12.5px] leading-[1.5] text-fg-3">
+				<span class="text-body text-fg-muted">
 					{#if storage.saved?.kind === "managed" && storage.saved.usable}
 						Files are stored in this Yard instance's default bucket (set by its admins).
 					{:else}
@@ -84,7 +84,7 @@
 						type="password"
 						mono
 						autocomplete="new-password"
-						placeholder={storage.saved?.hasSecret ? "Stored — leave empty to keep it" : ""}
+						placeholder={storage.saved?.hasSecret ? "Stored. Leave empty to keep it" : ""}
 						value={storage.draft.secretAccessKey}
 						oninput={(v) => (storage.draft.secretAccessKey = v)}
 					/>
@@ -99,21 +99,21 @@
 			{/if}
 
 			<div class="flex flex-wrap items-center gap-[8px]">
-				<Button size="sm" loading={storage.busy} disabled={!storage.dirty} onclick={save}>Save</Button>
-				<Button variant="outline" size="sm" loading={storage.testing} disabled={storage.dirty} onclick={() => storage.test()}>Test connection</Button>
-				{#if storage.dirty}<span class="text-[12px] text-fg-5">Save before testing.</span>{/if}
+				<Button variant="primary" size="sm" loading={storage.busy} disabled={!storage.dirty} onclick={save}>Save</Button>
+				<Button variant="secondary" size="sm" loading={storage.testing} disabled={storage.dirty} onclick={() => storage.test()}>Test connection</Button>
+				{#if storage.dirty}<span class="text-small text-fg-muted">Save before testing.</span>{/if}
 			</div>
 
 			<div class="flex flex-wrap items-center gap-[12px] border-t border-line pt-[14px]">
 				<div class="flex min-w-[200px] flex-1 flex-col gap-[3px]">
-					<span class="text-[14px] font-medium">Keep deleted projects and archived workspaces for</span>
-					<span class="text-[12px] text-fg-4">Runtime is removed right away; files stay in the bucket until this runs out.</span>
+					<span class="text-body font-medium">Keep deleted projects and archived workspaces for</span>
+					<span class="text-small text-fg-muted">Runtime is removed right away; files stay in the bucket until this runs out.</span>
 				</div>
 				<Select class="[&>button]:py-[8px]" value={String(org?.retentionDays ?? 90)} options={RETENTION_OPTIONS} onchange={setRetention} label="Retention" hideLabel />
 			</div>
 		</SettingsPanel>
 
 		<BucketsPanel {buckets} kind="org" manageable={(b) => b.scope === "org"} />
-		<p class="m-0 text-[12px] leading-[1.5] text-fg-5" data-history-remote-note>Pushing a workspace's history to a GitHub repository is chosen per workspace, under Workspace settings → General.</p>
+		<p class="m-0 text-small text-fg-muted" data-history-remote-note>Pushing a workspace's history to a GitHub repository is chosen per workspace, in Workspace settings, under General.</p>
 	{/if}
 </div>

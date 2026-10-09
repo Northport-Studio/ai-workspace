@@ -34,34 +34,35 @@
 		if (kind === "five_hour") return { short: "5h", long: "5-hour window" };
 		if (kind === "weekly") return { short: "wk", long: "Weekly" };
 		const model = /^weekly_(.+)$/.exec(kind)?.[1];
-		if (model) return { short: `wk ${model}`, long: `Weekly · ${model[0]!.toUpperCase()}${model.slice(1)}` };
-		return { short: kind, long: kind.replace(/_/g, " ") };
+		if (model) return { short: `wk ${model}`, long: `Weekly, ${model[0]!.toUpperCase()}${model.slice(1)}` };
+		return { short: kind, long: (kind.charAt(0).toUpperCase() + kind.slice(1)).replace(/_/g, " ") };
 	}
 
-	/** "resets in 2 h 10 min (14:30)"; past the time: "reset at 14:30". `now` in ms. */
+	/** "Resets in 2 h 10 min (14:30)"; past the time: "Reset at 14:30". `now` in ms. */
 	export function resetText(resetsAt: string, now: number): string {
 		const at = new Date(resetsAt);
 		const sameDay = at.toDateString() === new Date(now).toDateString();
 		const clock = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 		const when = sameDay ? clock : `${at.toLocaleDateString([], { weekday: "short" })} ${clock}`;
 		const minutes = Math.round((at.getTime() - now) / 60_000);
-		if (minutes <= 0) return `reset at ${when}`;
+		if (minutes <= 0) return `Reset at ${when}`;
 		const days = Math.floor(minutes / 1440);
 		const hours = Math.floor((minutes % 1440) / 60);
 		const mins = minutes % 60;
 		const left = days ? `${days} d ${hours} h` : hours ? `${hours} h ${mins} min` : `${mins} min`;
-		return `resets in ${left} (${when})`;
+		return `Resets in ${left} (${when})`;
 	}
 
-	/** "as of 3 min ago". */
+	/** "As of 3 min ago". */
 	function ageText(at: string, now: number): string {
 		const minutes = Math.max(0, Math.round((now - new Date(at).getTime()) / 60_000));
-		return minutes < 1 ? "as of just now" : minutes < 60 ? `as of ${minutes} min ago` : minutes < 1440 ? `as of ${Math.round(minutes / 60)} h ago` : `as of ${Math.round(minutes / 1440)} d ago`;
+		return minutes < 1 ? "As of just now" : minutes < 60 ? `As of ${minutes} min ago` : minutes < 1440 ? `As of ${Math.round(minutes / 60)} h ago` : `As of ${Math.round(minutes / 1440)} d ago`;
 	}
 </script>
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 	import Popover from "../controls/Popover.svelte";
 	import Meter from "../settings/Meter.svelte";
 
@@ -86,13 +87,13 @@
 	const shown = $derived(windows.filter((w) => w.usedPercent !== null || w.status === "rejected"));
 	const tokens = $derived(totals ? totals.inputTokens + totals.outputTokens + totals.cacheReadTokens + totals.cacheWriteTokens : 0);
 	const hidden = $derived(!shown.length && (!totals || totals.turns === 0));
-	/** Red once a window is used up, accent above 80%. */
+	/** Red once a window is used up, yellow above 80%. */
 	const level = $derived(shown.some((w) => w.status === "rejected") ? "rejected" : shown.some((w) => (w.usedPercent ?? 0) > 80) ? "high" : "ok");
 	const percent = (w: UsageWindow) => (w.status === "rejected" && w.usedPercent === null ? "100%" : `${Math.round(w.usedPercent ?? 0)}%`);
-	const usageText = $derived(totals && totals.turns > 0 ? [`${tokensText(tokens)} tokens`, totals.costUsd !== null ? costText(totals.costUsd) : null].filter(Boolean).join(" · ") : "");
-	const fullText = $derived([usageText, ...shown.map((w) => `${windowName(w.kind).short} ${percent(w)}`)].filter(Boolean).join(" · "));
+	const usageText = $derived(totals && totals.turns > 0 ? [`${tokensText(tokens)} tokens`, totals.costUsd !== null ? costText(totals.costUsd) : null].filter(Boolean).join(", ") : "");
+	const fullText = $derived([usageText, ...shown.map((w) => `${windowName(w.kind).short} ${percent(w)}`)].filter(Boolean).join(", "));
 	/** The pill is narrow: the windows when there are some (what runs out), else tokens and cost. */
-	const pillText = $derived(shown.length ? shown.map((w) => `${windowName(w.kind).short} ${percent(w)}`).join(" · ") : [totals ? `${tokensText(tokens)} tok` : null, totals?.costUsd != null ? costText(totals.costUsd) : null].filter(Boolean).join(" · "));
+	const pillText = $derived(shown.length ? shown.map((w) => `${windowName(w.kind).short} ${percent(w)}`).join(", ") : [totals ? `${tokensText(tokens)} tokens` : null, totals?.costUsd != null ? costText(totals.costUsd) : null].filter(Boolean).join(", "));
 	const KINDS: { key: keyof UsageTotals; label: string }[] = [
 		{ key: "inputTokens", label: "Input" },
 		{ key: "outputTokens", label: "Output" },
@@ -106,8 +107,8 @@
 		bind:this={anchor}
 		type="button"
 		class={cx(
-			"flex min-w-0 flex-none cursor-pointer items-center gap-[5px] whitespace-nowrap rounded-[5px] border px-[7px] py-[2px] font-mono text-[10.5px] tabular-nums transition-colors duration-100",
-			level === "rejected" ? "border-red-tint/40 bg-red-tint/10 text-red-text" : level === "high" ? "border-accent/40 bg-accent/10 text-accent-text" : "border-line-soft bg-transparent text-fg-3 hover:bg-hover hover:text-fg",
+			"flex h-7 min-w-0 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control border px-2 text-small tabular-nums transition-colors duration-150",
+			level === "rejected" ? "border-danger bg-danger-bg text-danger-text" : level === "high" ? "border-warn bg-warn-bg text-warn-text" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 		)}
 		aria-label={`AI usage: ${fullText}`}
 		aria-expanded={open}
@@ -115,51 +116,51 @@
 		data-usage-meter={level}
 		onclick={() => ontoggle(!open)}
 	>
-		<span class={cx("size-[6px] flex-none rounded-full", level === "rejected" ? "bg-red-solid" : level === "high" ? "bg-accent" : "bg-fg-7")} aria-hidden="true"></span>
+		{#if level !== "ok"}<Icon name={level === "rejected" ? "x-circle" : "alert"} size={14} class="flex-none" />{/if}
 		<span class="truncate">{pillText}</span>
 	</button>
 {/if}
 
 {#if open && !hidden}
 	<Popover {anchor} placement="bottom-end" width={264} label="AI usage" onclose={() => ontoggle(false)}>
-		<div class="flex flex-col gap-[10px] font-mono text-[11px] text-fg-3" data-usage-details>
+		<div class="flex flex-col gap-2.5 text-small text-fg-muted" data-usage-details>
 			{#if shown.length}
 				<div class="flex flex-col gap-[8px]" data-usage-limits>
-					<div class="flex items-baseline justify-between gap-[8px] font-sans text-[11.5px]">
+					<div class="flex items-baseline justify-between gap-2 text-small">
 						<span class="font-semibold text-fg">Plan limits</span>
-						{#if observedAt}<span class="text-[10.5px] text-fg-5">{ageText(observedAt, now)}</span>{/if}
+						{#if observedAt}<span class="text-small text-fg-muted">{ageText(observedAt, now)}</span>{/if}
 					</div>
 					{#each shown as w (w.kind)}
 						<div class="flex flex-col gap-[3px]" data-usage-window={w.kind} data-usage-status={w.status}>
 							<div class="flex items-baseline justify-between gap-[8px]">
-								<span class="text-fg-2">{windowName(w.kind).long}</span>
-								<span class={cx("tabular-nums", w.status === "rejected" ? "text-red-text" : (w.usedPercent ?? 0) > 80 ? "text-accent-text" : "text-fg-3")}>{w.status === "rejected" ? "limit reached" : `${percent(w)} used`}</span>
+								<span class="text-fg">{windowName(w.kind).long}</span>
+								<span class={cx("tabular-nums", w.status === "rejected" ? "text-danger-text" : (w.usedPercent ?? 0) > 80 ? "text-warn-text" : "text-fg-muted")}>{w.status === "rejected" ? "Limit reached" : `${percent(w)} used`}</span>
 							</div>
 							<Meter label={windowName(w.kind).long} value={w.status === "rejected" && w.usedPercent === null ? 1 : (w.usedPercent ?? 0) / 100} />
-							{#if w.resetsAt}<span class="text-[10.5px] text-fg-5">{resetText(w.resetsAt, now)}</span>{/if}
+							{#if w.resetsAt}<span class="text-small text-fg-muted">{resetText(w.resetsAt, now)}</span>{/if}
 						</div>
 					{/each}
 				</div>
 			{/if}
 			{#if totals && totals.turns > 0}
-				<div class={cx("flex flex-col gap-[5px]", shown.length > 0 && "border-t border-line-dim pt-[9px]")} data-usage-totals>
-					<div class="flex items-baseline justify-between gap-[8px] font-sans text-[11.5px]">
+				<div class={cx("flex flex-col gap-[5px]", shown.length > 0 && "border-t border-line pt-[9px]")} data-usage-totals>
+					<div class="flex items-baseline justify-between gap-2 text-small">
 						<span class="font-semibold text-fg">This conversation</span>
-						<span class="text-[10.5px] text-fg-5">{totals.turns} {totals.turns === 1 ? "turn" : "turns"}</span>
+						<span class="text-small text-fg-muted">{totals.turns} {totals.turns === 1 ? "turn" : "turns"}</span>
 					</div>
 					{#each KINDS as kind (kind.key)}
 						{#if (totals[kind.key] as number) > 0}
-							<div class="flex justify-between gap-[8px]"><span class="text-fg-4">{kind.label}</span><span class="tabular-nums">{tokensText(totals[kind.key] as number)}</span></div>
+							<div class="flex justify-between gap-[8px]"><span class="text-fg-muted">{kind.label}</span><span class="tabular-nums">{tokensText(totals[kind.key] as number)}</span></div>
 						{/if}
 					{/each}
-					<div class="flex justify-between gap-[8px] text-fg-2"><span>Total</span><span class="tabular-nums">{tokensText(tokens)} tokens</span></div>
+					<div class="flex justify-between gap-[8px] text-fg"><span>Total</span><span class="tabular-nums">{tokensText(tokens)} tokens</span></div>
 					{#if totals.costUsd !== null}
-						<div class="flex justify-between gap-[8px] text-fg-2" data-usage-cost><span>Cost</span><span class="tabular-nums">{costText(totals.costUsd)}</span></div>
+						<div class="flex justify-between gap-[8px] text-fg" data-usage-cost><span>Cost</span><span class="tabular-nums">{costText(totals.costUsd)}</span></div>
 					{/if}
 				</div>
 			{/if}
 			{#if !shown.length}
-				<p class="m-0 font-sans text-[11.5px] leading-[1.45] text-fg-5">This agent account reports no plan limits.</p>
+				<p class="m-0 text-small text-fg-muted">This agent account reports no plan limits.</p>
 			{/if}
 		</div>
 	</Popover>

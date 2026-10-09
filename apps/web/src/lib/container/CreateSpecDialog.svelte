@@ -14,6 +14,7 @@
 		DialogBody,
 		DialogFooter,
 		DialogHeader,
+		Icon,
 		InstructionsField,
 		Modal,
 		ModelPicker,
@@ -74,7 +75,7 @@
 		{ value: "spec", label: "Spec first" },
 		{ value: "direct", label: "Start right away" },
 	];
-	const title = $derived(direct ? "Work" : "Create spec");
+	const title = $derived(direct ? "Start work" : "Write spec");
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
@@ -100,7 +101,7 @@
 		return mode && readOnlyRepos.has(id) ? "readonly" : mode;
 	};
 	/** Where the source repository's worktree starts, said next to it. */
-	const sourceNote = $derived(source ? (source.pull ? `PR #${source.pull.number} · on ${source.branch}` : `from ${source.branch}`) : undefined);
+	const sourceNote = $derived(source ? (source.pull ? `PR #${source.pull.number}, on ${source.branch}` : `from ${source.branch}`) : undefined);
 
 	const repos = $derived<WorktreeRepo[]>(
 		sources.repos
@@ -160,7 +161,7 @@
 		!agents.loaded
 			? "Agent…"
 			: current
-				? [current.name, current.models.find((m) => m.id === model && m.id)?.name, current.efforts.includes(effort) ? effort : ""].filter(Boolean).join(" · ")
+				? [current.name, current.models.find((m) => m.id === model && m.id)?.name, current.efforts.includes(effort) ? effort : ""].filter(Boolean).join(", ")
 				: "No agent connected",
 	);
 
@@ -232,7 +233,7 @@
 	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or (nothing selected) the pinned blocks alone.
 	const total = untrack(() => blocks.length);
 	const pinnedOnly = $derived(!linked && !fromChat && total === 0);
-	const chipsLabel = $derived(linked ? "CONTEXT · LINKED FROM THE WORKSPACE" : fromChat ? "CONTEXT FROM THE AGENT'S PROPOSAL" : pinnedOnly ? "CONTEXT · PINNED ONLY" : "CONTEXT FROM SELECTION");
+	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : pinnedOnly ? "Context: pinned blocks only" : "Context from the selection");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -284,6 +285,7 @@
 		<DialogHeader {title} description={from ? `Starts a new project from the canvas of "${from.title}", ${what}. "${from.title}" stays as it is.` : `Starts a new project ${what}. Linked blocks stay on the workspace canvas.`} />
 		<DialogBody>
 			<InstructionsField
+				autofocus
 				value={instructions}
 				placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
 				{attachments}
@@ -299,8 +301,8 @@
 			/>
 			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]" data-spec-flow>
 				<Segmented label="How the project starts" items={FLOWS} value={chosen} onchange={(value) => (chosen = value as ContainerFlow)} />
-				<p class="m-0 min-w-[200px] flex-1 text-[11.5px] leading-[1.45] text-fg-4">
-					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Work."}
+				<p class="m-0 min-w-[200px] flex-1 text-small text-fg-muted">
+					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Start work."}
 				</p>
 			</div>
 			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : pinnedOnly ? "pinned" : "selection"} data-spec-from={from?.slug}>
@@ -317,7 +319,7 @@
 					onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
 				/>
 				{#if from && total > 0}
-					<p class="m-0 text-[11.5px] leading-[1.45] text-fg-4" data-spec-from-note>
+					<p class="m-0 text-small text-fg-muted" data-spec-from-note>
 						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `The selection is from the project "${from.title}".`}
 						{#if local.length > 0}
 							{local.length === 1 ? "1 block was" : `${local.length} blocks were`} made there and {local.length === 1 ? "is" : "are"} copied to the workspace canvas first, so the new project can link {local.length === 1 ? "it" : "them"}.
@@ -327,9 +329,9 @@
 				{#if session.pinned.length > 0}
 					<!-- Pinned on the workspace canvas: every new project gets them, whatever was picked above (the API adds them). -->
 					<div class="flex flex-wrap items-center gap-[5px]" data-spec-pinned={session.pinned.length}>
-						<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">ALWAYS INCLUDED · PINNED</span>
+						<span class="text-small font-medium text-fg-muted">Always included (pinned)</span>
 						{#each session.pinned as pin (pin.id)}
-							<span class="max-w-[200px] truncate rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" title="Pinned on the workspace canvas">{pin.label}</span>
+							<span class="max-w-[200px] truncate rounded-control bg-surface-hover px-[7px] py-[3px] text-small text-fg-muted" title="Pinned on the workspace canvas">{pin.label}</span>
 						{/each}
 					</div>
 				{/if}
@@ -341,40 +343,40 @@
 				onmode={(id, mode) => (pinnedWorktree(id) ? undefined : (picked = { ...picked, [id]: mode }))}
 			/>
 			{#if source?.pull}
-				<p class="m-0 -mt-[4px] text-[11.5px] leading-[1.45] text-fg-4" data-spec-source="pull">The project works on {source.branch}, the branch of pull request #{source.pull.number}: what it pushes updates the pull request.</p>
+				<p class="m-0 -mt-[4px] text-small text-fg-muted" data-spec-source="pull">The project works on {source.branch}, the branch of pull request #{source.pull.number}: what it pushes updates the pull request.</p>
 			{/if}
 			{#if empty && hasContext}
 				<!-- Required: an empty box is a choice, not a slip. -->
-				<label class="flex cursor-pointer items-start gap-[9px] text-[12.5px] leading-[1.45] text-fg-2" data-spec-no-instructions>
+				<label class="flex cursor-pointer items-start gap-[9px] text-small text-fg" data-spec-no-instructions>
 					<Checkbox checked={noInstructions} label="No instructions" onchange={(value) => (noInstructions = value)} />
-					<span>No instructions — the agent will work from the context only</span>
+					<span>No instructions: the agent will work from the context only</span>
 				</label>
 			{/if}
 			{#if contextRepos.size > 0}
-				<p class="m-0 -mt-[4px] text-[11.5px] leading-[1.45] text-fg-4" data-spec-repos-note>Repositories in the context are checked out into the project. "read-only" gives the agent the code without a branch to change.</p>
+				<p class="m-0 -mt-[4px] text-small text-fg-muted" data-spec-repos-note>Repositories in the context are checked out into the project. "read-only" gives the agent the code without a branch to change.</p>
 			{/if}
 			{#if error}
 				<Banner tone="red">
 					{error.text}
-					{#if error.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent under Account → Agents</a>{/if}
+					{#if error.code === "agent_not_connected"}<a href="/account#agents" class="underline hover:text-fg">Connect an agent in your account</a>{/if}
 				</Banner>
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="between">
 			<button
 				type="button"
-				class="flex min-w-0 items-center gap-[6px] rounded-[7px] border border-line-2 bg-transparent px-[9px] py-[6px] font-mono text-[11px] text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg"
+				class="flex h-8 min-w-0 items-center gap-[6px] rounded-control border border-line-strong bg-transparent px-[9px] text-small text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg"
 				aria-haspopup="dialog"
 				aria-expanded={pickerAnchor !== null}
 				data-agent-pill
 				onclick={(event) => (pickerAnchor = pickerAnchor ? null : event.currentTarget)}
 			>
-				<span class="truncate">{agentLabel}</span><span aria-hidden="true">▾</span>
+				<span class="truncate">{agentLabel}</span><Icon name="chevron-down" size={16} />
 			</button>
 			<div class="flex min-w-0 flex-wrap items-center justify-end gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
-				<Button variant="outline" size="sm" disabled={!canCreateIdle} title="Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit." onclick={() => void create(false)}><span data-spec-idle>Create without starting</span></Button>
-				<Button size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Work" : "Create project"}</Button>
+				<Button variant="secondary" size="sm" disabled={!canCreateIdle} title="Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit." onclick={() => void create(false)}><span data-spec-idle>Create without starting</span></Button>
+				<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start work" : "Create project"}</Button>
 			</div>
 		</DialogFooter>
 	</div>
@@ -398,7 +400,7 @@
 				onconnect={() => window.open("/account#agents", "_blank", "noopener")}
 			/>
 		{:else}
-			<p class="m-0 p-[6px] text-[12px] leading-[1.5] text-fg-3">No agents are available. <a href="/account#agents" class="text-accent-text underline">Connect one under Account → Agents.</a></p>
+			<p class="m-0 p-[6px] text-small text-fg-muted">No agents are available. <a href="/account#agents" class="text-accent-text underline">Connect one in your account.</a></p>
 		{/if}
 	</Popover>
 {/if}

@@ -3,7 +3,7 @@
  * Repositories are real bare git repos on disk, so clone, push and merge
  * behave like the real thing. Tokens are plain strings that name the user:
  * `ghu_<login>` (OAuth), `ghp_<login>` (personal access token),
- * `ghs_<installation>` (installation). App JWTs are accepted unverified.
+ * `ghs_installation_<id>` (installation: long enough to pass for a real token where one is checked). App JWTs are accepted unverified.
  */
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -252,7 +252,7 @@ export function startFakeGithub(): FakeGithub {
 		if (m) {
 			const inst = installations.get(Number(m[1]));
 			if (!inst) return notFound();
-			if (m[2]) return json({ token: `ghs_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
+			if (m[2]) return json({ token: `ghs_installation_${m[1]}`, expires_at: new Date(Date.now() + 3600_000).toISOString() }, 201);
 			return json({ id: Number(m[1]), account: { login: inst.account, type: inst.type }, suspended_at: null });
 		}
 

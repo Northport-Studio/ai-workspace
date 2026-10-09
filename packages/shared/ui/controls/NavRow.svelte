@@ -4,7 +4,7 @@
 	interface Props {
 		label: string;
 		active: boolean;
-		/** Mono counter on the right (workspaces, runners). */
+		/** Counter on the right (workspaces, runners). */
 		count?: number | string;
 		/** Renders a link instead of a button. */
 		href?: string;
@@ -15,15 +15,15 @@
 
 	const classes = $derived(
 		cx(
-			"flex w-full items-center gap-[10px] rounded-[8px] px-[10px] py-[8px] text-left text-[13.5px] transition-colors duration-100",
-			active ? "bg-hover text-fg" : "text-fg-3 hover:text-fg",
+			"flex min-h-9 w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-body transition-colors duration-150",
+			active ? "bg-surface-active font-medium text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
 		),
 	);
 </script>
 
 {#snippet content()}
 	<span class="min-w-0 flex-1 truncate">{label}</span>
-	{#if count !== undefined && count !== ""}<span class="font-mono text-[11px] text-fg-6">{count}</span>{/if}
+	{#if count !== undefined && count !== ""}<span class="text-small text-fg-muted">{count}</span>{/if}
 {/snippet}
 
 {#if href}

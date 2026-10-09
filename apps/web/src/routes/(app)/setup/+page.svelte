@@ -2,7 +2,7 @@
 	import { onMount, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, StatusDot, StepList, TextField } from "@yard/shared/ui";
+	import { AgentLoginPanel, AuthShell, Banner, Button, Checkbox, Field, OptionCard, Select, Skeleton, Spinner, Status, TextField } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { copyText, ROLE_LABEL } from "#lib/state/nav.ts";
@@ -65,9 +65,9 @@
 <svelte:head><title>Set up your org · Yard</title></svelte:head>
 
 {#snippet heading(title: string, description: string)}
-	<div class="flex flex-col gap-[6px]">
-		<h1 class="m-0 text-[22px] font-semibold leading-[normal]">{title}</h1>
-		<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">{description}</p>
+	<div class="flex flex-col gap-2">
+		<h1 class="m-0 text-h2 font-semibold" data-setup-heading>Step {wizard.step + 1} of {SETUP_STEPS.length}: {title}</h1>
+		<p class="m-0 text-body text-fg-muted">{description}</p>
 	</div>
 {/snippet}
 
@@ -78,13 +78,14 @@
 {:else}
 <AuthShell wide>
 	{#snippet aside()}
-		<div class="pt-[8px]">
-			<StepList heading="SET UP YOUR ORG" steps={SETUP_STEPS} current={wizard.step} onselect={(i) => wizard.goTo(i)} />
+		<div class="flex flex-col gap-2 pt-2">
+			<p class="m-0 text-body font-semibold text-fg">Set up your organization</p>
+			<p class="m-0 text-body text-fg-muted">{SETUP_STEPS.length} short steps. Skip what you do not need yet: everything can be changed later in Settings.</p>
 		</div>
 	{/snippet}
 
 	<form
-		class="flex min-w-0 flex-col gap-[20px] rounded-[16px] border border-line bg-surface p-[20px] min-[480px]:p-[28px]"
+		class="flex min-w-0 max-w-[640px] flex-col gap-5 rounded-panel border border-line bg-surface p-5 min-[480px]:p-7"
 		data-setup-step={wizard.step + 1}
 		onsubmit={(event) => {
 			event.preventDefault();
@@ -96,37 +97,36 @@
 			{@render heading("Create your organization", "An org holds workspaces, repos, runners and settings. Make another one later for a separate project or client.")}
 			<TextField label="Organization name" name="organization" autocomplete="organization" placeholder="Northport" autofocus disabled={!!wizard.org} value={wizard.name} oninput={(v) => wizard.setName(v)} />
 			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
-			{#if wizard.org}<p class="m-0 text-[12px] text-fg-5">The organization is created. Change its name or URL later in Settings.</p>{/if}
+			{#if wizard.org}<p class="m-0 text-body text-fg-muted">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
 			{@render heading("Connect GitHub", "Pick the repos Yard can mount. Workspaces read them; writable worktrees are only created inside a project.")}
 			{#if github.error && !github.status}
 				<Banner tone="red">
 					{github.error}
-					{#snippet action()}<Button variant="outline" size="xs" onclick={() => github.load()}>Try again</Button>{/snippet}
+					{#snippet action()}<Button variant="secondary" size="sm" onclick={() => github.load()}>Try again</Button>{/snippet}
 				</Banner>
 			{:else if !github.status}
-				<div class="flex flex-col gap-[9px] rounded-[10px] border border-line bg-input px-[14px] py-[14px]" aria-busy="true" aria-label="Loading"><Skeleton width={220} /><Skeleton width={150} /></div>
+				<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-bg px-[14px] py-[14px]" aria-busy="true" aria-label="Loading"><Skeleton width={220} /><Skeleton width={150} /></div>
 			{:else}
 				<div class="flex flex-col gap-[8px]" data-setup-github>
 					{#if !github.status.configured}
 						<Banner tone="info">This Yard instance has no GitHub App set up. Connect with a personal access token instead.</Banner>
 					{:else}
 						{#each github.installations as installation (installation.id)}
-							<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-[10px] border border-line bg-input px-[14px] py-[12px]">
-								<StatusDot tone={installation.suspended ? "amber" : "green"} size={8} />
-								<span class="min-w-[180px] flex-1 text-[13.5px] leading-[1.45]">GitHub App installed on <b class="font-semibold">{installation.accountLogin}</b></span>
-								<Button variant="ghost" size="xs" loading={github.busy === "install"} onclick={() => wizard.installGithub()}>Manage</Button>
+							<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[6px] rounded-panel border border-line bg-bg px-[14px] py-[12px]">
+								<span class="min-w-[180px] flex-1 text-body">GitHub App installed on <b class="font-semibold">{installation.accountLogin}</b></span>
+								{#if installation.suspended}<Status tone="warn" label="Suspended" />{/if}
+								<Button variant="ghost" size="sm" loading={github.busy === "install"} onclick={() => wizard.installGithub()}>Manage</Button>
 							</div>
 						{:else}
-							<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-[10px] border border-line bg-input px-[14px] py-[12px]">
-								<StatusDot tone="muted" size={8} />
-								<span class="min-w-[180px] flex-1 text-[13.5px] leading-[1.45]">Install the GitHub App on the account that owns your repositories</span>
-								<Button size="sm" loading={github.busy === "install"} onclick={() => wizard.installGithub()}>Install GitHub App</Button>
+							<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px] rounded-panel border border-line bg-bg px-[14px] py-[12px]">
+								<span class="min-w-[180px] flex-1 text-body">Install the GitHub App on the account that owns your repositories</span>
+								<Button variant="primary" size="sm" loading={github.busy === "install"} onclick={() => wizard.installGithub()}>Install GitHub App</Button>
 							</div>
 						{/each}
 					{/if}
-					<GithubAccount {github} next="/setup" onleave={() => wizard.remember()} onstay={() => wizard.forget()} />
-					<p class="m-0 text-[12px] leading-[1.5] text-fg-5">Commits, pushes and pull requests are made as you. Each person connects their own account.</p>
+					<GithubAccount {github} primary={!github.status.configured || github.installations.length > 0} next="/setup" onleave={() => wizard.remember()} onstay={() => wizard.forget()} />
+					<p class="m-0 text-small text-fg-muted">Commits, pushes and pull requests are made as you. Each person connects their own account.</p>
 				</div>
 
 				{#if github.usable}
@@ -137,14 +137,14 @@
 							<Banner tone="red">{repos.availableError}</Banner>
 						{:else}
 							{#each repos.available as repo (repo.fullName)}
-								<div class="flex items-center gap-[11px] rounded-[8px] px-[8px] py-[9px] hover:bg-white/3">
+								<div class="flex items-center gap-[11px] rounded-panel px-[8px] py-[9px] hover:bg-surface-hover">
 									<Checkbox checked={repo.connected} label="Connect {repo.fullName}" disabled={repos.busy !== null} onchange={() => wizard.toggleRepo(repo)} />
-									<span class="min-w-0 flex-1 truncate font-mono text-[13px]">{repo.fullName}</span>
-									{#if repos.busy === repo.fullName}<Spinner size={10} />{:else if repo.description}<span class="hidden max-w-[45%] truncate text-[12px] text-fg-5 min-[480px]:block">{repo.description}</span>{/if}
+									<span class="min-w-0 flex-1 truncate font-mono text-small">{repo.fullName}</span>
+									{#if repos.busy === repo.fullName}<Spinner size={10} />{:else if repo.description}<span class="hidden max-w-[45%] truncate text-small text-fg-muted min-[480px]:block">{repo.description}</span>{/if}
 								</div>
 							{:else}
-								<p class="m-0 px-[8px] text-[12.5px] leading-[1.5] text-fg-4">
-									{github.me?.kind === "pat" ? "Your token cannot see any repository." : "No repositories to pick yet. Install the GitHub App on the account that owns them."} You can add repositories later in Settings → Repositories.
+								<p class="m-0 px-[8px] text-small text-fg-muted">
+									{github.me?.kind === "pat" ? "Your token cannot see any repository." : "No repositories to pick yet. Install the GitHub App on the account that owns them."} You can add repositories later in Settings, under Repositories.
 								</p>
 							{/each}
 						{/if}
@@ -158,7 +158,7 @@
 					<OptionCard title={option.title} description={option.description} selected={wizard.storage === option.id} onselect={() => (wizard.storage = option.id)} />
 				{/each}
 			</div>
-			<p class="-mt-[8px] m-0 text-[12px] leading-[1.5] text-fg-5">Bucket credentials are configured later in Settings → Storage.</p>
+			<p class="-mt-[8px] m-0 text-small text-fg-muted">Bucket credentials are set later in Settings, under Storage.</p>
 			<Field label="Keep deleted projects and archived workspaces for">
 				<Select full value={wizard.retention} options={RETENTION_OPTIONS} onchange={(v) => (wizard.retention = v)} />
 			</Field>
@@ -167,12 +167,12 @@
 			{#if agents.error && !agents.loaded}
 				<Banner tone="red">
 					{agents.error}
-					{#snippet action()}<Button variant="outline" size="xs" onclick={() => agents.load()}>Try again</Button>{/snippet}
+					{#snippet action()}<Button variant="secondary" size="sm" onclick={() => agents.load()}>Try again</Button>{/snippet}
 				</Banner>
 			{:else if !agents.loaded}
 				<div class="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-[10px]" aria-busy="true" aria-label="Loading">
 					{#each { length: 3 }, i (i)}
-						<div class="flex flex-col gap-[9px] rounded-[11px] border-[1.5px] border-line-soft bg-input p-[14px]"><Skeleton width={90} /><Skeleton width={130} /></div>
+						<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-bg p-[14px]"><Skeleton width={90} /><Skeleton width={130} /></div>
 					{/each}
 				</div>
 			{:else}
@@ -188,8 +188,8 @@
 					{/each}
 				</div>
 				{#if agents.login}
-					<div class="flex flex-col gap-[12px] rounded-[11px] border border-line bg-input p-[14px]">
-						<span class="text-[14px] font-semibold">Sign in to {agents.loginAgentName}</span>
+					<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-bg p-[14px]">
+						<span class="text-body font-semibold">Sign in to {agents.loginAgentName}</span>
 						<AgentLoginPanel
 							agentName={agents.loginAgentName}
 							state={agents.login}
@@ -207,7 +207,7 @@
 				{:else if agents.error}
 					<Banner tone="red">{agents.error}</Banner>
 				{/if}
-				<p class="m-0 text-[12px] leading-[1.5] text-fg-5">Signing in runs the agent's own login on one of your runners. No runner yet? Skip this and sign in later from Account → Agents.</p>
+				<p class="m-0 text-small text-fg-muted">Signing in runs the agent's own login on one of your runners. No runner yet? Skip this and sign in later from your account, under Agents.</p>
 			{/if}
 		{:else}
 			{@render heading("Invite your team", "Everyone can edit canvases and specs. Admins manage runners, repos, members and storage.")}
@@ -229,15 +229,15 @@
 					}}
 				/>
 				<Select class="flex-none [&>button]:h-full" placeholder="Role" value={wizard.inviteRole} options={INVITE_ROLES} onchange={(v) => (wizard.inviteRole = v as InviteRole)} />
-				<Button variant="soft" class="flex-none rounded-[9px]! px-[14px]! text-[13px]!" disabled={!wizard.inviteEmail.trim() || wizard.busy} onclick={() => wizard.addInvite()}>Add</Button>
+				<Button variant="secondary" class="flex-none" disabled={!wizard.inviteEmail.trim() || wizard.busy} onclick={() => wizard.addInvite()}>Add</Button>
 			</div>
 			{#if wizard.added.length > 0}
 				<ul class="m-0 flex list-none flex-col gap-[6px] p-0">
 					{#each wizard.added as invite (invite.id)}
-						<li class="flex items-center gap-[10px] rounded-[9px] bg-input py-[6.5px] pl-[12px] pr-[6px]">
-							<span class="min-w-0 flex-1 truncate text-[13.5px]">{invite.email ?? "Invite link"}</span>
-							<span class="text-[12px] text-fg-4">{ROLE_LABEL[invite.role]}</span>
-							<Button variant="ghost" size="xs" title="Revoke this invite" onclick={() => wizard.removeInvite(invite.id)}>Remove</Button>
+						<li class="flex items-center gap-[10px] rounded-panel bg-bg py-[6.5px] pl-[12px] pr-[6px]">
+							<span class="min-w-0 flex-1 truncate text-body">{invite.email ?? "Invite link"}</span>
+							<span class="text-small text-fg-muted">{ROLE_LABEL[invite.role]}</span>
+							<Button variant="ghost" size="sm" title="Revoke this invite" onclick={() => wizard.removeInvite(invite.id)}>Remove</Button>
 						</li>
 					{/each}
 				</ul>
@@ -246,23 +246,22 @@
 				<OneTimeLink url={link} ondismiss={() => (link = null)} />
 			{/if}
 			<div class="flex flex-wrap items-center gap-[10px]">
-				<Button variant="outline" size="sm" disabled={wizard.busy} onclick={copyLink}>Copy invite link</Button>
-				<span class="text-[12px] text-fg-5">Anyone with the link can join as {wizard.inviteRole === "admin" ? "an Admin" : "a Member"} for 7 days.</span>
+				<Button variant="secondary" size="sm" disabled={wizard.busy} onclick={copyLink}>Copy invite link</Button>
+				<span class="text-small text-fg-muted">Anyone with the link can join as {wizard.inviteRole === "admin" ? "an Admin" : "a Member"} for 7 days.</span>
 			</div>
 		{/if}
 
-		{#if wizard.error}<p class="m-0 text-[12.5px] leading-[1.45] text-red-text" role="alert">{wizard.error}</p>{/if}
+		{#if wizard.error}<p class="m-0 text-small text-danger-text" role="alert">{wizard.error}</p>{/if}
 
-		<div class="flex flex-wrap items-center gap-[10px] border-t border-line-faint pt-[6px]">
+		<div class="flex flex-wrap items-center gap-3 border-t border-line pt-4">
 			{#if wizard.step > 0}
-				<Button variant="ghost" class="px-[14px]!" disabled={wizard.busy} onclick={() => wizard.back()}>Back</Button>
+				<Button variant="secondary" size="lg" disabled={wizard.busy} onclick={() => wizard.back()}>Back</Button>
 			{/if}
 			<div class="flex-1"></div>
-			<span class="text-[12px] text-fg-5">Step {wizard.step + 1} of {SETUP_STEPS.length}</span>
 			{#if wizard.isLast}
-				<Button type="submit" variant="light" class="px-[18px]!">Finish &amp; open {wizard.org?.name ?? "your org"} →</Button>
+				<Button type="submit" variant="primary" size="lg">Finish and open {wizard.org?.name ?? "your organization"}</Button>
 			{:else}
-				<Button type="submit" variant={wizard.skippable ? "outline" : "primary"} class="px-[18px]!" loading={wizard.busy}>{wizard.skippable ? "Skip for now" : "Continue"}</Button>
+				<Button type="submit" variant={wizard.skippable ? "secondary" : "primary"} size="lg" loading={wizard.busy}>{wizard.skippable ? "Skip for now" : "Continue"}</Button>
 			{/if}
 		</div>
 	</form>

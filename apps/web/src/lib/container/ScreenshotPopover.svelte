@@ -36,7 +36,7 @@
 		>
 			<TextField label="Page to capture" name="screenshot-url" mono autocomplete="off" hint="As seen from inside the container: localhost is the container itself." value={shots.url} oninput={(v) => (shots.url = v)} />
 			<Select label="Size" full value={shots.viewport} options={VIEWPORTS.map((v) => ({ value: v.value, label: v.label }))} onchange={(v) => (shots.viewport = v as ViewportId)} />
-			<div class="flex items-center gap-[8px] text-[12.5px] text-fg-3">
+			<div class="flex items-center gap-[8px] text-small text-fg-muted">
 				<Checkbox label="Capture the whole page" checked={shots.fullPage} onchange={(checked) => (shots.fullPage = checked)} />
 				<span>Whole page, not only what fits</span>
 			</div>
@@ -50,7 +50,7 @@
 			{/if}
 			<div class="flex flex-wrap items-center justify-between gap-[8px]">
 				<Button variant="ghost" size="sm" loading={shots.busy === "screen"} disabled={shots.busy !== null} title="Captures the project's virtual display: anything that opened a window" onclick={() => capture("screen")}>Capture display</Button>
-				<Button type="submit" size="sm" loading={shots.busy === "url"} disabled={shots.busy !== null || !shots.url.trim()}>Capture page</Button>
+				<Button variant="primary" type="submit" size="sm" loading={shots.busy === "url"} disabled={shots.busy !== null || !shots.url.trim()}>Capture page</Button>
 			</div>
 		</form>
 	</Popover>

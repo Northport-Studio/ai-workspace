@@ -1,6 +1,7 @@
 <script lang="ts">
-	import Spinner from "../Spinner.svelte";
+	import Button from "../Button.svelte";
 	import { cx } from "../cx.ts";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		/** Number of cards edited only in this container. */
@@ -18,23 +19,9 @@
 
 <div
 	data-nodrag="1"
-	class={cx("flex items-center gap-[8px] rounded-[10px] border border-amber-tint/35 bg-surface-3 py-[6px] pl-[12px] pr-[6px] leading-[normal] shadow-card", klass)}
+	class={cx("flex items-center gap-2 rounded-panel border border-line bg-surface py-1.5 pl-3 pr-1.5", klass)}
 >
-	<span class="text-[12px] text-amber">{count} block(s) edited only in this project</span>
-	<button
-		type="button"
-		disabled={busy}
-		class="rounded-[7px] border-none bg-transparent px-[10px] py-[6px] text-[12px] text-fg-3 hover:text-fg disabled:opacity-55"
-		onclick={() => ondiscard()}
-	>
-		Discard
-	</button>
-	<button
-		type="button"
-		disabled={busy}
-		class="inline-flex items-center gap-[7px] whitespace-nowrap rounded-[7px] border-none bg-amber-solid px-[11px] py-[6px] text-[12px] font-semibold text-on-light hover:brightness-105 disabled:opacity-55"
-		onclick={() => onsync()}
-	>
-		{#if busy}<Spinner size={10} tone="current" />{/if}Sync to workspace
-	</button>
+	<Status variant="plain" tone="warn" label="{count} {count === 1 ? 'block' : 'blocks'} edited only in this project" />
+	<Button variant="ghost" size="sm" disabled={busy} onclick={() => ondiscard()}>Discard</Button>
+	<Button variant="secondary" size="sm" loading={busy} onclick={() => onsync()}>Sync to workspace</Button>
 </div>

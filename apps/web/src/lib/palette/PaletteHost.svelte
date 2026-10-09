@@ -1,0 +1,46 @@
+<script lang="ts">
+	/* Draws a command palette and owns its key (⌘K / Ctrl+K): the organisation and the workspace layouts each mount one. */
+	import { CommandPalette as PaletteView } from "@yard/shared/ui";
+	import { formatKeys, hotkeys, KEYS, matches } from "#lib/hotkeys.svelte.ts";
+	import type { CommandPalette } from "./palette.svelte.ts";
+
+	interface Props {
+		palette: CommandPalette;
+		placeholder?: string;
+	}
+
+	let { palette, placeholder }: Props = $props();
+
+	$effect(() =>
+		hotkeys.register([
+			{
+				keys: KEYS.palette,
+				label: "Search",
+				group: "General",
+				whileTyping: true,
+				// A terminal keeps its own Ctrl+K.
+				when: (event) => !(event.target instanceof Element && event.target.closest(".xterm")),
+				run: () => palette.toggle(),
+			},
+		]),
+	);
+</script>
+
+{#if palette.open}
+	<PaletteView
+		query={palette.query}
+		sections={palette.sections}
+		selected={palette.selected}
+		shortcut={formatKeys(KEYS.palette)}
+		{placeholder}
+		oninput={(query) => palette.search(query)}
+		onmove={(delta) => palette.move(delta)}
+		onpick={(index) => palette.pick(index)}
+		onclose={() => palette.close()}
+		onshortcut={(event) => {
+			if (!matches(KEYS.palette, event)) return false;
+			palette.close();
+			return true;
+		}}
+	/>
+{/if}

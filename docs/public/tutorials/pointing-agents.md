@@ -4,20 +4,20 @@ slug: tutorials/pointing-agents
 description: Give an agent exactly the context it needs: selected blocks as chips, pinned blocks, groups, the design system, a repository or one file.
 section: Tutorials
 order: 3
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - packages/shared/ui/app/ContextChips.svelte
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/docs/demos/context-chips.svelte.ts
 ---
 
-An agent works from what you give it. In Yard that is the canvas: what you
+An agent works from what you give it. In Yard that is the board: what you
 select goes with your message, what is pinned always goes, and with nothing
 selected only what is pinned goes.
 
 ## Chips are the selection
 
-Open the chat beside the canvas and select blocks: each one shows as a chip
+Open the chat over the board and select blocks: each one shows as a chip
 above the message box. Remove a chip with its ×, or select something else.
 Try it here, on sample data:
 
@@ -27,13 +27,13 @@ Try it here, on sample data:
 ## Pin what always matters
 
 Some blocks belong in every conversation: the product brief, the design
-system, the coding conventions. Pin them from the block's "…" menu. A pinned block gets a striped
-border and a pin on its corner, and pinned blocks go along with every
+system, the coding conventions. Pin them from the block's "…" menu. A pinned block gets a ring
+and a **Pinned** tag on its corner, and pinned blocks go along with every
 message and every new project, selected or not.
 
 ## Point at the design system
 
-Keep the design system on the canvas as a group: the component list, a
+Keep the design system on the board as a group: the component list, a
 screenshot of the tokens, a link to the live catalogue. Pin the group, or
 select it when you ask for UI work, and say so in the message:
 
@@ -47,7 +47,7 @@ No new colours: use the tokens.
 - Select a **repository** block to give the agent the whole repository.
 - Pin lines in the repository explorer as **highlights** with a note: the
   agent gets the lines and your note.
-- Extract a file onto the canvas as a block and select just that file when
+- Extract a file onto the board as a block and select just that file when
   the question is about it.
 - In a project's spec, type `@` to mention a block, a file or a repository
   by name.

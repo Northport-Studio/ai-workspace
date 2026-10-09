@@ -10,7 +10,7 @@
 		y?: number;
 		w?: number;
 		h?: number;
-		/** Short label in its corner, such as `IN 1 PROJECT`. */
+		/** Short label in its corner, such as `In 1 project`. */
 		badge?: string;
 	};
 
@@ -37,8 +37,8 @@
 </script>
 
 <script lang="ts">
-	import Badge from "../Badge.svelte";
 	import { cx } from "../cx.ts";
+	import Tag from "../Tag.svelte";
 	import BlockTile from "./BlockTile.svelte";
 
 	interface Props {
@@ -92,12 +92,12 @@
 <!-- A group (the block type is still `context`). Solid, like the cards around it: the canvas grid never shows through it. -->
 <div
 	class={cx(
-		"flex h-full flex-col gap-[8px] rounded-[14px] border-[1.5px] border-dashed bg-surface-3 p-[10px] leading-[normal] transition-colors duration-100",
-		dropActive ? "border-accent" : "border-accent-text/50",
+		"flex h-full flex-col gap-2 rounded-panel border bg-surface p-3 transition-colors duration-150",
+		dropActive ? "border-focus" : "border-line",
 	)}
 >
-	<div class="flex flex-none items-center gap-[8px]">
-		<Badge tone="accent-light">GROUP</Badge>
+	<div class="flex flex-none items-center gap-2">
+		<Tag>Group</Tag>
 		{#if renaming}
 			<input
 				use:field
@@ -105,7 +105,7 @@
 				value={title}
 				maxlength="80"
 				aria-label="Group name"
-				class="-my-[3px] min-w-0 flex-1 rounded-[6px] border border-accent/70 bg-input px-[6px] py-[2px] text-[13.5px] font-semibold text-fg outline-none"
+				class="-my-1 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-1.5 py-0.5 text-body font-semibold text-fg"
 				onkeydown={(event) => {
 					// The canvas has its own Escape and Enter; this one belongs to the field.
 					if (event.key !== "Enter" && event.key !== "Escape") return;
@@ -118,7 +118,7 @@
 		{:else}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<span
-				class="min-w-0 flex-1 truncate text-[13.5px] font-semibold"
+				class="min-w-0 flex-1 truncate text-body font-semibold"
 				title={onrenamestart ? "Double-click to rename" : undefined}
 				data-group-title
 				ondblclick={(event) => {
@@ -128,11 +128,11 @@
 				}}>{title}</span
 			>
 		{/if}
-		<span class="flex-none font-mono text-[10.5px] text-fg-4">{items.length} {items.length === 1 ? "block" : "blocks"}</span>
+		<span class="flex-none text-small text-fg-muted">{items.length} {items.length === 1 ? "block" : "blocks"}</span>
 	</div>
 	<!-- A mini canvas, read-only: each block at its place in the group. A press on one opens the group on it; one that travels takes it out. -->
 	<div
-		class={cx("relative min-h-0 flex-1 overflow-hidden rounded-[9px] border transition-colors duration-100", dropActive ? "border-accent/40 bg-accent/10" : "border-line-dim bg-input")}
+		class={cx("relative min-h-0 flex-1 overflow-hidden rounded-panel border transition-colors duration-100", dropActive ? "border-focus bg-accent-subtle" : "border-line bg-bg-subtle")}
 		bind:clientWidth={areaW}
 		bind:clientHeight={areaH}
 		data-mini-canvas
@@ -145,15 +145,15 @@
 				>
 					<BlockTile item={box.item} fill grab={draggable} data-context-item={box.item.id} data-child={draggable ? box.item.id : undefined} onclick={onitemclick ? () => onitemclick(box.item.id) : undefined} />
 					{#if box.item.badge}
-						<span class="pointer-events-none absolute -top-[6px] right-[3px] whitespace-nowrap rounded-[4px] bg-accent px-[4px] py-px font-mono text-[8px] font-semibold text-white" data-mini-badge>{box.item.badge}</span>
+						<span class="pointer-events-none absolute -top-2 right-1 whitespace-nowrap rounded-control border border-line bg-surface px-1.5 text-small text-fg-muted" data-mini-badge>{box.item.badge}</span>
 					{/if}
 				</div>
 			{/each}
 		{:else}
-			<span class="absolute left-[10px] top-[8px] text-[11px] text-fg-5">Nothing here yet.</span>
+			<span class="absolute left-3 top-2 text-small text-fg-muted">Nothing here yet.</span>
 		{/if}
 	</div>
-	<span class={cx("flex-none truncate text-[11px]", dropActive ? "text-accent-text" : "text-fg-4")}>
-		{dropActive ? "Release to move it in here" : draggable && items.length ? "Drop blocks here · drag one out to take it back" : "Drop blocks here to group them"}
+	<span class={cx("flex-none truncate text-small", dropActive ? "text-accent-text" : "text-fg-muted")}>
+		{dropActive ? "Release to move it in here" : draggable && items.length ? "Drop blocks here, or drag one out to take it back" : "Drop blocks here to group them"}
 	</span>
 </div>

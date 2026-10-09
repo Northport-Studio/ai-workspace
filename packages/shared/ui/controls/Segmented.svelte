@@ -2,7 +2,7 @@
 	export interface SegmentedItem {
 		value: string;
 		label: string;
-		/** Trailing mono key hint, e.g. `V` / `H` on the canvas mode switch. */
+		/** Trailing key hint, e.g. `V` / `H` on the canvas mode switch. */
 		hint?: string;
 	}
 </script>
@@ -34,7 +34,7 @@
 <div
 	role="tablist"
 	aria-label={label}
-	class={cx("inline-flex flex-none gap-[2px] p-[3px]", variant === "inset" ? "rounded-[9px] bg-input" : "rounded-[10px] border border-line-soft bg-surface-3")}
+	class={cx("inline-flex flex-none gap-0.5 rounded-panel p-0.5", variant === "inset" ? "bg-bg-subtle" : "border border-line bg-surface")}
 >
 	{#each items as item, i (item.value)}
 		{@const active = item.value === value}
@@ -46,13 +46,12 @@
 			onclick={() => !active && onchange(item.value)}
 			onkeydown={(e) => keydown(e, i)}
 			class={cx(
-				"flex items-center gap-[7px] whitespace-nowrap rounded-[7px] text-[12px] transition-colors duration-100",
-				variant === "inset" ? "px-[11px] py-[5px]" : "px-[10px] py-[6px]",
-				active ? "bg-hover-3 text-fg" : variant === "inset" ? "text-fg-4 hover:text-fg" : "text-fg-3 hover:text-fg",
+				"flex h-8 items-center gap-2 whitespace-nowrap rounded-control px-3 text-small transition-colors duration-150",
+				active ? "bg-surface-active font-medium text-fg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
 			)}
 		>
 			{item.label}
-			{#if item.hint}<span class="font-mono text-[10px] text-fg-6">{item.hint}</span>{/if}
+			{#if item.hint}<span class="font-mono text-small text-fg-muted">{item.hint}</span>{/if}
 		</button>
 	{/each}
 </div>

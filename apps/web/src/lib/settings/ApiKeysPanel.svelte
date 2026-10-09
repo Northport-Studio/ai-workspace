@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Pill, Select, SettingsHeading, SettingsListRow, Skeleton, TextField } from "@yard/shared/ui";
+	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingsListRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { type ApiKey, type ApiKeysState, EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/state/api-keys.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -24,7 +24,7 @@
 			key.expiresAt ? (new Date(key.expiresAt) < new Date() ? "expired" : `expires ${relativeTime(key.expiresAt)}`) : null,
 		]
 			.filter(Boolean)
-			.join(" · ");
+			.join(", ");
 
 	async function copySecret() {
 		if (keys.revealed && (await copyText(keys.revealed.secret))) toasts.show("Key copied");
@@ -35,7 +35,7 @@
 <div class="contents" data-api-keys={kind}>
 	<SettingsHeading first title="API keys" {description}>
 		{#snippet aside()}
-			<Button variant="outline" size="sm" disabled={keys.busy !== null} onclick={() => keys.openCreate()}>New key</Button>
+			<Button variant="secondary" size="sm" disabled={keys.busy !== null} onclick={() => keys.openCreate()}>Create key</Button>
 		{/snippet}
 	</SettingsHeading>
 
@@ -45,12 +45,12 @@
 	{#if keys.error && !keys.creating && !keys.rotating && !keys.revoking}<Banner tone="red">{keys.error}</Banner>{/if}
 
 	{#if !keys.loaded}
-		<div class="flex flex-col gap-[9px] rounded-[12px] border border-line bg-surface-2 px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
+		<div class="flex flex-col gap-[9px] rounded-panel border border-line bg-surface px-[15px] py-[15px]" aria-busy="true" aria-label="Loading">
 			<Skeleton width={130} />
 			<Skeleton width={220} />
 		</div>
 	{:else if keys.keys.length === 0}
-		<EmptyState class="rounded-[12px]! p-[16px]! text-[13px]!" title="No API keys">
+		<EmptyState class="rounded-panel! p-[16px]!" title="No API keys">
 			{kind === "personal" ? "Signing the yard CLI in makes one for it; make one here for a script or CI." : "Make one for a deploy pipeline or a script that works for the whole organization."}
 		</EmptyState>
 	{:else}
@@ -58,10 +58,10 @@
 			{#each keys.keys as key (key.id)}
 				<div data-api-key={key.name}>
 					<SettingsListRow title={key.name} meta={meta(key)} busy={keys.busy?.endsWith(key.id) ?? false}>
-						{#snippet leading()}{#if key.previousExpiresAt}<Pill tone="amber">rotating</Pill>{/if}{/snippet}
+						{#snippet leading()}{#if key.previousExpiresAt}<Status label="Rotating" tone="warn" />{/if}{/snippet}
 						{#snippet actions()}
-							<Button variant="ghost" size="xs" disabled={keys.busy !== null} onclick={() => ((keys.rotating = key), (keys.grace = "24"))}>Rotate</Button>
-							<Button variant="ghost" size="xs" disabled={keys.busy !== null} onclick={() => (keys.revoking = key)}>Revoke</Button>
+							<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => ((keys.rotating = key), (keys.grace = "24"))}>Rotate</Button>
+							<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => (keys.revoking = key)}>Revoke</Button>
 						{/snippet}
 					</SettingsListRow>
 				</div>
@@ -84,29 +84,29 @@
 				<div class="flex flex-col gap-[14px]">
 					<TextField label="Name" name="api-key-name" placeholder={kind === "personal" ? "My laptop script" : "GitHub Actions deploy"} autofocus value={keys.name} oninput={(v) => (keys.name = v)} />
 					<fieldset class="m-0 flex flex-col gap-[8px] border-0 p-0">
-						<legend class="mb-[6px] p-0 text-[12.5px] font-medium text-fg-2">Scopes</legend>
+						<legend class="mb-[6px] p-0 text-small font-medium text-fg">Scopes</legend>
 						{#each keys.availableScopes as scope (scope)}
 							<div class="flex items-start gap-[9px]" data-scope={scope}>
 								<Checkbox checked={keys.scopes.includes(scope)} label={SCOPE_INFO[scope].label} onchange={(on) => keys.toggleScope(scope, on)} />
 								<span class="flex flex-col gap-[1px]">
-									<span class="text-[13px] text-fg">{SCOPE_INFO[scope].label}</span>
-									<span class="text-[11.5px] leading-[1.45] text-fg-5">{SCOPE_INFO[scope].hint}</span>
+									<span class="text-body text-fg">{SCOPE_INFO[scope].label}</span>
+									<span class="text-small text-fg-muted">{SCOPE_INFO[scope].hint}</span>
 								</span>
 							</div>
 						{/each}
 					</fieldset>
-					<div class="flex flex-wrap gap-[12px]">
-						<Select label="Expires" size="md" value={keys.expiry} options={EXPIRY_OPTIONS} onchange={(v) => (keys.expiry = v)} />
+					<div class="flex flex-col gap-[12px]">
+						<Select label="Expires" size="md" full value={keys.expiry} options={EXPIRY_OPTIONS} onchange={(v) => (keys.expiry = v)} />
 						{#if kind === "organization"}
-							<Select label="Acts as" size="md" value={keys.role} options={[{ value: "member", label: "Member" }, { value: "admin", label: "Admin" }]} onchange={(v) => (keys.role = v as "admin" | "member")} />
+							<Select label="Acts as" size="md" full value={keys.role} options={[{ value: "member", label: "Member" }, { value: "admin", label: "Admin" }]} onchange={(v) => (keys.role = v as "admin" | "member")} />
 						{/if}
 					</div>
-					{#if keys.error}<p class="m-0 text-[12.5px] text-red-text" role="alert">{keys.error}</p>{/if}
+					{#if keys.error}<p class="m-0 text-small text-danger-text" role="alert">{keys.error}</p>{/if}
 				</div>
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="ghost" size="sm" disabled={keys.busy === "create"} onclick={() => (keys.creating = false)}>Cancel</Button>
-				<Button type="submit" size="sm" loading={keys.busy === "create"} disabled={!keys.name.trim() || keys.scopes.length === 0}>Create key</Button>
+				<Button variant="primary" type="submit" size="sm" loading={keys.busy === "create"} disabled={!keys.name.trim() || keys.scopes.length === 0}>Create key</Button>
 			</DialogFooter>
 		</form>
 	</Modal>
@@ -117,11 +117,11 @@
 		<DialogHeader title="Rotate “{keys.rotating.name}”?" description="A new secret is made and shown once. Whatever uses the old one needs the new one." />
 		<DialogBody>
 			<Select label="The old secret" size="md" full value={keys.grace} options={GRACE_OPTIONS} onchange={(v) => (keys.grace = v)} />
-			{#if keys.error}<p class="m-0 mt-[10px] text-[12.5px] text-red-text" role="alert">{keys.error}</p>{/if}
+			{#if keys.error}<p class="m-0 mt-[10px] text-small text-danger-text" role="alert">{keys.error}</p>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="ghost" size="sm" disabled={keys.busy !== null} onclick={() => (keys.rotating = null)}>Cancel</Button>
-			<Button size="sm" loading={keys.busy?.startsWith("rotate:") ?? false} onclick={() => void keys.rotate()}>Rotate</Button>
+			<Button variant="primary" size="sm" loading={keys.busy?.startsWith("rotate:") ?? false} onclick={() => void keys.rotate()}>Rotate</Button>
 		</DialogFooter>
 	</Modal>
 {/if}

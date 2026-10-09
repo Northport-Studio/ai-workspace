@@ -137,7 +137,8 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 				{ id: "hl_2", kind: "dir", path: "apps/web/src/assets", note: "" },
 			],
 		});
-		addBlock(doc, { type: "code", x: 660, y: 250, repoBlockId: repo.id, repoId: atlas.id, path: "apps/web/src/users/BulkActionBar.tsx", from: 1, to: 14, by: "Alex" });
+		// Below the repository block (about 216px tall with its "New projects get" choice), clear of its Explore button.
+		addBlock(doc, { type: "code", x: 660, y: 310, repoBlockId: repo.id, repoId: atlas.id, path: "apps/web/src/users/BulkActionBar.tsx", from: 1, to: 14, by: "Alex" });
 	}
 
 	// Give the runner a moment to write files, then commit so history has an entry.

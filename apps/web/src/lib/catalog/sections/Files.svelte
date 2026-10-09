@@ -43,14 +43,14 @@
 	}
 </script>
 
-<Demo name="FileTree" note="hover a row: + adds it to the canvas (⌘/Ctrl+Enter), ⋯ opens its menu (also right-click and the menu key); a dot marks a file that is on the canvas; the dark tree takes several rows (⌘/Ctrl-click, Shift-click, Delete, Escape) · last: {last}" surface="deep">
-	<div class="w-[230px] rounded-[8px] bg-bg-deep p-[8px]">
+<Demo name="FileTree" note="hover a row: + adds it to the canvas (⌘/Ctrl+Enter), ⋯ opens its menu (also right-click and the menu key); a dot marks a file that is on the canvas; the dark tree takes several rows (⌘/Ctrl-click, Shift-click, Delete, Escape); last: {last}" surface="deep">
+	<div class="w-[230px] rounded-panel bg-bg p-[8px]">
 		<FileTree tone="dark" {nodes} {busy} selection={picked} onpick={pick} ondelete={() => (last = `delete ${[...picked].join(", ")}`)} onclear={() => picked.clear()} onselect={(path) => (last = `open ${path}`)} ontoggle={toggle} onadd={add} onmenu={(node) => (last = `menu ${node.path}`)} onrowpointerdown={(node) => (last = `press ${node.path}`)} />
 	</div>
-	<div class="paper w-[230px] rounded-[8px] border border-paper-line bg-paper-white p-[8px] text-ink">
+	<div class="paper w-[230px] rounded-panel border border-line bg-surface p-[8px] text-fg">
 		<FileTree {nodes} {selected} onselect={(path) => (selected = path)} ontoggle={toggle} onadd={add} onmenu={(node) => (last = `menu ${node.path}`)} />
 	</div>
-	<div class="paper w-[230px] rounded-[8px] border border-paper-line bg-paper-white p-[8px] text-ink">
+	<div class="paper w-[230px] rounded-panel border border-line bg-surface p-[8px] text-fg">
 		<FileTree {nodes} {selected} label="Files, browse only" onselect={(path) => (selected = path)} ontoggle={toggle} />
 	</div>
 </Demo>

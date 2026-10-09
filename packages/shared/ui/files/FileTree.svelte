@@ -58,15 +58,14 @@
 
 	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
 
-	const BADGES = { A: "bg-paper-green", M: "bg-paper-amber", D: "bg-paper-red", C: "bg-red-solid" };
-	const BADGE_LABELS = { A: "added", M: "modified", D: "deleted", C: "conflict: two versions wait for a decision" };
+	const BADGES = { A: "bg-ok-bg text-ok-text", M: "bg-warn-bg text-warn-text", D: "bg-danger-bg text-danger-text", C: "bg-danger-bg text-danger-text" };
+	const BADGE_LABELS = { A: "Added", M: "Modified", D: "Deleted", C: "Conflict: two versions wait for a decision" };
 
 	const ROOM = {
-		1: "group-hover:pr-[30px] group-focus-within:pr-[30px] [@media(hover:none)]:pr-[30px]",
-		2: "group-hover:pr-[54px] group-focus-within:pr-[54px] [@media(hover:none)]:pr-[54px]",
+		1: "group-hover:pr-9 group-focus-within:pr-9 [@media(hover:none)]:pr-9",
+		2: "group-hover:pr-16 group-focus-within:pr-16 [@media(hover:none)]:pr-16",
 	};
 
-	const paper = $derived(tone === "paper");
 	/** The one row in the tab order: the selected file, or the first row. */
 	const tabStop = $derived(nodes.some((n) => n.path === selected) ? selected : nodes[0]?.path);
 
@@ -117,14 +116,13 @@
 
 	const action = $derived(
 		cx(
-			"grid h-[20px] min-w-[20px] flex-none place-items-center rounded-[5px] border px-[4px] font-sans text-[12px] leading-none",
-			paper ? "border-paper-line-3 bg-paper-white text-ink-3 hover:bg-paper" : "border-line-3 bg-surface-3 text-fg-2 hover:bg-hover-3",
+			"grid h-6 min-w-6 flex-none place-items-center rounded-control border border-line-strong bg-surface font-sans text-small leading-none text-fg-muted hover:bg-surface-hover hover:text-fg",
 		),
 	);
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="flex min-w-0 flex-col font-mono text-[12px]" role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class="flex min-w-0 flex-col font-mono text-small" role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
 		{@const current = (!node.dir && node.path === selected) || !!selection?.has(node.path)}
 		<div class="group relative flex min-w-0" data-file-row={node.path} data-dir={node.dir ? "true" : undefined}>
@@ -137,14 +135,13 @@
 				tabindex={node.path === tabStop ? 0 : -1}
 				data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
 				class={cx(
-					"flex min-w-0 flex-1 items-center gap-[6px] rounded-[6px] border-none py-[5px] pr-[8px] text-left leading-[1.5] outline-none",
+					"flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-control border-none py-1 pr-2 text-left focus-visible:-outline-offset-2",
 					// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
 					onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
 					// Room for the buttons that lie over the end of the row while it is pointed at.
 					onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
-					paper
-						? cx(current ? "bg-paper-selected" : "bg-transparent hover:bg-paper-fill/60 focus-visible:bg-paper-fill/60", node.dir ? "text-ink-5" : "text-ink")
-						: cx(current ? "bg-accent/16" : "bg-transparent hover:bg-white/4 focus-visible:bg-white/8", node.dir ? "text-fg-3" : "text-fg-2"),
+					current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover",
+					node.dir ? "text-fg-muted" : "text-fg",
 				)}
 				style="padding-left:{8 + node.depth * 14}px"
 				title={node.path}
@@ -155,27 +152,29 @@
 				onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
 			>
 				{#if node.dir}
-					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={10} class="flex-none" />
+					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 				{/if}
 				<span class="min-w-0 flex-1 truncate">{node.name}</span>
 				{#if node.onCanvas}
-					<span class={cx("h-[5px] w-[5px] flex-none rounded-full", paper ? "bg-paper-check" : "bg-accent")} title="On the canvas"></span>
+					<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="board" size={14} label="On the canvas" /></span>
 				{/if}
 				{#if node.badge}
-					<span class={cx("flex-none rounded-[4px] px-[5px] py-[1px] font-mono text-[9px] font-semibold text-white", BADGES[node.badge])} title={BADGE_LABELS[node.badge]}>{node.badge}</span>
+					<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
 				{/if}
 			</button>
 			{#if (onadd && !node.dir) || onmenu}
-				<!-- Over the end of the row; always there where nothing can hover. -->
+				<!-- Over the end of the row; always there where nothing can hover. For the pointer only: a tree holds only
+				     tree items, and the keyboard reaches the same actions with ⌘/Ctrl+Enter and the menu key. -->
 				<span
+					aria-hidden="true"
 					class={cx(
-						"absolute inset-y-0 right-[3px] flex items-center gap-[3px] pl-[6px] opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+						"absolute inset-y-0 right-1 flex items-center gap-1 pl-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
 						busy === node.path && "opacity-100",
 					)}
 				>
 					{#if onadd && !node.dir}
 						<button type="button" tabindex="-1" class={action} title="Add to canvas (⌘/Ctrl+Enter)" aria-label={`Add ${node.name} to canvas`} disabled={busy === node.path} onclick={() => onadd(node.path)}>
-							{busy === node.path ? "…" : "+"}
+							<Icon name={busy === node.path ? "loader" : "plus"} size={14} />
 						</button>
 					{/if}
 					{#if onmenu}
@@ -188,7 +187,7 @@
 							aria-haspopup="menu"
 							onclick={(event) => onmenu(node, rowOf(event.currentTarget))}
 						>
-							⋯
+							<Icon name="dots" size={14} />
 						</button>
 					{/if}
 				</span>

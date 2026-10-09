@@ -2,9 +2,10 @@
 title: Feedback
 slug: features/feedback
 description: Send an idea, a problem or anything else to the people who run Yard, from anywhere in the app.
-section: Features
+section: How-to
+group: Work together
 order: 17
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -19,12 +20,8 @@ instance. Use it for an idea, something that went wrong, or anything else.
 
 ## Where to find it
 
-- In a workspace: the **Send feedback** icon in the header, next to the
-  notifications.
-- On your organization's pages: the **Feedback** row in the sidebar, just
-  above your account. On a phone, it is an icon in the header.
-
-All of them open the same dialog.
+In a workspace, choose the **Send feedback** icon in the top bar, next to
+**Notifications**. It opens the **Send feedback** dialog.
 
 ## Send feedback
 
@@ -35,7 +32,7 @@ All of them open the same dialog.
 4. Choose **Send**.
 
 The dialog shows "Sent from" and the page you are on, so you know what goes
-along. A short "Thanks — sent" confirms it.
+along. A short "Feedback sent. Thanks." confirms it.
 
 If you close the dialog before sending, your draft is kept: open it again
 and carry on where you left off.
@@ -51,7 +48,7 @@ Along with the kind, title and details, Yard sends:
 - the details of that workspace's runner (see below);
 - the app's version and the size of your window.
 
-Nothing from your canvas, files or chats is attached. If something on the
+Nothing from your board, files or chats is attached. If something on the
 page matters, describe it in the details.
 
 ## Suggestions from the chat
@@ -59,7 +56,7 @@ page matters, describe it in the details.
 When an agent cannot do what you asked because Yard lacks the capability,
 its reply can end with **Suggest this to the Yard team**: a small form with
 a title and details already filled in, which you can change before you
-send it. After sending it says "Sent — thank you". See
+send it. After sending it says "Sent. Thank you". See
 [chat](chat.md#questions-and-action-cards).
 
 When the agent's box lacks something it needs, such as a system package
@@ -75,8 +72,8 @@ needs to add the missing piece, without anyone logging into the machine.
 ## Agents sending it themselves
 
 An organization can let its agents send environment reports on their own:
-**Settings → General → Let agents send feedback about the environment to
-Yard** (organization admins; off by default). With it on, an agent that
+**Let agents send feedback about the environment to Yard**, under
+**Settings**, **General** (organization admins; off by default). With it on, an agent that
 runs into something its box lacks, or that has had to work around the same
 limit more than once in a project, sends the report itself with `yard
 feedback` instead of offering a card, and says so in one line in its reply.

@@ -2,7 +2,7 @@
 	export interface TabRailItem {
 		value: string;
 		label: string;
-		/** Mono counter after the label (closed projects, processes). */
+		/** Counter after the label (closed projects, processes). */
 		count?: number | string;
 	}
 </script>
@@ -25,14 +25,32 @@
 	let { items, value, onchange, label, layout = "auto", idPrefix = "settings" }: Props = $props();
 
 	let list = $state<HTMLElement>();
+	/** `aria-controls` only names the panel once it is on the page. */
+	let panel = $state(false);
+	$effect(() => {
+		void value;
+		panel = !!document.getElementById(`${idPrefix}-panel`);
+	});
 
 	// The strip scrolls: the tab that is on stays in sight (without moving anything else on the page).
+	// Measured again when the strip changes size (a web font arriving widens the labels).
 	$effect(() => {
-		const active = list?.querySelector<HTMLElement>(`[data-tab="${value}"]`);
-		if (!list || !active || list.scrollWidth <= list.clientWidth) return;
-		const left = active.offsetLeft - list.offsetLeft;
-		if (left < list.scrollLeft) list.scrollLeft = left - 10;
-		else if (left + active.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left + active.offsetWidth - list.clientWidth + 10;
+		const strip = list;
+		const current = value;
+		if (!strip) return;
+		const reveal = () => {
+			const active = strip.querySelector<HTMLElement>(`[data-tab="${current}"]`);
+			if (!active || strip.scrollWidth <= strip.clientWidth) return;
+			const box = strip.getBoundingClientRect();
+			const tab = active.getBoundingClientRect();
+			if (tab.left < box.left) strip.scrollLeft -= box.left - tab.left + 10;
+			else if (tab.right > box.right) strip.scrollLeft += tab.right - box.right + 10;
+		};
+		reveal();
+		const observer = new ResizeObserver(reveal);
+		observer.observe(strip);
+		for (const tab of strip.children) observer.observe(tab);
+		return () => observer.disconnect();
 	});
 
 	function keydown(event: KeyboardEvent, index: number) {
@@ -43,10 +61,21 @@
 		if (items[next]!.value !== value) onchange(items[next]!.value);
 	}
 
-	const RAIL = "w-[176px] flex-col gap-[2px] overflow-y-auto border-r border-line-dim p-[10px]";
-	const STRIP = "flex-row gap-[2px] overflow-x-auto border-b border-line-dim px-[10px] py-[7px]";
-	const AUTO = "max-sm:flex-row max-sm:gap-[2px] max-sm:overflow-x-auto max-sm:border-b max-sm:px-[10px] max-sm:py-[7px] sm:w-[176px] sm:flex-col sm:gap-[2px] sm:overflow-y-auto sm:border-r sm:p-[10px] border-line-dim";
-	const tabShape = $derived(layout === "rail" ? "w-full px-[10px] py-[7px]" : layout === "strip" ? "flex-none px-[11px] py-[6px]" : "max-sm:flex-none max-sm:px-[11px] max-sm:py-[6px] sm:w-full sm:px-[10px] sm:py-[7px]");
+	// A rail (vertical) marks the current tab with a fill; a strip (horizontal) with a 2px accent underline.
+	const RAIL = "w-[184px] flex-col gap-0.5 overflow-y-auto border-r border-line p-2";
+	const STRIP = "flex-row gap-1 overflow-x-auto border-b border-line px-2";
+	const AUTO = "max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:border-b max-sm:px-2 sm:w-[184px] sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:border-r sm:p-2 border-line";
+	const RAIL_TAB = "min-h-9 w-full rounded-control px-2.5 py-1.5";
+	const STRIP_TAB = "-mb-px h-10 flex-none border-b-2 px-2.5";
+	const RAIL_ON = "bg-surface-active font-medium text-fg";
+	const RAIL_OFF = "text-fg-muted hover:bg-surface-hover hover:text-fg";
+	const STRIP_ON = "border-accent font-medium text-fg";
+	const STRIP_OFF = "border-transparent text-fg-muted hover:text-fg";
+	const AUTO_TAB = "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-control sm:px-2.5 sm:py-1.5";
+	const AUTO_ON = "font-medium text-fg max-sm:border-accent sm:bg-surface-active";
+	const AUTO_OFF = "text-fg-muted hover:text-fg max-sm:border-transparent sm:hover:bg-surface-hover";
+	const tabClass = (active: boolean) =>
+		layout === "rail" ? cx(RAIL_TAB, active ? RAIL_ON : RAIL_OFF) : layout === "strip" ? cx(STRIP_TAB, active ? STRIP_ON : STRIP_OFF) : cx(AUTO_TAB, active ? AUTO_ON : AUTO_OFF);
 </script>
 
 <div bind:this={list} role="tablist" aria-label={label} aria-orientation={layout === "rail" ? "vertical" : layout === "strip" ? "horizontal" : undefined} class={cx("flex flex-none bg-surface", layout === "rail" ? RAIL : layout === "strip" ? STRIP : AUTO)}>
@@ -57,15 +86,15 @@
 			role="tab"
 			id="{idPrefix}-tab-{item.value}"
 			aria-selected={active}
-			aria-controls="{idPrefix}-panel"
+			aria-controls={panel ? `${idPrefix}-panel` : undefined}
 			tabindex={active ? 0 : -1}
 			data-tab={item.value}
 			onclick={() => !active && onchange(item.value)}
 			onkeydown={(e) => keydown(e, i)}
-			class={cx("flex items-center gap-[8px] whitespace-nowrap rounded-[8px] text-left text-[13px] transition-colors duration-100", tabShape, active ? "bg-hover-2 text-fg" : "text-fg-3 hover:bg-white/4 hover:text-fg")}
+			class={cx("flex items-center gap-2 whitespace-nowrap text-left text-small transition-colors duration-150 focus-visible:-outline-offset-2", tabClass(active))}
 		>
 			<span class="min-w-0 flex-1 truncate">{item.label}</span>
-			{#if item.count !== undefined && item.count !== ""}<span class="flex-none font-mono text-[10.5px] text-fg-5">{item.count}</span>{/if}
+			{#if item.count !== undefined && item.count !== ""}<span class="flex-none text-small font-normal text-fg-muted">{item.count}</span>{/if}
 		</button>
 	{/each}
 </div>

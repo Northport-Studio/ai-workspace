@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
-	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, SettingRow, SettingsSection, TextField, Toggle } from "@yard/shared/ui";
 	import { page } from "$app/state";
 	import { copyText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -256,12 +256,14 @@
 
 	const deviceLine = (runner: Runner) =>
 		!runner.device
-			? "—"
+			? "None"
 			: runner.device.state === "unpinned"
 				? runner.version && runner.online
 					? "Not pinned yet. Runners from 0.7 on pin themselves to their machine when they connect; update this one to pin it."
 					: "Not pinned: the next machine that connects with its token is pinned."
-				: `${runner.device.hostname ?? "unknown"} · ${runner.device.os ?? ""}`;
+				: [runner.device.hostname ?? "Unknown machine", runner.device.os].filter(Boolean).join(", ");
+
+	const DEVICE_STATE: Record<string, string> = { pinned: "Pinned", unpinned: "Not pinned", pending: "Another machine waits" };
 
 	async function confirmRemove() {
 		if (!removing) return;
@@ -279,13 +281,13 @@
 
 <svelte:head><title>Runners · {org.org?.name ?? "Yard"}</title></svelte:head>
 
-<div class="contents" data-page="runners">
+<div class="flex flex-col gap-6" data-page="runners">
 	<PageHeader
 		title="Runners"
-		description="Runners host workspace files, containers, worktrees and terminals. The API only brokers: auth, database, signed upload URLs. If a runner goes offline, its workspaces become read-only from persistent storage."
+		description="Machines that host workspace files, containers, worktrees and terminals. While a runner is offline, its workspaces are read-only."
 	>
 		{#snippet action()}
-			<Button variant="outline" onclick={openRegister}>+ Register runner</Button>
+			<Button variant="primary" onclick={openRegister}><Icon name="plus" size={16} />Register runner</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -298,8 +300,8 @@
 		{#if personalRunners.length}
 			<div class="mt-[8px] flex flex-col gap-[10px]" data-personal-runners>
 				<div class="flex flex-col gap-[2px]">
-					<h2 class="m-0 text-[13px] font-medium text-fg">Your personal runners</h2>
-					<p class="m-0 text-[12px] text-fg-4">Only you can put workspaces on these, in any organization you are in. Others can view what they host, and edit it only if you allow it in the runner's settings.</p>
+					<h2 class="m-0 text-h3 font-semibold text-fg">Your personal runners</h2>
+					<p class="m-0 text-body text-fg-muted">Only you can put workspaces on these, in any organization you are in. Others can view what they host, and edit it only if you allow it in the runner's settings.</p>
 				</div>
 				{@render runnerList(personalRunners, "data-personal-list")}
 			</div>
@@ -307,8 +309,8 @@
 	{/if}
 
 	{#if runners.runners.length}
-		<p class="m-0 mt-[4px] text-[12px] text-fg-4" data-runner-update-hint>
-			Update an online runner with its <strong class="font-medium text-fg-3">Update</strong> button, or run <span class="font-mono text-[11.5px] text-fg-3">yard update</span> on its machine.
+		<p class="m-0 mt-[4px] text-small text-fg-muted" data-runner-update-hint>
+			Update an online runner with its <strong class="font-medium text-fg-muted">Update</strong> button, or run <span class="font-mono text-small text-fg-muted">yard update</span> on its machine.
 		</p>
 	{/if}
 </div>
@@ -331,9 +333,9 @@
 						{#if manages(runner)}
 							<!-- The app updates organization runners; a personal runner is updated on its machine with yard update. -->
 							{#if runner.kind === "org" && runner.online && !runners.updating[runner.id] && runnerUpdateNotice(runner, latest?.version)}
-								<Button size="xs" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
+								<Button variant="primary" size="sm" loading={updateBusy === runner.id} onclick={() => update(runner)}>Update</Button>
 							{/if}
-							<Button variant="ghost" size="xs" onclick={() => openSettings(runner)}>Settings</Button>
+							<Button variant="ghost" size="sm" onclick={() => openSettings(runner)}>Settings</Button>
 						{/if}
 					{/snippet}
 				</RunnerRow>
@@ -359,45 +361,46 @@
 		<ol class="m-0 flex list-none flex-col gap-[14px] p-0">
 			{#each registerSteps(platform, result) as step, i (step.id)}
 				<li class="flex min-w-0 gap-[10px]" data-runner-step={step.id}>
-					<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-[11px] font-medium text-fg-3">{i + 1}</span>
+					<span class="flex h-[20px] w-[20px] flex-none items-center justify-center rounded-full border border-line text-small font-medium text-fg-muted">{i + 1}</span>
 					<div class="flex min-w-0 flex-1 flex-col gap-[7px]">
-						<span class="text-[13px] font-medium leading-[20px] text-fg">{step.title}</span>
+						<span class="text-body font-medium text-fg">{step.title}</span>
 						{#if step.id === "wait"}
-							<div class="flex items-start gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait={createdPhase}>
-								<span class="mt-[5px] h-[8px] w-[8px] flex-none rounded-full {createdPhase === 'problem' ? 'bg-red' : createdPhase === 'online' ? 'bg-green' : createdPhase === 'checked' ? 'bg-amber' : 'border border-fg-4'}"></span>
-								<span class="leading-[1.5] {createdPhase === 'problem' ? 'text-red-text' : createdPhase === 'online' ? 'text-fg' : 'text-fg-3'}">{waitText(createdPhase, createdRunner)}</span>
+							<div class="flex items-start gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait={createdPhase}>
+								<span class="mt-[2px] flex-none {createdPhase === 'problem' ? 'text-danger-text' : createdPhase === 'online' ? 'text-ok-text' : createdPhase === 'checked' ? 'text-warn-text' : 'text-fg-muted'}"><Icon name={createdPhase === "problem" ? "x-circle" : createdPhase === "online" ? "check-circle" : createdPhase === "checked" ? "alert" : "clock"} size={16} /></span>
+								<span class="{createdPhase === 'problem' ? 'text-danger-text' : createdPhase === 'online' ? 'text-fg' : 'text-fg-muted'}">{waitText(createdPhase, createdRunner)}</span>
 							</div>
 							{#if createdStuck}
-								<div class="flex flex-col gap-[7px] text-[12px] leading-[1.5] text-fg-4" data-runner-stuck>
-									<span>Still not online? On the machine run <code class="font-mono text-fg-3">yard runner up</code> to carry on, or <code class="font-mono text-fg-3">yard runner service logs</code> to see why.</span>
+								<div class="flex flex-col gap-[7px] text-small text-fg-muted" data-runner-stuck>
+									<span>Still not online? On the machine run <code class="font-mono text-fg-muted">yard runner up</code> to carry on, or <code class="font-mono text-fg-muted">yard runner service logs</code> to see why.</span>
 									<div class="flex flex-wrap gap-[8px]">
 										{#each STUCK_COMMANDS as line (line)}
-											<Button variant="soft" size="sm" onclick={() => copyLine(line)}>Copy {line}</Button>
+											<Button variant="secondary" size="sm" onclick={() => copyLine(line)}>Copy {line}</Button>
 										{/each}
 									</div>
 								</div>
 							{/if}
 						{:else}
-							{#if step.body}<span class="text-[12.5px] leading-[1.5] text-fg-3">{step.body}</span>{/if}
+							{#if step.body}<span class="text-small text-fg-muted">{step.body}</span>{/if}
 							{#if step.items}
-								<ul class="m-0 flex list-disc flex-col gap-[4px] pl-[18px] text-[12.5px] leading-[1.5] text-fg-3">
+								<ul class="m-0 flex list-disc flex-col gap-[4px] pl-[18px] text-small text-fg-muted">
 									{#each step.items as item (item)}<li>{item}</li>{/each}
 								</ul>
 							{/if}
 							{#if step.code}
 								{#if step.code.kind === "file"}
-									<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{step.code.text}</code>
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<code tabindex="0" aria-label="Docker Compose file" class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{step.code.text}</code>
 								{:else}
-									<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{step.code.text}</code>
+									<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{step.code.text}</code>
 								{/if}
 							{/if}
 							{#if step.code || step.link}
 								<div class="flex min-w-0 flex-wrap items-center gap-[10px]">
-									{#if step.code}<Button variant="soft" size="sm" class="flex-none" onclick={() => copyStep(step.code!)}>{step.code.copyLabel}</Button>{/if}
-									{#if step.link}<a class="min-w-0 truncate font-mono text-[11.5px] text-accent-text underline-offset-2 hover:underline" href={step.link.href} target="_blank" rel="noreferrer">{step.link.label}</a>{/if}
+									{#if step.code}<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyStep(step.code!)}>{step.code.copyLabel}</Button>{/if}
+									{#if step.link}<a class="min-w-0 truncate font-mono text-small text-accent-text underline-offset-2 hover:underline" href={step.link.href} target="_blank" rel="noreferrer">{step.link.label}</a>{/if}
 								</div>
 							{/if}
-							{#if step.note}<span class="text-[12px] leading-[1.5] text-fg-4">{step.note}</span>{/if}
+							{#if step.note}<span class="text-small text-fg-muted">{step.note}</span>{/if}
 						{/if}
 					</div>
 				</li>
@@ -409,16 +412,17 @@
 {#snippet commandBlock(result: CreatedRunner)}
 	<div class="flex flex-col gap-[10px]" data-runner-command>
 		<div class="max-w-full overflow-x-auto"><Segmented items={PLATFORMS} value={platform} onchange={(v) => (platform = v as Platform)} label="How to run it" /></div>
-		<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{commandFor(result)}</code>
+		<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{commandFor(result)}</code>
 		<div class="flex items-start gap-[10px]">
-			<Button variant="soft" size="sm" class="flex-none" onclick={() => copyCommand(result)}>{platform === "compose" ? "Copy variables" : "Copy command"}</Button>
-			<span class="text-[12px] leading-[1.5] text-fg-4">{commandHint}</span>
+			<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyCommand(result)}>{platform === "compose" ? "Copy variables" : "Copy command"}</Button>
+			<span class="text-small text-fg-muted">{commandHint}</span>
 		</div>
 		{#if platform === "compose"}
-			<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-[9px] border border-line bg-input p-[12px] font-mono text-[11.5px] leading-[1.55] text-fg-3" data-runner-compose>{result.compose.file}</code>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<code tabindex="0" aria-label="Docker Compose file" class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{result.compose.file}</code>
 			<div class="flex items-center gap-[10px]">
-				<Button variant="soft" size="sm" class="flex-none" onclick={() => copyCompose(result)}>Copy compose file</Button>
-				<a class="truncate font-mono text-[11.5px] text-accent-text underline-offset-2 hover:underline" href={result.compose.url} target="_blank" rel="noreferrer">{result.compose.url}</a>
+				<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyCompose(result)}>Copy compose file</Button>
+				<a class="truncate font-mono text-small text-accent-text underline-offset-2 hover:underline" href={result.compose.url} target="_blank" rel="noreferrer">{result.compose.url}</a>
 			</div>
 		{/if}
 	</div>
@@ -432,7 +436,7 @@
 				{#if org.isAdmin}
 					<Segmented items={KIND_ITEMS} value={registerKind} onchange={(v) => (registerKind = v as "org" | "personal")} label="Who can use it" />
 				{/if}
-				<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4" data-register-kind={registerKind}>
+				<p class="m-0 text-small text-fg-muted" data-register-kind={registerKind}>
 					{registerKind === "personal"
 						? "Only you can put workspaces on it, in any organization you are in. Teammates can still open those workspaces while it is online, but only to view them unless you allow editing in its settings."
 						: "Anyone in this organization can put workspaces on it."}
@@ -441,7 +445,7 @@
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="ghost" size="sm" onclick={() => (registerOpen = false)}>Cancel</Button>
-				<Button size="sm" loading={registering} onclick={register}>Create runner</Button>
+				<Button variant="primary" size="sm" loading={registering} onclick={register}>Create runner</Button>
 			</DialogFooter>
 		{:else}
 			<DialogHeader title="Start {created.runner.name}" description="Follow these steps on the machine. The token is in the commands below and is shown only now." />
@@ -449,7 +453,7 @@
 				{@render registerBlock(created)}
 			</DialogBody>
 			<DialogFooter>
-				<Button variant="light" size="sm" onclick={() => (registerOpen = false)}>Done</Button>
+				<Button variant="primary" size="sm" onclick={() => (registerOpen = false)}>Done</Button>
 			</DialogFooter>
 		{/if}
 	</Modal>
@@ -473,7 +477,7 @@
 			<DialogHeader title={settingsRunner.name} description={settingsRunner.kind === "personal" ? "Your personal runner. Only you can put workspaces on it." : "An organization runner. Its token connects the machine to Yard."} />
 			<DialogBody>
 				<div class="flex flex-col gap-[10px]" data-runner-settings>
-					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "online" : "offline"} />
+					<SettingRow label="Status" description={runnerSpec(settingsRunner)} value={settingsRunner.online ? "Online" : "Offline"} />
 					{#if settingsRunner.capabilities?.dataDirProblem}
 						<div data-runner-settings-problem><Banner tone="red">{settingsRunner.capabilities.dataDirProblem}</Banner></div>
 					{/if}
@@ -484,8 +488,8 @@
 					{/if}
 					<SettingRow label="Agents at once" description="How many agent turns this runner runs at the same time. Further ones wait in a queue (the chat shows their position). Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU.">
 						<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
-							<TextField size="sm" mono placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
-							<Button variant="soft" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
+							<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
+							<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === settingsRunner.agentConcurrency} onclick={() => settingsRunner && saveLimit(settingsRunner)}>Save</Button>
 						</div>
 					</SettingRow>
 					{#if loadForm}
@@ -496,9 +500,9 @@
 						<SettingRow label="Queue" description="What runs and waits on this runner, what waits for an account's AI usage, and what failed. Retried turns go through the queue like any other." />
 						<RunnerQueueList queue={queue.queue} loading={queue.loading} error={queue.error} retrying={queue.retrying} onrefresh={() => void queue?.load()} onretryall={() => void retryAll()} />
 					{/if}
-					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device?.state === "pending" ? "another machine waits" : (settingsRunner.device?.state ?? undefined)}>
+					<SettingRow label="Machine" description={deviceLine(settingsRunner)} value={settingsRunner.device ? DEVICE_STATE[settingsRunner.device.state] : undefined}>
 						{#if settingsRunner.device?.state === "pinned"}
-							<Button variant="soft" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
+							<Button variant="secondary" size="sm" onclick={() => (confirmReset = true)}>Reset device</Button>
 						{/if}
 					</SettingRow>
 					<SettingRow
@@ -509,7 +513,7 @@
 					>
 						<div class="flex flex-wrap items-center gap-[6px]" data-runner-direct>
 							<TextField size="sm" mono placeholder="https://runner-1.example.com" value={directUrl} oninput={(v) => (directUrl = v)} />
-							<Button variant="soft" size="sm" loading={directBusy} disabled={!directUrl.trim() || directUrl.trim() === settingsRunner.direct?.url} onclick={() => settingsRunner && saveDirect(settingsRunner, directUrl.trim())}>Save</Button>
+							<Button variant="secondary" size="sm" loading={directBusy} disabled={!directUrl.trim() || directUrl.trim() === settingsRunner.direct?.url} onclick={() => settingsRunner && saveDirect(settingsRunner, directUrl.trim())}>Save</Button>
 							{#if settingsRunner.direct}
 								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, "verify")}>Check</Button>
 								<Button variant="ghost" size="sm" disabled={directBusy} onclick={() => settingsRunner && saveDirect(settingsRunner, null)}>Remove</Button>
@@ -517,15 +521,15 @@
 						</div>
 					</SettingRow>
 					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
-						<Button variant="soft" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
+						<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
 					</SettingRow>
 					<SettingRow label="Remove runner" description="Disconnects the machine and revokes its token. Files on the machine are not deleted." tone="danger">
-						<Button variant="ghost" size="sm" class="text-red-text" onclick={() => ((removing = settingsRunner), (settingsId = null))}>Remove</Button>
+						<Button variant="ghost" size="sm" class="text-danger-text" onclick={() => ((removing = settingsRunner), (settingsId = null))}>Remove</Button>
 					</SettingRow>
 				</div>
 			</DialogBody>
 			<DialogFooter>
-				<Button variant="light" size="sm" onclick={() => (settingsId = null)}>Done</Button>
+				<Button variant="primary" size="sm" onclick={() => (settingsId = null)}>Done</Button>
 			</DialogFooter>
 		{:else if rotated.delivered}
 			<DialogHeader title="Token rotated" description="The old token no longer works." />
@@ -533,15 +537,15 @@
 				<div class="flex flex-col gap-[10px]" data-runner-rotated="delivered">
 					<Banner>{settingsRunner.name} saved the new token and stays connected. Nothing to do on the machine.</Banner>
 					{#if rotated.fromEnv}
-						<p class="text-[12.5px] leading-[1.5] text-fg-3">
+						<p class="text-small text-fg-muted">
 							This runner reads its token from RUNNER_TOKEN. It keeps working, also after a restart, but set the new value in its compose file or environment when convenient. It is shown only now.
 						</p>
-						<code class="select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg">{rotated.compose.env}</code>
+						<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{rotated.compose.env}</code>
 					{/if}
 				</div>
 			</DialogBody>
 			<DialogFooter>
-				<Button variant="light" size="sm" onclick={() => (settingsId = null)}>Done</Button>
+				<Button variant="primary" size="sm" onclick={() => (settingsId = null)}>Done</Button>
 			</DialogFooter>
 		{:else}
 			<DialogHeader title="Reconnect {settingsRunner.name}" description="The old token no longer works. Run this on the machine to connect it with the new one. The token is shown only now." />
@@ -549,13 +553,13 @@
 				<div class="flex flex-col gap-[10px]" data-runner-rotated="command">
 					{@render commandBlock(rotated)}
 				</div>
-				<div class="flex items-center gap-[9px] rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px]" data-runner-wait>
-					<span class="h-[8px] w-[8px] flex-none rounded-full {settingsRunner.online ? 'bg-green' : 'bg-amber'}"></span>
-					<span class={settingsRunner.online ? "text-fg" : "text-fg-3"}>{settingsRunner.online ? "Connected with the new token." : "Waiting for the runner to connect…"}</span>
+				<div class="flex items-center gap-[9px] rounded-panel bg-bg px-[12px] py-[10px] text-small" data-runner-wait>
+					<span class="flex-none {settingsRunner.online ? 'text-ok-text' : 'text-warn-text'}"><Icon name={settingsRunner.online ? "check-circle" : "clock"} size={16} /></span>
+					<span class={settingsRunner.online ? "text-fg" : "text-fg-muted"}>{settingsRunner.online ? "Connected with the new token." : "Waiting for the runner to connect…"}</span>
 				</div>
 			</DialogBody>
 			<DialogFooter>
-				<Button variant="light" size="sm" onclick={() => (settingsId = null)}>Done</Button>
+				<Button variant="primary" size="sm" onclick={() => (settingsId = null)}>Done</Button>
 			</DialogFooter>
 		{/if}
 	</Modal>

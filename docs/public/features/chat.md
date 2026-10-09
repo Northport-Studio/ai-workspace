@@ -1,10 +1,11 @@
 ---
 title: Chat
 slug: features/chat
-description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the canvas, attachments, a queue and question forms.
-section: Features
+description: Talk to the workspace agent and project agents, with your own chats in tabs, context from the board, attachments, a queue and question forms.
+section: How-to
+group: Run a project
 order: 8
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -23,22 +24,18 @@ covers:
   - apps/api/src/lib/chat/**
 ---
 
-The chat sits in the right sidebar of a workspace. Hide it with
-**Hide chat** in its top row and bring it back from the same corner.
-
-The pin beside it (and beside **Hide sidebar** on the left) docks the
-sidebar next to the canvas. Unpinned, the sidebar floats over the canvas
-instead: it comes up when the pointer rests on that edge of the window and
-goes away again when the pointer leaves, so the canvas keeps the whole
-width. Pinned or not and the widths of both sidebars follow your account to
-other browsers.
+The chat is a floating window over the board, the Files view and every
+project page, at the bottom right. You can move and resize it. Its minimise
+button (or `⇧⌘J`, `Ctrl+Shift+J` elsewhere) shrinks it to a small bar that
+still shows what the agent is doing and takes a message; the same button or
+key opens it again. Whether it is open or minimised is kept per browser.
 
 ## Workspace chat and project chat
 
 What the chat talks to depends on the page you are on:
 
-- On the **workspace canvas**, it is the **workspace agent**. Use it to
-  research the repositories, write notes onto the canvas, or arrange
+- On the **workspace board**, it is the **workspace agent**. Use it to
+  research the repositories, write notes onto the board, or arrange
   material before you start a project.
   While a workspace agent works, the workspace row at the top of the left
   sidebar shows a dot and **Agent working** with the step it is on, so you
@@ -93,18 +90,18 @@ clear or close your chats.
 
 The line above the composer shows what the agent will look at:
 
-- With blocks selected on the canvas, each one is a chip. Remove a chip
+- With blocks selected on the board, each one is a chip. Remove a chip
   with its × to leave it out.
-- With nothing selected on the workspace canvas, only the pinned blocks are
+- With nothing selected on the workspace board, only the pinned blocks are
   the context: the line reads "2 pinned", or "nothing selected" when
-  nothing is pinned. The agent is not given the rest of the canvas. On a
-  canvas with [sheets](canvas.md#sheets), these are the pins of the sheet
-  that is open, and the agent is told which sheet it is.
+  nothing is pinned. The agent is not given the rest of the board. On a
+  workspace with several [boards](canvas.md#board-tabs), these are the pins
+  of the board that is open, and the agent is told which board it is.
 - With nothing selected in a project, it reads "whole project" and the
   agent gets a list of everything linked to the project.
 - **Pinned blocks** are always part of the context, in every chat and every
-  new project. Pin a block from its menu on the canvas; it shows a
-  striped border and a `PINNED` marker.
+  new project. Pin a block from its menu on the board; it shows a
+  ring and a **Pinned** tag.
 
 Note text is passed in full; for repositories, the lines you highlighted
 are marked as worth particular attention.
@@ -148,7 +145,7 @@ list above the composer and leaves the running turn alone. Queued messages
 start one at a time, in the order they were sent, when the turn ends, also
 after **Stop**. Take one back with ×, or all of yours with **Clear all**
 (shown with two or more; the workspace owner clears everyone's). When the
-runner is busy with other turns, the chat shows your place in its queue ("Queued · position 1 on the runner"). **Start
+runner is busy with other turns, the chat shows your place in its queue ("Queued: position 1 on the runner"). **Start
 now** next to it runs your turn right away, on top of what the runner is
 already doing. **Change limit** opens the runner's settings, where **Agents
 at once** says how many turns it runs before the next ones wait; the link
@@ -191,8 +188,8 @@ your other messages on that account, in every chat. They start by themselves
 when the limit resets, or press **Resume** in the chat once usage is back.
 
 A reply that ended with an error has **Retry**: it sends the same message
-again, and the agent carries on from the conversation so far. Settings →
-Resources lists the workspace's turns on its runner (running, waiting,
+again, and the agent carries on from the conversation so far. The
+**Resources** tab of the workspace settings lists the workspace's turns on its runner (running, waiting,
 failed), with **Retry all failed**.
 
 The work goes on when you close the page. When the runner's connection
@@ -217,13 +214,13 @@ not sent again. **Retry** sends the message again. Pressed while the runner
 is still offline, **Resume** waits in the queue and starts when the runner is
 back. **Retry** after a continuation failed sends the message you wrote, not
 Yard's "carries on" line; when you wrote nothing since the last reply that
-went through, it carries the turn on once more instead. In a project, **Resume →** in the spec pane and **Resume** on the
+went through, it carries the turn on once more instead. In a project, **Resume** in the spec pane and **Resume** on the
 project's row do the same.
 
 By default Yard also does this by itself: when the runner reconnects, chats
 whose turn was cut off carry on, once per reconnect, so a turn that keeps
-taking its runner down does not loop. Turn it off in the workspace's
-Settings → General → Automation, **Carry on interrupted work when the runner
+taking its runner down does not loop. Turn it off in the workspace settings,
+under **General**, **Automation**: **Carry on interrupted work when the runner
 is back**; the chat then waits for its owner to press **Resume**.
 
 ## AI usage
@@ -309,7 +306,7 @@ link with it. The agent reads the line in its next turn. See
 
 When an agent cannot continue without you, it ends with questions. They
 show as a form: pick one option, tick several, or type an answer, then
-choose **Submit**. In a project, the project shows **Needs your input**
+choose **Submit**. In a project, the project shows **Needs input**
 until you answer, and the person who started the work is notified.
 
 An agent can also end with an action card:
@@ -320,20 +317,20 @@ An agent can also end with an action card:
   sends a feature request to the people who run Yard. The same goes for an
   integration Yard does not have yet ("Suggest it"). See
   [feedback](feedback.md).
-- **Create spec** cards come from the workspace agent when the work needs
+- **Write spec** cards come from the workspace agent when the work needs
   a project, for example a change to a repository. The card lists the
-  blocks it names; press one to see it on the canvas. **Create spec…**
-  opens the Create spec dialog already filled in with its instructions,
+  blocks it names; press one to see it on the board. **Write spec…**
+  opens the Write spec dialog already filled in with its instructions,
   those blocks, the repositories to work in and any files to attach,
-  without changing what is selected on the canvas. Check it and choose
-  **Create project**. A block that is no longer on the canvas is left out,
+  without changing what is selected on the board. Check it and choose
+  **Create project**. A block that is no longer on the board is left out,
   and the card says so. Once a project is made from it, the card says
-  **Spec created** with the project's name and **Open project →**, for
+  **Spec created** with the project's name and **Open project**, for
   everyone in the chat and after a reload. **Create again…** makes another
   one. A reply can hold several of these cards, each on its own.
 - **Change a setting** cards point to a workspace setting that would let
   the agent do what you asked, for example turning on the runner's GPU or
-  moving the workspace to another runner. **Open settings →** opens the
+  moving the workspace to another runner. **Open settings** opens the
   workspace settings on the right tab (Runner or Resources). If you cannot
   change workspace settings, the card says that a workspace owner or admin
   can, without the button.
@@ -361,6 +358,6 @@ setup or use administrator commands to work around it.
 
 ## Keeping a conversation
 
-A project's chat can be put on the workspace canvas as a chat log block
-with **Add chat log to canvas** in the chat's header. See
-[projects and specs](projects-and-specs.md#chat-log-on-the-canvas).
+A project's chat can be put on the workspace board as a chat log block
+with **Add chat log to board** in the chat's header. See
+[projects and specs](projects-and-specs.md#chat-log-on-the-board).

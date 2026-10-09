@@ -17,8 +17,7 @@ const key = new PluginKey<DecorationSet>("githubLinks");
 /** The kind's glyph as a CSS mask, so the chip's icon is part of the decoration (no extra node in the text). */
 const iconStyle = (kind: GithubPillKind): string => {
 	const name = GITHUB_PILL_ICONS[kind];
-	const filled = name === "github";
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="${filled ? "black" : "none"}" stroke="${filled ? "none" : "black"}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[name]}"/></svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
 	return `--gh-icon: url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 };
 

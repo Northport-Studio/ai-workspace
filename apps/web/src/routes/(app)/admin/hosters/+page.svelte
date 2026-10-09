@@ -36,7 +36,7 @@
 </script>
 
 <SettingsHeading first title="Hosters" description="Official hosters this instance offers to every organization, and each organization's own.">
-	{#snippet aside()}<Button variant="outline" size="sm" onclick={() => ((registering = true), (shown = null), (name = ""), (domain = ""))}>Register official hoster</Button>{/snippet}
+	{#snippet aside()}<Button variant="secondary" size="sm" onclick={() => ((registering = true), (shown = null), (name = ""), (domain = ""))}>Register official hoster</Button>{/snippet}
 </SettingsHeading>
 {#if !admin.hosters}
 	<Skeleton width={240} />
@@ -45,8 +45,8 @@
 {:else}
 	<div class="flex flex-col gap-[10px]" data-admin-hosters>
 		{#each admin.hosters as h (h.id)}
-			<HosterRow name={h.name} domain={h.domain} detail="{h.org ? h.org.name : 'official'}{h.version ? ` · v${h.version}` : ''}{h.hostname ? ` · ${h.hostname}` : ''}" online={h.online} lastSeen={h.lastSeenAt ? relativeTime(h.lastSeenAt) : undefined} device={h.device}>
-				{#snippet trailing()}{#if h.kind === "official"}<Button variant="ghost" size="xs" onclick={() => (settings = h)}>Settings</Button>{/if}{/snippet}
+			<HosterRow name={h.name} domain={h.domain} detail="{h.org ? h.org.name : 'Official'}{h.version ? `, v${h.version}` : ''}{h.hostname ? `, ${h.hostname}` : ''}" online={h.online} lastSeen={h.lastSeenAt ? relativeTime(h.lastSeenAt) : undefined} device={h.device}>
+				{#snippet trailing()}{#if h.kind === "official"}<Button variant="ghost" size="sm" onclick={() => (settings = h)}>Settings</Button>{/if}{/snippet}
 			</HosterRow>
 		{/each}
 	</div>
@@ -65,17 +65,17 @@
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="ghost" size="sm" onclick={() => (registering = false)}>Cancel</Button>
-				<Button size="sm" loading={admin.busy === "register-hoster"} disabled={!runnerName(name) || domain.trim().length < 3} onclick={register}>Register</Button>
+				<Button variant="primary" size="sm" loading={admin.busy === "register-hoster"} disabled={!runnerName(name) || domain.trim().length < 3} onclick={register}>Register</Button>
 			</DialogFooter>
 		{:else}
 			<DialogHeader title="Start {shown.name}" description="Run this on the machine. The token is shown only now." />
 			<DialogBody>
-				<code class="block select-all whitespace-pre-wrap break-all rounded-[9px] border border-line bg-input p-[12px] font-mono text-[12px] leading-[1.6] text-fg" data-hoster-command>{shown.command}</code>
-				<p class="m-0 mt-[10px] text-[12px] leading-[1.5] text-fg-4">Add <span class="font-mono">--tls manual --cert … --key …</span> with a wildcard certificate, or keep <span class="font-mono">--tls off</span> behind your own https proxy. <span class="font-mono">yard hoster doctor</span> checks the DNS.</p>
+				<code class="block select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg" data-hoster-command>{shown.command}</code>
+				<p class="m-0 mt-[10px] text-small text-fg-muted">Add <span class="font-mono">--tls manual --cert … --key …</span> with a wildcard certificate, or keep <span class="font-mono">--tls off</span> behind your own https proxy. <span class="font-mono">yard hoster doctor</span> checks the DNS.</p>
 			</DialogBody>
 			<DialogFooter>
-				<Button variant="soft" size="sm" onclick={async () => shown && (await copyText(shown.command)) && toasts.show("Command copied")}>Copy command</Button>
-				<Button variant="light" size="sm" onclick={() => (registering = false)}>Done</Button>
+				<Button variant="secondary" size="sm" onclick={async () => shown && (await copyText(shown.command)) && toasts.show("Command copied")}>Copy command</Button>
+				<Button variant="primary" size="sm" onclick={() => (registering = false)}>Done</Button>
 			</DialogFooter>
 		{/if}
 	</Modal>
@@ -86,22 +86,22 @@
 	<Modal label="Official hoster settings" width={520} onclose={() => (settings = null)}>
 		<DialogHeader title={h.name} description={h.domain ? `Serves *.${h.domain} for every organization.` : "Has not connected yet."} />
 		<DialogBody>
-			<div class="flex flex-col gap-[10px] text-[12.5px] text-fg-3">
+			<div class="flex flex-col gap-[10px] text-small text-fg-muted">
 				<div class="flex items-center justify-between gap-[10px]">
 					<span>{h.device === "pinned" ? `Pinned to ${h.hostname ?? "its machine"}. Reset it when you move the hoster to another machine.` : "Not pinned: the next machine that connects is."}</span>
-					{#if h.device === "pinned"}<Button variant="soft" size="sm" loading={admin.busy === `reset-hoster:${h.id}`} onclick={() => reset(h)}>Reset device</Button>{/if}
+					{#if h.device === "pinned"}<Button variant="secondary" size="sm" loading={admin.busy === `reset-hoster:${h.id}`} onclick={() => reset(h)}>Reset device</Button>{/if}
 				</div>
 				<div class="flex items-center justify-between gap-[10px]">
 					<span>A new token; the old one stops working at once.</span>
-					<Button variant="soft" size="sm" loading={admin.busy === `rotate-hoster:${h.id}`} onclick={() => rotate(h)}>Rotate token</Button>
+					<Button variant="secondary" size="sm" loading={admin.busy === `rotate-hoster:${h.id}`} onclick={() => rotate(h)}>Rotate token</Button>
 				</div>
 				<div class="flex items-center justify-between gap-[10px]">
 					<span>Removes it, frees its domain and disconnects the machine.</span>
-					<Button variant="ghost" size="sm" class="text-red-text" onclick={() => ((removing = h), (settings = null))}>Remove</Button>
+					<Button variant="ghost" size="sm" class="text-danger-text" onclick={() => ((removing = h), (settings = null))}>Remove</Button>
 				</div>
 			</div>
 		</DialogBody>
-		<DialogFooter><Button variant="light" size="sm" onclick={() => (settings = null)}>Done</Button></DialogFooter>
+		<DialogFooter><Button variant="primary" size="sm" onclick={() => (settings = null)}>Done</Button></DialogFooter>
 	</Modal>
 {/if}
 

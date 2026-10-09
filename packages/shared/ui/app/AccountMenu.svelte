@@ -40,7 +40,7 @@
 	aria-expanded={open}
 	title={name}
 	onclick={() => ontoggle(!open)}
-	class={["flex-none rounded-full border-none p-[3px] transition-colors duration-100", open ? "bg-hover" : "bg-transparent hover:bg-white/4"]}
+	class={["flex-none rounded-full border-none p-1 transition-colors duration-150", open ? "bg-surface-hover" : "bg-transparent hover:bg-surface-hover"]}
 	data-account-menu
 >
 	<Avatar {name} {seed} size={24} />
@@ -49,8 +49,8 @@
 {#if open}
 	<Menu anchor={trigger} placement="bottom-end" width={220} label="Account" onclose={() => ontoggle(false)}>
 		<div class="flex min-w-0 flex-col gap-[1px] px-[8px] pb-[7px] pt-[5px]" data-account-who>
-			<span class="truncate text-[13px] font-semibold text-fg" title={name}>{name}</span>
-			<span class="truncate text-[11.5px] text-fg-4" title={email}>{email}</span>
+			<span class="truncate text-body font-semibold text-fg" title={name}>{name}</span>
+			<span class="truncate text-small text-fg-muted" title={email}>{email}</span>
 		</div>
 		<MenuDivider />
 		{#each items as item (item.id)}

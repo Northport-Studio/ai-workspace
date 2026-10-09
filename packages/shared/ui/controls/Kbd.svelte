@@ -9,4 +9,4 @@
 	let { children }: Props = $props();
 </script>
 
-<kbd class="font-mono text-[10px] leading-none text-fg-6">{@render children()}</kbd>
+<kbd class="font-mono text-small leading-none text-fg-muted">{@render children()}</kbd>

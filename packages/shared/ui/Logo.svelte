@@ -7,25 +7,27 @@
 		size?: number;
 		/** Accessible name of the link: where it goes ("Yard home"). */
 		label?: string;
+		/** `accent` draws the mark in the orange accent; `current` in the text colour, where colour is not wanted. */
+		tone?: "accent" | "current";
 	}
 
-	let { href, markOnly = false, size = 20, label = "Yard" }: Props = $props();
+	let { href, markOnly = false, size = 24, label = "Yard", tone = "accent" }: Props = $props();
 
-	/** The mark: a three-by-three yard of plots, the lit ones drawing a Y. */
+	/** The mark: a three-by-three yard of plots, the full ones drawing a Y. One colour, `currentColor`. */
 	const LIT = [true, false, true, false, true, false, false, true, false];
 </script>
 
 {#snippet mark()}
-	<svg viewBox="0 0 48 48" width={size} height={size} class="flex-none" aria-hidden="true">
+	<svg viewBox="0 0 24 24" width={size} height={size} class={["flex-none", tone === "accent" ? "text-accent" : "text-current"]} fill="currentColor" aria-hidden="true">
 		{#each LIT as lit, i (i)}
-			<rect x={4.5 + (i % 3) * 14} y={4.5 + Math.floor(i / 3) * 14} width="11" height="11" rx="3" class="fill-accent" opacity={lit ? undefined : 0.24} />
+			<rect x={1.5 + (i % 3) * 7.5} y={1.5 + Math.floor(i / 3) * 7.5} width="6" height="6" rx="1.6" opacity={lit ? undefined : 0.42} />
 		{/each}
 	</svg>
-	{#if !markOnly}<span class="text-[15px] font-semibold text-fg">Yard</span>{/if}
+	{#if !markOnly}<span class="text-reading font-bold text-fg">Yard</span>{/if}
 {/snippet}
 
 {#if href}
-	<a {href} class="flex flex-none items-center gap-[9px] rounded-[6px] text-fg" aria-label={label} title={label === "Yard" ? undefined : label}>{@render mark()}</a>
+	<a {href} class="flex flex-none items-center gap-2 rounded-control text-fg no-underline" aria-label={label}>{@render mark()}</a>
 {:else}
-	<span class="flex items-center gap-[9px]">{@render mark()}</span>
+	<span class="flex items-center gap-2">{@render mark()}</span>
 {/if}

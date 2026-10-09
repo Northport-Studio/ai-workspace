@@ -26,6 +26,8 @@ beforeAll(async () => {
 	if (browser && !process.env.CHROMIUM_PATH && !process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = browser;
 	e2e = await startE2E();
 	page = await e2e.open("alex", "/:org/w/:workspace/c/:container");
+	// The project's own board, where the picture lands: behind "Arrange on a board" on its Context tab.
+	await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 	await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -34,7 +36,8 @@ const T = { timeout: 15_000 };
 const IMAGES = "[data-container-canvas] [data-canvas-layer] > [data-bid] img";
 const popover = () => page.getByRole("dialog", { name: "Take a screenshot" });
 async function openPopover() {
-	await page.locator("[data-view='container']").getByRole("button", { name: "Project menu" }).click();
+	// "More" in the project's header opens the project menu.
+	await page.locator("[data-project-header]").getByRole("button", { name: "More", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Take a screenshot…" }).click();
 	await popover().waitFor(T);
 }

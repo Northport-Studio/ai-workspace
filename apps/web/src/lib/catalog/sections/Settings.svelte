@@ -7,7 +7,7 @@
 		ContainerUsageTable,
 		LimitField,
 		Meter,
-		Pill,
+		Status,
 		ProcessTable,
 		QrCode,
 		RecoveryCodes,
@@ -53,9 +53,9 @@
 	const USAGE: ContainerUsageRow[] = [
 		{ key: "a:", workspace: "Asset library", href: "#ContainerUsageTable", project: null, runner: "northport-gpu-01", runnerOnline: true, state: "running", cpu: 0.21, cpuText: "0.8 of 4", memory: 0.3, memoryText: "1.2 GB of 4 GB", diskText: "6.1 GB" },
 		{ key: "a:bulk", workspace: "Asset library", href: "#ContainerUsageTable", project: "bulk-select-for-assets", runner: "northport-gpu-01", runnerOnline: true, state: "running", cpu: 0.93, cpuText: "3.7 of 4", memory: 0.78, memoryText: "3.1 GB of 4 GB", diskText: "2.6 GB" },
-		{ key: "a:thumbs", workspace: "Asset library", href: "#ContainerUsageTable", project: "thumbnail-cache", runner: "northport-gpu-01", runnerOnline: true, state: "stopped", cpu: null, cpuText: "—", memory: null, memoryText: "—", diskText: "820 MB" },
-		{ key: "b:", workspace: "Marketing site", href: "#ContainerUsageTable", project: null, runner: "yard-server-01", runnerOnline: true, state: "unmeasured", note: "CPU and memory are not measured on this runner (direct mode)", cpu: null, cpuText: "—", memory: null, memoryText: "—", diskText: "940 MB" },
-		{ key: "c:", workspace: "Billing", href: "#ContainerUsageTable", project: null, runner: "northport-mac-02", runnerOnline: false, state: "offline", note: "Its runner is offline, so nothing can be measured.", cpu: null, cpuText: "—", memory: null, memoryText: "—", diskText: "" },
+		{ key: "a:thumbs", workspace: "Asset library", href: "#ContainerUsageTable", project: "thumbnail-cache", runner: "northport-gpu-01", runnerOnline: true, state: "stopped", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "820 MB" },
+		{ key: "b:", workspace: "Marketing site", href: "#ContainerUsageTable", project: null, runner: "yard-server-01", runnerOnline: true, state: "unmeasured", note: "CPU and memory are not measured on this runner (direct mode)", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "940 MB" },
+		{ key: "c:", workspace: "Billing", href: "#ContainerUsageTable", project: null, runner: "northport-mac-02", runnerOnline: false, state: "offline", note: "Its runner is offline, so nothing can be measured.", cpu: null, cpuText: "None", memory: null, memoryText: "None", diskText: "" },
 	];
 
 	let tab = $state("resources");
@@ -72,11 +72,11 @@
 	const MEMORY = [1.1, 1.1, 1.2, 1.2, 1.4, 1.7, 1.9, 2.0, 2.0, 2.1, 2.4, 2.4, 2.3, 2.3, 2.4, 2.4];
 
 	const STORAGE: StackedSegment[] = [
-		{ id: "workspace", label: "Workspace files", value: 1.9, text: "1.9 GB", tone: "violet" },
-		{ id: "repos", label: "Repositories", value: 4.2, text: "4.2 GB", tone: "orange" },
-		{ id: "p1", label: "Bulk select for assets", value: 2.6, text: "2.6 GB", tone: "blue" },
-		{ id: "p2", label: "Thumbnail cache", value: 0.8, text: "820 MB", tone: "blue" },
-		{ id: "p3", label: "Importer for the old asset format with a long name", value: 0.05, text: "48 MB", tone: "blue" },
+		{ id: "workspace", label: "Workspace files", value: 1.9, text: "1.9 GB", tone: "darkest" },
+		{ id: "repos", label: "Repositories", value: 4.2, text: "4.2 GB", tone: "dark" },
+		{ id: "p1", label: "Bulk select for assets", value: 2.6, text: "2.6 GB", tone: "mid" },
+		{ id: "p2", label: "Thumbnail cache", value: 0.8, text: "820 MB", tone: "mid" },
+		{ id: "p3", label: "Importer for the old asset format with a long name", value: 0.05, text: "48 MB", tone: "mid" },
 		{ id: "archived", label: "Closed projects", value: 1.3, text: "1.3 GB", tone: "muted" },
 	];
 
@@ -100,21 +100,21 @@
 </script>
 
 <Demo name="TabRail" note="the rail of a wide dialog; the strip a phone gets" column>
-	<div class="flex h-[232px] w-full max-w-[520px] overflow-hidden rounded-[10px] border border-line">
+	<div class="flex h-[232px] w-full max-w-[520px] overflow-hidden rounded-panel border border-line">
 		<TabRail items={TABS} value={tab} label="Settings (rail)" layout="rail" idPrefix="demo-rail" onchange={(value) => (tab = value)} />
-		<div class="flex-1 p-[16px] text-[12.5px] text-fg-4">The "{tab}" tab.</div>
+		<div class="flex-1 p-[16px] text-small text-fg-muted">The "{tab}" tab.</div>
 	</div>
-	<div class="w-full max-w-[360px] overflow-hidden rounded-[10px] border border-line">
+	<div class="w-full max-w-[360px] overflow-hidden rounded-panel border border-line">
 		<TabRail items={TABS} value={tab} label="Settings (strip)" layout="strip" idPrefix="demo-strip" onchange={(value) => (tab = value)} />
-		<div class="p-[16px] text-[12.5px] text-fg-4">The "{tab}" tab.</div>
+		<div class="p-[16px] text-small text-fg-muted">The "{tab}" tab.</div>
 	</div>
 </Demo>
 
 <Demo name="SettingsSection" note="heading, what it is about, an aside" column>
 	<div class="max-w-[560px]">
 		<SettingsSection title="Usage" description="What this workspace's containers use right now.">
-			{#snippet aside()}<span class="font-mono text-[10.5px]">live · every 5 s</span>{/snippet}
-			<div class="rounded-[9px] bg-input px-[12px] py-[10px] text-[12.5px] text-fg-4">The rows of the section.</div>
+			{#snippet aside()}<span class="text-small">Live, every 5 s</span>{/snippet}
+			<div class="rounded-panel bg-bg px-[12px] py-[10px] text-small text-fg-muted">The rows of the section.</div>
 		</SettingsSection>
 	</div>
 </Demo>
@@ -124,15 +124,15 @@
 		<StatTile label="CPU" value="7%" detail="2.1 of 32 cores on this runner">
 			{#snippet trend()}<Sparkline points={CPU} label="CPU over the last two minutes" format={(v) => `${v} cores`} width={54} />{/snippet}
 		</StatTile>
-		<StatTile label="GPU · RTX 4090" value="64%" detail="9.1 GB of 24 GB video memory"><Meter label="GPU memory" value={0.38} /></StatTile>
-		<StatTile label="Network" value="—" detail="not measured" />
-		<StatTile label="Memory" value="2.4 GB" detail="peak 3.9 GB · of 128 GB" stale>
+		<StatTile label="GPU, RTX 4090" value="64%" detail="9.1 GB of 24 GB video memory"><Meter label="GPU memory" value={0.38} /></StatTile>
+		<StatTile label="Network" value="None" detail="Not measured" />
+		<StatTile label="Memory" value="2.4 GB" detail="Peak 3.9 GB, of 128 GB" stale>
 			{#snippet trend()}<Sparkline points={MEMORY} label="Memory over the last two minutes" format={(v) => `${v} GB`} width={54} stale />{/snippet}
 		</StatTile>
 	</div>
 	<div class="w-full max-w-[720px]">
-		<StatTile label="Memory kills (24 h)" value="2" detail="last: bun run check · Bulk select for assets · 4m ago">
-			<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-[11px] text-fg-3 underline underline-offset-2 hover:text-fg">Raise the memory limit</button>
+		<StatTile label="Memory kills (24 h)" value="2" detail="Last: bun run check in Bulk select for assets, 4m ago">
+			<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg">Raise the memory limit</button>
 		</StatTile>
 	</div>
 </Demo>
@@ -158,7 +158,7 @@
 	<div class="flex w-full max-w-[620px] flex-col gap-[6px]">
 		<UsageRow name="Workspace" kind="workspace" running cpu={0.2} cpuText="0.4 of 2 cores" memory={0.3} memoryText="1.2 GB of 4 GB" network="↓ 1.2 GB  ↑ 340 MB" processes={14} />
 		<UsageRow name="Bulk select for assets" kind="project" running cpu={0.86} cpuText="1.7 of 2 cores" memory={0.96} memoryText="3.8 GB of 4 GB" network="↓ 96 MB  ↑ 12 MB" processes={31} peak="4.0 GB" kills={2} />
-		<UsageRow name="Thumbnail cache" kind="project" running={false} cpu={null} cpuText="—" memory={null} memoryText="—" />
+		<UsageRow name="Thumbnail cache" kind="project" running={false} cpu={null} cpuText="None" memory={null} memoryText="None" />
 		<UsageRow name="Importer for the old asset format" kind="project" running cpu={null} cpuText="212%" memory={null} memoryText="820 MB" network="↓ 4 MB  ↑ 1 MB" processes={3} stale />
 	</div>
 </Demo>
@@ -189,21 +189,21 @@
 
 <Demo name="SettingsListRow" note="an open project, a closed one, busy, plain" column>
 	<div class="flex w-full max-w-[620px] flex-col gap-[6px]">
-		<SettingsListRow title="Bulk select for assets" meta="agent running · step 2/5" value="2.6 GB">
-			{#snippet leading()}<Pill tone="accent" round>WORKING</Pill>{/snippet}
+		<SettingsListRow title="Bulk select for assets" meta="Agent running, step 2 of 5" value="2.6 GB">
+			{#snippet leading()}<Status label="Working" tone="info" />{/snippet}
 			{#snippet actions()}
-				<Button variant="outline" size="xs">Stop agent</Button>
-				<Button variant="outline" size="xs">Close</Button>
+				<Button variant="secondary" size="sm">Stop agent</Button>
+				<Button variant="secondary" size="sm">Close</Button>
 			{/snippet}
 		</SettingsListRow>
 		<SettingsListRow title="Launch checklist" meta="closed 2 days ago" value="410 MB">
 			{#snippet actions()}
-				<Button variant="outline" size="xs">Reopen</Button>
-				<Button variant="danger-outline" size="xs">Delete forever</Button>
+				<Button variant="secondary" size="sm">Reopen</Button>
+				<Button variant="danger" size="sm">Delete forever</Button>
 			{/snippet}
 		</SettingsListRow>
 		<SettingsListRow title="Onboarding copy with a title that is far too long to fit on the row it is given" meta="closed yesterday" busy>
-			{#snippet actions()}<Button variant="outline" size="xs" disabled>Reopen</Button>{/snippet}
+			{#snippet actions()}<Button variant="secondary" size="sm" disabled>Reopen</Button>{/snippet}
 		</SettingsListRow>
 		<SettingsListRow title="Pricing survey" />
 	</div>
@@ -212,22 +212,22 @@
 <Demo name="SettingsPanel" note="padded (a form); list (rows divided by lines)" column>
 	<div class="flex w-full max-w-[620px] flex-col gap-[12px]">
 		<SettingsPanel>
-			<span class="text-[14px] font-medium">Allowed email domains</span>
-			<span class="text-[12px] text-fg-4">Anyone you invite can join, whatever their address.</span>
+			<span class="text-small font-medium">Allowed email domains</span>
+			<span class="text-small text-fg-muted">Anyone you invite can join, whatever their address.</span>
 		</SettingsPanel>
 		<SettingsPanel variant="list" as="ul">
-			<li class="py-[10px] text-[13px]">ada@northport.dev</li>
-			<li class="border-t border-line-dim py-[10px] text-[13px]">grace@northport.dev</li>
+			<li class="py-[10px] text-small">ada@northport.dev</li>
+			<li class="border-t border-line py-[10px] text-small">grace@northport.dev</li>
 		</SettingsPanel>
 	</div>
 </Demo>
 
 <Demo name="SettingsLayout" note="organization settings and Account: the sections on the left, a row on a phone" column>
-	<div class="w-full max-w-[760px] rounded-[10px] border border-line p-[16px]">
+	<div class="w-full max-w-[760px] rounded-panel border border-line p-[16px]">
 		<SettingsLayout items={ACCOUNT} label="Account (demo)">
-			<p class="m-0 text-[12.5px] text-fg-4">The "{section}" section.</p>
+			<p class="m-0 text-small text-fg-muted">The "{section}" section.</p>
 			<div class="flex gap-[6px]">
-				{#each ACCOUNT as item (item.id)}<Button variant="ghost" size="xs" onclick={() => (section = item.id)}>{item.label}</Button>{/each}
+				{#each ACCOUNT as item (item.id)}<Button variant="ghost" size="sm" onclick={() => (section = item.id)}>{item.label}</Button>{/each}
 			</div>
 		</SettingsLayout>
 	</div>
@@ -237,7 +237,7 @@
 	<div class="flex max-w-[620px] flex-col gap-[12px]">
 		<SettingsHeading first title="Profile" description="How you appear to the people you work with." />
 		<SettingsHeading title="Agents" description="The coding agents that work for you.">
-			{#snippet aside()}<Button variant="outline" size="sm">Add agent</Button>{/snippet}
+			{#snippet aside()}<Button variant="secondary" size="sm">Add agent</Button>{/snippet}
 		</SettingsHeading>
 	</div>
 </Demo>

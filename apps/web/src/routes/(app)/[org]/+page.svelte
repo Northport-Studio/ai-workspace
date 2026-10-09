@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, Button, CardRow, ConfirmDialog, EmptyState, PageHeader, SidebarSectionLabel, Spinner, WorkspaceCard } from "@yard/shared/ui";
+	import { Banner, Button, CardRow, ConfirmDialog, Icon, PageHeader, Spinner, Status, type StatusTone } from "@yard/shared/ui";
 	import { BucketsState, PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -12,6 +12,8 @@
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
+	import { getOrgNav } from "#lib/workspace/nav.svelte.ts";
+	import { projectGroup, projectStatus } from "#lib/workspace/project-groups.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const org = getOrgState();
@@ -86,82 +88,156 @@
 		}
 	}
 
-	/** The card's last line: what is happening to the workspace, or when it last changed. */
-	function updatedText(w: WorkspaceDto): string {
-		if (w.status === "provisioning") return `Setting up on ${w.runner?.name ?? "its runner"}…`;
-		if (w.status === "error") return `Setup failed${w.error ? `: ${w.error}` : ""}`;
-		return `Edited ${relativeTime(w.updatedAt)}`;
+	// The top bar reads every workspace's open projects; "Needs you" and the counts come from there.
+	const nav = getOrgNav();
+	const needsYou = $derived(nav?.needsYou ?? []);
+	let filter = $state("");
+	const shown = $derived(list.workspaces.filter((w) => !filter.trim() || `${w.name} ${w.slug} ${w.runner?.name ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase())));
+	const onlineRunners = $derived(nav ? nav.runners.runners.filter((r) => r.online).length : 0);
+	const hosterCount = $derived(nav?.hosters.hosters.length ?? 0);
+
+	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+	/** Its projects, written out: "3 projects, 1 needs input". */
+	function projectsText(w: WorkspaceDto): string {
+		if (w.containerCount === 0) return "No projects";
+		const needs = nav?.needsYouIn(w.id) ?? 0;
+		return `${plural(w.containerCount, "project")}${needs ? `, ${needs} ${needs === 1 ? "needs" : "need"} input` : ""}`;
+	}
+
+	/** One status per workspace: what is happening to it, or what it waits for. */
+	function statusOf(w: WorkspaceDto): { label: string; tone: StatusTone; title?: string } {
+		if (w.status === "provisioning") return { label: "Setting up", tone: "info", title: `Setting up on ${w.runner?.name ?? "its runner"}` };
+		if (w.status === "error") return { label: "Setup failed", tone: "danger", title: w.error ?? undefined };
+		if (nav?.needsYouIn(w.id)) return { label: "Needs input", tone: "warn" };
+		if (w.agentWorking) return { label: "Working", tone: "info" };
+		if (!w.runner?.online) return { label: "Runner offline", tone: "neutral" };
+		// Its runner's machine, or its own CPU and memory, near a limit: still usable, but slow.
+		if (w.runner.load && w.runner.load !== "normal") return { label: "Busy", tone: "warn", title: "Under high load" };
+		return { label: "Idle", tone: "neutral" };
+	}
+
+	function rowStatus(row: (typeof needsYou)[number]) {
+		const group = projectGroup(row.project);
+		return group === "review" ? { label: "Ready for review", tone: "info" as const } : projectStatus(row.project);
 	}
 </script>
 
-<svelte:head><title>Workspaces · {org.org?.name ?? "Yard"}</title></svelte:head>
+<svelte:head><title>Workspaces, {org.org?.name ?? "Yard"}</title></svelte:head>
 
-<div class="contents" data-page="workspaces">
-	<PageHeader title="Workspaces" description="One per product or team. The canvas persists like a design file; projects come and go for each task.">
+<div class="mx-auto flex w-full max-w-[880px] flex-col gap-10" data-page="workspaces">
+	<PageHeader title="Workspaces" description={list.loaded ? `${plural(list.workspaces.length, "workspace")} in ${org.org?.name ?? "this organisation"}.${needsYou.length ? ` ${plural(needsYou.length, "project needs", "projects need")} you.` : ""}` : `The workspaces of ${org.org?.name ?? "this organisation"}.`}>
 		{#snippet action()}
-			<Button onclick={openNew}>+ New workspace</Button>
+			<Button variant="primary" size="lg" onclick={openNew}><Icon name="plus" size={18} />Create workspace</Button>
 		{/snippet}
 	</PageHeader>
 
-	{#if list.error && !list.workspaces.length}
-		<Banner tone="red">
-			{list.error}
-			{#snippet action()}<Button variant="outline" size="xs" onclick={() => list.load()}>Try again</Button>{/snippet}
-		</Banner>
-	{:else if !list.loaded}
-		<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>
-	{:else if list.workspaces.length === 0}
-		<EmptyState size="page">
-			No workspaces yet. Create one for your first project; it needs a runner that is online.
-			{#snippet action()}
-				<span class="flex flex-wrap gap-x-[16px] gap-y-[4px] text-[13px]">
-					<button type="button" class="border-none bg-transparent p-0 text-accent-link hover:text-accent-link-hover" onclick={openNew}>+ New workspace</button>
-					<a href="{base}/runners" class="hover:text-accent-link-hover">Go to Runners →</a>
-				</span>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<div class="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-[14px]" data-workspace-grid>
-			{#each list.workspaces as w (w.id)}
-				<div class="contents" data-workspace={w.slug} data-status={w.status}>
-					<WorkspaceCard
-						href="{base}/w/{w.slug}"
-						title={w.name}
-						runner={w.runner?.name ?? "no runner"}
-						runnerOnline={w.runner?.online ?? false}
-						runnerLoad={w.runner?.load ?? null}
-						blocks={w.blockCount}
-						repos={w.repoCount}
-						containers={w.containerCount}
-						agentWorking={w.agentWorking}
-						updated={updatedText(w)}
-						state={w.status === "provisioning" || w.status === "error" ? w.status : "ready"}
-						logo={w.logo}
-						seed={w.id}
-					/>
-				</div>
-			{/each}
-		</div>
+	{#if needsYou.length > 0}
+		<section class="flex flex-col gap-3" aria-labelledby="needs-you" data-needs-you>
+			<div class="flex flex-col gap-1">
+				<h2 id="needs-you" class="m-0 text-h3 font-bold">Needs you</h2>
+				<p class="m-0 text-body text-fg-muted">{plural(needsYou.length, "project is", "projects are")} waiting for an answer or a review.</p>
+			</div>
+			<ul class="m-0 flex list-none flex-col rounded-panel border border-line p-0">
+				{#each needsYou as row (row.project.id)}
+					{@const status = rowStatus(row)}
+					<li class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-3 last:border-b-0" data-needs-you-row={row.project.slug}>
+						<div class="flex min-w-0 flex-1 basis-[280px] flex-col">
+							<a href={row.href} class="font-bold text-fg no-underline hover:underline">{row.action}</a>
+							<span class="text-small text-fg-muted">{row.workspace.name}, updated {relativeTime(row.project.updatedAt)}</span>
+						</div>
+						<Status label={status.label} tone={status.tone} />
+						<Button variant="secondary" href={row.href}>{projectGroup(row.project) === "review" ? "Review" : "Answer"}</Button>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
+	<section class="flex flex-col gap-3" aria-labelledby="all-workspaces">
+		<div class="flex flex-wrap items-end justify-between gap-3">
+			<h2 id="all-workspaces" class="m-0 text-h3 font-bold">All workspaces</h2>
+			{#if list.workspaces.length > 4}
+				<label class="flex h-10 w-[260px] max-w-full items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 focus-within:border-focus">
+					<Icon name="search" size={16} class="text-fg-muted" />
+					<span class="sr-only">Filter workspaces</span>
+					<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted" placeholder="Filter workspaces" bind:value={filter} />
+				</label>
+			{/if}
+		</div>
+		{#if list.error && !list.workspaces.length}
+			<Banner tone="red">
+				{list.error}
+				{#snippet action()}<Button variant="secondary" size="sm" onclick={() => list.load()}>Try again</Button>{/snippet}
+			</Banner>
+		{:else if !list.loaded}
+			<div class="flex justify-center py-10"><Spinner size={20} /></div>
+		{:else if list.workspaces.length === 0}
+			<div class="flex flex-col items-start gap-4 rounded-panel border border-line p-6" data-workspaces-empty>
+				<p class="m-0 max-w-[60ch] text-body">
+					A workspace is a shared board for one product or team: its notes, files and repositories. Projects start from it, and a coding agent builds each one in its own container on a runner.
+				</p>
+				{#if (nav?.runners.loaded ?? false) && onlineRunners === 0}
+					<Button variant="primary" size="lg" href="{base}/runners">Connect a runner</Button>
+				{:else}
+					<Button variant="primary" size="lg" onclick={openNew}>Create workspace</Button>
+				{/if}
+			</div>
+		{:else}
+			<div class="overflow-x-auto rounded-panel border border-line">
+				<table class="w-full min-w-[640px] border-collapse text-left text-small" data-workspace-grid>
+					<thead class="bg-bg-subtle text-fg-muted">
+						<tr>
+							<th scope="col" class="h-11 px-4 font-medium">Name</th>
+							<th scope="col" class="h-11 px-4 font-medium">Runner</th>
+							<th scope="col" class="h-11 px-4 font-medium">Projects</th>
+							<th scope="col" class="h-11 px-4 font-medium">Status</th>
+							<th scope="col" class="h-11 px-4 font-medium">Last edited</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each shown as w (w.id)}
+							{@const status = statusOf(w)}
+							<tr class="border-t border-line hover:bg-bg-subtle" data-workspace={w.slug} data-status={w.status}>
+								<td class="px-4 py-2.5">
+									<a href="{base}/w/{w.slug}" class="text-body font-bold text-fg no-underline hover:underline">{w.name}</a>
+									<div class="text-small text-fg-muted">{w.repoCount ? plural(w.repoCount, "repository", "repositories") : "No repositories"}</div>
+								</td>
+								<td class="px-4 py-2.5"><span class="font-mono">{w.runner?.name ?? "None"}</span></td>
+								<td class="px-4 py-2.5">{projectsText(w)}</td>
+								<td class="px-4 py-2.5"><Status label={status.label} tone={status.tone} title={status.title} /></td>
+								<td class="whitespace-nowrap px-4 py-2.5 text-fg-muted">{relativeTime(w.updatedAt)}</td>
+							</tr>
+						{:else}
+							<tr><td colspan="5" class="px-4 py-4 text-fg-muted">No workspace matches "{filter}".</td></tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</section>
+
 	{#if list.loaded}
-		<div class="flex flex-col gap-[10px]">
-			<SidebarSectionLabel label={list.archivedLoaded ? `Archived · ${list.archived.length}` : "Archived"} expanded={showArchived} ontoggle={() => (showArchived = !showArchived)} />
+		<details class="group flex flex-col gap-3" bind:open={showArchived} data-archived>
+			<summary class="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-control text-body font-medium [&::-webkit-details-marker]:hidden">
+				<Icon name="chevron-right" size={16} class="text-fg-muted transition-transform duration-150 group-open:rotate-90" />
+				Archived{list.archivedLoaded ? ` (${list.archived.length})` : ""}
+			</summary>
 			{#if showArchived}
 				{#if !list.archivedLoaded}
-					<div class="flex py-[8px]"><Spinner size={14} /></div>
+					<div class="flex py-2"><Spinner size={16} /></div>
 				{:else if list.archived.length === 0}
-					<p class="m-0 text-[12.5px] text-fg-4">No archived workspaces.</p>
+					<p class="m-0 text-body text-fg-muted">No archived workspaces.</p>
 				{:else}
-					<ul class="m-0 flex list-none flex-col gap-[8px] p-0" data-archived-list>
+					<ul class="m-0 flex list-none flex-col gap-2 p-0" data-archived-list>
 						{#each list.archived as w (w.id)}
 							<li data-archived={w.slug}>
-								<CardRow title={w.name} description={`Archived ${relativeTime(w.archivedAt ?? w.updatedAt)} · ${w.storageConnected && w.lastSyncedAt ? "a read-only copy is kept for the retention period" : "files are kept for the retention period"}`}>
+								<CardRow title={w.name} description={`Archived ${relativeTime(w.archivedAt ?? w.updatedAt)}. ${w.storageConnected && w.lastSyncedAt ? "A read-only copy is kept for the retention period." : "Files are kept for the retention period."}`}>
 									{#snippet trailing()}
-										<Button variant="outline" size="xs" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
+										<Button variant="secondary" size="sm" href="{base}/w/{w.slug}" title="Open it read-only, from its stored copy">View</Button>
 										{#if w.role === "owner"}
-											<Button variant="soft" size="xs" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
-											<Button variant="danger-outline" size="xs" onclick={() => (deleting = w)}>Delete</Button>
+											<Button variant="secondary" size="sm" loading={recover.busyId === w.id} disabled={recover.busyId !== null} onclick={() => recover.start(w)}>Recover</Button>
+											<Button variant="danger" size="sm" onclick={() => (deleting = w)}>Delete</Button>
 										{/if}
 									{/snippet}
 								</CardRow>
@@ -170,8 +246,13 @@
 					</ul>
 				{/if}
 			{/if}
-		</div>
+		</details>
 	{/if}
+
+	<footer class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-small text-fg-muted" data-home-footer>
+		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="server" size={16} />{plural(onlineRunners, "runner")} online</a>
+		<a href="{base}/hosters" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="globe" size={16} />{plural(hosterCount, "hoster")}</a>
+	</footer>
 </div>
 
 {#if newOpen}

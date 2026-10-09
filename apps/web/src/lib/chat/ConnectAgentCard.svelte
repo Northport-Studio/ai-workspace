@@ -45,10 +45,10 @@
 <div data-chat-connect={ready ? "ready" : "offer"}>
 	<ChatActionCard
 		state={ready ? "connected" : "offer"}
-		eyebrow={ready ? "AGENT CONNECTED" : "NO AGENT CONNECTED"}
+		eyebrow={ready ? "Agent connected" : "No agent connected"}
 		title={ready ? "Send your message now?" : "Connect an agent to chat"}
 		text={ready ? (quoted ? `“${quoted}” is still in the composer.` : undefined) : "Messages are answered by your own agent account. Sign in to one, or use an API key. Your message stays in the composer."}
-		connectedText={`${agentName} is connected ✓`}
+		connectedText={`${agentName} is connected`}
 		{error}
 		{actions}
 		busy={sending ? "send" : state.accounts.busy && state.connecting ? `agent:${state.connecting}` : null}

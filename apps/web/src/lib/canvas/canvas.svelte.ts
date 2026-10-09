@@ -177,7 +177,7 @@ interface SavedStep {
 	to: TimelineCommit;
 }
 
-const savedLabel = (commit: TimelineCommit) => `${commit.short} · ${commit.message}`;
+const savedLabel = (commit: TimelineCommit) => `${commit.short}: ${commit.message}`;
 
 /** What `CanvasHost.toast` says when an edit is refused because nothing would save it. */
 export const OFFLINE_TEXT = "The runner is offline — changes cannot be saved right now";
@@ -1206,6 +1206,26 @@ export class CanvasState {
 		return !this.topLevel.some((block) => intersects(this.rectOf(block), clear));
 	});
 
+	/**
+	 * Blocks past each edge of the view, nearest first: the board shows "N more" on that edge, which pans to the
+	 * nearest of them. Empty while nothing is on screen at all (the "Nothing in view" pill says so then).
+	 */
+	readonly offEdges = $derived.by(() => {
+		const out: Record<"left" | "right" | "top" | "bottom", string[]> = { left: [], right: [], top: [], bottom: [] };
+		if (this.lost) return out;
+		const view = this.#clearView;
+		const distance: Record<string, number> = {};
+		for (const block of this.topLevel) {
+			const rect = this.rectOf(block);
+			if (intersects(rect, view)) continue;
+			const side = rect.x >= view.x + view.w ? "right" : rect.x + rect.w <= view.x ? "left" : rect.y >= view.y + view.h ? "bottom" : "top";
+			distance[block.id] = side === "right" ? rect.x - (view.x + view.w) : side === "left" ? view.x - (rect.x + rect.w) : side === "bottom" ? rect.y - (view.y + view.h) : view.y - (rect.y + rect.h);
+			out[side].push(block.id);
+		}
+		for (const side of Object.keys(out) as (keyof typeof out)[]) out[side].sort((a, b) => distance[a]! - distance[b]!);
+		return out;
+	});
+
 	/** Blocks to mount: those on screen (plus a margin), and any that must not lose their state. */
 	readonly visible = $derived.by(() => {
 		const view = this.view;
@@ -1225,14 +1245,14 @@ export class CanvasState {
 		return out;
 	});
 
-	/** `IN N PROJECT(S)` for a block that projects link to; `LOCAL EDIT` on a project's canvas for one changed only there. */
+	/** `In N project(s)` for a block that projects link to; `Local edit` on a project's canvas for one changed only there. */
 	badgeFor(block: Block): string | undefined {
 		if (block.type === "mirror") {
 			const view = this.mirrors.view(block);
-			return view.status === "ok" ? `FROM ${view.sheet.name.toUpperCase()}` : undefined;
+			return view.status === "ok" ? `From ${view.sheet.name}` : undefined;
 		}
-		if (this.conflictOf(block)) return "CONFLICT";
-		if (block.localEdit) return "LOCAL EDIT";
+		if (this.conflictOf(block)) return "Conflict";
+		if (block.localEdit) return "Local edit";
 		// While a project is still going it counts them; once every one is done it says where the block went, until it is archived.
 		return this.#badge(block)?.text;
 	}
@@ -1260,7 +1280,7 @@ export class CanvasState {
 		return this.projects.filter((project) => project.state === "done" && project.links.includes(blockId));
 	}
 
-	/** The names behind a block's `IN N PROJECTS` badge. */
+	/** The names behind a block's `In N projects` badge. */
 	/** The open conflict about this block's file, if there is one. */
 	conflictOf(block: Block): { id: string; path: string } | undefined {
 		return this.host.conflicts?.get(block.id);
@@ -1282,7 +1302,7 @@ export class CanvasState {
 			case "image":
 				return { ...base, kind: "image", src: block.file && !block.uploading ? source.fileUrl(block.file) : undefined };
 			case "file":
-				return { ...base, kind: "file", meta: `${formatBytes(block.size)} · ${fileKind(block.title, block.mime)}` };
+				return { ...base, kind: "file", meta: `${formatBytes(block.size)}, ${fileKind(block.title, block.mime)}` };
 			case "link":
 				// The site's own name once the page has been read; its host until then.
 				return { ...base, kind: "link", meta: block.site || hostOf(block.url) };
@@ -1531,7 +1551,7 @@ export class CanvasState {
 		const unlink: BlockAction[] = !this.readOnly && this.host.container && block.origin && this.host.unlinkBlock ? [{ id: "unlink", label: "Unlink", overflow: true }] : [];
 		const edit = !this.readOnly;
 		const expand = (label = "Expand"): BlockAction => ({ id: "expand", label, icon: "expand" });
-		const ask: BlockAction = { id: "ask", label: "Ask AI", icon: "sparkle" };
+		const ask: BlockAction = { id: "ask", label: "Ask the agent", icon: "chat" };
 		// Destructive, so never one click away in the bar: it is the last entry of the "…" menu, and it asks first.
 		const del: BlockAction[] = this.readOnly ? [] : [{ id: "delete", label: "Delete…", tone: "danger", overflow: true }];
 		// On the workspace canvas a block goes into a project from here (there is no frame to drop it on); on a project's canvas a block made there goes back.
@@ -1901,7 +1921,7 @@ export class CanvasState {
 		if (!block) return null;
 		this.select([(block as Block).id]);
 		this.#reveal({ x: spot.x, y: spot.y, w: DEFAULT_WIDTH.code, h: ESTIMATED_HEIGHT.code });
-		this.host.toast(`Extracted ${excerpt.path.split("/").pop()} · read-only`);
+		this.host.toast(`Extracted ${excerpt.path.split("/").pop()}, read-only`);
 		return block;
 	}
 
@@ -1939,6 +1959,8 @@ export class CanvasState {
 		this.size = { w, h };
 		// On a narrow screen the controls span the top edge: start with the first blocks (and their action bar) below them.
 		if (first && w < NARROW_PX && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: -24, y: 48, zoom: 1 };
+		// A panel floating over the left edge (the projects rail on the board): the first blocks, and their action bars, start clear of it.
+		else if (first && this.coverLeft > 0 && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: this.coverLeft, y: 0, zoom: 1 };
 		this.#placeInitial();
 	}
 
@@ -1975,6 +1997,8 @@ export class CanvasState {
 
 	/** Screen px along the right edge that a panel over the canvas covers (the project's spec.md): Fit keeps blocks out of it. */
 	coverRight = $state(0);
+	/** Screen px along the left edge that a panel over the canvas covers (the projects rail on the board): the first view and Fit keep blocks out of it. */
+	coverLeft = $state(0);
 
 	/** Shows every block, zooming out as far as needed (never in past 100%). */
 	fit(): void {
@@ -1989,7 +2013,9 @@ export class CanvasState {
 		const bottom = Math.max(...rects.map((r) => r.y + r.h));
 		const { h } = this.size;
 		// Beside a panel over the canvas, unless that would leave too little room to show anything.
-		const w = this.size.w - this.coverRight >= 320 ? this.size.w - this.coverRight : this.size.w;
+		const covered = this.coverLeft + this.coverRight;
+		const left0 = this.size.w - covered >= 320 ? this.coverLeft : 0;
+		const w = this.size.w - covered >= 320 ? this.size.w - covered : this.size.w;
 		// Room for the mode switch above and the toolbars below.
 		const padX = 40;
 		const padTop = 64;
@@ -1997,7 +2023,7 @@ export class CanvasState {
 		const zoom = clampZoom(Math.min(1, (w - padX * 2) / Math.max(1, right - left), (h - padTop - padBottom) / Math.max(1, bottom - top)));
 		this.viewport = {
 			zoom,
-			x: padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
+			x: left0 + padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
 			y: padTop + (h - padTop - padBottom - (bottom - top) * zoom) / 2 - top * zoom,
 		};
 	}

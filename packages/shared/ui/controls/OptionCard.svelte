@@ -19,11 +19,11 @@
 	{disabled}
 	onclick={() => onselect()}
 	class={cx(
-		"flex flex-col gap-[5px] rounded-[11px] border-[1.5px] p-[14px] text-left text-fg transition-colors duration-100",
-		selected ? "border-accent bg-accent/8" : "border-line-soft bg-input",
+		"flex flex-col gap-1 rounded-panel border p-3.5 text-left text-fg transition-colors duration-150",
+		selected ? "border-accent bg-accent-subtle" : "border-line-strong bg-surface hover:bg-surface-hover",
 		disabled && "opacity-50",
 	)}
 >
-	<span class="text-[14px] font-semibold">{title}</span>
-	{#if description}<span class="text-[12px] leading-[1.4] text-fg-4">{description}</span>{/if}
+	<span class="text-body font-medium">{title}</span>
+	{#if description}<span class="text-small text-fg-muted">{description}</span>{/if}
 </button>

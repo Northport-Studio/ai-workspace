@@ -94,6 +94,15 @@ below (the number in brackets is how those checks refer to it).
 - `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
 - Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
 
+### Redesign, the rest
+
+- `capture --audit` does not reach these targets in at least one viewport or theme, so the "every capture target" criteria of the redesign (one accent per view, both themes, zero axe violations, captures without console errors) are proven only on the others: admin-overview, admin-usage, admin-users, container-chat-fork, container-done, container-git-done, container-local-edit, container-screenshot, container-spec-reference-picker, container-spec-references, container-terminal, project-closed, project-closed-mobile, verify, workspace-canvas-expand, workspace-canvas-pinned, workspace-chat-file-link, workspace-chat-questions, workspace-closed-section, workspace-closed-section-mobile, workspace-confirm-delete, workspace-expand-file, workspace-files-hidden-shown, workspace-files-hidden-shown-mobile, workspace-git-panel, workspace-group-nest-warning, workspace-group-tool, workspace-link-page, workspace-link-page-expanded, workspace-link-page-refused, workspace-merge-queue, workspace-merge-queue-confirm, workspace-merge-queue-paused, workspace-merge-queue-selection, workspace-nav-orgs, workspace-note-block-menu, workspace-note-expand-turn-into, workspace-repo-menu, workspace-repo-menu-create, workspace-settings-closed, workspace-sidebar-row-actions, workspace-terminal, workspace-terminal-menu, workspace-toast. Most click a control that moved (block actions now in "More") or find the demo stack in a state an earlier target left. Fix their steps in `apps/web/src/lib/catalog/targets.ts`, then run `capture --stack --audit`.
+- Capture targets whose steps run in one shared demo stack depend on what the targets before them left (blocks piling up on the board, a chat already busy, a setup step already passed): give each target a fresh workspace, or reset the board between targets, so `capture --audit` reaches every one. The admin targets (`admin-overview`, `admin-users`, `admin-usage`) need an admin in the demo seed, which `admin-claim` must not have: a second seeded instance, or a step that claims admin first.
+- `capture --audit` takes about 70 s per process to boot its stack; on a box with 8 GB the run has to be split into batches of about six targets (`--target a,b,…`), because one process for all of them runs out of memory. A lighter stack, or one browser context per theme, would let it run as one command.
+- PDF blocks show the first page and the file size, not the page count: the count needs the file parsed.
+- The projects panel and the chat float over the board; a phone has little room left between them. Check the board at 390×844 with both open on a real phone.
+- `code.test.ts`'s "same keys everywhere" journey failed once in five runs (flaky: a Monaco tab not yet selected).
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list
@@ -622,9 +631,9 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   refuses for some user agents or behind a redirect may still show the
   browser's own "refused to connect" page, which cannot be detected from the
   app. Verified instead: local fixture pages in headless Chromium, and the
-  header rules in `frameableBy`'s tests. There is no light theme in the app
-  yet, so the dark documents were checked in the one theme there is; the
-  light paper values are kept in `.paper-light`.
+  header rules in `frameableBy`'s tests. These were checked before the light
+  theme existed: check the light documents too (the light paper values are
+  in `.paper-light`).
 
 - **Agent sign-ins on a real Mac runner (110).** A real Claude Code sign-in on a Mac runner where the laptop sleeps between opening the URL and pasting the code, and a Claude turn that starts after the access token expired (about 8 h idle) while a second chat starts at the same time; both should finish without "needs signing in again". The e2e for a refused "Send it now" could not run here: the journey stops earlier while the chat round's per-person chats are in progress.
 

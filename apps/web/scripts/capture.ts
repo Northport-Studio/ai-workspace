@@ -16,12 +16,17 @@
  * Postgres), points the served build at it, seeds the demo org and captures
  * the targets that need a signed-in session.
  *
+ * `--audit` also runs axe on every shot (WCAG 2.2 A and AA) and checks the design rules a page can show (one
+ * accent-filled button, primaries 44px tall, no arrows or capitals in labels), and fails on any finding; each target
+ * is captured in both themes, so both are audited. Every run fails on text below 14px.
+ *
  * Set CHROMIUM_PATH to use a system Chromium instead of Playwright's download.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
-import { CAPTURE_TARGETS, VIEWPORTS } from "../src/lib/catalog/targets.ts";
+import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
 import type { Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
@@ -40,8 +45,15 @@ const outDir = opt("out") ?? join(root, "test-results", "screenshots", runId);
 const only = opt("target");
 const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
-const withStack = args.includes("--stack");
-const targets = CAPTURE_TARGETS.filter((t) => (withStack || !t.needsStack) && (args.includes("--all") || !wanted || wanted.has(t.id)));
+/** `light` or `dark`; both without it. */
+const themeFilter = opt("theme");
+const audit = args.includes("--audit");
+/** The WCAG 2.2 A and AA rules. */
+const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"];
+/** `--marketing`: only the marketing page's screenshots, written to apps/web/static/marketing/ (needs the stack). */
+const marketing = args.includes("--marketing");
+const withStack = args.includes("--stack") || marketing;
+const targets = CAPTURE_TARGETS.filter((t) => (marketing ? !!t.marketing : !t.marketing) && (withStack || !t.needsStack) && (marketing || args.includes("--all") || !wanted || wanted.has(t.id)));
 if (only && targets.length === 0) {
 	console.error(`unknown target "${only}". Known: ${CAPTURE_TARGETS.map((t) => t.id).join(", ")}`);
 	process.exit(1);
@@ -68,6 +80,7 @@ if (withStack) {
 const fixture = withStack && targets.some((t) => t.steps?.some((step) => step.fill?.[1].includes("{fixture}"))) ? servePreviewFixture() : undefined;
 
 mkdirSync(outDir, { recursive: true });
+if (marketing) mkdirSync(join(root, "apps", "web", "static", "marketing"), { recursive: true });
 const browser = await chromium.launch({
 	executablePath: process.env.CHROMIUM_PATH || undefined,
 	args: ["--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars"],
@@ -76,16 +89,24 @@ const browser = await chromium.launch({
 interface Shot {
 	target: string;
 	viewport: string;
+	theme: string;
 	file: string;
 	consoleErrors: string[];
 	overflowPx: number;
+	/** Design rules a screenshot can check: more than one accent-filled button, a primary under 44px, arrows or capitals in labels. */
+	designIssues: string[];
+	/** Visible text set below 14px (the board's zoomed layer aside, which follows the zoom). */
+	smallText: string[];
+	/** axe's findings, with `--audit`: rule, impact and where. */
+	violations: { id: string; impact: string | null; help: string; targets: string[] }[];
 }
 const shots: Shot[] = [];
 
 for (const target of targets) {
 	for (const viewport of VIEWPORTS) {
-		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id)) continue;
-		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1 });
+	for (const theme of THEMES) {
+		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && target.only !== viewport.id) || (themeFilter && theme !== themeFilter)) continue;
+		const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, deviceScaleFactor: 1, colorScheme: theme });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
 			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
@@ -108,33 +129,131 @@ for (const target of targets) {
 						: route.fallback(),
 			);
 		}
-		await page.goto(baseUrl + path, { waitUntil: "networkidle" });
-		for (const step of target.steps ?? []) {
-			if (step.click) await page.click(step.click.replace("{viewport}", viewport.id));
-			if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", viewport.id), { modifiers: ["Shift"] });
-			if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", viewport.id), { modifiers: ["Control"] });
-			if (step.rightClick) await page.click(step.rightClick, { button: "right" });
-			if (step.press) await page.keyboard.press(step.press);
-			if (step.hover) await page.hover(step.hover);
-			if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", viewport.id).replace("{fixture}", fixture?.url ?? ""));
-			if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", viewport.id), { timeout: 15_000 });
-			if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
+		// A target whose page or steps cannot be reached is a failure of its own: the run goes on to the others.
+		// What `{viewport}` in a step stands for: unique per shot, so the light and the dark run do not collide.
+		const shot = `${viewport.id}-${theme}`;
+		try {
+			await page.goto(baseUrl + path, { waitUntil: "networkidle" });
+			for (const step of target.steps ?? []) {
+				if (step.click) await page.click(step.click.replace("{viewport}", shot));
+				if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
+				if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", shot), { modifiers: ["Shift"] });
+				if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", shot), { modifiers: ["Control"] });
+				if (step.rightClick) await page.click(step.rightClick, { button: "right" });
+				if (step.press) await page.keyboard.press(step.press);
+				if (step.hover) await page.hover(step.hover);
+				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
+				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: 15_000 });
+				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
+			}
+			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
+		} catch (err) {
+			const file = `${target.id}.${viewport.id}.${theme}.png`;
+			await page.screenshot({ path: join(outDir, file) }).catch(() => {});
+			shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors: [`not reached: ${String(err).split("\n")[0]}`, ...consoleErrors], overflowPx: 0, smallText: [], designIssues: [], violations: [] });
+			await context.close();
+			continue;
 		}
-		await page.waitForSelector(target.waitFor, { timeout: 15_000 });
 		await page.evaluate(() => document.fonts.ready);
 		const overflowPx = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-		const file = `${target.id}.${viewport.id}.png`;
-		await page.screenshot({ path: join(outDir, file), fullPage: true });
+		// No text below 14px: the smallest step of the type scale. The board's layer is scaled by its zoom, so it is left out.
+		const smallText = await page.evaluate(() => {
+			const found: string[] = [];
+			const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+			for (let node = walker.nextNode(); node && found.length < 8; node = walker.nextNode()) {
+				const text = node.textContent?.trim();
+				const el = node.parentElement;
+				if (!text || !el || el.closest("[data-canvas-layer], svg, [aria-hidden='true'], .xterm, .monaco-editor, [inert]")) continue;
+				const size = parseFloat(getComputedStyle(el).fontSize);
+				const rect = el.getBoundingClientRect();
+				if (size < 13.95 && rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden") found.push(`${size}px "${text.slice(0, 40)}" in <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 60)}">`);
+			}
+			return found;
+		});
+		const designIssues = await page.evaluate(() => {
+			const issues: string[] = [];
+			const visible = (el: Element) => {
+				const r = el.getBoundingClientRect();
+				const st = getComputedStyle(el);
+				return r.width > 0 && r.height > 0 && st.visibility !== "hidden" && !el.closest("[inert], [aria-hidden='true']") && r.bottom > 0 && r.top < innerHeight;
+			};
+			const probe = document.createElement("span");
+			probe.style.color = "var(--accent)";
+			document.body.append(probe);
+			const accent = getComputedStyle(probe).color;
+			probe.remove();
+			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter(visible);
+			// With a modal dialog open, the view is the topmost dialog: what is behind it does not count towards its one accent.
+			const zOf = (el: Element) => {
+				let z = 0;
+				for (let at: Element | null = el; at; at = at.parentElement) z = Math.max(z, Number.parseInt(getComputedStyle(at).zIndex) || 0);
+				return z;
+			};
+			const dialogs = [...document.querySelectorAll("[role='dialog'][aria-modal='true'], [role='alertdialog']")].filter(visible);
+			// A dialog that has the focus (a popover such as "Save to history") is the view too, while it is open.
+			const focused = document.activeElement?.closest("[role='dialog']") ?? null;
+			const top = focused ?? dialogs.reduce<Element | null>((best, el) => (!best || zOf(el) >= zOf(best) ? el : best), null);
+			// Only what can be seen: a button under a window over it (the explorer over the selection bar) is not in the view.
+			const onTop = (el: Element) => {
+				const r = el.getBoundingClientRect();
+				const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+				return !hit || el === hit || el.contains(hit);
+			};
+			const filled = controls.filter((el) => (!top || top.contains(el)) && getComputedStyle(el).backgroundColor === accent && (el.textContent ?? "").trim().length > 1 && onTop(el));
+			// The design-system catalog shows every variant side by side: it is a gallery, not one view of the product.
+			if (filled.length > 1 && !location.pathname.startsWith("/design-system")) issues.push(`${filled.length} accent-filled buttons: ${filled.map((el) => `"${el.textContent?.trim().slice(0, 30)}"`).join(", ")}`);
+			for (const el of filled) if (el.getBoundingClientRect().height < 43.5) issues.push(`primary "${el.textContent?.trim().slice(0, 30)}" is ${Math.round(el.getBoundingClientRect().height)}px tall`);
+			const ACRONYM = /^(API|CLI|PR|PRS|URL|SSH|GPU|CPU|ID|S3|R2|GCS|AI|UI|OK|HTTP|HTTPS|JSON|CSV|PDF|SVG|PNG|TLS|DNS|IP|AWS|GB|MB|KB|RAM|OS|SDK|MCP|OAUTH|TOTP|QR|CI|YAML|VS|HEAD|README|SPEC|MD)$/;
+			for (const el of controls.concat([...document.querySelectorAll("label, th, h1, h2, h3, h4, legend, [role='tab'], [role='menuitem']")].filter(visible))) {
+				if (el.closest("pre, code, .font-mono, [data-canvas-layer] .paper-doc, .prose, kbd")) continue;
+				const text = (el as HTMLElement).innerText?.trim() ?? "";
+				if (/[→←↗]/.test(text)) issues.push(`arrow in "${text.slice(0, 40)}"`);
+				const words = text.split(/[^A-Za-z]+/).filter((w) => w.length >= 3 && w === w.toUpperCase() && /[A-Z]/.test(w) && !ACRONYM.test(w));
+				if (words.length >= 1 && !/[a-z]/.test(text)) issues.push(`capitals in "${text.slice(0, 40)}"`);
+				if (getComputedStyle(el).textTransform === "uppercase") issues.push(`text-transform uppercase on "${text.slice(0, 40)}"`);
+			}
+			return [...new Set(issues)].slice(0, 12);
+		});
+		const violations: Shot["violations"] = [];
+		if (audit) {
+			const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+			for (const v of result.violations) {
+				let nodes = v.nodes.map((n) => n.target.join(" "));
+				// The board's layer follows its zoom, as with small text: zoomed out, its controls shrink with everything else.
+				// A control partly under an open menu, list or dialog is not one to hit while that is open: axe measures only what shows of it.
+				const exempt = (s: string) => {
+					const el = document.querySelector(s);
+					if (!el) return false;
+					if (el.closest("[data-canvas-layer]")) return true;
+					const r = el.getBoundingClientRect();
+					return [...document.querySelectorAll("[role='menu'], [role='listbox'], [role='dialog']")].some((o) => {
+						if (o.contains(el)) return false;
+						const b = o.getBoundingClientRect();
+						return b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+					});
+				};
+				if (v.id === "target-size") nodes = (await Promise.all(nodes.map(async (sel) => ((await page.evaluate(exempt, sel).catch(() => false)) ? null : sel)))).filter((sel): sel is string => !!sel);
+				if (nodes.length) violations.push({ id: v.id, impact: v.impact ?? null, help: v.help, targets: nodes.slice(0, 5) });
+			}
+		}
+		const file = `${target.id}.${viewport.id}.${theme}.png`;
+		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing });
+		// Marketing shots go where the site serves them from; the page itself drops the mouse first.
+		if (target.marketing) {
+			await page.mouse.move(0, 0);
+			await page.screenshot({ path: join(root, "apps", "web", "static", "marketing", `${target.marketing}-${theme}.png`) });
+		}
 		if (args.includes("--split")) {
-			const dir = join(outDir, `${target.id}.${viewport.id}`);
+			const dir = join(outDir, `${target.id}.${viewport.id}.${theme}`);
 			mkdirSync(dir, { recursive: true });
 			for (const el of await page.locator("[data-component]").all()) {
 				const name = await el.getAttribute("data-component");
 				await el.screenshot({ path: join(dir, `${name}.png`) });
 			}
 		}
-		shots.push({ target: target.id, viewport: viewport.id, file, consoleErrors, overflowPx });
+		shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors, overflowPx, smallText, designIssues, violations });
 		await context.close();
+	}
 	}
 }
 
@@ -147,11 +266,14 @@ writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl,
 mkdirSync(join(root, "test-results", "screenshots"), { recursive: true });
 writeFileSync(join(root, "test-results", "screenshots", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
 
-const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1);
+const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1 || s.violations.length > 0 || s.smallText.length > 0 || (audit && s.designIssues.length > 0));
 for (const s of shots) {
-	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : ""].filter(Boolean);
-	console.log(`${flags.length ? "✗" : "✓"} ${s.file}${flags.length ? `  — ${flags.join(", ")}` : ""}`);
+	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below 14px" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
+	console.log(`${flags.length ? "✗" : "✓"} ${s.file}${flags.length ? `: ${flags.join(", ")}` : ""}`);
 	for (const e of s.consoleErrors.slice(0, 3)) console.log(`    ${e}`);
+	for (const t of s.smallText) console.log(`    ${t}`);
+	if (audit) for (const d of s.designIssues) console.log(`    ${d}`);
+	for (const v of s.violations) console.log(`    ${v.id} (${v.impact}): ${v.help}\n      ${v.targets.join("\n      ")}`);
 }
 console.log(`\n${shots.length} screenshot(s) in ${outDir}`);
 if (failed.length) process.exit(1);

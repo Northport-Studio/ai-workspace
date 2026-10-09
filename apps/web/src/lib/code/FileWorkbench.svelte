@@ -52,7 +52,7 @@
 
 	// Reference clones are never edited, whoever is looking.
 	const locked = $derived(readOnly || root.scope === "repo");
-	const reason = $derived(!locked ? null : root.scope === "repo" ? "Reference clone · read-only. Changes are made in a project's worktree." : (readOnlyReason ?? "Read-only."));
+	const reason = $derived(!locked ? null : root.scope === "repo" ? "Reference clone, read-only. Changes are made in a project's worktree." : (readOnlyReason ?? "Read-only."));
 	const KIND: Record<CodeRoot["scope"], string> = { workspace: "workspace file", container: "project file", worktree: "worktree file", repo: "reference clone" };
 	const saveState = $derived(locked ? "read-only" : bench.saving ? "saving…" : bench.dirty ? "unsaved" : bench.file?.kind === "text" ? "saved" : "");
 
@@ -68,7 +68,10 @@
 	let treeOpen = $state(false);
 	const narrow = $derived(width > 0 && width < NARROW);
 	// The narrow bar has room for the state only.
-	const note = $derived(narrow ? saveState : [KIND[root.scope], saveState].filter(Boolean).join(" · "));
+	const note = $derived.by(() => {
+		const text = narrow ? saveState : [KIND[root.scope], saveState].filter(Boolean).join(", ");
+		return text.charAt(0).toUpperCase() + text.slice(1);
+	});
 
 	function pick(path: string) {
 		treeOpen = false;
@@ -149,10 +152,10 @@
 		role="tab"
 		aria-selected={bench.sidebar === which}
 		title={`${label} (${keys})`}
-		class={cx("flex items-center gap-[5px] rounded-[5px] border-none px-[7px] py-[3px] font-sans text-[11px] font-semibold", bench.sidebar === which ? "bg-paper-white text-ink-2 shadow-[0_0_0_1px_var(--color-paper-line-2)]" : "bg-transparent text-ink-4 hover:text-ink-2")}
+		class={cx("flex h-8 items-center gap-[6px] rounded-control border-none px-[8px] font-sans text-small font-medium", bench.sidebar === which ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg")}
 		onclick={() => (which === "search" ? openSearch() : (bench.sidebar = "files"))}
 	>
-		<Icon name={icon} size={11} />{label}
+		<Icon name={icon} size={16} />{label}
 	</button>
 {/snippet}
 
@@ -161,8 +164,8 @@
 	<PaperPane flush path={title} class="flex-1">
 		<div class="relative flex min-h-0 flex-1">
 			{#if !narrow || treeOpen}
-				<div class={cx("flex min-h-0 w-[230px] flex-none flex-col border-r border-paper-line", narrow && "absolute inset-y-0 left-0 z-20 bg-paper shadow-menu")} data-workbench-tree>
-					<div class="flex flex-none items-center gap-[2px] border-b border-paper-line px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
+				<div class={cx("flex min-h-0 w-[230px] flex-none flex-col border-r border-line", narrow && "absolute inset-y-0 left-0 z-20 bg-surface shadow-overlay")} data-workbench-tree>
+					<div class="flex flex-none items-center gap-[2px] border-b border-line px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
 						{@render sideTab("files", "folder", "Files", "⌘/Ctrl+P to open by name")}
 						{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
 					</div>
@@ -181,16 +184,16 @@
 							onopen={hit}
 						/>
 					{:else if bench.listing}
-						<div class="flex items-start gap-[8px] p-[14px] text-[12px] text-ink-4"><Spinner />Listing files…</div>
+						<div class="flex items-start gap-[8px] p-[14px] text-small text-fg-muted"><Spinner />Listing files…</div>
 					{:else if bench.listError}
-						<div class="flex flex-col items-start gap-[8px] p-[14px] text-[12px] leading-[1.45] text-paper-red">
+						<div class="flex flex-col items-start gap-[8px] p-[14px] text-small text-danger-text">
 							{bench.listError}
-							<button type="button" class="rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[3px] text-[11px] font-semibold text-ink-3 hover:bg-paper" onclick={() => void bench.loadFiles()}>Try again</button>
+							<Button size="sm" variant="secondary" onclick={() => void bench.loadFiles()}>Try again</Button>
 						</div>
 					{:else if bench.files.length === 0}
-						<div class="p-[14px] text-[12px] text-ink-5">No files here yet.</div>
+						<div class="p-[14px] text-small text-fg-muted">No files here yet.</div>
 					{:else if nodes.length === 0}
-						<div class="p-[14px] text-[12px] leading-[1.45] text-ink-5" data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
+						<div class="p-[14px] text-small text-fg-muted" data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
 					{:else}
 						<div class="min-h-0 flex-1 overflow-auto p-[8px]">
 							<FileTree
@@ -212,36 +215,36 @@
 				<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
 					{#snippet actions()}
 						{#if narrow}
-							<button type="button" class="flex-none rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[3px] font-sans text-[11px] font-semibold text-ink-3 hover:bg-paper" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
+							<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 						{/if}
 						{#if bench.loading}<Spinner size={10} />{/if}
 						<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
 						{#if !locked && file?.kind === "text"}
-							<Button variant="ink" size="xs" class="font-sans" loading={bench.saving} disabled={!bench.dirty} title="Save (⌘/Ctrl+S)" onclick={() => void bench.save()}>Save</Button>
+							<Button variant="primary" size="sm" class="font-sans" loading={bench.saving} disabled={!bench.dirty} title="Save (⌘/Ctrl+S)" onclick={() => void bench.save()}>Save</Button>
 						{/if}
 					{/snippet}
 				</FilePathBar>
 
 				{#if reason}
-					<div class="flex-none border-b border-paper-line bg-paper-fill/50 px-[12px] py-[6px] text-[11.5px] leading-[1.45] text-ink-4" data-workbench-readonly>{reason}</div>
+					<div class="flex-none border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-fg-muted" data-workbench-readonly>{reason}</div>
 				{/if}
 				{#if bench.stale}
-					<div class="flex flex-none items-center gap-[10px] border-b border-paper-line bg-paper-fill/50 px-[12px] py-[6px] text-[11.5px] leading-[1.45] text-paper-amber">
+					<div class="flex flex-none items-center gap-[10px] border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-warn-text">
 						<span class="min-w-0 flex-1">This file changed on disk while you were editing it. Saving overwrites that change.</span>
-						<button type="button" class="flex-none rounded-[6px] border border-paper-line-3 bg-paper-white px-[10px] py-[3px] text-[11px] font-semibold text-ink-3 hover:bg-paper" onclick={() => bench.reload()}>Load from disk</button>
+						<Button size="sm" variant="secondary" class="flex-none" onclick={() => bench.reload()}>Load from disk</Button>
 					</div>
 				{/if}
 
-				<div class="relative flex min-h-0 flex-1 flex-col bg-paper-white">
+				<div class="relative flex min-h-0 flex-1 flex-col bg-surface">
 					{#if bench.fileError}
-						<p class="m-0 px-[14px] py-[12px] text-[12.5px] leading-[1.5] text-paper-red">{bench.fileError}</p>
+						<p class="m-0 px-[14px] py-[12px] text-small text-danger-text">{bench.fileError}</p>
 					{:else if !file}
 						{#if bench.loading || bench.listing}
 							<div class="flex flex-col gap-[9px] px-[14px] py-[14px]" aria-busy="true">
 								{#each [58, 44, 67, 36] as size (size)}<Skeleton tone="paper" width="{size}%" />{/each}
 							</div>
 						{:else}
-							<p class="m-0 px-[14px] py-[12px] text-[12.5px] leading-[1.5] text-ink-5">{bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."}</p>
+							<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."}</p>
 						{/if}
 					{:else if file.kind === "text"}
 						{@const opened = file.path}
@@ -260,7 +263,7 @@
 					{:else if file.kind === "image"}
 						<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
 					{:else}
-						<div class="px-[14px] py-[12px] text-[12.5px] leading-[1.5] text-ink-4" data-workbench-notice={file.kind}>
+						<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
 							{#if file.kind === "binary"}
 								This is a binary file ({formatSize(file.size)}). There is no text to edit.
 							{:else}

@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
 section: Reference
 order: 2
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -99,7 +99,7 @@ Flags:
 | `--json` | `list`, `status` | Print JSON. |
 
 `push` sends text files only; binary files are skipped with a message (add
-them on the canvas instead). If a file was changed in the workspace in the
+them on the board instead). If a file was changed in the workspace in the
 meantime, the changes are merged rather than overwritten. Folders named
 `.git` and `node_modules` are skipped.
 
@@ -127,7 +127,7 @@ when one is already running.
 | Flag | What it does |
 | --- | --- |
 | `--api <url>` | The API to connect to, with `--token`. Default: `https://api.useyard.app`. |
-| `--token <token>` | The runner's token, from **Runners → Register runner**. |
+| `--token <token>` | The runner's token, from **Register runner** on the Runners page. |
 | `--mode docker` or `--mode direct` | How workspaces run: in a container each (default), or as processes on the machine (discouraged). Saved for later runs. |
 | `--yes` | Skip the confirmation for direct mode. |
 | `--service` | Install and start the background service instead of running in this terminal. |
@@ -239,7 +239,7 @@ everything it can do needs edit access to the workspace anyway.
 | Command | What it does |
 | --- | --- |
 | `yard whoami` | Who it acts as, with which role, in which workspace and project. |
-| `yard repo list` | The repositories mounted in the workspace, with the status their block on the canvas shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
+| `yard repo list` | The repositories mounted in the workspace, with the status their block on the board shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
 | `yard project list` | The open projects. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |

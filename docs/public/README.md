@@ -14,7 +14,8 @@ API reference at `/docs/api` is generated from the API's OpenAPI document;
 | `title` | The page heading, the sidebar entry and the window title. |
 | `slug` | The page's path under `docs/public` without `.md`; must match the file. |
 | `description` | One sentence for search engines and link previews. |
-| `section` | The sidebar group: `Start`, `Install`, `Features`, `Tutorials`, `Reference` or `Examples & tips`. |
+| `section` | The sidebar section, in Diátaxis order: `Start`, `Tutorials`, `How-to`, `Reference` or `Install`. |
+| `group` | How-to pages only: the task they help with, `Plan on the board`, `Run a project`, `Work together`, `Connect and configure` or `Examples and tips`. |
 | `order` | A whole number; pages in a section are listed by it. |
 | `updated` | `YYYY-MM-DD`: when the page was last checked against the code. |
 | `covers` | A list of repository paths or globs: the code the page describes. |
@@ -24,7 +25,8 @@ API reference at `/docs/api` is generated from the API's OpenAPI document;
 title: The canvas
 slug: features/canvas
 description: Blocks, selection, groups and moving around the canvas.
-section: Features
+section: How-to
+group: Plan on the board
 order: 1
 updated: 2026-10-03
 covers:

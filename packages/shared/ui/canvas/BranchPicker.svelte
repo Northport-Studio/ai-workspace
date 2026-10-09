@@ -50,8 +50,8 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex flex-col text-fg" onkeydown={keydown} data-branch-picker>
 	{#if searchable}
-		<label class="flex items-center gap-[8px] border-b border-line px-[11px] py-[9px]">
-			<Icon name="search" size={13} class="flex-none text-fg-4" />
+		<label class="flex items-center gap-2 border-b border-line px-3 py-2">
+			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<input
 				type="text"
 				aria-label="Search branches"
@@ -59,44 +59,46 @@
 				spellcheck="false"
 				value={query}
 				placeholder="Search branches…"
-				class="min-w-0 flex-1 border-none bg-transparent p-0 font-mono text-[12px] text-fg outline-none placeholder:font-sans placeholder:text-fg-5"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 font-mono text-small text-fg placeholder:font-sans placeholder:text-fg-muted"
 				oninput={(event) => onquery?.(event.currentTarget.value)}
 				onkeydown={searchKey}
 			/>
-			{#if loading}<Spinner size={10} />{:else}<span class="flex-none font-mono text-[10px] text-fg-5">{branches.length}</span>{/if}
+			{#if loading}<Spinner size={14} />{:else}<span class="flex-none text-small text-fg-muted">{branches.length}</span>{/if}
 		</label>
 	{/if}
 
-	<!-- With nothing to list and a reason why, the reason below is all there is to show. -->
-	<div bind:this={list} role="listbox" aria-label="Branches" aria-busy={loading} class={cx("max-h-[min(264px,45vh)] flex-col gap-[1px] overflow-y-auto overscroll-contain p-[5px]", branches.length === 0 && error && !loading && !query.trim() ? "hidden" : "flex")}>
-		{#each branches as branch (branch)}
-			{@const checked = branch === current}
-			<button
-				type="button"
-				role="option"
-				aria-selected={checked}
-				data-branch={branch}
-				disabled={busy !== null}
-				class={cx("flex items-center gap-[8px] rounded-[7px] border-none bg-transparent px-[8px] py-[7px] text-left outline-none hover:bg-hover-3 focus-visible:bg-hover-3 disabled:hover:bg-transparent", busy !== null && busy !== branch && "opacity-50")}
-				onclick={() => onpick(branch)}
-			>
-				<Icon name="branch" size={12} class={cx("flex-none", checked ? "text-accent-text" : "text-fg-5")} />
-				<span class="min-w-0 flex-1 truncate font-mono text-[12px]">{branch}</span>
-				{#if busy === branch}
-					<Spinner size={10} />
-				{:else if checked}
-					<span class="flex-none font-mono text-[10px] text-accent-text">current</span>
-				{/if}
-			</button>
-		{:else}
-			<span class="flex items-center gap-[8px] px-[8px] py-[10px] text-[12px] text-fg-4">
-				{#if loading}<Spinner size={10} />Reading the branches…{:else if query.trim()}No branch matches “{query.trim()}”.{:else if !error}This repository has no branches yet.{/if}
-			</span>
-		{/each}
-	</div>
+	<!-- With nothing to list and a reason why, the reason below is all there is to show. The listbox holds only options: what stands in for them sits outside it. -->
+	{#if branches.length > 0}
+		<div bind:this={list} role="listbox" aria-label="Branches" aria-busy={loading} class="flex max-h-[min(264px,45vh)] flex-col gap-px overflow-y-auto overscroll-contain p-1">
+			{#each branches as branch (branch)}
+				{@const checked = branch === current}
+				<button
+					type="button"
+					role="option"
+					aria-selected={checked}
+					data-branch={branch}
+					disabled={busy !== null}
+					class={cx("flex min-h-8 items-center gap-2 rounded-control border-none px-2 py-1 text-left hover:bg-surface-hover focus-visible:bg-surface-hover disabled:hover:bg-transparent", checked ? "bg-surface-active" : "bg-transparent", busy !== null && busy !== branch && "opacity-50")}
+					onclick={() => onpick(branch)}
+				>
+					<Icon name="branch" size={16} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate font-mono text-small">{branch}</span>
+					{#if busy === branch}
+						<Spinner size={14} />
+					{:else if checked}
+						<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />Current</span>
+					{/if}
+				</button>
+			{/each}
+		</div>
+	{:else if !(error && !loading && !query.trim())}
+		<span class="flex items-center gap-2 px-3 py-3.5 text-small text-fg-muted">
+			{#if loading}<Spinner size={14} />Reading the branches…{:else if query.trim()}No branch matches “{query.trim()}”.{:else}This repository has no branches yet.{/if}
+		</span>
+	{/if}
 
 	{#if error}
-		<span role="alert" class="break-words border-line px-[11px] py-[8px] text-[11.5px] leading-[1.4] text-red-text [&:not(:first-child)]:border-t">{error}</span>
+		<span role="alert" class="break-words border-line px-3 py-2 text-small text-danger-text [&:not(:first-child)]:border-t">{error}</span>
 	{/if}
-	<span class="border-t border-line px-[11px] py-[7px] text-[11px] leading-[1.4] text-fg-5">The workspace reads this branch from now on. New projects start from it.</span>
+	<span class="border-t border-line px-3 py-2 text-small text-fg-muted">The workspace reads this branch from now on. New projects start from it.</span>
 </div>

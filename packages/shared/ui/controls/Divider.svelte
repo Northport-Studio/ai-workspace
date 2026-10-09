@@ -8,7 +8,7 @@
 </script>
 
 {#if label}
-	<div role="separator" class="flex items-center gap-[10px] text-[12px] text-fg-5">
+	<div role="separator" class="flex items-center gap-2.5 text-small text-fg-muted">
 		<span class="h-px flex-1 bg-line"></span>{label}<span class="h-px flex-1 bg-line"></span>
 	</div>
 {:else}

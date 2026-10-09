@@ -36,7 +36,7 @@
 		if (source) session.specCreated(source, container);
 		session.specRequest = null;
 		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
-		session.toast(`Project "${container.title}" created · ${next}`);
+		session.toast(`Project "${container.title}" created: ${next}`);
 		// A spec project opens on spec.md, which the agent is writing; a direct one on its canvas.
 		session.openContainer(container.id, container.slug, container.flow === "direct" ? undefined : "spec");
 	}
@@ -74,7 +74,7 @@
 		if (ok) {
 			cancelClose();
 			// Whoever closed it is done with it: back to the workspace canvas. The project is under "Closed" in the sidebar.
-			session.containerClosed(target.slug, `Closed "${target.title}" · reopen it from Closed in the sidebar`);
+			session.containerClosed(target.slug, `Closed "${target.title}". Reopen it from Closed in the sidebar.`);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
 		} else {

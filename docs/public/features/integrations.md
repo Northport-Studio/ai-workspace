@@ -2,9 +2,10 @@
 title: Integrations
 slug: features/integrations
 description: Connect outside services such as Mistral with your own key or your organization's, and what Yard uses them for.
-section: Features
+section: How-to
+group: Connect and configure
 order: 18
-updated: 2026-10-03
+updated: 2026-10-08
 covers:
   - apps/web/src/routes/(app)/account/integrations/**
   - apps/web/src/routes/(app)/*/settings/integrations/**
@@ -20,8 +21,9 @@ covers:
 Integrations connect Yard to outside services with a key. There are two
 places to add them:
 
-- **Account → Integrations**: your own keys. Only you use them.
-- **Settings → Integrations** in an organization: keys for everyone in it.
+- **Integrations** in your account settings: your own keys. Only you use
+  them.
+- **Integrations** in an organization's settings: keys for everyone in it.
   Org admins connect and remove them; members see what is connected.
 
 When both exist, your own key is used first.
@@ -30,7 +32,7 @@ When both exist, your own key is used first.
 
 [Mistral](https://console.mistral.ai/api-keys)'s Voxtral turns speech into
 text. With a Mistral key, the microphone button in the chat composer and in
-**Create spec** records what you say and, when you press it again, writes
+the **Write spec** dialog records what you say and, when you press it again, writes
 the text into the field. It works in any browser that can record audio.
 Without a key, dictation falls back to the browser's own speech recognition
 where there is one.

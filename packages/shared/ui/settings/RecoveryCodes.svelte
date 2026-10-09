@@ -15,20 +15,20 @@
 </script>
 
 <!-- Recovery codes, the one time they are on screen: each signs in once when the authenticator app is not at hand. -->
-<div class="flex min-w-0 flex-col gap-[12px] rounded-[10px] border border-amber-tint/35 bg-amber-tint/8 p-[14px]" data-recovery-codes>
-	<div class="flex flex-col gap-[3px]">
-		<span class="text-[13.5px] font-semibold text-fg">Save your recovery codes</span>
-		<span class="text-[12px] leading-[1.5] text-fg-3">Each one signs you in once if you lose your authenticator app. They are shown only now: keep them somewhere safe, such as a password manager.</span>
+<div class="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-warn-bg p-4" data-recovery-codes>
+	<div class="flex flex-col gap-1">
+		<span class="text-body font-semibold text-fg">Save your recovery codes</span>
+		<span class="text-body text-fg">Each one signs you in once if you lose your authenticator app. They are shown only now: keep them somewhere safe, such as a password manager.</span>
 	</div>
-	<ol class="m-0 grid list-none grid-cols-2 gap-x-[14px] gap-y-[6px] rounded-[8px] bg-input p-[12px] font-mono text-[13px] text-fg min-[480px]:grid-cols-3" aria-label="Recovery codes">
+	<ol class="m-0 grid list-none grid-cols-2 gap-x-3.5 gap-y-1.5 rounded-control border border-line bg-surface p-3 font-mono text-small text-fg min-[480px]:grid-cols-3" aria-label="Recovery codes">
 		{#each codes as code (code)}
 			<li class="select-all whitespace-nowrap" data-recovery-code>{code}</li>
 		{/each}
 	</ol>
-	<div class="flex flex-wrap items-center gap-[8px]">
-		<Button variant="outline" size="sm" onclick={oncopy}><Icon name="copy" size={12} />Copy</Button>
-		<Button variant="outline" size="sm" onclick={ondownload}>Download .txt</Button>
+	<div class="flex flex-wrap items-center gap-2">
+		<Button variant="secondary" size="md" onclick={oncopy}><Icon name="copy" size={16} />Copy</Button>
+		<Button variant="secondary" size="md" onclick={ondownload}>Download .txt</Button>
 		<span class="min-w-0 flex-1"></span>
-		<Button variant="light" size="sm" onclick={ondone}>I saved them</Button>
+		<Button variant="primary" size="md" onclick={ondone}>I saved them</Button>
 	</div>
 </div>

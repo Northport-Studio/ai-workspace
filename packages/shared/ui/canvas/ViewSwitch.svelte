@@ -32,7 +32,7 @@
 </script>
 
 <!-- The tabs in the top right of a file: small, they share a row with its path. -->
-<div bind:this={group} role="radiogroup" aria-label="How the file is shown" tabindex="-1" data-nodrag class={cx("flex flex-none gap-[1px] rounded-[6px] bg-hover-2 p-[2px] leading-[normal]", klass)} onkeydown={keydown}>
+<div bind:this={group} role="radiogroup" aria-label="How the file is shown" tabindex="-1" data-nodrag class={cx("flex flex-none gap-0.5 rounded-control bg-surface-hover p-0.5", klass)} onkeydown={keydown}>
 	{#each VIEWS as item (item.id)}
 		<button
 			type="button"
@@ -40,7 +40,7 @@
 			aria-checked={view === item.id}
 			tabindex={view === item.id ? 0 : -1}
 			data-view={item.id}
-			class={cx("rounded-[4px] border-none px-[7px] py-[1px] text-[10.5px]", view === item.id ? "bg-surface text-fg shadow-sm" : "bg-transparent text-fg-4 hover:text-fg")}
+			class={cx("min-h-6 rounded-control border-none px-2 text-small font-medium transition-colors duration-150", view === item.id ? "bg-surface text-fg" : "bg-transparent text-fg-muted hover:text-fg")}
 			onclick={() => onchange(item.id)}
 		>
 			{item.label}

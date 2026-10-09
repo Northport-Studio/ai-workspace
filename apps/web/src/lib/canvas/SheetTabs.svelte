@@ -31,9 +31,13 @@
 		onmove: (id: string, by: -1 | 1) => void;
 		onaccess: (id: string) => void;
 		ondelete: (id: string) => void;
+		/** Blocks on the open board, shown on its tab. */
+		count?: number;
+		/** "Find on all boards", at the right end. */
+		onfind?: () => void;
 	}
 
-	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, onaccess, ondelete }: Props = $props();
+	let { tabs, active, canCreate, renaming = null, onselect, oncreate, onrenamestart, onrename, onmove, onaccess, ondelete, count, onfind }: Props = $props();
 
 	/** The tab whose menu is open, and the button it hangs from. */
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
@@ -68,6 +72,14 @@
 		if (id) run(id);
 	}
 
+	/** The menu key or Shift+F10 on a tab opens its menu, as the pointer's button beside it does. */
+	function tabKeydown(event: KeyboardEvent, id: string) {
+		if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+		event.preventDefault();
+		const anchor = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-sheet-tab]") ?? (event.currentTarget as HTMLElement);
+		menu = menu?.id === id ? null : { id, anchor };
+	}
+
 	function openMenu(event: MouseEvent, id: string) {
 		event.preventDefault();
 		const anchor = (event.currentTarget as HTMLElement).closest<HTMLElement>("[data-sheet-tab]") ?? (event.currentTarget as HTMLElement);
@@ -75,73 +87,88 @@
 	}
 </script>
 
-<!-- Like a spreadsheet's: the sheets of the workspace canvas, along its bottom edge. -->
-<div class="flex h-[38px] flex-none items-stretch gap-[2px] overflow-x-auto border-t border-line bg-header px-[8px]" role="tablist" aria-label="Sheets" data-sheet-tabs>
-	{#each tabs as tab (tab.id ?? "first")}
-		{@const selected = tab.id === active}
-		<div
-			class={["group my-[5px] flex flex-none items-center gap-[6px] rounded-[7px] pl-[10px] text-[12px] transition-colors duration-100", selected ? "bg-hover-3 text-fg" : "text-fg-4 hover:bg-hover hover:text-fg", tab.id && (tab.canEdit || tab.canManage) ? "pr-[3px]" : "pr-[10px]"]}
-			data-sheet-tab={tab.id ?? "first"}
-			data-active={selected ? "" : undefined}
-		>
-			{#if tab.id && renaming === tab.id}
-				<input
-					bind:this={input}
-					class="w-[120px] rounded-[5px] bg-input px-[6px] py-[2px] text-[12px] text-fg outline-none ring-1 ring-accent"
-					value={tab.name}
-					maxlength={60}
-					aria-label="Sheet name"
-					onkeydown={(event) => keydown(event, tab.id!)}
-					onblur={(event) => onrename(tab.id!, (event.currentTarget as HTMLInputElement).value.trim() || null)}
-					data-sheet-rename
-				/>
-			{:else}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={selected}
-					class="flex items-center gap-[6px] whitespace-nowrap py-[3px]"
-					onclick={() => !selected && onselect(tab.id)}
-					ondblclick={() => tab.id && tab.canEdit && onrenamestart(tab.id)}
-					oncontextmenu={(event) => tab.id && (tab.canEdit || tab.canManage) && openMenu(event, tab.id)}
-				>
-					{#if tab.restricted}<span class="text-fg-5" title="Only some people can open this sheet" data-sheet-locked><Icon name="lock" size={12} /></span>{/if}
-					{tab.name}
-				</button>
-				{#if tab.id && (tab.canEdit || tab.canManage)}
+<!-- Like a spreadsheet's sheets: the boards of the workspace, along the bottom edge; the open one has an orange line on top. -->
+<!-- The tab list holds only the tabs: "New board" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
+<div class="flex h-11 flex-none items-stretch gap-0.5 overflow-x-auto border-t border-line bg-bg px-2" data-sheet-tabs>
+	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Boards">
+		{#each tabs as tab (tab.id ?? "first")}
+			{@const selected = tab.id === active}
+			<div
+				class={["group relative flex flex-none items-center gap-1.5 pl-3 text-body font-medium transition-colors duration-150", selected ? "bg-surface text-fg before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-accent" : "text-fg-muted hover:bg-surface-hover hover:text-fg", tab.id && (tab.canEdit || tab.canManage) ? "pr-1" : "pr-3"]}
+				data-sheet-tab={tab.id ?? "first"}
+				data-active={selected ? "" : undefined}
+			>
+				{#if tab.id && renaming === tab.id}
+					<input
+						bind:this={input}
+						class="w-[140px] rounded-control border border-focus bg-surface px-2 py-0.5 text-body text-fg"
+						value={tab.name}
+						maxlength={60}
+						aria-label="Board name"
+						onkeydown={(event) => keydown(event, tab.id!)}
+						onblur={(event) => onrename(tab.id!, (event.currentTarget as HTMLInputElement).value.trim() || null)}
+						data-sheet-rename
+					/>
+				{:else}
 					<button
 						type="button"
-						class={["grid h-[20px] w-[20px] place-items-center rounded-[5px] text-fg-5 hover:bg-hover-2 hover:text-fg", selected || menu?.id === tab.id ? "visible" : "invisible group-hover:visible"]}
-						aria-label={`Sheet ${tab.name}: more`}
-						aria-haspopup="menu"
-						aria-expanded={menu?.id === tab.id}
-						onclick={(event) => openMenu(event, tab.id!)}
-						data-sheet-menu-button
+						role="tab"
+						aria-selected={selected}
+						class="flex items-center gap-1.5 whitespace-nowrap py-[3px]"
+						onclick={() => !selected && onselect(tab.id)}
+						ondblclick={() => tab.id && tab.canEdit && onrenamestart(tab.id)}
+						aria-haspopup={tab.id && (tab.canEdit || tab.canManage) ? "menu" : undefined}
+						aria-keyshortcuts={tab.id && (tab.canEdit || tab.canManage) ? "Shift+F10" : undefined}
+						oncontextmenu={(event) => tab.id && (tab.canEdit || tab.canManage) && openMenu(event, tab.id)}
+						onkeydown={(event) => tab.id && (tab.canEdit || tab.canManage) && tabKeydown(event, tab.id)}
 					>
-						<Icon name="chevron-down" size={12} />
+						{#if tab.restricted}<span class="text-fg-muted" title="Only some people can open this board" data-sheet-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
+						{tab.name}
+						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
 					</button>
+					{#if tab.id && (tab.canEdit || tab.canManage)}
+						<button
+							type="button"
+							class={["grid size-6 place-items-center rounded-control text-fg-muted hover:bg-surface-active hover:text-fg", selected || menu?.id === tab.id ? "visible" : "invisible group-hover:visible"]}
+							aria-label={`Board ${tab.name}: more`}
+							aria-hidden="true"
+							tabindex="-1"
+							aria-haspopup="menu"
+							aria-expanded={menu?.id === tab.id}
+							onclick={(event) => openMenu(event, tab.id!)}
+							data-sheet-menu-button
+						>
+							<Icon name="chevron-down" size={16} />
+						</button>
+					{/if}
 				{/if}
-			{/if}
-		</div>
-	{/each}
+			</div>
+		{/each}
+	</div>
 	{#if canCreate}
-		<button type="button" class="my-[5px] grid w-[28px] flex-none place-items-center rounded-[7px] text-fg-4 transition-colors duration-100 hover:bg-hover hover:text-fg" aria-label="Add a sheet" title="Add a sheet" onclick={() => oncreate()} data-sheet-add>
-			<Icon name="plus" size={14} />
+		<button type="button" class="my-1.5 grid w-8 flex-none place-items-center rounded-control text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" aria-label="New board" onclick={() => oncreate()} data-sheet-add>
+			<Icon name="plus" size={16} />
+		</button>
+	{/if}
+	{#if onfind}
+		<span class="min-w-2 flex-1"></span>
+		<button type="button" class="my-1.5 flex flex-none items-center gap-2 rounded-control px-3 text-body text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" data-sheet-find onclick={() => onfind()}>
+			<Icon name="search" size={16} />Find on all boards
 		</button>
 	{/if}
 </div>
 
 {#if menu && menuTab?.id}
-	<Menu anchor={menu?.anchor ?? null} placement="top-start" width={190} label={`Sheet ${menuTab?.name ?? ""}`} onclose={() => (menu = null)}>
+	<Menu anchor={menu?.anchor ?? null} placement="top-start" width={190} label={`Board ${menuTab?.name ?? ""}`} onclose={() => (menu = null)}>
 		{#if menuTab?.canEdit}
 			<MenuItem onselect={() => choose(onrenamestart)}><span data-sheet-command="rename">Rename</span></MenuItem>
 			<MenuItem disabled={place(menuTab.id!) <= 0} onselect={() => choose((id) => onmove(id, -1))}><span data-sheet-command="left">Move left</span></MenuItem>
 			<MenuItem disabled={place(menuTab.id!) >= others.length - 1} onselect={() => choose((id) => onmove(id, 1))}><span data-sheet-command="right">Move right</span></MenuItem>
 		{/if}
-		<MenuItem onselect={() => choose(onaccess)}><span data-sheet-command="access">Access…</span></MenuItem>
+		<MenuItem onselect={() => choose(onaccess)}><span data-sheet-command="access">Access</span></MenuItem>
 		{#if menuTab?.canManage}
 			<MenuDivider />
-			<MenuItem tone="danger" onselect={() => choose(ondelete)}><span data-sheet-command="delete">Delete…</span></MenuItem>
+			<MenuItem tone="danger" onselect={() => choose(ondelete)}><span data-sheet-command="delete">Delete</span></MenuItem>
 		{/if}
 	</Menu>
 {/if}

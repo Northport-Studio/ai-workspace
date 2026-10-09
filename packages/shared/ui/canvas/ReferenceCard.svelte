@@ -2,7 +2,7 @@
 	/** What a reference points at, for its icon. */
 	export type ReferenceCardKind = "image" | "file" | "link" | "note" | "context" | "code" | "repo" | "block";
 
-	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "terminal", repo: "github", block: "note" } as const;
+	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note" } as const;
 </script>
 
 <script lang="ts">
@@ -13,7 +13,7 @@
 		kind: ReferenceCardKind;
 		/** What the thing is called now. */
 		title: string;
-		/** The kind in a word, as on the canvas: `NOTE`, `REPO`, `PDF`. */
+		/** The kind in a word, as on the board: `Note`, `Repository`, `PDF`. */
 		label?: string;
 		/** Second fact: a file's size, a repository's branch, a link's address. */
 		meta?: string;
@@ -34,8 +34,8 @@
 	/** The address that failed to load, so a new address gets its own try. */
 	let failed = $state<string | null>(null);
 	const picture = $derived(kind === "image" && !inline && !missing && !!src && failed !== src);
-	const facts = $derived([label, meta].filter(Boolean).join(" · "));
-	const hint = $derived(missing ? `${title} · ${meta ?? "missing"}` : onopen ? `Open ${title}` : title);
+	const facts = $derived([label, meta].filter(Boolean).join(", "));
+	const hint = $derived(missing ? `${title}: ${meta ?? "missing"}` : onopen ? `Open ${title}` : title);
 
 	function key(event: KeyboardEvent) {
 		if (!onopen || (event.key !== "Enter" && event.key !== " ")) return;
@@ -53,14 +53,14 @@
 		title={hint}
 		data-reference-chip
 		class={cx(
-			"inline-flex max-w-full items-center gap-[4px] rounded-[5px] px-[5px] align-baseline text-[0.92em] font-medium leading-[1.45] [overflow-wrap:anywhere]",
-			missing ? "border border-dashed border-paper-line-3 text-ink-5 line-through decoration-ink-5/60" : "bg-paper-fill text-ink",
-			onopen && !missing && "cursor-pointer hover:bg-paper-selected",
+			"inline-flex max-w-full items-center gap-1 rounded-control px-1.5 align-baseline text-[length:max(0.875rem,0.92em)] font-medium [overflow-wrap:anywhere]",
+			missing ? "border border-dashed border-line-strong text-fg-muted line-through decoration-fg-muted" : "bg-surface-hover text-fg",
+			onopen && !missing && "cursor-pointer hover:bg-surface-active",
 		)}
 		onclick={onopen}
 		onkeydown={key}
 	>
-		<Icon name={ICON[kind]} size={compact ? 11 : 12} class={cx("flex-none", missing ? "text-ink-5" : "text-ink-4")} />
+		<Icon name={ICON[kind]} size={14} class="flex-none text-fg-muted" />
 		<span class="min-w-0">{title}</span>
 	</span>
 {:else}
@@ -71,28 +71,28 @@
 		title={hint}
 		data-reference-card
 		class={cx(
-			"flex flex-col overflow-hidden rounded-[9px] border leading-[normal]",
-			missing ? "border-dashed border-paper-line-3 bg-transparent" : "border-paper-line-3 bg-paper-white",
-			onopen && "cursor-pointer hover:border-paper-check",
+			"flex flex-col overflow-hidden rounded-panel border",
+			missing ? "border-dashed border-line-strong bg-transparent" : "border-line bg-surface",
+			onopen && "cursor-pointer transition-colors duration-150 hover:border-line-strong",
 		)}
 		onclick={onopen}
 		onkeydown={key}
 	>
 		{#if picture}
 			<!-- At its own size, never blown up: a small picture stays small. -->
-			<div class="flex justify-center border-b border-paper-line bg-paper-fill">
+			<div class="flex justify-center border-b border-line bg-surface-hover">
 				<img {src} alt={title} draggable="false" class={cx("block max-w-full select-none object-contain", compact ? "max-h-[160px]" : "max-h-[260px]")} onerror={() => (failed = src ?? null)} />
 			</div>
 		{/if}
-		<div class={cx("flex items-center", compact ? "gap-[8px] px-[8px] py-[6px]" : "gap-[10px] px-[10px] py-[8px]")}>
-			<span class={cx("grid flex-none place-items-center rounded-[6px] bg-paper-fill", missing ? "text-ink-5" : "text-ink-4", compact ? "h-[24px] w-[24px]" : "h-[28px] w-[28px]")}>
-				<Icon name={ICON[kind]} size={compact ? 13 : 15} />
+		<div class={cx("flex items-center", compact ? "gap-2 px-2 py-1.5" : "gap-2.5 px-2.5 py-2")}>
+			<span class={cx("grid flex-none place-items-center rounded-control bg-surface-hover text-fg-muted", compact ? "h-6 w-6" : "h-7 w-7")}>
+				<Icon name={ICON[kind]} size={16} />
 			</span>
-			<span class="flex min-w-0 flex-1 flex-col gap-[1px]">
-				<span class={cx("truncate font-medium", missing ? "text-ink-4" : "text-ink", compact ? "text-[12.5px]" : "text-[13.5px]")}>{title}</span>
-				{#if facts}<span class={cx("truncate font-mono text-[10.5px]", missing ? "text-paper-red" : "text-ink-5")}>{facts}</span>{/if}
+			<span class="flex min-w-0 flex-1 flex-col gap-px">
+				<span class={cx("truncate font-medium", missing ? "text-fg-muted" : "text-fg", compact ? "text-small" : "text-body")}>{title}</span>
+				{#if facts}<span class={cx("truncate text-small", missing ? "text-danger-text" : "text-fg-muted")}>{facts}</span>{/if}
 			</span>
-			{#if onopen && !missing}<Icon name="expand" size={12} class="flex-none text-ink-5" />{/if}
+			{#if onopen && !missing}<Icon name="expand" size={16} class="flex-none text-fg-muted" />{/if}
 		</div>
 	</div>
 {/if}

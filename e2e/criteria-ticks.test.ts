@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openCanvas } from "./helpers.ts";
+import { journey, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * Ticks the agent makes with `yard criteria tick` are kept on the API with the commit they were verified on. A
@@ -24,6 +24,8 @@ let alex: Page;
 beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex");
+	// The projects panel starts as a rail on the board: its rows are what this journey reads.
+	await showProjects(alex);
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -43,7 +45,7 @@ describe("criteria ticks kept on the API", () => {
 			expect(done.criteria.done).toBe(done.criteria.total);
 			const commits = done.criteria.ticks.map((tick) => tick.commits.atlas);
 			for (const sha of commits) expect(sha).toMatch(/^[0-9a-f]{40}$/);
-			await until("the row says DONE", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "DONE", 20_000);
+			await until("the row says Done", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "Done", 20_000);
 
 			const spec = [...new Glob(`**/${made.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			await until("spec.md on disk has the ticks", () => Bun.file(spec).text(), (t) => (t.match(/- \[x\]/g)?.length ?? 0) === done.criteria.total, 20_000);
@@ -59,7 +61,7 @@ describe("criteria ticks kept on the API", () => {
 			const back = await until("ticked again", () => containerOf(made.id), (c) => c.criteria.total === done.criteria.total && c.criteria.done === c.criteria.total, 60_000);
 			expect(back.criteria.ticks.map((tick) => tick.commits.atlas)).toEqual(commits);
 			await until("spec.md on disk ticked again", () => Bun.file(spec).text(), (t) => (t.match(/- \[x\]/g)?.length ?? 0) === done.criteria.total, 20_000);
-			await until("the row still says DONE", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "DONE", 20_000);
+			await until("the row still says Done", () => row(made.slug).locator("[data-status-label]").innerText(), (t) => t === "Done", 20_000);
 
 			await e2e.api("alex", `/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 		}),

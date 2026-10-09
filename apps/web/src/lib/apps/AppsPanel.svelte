@@ -5,7 +5,7 @@
 	 */
 	import type { ResolvedApp } from "@yard/shared/contract";
 	import { DB_ENGINES } from "@yard/shared/protocol";
-	import { AppRow, Banner, Button, Checkbox, DbTableView, EmptyState, EnvEditor, LogView, Modal, PaperPane, Segmented, Spinner, StatusDot, type AppRowUrl } from "@yard/shared/ui";
+	import { AppRow, Banner, Button, Checkbox, DbTableView, EmptyState, EnvEditor, LogView, Modal, PaperPane, Segmented, Spinner, Status, Tag, type AppRowUrl } from "@yard/shared/ui";
 	import type { AppsView } from "./apps.svelte.ts";
 	import ConfigDialog from "./ConfigDialog.svelte";
 
@@ -38,9 +38,9 @@
 	function detail(app: ResolvedApp): string {
 		const spec = app.spec;
 		const ports = spec.ports.map((port) => `:${port.port}`).join(" ");
-		if (spec.kind === "database" && spec.engine) return [`${spec.engine} ${spec.version ?? DB_ENGINES[spec.engine].version}`, ports].filter(Boolean).join(" · ");
+		if (spec.kind === "database" && spec.engine) return [`${spec.engine} ${spec.version ?? DB_ENGINES[spec.engine].version}`, ports].filter(Boolean).join(", ");
 		const what = spec.kind === "static" ? (spec.publishDir ? `publishes ${spec.publishDir}` : spec.build) : spec.kind === "dockerfile" ? (spec.file ?? "Dockerfile") : spec.start;
-		return [spec.workdir ? `${spec.workdir}/` : null, what, ports].filter(Boolean).join(" · ");
+		return [spec.workdir ? `${spec.workdir}/` : null, what, ports].filter(Boolean).join(", ");
 	}
 
 	/** A team app is opened through Yard, which signs the visitor in to its host first. */
@@ -52,27 +52,27 @@
 <PaperPane flush class="flex-1">
 	<div class="flex min-h-0 flex-1 flex-col" data-apps-view data-apps-count={view.apps.length} data-apps-loaded={view.loaded}>
 		<!-- Header: the hoster, and what applies to every app. -->
-		<div class="flex flex-none flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-paper-line px-[16px] py-[10px]">
+		<div class="flex flex-none flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-line px-[16px] py-[10px]">
 			<div class="flex min-w-0 flex-[1_1_220px] items-center gap-[8px]" data-apps-hoster={hoster?.name ?? ""}>
 				{#if hoster}
-					<StatusDot tone={hoster.online ? "green" : "red"} size={7} label={hoster.online ? "Hoster online" : "Hoster offline"} />
-					<span class="flex-none font-mono text-[12.5px] font-semibold text-ink">{hoster.name}</span>
-					{#if hoster.domain}<span class="min-w-0 truncate font-mono text-[12px] text-ink-4">*.{hoster.domain}</span>{/if}
-					{#if hoster.kind === "official"}<span class="flex-none rounded-[4px] bg-paper-fill px-[5px] py-[1px] font-mono text-[9.5px] text-ink-4">OFFICIAL</span>{/if}
+					<span class="flex-none text-small font-semibold text-fg">{hoster.name}</span>
+					{#if hoster.domain}<span class="min-w-0 truncate font-mono text-small text-fg-muted">*.{hoster.domain}</span>{/if}
+					{#if hoster.kind === "official"}<Tag>Official</Tag>{/if}
+					<Status variant="plain" label={hoster.online ? "Online" : "Offline"} tone={hoster.online ? "ok" : "danger"} title={hoster.online ? "Hoster online" : "Hoster offline"} />
 				{:else if view.loaded}
-					<span class="text-[12.5px] text-ink-4">No hoster</span>
+					<span class="text-small text-fg-muted">No hoster</span>
 				{/if}
 			</div>
 			{#if !readOnly && view.apps.length}
 				<div class="flex flex-wrap items-center gap-[6px]">
-					<Button variant="primary" size="xs" loading={view.allBusy === "start"} disabled={!!view.allBusy || !view.anyStartable} onclick={() => void view.startAll()}>Start all</Button>
-					<Button variant="outline" size="xs" loading={view.allBusy === "stop"} disabled={!!view.allBusy || !view.anyRunning} onclick={() => void view.stopAll()}>Stop all</Button>
-					<Button variant="outline" size="xs" disabled={!!view.allBusy} onclick={() => view.askReset("all")}>Reset…</Button>
+					<Button variant="primary" size="sm" loading={view.allBusy === "start"} disabled={!!view.allBusy || !view.anyStartable} onclick={() => void view.startAll()}>Start all</Button>
+					<Button variant="secondary" size="sm" loading={view.allBusy === "stop"} disabled={!!view.allBusy || !view.anyRunning} onclick={() => void view.stopAll()}>Stop all</Button>
+					<Button variant="secondary" size="sm" disabled={!!view.allBusy} onclick={() => view.askReset("all")}>Reset…</Button>
 				</div>
 			{/if}
 			<div class="flex items-center gap-[6px]">
-				<Button variant={drawer?.kind === "env" ? "soft" : "ghost"} size="xs" onclick={() => view.toggleEnv()}>Env</Button>
-				{#if !readOnly && repos.length}<Button variant="ghost" size="xs" onclick={() => view.add(repos)}>+ App</Button>{/if}
+				<Button variant={drawer?.kind === "env" ? "secondary" : "ghost"} size="sm" onclick={() => view.toggleEnv()}>Env</Button>
+				{#if !readOnly && repos.length}<Button variant="ghost" size="sm" onclick={() => view.add(repos)}>Add app</Button>{/if}
 			</div>
 		</div>
 
@@ -83,10 +83,10 @@
 			{#if view.error && !data}
 				<Banner tone="red">
 					{view.error}
-					{#snippet action()}<Button variant="outline" size="xs" onclick={() => void view.load()}>Try again</Button>{/snippet}
+					{#snippet action()}<Button variant="secondary" size="sm" onclick={() => void view.load()}>Try again</Button>{/snippet}
 				</Banner>
 			{:else if !view.loaded}
-				<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Reading the apps…</div>
+				<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading the apps…</div>
 			{:else if view.apps.length === 0}
 				<div class="flex flex-1 items-start justify-center pt-[24px]" data-apps-empty>
 					<EmptyState size="page" title="No apps yet" class="max-w-[440px]">
@@ -94,7 +94,7 @@
 						{#snippet action()}
 							{#if !readOnly}
 								<div class="flex flex-wrap gap-[8px]">
-									<Button size="sm" loading={view.asking} onclick={() => void view.setUpWithAgent()}>Set up apps</Button>
+									<Button variant="primary" size="sm" loading={view.asking} onclick={() => void view.setUpWithAgent()}>Set up apps</Button>
 									{#if repos.length}<Button variant="ghost" size="sm" onclick={() => view.add(repos)}>Write one yourself</Button>{/if}
 								</div>
 							{/if}
@@ -104,7 +104,7 @@
 			{:else}
 				{#each view.groups as group (group.repo)}
 					<section class="flex flex-col gap-[8px]" data-apps-repo={group.repo}>
-						<span class="font-mono text-[10.5px] tracking-[.06em] text-ink-5 uppercase">{group.repo}</span>
+						<span class="font-mono text-small font-medium text-fg-muted">{group.repo}</span>
 						{#each group.apps as app (`${app.repo}/${app.name}`)}
 							{@const ref = { repo: app.repo, name: app.name }}
 							<AppRow
@@ -136,11 +136,11 @@
 					</section>
 				{/each}
 				{#if data?.hidden.length}
-					<div class="flex flex-wrap items-center gap-[6px] text-[12px] text-ink-5" data-apps-hidden>
+					<div class="flex flex-wrap items-center gap-[6px] text-small text-fg-muted" data-apps-hidden>
 						<span>Hidden:</span>
 						{#each data.hidden as hidden (`${hidden.repo}/${hidden.name}`)}
-							<span class="font-mono text-ink-4">{hidden.repo}/{hidden.name}</span>
-							{#if !readOnly && hidden.by !== "org"}<Button variant="ghost" size="xs" onclick={() => void view.unhide(hidden)}>Show again</Button>{/if}
+							<span class="font-mono text-fg-muted">{hidden.repo}/{hidden.name}</span>
+							{#if !readOnly && hidden.by !== "org"}<Button variant="ghost" size="sm" onclick={() => void view.unhide(hidden)}>Show again</Button>{/if}
 						{/each}
 					</div>
 				{/if}
@@ -149,7 +149,7 @@
 
 		{#if drawer}
 			<!-- One app's logs or data, or the env: under the list, a bit over half of it. -->
-			<div class="flex h-[48%] min-h-[240px] flex-none flex-col border-t border-paper-line-3 max-sm:h-[68%]" data-apps-drawer={drawer.kind}>
+			<div class="flex h-[48%] min-h-[240px] flex-none flex-col border-t border-line-strong max-sm:h-[68%]" data-apps-drawer={drawer.kind}>
 				{#if drawer.kind === "logs"}
 					<LogView
 						class="min-h-0 flex-1"
@@ -163,9 +163,9 @@
 						onclose={() => view.close()}
 					/>
 				{:else if drawer.kind === "data"}
-					<div class="flex flex-none items-center gap-[8px] border-b border-paper-line bg-paper-white px-[12px] py-[6px]">
-						<span class="min-w-0 flex-1 truncate font-mono text-[12px] font-semibold">{drawer.repo}/{drawer.name}</span>
-						<Button variant="ghost" size="xs" onclick={() => view.close()}>Close</Button>
+					<div class="flex flex-none items-center gap-[8px] border-b border-line bg-surface px-[12px] py-[6px]">
+						<span class="min-w-0 flex-1 truncate font-mono text-small font-semibold">{drawer.repo}/{drawer.name}</span>
+						<Button variant="ghost" size="sm" onclick={() => view.close()}>Close</Button>
 					</div>
 					<DbTableView
 						class="min-h-0 flex-1"
@@ -185,8 +185,8 @@
 					/>
 				{:else}
 					{@const layer = view.envTab === "project" ? view.projectEnv : view.workspaceEnv}
-					<div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-paper-line bg-paper-white px-[12px] py-[6px]">
-						<span class="font-mono text-[12px] font-semibold">Env</span>
+					<div class="flex flex-none flex-wrap items-center gap-[10px] border-b border-line bg-surface px-[12px] py-[6px]">
+						<span class="text-small font-semibold">Env</span>
 						<Segmented
 							label="Env layer"
 							items={[
@@ -196,12 +196,12 @@
 							value={view.envTab}
 							onchange={(value) => (view.envTab = value as "project" | "workspace")}
 						/>
-						<span class="min-w-0 flex-[1_1_160px] text-[11.5px] text-ink-5">{view.envTab === "project" ? "This project only; wins over the workspace." : "Every project in the workspace."}</span>
-						<Button variant="ghost" size="xs" onclick={() => view.close()}>Close</Button>
+						<span class="min-w-0 flex-[1_1_160px] text-small text-fg-muted">{view.envTab === "project" ? "This project only; wins over the workspace." : "Every project in the workspace."}</span>
+						<Button variant="ghost" size="sm" onclick={() => view.close()}>Close</Button>
 					</div>
-					<div class="min-h-0 flex-1 overflow-auto bg-paper px-[12px] py-[10px]" data-env-layer={view.envTab}>
+					<div class="min-h-0 flex-1 overflow-auto bg-surface px-[12px] py-[10px]" data-env-layer={view.envTab}>
 						{#if !layer.loaded && layer.loading}
-							<div class="flex items-center gap-[8px] text-[12.5px] text-ink-4"><Spinner />Reading…</div>
+							<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading…</div>
 						{:else if !layer.loaded && layer.error}
 							<Banner tone="red">{layer.error}</Banner>
 						{:else}
@@ -218,11 +218,11 @@
 	{@const target = view.resetting}
 	<Modal width={460} label="Reset apps" onclose={() => !view.allBusy && (view.resetting = null)}>
 		<div class="flex flex-col gap-[10px] p-[20px]" data-dialog="apps-reset">
-			<h2 class="m-0 text-[16px] font-semibold">{target === "all" ? "Reset all apps?" : `Reset ${target.name}?`}</h2>
-			<p class="m-0 text-[13px] leading-[1.55] text-fg-2">Removes the containers, images and logs on the hoster. Databases lose their data and credentials, unless you keep them. The config stays.</p>
-			<div class="flex items-center gap-[9px] text-[13px] text-fg-2" data-keep-data>
+			<h2 class="m-0 text-body font-semibold">{target === "all" ? "Reset all apps?" : `Reset ${target.name}?`}</h2>
+			<p class="m-0 text-body text-fg">Removes the containers, images and logs on the hoster. Databases lose their data and credentials, unless you keep them. The config stays.</p>
+			<div class="flex items-center gap-[9px] text-body text-fg" data-keep-data>
 				<Checkbox checked={view.keepData} label="Keep data" onchange={(checked) => (view.keepData = checked)} />
-				<button type="button" class="border-none bg-transparent p-0 text-left text-inherit" onclick={() => (view.keepData = !view.keepData)}>Keep data (database volumes and credentials)</button>
+				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-left text-inherit" onclick={() => (view.keepData = !view.keepData)}>Keep data (database volumes and credentials)</button>
 			</div>
 		</div>
 		<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">

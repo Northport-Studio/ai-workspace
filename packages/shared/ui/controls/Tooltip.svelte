@@ -53,7 +53,7 @@
 		use:floating={{ anchor: host, placement, gap: 6 }}
 		id={uid}
 		role="tooltip"
-		class="pointer-events-none z-[80] whitespace-nowrap rounded-[6px] bg-fg px-[7px] py-[4px] text-[11.5px] font-medium leading-[1.3] text-on-light shadow-toast"
+		class="pointer-events-none z-[80] max-w-[280px] rounded-control bg-fg px-2 py-1 text-small font-medium text-bg shadow-overlay"
 	>
 		{text}
 	</span>

@@ -13,13 +13,13 @@
 
 <AuthShell>
 	<div class="flex flex-col gap-[12px]" data-page="open-app" data-open-app-state={opener.error ? "error" : "opening"}>
-		<h1 class="m-0 text-[24px] font-semibold tracking-[-.02em]">{opener.error ? "The app could not be opened" : "Opening the app…"}</h1>
-		<p class="m-0 break-all font-mono text-[12.5px] text-fg-4">{opener.url}</p>
+		<h1 class="m-0 text-h2 font-semibold">{opener.error ? "The app could not be opened" : "Opening the app…"}</h1>
+		<p class="m-0 break-all font-mono text-small text-fg-muted">{opener.url}</p>
 		{#if opener.error}
 			<Banner tone="red">{opener.error}</Banner>
-			<div><Button variant="outline" size="sm" href="/">Back to Yard</Button></div>
+			<Button variant="secondary" size="lg" full href="/">Go back to Yard</Button>
 		{:else}
-			<div class="flex items-center gap-[8px] text-[13px] text-fg-3"><Spinner />Signing you in to the app's host</div>
+			<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Signing you in to the app's host</div>
 		{/if}
 	</div>
 </AuthShell>

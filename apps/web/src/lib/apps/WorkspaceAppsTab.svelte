@@ -16,10 +16,10 @@
 	const ORG_DEFAULT = "__org__";
 	const hosterOptions = $derived([
 		{ value: ORG_DEFAULT, label: "Organization default" },
-		...(apps.settings?.hosters ?? []).map((hoster) => ({ value: hoster.id, label: hoster.name, hint: `${hoster.domain ? `*.${hoster.domain} · ` : ""}${hoster.online ? "online" : "offline"}` })),
+		...(apps.settings?.hosters ?? []).map((hoster) => ({ value: hoster.id, label: hoster.name, hint: `${hoster.domain ? `*.${hoster.domain}, ` : ""}${hoster.online ? "online" : "offline"}` })),
 	]);
 	const appRefs = $derived(apps.configs.map((config) => ({ repo: config.repo, name: config.name })));
-	const kindOf = (spec: { kind: string; engine?: string | null }) => (spec.kind === "database" && spec.engine ? `database · ${spec.engine}` : spec.kind);
+	const kindOf = (spec: { kind: string; engine?: string | null }) => (spec.kind === "database" && spec.engine ? `database, ${spec.engine}` : spec.kind);
 </script>
 
 <div class="contents" data-settings-apps>
@@ -41,12 +41,12 @@
 		{:else}
 			{#each apps.byRepo as group (group.repo)}
 				{@const notice = apps.notices[group.repo]}
-				<div class="flex flex-col gap-[6px] rounded-[10px] border border-line px-[12px] py-[10px]" data-apps-settings-repo={group.repo}>
+				<div class="flex flex-col gap-[6px] rounded-panel border border-line px-[12px] py-[10px]" data-apps-settings-repo={group.repo}>
 					<div class="flex flex-wrap items-center gap-[8px]">
-						<span class="min-w-0 flex-1 truncate font-mono text-[12.5px] font-semibold">{group.repo}</span>
+						<span class="min-w-0 flex-1 truncate font-mono text-small font-semibold">{group.repo}</span>
 						{#if apps.canEdit}
-							<Button variant="ghost" size="xs" onclick={() => apps.add(group.repo)}>+ App</Button>
-							<Button variant="outline" size="xs" loading={apps.busy === group.repo} disabled={!group.configs.some((config) => !config.disabled)} onclick={() => void apps.saveAsDefault(group.repo)}>Save as org default</Button>
+							<Button variant="ghost" size="sm" onclick={() => apps.add(group.repo)}>Add app</Button>
+							<Button variant="secondary" size="sm" loading={apps.busy === group.repo} disabled={!group.configs.some((config) => !config.disabled)} onclick={() => void apps.saveAsDefault(group.repo)}>Save as org default</Button>
 						{/if}
 					</div>
 					{#each group.configs as config (config.id)}
@@ -54,27 +54,27 @@
 							{#snippet actions()}
 								{#if apps.canEdit}
 									{#if config.disabled}
-										<Button variant="ghost" size="xs" onclick={() => void apps.setHidden(config, false)}>Show again</Button>
+										<Button variant="ghost" size="sm" onclick={() => void apps.setHidden(config, false)}>Show again</Button>
 									{:else}
-										<Button variant="ghost" size="xs" onclick={() => apps.edit(config)}>Edit</Button>
-										<Button variant="ghost" size="xs" onclick={() => void apps.remove(config)}>Delete</Button>
+										<Button variant="ghost" size="sm" onclick={() => apps.edit(config)}>Edit</Button>
+										<Button variant="ghost" size="sm" onclick={() => void apps.remove(config)}>Delete</Button>
 									{/if}
 								{/if}
 							{/snippet}
 						</SettingsListRow>
 					{/each}
 					{#each group.inherited as config (config.id)}
-						<SettingsListRow title={config.name} meta={`${kindOf(config.spec)} · org default`} busy={apps.busy === config.id}>
+						<SettingsListRow title={config.name} meta={`${kindOf(config.spec)}, org default`} busy={apps.busy === config.id}>
 							{#snippet actions()}
 								{#if apps.canEdit}
-									<Button variant="ghost" size="xs" onclick={() => apps.edit(config)}>Edit here</Button>
-									<Button variant="ghost" size="xs" onclick={() => void apps.setHidden(config, true)}>Hide</Button>
+									<Button variant="ghost" size="sm" onclick={() => apps.edit(config)}>Edit here</Button>
+									<Button variant="ghost" size="sm" onclick={() => void apps.setHidden(config, true)}>Hide</Button>
 								{/if}
 							{/snippet}
 						</SettingsListRow>
 					{/each}
 					{#if !group.configs.length && !group.inherited.length}
-						<span class="text-[12px] text-fg-5">No apps.</span>
+						<span class="text-small text-fg-muted">No apps.</span>
 					{/if}
 					{#if notice}
 						<div data-apps-default-notice={notice.tone}><Banner tone={notice.tone}>{notice.text}</Banner></div>

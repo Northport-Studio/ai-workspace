@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
-		/** Caps label, e.g. `PROJECTS · 2`. */
+		/** Sentence-case heading, e.g. `Projects`. */
 		label: string;
 		trailing?: Snippet;
 		/** With `ontoggle`: whether the section under the label is shown. */
@@ -14,14 +15,14 @@
 	let { label, trailing, expanded = false, ontoggle }: Props = $props();
 </script>
 
-<div class="flex items-center justify-between px-[6px] pb-[4px] pt-[10px] font-mono text-[10px] font-medium tracking-[.06em] text-fg-4">
+<div class="flex items-center justify-between gap-2 px-[6px] pb-1 pt-2.5 text-small font-medium text-fg-muted">
 	{#if ontoggle}
-		<button type="button" aria-expanded={expanded} class="-mx-[4px] flex min-w-0 items-center gap-[5px] rounded-[4px] border-none bg-transparent px-[4px] py-[2px] font-mono text-[10px] font-medium tracking-[.06em] text-fg-4 transition-colors duration-100 hover:text-fg-2" onclick={() => ontoggle()}>
-			<span class="w-[7px] flex-none text-[8px]" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
-			<span class="truncate uppercase">{label}</span>
+		<button type="button" aria-expanded={expanded} class="-mx-1 flex min-h-6 min-w-0 items-center gap-1 rounded-control border-none bg-transparent px-1 text-small font-medium text-fg-muted transition-colors duration-150 hover:text-fg" onclick={() => ontoggle()}>
+			<Icon name={expanded ? "chevron-down" : "chevron-right"} size={16} class="flex-none" />
+			<span class="truncate">{label}</span>
 		</button>
 	{:else}
-		<span class="truncate uppercase">{label}</span>
+		<span class="truncate">{label}</span>
 	{/if}
 	{@render trailing?.()}
 </div>

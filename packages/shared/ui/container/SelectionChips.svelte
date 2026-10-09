@@ -6,27 +6,29 @@
 </script>
 
 <script lang="ts">
+	import Icon from "../Icon.svelte";
+
 	interface Props {
 		chips: SelectionChip[];
-		/** Caps heading. */
+		/** Heading, sentence case. */
 		label?: string;
 		emptyText?: string;
 		onremove: (id: string) => void;
 	}
 
-	let { chips, label = "CONTEXT FROM SELECTION", emptyText = "Nothing selected. The instructions alone will be used.", onremove }: Props = $props();
+	let { chips, label = "Context from selection", emptyText = "Nothing selected. The instructions alone will be used.", onremove }: Props = $props();
 </script>
 
-<div class="flex flex-col gap-[6px]">
-	<span class="font-mono text-[10px] font-medium tracking-[.05em] text-fg-4">{label}</span>
-	<div class="flex flex-wrap gap-[5px]">
+<div class="flex flex-col gap-1.5">
+	<span class="text-small font-medium text-fg-muted">{label}</span>
+	<div class="flex flex-wrap gap-1.5">
 		{#each chips as chip (chip.id)}
-			<span class="flex min-w-0 items-center gap-[6px] rounded-[5px] bg-accent/16 py-[3px] pr-[4px] pl-[8px] font-mono text-[11px] text-accent-text">
+			<span class="flex h-8 min-w-0 items-center gap-1 rounded-control border border-line bg-surface pr-1 pl-2.5 text-small text-fg">
 				<span class="truncate">{chip.label}</span>
-				<button type="button" class="border-none bg-transparent px-[3px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg" aria-label="Remove {chip.label}" onclick={() => onremove(chip.id)}>×</button>
+				<button type="button" class="grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Remove {chip.label}" onclick={() => onremove(chip.id)}><Icon name="close" size={14} /></button>
 			</span>
 		{:else}
-			<span class="text-[12px] text-fg-4">{emptyText}</span>
+			<span class="text-small text-fg-muted">{emptyText}</span>
 		{/each}
 	</div>
 </div>

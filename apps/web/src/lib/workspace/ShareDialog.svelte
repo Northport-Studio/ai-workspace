@@ -90,22 +90,22 @@
 		<DialogBody class="gap-[10px] py-[8px]">
 			{#if canManage}
 				<div class="flex gap-[8px]">
-					<TextField value={email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-[13px] [&>span]:!rounded-[8px]" placeholder="Email address" oninput={(value) => (email = value)} onenter={invite} />
-					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-[8px]!" value={inviteRole} options={INVITE_OPTIONS} onchange={(value) => (inviteRole = value as "editor" | "viewer")} />
+					<TextField value={email} type="email" name="share-email" size="sm" class="min-w-0 flex-1 [&_input]:!px-[11px] [&_input]:!py-[9px] [&_input]:!text-small [&>span]:!rounded-panel" placeholder="Email address" oninput={(value) => (email = value)} onenter={invite} />
+					<Select size="sm" label="Role for the person you invite" hideLabel class="flex-none [&>button]:h-full [&>button]:rounded-panel!" value={inviteRole} options={INVITE_OPTIONS} onchange={(value) => (inviteRole = value as "editor" | "viewer")} />
 					<!-- Never greyed out, as in the design: with nothing typed it does nothing. -->
-					<Button size="sm" class="!px-[14px]" loading={share.inviting} onclick={invite}>Invite</Button>
+					<Button variant="primary" size="sm" class="!px-[14px]" loading={share.inviting} onclick={invite}>Invite</Button>
 				</div>
 			{:else}
-				<p class="m-0 text-[12px] leading-[1.5] text-fg-4">Organization owners and admins decide who has access.</p>
+				<p class="m-0 text-small text-fg-muted">Organization owners and admins decide who has access.</p>
 			{/if}
 			{#if share.inviteUrl}
 				<div class="flex flex-col gap-[6px]" data-share-invited>
-					<span class="text-[12px] text-fg-3">Invited. They join {orgName} and get this workspace when they open the link:</span>
-					<div class="flex items-center gap-[8px] rounded-[10px] border border-accent/35 bg-accent/8 p-[10px]">
-						<code class="min-w-0 flex-1 select-all truncate rounded-[7px] bg-input px-[10px] py-[8px] font-mono text-[12px] text-fg" title={share.inviteUrl}>{share.inviteUrl}</code>
-						<Button variant="soft" size="sm" onclick={copyInvite}>Copy</Button>
+					<span class="text-small text-fg-muted">Invited. They join {orgName} and get this workspace when they open the link:</span>
+					<div class="flex items-center gap-[8px] rounded-panel border border-accent bg-accent-subtle p-[10px]">
+						<code class="min-w-0 flex-1 select-all truncate rounded-control bg-bg px-[10px] py-[8px] font-mono text-small text-fg" title={share.inviteUrl}>{share.inviteUrl}</code>
+						<Button variant="secondary" size="sm" onclick={copyInvite}>Copy</Button>
 					</div>
-					<span class="text-[11.5px] text-fg-4">This link is shown once.</span>
+					<span class="text-small text-fg-muted">This link is shown once.</span>
 				</div>
 			{/if}
 			{#if share.error}<Banner tone="red">{share.error}</Banner>{/if}
@@ -138,14 +138,14 @@
 				</div>
 				<div data-share-org-access role="group" aria-label={`Access for anyone in ${share.share.orgName}`}>
 					<ShareAccessRow label={`Anyone in ${share.share.orgName}`}>
-						<Select size="sm" class="[&>button]:bg-surface-2" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || accessBusy} onchange={setAccess} />
+						<Select size="sm" class="[&>button]:bg-surface" value={share.share.orgAccess} options={ACCESS_OPTIONS} disabled={!canManage || accessBusy} onchange={setAccess} />
 					</ShareAccessRow>
 				</div>
 			{/if}
 		</DialogBody>
 		<DialogFooter justify="between">
-			<Button variant="outline" size="sm" class="!border-line-3" onclick={copyLink}>Copy link</Button>
-			<Button variant="light" size="sm" class="!px-[14px]" onclick={() => onclose()}>Done</Button>
+			<Button variant="secondary" size="sm" class="!border-line-strong" onclick={copyLink}>Copy link</Button>
+			<Button variant="secondary" size="sm" onclick={() => onclose()}>Done</Button>
 		</DialogFooter>
 	</div>
 </Modal>

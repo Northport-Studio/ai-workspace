@@ -9,10 +9,9 @@ export const GITHUB_PILL_ICONS: Record<GithubPillKind, IconName> = { file: "file
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** The glyph of a kind, as markup (the same drawing as `<Icon>`). */
-export function githubPillIcon(kind: GithubPillKind, size = 11): string {
+export function githubPillIcon(kind: GithubPillKind, size = 14): string {
 	const name = GITHUB_PILL_ICONS[kind];
-	const filled = name === "github";
-	return `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="${filled ? "currentColor" : "none"}" stroke="${filled ? "none" : "currentColor"}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+	return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(1.5 * 24) / size}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 }
 
 export interface GithubPillProps {

@@ -354,6 +354,9 @@ export class WorkspaceFiles {
 			const title = nameOf(file.path);
 			const by = firstName(this.session.user.name);
 			const block: Block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by }, "files");
+			// A Files view of this tab following the same canvas (`watchCanvas`) is not sent this tab's own update back: it marks the file now.
+			const key = canvas ?? "";
+			if (this.#watchers.has(key)) this.#watched.set(key, readBlocks(doc));
 			return { id: block.id, existing: false };
 		} catch {
 			return null;
@@ -423,7 +426,7 @@ export class WorkspaceFiles {
 		try {
 			const result = await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(to), move } }));
 			const where = to.scope === "workspace" ? "the workspace" : this.projectTitle(to.container ?? "");
-			const said = `${move ? "Moved" : "Copied"} ${name} to ${where} · ${rootLabel(to)}/${result.path}${source.dir ? "/" : ""}`;
+			const said = `${move ? "Moved" : "Copied"} ${name} to ${where} (${rootLabel(to)}/${result.path}${source.dir ? "/" : ""})`;
 			// The runner announces the change; the trees on screen do not wait for it.
 			this.#trees.get(rootKey(to))?.refresh();
 			if (move) this.#trees.get(rootKey(source.root))?.refresh();
@@ -432,7 +435,7 @@ export class WorkspaceFiles {
 			if (placed && placed.added > 0) {
 				const blockId = placed.last!;
 				const count = placed.added === 1 ? (source.dir ? "its file" : "it") : `${placed.added} files`;
-				session.toast(`${said} · added ${count} to the workspace canvas${placed.left ? ` (${placed.left} more are in Files)` : ""}`, "default", { label: "Show on canvas", run: () => this.showOnCanvas(null, blockId) });
+				session.toast(`${said} and added ${count} to the workspace canvas${placed.left ? ` (${placed.left} more are in Files)` : ""}`, "default", { label: "Show on canvas", run: () => this.showOnCanvas(null, blockId) });
 			} else session.toast(said, "default", { label: "Show", run: () => this.showFile(to, result.path, source.dir) });
 			return result.path;
 		} catch (err) {

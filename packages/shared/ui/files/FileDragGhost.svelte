@@ -29,8 +29,8 @@
 	data-file-drag-ghost
 	data-over={over ? "true" : "false"}
 	class={cx(
-		"pointer-events-none flex max-w-[260px] items-center gap-[8px] rounded-[9px] border px-[10px] py-[7px] leading-[normal] shadow-toolbar transition-colors duration-100",
-		over && tone === "default" ? "border-accent bg-[color-mix(in_srgb,var(--color-accent)_18%,var(--color-surface-3))]" : "border-line-strong bg-surface-3",
+		"pointer-events-none flex max-w-[280px] items-center gap-2 rounded-panel border px-3 py-2 shadow-overlay transition-colors duration-150",
+		over && tone === "default" ? "border-accent bg-accent-subtle" : "border-line bg-surface",
 		tone === "blocked" && "opacity-80",
 	)}
 	class:ghost-float={!inline}
@@ -38,10 +38,10 @@
 	role="status"
 	aria-live="polite"
 >
-	<span class={cx("flex-none", over && tone === "default" ? "text-accent-text" : "text-fg-4")}><Icon name="file" size={14} /></span>
-	<span class="flex min-w-0 flex-col gap-[2px]">
-		<span class="truncate font-mono text-[12px] text-fg">{name}</span>
-		<span class={cx("truncate text-[10.5px]", tone === "blocked" ? "text-red-text" : over ? "text-accent-text" : "text-fg-4")}>{hint}</span>
+	<span class={cx("flex-none", over && tone === "default" ? "text-accent-text" : "text-fg-muted")}><Icon name="file" size={16} /></span>
+	<span class="flex min-w-0 flex-col gap-0.5">
+		<span class="truncate font-mono text-small text-fg">{name}</span>
+		<span class={cx("truncate text-small", tone === "blocked" ? "text-danger-text" : over ? "text-fg" : "text-fg-muted")}>{hint}</span>
 	</span>
 </div>
 

@@ -10,7 +10,7 @@
 	interface Props {
 		done: number;
 		total: number;
-		/** The test baselines open criteria were compared against, one per repository: `main@a1b2c3d · 14 failing`. */
+		/** The test baselines open criteria were compared against, one per repository: `main@a1b2c3d, 14 failing`. */
 		baselines?: Baseline[];
 		/** Criteria ticked through `yard criteria tick`, with the commits they were verified on (`{ repo: sha }`). */
 		ticks?: { text: string; commits: Record<string, string> }[];
@@ -24,25 +24,25 @@
 	const short = (commits: Record<string, string>) => Object.values(commits).map((sha) => sha.slice(0, 7)).join(" ");
 	const repoShort = (commits: Record<string, string>) => Object.entries(commits).map(([repo, sha]) => `${repo}@${sha.slice(0, 7)}`).join(", ");
 	/** Each stored tick with its commit, on hover of the count. */
-	const tickTitle = $derived(ticks.length ? ticks.map((tick) => `✓ ${tick.text}${Object.keys(tick.commits).length ? ` · ${repoShort(tick.commits)}` : ""}`).join("\n") : undefined);
-	const checkLine = $derived(lastCheck ? [lastCheck.command, lastCheck.ok ? "passed" : `failed (exit ${lastCheck.exitCode})`, short(lastCheck.commits)].filter(Boolean).join(" · ") : null);
+	const tickTitle = $derived(ticks.length ? ticks.map((tick) => `${tick.text}${Object.keys(tick.commits).length ? ` (${repoShort(tick.commits)})` : ""}`).join("\n") : undefined);
+	const checkLine = $derived(lastCheck ? [lastCheck.command, lastCheck.ok ? "passed" : `failed (exit ${lastCheck.exitCode})`, short(lastCheck.commits)].filter(Boolean).join(", ") : null);
 </script>
 
-<div class="flex flex-col gap-[4px] font-mono text-[11.5px] text-ink-5">
-	<div class="flex items-center gap-[10px]">
-		<div class="h-[4px] flex-1 rounded-[2px] bg-paper-fill" role="progressbar" aria-label="Criteria met" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-			<div class="h-[4px] rounded-[2px] bg-accent-strong transition-[width] duration-200" style="width:{pct}%"></div>
+<div class="flex flex-col gap-1 text-small text-fg-muted">
+	<div class="flex items-center gap-2.5">
+		<div class="h-1 flex-1 overflow-hidden rounded-full bg-surface-active" role="progressbar" aria-label="Criteria met" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+			<div class="h-1 bg-accent" style="width:{pct}%"></div>
 		</div>
 		<span class="flex-none" title={tickTitle} data-criteria-ticks={ticks.length || undefined}>{done}/{total} criteria</span>
 	</div>
 	{#if checkLine}
-		<span class={["min-w-0 truncate", lastCheck!.ok ? "text-ink-5" : "text-red"]} title={lastCheck!.command} data-last-check={lastCheck!.ok ? "passed" : "failed"}>{checkLine}</span>
+		<span class={["min-w-0 truncate", lastCheck!.ok ? "text-fg-muted" : "text-danger-text"]} title={lastCheck!.command} data-last-check={lastCheck!.ok ? "passed" : "failed"}>{checkLine}</span>
 	{/if}
 	{#if baselines.length}
-		<div class="flex flex-wrap justify-end gap-x-[10px] gap-y-[2px] text-[10.5px]" data-criteria-baseline>
+		<div class="flex flex-wrap justify-end gap-x-2.5 gap-y-0.5 text-small" data-criteria-baseline>
 			{#each baselines as b (b.repo)}
 				<span title={`Open criteria were compared against the test baseline of ${b.repo} at ${b.branch}@${b.sha}`}>
-					{baselines.length > 1 ? `${b.repo} · ` : ""}baseline {b.branch}@{b.sha.slice(0, 7)} · {b.count} failing
+					{baselines.length > 1 ? `${b.repo}: ` : ""}baseline <span class="font-mono">{b.branch}@{b.sha.slice(0, 7)}</span>, {b.count} failing
 				</span>
 			{/each}
 		</div>

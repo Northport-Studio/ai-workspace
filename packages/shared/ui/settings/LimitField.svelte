@@ -42,15 +42,15 @@
 		onchange(raw.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : snap(n));
 	}
 
-	const STEP = "grid h-full w-[30px] flex-none place-items-center border-none bg-transparent text-fg-3 transition-colors duration-100 hover:bg-white/4 hover:text-fg disabled:opacity-40";
+	const STEP = "grid h-full w-8 flex-none place-items-center border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-40 focus-visible:-outline-offset-2";
 </script>
 
 <!-- A cap on one resource: a number with − and +, and quick picks. Empty means no limit. -->
-<div class="flex min-w-0 flex-col gap-[7px]" role="group" aria-labelledby="{uid}-label" data-limit={label}>
-	<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]">
-		<span id="{uid}-label" class="w-[64px] flex-none text-[12.5px] text-fg-3">{label}</span>
-		<span class={cx("flex h-[32px] flex-none items-stretch overflow-hidden rounded-[8px] border border-line-3 bg-input focus-within:border-accent/70", disabled && "opacity-60")}>
-			<button type="button" class={STEP} aria-label={`Less ${label.toLowerCase()}`} disabled={disabled || value === null || value <= min} onclick={() => value !== null && onchange(snap(value - step))}><Icon name="minus" size={12} /></button>
+<div class="flex min-w-0 flex-col gap-1.5" role="group" aria-labelledby="{uid}-label" data-limit={label}>
+	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+		<span id="{uid}-label" class="w-16 flex-none text-small font-medium text-fg">{label}</span>
+		<span class={cx("flex h-8 flex-none items-stretch overflow-hidden rounded-control border focus-within:border-focus has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-focus", disabled ? "border-dashed border-line-strong bg-bg-subtle" : "border-gray-9 bg-surface")}>
+			<button type="button" class={STEP} aria-label={`Less ${label.toLowerCase()}`} disabled={disabled || value === null || value <= min} onclick={() => value !== null && onchange(snap(value - step))}><Icon name="minus" size={16} /></button>
 			<input
 				type="text"
 				inputmode="decimal"
@@ -61,19 +61,19 @@
 				value={value === null ? "" : text(value)}
 				onchange={(e) => typed(e.currentTarget.value)}
 				onkeydown={(e) => e.key === "Enter" && typed(e.currentTarget.value)}
-				class="w-[74px] min-w-0 border-none bg-transparent text-center font-mono text-[12.5px] text-fg outline-none placeholder:text-fg-5"
+				class="w-[74px] min-w-0 border-none bg-transparent text-center text-small tabular-nums text-fg outline-none! placeholder:text-fg-muted"
 			/>
-			<span class="flex w-[42px] flex-none items-center font-mono text-[11px] text-fg-5">{value === null ? "" : unit}</span>
-			<button type="button" class={STEP} aria-label={`More ${label.toLowerCase()}`} disabled={disabled || (value !== null && value >= max)} onclick={() => onchange(value === null ? snap(min) : snap(value + step))}><Icon name="plus" size={12} /></button>
+			<span class="flex w-11 flex-none items-center text-small text-fg-muted">{value === null ? "" : unit}</span>
+			<button type="button" class={STEP} aria-label={`More ${label.toLowerCase()}`} disabled={disabled || (value !== null && value >= max)} onclick={() => onchange(value === null ? snap(min) : snap(value + step))}><Icon name="plus" size={16} /></button>
 		</span>
-		<div class="flex min-w-0 flex-wrap gap-[4px]">
+		<div class="flex min-w-0 flex-wrap gap-1">
 			{#each presets as preset (preset.label)}
 				{@const picked = preset.value === value}
 				<button
 					type="button"
 					aria-pressed={picked}
 					{disabled}
-					class={cx("rounded-[6px] border px-[8px] py-[4px] font-mono text-[11px] transition-colors duration-100 disabled:opacity-55", picked ? "border-accent/50 bg-accent/13 text-accent-text" : "border-line-2 text-fg-4 hover:text-fg")}
+					class={cx("h-8 rounded-control border px-2.5 text-small transition-colors duration-150 disabled:opacity-55", picked ? "border-accent bg-accent-subtle font-medium text-fg" : "border-line-strong bg-surface text-fg hover:bg-surface-hover")}
 					onclick={() => onchange(preset.value)}
 				>
 					{preset.label}
@@ -81,5 +81,5 @@
 			{/each}
 		</div>
 	</div>
-	{#if hint}<span class="text-[11.5px] text-fg-5 sm:pl-[74px]">{hint}</span>{/if}
+	{#if hint}<span class="text-small text-fg-muted sm:pl-[74px]">{hint}</span>{/if}
 </div>
