@@ -73,7 +73,7 @@ below (the number in brackets is how those checks refer to it).
 
 ### Hosting, the rest
 
-- **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); a setting for an org's readable edge names (`org.public_readable_names` exists, nothing sets it yet); remove the `yard hoster` alias (`apps/runner/src/cli/hoster.ts`) one release after hosting shipped
+- **(144)** Hosting 2, the rest: the source of an app that runs on another runner than its workspace, when the org has no bucket (a streamed fallback over the two links); remove the `yard hoster` alias (`apps/runner/src/cli/hoster.ts`) one release after hosting shipped
 - **(145)** Hosting 3: dev servers with file sync, Expo, raw TCP/UDP ports
 - **(146)** Hosting 4: sleeping and waking, org caps, disk care
 - **(147)** Hosting 5, the rest: `compose` apps, MongoDB and SQLite. Built: `database` apps (Postgres, MySQL, Redis) with a named volume, credentials sealed once (`hosted_db_credential`), bound by `databases`, reset with or without data, and a read-only data browser

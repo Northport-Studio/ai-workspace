@@ -254,7 +254,8 @@ start with free subdomains on:
 
 - `<app>-<8 random characters from [a-z2-9]>` by default;
 - `<app>-<repo>-<org>` when the org opted into readable names
-  (`org.public_readable_names`);
+  (Organization settings → General → Readable free subdomains,
+  `org.public_readable_names`);
 - one DNS label of at most 63 characters, so the single `*.<edge domain>`
   wildcard covers it; reserved words (`www`, `api`, `admin`, `login`, `auth`,
   `status`, …) and brand names as any dash-separated part are refused

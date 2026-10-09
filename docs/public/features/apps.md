@@ -57,7 +57,8 @@ machine by itself.
   `https://<app>-<id>.yrd.sh`. Choose **Tunnel (no open port)**, where the
   runner connects out to Yard's edge, or **Proxy to this address**, where the
   edge connects to your server's public address. The edge only forwards
-  traffic: your apps always run on your runner.
+  traffic: your apps always run on your runner. An org admin can switch to readable names,
+  `<app>-<repo>-<org>.yrd.sh`, in Organization settings → General.
 - **Max apps** caps how many apps the runner runs at once. The section also
   shows the live state: proxy, ports, certificate, Docker, tunnel.
 - **Use for workspaces** off makes a **hosting-only** runner: it gets no

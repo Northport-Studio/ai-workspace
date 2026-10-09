@@ -28,6 +28,10 @@ export function usageTotals(usage: OrgUsage): UsageTotal[] {
 		{ label: "CPU", value: measured ? cores(t.cpuPercent / 100) : "None", detail: measured ? `${percent(t.cpuPercent)} of one core` : "not measured" },
 		{ label: "Memory", value: measured ? bytes(t.memBytes) : "None", detail: measured ? "in use right now" : "not measured" },
 		{ label: "Storage", value: bytes(t.diskBytes), detail: "on the runners' disks" },
+		// Traffic of the free subdomains through the public edge this month, while there is an edge.
+		...(usage.publicHosting
+			? [{ label: "Free subdomains", value: bytes(usage.publicHosting.bytes), detail: `of ${bytes(usage.publicHosting.limitBytes)} this month, ${usage.publicHosting.labels} of ${usage.publicHosting.labelLimit} names` }]
+			: []),
 	];
 }
 
