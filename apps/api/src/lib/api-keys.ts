@@ -158,7 +158,7 @@ export function keyRefusal(key: ApiKeyAuth, isAdmin: boolean, method: string, pa
 	return method === "GET" || method === "HEAD" ? need("read") : need("write");
 }
 
-const RANK: Record<OrgRole, number> = { member: 0, admin: 1, owner: 2 };
+const RANK: Record<OrgRole, number> = { viewer: -1, member: 0, admin: 1, owner: 2 };
 
 /**
  * The org role a request acts with. For an org key: 404 outside its own

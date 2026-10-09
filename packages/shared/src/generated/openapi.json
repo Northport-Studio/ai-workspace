@@ -254,7 +254,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					}
 				},
@@ -468,6 +469,9 @@
 					},
 					"conflicts": {
 						"type": "boolean"
+					},
+					"monitors": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -475,7 +479,8 @@
 					"comments",
 					"agent_input",
 					"agent_result",
-					"conflicts"
+					"conflicts",
+					"monitors"
 				]
 			},
 			"UpdateEmailPreferencesBody": {
@@ -494,6 +499,9 @@
 						"type": "boolean"
 					},
 					"conflicts": {
+						"type": "boolean"
+					},
+					"monitors": {
 						"type": "boolean"
 					}
 				}
@@ -516,7 +524,8 @@
 					"comments",
 					"agent_input",
 					"agent_result",
-					"conflicts"
+					"conflicts",
+					"monitors"
 				]
 			},
 			"VerifyBody": {
@@ -603,7 +612,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					},
 					"memberCount": {
@@ -758,7 +768,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					},
 					"joinedAt": {
@@ -781,7 +792,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					}
 				},
@@ -1112,7 +1124,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					},
 					"workspaceId": {
@@ -1200,7 +1213,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					},
 					"email": {
@@ -3930,7 +3944,8 @@
 						"enum": [
 							"owner",
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						]
 					},
 					"role": {
@@ -11424,6 +11439,1875 @@
 					"why"
 				]
 			},
+			"MonitorEnvironmentList": {
+				"type": "object",
+				"properties": {
+					"environments": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorEnvironment"
+						}
+					}
+				},
+				"required": [
+					"environments"
+				]
+			},
+			"MonitorEnvironment": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"isDefault": {
+						"type": "boolean"
+					},
+					"vars": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorEnvVar"
+						}
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"name",
+					"isDefault",
+					"vars",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"MonitorEnvVar": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 128,
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+					},
+					"secret": {
+						"type": "boolean"
+					},
+					"value": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"secret",
+					"value",
+					"updatedAt"
+				]
+			},
+			"CreateMonitorEnvironmentBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"isDefault": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"PatchMonitorEnvironmentBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"isDefault": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				}
+			},
+			"PutMonitorEnvVarBody": {
+				"type": "object",
+				"properties": {
+					"value": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 10000
+					},
+					"secret": {
+						"type": "boolean",
+						"default": false
+					}
+				},
+				"required": [
+					"value"
+				]
+			},
+			"FlowList": {
+				"type": "object",
+				"properties": {
+					"flows": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FlowListItem"
+						}
+					}
+				},
+				"required": [
+					"flows"
+				]
+			},
+			"FlowListItem": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"schedule": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"timezone": {
+						"type": "string"
+					},
+					"active": {
+						"type": "boolean"
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"webhookToken": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"alerts": {
+						"$ref": "#/components/schemas/MonitorAlertSettings"
+					},
+					"health": {
+						"$ref": "#/components/schemas/MonitorHealth"
+					},
+					"nextRunAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastRun": {
+						"$ref": "#/components/schemas/FlowRunSummary"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"stepCount": {
+						"type": "integer"
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"status": {
+									"$ref": "#/components/schemas/FlowRunStatus"
+								},
+								"responseTimeMs": {
+									"type": [
+										"integer",
+										"null"
+									]
+								},
+								"at": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"status",
+								"responseTimeMs",
+								"at"
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"name",
+					"schedule",
+					"timezone",
+					"active",
+					"environmentId",
+					"webhookToken",
+					"alerts",
+					"health",
+					"nextRunAt",
+					"lastRun",
+					"createdAt",
+					"updatedAt",
+					"stepCount",
+					"recent"
+				]
+			},
+			"MonitorAlertSettings": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean",
+						"default": true
+					},
+					"failThreshold": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 20,
+						"default": 3
+					},
+					"cooldownMinutes": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1440,
+						"default": 30
+					},
+					"notifyRecovery": {
+						"type": "boolean",
+						"default": true
+					}
+				}
+			},
+			"MonitorHealth": {
+				"type": "string",
+				"enum": [
+					"new",
+					"passing",
+					"failing",
+					"paused",
+					"unknown"
+				]
+			},
+			"FlowRunSummary": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"flowId": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/FlowRunStatus"
+					},
+					"triggeredBy": {
+						"$ref": "#/components/schemas/RunTrigger"
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"durationMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"responseTimeMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"failedStep": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"flowId",
+					"status",
+					"triggeredBy",
+					"environmentId",
+					"runnerId",
+					"reason",
+					"durationMs",
+					"responseTimeMs",
+					"failedStep",
+					"startedAt",
+					"finishedAt"
+				]
+			},
+			"FlowRunStatus": {
+				"type": "string",
+				"enum": [
+					"running",
+					"passed",
+					"failed",
+					"timeout",
+					"error",
+					"inconclusive"
+				]
+			},
+			"RunTrigger": {
+				"type": "string",
+				"enum": [
+					"schedule",
+					"manual",
+					"webhook",
+					"agent"
+				]
+			},
+			"Flow": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FlowStep"
+						}
+					},
+					"schedule": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"timezone": {
+						"type": "string"
+					},
+					"active": {
+						"type": "boolean"
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"webhookToken": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"alerts": {
+						"$ref": "#/components/schemas/MonitorAlertSettings"
+					},
+					"health": {
+						"$ref": "#/components/schemas/MonitorHealth"
+					},
+					"nextRunAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastRun": {
+						"$ref": "#/components/schemas/FlowRunSummary"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"name",
+					"steps",
+					"schedule",
+					"timezone",
+					"active",
+					"environmentId",
+					"webhookToken",
+					"alerts",
+					"health",
+					"nextRunAt",
+					"lastRun",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"FlowStep": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"name": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"method": {
+						"$ref": "#/components/schemas/HttpMethod"
+					},
+					"url": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 4000
+					},
+					"headers": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"maxLength": 8000
+						},
+						"default": {}
+					},
+					"bodyType": {
+						"type": "string",
+						"enum": [
+							"json",
+							"text",
+							"form"
+						],
+						"default": "json"
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200000,
+						"default": null
+					},
+					"bodyWrapped": {
+						"type": "boolean",
+						"default": false
+					},
+					"sensitiveBody": {
+						"type": "boolean",
+						"default": false
+					},
+					"assertions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Assertion"
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"logs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 2000
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"timeoutMs": {
+						"type": "integer",
+						"minimum": 100,
+						"maximum": 120000,
+						"default": 15000
+					},
+					"retries": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10,
+						"default": 0
+					},
+					"retryDelayMs": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 60000,
+						"default": 0
+					},
+					"runIf": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 2000,
+						"default": null
+					},
+					"alwaysRun": {
+						"type": "boolean",
+						"default": false
+					},
+					"captures": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Capture"
+						},
+						"maxItems": 20,
+						"default": []
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"method",
+					"url"
+				]
+			},
+			"HttpMethod": {
+				"type": "string",
+				"enum": [
+					"GET",
+					"POST",
+					"PUT",
+					"PATCH",
+					"DELETE",
+					"HEAD",
+					"OPTIONS"
+				]
+			},
+			"Assertion": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"status_code"
+								]
+							},
+							"expected": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"type",
+							"expected"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"response_time"
+								]
+							},
+							"maxMs": {
+								"type": "integer",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"type",
+							"maxMs"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"condition"
+								]
+							},
+							"left": {
+								"type": "string",
+								"maxLength": 2000
+							},
+							"operator": {
+								"$ref": "#/components/schemas/ComparisonOperator"
+							},
+							"right": {
+								"type": "string",
+								"maxLength": 2000
+							}
+						},
+						"required": [
+							"type",
+							"left",
+							"operator"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"field_exists"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 500
+							}
+						},
+						"required": [
+							"type",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"field_equals"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 500
+							},
+							"expected": {}
+						},
+						"required": [
+							"type",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"response_schema"
+								]
+							},
+							"schema": {
+								"type": "object",
+								"additionalProperties": {}
+							}
+						},
+						"required": [
+							"type",
+							"schema"
+						]
+					}
+				]
+			},
+			"ComparisonOperator": {
+				"type": "string",
+				"enum": [
+					"equals",
+					"not_equals",
+					"is_null",
+					"is_not_null",
+					"is_undefined",
+					"is_defined",
+					"is_nullish",
+					"is_not_nullish",
+					"gt",
+					"gte",
+					"lt",
+					"lte",
+					"contains",
+					"not_contains",
+					"starts_with",
+					"ends_with",
+					"matches_regex",
+					"not_matches_regex",
+					"is_truthy",
+					"is_falsy",
+					"is_empty",
+					"is_not_empty",
+					"type_is"
+				]
+			},
+			"Capture": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"name",
+					"path"
+				]
+			},
+			"CreateFlowBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FlowStep"
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"schedule": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 100,
+						"default": null
+					},
+					"timezone": {
+						"type": "string",
+						"maxLength": 64,
+						"default": "UTC"
+					},
+					"active": {
+						"type": "boolean",
+						"default": false
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
+					"alerts": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"failThreshold": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 20,
+								"default": 3
+							},
+							"cooldownMinutes": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 1440,
+								"default": 30
+							},
+							"notifyRecovery": {
+								"type": "boolean",
+								"default": true
+							}
+						}
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"ImportFlowResult": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FlowStep"
+						}
+					},
+					"warnings": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"name",
+					"steps",
+					"warnings"
+				]
+			},
+			"ImportFlowBody": {
+				"type": "object",
+				"properties": {
+					"format": {
+						"type": "string",
+						"enum": [
+							"curl",
+							"postman",
+							"openapi"
+						]
+					},
+					"source": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000000
+					},
+					"name": {
+						"type": "string",
+						"maxLength": 200
+					}
+				},
+				"required": [
+					"format",
+					"source"
+				]
+			},
+			"PatchFlowBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FlowStep"
+						},
+						"maxItems": 50
+					},
+					"schedule": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 100
+					},
+					"timezone": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"active": {
+						"type": "boolean"
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"alerts": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"failThreshold": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 20,
+								"default": 3
+							},
+							"cooldownMinutes": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 1440,
+								"default": 30
+							},
+							"notifyRecovery": {
+								"type": "boolean",
+								"default": true
+							}
+						}
+					},
+					"rotateWebhookToken": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				}
+			},
+			"FlowRunDetail": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"flowId": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/FlowRunStatus"
+					},
+					"triggeredBy": {
+						"$ref": "#/components/schemas/RunTrigger"
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"reason": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"durationMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"responseTimeMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"failedStep": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"steps": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/StepResult"
+						}
+					},
+					"stepCount": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"id",
+					"flowId",
+					"status",
+					"triggeredBy",
+					"environmentId",
+					"runnerId",
+					"reason",
+					"durationMs",
+					"responseTimeMs",
+					"failedStep",
+					"startedAt",
+					"finishedAt",
+					"steps",
+					"stepCount"
+				]
+			},
+			"StepResult": {
+				"type": "object",
+				"properties": {
+					"index": {
+						"type": "integer"
+					},
+					"stepId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"method": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/StepStatus"
+					},
+					"statusCode": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"responseTimeMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"responseBody": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"responseHeaders": {
+						"type": [
+							"object",
+							"null"
+						],
+						"additionalProperties": {
+							"type": "string"
+						}
+					},
+					"responseContentType": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"assertionResults": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AssertionResult"
+						}
+					},
+					"logOutput": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"attempts": {
+						"type": "integer"
+					},
+					"skipReason": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"condition",
+							"previous_failure",
+							null
+						]
+					},
+					"isCleanup": {
+						"type": "boolean"
+					},
+					"failureSource": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"target",
+							"runner",
+							null
+						]
+					}
+				},
+				"required": [
+					"index",
+					"stepId",
+					"name",
+					"method",
+					"url",
+					"status",
+					"statusCode",
+					"responseTimeMs",
+					"responseBody",
+					"responseHeaders",
+					"responseContentType",
+					"assertionResults",
+					"logOutput",
+					"error"
+				]
+			},
+			"StepStatus": {
+				"type": "string",
+				"enum": [
+					"passed",
+					"failed",
+					"timeout",
+					"error",
+					"skipped"
+				]
+			},
+			"AssertionResult": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"type": "string"
+					},
+					"target": {
+						"type": "string"
+					},
+					"expected": {},
+					"actual": {},
+					"passed": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"type",
+					"passed"
+				]
+			},
+			"RunFlowBody": {
+				"type": "object",
+				"properties": {
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			},
+			"TestStepBody": {
+				"type": "object",
+				"properties": {
+					"step": {
+						"$ref": "#/components/schemas/FlowStep"
+					},
+					"withPrevious": {
+						"type": "boolean",
+						"default": true
+					},
+					"index": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 50
+					},
+					"environmentId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"step"
+				]
+			},
+			"FlowRunList": {
+				"type": "object",
+				"properties": {
+					"runs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FlowRunSummary"
+						}
+					},
+					"nextCursor": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"runs",
+					"nextCursor"
+				]
+			},
+			"FlowHookAccepted": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"flowId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"running"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"flowId",
+					"status"
+				]
+			},
+			"AlertChannelList": {
+				"type": "object",
+				"properties": {
+					"channels": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AlertChannel"
+						}
+					}
+				},
+				"required": [
+					"channels"
+				]
+			},
+			"AlertChannel": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/AlertChannelKind"
+					},
+					"name": {
+						"type": "string"
+					},
+					"target": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"enabled": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"kind",
+					"name",
+					"target",
+					"enabled",
+					"createdAt"
+				]
+			},
+			"AlertChannelKind": {
+				"type": "string",
+				"enum": [
+					"email",
+					"webhook",
+					"slack",
+					"discord"
+				]
+			},
+			"CreateAlertChannelBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"kind": {
+						"$ref": "#/components/schemas/AlertChannelKind"
+					},
+					"url": {
+						"type": "string",
+						"maxLength": 2000,
+						"format": "uri"
+					},
+					"address": {
+						"type": "string",
+						"maxLength": 320,
+						"format": "email"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"PatchAlertChannelBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"enabled": {
+						"type": "boolean"
+					}
+				}
+			},
+			"AlertChannelTestResult": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"ok",
+					"error"
+				]
+			},
+			"MonitorAlertList": {
+				"type": "object",
+				"properties": {
+					"alerts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorAlert"
+						}
+					}
+				},
+				"required": [
+					"alerts"
+				]
+			},
+			"MonitorAlert": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"monitorKind": {
+						"type": "string",
+						"enum": [
+							"flow",
+							"cron",
+							"runner"
+						]
+					},
+					"monitorId": {
+						"type": "string"
+					},
+					"monitorName": {
+						"type": "string"
+					},
+					"event": {
+						"$ref": "#/components/schemas/MonitorAlertEvent"
+					},
+					"message": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"monitorKind",
+					"monitorId",
+					"monitorName",
+					"event",
+					"message",
+					"createdAt"
+				]
+			},
+			"MonitorAlertEvent": {
+				"type": "string",
+				"enum": [
+					"failing",
+					"recovered",
+					"late",
+					"failed",
+					"stuck",
+					"slow",
+					"runner_offline",
+					"runner_online"
+				]
+			},
+			"MonitorSettings": {
+				"type": "object",
+				"properties": {
+					"runRetentionDays": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 365
+					}
+				},
+				"required": [
+					"runRetentionDays"
+				]
+			},
+			"CronMonitorList": {
+				"type": "object",
+				"properties": {
+					"monitors": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CronMonitor"
+						}
+					}
+				},
+				"required": [
+					"monitors"
+				]
+			},
+			"CronMonitor": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"pingToken": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"pingUrl": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"schedule": {
+						"type": "string"
+					},
+					"timezone": {
+						"type": "string"
+					},
+					"graceSeconds": {
+						"type": "integer"
+					},
+					"maxRuntimeSeconds": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"active": {
+						"type": "boolean"
+					},
+					"status": {
+						"$ref": "#/components/schemas/CronMonitorStatus"
+					},
+					"alerts": {
+						"$ref": "#/components/schemas/MonitorAlertSettings"
+					},
+					"lastPingAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"nextExpectedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CronExecution"
+						}
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"name",
+					"pingToken",
+					"pingUrl",
+					"schedule",
+					"timezone",
+					"graceSeconds",
+					"maxRuntimeSeconds",
+					"active",
+					"status",
+					"alerts",
+					"lastPingAt",
+					"nextExpectedAt",
+					"recent",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"CronMonitorStatus": {
+				"type": "string",
+				"enum": [
+					"new",
+					"healthy",
+					"late",
+					"stuck",
+					"failed",
+					"paused"
+				]
+			},
+			"CronExecution": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/CronExecutionStatus"
+					},
+					"startedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"finishedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"durationMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"slow": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"status",
+					"startedAt",
+					"finishedAt",
+					"durationMs",
+					"slow"
+				]
+			},
+			"CronExecutionStatus": {
+				"type": "string",
+				"enum": [
+					"running",
+					"succeeded",
+					"failed",
+					"stuck"
+				]
+			},
+			"CreateCronMonitorBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"schedule": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"timezone": {
+						"type": "string",
+						"maxLength": 64,
+						"default": "UTC"
+					},
+					"graceSeconds": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 86400,
+						"default": 300
+					},
+					"maxRuntimeSeconds": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 604800,
+						"default": null
+					},
+					"active": {
+						"type": "boolean",
+						"default": true
+					},
+					"alerts": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"failThreshold": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 20,
+								"default": 3
+							},
+							"cooldownMinutes": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 1440,
+								"default": 30
+							},
+							"notifyRecovery": {
+								"type": "boolean",
+								"default": true
+							}
+						}
+					}
+				},
+				"required": [
+					"name",
+					"schedule"
+				]
+			},
+			"PatchCronMonitorBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"schedule": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					},
+					"timezone": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"graceSeconds": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 86400
+					},
+					"maxRuntimeSeconds": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 604800
+					},
+					"active": {
+						"type": "boolean"
+					},
+					"alerts": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean",
+								"default": true
+							},
+							"failThreshold": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 20,
+								"default": 3
+							},
+							"cooldownMinutes": {
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 1440,
+								"default": 30
+							},
+							"notifyRecovery": {
+								"type": "boolean",
+								"default": true
+							}
+						}
+					},
+					"rotatePingToken": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				}
+			},
+			"CronPingList": {
+				"type": "object",
+				"properties": {
+					"pings": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CronPing"
+						}
+					}
+				},
+				"required": [
+					"pings"
+				]
+			},
+			"CronPing": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/CronPingKind"
+					},
+					"durationMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"payload": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sourceIp": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"receivedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"kind",
+					"durationMs",
+					"payload",
+					"sourceIp",
+					"receivedAt"
+				]
+			},
+			"CronPingKind": {
+				"type": "string",
+				"enum": [
+					"start",
+					"success",
+					"fail"
+				]
+			},
+			"CronExecutionList": {
+				"type": "object",
+				"properties": {
+					"executions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CronExecution"
+						}
+					}
+				},
+				"required": [
+					"executions"
+				]
+			},
+			"CronPingAccepted": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				},
+				"required": [
+					"ok"
+				]
+			},
 			"ConflictList": {
 				"type": "object",
 				"properties": {
@@ -11936,7 +13820,8 @@
 						"enum": [
 							"needs_input",
 							"done",
-							"error"
+							"error",
+							"monitor"
 						]
 					},
 					"title": {
@@ -42858,6 +44743,3667 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/TestBaselineView"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/environments": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The workspace's monitor environments and their variables (secret values are never returned)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironmentList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Create an environment (`production`, `staging`); the first one is the default",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateMonitorEnvironmentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/environments/{id}": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "One environment and its variables",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Rename an environment, or make it the default",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchMonitorEnvironmentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Delete an environment and its secrets; its flows use the default one",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/environments/{id}/vars/{name}": {
+			"put": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Set a variable; a secret's value is sealed and never shown again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 128,
+							"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutMonitorEnvVarBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Remove a variable",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 128,
+							"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+						},
+						"required": true,
+						"name": "name",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/flows": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The workspace's flows, each with its last runs for a sparkline",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FlowList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Create a flow (multi-step HTTP check)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateFlowBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Flow"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/flows/import": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Turn a curl command, a Postman collection or an OpenAPI document into flow steps (nothing is saved)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ImportFlowBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportFlowResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A flow with its steps and last run",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Flow"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Change a flow: steps, schedule, environment, alerts",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchFlowBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Flow"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Delete a flow and its run history",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}/run": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Run a flow now on the workspace's runner; answers when it finished",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunFlowBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FlowRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}/test-step": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Run one step on its own (after the steps before it), without saving anything",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TestStepBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StepResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}/runs": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A flow's runs, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 200,
+							"default": 50
+						},
+						"required": false,
+						"name": "limit",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": false,
+						"name": "before",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FlowRunList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/runs/{id}": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "One run with every step's result",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FlowRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/hooks/flows/{token}": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Run a flow from outside (CI, a deploy): the token in its webhook URL is the credential",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"202": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FlowHookAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/alert-channels": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Where the workspace's monitor alerts go besides in-app notifications",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AlertChannelList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Add an email address or a webhook (Slack and Discord are detected from the URL)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateAlertChannelBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AlertChannel"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/alert-channels/{id}": {
+			"patch": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Rename an alert channel or turn it off",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchAlertChannelBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AlertChannel"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Remove an alert channel",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/alert-channels/{id}/test": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Send a test alert to one channel",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AlertChannelTestResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/alerts": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The alerts the workspace's monitors sent, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorAlertList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/settings": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "How long the workspace keeps run history",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSettings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Change how long the workspace keeps run history (days)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MonitorSettings"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSettings"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/cron": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The workspace's cron monitors with their recent executions",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronMonitorList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Create a cron monitor; the answer has its ping URL",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateCronMonitorBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronMonitor"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/cron/{id}": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "One cron monitor",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronMonitor"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Change a cron monitor's schedule, grace, runtime limit or alerts",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchCronMonitorBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronMonitor"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Delete a cron monitor and its history",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/cron/{id}/pings": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The pings a cron monitor received, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/cron/{id}/executions": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Executions (a start paired with its end), newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronExecutionList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/ping/{token}": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A job succeeded",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A job succeeded",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/ping/{token}/start": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A job started (pairs with the next success or fail ping)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A job started (pairs with the next success or fail ping)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/ping/{token}/fail": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A job failed",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "A job failed",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronPingAccepted"
 								}
 							}
 						}

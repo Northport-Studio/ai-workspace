@@ -37,6 +37,10 @@ import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
 import { registerWorkspaceRoutes } from "./workspaces.ts";
+import { registerMonitorEnvironmentRoutes } from "./monitors-environments.ts";
+import { registerMonitorFlowRoutes } from "./monitors-flows.ts";
+import { registerMonitorAlertRoutes } from "./monitors-alerts.ts";
+import { registerMonitorCronRoutes } from "./monitors-cron.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
@@ -69,6 +73,10 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAppProposalRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
 	registerTestRoutes(v1, deps);
+	registerMonitorEnvironmentRoutes(v1, deps);
+	registerMonitorFlowRoutes(v1, deps);
+	registerMonitorAlertRoutes(v1, deps);
+	registerMonitorCronRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);

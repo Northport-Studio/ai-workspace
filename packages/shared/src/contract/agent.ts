@@ -803,7 +803,7 @@ export interface ContainerStatusEvent {
 export const Notification = z
 	.object({
 		id: z.string(),
-		kind: z.enum(["needs_input", "done", "error"]),
+		kind: z.enum(["needs_input", "done", "error", "monitor"]),
 		title: z.string(),
 		body: z.string(),
 		/** Path in the web app to open. */

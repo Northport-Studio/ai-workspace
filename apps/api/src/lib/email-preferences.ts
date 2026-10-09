@@ -11,6 +11,7 @@ export const EMAIL_CATEGORIES = {
 	agent_input: { column: "emailAgentInput", label: "Agent needs my input" },
 	agent_result: { column: "emailAgentResult", label: "Agent finished or failed" },
 	conflicts: { column: "emailConflicts", label: "File conflicts" },
+	monitors: { column: "emailMonitors", label: "Monitor alerts" },
 } as const satisfies Record<EmailCategory, { column: keyof typeof user.$inferSelect; label: string }>;
 
 export const CATEGORY_IDS = Object.keys(EMAIL_CATEGORIES) as EmailCategory[];

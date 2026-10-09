@@ -6,7 +6,17 @@ export const org = pgTable("org", {
 	id: id("org"),
 	slug: text("slug").notNull().unique(),
 	name: text("name").notNull(),
+	/** `free` (Solo), `team5`, `team10` or `business` (`packages/shared/src/plans.ts`). Set by the Stripe webhook. */
 	plan: text("plan").notNull().default("free"),
+	planInterval: text("plan_interval", { enum: ["month", "year"] }),
+	/** `none`: never subscribed; `past_due` keeps full access while Stripe retries; `ended`: the subscription is over. */
+	billingStatus: text("billing_status", { enum: ["none", "active", "past_due", "ended"] }).notNull().default("none"),
+	stripeCustomerId: text("stripe_customer_id").unique(),
+	stripeSubscriptionId: text("stripe_subscription_id"),
+	/** When the subscription renews (the next charge), from Stripe. */
+	planRenewsAt: ts("plan_renews_at"),
+	/** The over-seats email went out to the owner (once, when billing went live or the plan ended). */
+	overSeatsNotifiedAt: ts("over_seats_notified_at"),
 	/** Days deleted containers and archived workspaces stay in the bucket. 0 = forever. */
 	retentionDays: integer("retention_days").notNull().default(90),
 	defaultAgent: text("default_agent"),
@@ -37,7 +47,8 @@ export const orgMember = pgTable(
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
-		role: text("role", { enum: ["owner", "admin", "member"] }).notNull(),
+		/** `viewer` reads everything and writes nothing; it takes no seat (docs/public/features/billing.md). */
+		role: text("role", { enum: ["owner", "admin", "member", "viewer"] }).notNull(),
 		createdAt: createdAt(),
 	},
 	(t) => [primaryKey({ columns: [t.orgId, t.userId] }), index("org_member_user_idx").on(t.userId)],
@@ -52,7 +63,7 @@ export const orgInvite = pgTable(
 			.references(() => org.id, { onDelete: "cascade" }),
 		/** Null for a shareable link. */
 		email: text("email"),
-		role: text("role", { enum: ["owner", "admin", "member"] }).notNull().default("member"),
+		role: text("role", { enum: ["owner", "admin", "member", "viewer"] }).notNull().default("member"),
 		/** Set when the invite also grants a role on one workspace. */
 		workspaceId: text("workspace_id"),
 		workspaceRole: text("workspace_role", { enum: ["owner", "editor", "viewer"] }),

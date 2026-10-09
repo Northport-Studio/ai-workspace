@@ -538,7 +538,7 @@ export const AlertChannel = z
 		workspaceId: z.string(),
 		kind: AlertChannelKind,
 		name: z.string(),
-		/** Host of the webhook only; the URL is sealed. */
+		/** Host of the webhook, or the email address; a webhook's URL is sealed. */
 		target: z.string().nullable(),
 		enabled: z.boolean(),
 		createdAt: z.string(),
@@ -553,6 +553,8 @@ export const CreateAlertChannelBody = z
 		kind: AlertChannelKind.optional(),
 		/** For webhook, Slack and Discord; the kind is detected from the URL when not given. */
 		url: z.string().url().max(2000).optional(),
+		/** For email: one address that gets every alert (people with access get them in-app and by email anyway). */
+		address: z.string().email().max(320).optional(),
 	})
 	.meta({ id: "CreateAlertChannelBody" });
 export const PatchAlertChannelBody = z.object({ name: z.string().trim().min(1).max(100).optional(), enabled: z.boolean().optional() }).meta({ id: "PatchAlertChannelBody" });

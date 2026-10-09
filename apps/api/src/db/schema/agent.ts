@@ -448,7 +448,7 @@ export const notification = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
-		kind: text("kind", { enum: ["needs_input", "done", "error"] }).notNull(),
+		kind: text("kind", { enum: ["needs_input", "done", "error", "monitor"] }).notNull(),
 		title: text("title").notNull(),
 		body: text("body").notNull(),
 		href: text("href").notNull(),

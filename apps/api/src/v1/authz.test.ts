@@ -9,7 +9,9 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, fileConflict, githubInstallation, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
+import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
@@ -339,6 +341,48 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/processes/kill": { policy: "ws.edit", body: { pid: 4242 } },
 	"GET /v1/workspaces/{ws}/repos/{id}/branches": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/repos/{id}/pulls": { policy: "ws.view" },
+	// Monitors (docs/monitors.md): viewers read; editors write and run. Ids resolve through the row's workspace.
+	"GET /v1/workspaces/{ws}/monitors/environments": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/monitors/environments": { policy: "ws.edit", body: { name: "staging" } },
+	"GET /v1/monitors/environments/{id}": { policy: "ws.view" },
+	"PATCH /v1/monitors/environments/{id}": { policy: "ws.edit", body: { name: "production" } },
+	"DELETE /v1/monitors/environments/{id}": { policy: "ws.edit", skipAllowed: true },
+	"PUT /v1/monitors/environments/{id}/vars/{name}": { policy: "ws.edit", body: { value: "https://api.northport.dev", secret: false } },
+	"DELETE /v1/monitors/environments/{id}/vars/{name}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/monitors/flows": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/monitors/flows": { policy: "ws.edit", body: { name: "Checkout" } },
+	"POST /v1/workspaces/{ws}/monitors/flows/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://api.northport.dev/health" } },
+	"GET /v1/monitors/flows/{id}": { policy: "ws.view" },
+	"PATCH /v1/monitors/flows/{id}": { policy: "ws.edit", body: { name: "API health" } },
+	"DELETE /v1/monitors/flows/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/monitors/flows/{id}/run": { policy: "ws.edit", body: {} },
+	"POST /v1/monitors/flows/{id}/test-step": { policy: "ws.edit", body: { step: { id: "s", name: "Health", method: "GET", url: "https://api.northport.dev/health" } } },
+	"GET /v1/monitors/flows/{id}/runs": { policy: "ws.view" },
+	"GET /v1/monitors/runs/{id}": { policy: "ws.view" },
+	// The token in the URL is the credential (asserted in apps/runner/src/monitors-stack.test.ts).
+	"POST /v1/hooks/flows/{token}": { policy: "public" },
+	"GET /v1/workspaces/{ws}/monitors/cron": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/monitors/cron": { policy: "ws.edit", body: { name: "Nightly backup", schedule: "0 3 * * *" } },
+	"GET /v1/monitors/cron/{id}": { policy: "ws.view" },
+	"PATCH /v1/monitors/cron/{id}": { policy: "ws.edit", body: { graceSeconds: 600 } },
+	"DELETE /v1/monitors/cron/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/monitors/cron/{id}/pings": { policy: "ws.view" },
+	"GET /v1/monitors/cron/{id}/executions": { policy: "ws.view" },
+	// Pings: the token in the URL is the credential (monitors-cron.test.ts).
+	"GET /v1/ping/{token}": { policy: "public" },
+	"POST /v1/ping/{token}": { policy: "public" },
+	"GET /v1/ping/{token}/start": { policy: "public" },
+	"POST /v1/ping/{token}/start": { policy: "public" },
+	"GET /v1/ping/{token}/fail": { policy: "public" },
+	"POST /v1/ping/{token}/fail": { policy: "public" },
+	"GET /v1/workspaces/{ws}/monitors/alert-channels": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/monitors/alert-channels": { policy: "ws.edit", body: { name: "On call", address: "oncall@northport.dev" } },
+	"PATCH /v1/monitors/alert-channels/{id}": { policy: "ws.edit", body: { enabled: true } },
+	"DELETE /v1/monitors/alert-channels/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/monitors/alert-channels/{id}/test": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/monitors/alerts": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/monitors/settings": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/monitors/settings": { policy: "ws.edit", body: { runRetentionDays: 30 } },
 	"GET /v1/workspaces/{ws}/repos/{id}/tests/config": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/repos/{id}/tests/config": { policy: "ws.edit", body: { setup: "bun install --frozen-lockfile", commands: [{ name: "unit", run: "bun test", format: "bun-test", timeoutMin: 10 }] } },
 	"GET /v1/workspaces/{ws}/repos/{id}/tests/baseline": { policy: "ws.view" },
@@ -456,7 +500,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
+const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -499,6 +543,12 @@ beforeAll(async () => {
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
 	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
+	const [menv] = await db.insert(monitorEnvironment).values({ orgId: org.id, workspaceId: ws!.id, name: "production", isDefault: true }).returning();
+	await db.insert(monitorEnvVar).values({ environmentId: menv!.id, name: "HOST", value: "https://api.northport.dev" });
+	const [flw] = await db.insert(flow).values({ orgId: org.id, workspaceId: ws!.id, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
+	const [frn] = await db.insert(flowRun).values({ flowId: flw!.id, workspaceId: ws!.id, status: "passed", triggeredBy: "manual" }).returning();
+	const [cmon] = await db.insert(cronMonitor).values({ orgId: org.id, workspaceId: ws!.id, name: "Nightly backup", pingToken: "ping-token-000000000000000", schedule: "0 3 * * *", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
+	const [mach] = await db.insert(monitorAlertChannel).values({ orgId: org.id, workspaceId: ws!.id, kind: "email", name: "On call", target: "oncall@northport.dev" }).returning();
 
 	Object.assign(ids, {
 		org: org.id,
@@ -526,6 +576,12 @@ beforeAll(async () => {
 		"id@comment-threads": thread!.id,
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
+		"id@environments": menv!.id,
+		"name@vars": "HOST",
+		"id@flows": flw!.id,
+		"id@runs": frn!.id,
+		"id@alert-channels": mach!.id,
+		"id@cron": cmon!.id,
 		user: spare.id,
 		"id@feedback": "fbk_none",
 		code: "ABCD-EFGH",
