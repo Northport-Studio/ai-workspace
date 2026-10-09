@@ -168,6 +168,20 @@ describe("prompts", () => {
 		expect(buildPrompt({ ...base, container: { ...container, instructions: "Fix it." }, mode: "spec-draft", context, history: [], message: "" })).toContain("<instructions>\nFix it.\n</instructions>");
 	});
 
+	test("workspace turns propose apps as cards; project turns no longer save them with config set by default", () => {
+		const workspace = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Set up apps for this workspace." });
+		expect(workspace).toContain("# Setting up apps");
+		expect(workspace).toContain('"kind": "app"');
+		expect(workspace).toContain("do not run `yard app config set`");
+		expect(workspace).toContain("yard app config show");
+		const container = { id: "ctr_1", slug: "bulk-select", title: "Bulk select", instructions: "x", status: "ready" as const, spec: "# x" };
+		const project = buildPrompt({ ...base, container, mode: "chat", context: none, history: [], message: "Add an API app." });
+		expect(project).not.toContain("# Setting up apps");
+		expect(project).toContain("propose it as an `app` chat action");
+		expect(project).toContain("only when the person asks you to save it directly");
+		expect(project).not.toContain("run `yard app config set <repo> <file.json>`: it is saved for this project only");
+	});
+
 	test("spec drafting and implementing address the container's worktrees", () => {
 		const container = { slug: "bulk-select", title: "Bulk select", status: "creating" as const, instructions: "Add bulk select.", spec: "" };
 		const repos = [
@@ -262,7 +276,8 @@ describe("prompts", () => {
 			expect(prompt).toContain('"area": "environment"');
 			expect(prompt).toContain("Never tell people to SSH into or log in to the runner machine, to change its Docker setup or the box image, to use `sudo`, or to switch the runner to direct mode.");
 			// Beyond saying there is none, and forbidding it, none of that is mentioned: so it is never offered as a fix.
-			const rest = prompt.replace(/Never tell people to SSH[^\n]*/, "").replace("there is no root and no `sudo`", "");
+			// The apps section names the `dockerfile` app kind: app vocabulary, not advice about the runner's machine.
+			const rest = prompt.replace(/Never tell people to SSH[^\n]*/, "").replace("there is no root and no `sudo`", "").replace(/# Setting up apps[\s\S]*?(?=\n# )/, "");
 			expect(rest).not.toMatch(/\bssh\b|\bsudo\b|direct mode|docker\.sock|Dockerfile/i);
 		}
 		// An environment gap left open points to the card that was offered.

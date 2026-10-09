@@ -407,6 +407,22 @@ if (conflict) {
 	await finish("Done.");
 }
 
+// --- "Set up apps" -----------------------------------------------------------------
+// The workspace chat's setup message (apps/web/src/lib/apps/setup.ts): two app proposals for the first repository,
+// a web service that depends on a database, named for the project the message names. Nothing is saved.
+if (/^Set up apps for this workspace/.test(latest ?? "")) {
+	const repo = existsSync("repos") ? (readdirSync("repos").filter((d) => !d.startsWith(".")).sort()[0] ?? "app") : "app";
+	const project = (latest ?? "").match(/\(slug `([^`]+)`\)/)?.[1];
+	await useTool("Bash", { command: `yard app config show ${repo}` });
+	const apps = [
+		{ kind: "app", repo, name: "web", why: "package.json has a dev script", ...(project ? { project } : {}), spec: { kind: "service", setup: "bun install", start: "bun run dev --port 3000", ports: [{ name: "web", port: 3000 }], healthcheck: { path: "/" }, dependsOn: ["db"], databases: [{ app: "db", env: "DATABASE_URL" }] } },
+		{ kind: "app", repo, name: "db", why: "the app reads DATABASE_URL", ...(project ? { project } : {}), spec: { kind: "database", engine: "postgres", version: "16" } },
+	];
+	const text = `I propose two apps for ${repo}: the web app and its Postgres database. Set SESSION_SECRET in the Env panel before starting them.\n\n\`\`\`json chat-actions\n${JSON.stringify(apps, null, 2)}\n\`\`\``;
+	await say(text);
+	await finish("Proposed two apps.");
+}
+
 // --- default behaviour per Yard mode ----------------------------------------------
 const mode = prompt.match(/<!-- yard:mode=([a-z-]+) -->/)?.[1] ?? "chat";
 const section = (name: string) => prompt.match(new RegExp(`<${name}>\\n?([\\s\\S]*?)\\n?</${name}>`))?.[1]?.trim() ?? "";

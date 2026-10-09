@@ -7085,6 +7085,282 @@
 										"title",
 										"instructions"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"app"
+											]
+										},
+										"repo": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 100
+										},
+										"name": {
+											"type": "string",
+											"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+										},
+										"spec": {
+											"type": "object",
+											"properties": {
+												"kind": {
+													"type": "string",
+													"enum": [
+														"service",
+														"static",
+														"dockerfile",
+														"database"
+													]
+												},
+												"workdir": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 300,
+													"pattern": "^[A-Za-z0-9._@+\\-/ ]+$",
+													"default": null
+												},
+												"setup": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 4000,
+													"default": null
+												},
+												"build": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 4000,
+													"default": null
+												},
+												"start": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 4000,
+													"default": null
+												},
+												"baseImage": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 200,
+													"pattern": "^[a-z0-9][a-z0-9._\\-/:@]*$/i",
+													"default": null
+												},
+												"publishDir": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 300,
+													"pattern": "^[A-Za-z0-9._@+\\-/ ]+$",
+													"default": null
+												},
+												"file": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 300,
+													"pattern": "^[A-Za-z0-9._@+\\-/ ]+$",
+													"default": null
+												},
+												"engine": {
+													"type": [
+														"string",
+														"null"
+													],
+													"enum": [
+														"postgres",
+														"mysql",
+														"redis",
+														null
+													],
+													"default": null
+												},
+												"version": {
+													"type": [
+														"string",
+														"null"
+													],
+													"maxLength": 40,
+													"pattern": "^[a-z0-9._-]+$/i",
+													"default": null
+												},
+												"ports": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"name": {
+																"type": "string",
+																"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$",
+																"default": "web"
+															},
+															"port": {
+																"type": "integer",
+																"minimum": 1,
+																"maximum": 65535
+															},
+															"protocol": {
+																"type": "string",
+																"enum": [
+																	"http",
+																	"ws",
+																	"tcp"
+																],
+																"default": "http"
+															},
+															"public": {
+																"type": "boolean",
+																"default": true
+															},
+															"visibility": {
+																"type": "string",
+																"enum": [
+																	"team",
+																	"public"
+																]
+															}
+														},
+														"required": [
+															"port"
+														]
+													},
+													"maxItems": 8,
+													"default": []
+												},
+												"env": {
+													"type": "object",
+													"additionalProperties": {
+														"type": "string",
+														"maxLength": 8000
+													},
+													"default": {}
+												},
+												"dependsOn": {
+													"type": "array",
+													"items": {
+														"type": "string",
+														"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+													},
+													"maxItems": 16,
+													"default": []
+												},
+												"databases": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"app": {
+																"type": "string",
+																"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+															},
+															"env": {
+																"type": "string",
+																"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+															}
+														},
+														"required": [
+															"app",
+															"env"
+														]
+													},
+													"maxItems": 8,
+													"default": []
+												},
+												"healthcheck": {
+													"type": [
+														"object",
+														"null"
+													],
+													"properties": {
+														"path": {
+															"type": "string",
+															"maxLength": 300,
+															"pattern": "^\\/"
+														},
+														"intervalS": {
+															"type": "integer",
+															"minimum": 1,
+															"maximum": 300,
+															"default": 5
+														},
+														"graceS": {
+															"type": "integer",
+															"minimum": 1,
+															"maximum": 1800,
+															"default": 120
+														}
+													},
+													"default": null
+												},
+												"volumes": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"name": {
+																"type": "string",
+																"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+															},
+															"path": {
+																"type": "string",
+																"maxLength": 300,
+																"pattern": "^\\/"
+															}
+														},
+														"required": [
+															"name",
+															"path"
+														]
+													},
+													"maxItems": 8,
+													"default": []
+												},
+												"visibility": {
+													"type": "string",
+													"enum": [
+														"team",
+														"public"
+													],
+													"default": "team"
+												},
+												"disabled": {
+													"type": "boolean",
+													"default": false
+												}
+											},
+											"required": [
+												"kind"
+											]
+										},
+										"why": {
+											"type": "string",
+											"maxLength": 500
+										},
+										"project": {
+											"type": "string",
+											"maxLength": 100
+										}
+									},
+									"required": [
+										"kind",
+										"repo",
+										"name",
+										"spec"
+									]
 								}
 							]
 						}
@@ -7112,6 +7388,20 @@
 								"containerId"
 							]
 						}
+					},
+					"appsSaved": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatAppSaved"
+						},
+						"default": []
+					},
+					"appsSkipped": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						},
+						"default": []
 					},
 					"error": {
 						"type": [
@@ -7327,6 +7617,44 @@
 					"status",
 					"startedAt",
 					"canStop"
+				]
+			},
+			"ChatAppSaved": {
+				"type": "object",
+				"properties": {
+					"index": {
+						"type": "integer"
+					},
+					"layer": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"project"
+						]
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"savedBy": {
+						"type": "string"
+					},
+					"at": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"index",
+					"layer",
+					"containerId",
+					"name",
+					"savedBy",
+					"at"
 				]
 			},
 			"ChatGitEvent": {
@@ -8221,6 +8549,10 @@
 					},
 					"deletions": {
 						"type": "integer"
+					},
+					"projectApps": {
+						"type": "integer",
+						"default": 0
 					},
 					"createdBy": {
 						"type": [
@@ -9957,6 +10289,273 @@
 				},
 				"required": [
 					"runnerId"
+				]
+			},
+			"ConfirmAppProposalBody": {
+				"type": "object",
+				"properties": {
+					"layer": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"project"
+						]
+					},
+					"projectId": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+					},
+					"spec": {
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"service",
+									"static",
+									"dockerfile",
+									"database"
+								]
+							},
+							"workdir": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 300,
+								"pattern": "^[A-Za-z0-9._@+\\-/ ]+$",
+								"default": null
+							},
+							"setup": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
+							"build": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
+							"start": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 4000,
+								"default": null
+							},
+							"baseImage": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 200,
+								"pattern": "^[a-z0-9][a-z0-9._\\-/:@]*$/i",
+								"default": null
+							},
+							"publishDir": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 300,
+								"pattern": "^[A-Za-z0-9._@+\\-/ ]+$",
+								"default": null
+							},
+							"file": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 300,
+								"pattern": "^[A-Za-z0-9._@+\\-/ ]+$",
+								"default": null
+							},
+							"engine": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"postgres",
+									"mysql",
+									"redis",
+									null
+								],
+								"default": null
+							},
+							"version": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 40,
+								"pattern": "^[a-z0-9._-]+$/i",
+								"default": null
+							},
+							"ports": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$",
+											"default": "web"
+										},
+										"port": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 65535
+										},
+										"protocol": {
+											"type": "string",
+											"enum": [
+												"http",
+												"ws",
+												"tcp"
+											],
+											"default": "http"
+										},
+										"public": {
+											"type": "boolean",
+											"default": true
+										},
+										"visibility": {
+											"type": "string",
+											"enum": [
+												"team",
+												"public"
+											]
+										}
+									},
+									"required": [
+										"port"
+									]
+								},
+								"maxItems": 8,
+								"default": []
+							},
+							"env": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string",
+									"maxLength": 8000
+								},
+								"default": {}
+							},
+							"dependsOn": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+								},
+								"maxItems": 16,
+								"default": []
+							},
+							"databases": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"app": {
+											"type": "string",
+											"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+										},
+										"env": {
+											"type": "string",
+											"pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$"
+										}
+									},
+									"required": [
+										"app",
+										"env"
+									]
+								},
+								"maxItems": 8,
+								"default": []
+							},
+							"healthcheck": {
+								"type": [
+									"object",
+									"null"
+								],
+								"properties": {
+									"path": {
+										"type": "string",
+										"maxLength": 300,
+										"pattern": "^\\/"
+									},
+									"intervalS": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 300,
+										"default": 5
+									},
+									"graceS": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 1800,
+										"default": 120
+									}
+								},
+								"default": null
+							},
+							"volumes": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"name": {
+											"type": "string",
+											"pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+										},
+										"path": {
+											"type": "string",
+											"maxLength": 300,
+											"pattern": "^\\/"
+										}
+									},
+									"required": [
+										"name",
+										"path"
+									]
+								},
+								"maxItems": 8,
+								"default": []
+							},
+							"visibility": {
+								"type": "string",
+								"enum": [
+									"team",
+									"public"
+								],
+								"default": "team"
+							},
+							"disabled": {
+								"type": "boolean",
+								"default": false
+							}
+						},
+						"required": [
+							"kind"
+						]
+					}
+				},
+				"required": [
+					"layer",
+					"name",
+					"spec"
 				]
 			},
 			"ProjectApps": {
@@ -40131,6 +40730,238 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/messages/{messageId}/apps/{index}": {
+			"post": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "messageId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0,
+							"maximum": 100
+						},
+						"required": false,
+						"name": "index",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmAppProposalBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AppConfig"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/messages/{messageId}/apps/{index}/skip": {
+			"post": {
+				"tags": [
+					"apps"
+				],
+				"summary": "Skip an app the agent proposed in a chat: nothing is saved, the card says so",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "messageId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0,
+							"maximum": 100
+						},
+						"required": false,
+						"name": "index",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatMessage"
 								}
 							}
 						}

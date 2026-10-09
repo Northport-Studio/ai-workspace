@@ -11,6 +11,7 @@ import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 import { openProjectResources, openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
+import { AppProposals } from "./app-proposals.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
 export type ChatAction = ChatMessageDto["actions"][number];
@@ -19,6 +20,7 @@ export type ConnectTarget = ConnectAction["target"];
 export type SpecAction = Extract<ChatAction, { kind: "spec" }>;
 export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
 export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
+export type AppAction = Extract<ChatAction, { kind: "app" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
@@ -47,6 +49,12 @@ export interface ChatActionsHost {
 	/** A project of the workspace: `closed` when it was closed; null when it is gone; undefined while that is not known yet. */
 	project(id: string): { id: string; slug: string; title: string; closed: boolean } | null | undefined;
 	openProject(id: string, slug: string): void;
+	/** An open project of the workspace by its slug (an app card saves to the project the setup named). */
+	projectBySlug(slug: string): { id: string; slug: string; title: string } | null | undefined;
+	/** The project whose chat is shown, or null in the workspace's. */
+	chatProject(): { id: string; slug: string; title: string } | null;
+	/** Shows where a saved app lives: the workspace settings' Apps tab, or a project's Apps tab. */
+	openApps(project: { id: string; slug: string } | null): void;
 }
 
 /** A suggestion as the person is editing it. */
@@ -132,7 +140,17 @@ export class ChatActionsState {
 
 	#asked = new Set<ConnectTarget>();
 
-	constructor(private readonly host: ChatActionsHost) {}
+	/** The app cards (`app` actions). */
+	readonly apps: AppProposals;
+
+	constructor(private readonly host: ChatActionsHost) {
+		this.apps = new AppProposals({
+			projectBySlug: (slug) => host.projectBySlug(slug),
+			projectById: (id) => host.project(id),
+			chatProject: () => host.chatProject(),
+			openApps: (project) => host.openApps(project),
+		});
+	}
 
 	get accounts(): AgentAccountsState {
 		return this.host.accounts;

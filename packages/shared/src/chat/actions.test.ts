@@ -30,4 +30,24 @@ describe("chat actions", () => {
 			{ kind: "feedback", area: "environment", title: "ffmpeg is missing", summary: "ffmpeg: command not found" },
 		]);
 	});
+
+	test("app proposals are kept with their spec filled in, beyond the cap of four; invalid ones are dropped", () => {
+		const app = (name: string) => ({ kind: "app", repo: "shop", name, spec: { kind: "service", start: "bun run dev", ports: [{ port: 5173 }] } });
+		const actions = [
+			{ ...app("web"), why: "package.json has vite dev", project: "checkout" },
+			{ kind: "app", repo: "shop", name: "Bad Name", spec: { kind: "service" } },
+			{ kind: "app", repo: "shop", name: "db", spec: { kind: "nosql" } },
+			...Array.from({ length: 14 }, (_, i) => app(`app-${i}`)),
+			...Array.from({ length: 5 }, () => ({ kind: "feedback", title: "t", summary: "s" })),
+		];
+		const parsed = parseChatActions(`Here are your apps.\n\n\`\`\`json chat-actions\n${JSON.stringify(actions)}\n\`\`\``);
+		const apps = parsed.filter((a) => a.kind === "app");
+		expect(apps).toHaveLength(12);
+		expect(parsed.filter((a) => a.kind === "feedback")).toHaveLength(4);
+		const first = apps[0]!;
+		if (first.kind !== "app") throw new Error("not an app");
+		expect(first).toMatchObject({ repo: "shop", name: "web", why: "package.json has vite dev", project: "checkout" });
+		expect(first.spec).toMatchObject({ kind: "service", start: "bun run dev", workdir: null, dependsOn: [], visibility: "team" });
+		expect(first.spec.ports[0]).toMatchObject({ name: "web", port: 5173, protocol: "http", public: true });
+	});
 });

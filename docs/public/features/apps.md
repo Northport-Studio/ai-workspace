@@ -13,6 +13,7 @@ covers:
   - apps/api/src/v1/apps.ts
   - apps/api/src/v1/app-config.ts
   - apps/api/src/v1/app-env.ts
+  - apps/api/src/v1/app-proposals.ts
   - apps/api/src/v1/runners.ts
   - apps/api/src/v1/public-hosting.ts
   - apps/runner/src/hosting/**
@@ -126,13 +127,19 @@ lower layer replaces an app of a higher one as a whole.
 | --- | --- | --- |
 | Org default | org admins | **Save as org default** in a workspace's settings: every workspace with the repository starts with these apps. |
 | Workspace | workspace members | The source of truth: every project of the workspace sees the same apps. |
-| Project | project members, the agent | Try a new app, or a change to one, on one branch. **Promote to workspace** when it is ready. |
+| Project | project members | Try a new app, or a change to one, on one branch. **Promote to workspace** when it is ready. |
 
 Since every project sees the workspace's apps, an app added in one project
 shows up in the others at once. A project whose branch does not have the
 app's folder (or its `Dockerfile`) shows it as **Not on this branch**, and it
 cannot be started there until that branch has the change. An inherited app
 can be hidden in a workspace or a project.
+
+A project with apps of its own says so: its **Apps** tab is marked **Only
+here**, and the tab opens with a banner, "N apps only in this project",
+and **Promote to workspace**, which moves all of them to the workspace layer
+(each app's row keeps its own button too). Once they are promoted, every
+project of the workspace sees them and the marker goes away.
 
 An app's kind says how it runs: `service` (setup, build and start commands
 in a base image), `static` (build once, then serve a folder), `dockerfile`,
@@ -157,11 +164,29 @@ masked, never sent back by Yard, and kept out of logs. In a value,
 
 ## The agent
 
+**Set up apps** asks the agent to propose the apps. Start it from the
+workspace settings' **Apps** tab (**Set up with the agent**) or from a
+project's empty Apps tab: either way the message goes to your chat in the
+**workspace**, not to a project, and no project is created for it. Started
+from a project, the message names that project.
+
+The agent reads the repositories, checks what the workspace already has
+(`yard app config show`), and proposes each app as a card in the chat: its
+name, repository and kind, the setup, build and start commands, the ports and
+who may open each URL (**Team** or **Public**), the health check, what it
+depends on and which databases it binds. Edit any field on the card, or
+**Edit as JSON** for the rest. Nothing is saved until you press **Confirm**,
+which saves the card as you edited it to **This project** (offered when the
+setup named one) or the **Whole workspace**. **Skip** leaves it out; **Confirm
+all** saves every card still open. What was saved or skipped stays on the
+cards, for everyone in the chat and after a reload; viewers see the cards
+without the buttons.
+
 In a project, the agent can run the project's apps with the `yard` command
 in its box: `yard app list`, `start`, `stop`, `restart`, `reset`, `logs`,
-`db tables`, `db rows` and `db query`. It can propose an app with
-`yard app config set <repo> <file.json>`, which saves it for that project
-only; a person promotes it. **Set up apps** in an empty Apps tab asks the
-agent to do that. `yard-shot url <app url>` signs in to a team app by
+`db tables`, `db rows` and `db query`. To set up or change an app it proposes
+a card the same way; it saves one directly with
+`yard app config set <repo> <file.json>` (project layer only) only when you
+ask it to. `yard-shot url <app url>` signs in to a team app by
 itself, and `yard app ticket <url>` prints a header for `curl`. The agent
 can only reach its own project's apps.

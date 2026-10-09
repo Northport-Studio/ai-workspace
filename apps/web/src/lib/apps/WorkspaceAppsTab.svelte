@@ -45,6 +45,12 @@
 		{:else if apps.repos.length === 0}
 			<EmptyState>This workspace has no repositories yet.</EmptyState>
 		{:else}
+			{#if apps.canEdit}
+				<div class="flex flex-wrap items-center gap-[8px] rounded-panel border border-line px-[12px] py-[10px]" data-apps-setup>
+					<span class="min-w-0 flex-[1_1_240px] text-small text-fg-muted">The agent looks at the repositories and proposes each app in the workspace chat. Nothing is saved until you confirm it there.</span>
+					<Button variant="secondary" size="sm" loading={apps.asking} onclick={() => void apps.setUpWithAgent()}>Set up with the agent</Button>
+				</div>
+			{/if}
 			{#each apps.byRepo as group (group.repo)}
 				{@const notice = apps.notices[group.repo]}
 				<div class="flex flex-col gap-[6px] rounded-panel border border-line px-[12px] py-[10px]" data-apps-settings-repo={group.repo}>
