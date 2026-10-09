@@ -206,6 +206,15 @@ default branch as it is on GitHub, keeps the project's repositories and
 linked blocks, and has the agent's instructions as its spec draft. It is not
 started: its agent writes the spec once you open it and send a message.
 
+To hand work to another open project, or coordinate work that overlaps, a
+project's agent writes to that project's agent itself with
+[`yard project message`](../reference/cli.md#inside-a-yard-box), or leaves a
+note on its canvas with `yard project note`. A message starts the other
+agent on it (after its current turn when it is busy) and the other agent can
+answer the same way; an answer from a turn a message started never wakes
+the sender back, so two agents cannot keep each other running. A project
+that is not started yet only gets the message.
+
 Because each message carries its own context, a conversation can continue
 with another person's account, another agent, or on another runner.
 

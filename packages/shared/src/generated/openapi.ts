@@ -33576,6 +33576,8 @@ export interface components {
             memory: components["schemas"]["ChatMemoryNotice"];
             resources?: components["schemas"]["ChatResourcesNotice"];
             followUp?: components["schemas"]["ChatFollowUp"];
+            fromProject?: components["schemas"]["ChatProjectRef"];
+            sentTo?: components["schemas"]["ChatProjectRef"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
@@ -33655,6 +33657,12 @@ export interface components {
             shmMb: number;
         } | null;
         ChatFollowUp: {
+            containerId: string;
+            slug: string;
+            title: string;
+            href: string;
+        };
+        ChatProjectRef: {
             containerId: string;
             slug: string;
             title: string;

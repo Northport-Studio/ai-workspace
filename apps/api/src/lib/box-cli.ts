@@ -1,5 +1,7 @@
 import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
 import { CreateContainerBody } from "@yard/shared/contract";
+import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks } from "@yard/shared/canvas";
+import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNull } from "drizzle-orm";
 import { appConfig, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
@@ -19,6 +21,12 @@ export const FEEDBACK_PER_TURN = 5;
 
 /** How many projects one agent turn (or terminal) may create with `yard project create`. */
 export const PROJECTS_PER_TURN = 3;
+
+/** How many messages one agent turn (or terminal) may send to other projects with `yard project message`. */
+export const MESSAGES_PER_TURN = 10;
+
+/** How many notes one agent turn (or terminal) may put on other projects' canvases with `yard project note`. */
+export const NOTES_PER_TURN = 10;
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;
@@ -74,6 +82,22 @@ export class BoxCli {
 			if (!row || row.closedAt) throw new RequestError(404, "project_not_found", `There is no open project ${slug} in this workspace.`);
 			return row;
 		};
+
+		/**
+		 * Another open project of this workspace, named by `yard project message|note`: the only ops that reach past the
+		 * box's own project, and only to deliver something to it.
+		 */
+		const targetOf = async (slug: string, verb: string) => {
+			if (!params.container) throw new RequestError(400, "project_box_only", `Only a project's agent can ${verb} another project; run it in a project's box.`);
+			if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", `You can only read this workspace, so you cannot ${verb} another project.`);
+			if (slug === params.container) throw new RequestError(400, "same_project", `${slug} is this project; name another one (yard project list shows them).`);
+			const row = await containers.bySlug(ws.id, slug);
+			if (!row || row.closedAt || row.deletedAt) throw new RequestError(404, "project_not_found", `There is no open project ${slug} in this workspace (yard project list shows them).`);
+			const source = await projectOf(undefined);
+			return { row, source };
+		};
+		const sourceRef = async (row: Awaited<ReturnType<typeof projectOf>>) => ({ containerId: row.id, slug: row.slug, title: row.title, href: await containers.href(row) });
+		const webUrl = (href: string) => `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
 
 		switch (request.op) {
 			case "whoami": {
@@ -132,6 +156,84 @@ export class BoxCli {
 						.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: made.id, error: String(err) })));
 				console.log(JSON.stringify({ tag: "box_project_created", containerId: made.id, followUpOf: caller?.id ?? null, by: claims.kind }));
 				return { project: made.slug, title: made.title, url, followUpOf: caller?.slug ?? null, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
+			}
+			case "projects.message": {
+				const { row: target, source } = await targetOf(request.to, "message");
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const capKey = `box-message:${claims.ref}`;
+				await this.deps.limiter.check(capKey, { max: MESSAGES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, "message_limit", `This ${claims.kind} has sent ${MESSAGES_PER_TURN} messages to other projects already; put the rest in one message, or in a note.`);
+				});
+				const { chats } = this.deps;
+				const first = await chats.primary(ws.id, target.id, target.createdBy);
+				const chatRow = first.closedAt ? await chats.ensure(ws.id, target.id, target.createdBy) : first;
+				const from = await sourceRef(source);
+				// A turn that a project message started may answer, but never wakes the other agent: two agents cannot keep
+				// each other running.
+				const echo = claims.kind === "turn" && !!chats.turnFromProject(claims.ref);
+				// A project not started yet only gets the message: a message from another project neither starts it nor drafts its spec.
+				const waiting = target.unstarted || target.status === "creating";
+				let delivered: "posted" | "queued" | "started";
+				if (waiting || request.wake === false || echo) {
+					await chats.post(chatRow, { role: "user", userId: me.id, text: request.text, meta: { fromProject: from } });
+					delivered = "posted";
+				} else {
+					const busy = chats.isRunning(chatRow.id) || (await chats.queue(chatRow.id)).length > 0;
+					await chats.send(chatRow, me, { text: request.text, fromContainerId: source.id }, "chat");
+					delivered = busy ? "queued" : "started";
+				}
+				await this.deps.limiter.record(capKey);
+				const to = await sourceRef(target);
+				// A line in the chat it was sent from (the turn's own, else the project's first) that links to the other project.
+				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+				const ownChat = turnChat ? await chats.byId(turnChat) : await chats.primary(ws.id, source.id, source.createdBy);
+				if (ownChat && !ownChat.closedAt)
+					await chats
+						.post(ownChat, { role: "system", text: `Message sent to ${target.title}.`, meta: { sentTo: to } })
+						.catch((err) => console.error(JSON.stringify({ tag: "sent_to_post_failed", containerId: target.id, error: String(err) })));
+				console.log(JSON.stringify({ tag: "box_project_message", from: source.id, to: target.id, delivered, by: claims.kind }));
+				return {
+					project: target.slug,
+					title: target.title,
+					url: webUrl(to.href),
+					delivered,
+					waiting,
+					...(echo && !waiting && request.wake !== false ? { note: "Delivered; it was not woken, because this turn was itself started by a message from another project." } : {}),
+				};
+			}
+			case "projects.note": {
+				const { row: target, source } = await targetOf(request.to, "add a note to");
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const capKey = `box-note:${claims.ref}`;
+				await this.deps.limiter.check(capKey, { max: NOTES_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, "note_limit", `This ${claims.kind} has added ${NOTES_PER_TURN} notes to other projects already; put the rest in one note.`);
+				});
+				if (!ws.runnerId) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline.");
+				const from = await sourceRef(source);
+				// Titled in its text too, as the canvas and the note's file show a note by its first heading.
+				const body = /^#{1,6}\s/.test(request.markdown.trim()) ? request.markdown.trim() : `# ${request.title}\n\n${request.markdown.trim()}`;
+				const markdown = `${body}\n\nFrom the project [${from.title.replace(/[[\]]/g, "")}](${webUrl(from.href)})\n`;
+				const author = await this.deps.githubUsers.author(me);
+				const block = await this.deps.rooms.edit(
+					docIds.container(ws.id, target.slug),
+					ws.runnerId,
+					(doc) => {
+						const blocks = readBlocks(doc);
+						// Other notes are as tall as their text: placed by it, the new one covers none of them.
+						const measure = (b: (typeof blocks)[number]) => (b.type === "note" ? noteHeightFor(fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))), b.w) : undefined);
+						const size = noteSizeFor(markdown);
+						const spot = nearestFreeSpot(blocks, size.w, size.h ?? noteHeightFor(markdown, size.w), { x: 60, y: 60 }, { measure });
+						const made = addBlock(doc, { type: "note", x: spot.x, y: spot.y, ...size, title: request.title, by: me.name }, "api");
+						applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(made.id)), markdown, "api");
+						return made;
+					},
+					author,
+				);
+				await this.deps.limiter.record(capKey);
+				console.log(JSON.stringify({ tag: "box_project_note", from: source.id, to: target.id, blockId: block.id, by: claims.kind }));
+				return { project: target.slug, title: target.title, blockId: block.id, file: noteFilePath(block), url: webUrl(await containers.href(target)) };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));

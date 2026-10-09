@@ -254,6 +254,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard repo list` | The repositories mounted in the workspace, with the status their block on the board shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
 | `yard project list` | The open projects. |
 | `yard project create --title "<title>" --instructions <file>\|- [--repo <repo>]… [--base <branch>] [--attach <path>]…` | Create a follow-up project, set up but not started. The instructions (a file, or `-` for stdin) are its spec draft. Each repository gets a new `ctr/…` branch from `<base>`, by default the repository's default branch, fetched first, so work merged since is in it. `--repo` defaults to the calling project's repositories, and its linked blocks go with it; `--attach` adds a file (a path relative to `~/workspace`). It prints the new project's name and URL, and the calling project's chat links to it. Needs edit access; at most three per turn or terminal. |
+| `yard project message <project> (--file <path>\|-) [--no-wake]` | From a project's box: send a message to another open project's agent. It appears in that project's chat, marked "From <project>" with a link back, and starts its agent on it (after its current turn when it is busy). `--no-wake` only delivers it; a project not started yet only gets it, and is not started by it. A turn that was itself started by a project message can answer, but its messages never wake the other agent. The sending chat gets a "Message sent to …" line. Needs edit access; at most ten per turn or terminal. |
+| `yard project note <project> --title "<title>" (--file <path>\|-)` | From a project's box: put a Markdown note on another open project's canvas, ending with a line naming the sending project. It appears as `canvas/<name>.md` in that project, placed where it covers nothing; nothing is posted in its chat. Needs edit access; at most ten per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |
 | `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with your GitHub connection, so it works without a token in the box. |
@@ -301,6 +303,11 @@ pull request was merged), it creates the new project itself with
 `yard project create` and says what it created. The new project waits for you:
 its agent writes the spec once you open it and send a message or edit
 spec.md. Agents cannot start it, push, or open pull requests for it.
+
+A project's agent can also hand work to another open project, or coordinate
+work that overlaps, with `yard project message` (a hand-over or a question,
+which wakes that project's agent) and `yard project note` (material to keep,
+on its canvas). Both work while the other project's session is not running.
 
 ## Environment variables
 

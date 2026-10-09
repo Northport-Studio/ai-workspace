@@ -52,6 +52,18 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		attachments: z.array(z.string().min(1).max(500)).max(20).optional(),
 		followUpOf: Slug.optional(),
 	}),
+	/**
+	 * `yard project message <project>`: a message from this project's agent to another open project of the workspace,
+	 * in that project's first chat, marked as coming from this one. With `wake` (the default) it starts that project's
+	 * agent on it (after the current turn when it is busy); without, or when that project is not started yet, it is only
+	 * posted. A turn that a project message started never wakes another agent.
+	 */
+	z.object({ op: z.literal("projects.message"), to: Slug, text: z.string().trim().min(1).max(20_000), wake: z.boolean().optional() }),
+	/**
+	 * `yard project note <project>`: a Markdown note on another open project's canvas, titled `title` and ending with a
+	 * line naming this project. Nothing is posted in its chat and no turn starts.
+	 */
+	z.object({ op: z.literal("projects.note"), to: Slug, title: z.string().trim().min(1).max(80), markdown: z.string().trim().min(1).max(20_000) }),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),

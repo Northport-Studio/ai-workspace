@@ -269,6 +269,11 @@
 					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} />
 					</div>
+					{#if message.fromProject}
+						<div data-chat-from-project={message.fromProject.slug}>
+							<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="From {message.fromProject.title}, sent by its agent" href={message.fromProject.href} linkLabel="Open project" />
+						</div>
+					{/if}
 					{#if message.steered}
 						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Steered: the agent read it mid-turn" />
 					{/if}
@@ -276,14 +281,14 @@
 						<ChatMessage role="log" time={clockTime(message.createdAt)} text="Attached: {message.attachments.map(fileName).join(', ')}" />
 					{/if}
 				{:else if message.role === "system"}
-					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug}>
+					<div class="flex flex-wrap items-baseline gap-x-[10px] gap-y-[3px]" data-chat-message="system" data-chat-git={message.git?.kind} data-chat-load={message.load?.state} data-chat-usage={message.usage ? (message.usage.held ? "held" : "resumed") : undefined} data-chat-memory={message.memory ? "" : undefined} data-chat-follow-up={message.followUp?.slug} data-chat-sent-to={message.sentTo?.slug}>
 						<ChatMessage
 							role="log"
 							time={clockTime(message.createdAt)}
 							text={message.text}
 							tone={message.git ? gitTone(message.git.kind) : message.memory ? "red" : message.resources ? "accent" : message.load?.state === "queued" || message.usage?.held ? "accent" : "muted"}
-							href={message.git?.url ?? message.followUp?.href}
-							linkLabel={message.git?.number ? `#${message.git.number}` : message.followUp ? "Open project" : undefined}
+							href={message.git?.url ?? message.followUp?.href ?? message.sentTo?.href}
+							linkLabel={message.git?.number ? `#${message.git.number}` : message.followUp || message.sentTo ? "Open project" : undefined}
 						/>
 						{#if message.memory && memoryHref}
 							<a class="inline-flex min-h-6 items-center text-small text-fg-muted underline underline-offset-2 hover:text-fg" href={memoryHref} title="How much memory each container of this workspace may use" data-chat-raise-memory>Raise memory limit</a>

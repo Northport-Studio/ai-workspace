@@ -305,6 +305,10 @@ export type ChatUsage = z.infer<typeof ChatUsage>;
 export const ChatFollowUp = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatFollowUp" });
 export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
 
+/** Another project of the workspace a chat message came from or went to (`yard project message`), and its place in the web app. */
+export const ChatProjectRef = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatProjectRef" });
+export type ChatProjectRef = z.infer<typeof ChatProjectRef>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -357,6 +361,10 @@ export const ChatMessage = z
 		resources: ChatResourcesNotice.nullable().default(null),
 		/** A system line saying an agent created a follow-up project from this chat (`yard project create`): where it is. */
 		followUp: ChatFollowUp.optional(),
+		/** A user message another project's agent sent with `yard project message`: that project. */
+		fromProject: ChatProjectRef.optional(),
+		/** A system line saying an agent of this chat sent a message to another project: which one. */
+		sentTo: ChatProjectRef.optional(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
 		turnUsage: ChatTurnUsage.nullable(),
 		createdAt: z.string(),

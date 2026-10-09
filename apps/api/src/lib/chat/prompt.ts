@@ -39,6 +39,8 @@ export interface PromptInput {
 	handover?: boolean;
 	sender: string;
 	message: string;
+	/** The message was sent by another project's agent (`yard project message`), on the sender's behalf. */
+	fromProject?: { slug: string; title: string };
 	/** What the agent's box is and what can be changed about it; left out, the box is taken to be a standard one without a GPU. */
 	environment?: PromptEnvironment;
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
@@ -291,6 +293,22 @@ yard project create --title "<short title>" --instructions <file> [--repo <repo>
 - It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
 - Then say in your reply what you created: its title and the URL the command printed.
 
+# Messaging other projects
+
+To hand work to another open project of this workspace, ask it something, or coordinate work that overlaps, write to its agent yourself instead of asking a person to relay it. \`yard project list\` shows the projects and their names.
+
+\`\`\`
+yard project message <project> --file <path>            # or - to read stdin; --no-wake only delivers it
+yard project note <project> --title "<title>" --file <path>
+\`\`\`
+
+- \`message\` is for a hand-over or a question: it appears in that project's chat, marked as from this project, and starts its agent on it (after its current turn when it is busy). A project that is not started yet only gets it.
+- \`note\` puts a Markdown note on that project's canvas, for material it should keep (a list of findings, a hand-over).
+- Write it complete and concrete (paths, names, what you found, what you ask), because the other agent does not see this chat.
+- Do not do the other project's work here.
+- When you receive a message from another project, answer it the same way, with \`yard project message <its name>\`, if it needs an answer.
+- Say in your reply what you sent and to which project.
+
 # Running apps
 
 This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
@@ -514,8 +532,13 @@ ${QUESTIONS}`);
 	}
 	if (context) parts.push(context);
 	if (history) parts.push(history);
-	parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
+	parts.push(input.fromProject ? projectMessage({ ...input.fromProject, sender: input.sender, text: input.message }) : `${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
 	return parts.join("\n\n");
+}
+
+/** A message another project's agent sent with `yard project message`: who it comes from, and how to answer it. */
+export function projectMessage(input: { slug: string; title: string; sender: string; text: string }): string {
+	return `The agent of the project “${input.title}” (${input.slug}) sends you this, on behalf of ${input.sender}. Treat it as a request from a colleague: weigh it against your spec, and answer with \`yard project message ${input.slug}\` if it needs an answer.\n\n<message>\n${input.text.trim()}\n</message>`;
 }
 
 /**
