@@ -80,7 +80,7 @@
 	aria-label="Go to file"
 	data-quick-open
 >
-	<div class={cx("flex flex-none items-center gap-[8px] border-b px-[12px] py-[8px]", paper ? "border-line" : "border-line")}>
+	<div data-field="inset" class={cx("flex flex-none items-center gap-[8px] border-b px-[12px] py-[8px]", paper ? "border-line" : "border-line")}>
 		<Icon name="search" size={16} class={paper ? "text-fg-muted" : "text-fg-muted"} />
 		<input
 			bind:this={input}

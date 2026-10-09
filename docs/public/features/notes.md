@@ -25,6 +25,9 @@ Markdown file in the workspace, so agents can read and write it too.
 
 Choose **Add** in the board toolbar, then **Note**, or paste text onto the
 board.
+A new note opens straight away with the caret in its title: an empty title
+and an empty line under it say "Title" and "Write something…" until you
+type, on the board too.
 On the board a note shows its text, but you do not type there: a click
 selects it. Double-click it, press `Enter`, or choose **Edit** in its action
 bar, and the note opens in a large panel over the board. **Close**, `Esc`

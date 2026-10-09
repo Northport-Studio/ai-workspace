@@ -4,6 +4,7 @@
 	 * switchers, the menus of the level you are on, then Search, Notifications and the account. The workspace
 	 * adds who is here and Share through `extra`.
 	 */
+	import { openAccount } from "#lib/account/tabs.ts";
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, TopNav } from "@yard/shared/ui";
@@ -29,15 +30,17 @@
 		onsearch: () => void;
 		/** Share, offered in the phone's "Menu" panel (workspace pages). */
 		onshare?: () => void;
+		/** Send feedback, offered in the phone's "Menu" panel (workspace pages). */
+		onfeedback?: () => void;
 		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
 		home?: boolean;
 		/** On a narrow window, the button that opens the projects drawer (workspace pages). */
 		projects?: { count: number; needsYou: number; open: boolean; onopen: () => void };
-		/** More rows of the phone's Menu panel (workspace settings, feedback); `close` closes the panel. */
+		/** More rows of the phone's Menu panel (workspace settings); `close` closes the panel. */
 		menuRows?: Snippet<[close: () => void]>;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, home = false, projects, menuRows }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false, projects, menuRows }: Props = $props();
 
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
@@ -48,7 +51,7 @@
 	}
 </script>
 
-<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare} menuDot={notifications.unread > 0}>
+<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare} {onfeedback} menuDot={notifications.unread > 0}>
 	{#snippet switchers()}
 		<NavMenu
 			id="org"
@@ -140,8 +143,8 @@
 						<span class="truncate text-small text-fg-muted">{auth.user.email}</span>
 					</div>
 					<MenuDivider />
-					<MenuItem onselect={() => goto("/account")}>Account settings</MenuItem>
-					<MenuItem onselect={() => goto("/account/appearance")}>Appearance</MenuItem>
+					<MenuItem onselect={() => openAccount("profile")}>Account settings</MenuItem>
+					<MenuItem onselect={() => openAccount("appearance")}>Appearance</MenuItem>
 					{#if admin}<MenuItem onselect={() => goto(`/${orgSlug}/settings`)}>Organisation settings</MenuItem>{/if}
 					<MenuDivider />
 					<MenuItem onselect={signOut}>Sign out</MenuItem>

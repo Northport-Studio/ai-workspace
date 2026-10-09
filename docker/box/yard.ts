@@ -7,6 +7,7 @@
  *   yard whoami
  *   yard repo list
  *   yard project list
+ *   yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…
  *   yard worktree list [--project <name>]
  *   yard worktree add <repo> [--readonly] [--project <name>]
  *   yard worktree fetch [<repo>] [--project <name>]
@@ -35,6 +36,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard whoami                                    who this shell or agent acts as, and where
   yard repo list                                 repositories mounted in the workspace
   yard project list                              open projects
+  yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…
+                                                 a follow-up project, set up but not started: its spec draft is the
+                                                 instructions (a file, or - for stdin); each repository gets a new
+                                                 ctr/… branch from <base> (default: its default branch, fetched first).
+                                                 --repo defaults to this project's repositories; its linked blocks go
+                                                 with it. Prints the new project's name and URL
   yard worktree list [--project <name>]          checkouts of a project
   yard worktree add <repo> [--readonly] [--project <name>]
                                                  check a repository out in a project (or make a read-only one writable)
@@ -91,7 +98,9 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area"]);
+const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach"]);
+/** Every value of a flag that may be given more than once (`--repo a --repo b`). */
+const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
 
 function fail(message: string, code = 1): never {
@@ -339,7 +348,33 @@ if (group === "repo" || group === "repos") {
 }
 
 if (group === "project" || group === "projects") {
-	if ((command ?? "list") !== "list") fail("usage: yard project list");
+	if (command === "create") {
+		const usage = 'usage: yard project create --title "<title>" --instructions <file>|- [--repo <repo>]… [--base <branch>] [--attach <path>]…';
+		const title = flag("--title");
+		const from = flag("--instructions");
+		if (!title || !from) fail(usage);
+		let instructions = "";
+		try {
+			instructions = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		} catch (err) {
+			fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+		}
+		if (!instructions.trim()) fail(`the instructions are empty. ${usage}`);
+		const repos = flags("--repo");
+		const attachments = flags("--attach");
+		const base = flag("--base");
+		if (!json) console.error(`Creating ${title}…`);
+		done(
+			await ask({ op: "projects.create", title, instructions, ...(repos.length ? { repos } : {}), ...(base ? { base } : {}), ...(attachments.length ? { attachments } : {}), ...(project ? { followUpOf: project } : {}) }, 120_000),
+			(d) => {
+				console.log(`Created ${d.project}: ${d.title}`);
+				console.log(d.url);
+				for (const w of d.worktrees) console.log(`  ${w.repo}  ${w.mode}  ${w.branch} from ${w.base}`);
+				console.log("It is not started: its agent writes the spec once someone opens it and sends a message or edits spec.md.");
+			},
+		);
+	}
+	if ((command ?? "list") !== "list") fail('usage: yard project list | create --title "<title>" --instructions <file>|-');
 	done(await ask({ op: "projects.list" }), (d) => (d.projects.length ? table([["PROJECT", "STATUS", "TITLE"], ...d.projects.map((p) => [p.project, p.status, p.title])]) : console.log("No open projects.")));
 }
 

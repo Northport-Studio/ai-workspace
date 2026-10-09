@@ -1,29 +1,26 @@
 <script lang="ts">
-	import { Button, FeedbackDialog, Icon, IconButton } from "@yard/shared/ui";
+	import { Button, FeedbackDialog, FooterButton, Icon, IconButton } from "@yard/shared/ui";
 	import { feedback, type FeedbackWhere } from "./feedback.svelte.ts";
 
 	interface Props {
 		where: FeedbackWhere;
-		/** `icon` in a header bar; `row` (icon and the word) in a sidebar; `menu`, a row of the phone's Menu panel. */
-		variant?: "icon" | "row" | "menu";
-		/** Called as the dialog opens (the Menu panel closes then). */
-		onopen?: () => void;
+		/** `icon` in a header bar; `row` (icon and the word) in a sidebar; `footer` (icon and the word) in a bottom bar. */
+		variant?: "icon" | "row" | "footer";
 	}
 
-	let { where, variant = "icon", onopen }: Props = $props();
+	let { where, variant = "icon" }: Props = $props();
 </script>
 
-<!-- The header's Feedback button and its dialog. -->
-<span class="flex flex-none" data-feedback-button={variant}>
-	{#if variant === "menu"}
-		<button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" onclick={() => (onopen?.(), feedback.show(where))}>
-			<Icon name="feedback" size={16} class="text-fg-muted" />Send feedback
-		</button>
-	{:else if variant === "row"}
-		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-muted" onclick={() => feedback.show(where)}><Icon name="feedback" size={16} />Send feedback</Button>
+<!-- The Send feedback button and its dialog. -->
+<!-- In the footer it gives way on a phone, where the bar has no room: the top bar's Menu offers it there. -->
+<span class={variant === "footer" ? "contents max-sm:hidden" : "flex flex-none"} data-feedback-button>
+	{#if variant === "row"}
+		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-muted" onclick={() => feedback.show(where)}><Icon name="megaphone" size={16} />Send feedback</Button>
+	{:else if variant === "footer"}
+		<FooterButton label="Send feedback" icon="megaphone" active={feedback.open} onclick={() => feedback.show(where)} />
 	{:else}
 		<IconButton label="Send feedback" active={feedback.open} onclick={() => feedback.show(where)}>
-			<Icon name="feedback" size={20} />
+			<Icon name="megaphone" size={20} />
 		</IconButton>
 	{/if}
 </span>

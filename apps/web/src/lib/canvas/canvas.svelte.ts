@@ -42,6 +42,7 @@ import {
 	updateBlock,
 	DEFAULT_HEIGHT,
 	DEFAULT_WIDTH,
+	NEW_HEIGHT,
 	isWebView,
 	MIN_SIZE,
 	WEB_VIEW_SIZE,
@@ -53,7 +54,7 @@ import {
 	type OrganizeMode,
 	type OrganizePlan,
 } from "@yard/shared/canvas";
-import { applyMarkdownToFragment, docLines, docText, fragmentToMarkdown, fragmentToNode, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
+import { applyMarkdownToFragment, applyNodeToFragment, docLines, docText, emptyNoteNode, fragmentToMarkdown, fragmentToNode, isEmptyNote, referencesAsText, titleFromMarkdown } from "@yard/shared/doc";
 import { DocProvider, type DocSyncState } from "@yard/shared/realtime";
 import { avatarColor, linkEdgePath, sourceEdgePath, type NotePreviewLine, type BlockAction, type BlockTileItem, type CanvasEdge, type CanvasMode, type ContextBoxItem, type ResizeGrip } from "@yard/shared/ui";
 import { rangeText } from "#lib/code/roots.ts";
@@ -212,8 +213,8 @@ const REFUSAL_QUIET_MS = 4000;
 const NARROW_PX = 640;
 /** The view is remembered this long after it last moved. */
 const VIEW_SAVE_MS = 300;
-/** A note with nothing in it yet: label, one line, padding. */
-const EMPTY_NOTE_HEIGHT = 62;
+/** A note with nothing in it yet: label, its empty title and empty line, padding. */
+const EMPTY_NOTE_HEIGHT = 92;
 /** Room kept for a new link block: its page's preview adds a line for the site and two of description once it has been read. */
 const LINK_PREVIEW_HEIGHT = 128;
 /** Block kinds that can be copied and pasted. Setup cards, chat logs and project frames belong to their place. */
@@ -361,6 +362,8 @@ export class CanvasState {
 	expandZoom = $state(1);
 	/** Where the repository explorer starts when it was opened from a code block. */
 	expandedFocus = $state.raw<{ path: string; from?: number; to?: number } | null>(null);
+	/** A note just added empty: its editor puts the caret in its title once it is open, then clears this. */
+	focusTitle = $state<string | null>(null);
 	/** This session's own steps: what the newest of each stack is called, and when the newest undo step was made. */
 	#local = $state.raw<{ undo: string | null; redo: string | null; undoAt: number | null }>({ undo: null, redo: null, undoAt: null });
 	/** When this session's undo stack began: commits this person made since are its steps, saved (`timeline.ts`). */
@@ -1540,8 +1543,13 @@ export class CanvasState {
 	/** The selected blocks "Take into workspace" would take. */
 	readonly takeableSelection = $derived(this.selectedBlocks.filter((block) => this.#takeable(block)));
 
-	/** The "…" menu of a block's action bar: the actions that are not icons in the bar. */
-	blockMenu = $state.raw<{ blockId: string; anchor: HTMLElement } | null>(null);
+	/**
+	 * A block's menu: everything it offers (`menuActionsFor`). Opened by the "…" of its action bar (`anchor` is that
+	 * button) or by a right-click on the block (no `anchor`: it hangs from `blockMenuPoint`).
+	 */
+	blockMenu = $state.raw<{ blockId: string; anchor: HTMLElement | null } | null>(null);
+	/** Where the last right-click on a block was (px in the board): its menu, and a menu one of its entries opens, hang from there. */
+	blockMenuPoint = $state.raw<Point | null>(null);
 	/** A repo block's "Pull requests" or "Branches" window: one at a time, for one block. */
 	repoWindow = $state.raw<{ blockId: string; kind: "pulls" | "branches" } | null>(null);
 
@@ -1629,6 +1637,28 @@ export class CanvasState {
 		}
 	}
 
+	/** A block's menu, from its "…" or a right-click: the quick actions, then the others, the destructive one last. */
+	menuActionsFor(block: Block): BlockAction[] {
+		const actions = this.actionsFor(block);
+		const danger = actions.filter((action) => action.tone === "danger");
+		const rest = actions.filter((action) => action.tone !== "danger");
+		return [...rest.filter((action) => !action.overflow), ...rest.filter((action) => action.overflow), ...danger];
+	}
+
+	/**
+	 * A right-click on a block: it is selected and its menu opens at the pointer (`point`, px in the board). False when
+	 * the block offers nothing, so the canvas menu opens instead.
+	 */
+	openBlockMenuAt(blockId: string, point: Point): boolean {
+		const block = this.byId.get(blockId);
+		if (!block || this.menuActionsFor(block).length === 0) return false;
+		if (this.selection.size !== 1 || !this.selection.has(blockId)) this.select([blockId]);
+		this.canvasMenu = null;
+		this.blockMenuPoint = point;
+		this.blockMenu = { blockId, anchor: null };
+		return true;
+	}
+
 	/** Whether a repo block's repository is marked read-only in the workspace. */
 	repoReadOnly(block: BlockOf<"repo">): boolean {
 		return !!sourcesOf(this.host.workspaceId).repo(block.repoId)?.readOnly;
@@ -1702,21 +1732,25 @@ export class CanvasState {
 			case "allow-edits":
 				if (block.type === "repo") void this.setRepoReadOnly(block, action === "read-only");
 				return;
-			case "link":
-				// From the "…" menu the project menu hangs where that menu was.
-				if (anchor ?? this.blockMenu?.anchor) this.openProjectMenu([blockId], (anchor ?? this.blockMenu?.anchor)!, "block");
+			case "link": {
+				// From the block menu the project menu hangs where that menu was.
+				const at = anchor ?? this.blockMenu?.anchor;
+				if (at) this.openProjectMenu([blockId], at, "block");
 				this.blockMenu = null;
 				return;
+			}
 			case "take":
 				return this.askTake([blockId]);
 			case "pulls":
 			case "branches":
 				if (block.type === "repo") this.repoWindow = { blockId, kind: action };
 				return;
-			case "show-on-sheet":
-				if (anchor ?? this.blockMenu?.anchor) this.openSheetMenu([blockId], (anchor ?? this.blockMenu?.anchor)!);
+			case "show-on-sheet": {
+				const at = anchor ?? this.blockMenu?.anchor;
+				if (at) this.openSheetMenu([blockId], at);
 				this.blockMenu = null;
 				return;
+			}
 			case "hide-here":
 			case "show-here":
 				return this.setMirrorHidden(blockId, action === "hide-here");
@@ -1883,6 +1917,7 @@ export class CanvasState {
 		this.expandedChildId = childId;
 		this.expandedFocus = null;
 		this.expandZoom = 1;
+		this.focusTitle = null;
 	}
 
 	/** Opens the repository explorer in the expand overlay: on the repo, or from a code block on that file and its lines. */
@@ -1949,6 +1984,7 @@ export class CanvasState {
 		this.expandedId = null;
 		this.expandedChildId = null;
 		this.expandedFocus = null;
+		this.focusTitle = null;
 	}
 
 	// ── Viewport ───────────────────────────────────────────────────────────
@@ -2085,6 +2121,10 @@ export class CanvasState {
 		return block;
 	}
 
+	/**
+	 * Adds a note. With no text it starts as an empty title and an empty line ("Title", "Write something…" show in
+	 * them) and opens to be written in, the caret in the title.
+	 */
 	addNote(at?: Point, markdown = ""): Block | null {
 		if (this.readOnly) {
 			this.refused();
@@ -2092,13 +2132,20 @@ export class CanvasState {
 		}
 		const id = newId("blk");
 		const fragment = this.#scope(id);
-		const spot = this.#spot(DEFAULT_WIDTH.note, markdown.trim() ? ESTIMATED_HEIGHT.note : EMPTY_NOTE_HEIGHT, at);
+		const empty = isEmptyNote(markdown);
+		const spot = this.#spot(DEFAULT_WIDTH.note, empty ? EMPTY_NOTE_HEIGHT : ESTIMATED_HEIGHT.note, at);
 		let block: Block | null = null;
 		this.#edit((doc) => {
 			block = addBlock(doc, { type: "note", id, x: spot.x, y: spot.y, title: titleFromMarkdown(markdown, ""), ...this.#author }, this.#origin);
-			if (markdown.trim()) applyMarkdownToFragment(fragment, markdown, this.#origin);
+			if (empty) applyNodeToFragment(fragment, emptyNoteNode(), this.#origin);
+			else applyMarkdownToFragment(fragment, markdown, this.#origin);
 		}, "add note");
-		if (block) this.select([id]);
+		if (!block) return null;
+		this.select([id]);
+		if (empty) {
+			this.expand(id);
+			this.focusTitle = id;
+		}
 		return block;
 	}
 
@@ -3018,7 +3065,7 @@ export class CanvasState {
 			: emptySpot(
 					this.topLevel.map((block) => ({ ...block, h: this.rectOf(block).h })),
 					DEFAULT_WIDTH.repo,
-					ESTIMATED_HEIGHT.repo,
+					NEW_HEIGHT.repo ?? ESTIMATED_HEIGHT.repo,
 				);
 		let block: Block | null = null;
 		this.#edit((doc) => {
@@ -3100,7 +3147,7 @@ export class CanvasState {
 			this.focusBlock(existing.id);
 			return null;
 		}
-		const replaced = this.#replaceSetup(setupId, () => ({ type: "repo", title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], w: DEFAULT_WIDTH.repo }));
+		const replaced = this.#replaceSetup(setupId, () => ({ type: "repo", title: repo.title, repoId: repo.repoId, slug: repo.slug, branch: repo.branch, highlights: [], w: DEFAULT_WIDTH.repo, h: NEW_HEIGHT.repo }));
 		if (!replaced) return this.offline ? OFFLINE_TEXT : "The canvas is read-only right now.";
 		this.select([setupId]);
 		return null;

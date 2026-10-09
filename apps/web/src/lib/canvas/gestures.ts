@@ -312,8 +312,9 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 
 	/**
-	 * A right-click on the canvas opens its menu (Add…, Upload, Organize…, Undo, Redo, Select all, Fit). Fields and links
-	 * keep the browser's. The point is kept in canvas px too, for what the menu adds there.
+	 * A right-click on a block selects it and opens its menu at the pointer, with what its "…" offers. Anywhere else it
+	 * opens the canvas's menu (Add…, Upload, Organize…, Undo, Redo, Select all, Fit). Fields and links keep the
+	 * browser's. The point is kept in canvas px too, for what the canvas menu adds there.
 	 */
 	function onContextMenu(event: MouseEvent) {
 		// A finger's long press is handled by the press itself (`holdFor`); Android's contextmenu for it is not.
@@ -323,6 +324,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		event.preventDefault();
 		abort();
 		const point = local(event);
+		const blockId = target?.closest<HTMLElement>("[data-bid]")?.dataset.bid;
+		if (blockId && canvas.openBlockMenuAt(blockId, point)) return;
 		canvas.canvasMenu = point;
 		canvas.addAt = canvas.toCanvas(point);
 	}

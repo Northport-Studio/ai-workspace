@@ -186,7 +186,7 @@
 	>
 		<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<div class="p-3 pb-2">
-				<label class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 focus-within:border-focus">
+				<label data-field="box" class="flex h-10 items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
 					<Icon name="search" size={16} class="flex-none text-fg-muted" />
 					<span class="sr-only">{searchLabel}</span>
 					<input

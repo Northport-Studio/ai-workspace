@@ -80,11 +80,13 @@
 			{#each phases as phase, p (p)}
 				{@const status = phaseStatus(phase.steps)}
 				{@const commit = phase.steps.findLast((step) => step.commit)?.commit}
+				{@const finished = phase.steps.filter((step) => step.status === "done").length}
 				<details class="group rounded-panel border border-line bg-surface" open={p + 1 === current} data-progress-phase={p + 1}>
 					<summary class="flex min-h-14 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 [&::-webkit-details-marker]:hidden">
 						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-90" />
 						<span class="min-w-0 flex-1 font-bold">{phase.title ?? "Steps"}</span>
 						{#if commit}<span class="font-mono text-small text-fg-muted">{commit.slice(0, 7)}</span>{/if}
+						<span class="flex-none text-small tabular-nums text-fg-muted" data-phase-count>{finished}/{phase.steps.length} done</span>
 						<Status label={status.label} tone={status.tone} />
 					</summary>
 					<ol class="m-0 flex list-none flex-col gap-1 border-t border-line p-2">

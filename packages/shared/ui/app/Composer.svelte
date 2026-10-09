@@ -36,8 +36,8 @@
 		 */
 		working: boolean;
 		disabled?: boolean;
-		/** Text of the model button, e.g. `Claude Opus, High`. */
-		modelLabel: string;
+		/** Text of the model button, e.g. `Claude Opus, High`. Left out, there is no model button (the caller picks the agent elsewhere). */
+		modelLabel?: string;
 		attachments: ComposerAttachment[];
 		/** Messages waiting for the agent to finish its current turn. */
 		queued?: QueuedMessage[];
@@ -47,7 +47,7 @@
 		onattach: (files: File[]) => void;
 		onremoveattachment: (id: string) => void;
 		/** Receives the pill element so the parent can anchor the model picker to it. */
-		onpickmodel: (anchor: HTMLElement) => void;
+		onpickmodel?: (anchor: HTMLElement) => void;
 		onremovequeued?: (id: string) => void;
 		/** Takes back every removable queued message; offered when there are two or more. */
 		onclearqueued?: () => void;
@@ -65,6 +65,14 @@
 		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 		/** Said above the box while the agent's turn waits for the runner's load: `Runner busy`. */
 		busy?: string | null;
+		/** The tallest the text box grows (px) before it scrolls; ten lines when left out. The toolbar below it always shows. */
+		maxHeight?: number;
+		/** The word on the send button: `Send`, or what sending does elsewhere (`Create`). */
+		sendLabel?: string;
+		/** Rows the empty box starts with. */
+		rows?: number;
+		/** Focus the text box when it appears (the first field of a dialog). */
+		autofocus?: boolean;
 	}
 
 	let {
@@ -90,6 +98,10 @@
 		onmention,
 		dictation,
 		busy = null,
+		maxHeight,
+		sendLabel = "Send",
+		rows = 3,
+		autofocus = false,
 	}: Props = $props();
 
 	// 16px × 1.5 line height, plus 10px + 4px padding.
@@ -104,12 +116,14 @@
 	const canSend = $derived(!disabled && (value.trim().length > 0 || attachments.length > 0));
 	const removable = $derived(onremovequeued ? queued.filter((m) => m.removable !== false).length : 0);
 
-	// Grow with the content from 3 rows up to MAX_ROWS, then scroll.
+	// Grow with the content from `rows` up to the cap (MAX_ROWS, or `maxHeight`), then scroll.
+	const cap = $derived(Math.max(LINE + PAD, Math.round(maxHeight ?? MAX_ROWS * LINE + PAD)));
 	$effect(() => {
 		void value;
+		const limit = cap;
 		if (!field) return;
 		field.style.height = "auto";
-		field.style.height = `${Math.min(field.scrollHeight, MAX_ROWS * LINE + PAD)}px`;
+		field.style.height = `${Math.min(field.scrollHeight, limit)}px`;
 	});
 
 	// ── /commands and @files ────────────────────────────────────────────
@@ -215,7 +229,7 @@
 		</div>
 	{/if}
 	{#if queued.length > 0}
-		<div class="flex flex-col gap-1" aria-label="Queued messages">
+		<div class="flex max-h-32 flex-none flex-col gap-1 overflow-y-auto" aria-label="Queued messages">
 			<div class="flex items-center justify-between gap-1.5">
 				<span class="text-small font-medium text-fg-muted">{queued.length} queued</span>
 				{#if onclearqueued && removable > 1}
@@ -249,12 +263,13 @@
 	<div
 		role="group"
 		aria-label="Message composer"
+		data-field="box"
 		ondragenter={dragenter}
 		ondragover={dragover}
 		ondragleave={dragleave}
 		ondrop={drop}
 		class={cx(
-			"relative flex flex-col rounded-panel border transition-colors duration-150",
+			"relative flex flex-none flex-col rounded-panel border transition-colors duration-150",
 			dragDepth > 0 ? "border-dashed border-focus bg-accent-subtle" : "border-line-strong bg-surface",
 			disabled && "opacity-60",
 		)}
@@ -262,9 +277,11 @@
 		{#if items.length > 0}
 			<ComposerSuggest {items} {active} id={listId} onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />
 		{/if}
+		<!-- svelte-ignore a11y_autofocus -->
 		<textarea
 			bind:this={field}
-			rows="3"
+			{autofocus}
+			{rows}
 			{placeholder}
 			{disabled}
 			{value}
@@ -313,18 +330,20 @@
 			</ul>
 		{/if}
 
-		<div class="flex items-center gap-1.5 p-1.5">
-			<button
-				type="button"
-				{disabled}
-				aria-haspopup="dialog"
-				title="Choose model"
-				data-composer-model
-				onclick={(e) => onpickmodel(e.currentTarget)}
-				class="h-8 min-w-0 truncate rounded-control border border-line bg-transparent px-2.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
-			>
-				{modelLabel}
-			</button>
+		<div class="flex flex-none items-center gap-1.5 p-1.5" data-composer-toolbar>
+			{#if modelLabel !== undefined && onpickmodel}
+				<button
+					type="button"
+					{disabled}
+					aria-haspopup="dialog"
+					title="Choose model"
+					data-composer-model
+					onclick={(e) => onpickmodel(e.currentTarget)}
+					class="h-8 min-w-0 truncate rounded-control border border-line bg-transparent px-2.5 text-small text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg"
+				>
+					{modelLabel}
+				</button>
+			{/if}
 			<button
 				type="button"
 				{disabled}
@@ -376,7 +395,7 @@
 					onclick={onsend}
 					class="h-8 flex-none rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 enabled:hover:bg-surface-hover disabled:opacity-60"
 				>
-					Send
+					{sendLabel}
 				</button>
 			{/if}
 		</div>

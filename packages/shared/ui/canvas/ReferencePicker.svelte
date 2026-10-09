@@ -83,7 +83,7 @@
 <!-- A small searchable list of things a document can point at. -->
 <div class="flex flex-col text-fg" data-reference-picker>
 	{#if search}
-		<label class="flex items-center gap-2 border-b border-line px-3 py-2">
+		<label data-field="inset" class="flex items-center gap-2 border-b border-line px-3 py-2">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<input
 				use:focusOnMount

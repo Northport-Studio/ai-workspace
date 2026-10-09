@@ -323,23 +323,23 @@ export async function blockAction(bar: Locator, name: string): Promise<void> {
 	await bar.page().getByRole("menu", { name: "More block actions" }).getByRole("menuitem", { name, exact: true }).click();
 }
 
-/** Everything a block's action bar offers: its buttons (by name), then the entries of its "…" menu. */
+/**
+ * Everything a block's action bar offers: its "…" menu, which lists them all (the bar's buttons first), or, for a bar
+ * without one, its buttons (by name).
+ */
 export async function blockActionNames(bar: Locator): Promise<string[]> {
-	const buttons = bar.getByRole("button");
-	const names: string[] = [];
-	for (let i = 0; i < (await buttons.count()); i++) {
-		const button = buttons.nth(i);
-		if ((await button.getAttribute("data-action")) === "more") continue;
-		names.push((await button.getAttribute("aria-label")) ?? (await button.innerText()).trim());
-	}
 	const more = bar.getByRole("button", { name: "More actions" });
 	if (await more.count()) {
 		await more.click();
 		const menu = bar.page().getByRole("menu", { name: "More block actions" });
-		names.push(...(await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()));
+		const names = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
 		await bar.page().keyboard.press("Escape");
 		await menu.waitFor({ state: "detached", timeout: 5000 });
+		return names;
 	}
+	const buttons = bar.getByRole("button");
+	const names: string[] = [];
+	for (let i = 0; i < (await buttons.count()); i++) names.push((await buttons.nth(i).getAttribute("aria-label")) ?? (await buttons.nth(i).innerText()).trim());
 	return names;
 }
 

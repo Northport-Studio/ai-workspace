@@ -41,7 +41,8 @@ You can also skip the toolbar:
   repository, a group or a tree, or to upload files, right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,
   Select all and Fit to screen. On a read-only board the add entries are
-  greyed out.
+  greyed out. Right-clicking a block selects it and opens its own menu
+  instead (see The block's actions below).
 
 ## Select and Hand
 
@@ -114,11 +115,14 @@ work.
 
 Select one block and a bar of icons appears above it, such as **Expand** (or
 **Edit** on a note) and **Ask the agent**, with a **…** menu for the rest.
+The **…** menu lists everything the block offers, the bar's actions first and
+**Delete…** last; right-clicking the block opens the same menu where you
+clicked.
 
 **Expand** opens the block in a large panel over the board: a note to
 write in, a file's full preview, a link's page, a group's contents or a
 repository's explorer. Double-click or `Enter` does the same; **Close**,
-`Esc` or a click outside the panel puts it away. The projects sidebar, the
+`Esc` or a click outside the panel puts it away. The left sidebar, the
 chat and the footer stay usable while it is open. On a narrow screen the block takes
 the whole board instead.
 
@@ -174,7 +178,9 @@ restore or archive.
 
 A workspace can have several **boards**: one for Creative, one for Dev, one
 for Leadership. Their tabs run along the bottom of the board, like the sheets
-of a spreadsheet, and the **Board** menu in the top bar lists them too. The
+of a spreadsheet, and the **Boards** section at the top of the left sidebar
+lists them too, on the board, the Files view and every project page, with
+**New board** (in the collapsed sidebar, its **Boards** button). The
 first one, **Board**, is the board the workspace always had.
 
 - **+** adds a board. Double-click a tab to rename it; its menu moves it

@@ -496,6 +496,12 @@ export class ChatEngine {
 		return null;
 	}
 
+	/** The chat a running turn is in, by the turn's id (a box session's `ref`): null once it has ended. */
+	chatOfTurn(turnId: string): string | null {
+		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return chatId;
+		return null;
+	}
+
 	/** Who a chat belongs to, where it was started from, and how far along it is. */
 	private async summary(row: ChatRow): Promise<ChatSummary> {
 		const { db } = this.deps;
@@ -673,6 +679,7 @@ export class ChatEngine {
 			cancelled: !!meta.cancelled,
 			agent: meta.agent ?? null,
 			git: meta.git ?? null,
+			...(meta.followUp ? { followUp: meta.followUp } : {}),
 			...(meta.steered ? { steered: true } : {}),
 			...(meta.continued ? { continued: true } : {}),
 			...(meta.resume ? { resume: true } : {}),

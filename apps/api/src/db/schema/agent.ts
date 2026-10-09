@@ -1,5 +1,5 @@
 import type { ChatAction, FeedbackContext } from "@yard/shared/contract";
-import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import type { AgentLimitWindow, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import type { ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -352,6 +352,8 @@ export interface ChatMessageMeta {
 	/** A system line saying the kernel ended a command in the box for memory. Told to the agent in the next turn's history. */
 	memory?: ChatMemoryNotice;
 	resources?: ChatResourcesNotice;
+	/** A system line linking to a follow-up project an agent created from this chat (`yard project create`). */
+	followUp?: ChatFollowUp;
 }
 
 export type TurnMode = "chat" | "spec-draft" | "implement";

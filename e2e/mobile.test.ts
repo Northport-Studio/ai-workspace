@@ -215,9 +215,9 @@ test(
 		await sheet.getByRole("button", { name: "Close chat" }).tap();
 		await sheet.waitFor({ state: "detached", ...T });
 
-		// Back to the board from the Menu.
-		await p.locator("[data-top-nav-menu]").tap();
-		await p.locator("[data-top-nav] nav a", { hasText: "Board" }).tap();
+		// Back to the board from the drawer, which lists the boards above the projects.
+		await p.locator("[data-projects-button]").tap();
+		await p.locator("[data-projects-drawer] [data-board-item]").first().tap();
 		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
 
 		// Menu → Workspace settings, and close it.

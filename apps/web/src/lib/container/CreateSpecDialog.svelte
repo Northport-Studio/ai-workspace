@@ -11,20 +11,19 @@
 		Banner,
 		Button,
 		Checkbox,
+		Composer,
 		DialogBody,
 		DialogFooter,
 		DialogHeader,
 		Icon,
-		InstructionsField,
 		Modal,
 		ModelPicker,
 		Popover,
 		Segmented,
 		SelectionChips,
 		WorktreeChecklist,
+		type ComposerAttachment,
 		type ComposerCommand,
-		type FormatKind,
-		type InstructionsAttachment,
 		type PickerAgent,
 		type WorktreeMode,
 		type WorktreeRepo,
@@ -80,7 +79,7 @@
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
-	let attachments = $state.raw<(InstructionsAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
+	let attachments = $state.raw<(ComposerAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
 	let fileInput = $state<HTMLInputElement>();
 	let creating = $state(false);
 	let error = $state<{ text: string; code: string | null } | null>(null);
@@ -89,8 +88,10 @@
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
 
+	/** Repositories of pinned blocks: every new project gets them (the API adds them), so they show checked and locked. */
+	const pinnedRepos = $derived(session.pinned.flatMap((pin) => (pin.repoId ? [pin.repoId] : [])));
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
-	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : []))));
+	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : [])).concat(pinnedRepos)));
 	/** A pull request is worked on in a worktree on its own branch: never read-only. */
 	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
 	/** Repositories marked read-only in the workspace: the project only ever reads them. */
@@ -113,7 +114,7 @@
 				disabled: mounted.status !== "ready",
 				locked: (contextRepos.has(mounted.repo.id) || source?.repoId === mounted.repo.id) && mounted.status === "ready",
 				readOnly: mounted.readOnly,
-				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : pinnedRepos.includes(mounted.repo.id) && !chips.some((chip) => chip.repoId === mounted.repo.id) ? "pinned" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
@@ -164,24 +165,6 @@
 				? [current.name, current.models.find((m) => m.id === model && m.id)?.name, current.efforts.includes(effort) ? effort : ""].filter(Boolean).join(", ")
 				: "No agent connected",
 	);
-
-	// ── Instructions ────────────────────────────────────────────────────
-	let before = "";
-	function input(value: string) {
-		before = instructions;
-		instructions = value;
-	}
-
-	/** "@ Block" puts an `@` at the caret; the title of a selected block that is not mentioned yet follows it. */
-	function format(kind: FormatKind) {
-		if (kind !== "mention") return;
-		const next = chips.find((chip) => !instructions.includes(`@${chip.label}`)) ?? chips[0];
-		if (!next) return;
-		let at = 0;
-		while (at < before.length && before[at] === instructions[at]) at++;
-		if (instructions[at] !== "@") return;
-		instructions = `${instructions.slice(0, at + 1)}${next.label} ${instructions.slice(at + 1)}`;
-	}
 
 	// ── @files, /commands and dictation ─────────────────────────────────
 	// The workspace's files: a mentioned one is attached, so the new project gets a copy.
@@ -284,21 +267,28 @@
 	<div class="contents" data-dialog="create-spec" data-flow={chosen} onkeydown={keydown}>
 		<DialogHeader {title} description={from ? `Starts a new project from the canvas of "${from.title}", ${what}. "${from.title}" stays as it is.` : `Starts a new project ${what}. Linked blocks stay on the workspace canvas.`} />
 		<DialogBody>
-			<InstructionsField
-				autofocus
-				value={instructions}
-				placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
-				{attachments}
-				oninput={input}
-				onformat={format}
-				onattach={() => fileInput?.click()}
-				onfiles={attach}
-				onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
-				{commands}
-				files={workspaceFiles.paths}
-				onmention={mention}
-				dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
-			/>
+			<!-- The chat's composer: attach, dictate, @files and /commands; its send button creates the project. The agent is picked in the footer. -->
+			<div data-spec-instructions>
+				<Composer
+					autofocus
+					rows={4}
+					maxHeight={260}
+					value={instructions}
+					placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
+					working={false}
+					sendLabel={direct ? "Start work" : "Create"}
+					{attachments}
+					oninput={(value) => (instructions = value)}
+					onsend={() => void create()}
+					onstop={() => {}}
+					onattach={attach}
+					onremoveattachment={(id) => (attachments = attachments.filter((item) => item.id !== id))}
+					{commands}
+					files={workspaceFiles.paths}
+					onmention={mention}
+					dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: () => dictation.toggle((phrase) => (instructions = appendDictated(instructions, phrase))) }}
+				/>
+			</div>
 			<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]" data-spec-flow>
 				<Segmented label="How the project starts" items={FLOWS} value={chosen} onchange={(value) => (chosen = value as ContainerFlow)} />
 				<p class="m-0 min-w-[200px] flex-1 text-small text-fg-muted">

@@ -130,7 +130,7 @@
 </script>
 
 <div class="flex flex-col text-fg">
-	<label class="flex items-center gap-2 border-b border-line px-3 py-2.5">
+	<label data-field="inset" class="flex items-center gap-2 border-b border-line px-3 py-2.5">
 		<Icon name="search" size={16} class="flex-none text-fg-muted" />
 		<input
 			type="text"
@@ -174,20 +174,18 @@
 						if (!busy) onpick(item.id);
 					}}
 				>
-					<span class="flex items-center gap-2">
-						<Icon name={item.private ? "lock" : "github"} size={16} class="flex-none text-fg-muted" />
-						<span class="min-w-0 flex-1 truncate font-mono text-small">{before}{#if match}<mark class="rounded-control bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
-						{#if busyId === item.id}
-							<Spinner size={14} />
-						{:else if item.onCanvas}
-							<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />On the board</span>
-						{/if}
+					<!-- The full name gets its own line and wraps rather than being cut off; the status sits on the line below. -->
+					<span class="flex items-start gap-2">
+						<Icon name={item.private ? "lock" : "github"} size={16} class="mt-0.5 flex-none text-fg-muted" />
+						<span class="min-w-0 flex-1 font-mono text-small [overflow-wrap:anywhere]" title={item.name}>{before}{#if match}<mark class="rounded-control bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
+						{#if busyId === item.id}<Spinner size={14} />{/if}
+					</span>
+					<span class="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-small text-fg-muted">
+						{#if item.onCanvas}<span class="flex flex-none items-center gap-1"><Icon name="check" size={16} />On the board</span>{/if}
 						{#if item.private !== undefined}<Tag>{item.private ? "Private" : "Public"}</Tag>{/if}
+						{#if item.description && item.branch}<span class="flex flex-none items-center gap-1 font-mono text-small"><Icon name="branch" size={14} />{item.branch}</span>{/if}
 					</span>
-					<span class="flex items-center gap-1.5 pl-6 text-small text-fg-muted">
-						<span class="min-w-0 flex-1 truncate">{item.description || (item.branch ? `Default branch ${item.branch}` : "No description")}</span>
-						{#if item.description && item.branch}<span class="flex flex-none items-center gap-1 font-mono text-small text-fg-muted"><Icon name="branch" size={14} />{item.branch}</span>{/if}
-					</span>
+					<span class="truncate pl-6 text-small text-fg-muted" title={item.description || undefined}>{item.description || (item.branch ? `Default branch ${item.branch}` : "No description")}</span>
 				</div>
 			{/each}
 		</div>

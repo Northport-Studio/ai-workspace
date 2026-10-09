@@ -12,7 +12,6 @@
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
-	import type { ProjectsPlace } from "#lib/state/layout.svelte.ts";
 	import { OVERLAY_BELOW, viewport } from "#lib/state/viewport.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
@@ -26,7 +25,7 @@
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
-	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
+	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
@@ -124,11 +123,12 @@
 
 	// ── Where the projects panel is, and the room the floating panels take ──
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
-	const place = $derived<ProjectsPlace>(containerSlug ? "project" : path.endsWith("/files") ? "files" : "board");
+	const place = $derived<"board" | "files" | "project">(containerSlug ? "project" : path.endsWith("/files") ? "files" : "board");
 	/** On the board the panel floats over its left edge (the board keeps its width); elsewhere it sits beside the page. */
 	// Only the board itself: another page of the workspace (Conflicts) keeps its left column clear.
 	const floatsOver = $derived(place === "board" && path === viewBase);
-	const projectsOpen = $derived(!!layout && layout.projects[place]);
+	// One setting for every page: collapsed beside a project, it is collapsed on the board and the files too.
+	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
 	/** A narrow window has no room for the panel or its rail: the projects are a drawer from the top bar. */
 	const drawerMode = $derived(viewport.narrow);
 	// Going somewhere (a project picked in the drawer, Back) closes the drawer.
@@ -155,7 +155,7 @@
 	const reserveBottom = $derived(!floatsOver && layout?.chat === "minimised" ? bottomInset : 0);
 	const insetRight = $derived(layout && contentWidth >= OVERLAY_BELOW ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
 	$effect(() =>
-		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleProjects(place)) }]),
+		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) }]),
 	);
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
@@ -175,7 +175,6 @@
 		},
 	});
 	const base = $derived(`/${orgSlug}/w/${slug}`);
-	const boardHref = (sheet: string | null) => (sheet ? `${base}?sheet=${encodeURIComponent(sheet)}` : base);
 	const needsYou = $derived((session?.containers ?? []).filter((c) => c.agentState === "awaiting_input").length);
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
@@ -247,12 +246,12 @@
 			<AppTopBar
 				{nav}
 				onshare={() => (shareOpen = true)}
+				onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })}
 				{orgSlug}
 				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
 				{workspace}
 				admin={orgAdmin}
 				links={[
-					{ label: "Board", href: base, current: place === "board" },
 					{ label: "Projects", href: session.containers[0] ? `${base}/c/${session.containers[0].slug}` : base, count: session.containers.length, current: place === "project" },
 					{ label: "Files", href: `${base}/files`, current: place === "files" },
 				]}
@@ -260,26 +259,6 @@
 				projects={drawerMode && !settingUp ? { count: session.containers.length, needsYou, open: layout.drawer, onopen: () => (layout.drawer = true) } : undefined}
 			>
 				{#snippet menus()}
-					<NavMenu
-						id="board"
-						label="Board"
-						current={place === "board"}
-						open={nav.menu === "board"}
-						ontoggle={(open) => nav.toggle("board", open)}
-						groups={nav.boardGroups(session!, boardHref)}
-						actions={[
-							...(session!.canEdit ? [{ id: "new-board", label: "New board", icon: "plus" as const }] : []),
-							{ id: "find", label: "Find on all boards", icon: "search" as const },
-						]}
-						description="A board is a shared surface of notes, files, links and repositories. Projects start from what you select on it."
-						searchLabel="Find a board"
-						query={nav.queries.board}
-						onquery={(q) => nav.setQuery("board", q)}
-						onaction={(action) => {
-							if (action.id === "find") palette.show();
-							if (action.id === "new-board") void session?.sheets?.create(`Board ${(session?.sheets?.items.length ?? 0) + 1}`).then((sheet) => session?.openSheet(sheet.id));
-						}}
-					/>
 					<NavMenu
 						id="projects"
 						label="Projects"
@@ -324,15 +303,13 @@
 				{/snippet}
 				{#snippet extra()}
 					<span class="hidden md:flex" data-presence><AvatarStack people={session!.everyone} /></span>
-					<!-- A phone has these as rows of the Menu panel instead (`menuRows`). -->
+					<!-- A phone has this as a row of the Menu panel instead (`menuRows`). -->
 					<span class="contents max-sm:hidden">
-						<FeedbackButton where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} />
 						<IconButton label="Workspace settings" onclick={() => openSettings("general")}><Icon name="gear" size={20} /></IconButton>
 					</span>
 					<Button variant="secondary" size="md" class="max-sm:hidden" onclick={() => (shareOpen = true)}>Share</Button>
 				{/snippet}
 				{#snippet menuRows(close)}
-					<FeedbackButton variant="menu" where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} onopen={close} />
 					<button type="button" class="flex min-h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" data-menu-settings onclick={() => (close(), openSettings("general"))}>
 						<Icon name="gear" size={16} class="text-fg-muted" />Workspace settings
 					</button>
@@ -345,7 +322,7 @@
 
 			<div class="relative flex min-h-0 flex-1">
 				{#if !settingUp && !floatsOver && !drawerMode}
-					<ContainersSidebar {session} open={projectsOpen} place="beside" ontoggle={(open) => layout.setProjects(place, open)} />
+					<ContainersSidebar {session} open={projectsOpen} place="beside" ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
@@ -378,7 +355,7 @@
 						{#if !settingUp && floatsOver && !drawerMode}
 							<!-- Over the board's left edge, under its toolbar row: the board keeps its full width. -->
 							<div class={["absolute left-3 top-[60px] z-30 flex", projectsOpen ? "bottom-3" : "max-h-[calc(100%-72px)]"]} data-sidebar-frame="left" data-floating="true">
-								<ContainersSidebar {session} open={projectsOpen} place="float" ontoggle={(open) => layout.setProjects(place, open)} />
+								<ContainersSidebar {session} open={projectsOpen} place="float" ontoggle={(open) => layout.setSidebar(open)} />
 							</div>
 						{/if}
 						{#if !settingUp && !viewport.phone}
@@ -406,19 +383,29 @@
 				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
 			{/if}
 			{#if settingsTab}
-				<SettingsDialog
-					{session}
-					tab={settingsTab}
-					project={page.url.searchParams.get(PROJECT_PARAM)}
-					ontab={(tab) => openSettings(tab)}
-					onsaved={saved}
-					onarchived={archived}
-					onshare={async () => {
-						await closeSettings();
-						shareOpen = true;
+				<!-- If the dialog itself fails, say so and close it: the workspace stays on screen, not the error page. -->
+				<svelte:boundary
+					onerror={(error) => {
+						console.error("workspace settings:", error);
+						toasts.show(`Workspace settings could not be opened: ${(error as Error)?.message || "something went wrong"}`, "error");
+						void closeSettings();
 					}}
-					onclose={() => closeSettings()}
-				/>
+				>
+					<SettingsDialog
+						{session}
+						tab={settingsTab}
+						project={page.url.searchParams.get(PROJECT_PARAM)}
+						ontab={(tab) => openSettings(tab)}
+						onsaved={saved}
+						onarchived={archived}
+						onshare={async () => {
+							await closeSettings();
+							shareOpen = true;
+						}}
+						onclose={() => closeSettings()}
+					/>
+					{#snippet failed()}{/snippet}
+				</svelte:boundary>
 			{/if}
 			<ContainerDialogs {session} />
 			{#if connectReposOpen && org.org}

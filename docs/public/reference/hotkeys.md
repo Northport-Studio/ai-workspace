@@ -33,10 +33,11 @@ and on the Files view. Inside a terminal or the code editor,
 | `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a block's title, a settings page or an action (New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
 | `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to a bar, or open it again. |
-| `⌘B` (Mac) or `Ctrl+B` | Collapse the projects sidebar to a rail, or expand it (below 900px wide: open or close the projects drawer). |
+| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (boards and projects) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close the projects drawer). |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
+Account settings open as a dialog over the page you are on.
 
 ## Views
 
@@ -114,7 +115,8 @@ a quote and ` ``` ` for code.
 | `Enter` | Send the message. While the agent is working it waits in the queue and goes next. |
 | `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
-| `⌘/Ctrl+Enter` | In **Write spec**: create the project. |
+| `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
+| `Enter` or `⌘/Ctrl+Enter` | In **Write spec**: create the project (`Shift+Enter` is a new line). |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
 
 ## In files

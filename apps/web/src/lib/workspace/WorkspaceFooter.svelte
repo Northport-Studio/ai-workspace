@@ -8,6 +8,7 @@
 	import { CommitDiff } from "#lib/state/commit-diff.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import CommitDiffOverlay from "./CommitDiffOverlay.svelte";
+	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 	import { relativeTime } from "./time.ts";
 
 	interface Props {
@@ -172,6 +173,7 @@
 		{/if}
 	{/snippet}
 	{#snippet right()}
+		<FeedbackButton variant="footer" where={{ orgId: session.workspace?.orgId, workspaceId: session.workspace?.id }} />
 		<span class="hidden items-center gap-1.5 px-2 text-small text-fg-muted sm:inline-flex" data-footer-runner><Icon name="server" size={16} /><span class="font-mono">{session.workspace?.runner?.name ?? "No runner"}</span></span>
 		<!-- One status for the connection, the runner and storage; the card it opens has the round trips, how busy the runner's machine is and the rest. -->
 		<span class="contents" data-footer-status data-lagging={lag ?? undefined} data-load={load?.level ?? "normal"} data-load-source={loadSource(load) ?? undefined}><FooterButton label={status.label} dot={status.dot} active={healthAnchor !== null} onclick={toggleHealth} /></span>

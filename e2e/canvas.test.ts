@@ -137,10 +137,10 @@ describe("the workspace canvas, shared by two people", () => {
 
 				const repo = await byId(page, ids.repo).innerText();
 				for (const part of ["Repository", "northport/atlas", "main", "2 highlights", "Explore & extract files"]) expect(repo).toContain(part);
-				// Cloned and ready: it offers what new projects get of it (a worktree to edit it in, or read-only), one of the two chosen.
-				const mode = byId(page, ids.repo).getByRole("radiogroup", { name: "New projects get" });
-				expect(await mode.getByRole("radio").allInnerTexts()).toEqual(["Worktree", "Read-only"]);
-				expect(await mode.locator("[role='radio'][aria-checked='true']").count()).toBe(1);
+				// Cloned and ready: its branch line says what new projects get of it (a worktree; "Mark as read-only" in its menu changes that), its head and its projects.
+				expect(await byId(page, ids.repo).locator("[data-repo-mode='worktree']").count()).toBe(1);
+				expect(await byId(page, ids.repo).locator("[data-repo-head]").count()).toBe(1);
+				expect(await byId(page, ids.repo).locator("[data-repo-projects]").count()).toBe(1);
 				const code = await byId(page, ids.code).innerText();
 				for (const part of ["File", "Read-only", "apps/web/src/users/BulkActionBar.tsx", ":1–14", "From northport/atlas"]) expect(code).toContain(part);
 				// The seeded project is in the projects panel (a rail on the board) and nothing on the canvas: no frame, no tiles, no "drop to link".
@@ -333,6 +333,22 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("hannah has a new block", () => topCount(hannah), (n) => n === before + 1);
 			const added = (await layout(alex)).map((entry) => entry.split("@")[0]!).find((id) => !known.has(id))!;
 			expect(await selectionOf(alex)).toEqual([added]);
+			// It opens to be written in, the caret in its empty title; "Title" and "Write something…" stand in the empty lines, in the pane and on the block.
+			await pane(alex).waitFor({ timeout: 5000 });
+			const placeholders = (page: Page, root: string) => page.locator(`${root} :is(.node-placeholder, .node-placeholder-line)`).evaluateAll((els) => els.map((el) => el.getAttribute("data-placeholder")));
+			await until("the pane's placeholders", () => placeholders(alex, "[data-expand-pane] [role='dialog']"), (p) => JSON.stringify(p) === JSON.stringify(["Title", "Write something…"]));
+			const caretInTitle = () =>
+				alex.evaluate(() => {
+					const node = document.getSelection()?.anchorNode;
+					const el = node instanceof Element ? node : (node?.parentElement ?? null);
+					return !!el?.closest("[data-expand-pane] :is(h1, h2, h3)");
+				});
+			await until("the caret is in the title", caretInTitle, (v) => v);
+			expect(await byId(hannah, added).locator("[data-note-placeholders], .node-placeholder").count()).toBeGreaterThan(0);
+			expect(await byId(hannah, added).innerText()).not.toContain("Empty note");
+			await alex.keyboard.press("Escape");
+			await until("the pane closed", () => pane(alex).count(), (n) => n === 0);
+			await until("the block shows the placeholders", () => placeholders(alex, `${TOP}[data-bid='${added}']`), (p) => p.length === 2);
 
 			await alex.keyboard.press("Delete");
 			await alex.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
@@ -413,6 +429,26 @@ describe("the workspace canvas, shared by two people", () => {
 			const bar = await selectionBar(alex);
 			expect(bar).toContain("2 blocks selected");
 			expect(bar).toContain("UI rules");
+			await alex.keyboard.press("Escape");
+
+			// A right-click on a block selects it and opens the same menu as its "…", at the pointer; on empty canvas, the canvas menu.
+			const thread = await boxOf(byId(alex, ids.thread));
+			await alex.mouse.click(thread.x + 100, thread.y + 12, { button: "right" });
+			const blockMenu = alex.getByRole("menu", { name: "More block actions" });
+			await blockMenu.waitFor({ timeout: 5000 });
+			expect(await selectionOf(alex)).toEqual([ids.thread]);
+			expect(await alex.getByRole("menu", { name: "Canvas" }).count()).toBe(0);
+			const fromRightClick = (await blockMenu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
+			await alex.keyboard.press("Escape");
+			await blockMenu.waitFor({ state: "detached", timeout: 5000 });
+			expect(fromRightClick).toEqual(await blockActionNames(byId(alex, ids.thread).getByRole("toolbar", { name: "Block actions" })));
+			expect(fromRightClick.slice(0, 2)).toEqual(["Expand", "Ask the agent"]);
+			expect(fromRightClick.at(-1)).toBe("Delete…");
+			const free = await emptySpot(alex);
+			await alex.mouse.click(free.x, free.y, { button: "right" });
+			await alex.getByRole("menu", { name: "Canvas" }).waitFor({ timeout: 5000 });
+			expect(await blockMenu.count()).toBe(0);
+			await alex.keyboard.press("Escape");
 			await alex.keyboard.press("Escape");
 		}),
 		60_000,
@@ -748,6 +784,14 @@ describe("the workspace canvas, shared by two people", () => {
 		"a block dragged out of a group is, once that is confirmed, a block on the canvas again, for both; a click on its tile still opens it",
 		journey("canvas-drag-out-of-context", both, async () => {
 			await alex.keyboard.press("Escape");
+			// The repositories added before brought the right of the board into view: the group comes out from under the projects rail.
+			const group = await boxOf(byId(alex, ids.rules));
+			if (group.x < 160) {
+				const area = await boxOf(alex.locator("[data-canvas-surface]"));
+				await alex.mouse.move(area.x + area.width / 2, area.y + area.height / 2);
+				await alex.mouse.wheel(group.x - 160, 0);
+				await until("the group is clear of the rail", () => boxOf(byId(alex, ids.rules)), (box) => box.x >= 150);
+			}
 			const before = await topCount(alex);
 			const tile = byId(alex, ids.rules).locator("[data-context-item]", { hasText: "Tokens only" });
 			const child = (await tile.getAttribute("data-context-item"))!;
@@ -1122,7 +1166,17 @@ describe("the workspace canvas, shared by two people", () => {
 		"after everyone leaves and comes back the canvas is the same, and the runner holds it as files",
 		journey("canvas-reload", both, async () => {
 			// A block's byline says how long ago it was made ("Alex, just now", "Alex, 1m ago"): that moves on with the clock, the rest may not.
-			const texts = async (page: Page) => (await page.locator(TOP).allInnerTexts()).map((t) => t.replace(/\s+/g, " ").replace(/, (just now|\d+\s?[a-z]+ ago)\b/g, "").trim()).sort();
+			// So does when a repository was last fetched; how many pull requests it has is read from GitHub again on each page.
+			const texts = async (page: Page) =>
+				(await page.locator(TOP).allInnerTexts())
+					.map((t) =>
+						t
+							.replace(/\s+/g, " ")
+							.replace(/(,|fetched) (just now|\d+\s?[a-z]+ ago)\b/g, "$1")
+							.replace(/\b(Pull requests|\d+ open pull requests?)\b/g, "")
+							.trim(),
+					)
+					.sort();
 			await alex.getByRole("group", { name: "Zoom" }).getByTitle("Reset to 100%").click();
 			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			// Fit mounts every block; the canvas only keeps what is near the view in the page.

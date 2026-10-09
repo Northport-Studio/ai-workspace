@@ -30,7 +30,7 @@ The quickest ways to add a block:
   button to see its key; `?` lists them all.
 - **Right-click.** Right-click an empty spot and pick Add note, Add link…,
   Add repository…, Add group or Upload files…. The block lands where you
-  clicked.
+  clicked. Right-click a block for everything it offers.
 
 Blocks can be grabbed anywhere to move them and resized from their corners
 and edges. While you drag, guide lines show when a block lines up with

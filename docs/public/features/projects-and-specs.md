@@ -22,12 +22,15 @@ covers:
 
 A **project** is one piece of work handed to an agent. It starts from a
 spec, runs in a container of its own, and ends with pull requests. Projects
-are listed in the projects sidebar, and in the **Projects** menu in the top
-bar. The sidebar collapses to a rail of status icons (`⌘B`, or `Ctrl+B`).
+are listed in the left sidebar, under the workspace's **Boards**, and in the
+**Projects** menu in the top bar. The sidebar collapses to a rail: a
+**Boards** button, then one status icon per project (`⌘B`, or `Ctrl+B`).
+Open or collapsed is one setting for the board, the Files view and every
+project page, and it is kept across reloads.
 On a window narrower than 900px, a phone or a tablet, there is no sidebar:
 the **Projects** button in the top bar (with the number of projects) opens
-the list as a drawer from the left. Pick a project to go to it; tap outside,
-press `Esc` or swipe the drawer to the left to close it.
+the boards and the projects as a drawer from the left. Pick one to go to it;
+tap outside, press `Esc` or swipe the drawer to the left to close it.
 
 ## Create a spec
 
@@ -39,16 +42,18 @@ start one with **New project** in the projects sidebar.
 
 The **Write spec** dialog has:
 
-- an instructions field for what the project should do, where you can
-  attach files, point at blocks, type `@` to attach a workspace file, use
-  `/attach` and `/model`, and dictate with the microphone button;
+- an instructions field for what the project should do: the chat's
+  composer, where you can attach files, type `@` to attach a workspace file,
+  use `/attach` and `/model`, and dictate with the microphone button. Its
+  send button (or `Enter`) creates the project;
 - the blocks it starts from, as chips you can remove, plus any
   [pinned blocks](chat.md#context), which are always included;
 - a **Repositories** list: for each repository, choose **new worktree** (the
   agent may change it) or **read-only** (it may only read it). Repositories
   that a selected repo or code block points at come first, marked **from
   context**: they are always checked out, as a worktree unless you switch
-  them to read-only;
+  them to read-only. A repository of a pinned block is checked and locked,
+  marked **pinned**: every new project gets it;
 - the agent and model to use.
 
 Choose **Create project**. You need a connected agent; see
@@ -99,8 +104,8 @@ The project page has the tabs **Context**, **Spec**, **Progress**,
 [Apps](apps.md) runs the project's apps), under the project's title,
 status, changed lines and **More** menu.
 **Terminal** in the footer opens a shell in the project
-([terminals](terminals.md)). To go back to the workspace board, choose
-**Board** in the top bar.
+([terminals](terminals.md)). To go back to the workspace board, choose a
+board under **Boards** in the sidebar.
 
 ### Rename a project
 
@@ -130,13 +135,30 @@ The bar under the spec offers **Discard** (deletes the project) and
 
 ## The project's context
 
-Blocks in a project's context are copies. Editing one marks it **Local edit**
-and shows a bar, "N block(s) edited only in this project", with **Discard**
-and **Sync to workspace** to write the changes back. A block made inside the
-project can be copied out with **Take into workspace**, in its action bar.
+The **Context** tab shows everything the agent works from:
 
-To add more context later, use **Link to project** on a workspace block, or
-drag the block onto the project's row in the sidebar. Linked blocks carry an
+- each repository, with its mode. Its name links to the repository on
+  GitHub, the branch to its tree on GitHub once it is pushed (otherwise it
+  says **not pushed**), and the changed lines to the **Git** tab;
+- the blocks taken from the board, as cards: a note's title and first
+  lines, a link's preview, a picture. Click a card to open the block (a
+  note in its editor); its **×** removes it from the project;
+- **Files**: **Upload files**, or drop files on the section, to put them in
+  the project's `uploads/` folder, where the agent can read them. Each is
+  listed with a link that opens it and a button that removes it.
+
+Blocks in a project's context are copies. Editing one marks it **Local edit**
+(**Edited here** on its card), and the Context tab says "N blocks edited
+here" with **Send update** to write the changes back to the workspace. A
+block made inside the project can be copied out with **Take into
+workspace**, in its action bar.
+
+To add more context later, choose **Add from workspace** on the Context
+tab: it shows the workspace board, small and read-only, to pick blocks from
+(ones already in the project are greyed out; **View full board** opens the
+board itself), and **Add to project** links them. You can also use **Link
+to project** on a workspace block, or drag the block onto the project's
+row in the sidebar. Linked blocks carry an
 **In N projects** badge. Pressing it lists the projects with their status;
 choose one to open it. Editors also find **Unlink from …** there.
 
@@ -157,7 +179,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   (or Retry, or a follow-up in the chat) continue where the work stopped,
   and another agent can pick it up;
 - the **Progress** tab shows those steps grouped by phase, with each
-  phase's count and the commit that finished it (without a progress file,
+  phase's count ("3/5 done") and the commit that finished it (without a progress file,
   the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
@@ -457,6 +479,6 @@ organization's [retention period](storage.md#retention).
 ## Chat log on the board
 
 To keep the conversation with the work, choose **Add chat log to board**
-in the chat's header, the project's menu or its sidebar row. It becomes a
+in the project's **More** menu or its sidebar row. It becomes a
 block on the workspace board and stays there even if the project is
 deleted. After that, the same item reads **Show chat log on board**.

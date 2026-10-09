@@ -22,13 +22,15 @@
 		onsearch?: () => void;
 		/** Share, in the phone's "Menu" panel on workspace pages (the bar hides its Share button there). */
 		onshare?: () => void;
-		/** More rows at the end of the "Menu" panel (on a phone: feedback, settings, notifications); `close` closes it. */
+		/** Send feedback, offered in the phone's "Menu" panel (the footer has no room for it there). */
+		onfeedback?: () => void;
+		/** More rows at the end of the "Menu" panel (on a phone: settings, notifications); `close` closes it. */
 		rows?: Snippet<[close: () => void]>;
 		/** A dot on the "Menu" button on a phone: something in the panel is unread. */
 		menuDot?: boolean;
 	}
 
-	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare, rows, menuDot = false }: Props = $props();
+	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare, onfeedback, rows, menuDot = false }: Props = $props();
 	const uid = $props.id();
 </script>
 
@@ -68,6 +70,11 @@
 			{#if onshare}
 				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-share onclick={() => (onmenu(false), onshare())}>
 					<Icon name="users" size={16} class="text-fg-muted" />Share
+				</button>
+			{/if}
+			{#if onfeedback}
+				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-feedback onclick={() => (onmenu(false), onfeedback())}>
+					<Icon name="megaphone" size={16} class="text-fg-muted" />Send feedback
 				</button>
 			{/if}
 			{#each links as link (link.href)}

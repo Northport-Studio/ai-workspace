@@ -255,20 +255,29 @@ describe("organization", () => {
 		}
 	}, 180_000);
 
-	test("Account has the settings layout: sections on the left, old links land on their section", async () => {
+	test("Account settings are a dialog with a tab per section; old account links land on their tab", async () => {
 		const page = await open("alex", "/account");
 		try {
-			await page.waitForSelector("[data-page='account'] [data-account-section='profile'] input[name='name']", T);
-			for (const id of ["profile", "security", "agents", "github"]) expect(await page.locator(`nav[aria-label='Account'] [data-settings-nav='${id}']`).count()).toBe(1);
-			await page.click("nav[aria-label='Account'] >> text=Security");
-			await page.waitForURL(/\/account\/security$/, T);
+			// `/account` opens the dialog over the dashboard.
+			await page.waitForSelector("[data-dialog='account-settings'] [data-account-section='profile'] input[name='name']", T);
+			await page.waitForURL(/\/northport\?account=profile$/, T);
+			for (const name of ["Profile", "Appearance", "Security", "Email", "Agents", "GitHub", "Integrations", "API keys"]) expect(await page.locator("[data-dialog='account-settings']").getByRole("tab", { name, exact: true }).count()).toBe(1);
+			await page.locator("[data-dialog='account-settings']").getByRole("tab", { name: "Security" }).click();
+			await page.waitForURL(/account=security$/, T);
 			await page.waitForSelector("[data-account-section='security'] [data-totp]", T);
 			await page.goto(`${e2e.baseUrl}/account#agents`);
-			await page.waitForURL(/\/account\/agents$/, T);
+			await page.waitForURL(/account=agents$/, T);
 			await page.waitForSelector("[data-account-section='agents'] [data-agent-list]", T);
-			await page.goto(`${e2e.baseUrl}/account#github`);
-			await page.waitForURL(/\/account\/github$/, T);
+			await page.goto(`${e2e.baseUrl}/account/github`);
+			await page.waitForURL(/account=github$/, T);
 			await page.waitForSelector("[data-account-section='github'] >> text=@alexkim", T);
+			// From the account menu of any page: the dialog opens over it.
+			await page.goto(`${e2e.baseUrl}/northport/runners`);
+			await page.locator("[data-account-menu]").click();
+			await page.getByRole("menuitem", { name: "Account settings" }).click();
+			await page.waitForURL(/\/northport\/runners\?account=profile$/, T);
+			await page.locator("[data-dialog='account-settings']").getByRole("button", { name: "Close account settings" }).click();
+			await page.waitForURL(/\/northport\/runners$/, T);
 		} catch (err) {
 			await snapshotFailure("org-account-layout", [page]);
 			throw err;

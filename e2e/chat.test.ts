@@ -72,10 +72,10 @@ async function sample(page: Page, forMs: number): Promise<number[]> {
 	}
 	return seen;
 }
-/** Back to the workspace board from anywhere in it: the top bar's Board menu, then the first board. */
+/** Back to the workspace board from anywhere in it: the first board in the left sidebar. */
 async function toBoard(page: Page) {
-	await page.locator("[data-nav-menu='board']").click();
-	await page.locator("[data-nav-panel='board'] [data-nav-item]").first().click();
+	await showProjects(page);
+	await page.locator("[data-sidebar='left'] [data-board-item]").first().click();
 	await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
 }
 const growing = (lengths: number[]) => lengths.every((n, i) => i === 0 || n > lengths[i - 1]!);
@@ -902,7 +902,7 @@ describe("the workspace chat", () => {
 				const waiting = alex.locator("[data-chat-waiting]");
 				await waiting.waitFor(T);
 				expect(await waiting.innerText()).toContain("Queued: position 1 on the runner");
-				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?settings=${runnerId}`);
+				expect(await waiting.locator("[data-chat-limit]").getAttribute("href")).toBe(`${e2e.path("/:org/runners")}?runner=${runnerId}`);
 				await waiting.locator("[data-chat-start-now]").click();
 				await until("the reply arrives while the other turn still runs", () => lastAgent(alex), (text) => text.includes("Started ahead of the queue."), 20_000);
 				expect((await e2e.api<ChatState>("hannah", `/v1/workspaces/${workspaceId}/chat`)).status).toBe("running");

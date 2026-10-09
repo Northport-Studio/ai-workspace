@@ -3,6 +3,7 @@
  * settings pages and the quick actions. It searches only what this tab already has. The workspace layout owns one and
  * draws it with the shared `CommandPalette`.
  */
+import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
@@ -108,7 +109,7 @@ export class CommandPalette {
 			}
 		}
 		for (const page of ACCOUNT_SECTIONS) {
-			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
+			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void openAccount(page.id) });
 		}
 		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 
@@ -125,7 +126,7 @@ export class CommandPalette {
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
 		action("sidebar", layout.leftOpen ? "Hide sidebar" : "Show sidebar", () => layout.toggleLeft(), { keywords: "projects panel left", suggested: false });
-		action("chat", layout.chat === "open" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
+		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
 		action("canvas", "Go to the board", () => void goto(base), { keywords: "home", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
@@ -144,7 +145,7 @@ export class CommandPalette {
 			}
 		}
 		for (const page of ACCOUNT_SECTIONS) {
-			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
+			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void openAccount(page.id) });
 		}
 		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines hosting apps domain", run: () => void goto(`/${orgSlug}/runners`) });
 		commands.push({ id: "action:new-workspace", section: "Actions", title: "Create workspace", suggested: true, run: () => this.context.newWorkspace() });
