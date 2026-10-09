@@ -10,6 +10,8 @@
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "#lib/runners/load.svelte.ts";
 	import RunnerLoadSettings from "#lib/runners/RunnerLoadSettings.svelte";
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
+	import RunnerHostingSettings from "#lib/runners/RunnerHostingSettings.svelte";
+	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 	import { type Platform, type RegisterStep, registerSteps, STUCK_COMMANDS, stillNotOnline, waitPhase, waitText } from "#lib/runners/register-steps.ts";
 
 	const org = getOrgState();
@@ -127,6 +129,34 @@
 
 	/** The load settings being typed, and the queue, of the runner whose Settings are open. */
 	let loadForm = $state<LoadForm | null>(null);
+	/** Its Hosting settings, followed live while the dialog is open. */
+	let hosting = $state<RunnerHostingState | null>(null);
+	$effect(() => hosting?.watch());
+
+	/** Where a runner's apps get addresses, for the badge on its row. */
+	const hostingBadge = (runner: Runner): string | undefined =>
+		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
+
+	async function saveHosting(runner: Runner) {
+		if (!hosting) return;
+		const ok = await hosting.save();
+		if (!ok) return;
+		void runners.load();
+		const h = hosting.hosting;
+		toasts.show(!h?.enabled ? `Hosting is off on ${runner.name}` : h.domain && h.domain.status !== "verified" ? `Saved. Create the DNS records for ${h.domain.domain}, then Verify.` : `Hosting saved on ${runner.name}`);
+	}
+
+	async function verifyHosting() {
+		if (!hosting) return;
+		const ok = await hosting.verify();
+		const d = hosting.hosting?.domain;
+		if (ok && d) toasts.show(d.status === "verified" ? `${d.domain} is verified: apps get addresses under it` : `${d.domain} is not verified yet${d.lastError ? `: ${d.lastError}` : ""}`, d.status === "verified" ? "default" : "error");
+	}
+
+	async function copyRecord(text: string) {
+		if (await copyText(text)) toasts.show("Copied");
+		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
+	}
 	let loadBusy = $state(false);
 	let queue = $state<RunnerQueueState | null>(null);
 
@@ -151,6 +181,7 @@
 		loadForm = new LoadForm(runner.load);
 		const scope = runners.queueScope(runner.id);
 		queue = scope ? new RunnerQueueState(scope) : null;
+		hosting = scope && scope.kind !== "workspace" ? new RunnerHostingState(() => scope) : null;
 		void queue?.load();
 		directUrl = runner.direct?.url ?? "";
 		limitText = runner.agentConcurrency === null ? "" : String(runner.agentConcurrency);
@@ -284,7 +315,7 @@
 <div class="flex flex-col gap-6" data-page="runners">
 	<PageHeader
 		title="Runners"
-		description="Machines that host workspace files, containers, worktrees and terminals. While a runner is offline, its workspaces are read-only."
+		description="Machines that host workspace files, containers, worktrees and terminals, and, with Hosting on, your workspaces' apps. While a runner is offline, its workspaces are read-only."
 	>
 		{#snippet action()}
 			<Button variant="primary" onclick={openRegister}><Icon name="plus" size={16} />Register runner</Button>
@@ -328,6 +359,9 @@
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
+					hosting={hostingBadge(runner)}
+					hostingOnly={!runner.hosting.acceptsWorkspaces}
+					edge={runner.hosting.edge}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}
@@ -520,6 +554,17 @@
 							{/if}
 						</div>
 					</SettingRow>
+					{#if hosting?.hosting && hosting.form}
+						<RunnerHostingSettings
+							hosting={hosting.hosting}
+							form={hosting.form}
+							busy={hosting.busy}
+							error={hosting.error}
+							oncopy={(text) => void copyRecord(text)}
+							onsave={() => settingsRunner && void saveHosting(settingsRunner)}
+							onverify={() => void verifyHosting()}
+						/>
+					{/if}
 					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
 						<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
 					</SettingRow>

@@ -260,7 +260,7 @@ const WORKTREES = `# Repositories in this project
 
 # Running apps
 
-This project's apps (a web front end, an API, a database) run on a hoster, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
+This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
 
 - \`yard app list\` shows them: state, hosted URLs, and "not on this branch" when this branch lacks an app's folder.
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).

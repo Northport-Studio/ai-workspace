@@ -4,8 +4,8 @@
  * that only grows. Values of the instance's secret variables are replaced
  * with `****` before a line is kept anywhere. Lines go out in batches as
  * `app.log` events, and the last run is also appended to
- * `<hoster dir>/logs/<instance>.log` (one JSON line each), so the backlog
- * survives a hoster restart; a new start truncates that file.
+ * `<hosting dir>/logs/<instance>.log` (one JSON line each), so the backlog
+ * survives a runner restart; a new start truncates that file.
  */
 import type { AppLogLine } from "@yard/shared/protocol";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

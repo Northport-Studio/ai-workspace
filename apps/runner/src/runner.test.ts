@@ -160,7 +160,7 @@ describe("repositories and worktrees", () => {
 		const wsFiles = (await t.call("git.files", { root: { workspaceId: WS, scope: "workspace" } })).files;
 		expect(wsFiles.some((f) => f.startsWith("repos/") || f.startsWith("bulk-select/atlas-clone/"))).toBe(false);
 
-		// A hoster gets the worktree as it is now: a changed file and a new one, not what git ignores; the index is untouched.
+		// The runner that hosts the apps gets the worktree as it is now: a changed file and a new one, not what git ignores; the index is untouched.
 		const s3 = startFakeS3();
 		try {
 			const worktreeFiles = worktreeDir(account, "bulk-select", "atlas-clone");
@@ -179,7 +179,7 @@ describe("repositories and worktrees", () => {
 			expect(text).toContain("new.ts");
 			expect(text).not.toContain("dist/out.js");
 			expect(await git(worktreeFiles, "status", "--porcelain")).toContain("?? new.ts");
-			// Nothing changed: the same sha, so a hoster does not rebuild.
+			// Nothing changed: the same sha, so hosting does not rebuild.
 			expect((await t.call("container.sourceArchive", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", url })).sha).toBe(packed.sha);
 			expect((await t.call("container.pathsExist", { workspaceId: WS, slug: "bulk-select", repo: "atlas-clone", paths: ["src", "web/Dockerfile", "../../etc"] })).missing).toEqual(["web/Dockerfile", "../../etc"]);
 			await git(worktreeFiles, "checkout", "--", "README.md");

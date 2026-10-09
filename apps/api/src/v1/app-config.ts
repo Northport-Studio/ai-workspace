@@ -23,8 +23,8 @@ const wsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/{repo}/{
 const wsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/{repo}/{name}", tags, summary: "Create or replace an app in the workspace layer (every project of the workspace sees it); disabled hides an org default", request: { params: WsApp, body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const wsDelete = createRoute({ method: "delete", path: "/workspaces/{ws}/apps/{repo}/{name}", tags, summary: "Remove an app from the workspace layer", request: { params: WsApp }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const saveDefault = createRoute({ method: "post", path: "/workspaces/{ws}/apps/{repo}/save-as-default", tags, summary: "Make the workspace's apps of a repository the org default for it (org admins)", request: { params: z.object({ ws: z.string(), repo: z.string() }) }, responses: { 200: jsonRes(AppConfigList), ...errorResponses } });
-const settingsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/settings", tags, summary: "Which hoster the workspace's apps run on", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
-const settingsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/settings", tags, summary: "Choose the hoster the workspace's apps run on (null: the org's, else an official one)", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutWorkspaceAppsSettingsBody) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
+const settingsGet = createRoute({ method: "get", path: "/workspaces/{ws}/apps/settings", tags, summary: "Which runner the workspace's apps run on", request: { params: z.object({ ws: z.string() }) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
+const settingsPut = createRoute({ method: "put", path: "/workspaces/{ws}/apps/settings", tags, summary: "Choose the runner the workspace's apps run on (null: its own runner if it hosts, else one of the org's)", request: { params: z.object({ ws: z.string() }), body: jsonBody(PutWorkspaceAppsSettingsBody) }, responses: { 200: jsonRes(WorkspaceAppsSettings), ...errorResponses } });
 const ctrGet = createRoute({ method: "get", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "A project-layer app config", request: { params: CtrApp }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const ctrPut = createRoute({ method: "put", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "Create or replace an app in the project layer (only this project sees it); disabled hides an inherited app here", request: { params: CtrApp, body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const ctrDelete = createRoute({ method: "delete", path: "/containers/{id}/apps/config/{repo}/{name}", tags, summary: "Remove an app from the project layer", request: { params: CtrApp }, responses: { 200: jsonRes(Ok), ...errorResponses } });
@@ -128,23 +128,24 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ configs: await Promise.all(rows.map(toDto)) }, 200);
 	});
 
-	const settingsOf = async (orgId: string, chosen: string | null) => ({
-		hosterId: chosen,
-		hosters: (await apps.hosterChoices(orgId)).map((h) => ({ id: h.id, name: h.name, domain: h.domain, online: deps.hosters.isOnline(h.id), kind: h.scope })),
+	const settingsOf = async (ws: typeof workspace.$inferSelect, userId: string, chosen: string | null) => ({
+		runnerId: chosen,
+		runners: await Promise.all((await apps.hostingChoices(ws, userId)).map((r) => apps.choiceDto(r))),
 	});
 
 	v1.openapi(settingsGet, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json(await settingsOf(scope.org.id, scope.workspace.appsHosterId), 200);
+		return c.json(await settingsOf(scope.workspace, scope.auth.user.id, scope.workspace.appsRunnerId), 200);
 	});
 
 	v1.openapi(settingsPut, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		const { hosterId } = c.req.valid("json");
-		if (hosterId && !(await apps.hosterChoices(scope.org.id)).some((h) => h.id === hosterId)) throw new RequestError(404, "hoster_not_found", "This organization has no such hoster.");
-		await db.update(workspace).set({ appsHosterId: hosterId }).where(eq(workspace.id, scope.workspace.id));
+		const { runnerId } = c.req.valid("json");
+		// Only a runner with hosting of this org (or the caller's own, for their own workspaces): never an official one.
+		if (runnerId && !(await apps.hostingChoices(scope.workspace, scope.auth.user.id)).some((r) => r.id === runnerId)) throw new RequestError(404, "runner_not_found", "No runner with hosting by that id is available to this workspace.");
+		await db.update(workspace).set({ appsRunnerId: runnerId }).where(eq(workspace.id, scope.workspace.id));
 		apps.configChanged(scope.workspace.id, null);
-		return c.json(await settingsOf(scope.org.id, hosterId), 200);
+		return c.json(await settingsOf(scope.workspace, scope.auth.user.id, runnerId), 200);
 	});
 
 	const projectOwner = async (c: Context<AppEnv>, id: string, need: "view" | "edit", slug: string) => {

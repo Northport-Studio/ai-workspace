@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Workspace settings → Apps: the hoster, the workspace's apps per repository, workspace env, and "Save as org default". */
+	/* Workspace settings → Apps: the runner they run on, the workspace's apps per repository, workspace env, and "Save as org default". */
 	import { untrack } from "svelte";
 	import { Banner, Button, EmptyState, EnvEditor, Select, SettingsListRow, SettingsSection, Spinner } from "@yard/shared/ui";
 	import ConfigDialog from "./ConfigDialog.svelte";
@@ -13,23 +13,29 @@
 
 	$effect(() => untrack(() => void apps.load()));
 
-	const ORG_DEFAULT = "__org__";
-	const hosterOptions = $derived([
-		{ value: ORG_DEFAULT, label: "Organization default" },
-		...(apps.settings?.hosters ?? []).map((hoster) => ({ value: hoster.id, label: hoster.name, hint: `${hoster.domain ? `*.${hoster.domain}, ` : ""}${hoster.online ? "online" : "offline"}` })),
+	const AUTOMATIC = "__auto__";
+	/** Where a runner's apps get their addresses: its verified domain, the free subdomain, both, or none yet. */
+	const whereText = (runner: { domain: string | null; edgeDomain: string | null }) =>
+		[runner.domain ? `*.${runner.domain}` : null, runner.edgeDomain ? `free subdomain on ${runner.edgeDomain}` : null].filter(Boolean).join(" and ") || "no verified domain yet";
+	const runnerOptions = $derived([
+		{ value: AUTOMATIC, label: "Automatic", hint: "This workspace's runner if it hosts, else one of the organization's" },
+		...(apps.settings?.runners ?? []).map((runner) => ({ value: runner.id, label: runner.name, hint: `${whereText(runner)}, ${runner.online ? "online" : "offline"}` })),
 	]);
 	const appRefs = $derived(apps.configs.map((config) => ({ repo: config.repo, name: config.name })));
 	const kindOf = (spec: { kind: string; engine?: string | null }) => (spec.kind === "database" && spec.engine ? `database, ${spec.engine}` : spec.kind);
 </script>
 
 <div class="contents" data-settings-apps>
-	<SettingsSection title="Hoster" description="Where this workspace's apps run. Each app gets its own address under the hoster's domain.">
+	<SettingsSection title="Runs on" description="The runner this workspace's apps run on: one of yours with Hosting on (Runners → Settings → Hosting). Each app gets its own address under that runner's verified domain, or a free subdomain.">
 		{#if !apps.settings}
 			{#if apps.error}<Banner tone="red">{apps.error}</Banner>{:else}<div class="flex justify-center py-[12px]"><Spinner size={12} /></div>{/if}
 		{:else}
-			<div data-apps-hoster-select>
-				<Select label="Hoster" full disabled={!apps.canEdit || apps.busy === "hoster"} value={apps.settings.hosterId ?? ORG_DEFAULT} options={hosterOptions} onchange={(value) => void apps.setHoster(value === ORG_DEFAULT ? null : value)} />
+			<div data-apps-runner-select>
+				<Select label="Runs on" full disabled={!apps.canEdit || apps.busy === "runner"} value={apps.settings.runnerId ?? AUTOMATIC} options={runnerOptions} onchange={(value) => void apps.setRunner(value === AUTOMATIC ? null : value)} />
 			</div>
+			{#if apps.settings.runners.length === 0}
+				<div data-apps-no-runner><Banner tone="amber">No runner of this organization has Hosting on yet. Turn it on in a runner's settings (Runners → Settings → Hosting) so apps can run.</Banner></div>
+			{/if}
 		{/if}
 	</SettingsSection>
 

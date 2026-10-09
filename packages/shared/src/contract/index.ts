@@ -14,3 +14,4 @@ export * from "./integrations.ts";
 export * from "./apps.ts";
 export * from "./sheet.ts";
 export * from "./tests.ts";
+export * from "./public-hosting.ts";

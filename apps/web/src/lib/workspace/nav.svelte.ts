@@ -3,7 +3,6 @@ import type { NavMenuAction, NavMenuGroup, NavMenuItem } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import type { OrgSummary } from "#lib/state/auth.svelte.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
-import { HostersState } from "#lib/state/hosters.svelte.ts";
 import { errorText, ROLE_LABEL } from "#lib/state/nav.ts";
 import { RunnersState } from "#lib/state/runners.svelte.ts";
 import { BucketsState } from "#lib/state/buckets.svelte.ts";
@@ -12,8 +11,8 @@ import { handOver, type WorkspaceDto, type WorkspaceSession } from "#lib/state/w
 import { WorkspacesState } from "#lib/state/workspaces.svelte.ts";
 import { GROUP_HEADING, groupProjects, nextStep, projectGroup, projectStatus } from "./project-groups.ts";
 
-/** The top bar's menus: the two switchers, then the level's own (Runners, Hosters, Settings; Board, Projects, Files). */
-export type MenuName = "org" | "workspace" | "runners" | "hosters" | "settings" | "board" | "projects" | "files";
+/** The top bar's menus: the two switchers, then the level's own (Runners, Settings; Board, Projects, Files). */
+export type MenuName = "org" | "workspace" | "runners" | "settings" | "board" | "projects" | "files";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const matches = (query: string, ...text: (string | null | undefined)[]) => {
@@ -32,7 +31,7 @@ export interface NeedsYouRow {
 
 /**
  * The top bar of the organisation and workspace pages: which menu is open (one at a time), what is typed in each
- * menu's search, the organisation's workspaces, runners and hosters, the projects that need you across workspaces,
+ * menu's search, the organisation's workspaces and runners, the projects that need you across workspaces,
  * and the "New workspace" dialog. The layout owns one.
  */
 export class WorkspaceNav {
@@ -40,7 +39,7 @@ export class WorkspaceNav {
 	menu = $state<MenuName | null>(null);
 	/** The phone's "Menu" panel. */
 	mobileOpen = $state(false);
-	queries = $state<Record<MenuName, string>>({ org: "", workspace: "", runners: "", hosters: "", settings: "", board: "", projects: "", files: "" });
+	queries = $state<Record<MenuName, string>>({ org: "", workspace: "", runners: "", settings: "", board: "", projects: "", files: "" });
 	/** "New workspace…" was chosen: the dialog is open. */
 	newOpen = $state(false);
 	creating = $state(false);
@@ -51,7 +50,6 @@ export class WorkspaceNav {
 
 	readonly workspaces: WorkspacesState;
 	readonly runners: RunnersState;
-	readonly hosters: HostersState;
 	/** Buckets a new workspace can be made in. */
 	readonly buckets: BucketsState;
 
@@ -61,7 +59,6 @@ export class WorkspaceNav {
 	) {
 		this.workspaces = new WorkspacesState(orgId);
 		this.runners = new RunnersState(orgId);
-		this.hosters = new HostersState(orgId);
 		this.buckets = new BucketsState(() => {
 			const id = orgId();
 			return id ? { kind: "org", orgId: id } : null;
@@ -82,7 +79,6 @@ export class WorkspaceNav {
 			void this.loadProjects();
 		}
 		if (menu === "runners") void this.runners.load();
-		if (menu === "hosters") void this.hosters.load();
 	}
 
 	setQuery(menu: MenuName, query: string): void {
@@ -196,14 +192,6 @@ export class WorkspaceNav {
 				detail: plural(r.workspaceCount, "workspace"),
 				meta: r.capabilities ? `${r.capabilities.cpus} CPU, ${Math.round(r.capabilities.memBytes / 2 ** 30)} GB${r.capabilities.gpu.length ? `, ${r.capabilities.gpu.length} GPU` : ""}` : "Waiting for its first connection",
 			}));
-		return [{ items }];
-	}
-
-	hosterGroups(): NavMenuGroup[] {
-		const query = this.queries.hosters;
-		const items: NavMenuItem[] = this.hosters.hosters
-			.filter((h) => matches(query, h.name))
-			.map((h) => ({ id: h.id, name: h.name, href: `/${this.orgSlug()}/hosters#${h.id}`, status: h.online ? { label: "Online", tone: "ok" as const } : { label: "Offline", tone: "danger" as const } }));
 		return [{ items }];
 	}
 

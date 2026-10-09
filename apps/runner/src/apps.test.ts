@@ -1,6 +1,7 @@
 /**
- * Apps in projects (docs/hoster.md), through the real API and a real runner,
- * with a stand-in hoster on the hoster link: config layers across projects,
+ * Apps in projects (docs/hosting.md), through the real API and a real runner,
+ * with a stand-in hosting runner on the runner link (another runner of the
+ * org, with hosting on and its domain verified): config layers across projects,
  * "not on this branch", the source packed from a worktree, env precedence,
  * secrets, reset and data, tickets for team apps, the project's lifecycle,
  * and the `yard app` commands from a box.
@@ -10,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Container, ProjectApps } from "@yard/shared/contract";
-import { HOSTER_PROTOCOL_VERSION, type HosterAppRequest, HosterLinkMessage } from "@yard/shared/protocol";
+import { type HostedAppRequest, LINK_PROTOCOL_VERSION, LinkMessage } from "@yard/shared/protocol";
 import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3 } from "@yard/shared/testing";
 import type { BoxSpec } from "./box/driver.ts";
 import { loadDevice } from "./device.ts";
@@ -20,8 +21,8 @@ import { bootStack, type Person, type TestStack, until } from "./testing/stack.t
 
 const DOMAIN = "preview.northport.dev";
 
-/** A hoster that runs nothing: it records what it is asked and answers as a healthy one would. */
-class FakeHoster {
+/** A runner with hosting that runs nothing: it records what it is asked and answers as a healthy one would. */
+class FakeHostingRunner {
 	calls: { method: string; params: any }[] = [];
 	ws!: WebSocket;
 	connected = false;
@@ -30,15 +31,14 @@ class FakeHoster {
 	built = new Map<string, string>();
 
 	async connect(apiUrl: string, token: string) {
-		const dir = mkdtempSync(join(tmpdir(), "yard-fake-hoster-"));
-		const device = await loadDevice(dir, hostExec, { machineId: "hoster-box", hostname: "hoster-box" });
-		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/hoster`, { headers: { authorization: `Bearer ${token}` } } as never);
+		const dir = mkdtempSync(join(tmpdir(), "yard-fake-hosting-"));
+		const device = await loadDevice(dir, hostExec, { machineId: "hosting-box", hostname: "hosting-box" });
+		this.ws = new WebSocket(`${apiUrl.replace(/^http/, "ws")}/ws/runner`, { headers: { authorization: `Bearer ${token}` } } as never);
 		const send = (m: unknown) => this.ws.send(JSON.stringify(m));
-		this.ws.addEventListener("open", () =>
-			send({ type: "hello", protocol: HOSTER_PROTOCOL_VERSION, version: "0.10.0", domain: DOMAIN, tls: "off", capabilities: { maxApps: 10, buildCpus: 2, memoryMb: 2048, os: "linux", arch: "x64", hostname: "hoster-box" }, device: device.info }),
-		);
+		const capabilities = { os: "linux", arch: "x64", hostname: "hosting-box", cpus: 2, memBytes: 2 ** 31, docker: "27.0", gpu: [], display: false, driver: "docker", posixMode: "off", hosting: { docker: true, maxApps: 10 } };
+		this.ws.addEventListener("open", () => send({ type: "hello", protocol: LINK_PROTOCOL_VERSION, version: "0.30.0", capabilities, instance: "fake-hosting", device: device.info }));
 		this.ws.addEventListener("message", async (event) => {
-			const m = HosterLinkMessage.parse(JSON.parse(String(event.data)));
+			const m = LinkMessage.parse(JSON.parse(String(event.data)));
 			if (m.type === "challenge") send({ type: "proof", signature: await device.sign(m.nonce) });
 			else if (m.type === "welcome") this.connected = true;
 			else if (m.type === "ping") send({ type: "pong", t: m.t });
@@ -57,6 +57,8 @@ class FakeHoster {
 	private answer(method: string, p: any): unknown {
 		const status = (state: string) => ({ instanceId: p.instanceId, state, error: null, sourceSha: p.source?.sha ?? null });
 		switch (method) {
+			case "hosting.configure":
+				return { enabled: p.enabled, docker: true, proxy: p.enabled ? "up" : "off", ports: ["0.0.0.0:443"], certificate: "none", originCertificate: null, fingerprint: null, tunnel: "off", tunnels: null, maxApps: 10, lastError: null };
 			case "app.start":
 			case "app.restart": {
 				const rebuilt = this.built.get(p.instanceId) !== (p.source?.sha ?? "db");
@@ -89,7 +91,7 @@ class FakeHoster {
 		this.ws.send(JSON.stringify({ type: "event", name, payload }));
 	}
 
-	/** Calls the API over the link, as the hoster's forward-auth does. */
+	/** Calls the API over the link, as hosting's forward-auth does. */
 	call(method: string, params: unknown): Promise<any> {
 		const id = `f${this.seq++}`;
 		return new Promise((resolve) => {
@@ -114,7 +116,7 @@ let wsId: string;
 let runner: { runnerId: string; test: TestRunner };
 let projectA: Container;
 let projectB: Container;
-const hoster = new FakeHoster();
+const hosting = new FakeHostingRunner();
 const events: { channel: string; name: string; payload: any }[] = [];
 const releases: (() => void)[] = [];
 
@@ -152,15 +154,21 @@ beforeAll(async () => {
 	mkdirSync(join(home, projectA.slug, "atlas", "web"), { recursive: true });
 	writeFileSync(join(home, projectA.slug, "atlas", "web", "server.ts"), "Bun.serve({ port: 3000 }) // uncommitted\n");
 
-	const created = await alex.json<{ token: string }>(`/v1/orgs/${orgId}/hosters`, { json: { name: "preview-01" } });
-	await hoster.connect(stack.url, created.token);
-	await until(() => hoster.connected, 8000, "the hoster");
+	// Another runner of the org hosts the apps: hosting on, hosting-only, its domain verified by its TXT record.
+	const created = await alex.json<{ runner: { id: string }; token: string }>(`/v1/orgs/${orgId}/runners`, { json: { name: "preview-01" } });
+	const settings = await alex.json<{ domain: { status: string; records: { type: string; value: string | null }[] } }>(`/v1/orgs/${orgId}/runners/${created.runner.id}/hosting`, { method: "PUT", json: { enabled: true, domain: DOMAIN, acceptsWorkspaces: false } });
+	expect(settings.domain.status).toBe("pending");
+	const txt = settings.domain.records.find((r) => r.type === "TXT")!.value!;
+	stack.api.deps.hosting.domains.resolveTxt = async (name) => (name === `_yard-verify.${DOMAIN}` ? [[txt]] : []);
+	expect((await alex.json<{ domain: { status: string } }>(`/v1/orgs/${orgId}/runners/${created.runner.id}/hosting/verify`, { method: "POST", json: {} })).domain.status).toBe("verified");
+	await hosting.connect(stack.url, created.token);
+	await until(() => hosting.connected, 8000, "the hosting runner");
 	for (const channel of [`ws:${wsId}`, `ctr:${projectA.id}`, `ctr:${projectB.id}`]) stack.api.deps.broker.subscribe(channel, { send: (text) => events.push({ channel, ...JSON.parse(text) }) });
 }, 120_000);
 
 afterAll(async () => {
 	for (const release of releases) release();
-	hoster.ws?.close();
+	hosting.ws?.close();
 	await stack?.stop();
 	gh?.stop();
 	s3?.stop();
@@ -196,12 +204,12 @@ describe("apps in projects", () => {
 	test("start packs the worktree as it is now, starts the database first, and the URL is per app, project and repo", async () => {
 		const res = await post(projectA, "atlas/web/start");
 		expect(res.status).toBe(200);
-		const starts = hoster.calls.filter((c) => c.method === "app.start").map((c) => c.params as HosterAppRequest);
+		const starts = hosting.calls.filter((c) => c.method === "app.start").map((c) => c.params as HostedAppRequest);
 		expect(starts.map((s) => s.app.name)).toEqual(["db", "web"]);
-		const [db, w] = starts as [HosterAppRequest, HosterAppRequest];
+		const [db, w] = starts as [HostedAppRequest, HostedAppRequest];
 		expect(db.source).toBeNull();
 		expect(db.volumes[0]!.volume).toContain(`yard-vol-${projectA.id}-atlas-db`.toLowerCase());
-		expect(w.hosts).toEqual([{ port: "web", host: `web-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team" }]);
+		expect(w.hosts).toEqual([{ port: "web", host: `web-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team", edge: false }]);
 		const tarball = Bun.gunzipSync(new Uint8Array(await (await fetch(w.source!.url)).arrayBuffer()));
 		expect(new TextDecoder().decode(tarball)).toContain("// uncommitted");
 		expect(w.env.DATABASE_URL).toBe(`postgres://${db.db!.user}:${encodeURIComponent(db.db!.password)}@db-atlas:5432/${db.db!.database}`);
@@ -209,19 +217,19 @@ describe("apps in projects", () => {
 		expect(w.env.GREETING).toBe(`hello https://web-${projectA.slug}-atlas.${DOMAIN}`);
 		expect(w.env).toMatchObject({ PORT: "3000", HOST: "0.0.0.0", PUBLIC_URL: `https://web-${projectA.slug}-atlas.${DOMAIN}` });
 		await until(async () => (await app(projectA, "web"))?.instance?.state === "running", 5000, "running");
-		expect((await app(projectA, "web"))!.instance!.urls).toEqual([{ port: "web", url: `https://web-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team" }]);
+		expect((await app(projectA, "web"))!.instance!.urls).toEqual([{ port: "web", url: `https://web-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team", kind: "domain" }]);
 		expect(events.some((e) => e.channel === `ctr:${projectA.id}` && e.name === "app.status" && e.payload.instance?.state === "running")).toBe(true);
 	});
 
 	test("restart without changes sends the same source sha; a second public port gets its own host", async () => {
-		const first = (hoster.last("app.start") as HosterAppRequest).source!.sha;
+		const first = (hosting.last("app.start") as HostedAppRequest).source!.sha;
 		await post(projectA, "atlas/web/restart");
-		expect((hoster.last("app.restart") as HosterAppRequest).source!.sha).toBe(first);
+		expect((hosting.last("app.restart") as HostedAppRequest).source!.sha).toBe(first);
 		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: { ...web, ports: [{ name: "site", port: 3000 }, { name: "admin", port: 3001, visibility: "public" }] } } });
 		await post(projectA, "atlas/web/restart");
-		expect((hoster.last("app.restart") as HosterAppRequest).hosts).toEqual([
-			{ port: "site", host: `web-site-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team" },
-			{ port: "admin", host: `web-admin-${projectA.slug}-atlas.${DOMAIN}`, visibility: "public" },
+		expect((hosting.last("app.restart") as HostedAppRequest).hosts).toEqual([
+			{ port: "site", host: `web-site-${projectA.slug}-atlas.${DOMAIN}`, visibility: "team", edge: false },
+			{ port: "admin", host: `web-admin-${projectA.slug}-atlas.${DOMAIN}`, visibility: "public", edge: false },
 		]);
 		await alex.json(`/v1/workspaces/${wsId}/apps/atlas/web`, { method: "PUT", json: { spec: web } });
 	});
@@ -229,7 +237,7 @@ describe("apps in projects", () => {
 	test("env: the project wins over the workspace, which wins over the app; secrets never come back", async () => {
 		const envOf = async () => {
 			await post(projectA, "atlas/web/restart");
-			return (hoster.last("app.restart") as HosterAppRequest).env;
+			return (hosting.last("app.restart") as HostedAppRequest).env;
 		};
 		expect((await envOf()).FOO).toBe("app");
 		await alex.json(`/v1/workspaces/${wsId}/apps/env`, { method: "PUT", json: { entries: [{ name: "FOO", value: "workspace" }, { name: "API_KEY", value: "sk-very-secret", secret: true }] } });
@@ -237,7 +245,7 @@ describe("apps in projects", () => {
 		const withProject = await envOf();
 		expect(withProject.FOO).toBe("project");
 		expect(withProject.API_KEY).toBe("sk-very-secret");
-		expect((hoster.last("app.restart") as HosterAppRequest).secretNames).toContain("API_KEY");
+		expect((hosting.last("app.restart") as HostedAppRequest).secretNames).toContain("API_KEY");
 		await alex.json(`/v1/containers/${projectA.id}/apps/env`, { method: "PUT", json: { entries: [] } });
 		expect((await envOf()).FOO).toBe("workspace");
 		const listed = await alex.request(`/v1/workspaces/${wsId}/apps/env`);
@@ -250,17 +258,17 @@ describe("apps in projects", () => {
 		// Whoever starts it, the env is the same.
 		const byAlex = await envOf();
 		await post(projectA, "atlas/web/restart", {}, hannah);
-		expect((hoster.last("app.restart") as HosterAppRequest).env).toEqual(byAlex);
+		expect((hosting.last("app.restart") as HostedAppRequest).env).toEqual(byAlex);
 	});
 
-	test("logs and the data browser go through the hoster; writes are refused", async () => {
+	test("logs and the data browser go through the hosting runner; writes are refused", async () => {
 		expect((await alex.json<{ lines: { text: string }[] }>(`/v1/containers/${projectA.id}/apps/atlas/web/logs`)).lines.map((l) => l.text)).toEqual(["installing", "listening on 3000"]);
 		const instanceId = (await app(projectA, "web"))!.instance!.id;
-		hoster.emit("app.log", { instanceId, lines: [{ seq: 3, t: Date.now(), stream: "run", text: "GET /" }] });
+		hosting.emit("app.log", { instanceId, lines: [{ seq: 3, t: Date.now(), stream: "run", text: "GET /" }] });
 		await until(() => events.some((e) => e.name === "app.log" && e.payload.lines[0]?.text === "GET /" && e.payload.name === "web"), 3000, "the live line");
 		await until(async () => (await app(projectA, "db"))?.instance?.state === "running", 3000, "db running");
 		expect((await alex.json(`/v1/containers/${projectA.id}/apps/atlas/db/db/tables`)).tables).toEqual([{ schema: "public", name: "users", rows: 2 }]);
-		expect(hoster.last("app.db.tables").db.user).toBe("app");
+		expect(hosting.last("app.db.tables").db.user).toBe("app");
 		expect((await alex.json(`/v1/containers/${projectA.id}/apps/atlas/db/db/rows?table=users`)).rows).toEqual([["1", "a@x.dev"]]);
 		expect((await alex.request(`/v1/containers/${projectA.id}/apps/atlas/db/db/rows?table=nope`)).status).toBe(400);
 		const write = await alex.request(`/v1/containers/${projectA.id}/apps/atlas/db/db/query`, { method: "POST", json: { sql: "drop table users" } });
@@ -274,10 +282,10 @@ describe("apps in projects", () => {
 		expect(ticket.redirect).toStartWith(`https://web-${projectA.slug}-atlas.${DOMAIN}/__yard/auth?ticket=`);
 		expect(decodeURIComponent(ticket.redirect)).toContain("next=/dashboard?x=1");
 		const host = `web-${projectA.slug}-atlas.${DOMAIN}`;
-		expect((await hoster.call("auth.check", { ticket: ticket.ticket, host })).result).toMatchObject({ ok: true });
+		expect((await hosting.call("auth.check", { ticket: ticket.ticket, host })).result).toMatchObject({ ok: true });
 		// The same ticket on a sibling's host, or tampered with, opens nothing.
-		expect((await hoster.call("auth.check", { ticket: ticket.ticket, host: `db-${projectA.slug}-atlas.${DOMAIN}` })).result).toMatchObject({ ok: false });
-		expect((await hoster.call("auth.check", { ticket: `${ticket.ticket}x`, host })).result).toMatchObject({ ok: false });
+		expect((await hosting.call("auth.check", { ticket: ticket.ticket, host: `db-${projectA.slug}-atlas.${DOMAIN}` })).result).toMatchObject({ ok: false });
+		expect((await hosting.call("auth.check", { ticket: `${ticket.ticket}x`, host })).result).toMatchObject({ ok: false });
 		expect((await mallory.request("/v1/hosted/auth/ticket", { method: "POST", json: { url } })).status).toBe(404);
 	});
 
@@ -334,23 +342,23 @@ describe("apps in projects", () => {
 	test("reset keeps or drops a database's data; closing a project stops its apps, deleting it removes them", async () => {
 		const creds = () => stack.api.deps.db.query.hostedDbCredential.findMany();
 		await post(projectA, "atlas/db/reset", { keepData: true });
-		expect(hoster.last("app.reset")).toMatchObject({ keepData: true });
+		expect(hosting.last("app.reset")).toMatchObject({ keepData: true });
 		expect((await creds()).length).toBe(1);
 		await post(projectA, "atlas/db/start");
-		const password = (hoster.last("app.start") as HosterAppRequest).db!.password;
+		const password = (hosting.last("app.start") as HostedAppRequest).db!.password;
 		await post(projectA, "atlas/db/reset", { keepData: false });
-		expect(hoster.last("app.reset")).toMatchObject({ keepData: false, volumes: [expect.stringContaining("-atlas-db")] });
+		expect(hosting.last("app.reset")).toMatchObject({ keepData: false, volumes: [expect.stringContaining("-atlas-db")] });
 		expect((await creds()).length).toBe(0);
 		await post(projectA, "atlas/db/start");
-		expect((hoster.last("app.start") as HosterAppRequest).db!.password).not.toBe(password);
+		expect((hosting.last("app.start") as HostedAppRequest).db!.password).not.toBe(password);
 
 		await post(projectA, "atlas/web/start");
-		const stopsBefore = hoster.calls.filter((c) => c.method === "app.stop").length;
+		const stopsBefore = hosting.calls.filter((c) => c.method === "app.stop").length;
 		await alex.json(`/v1/containers/${projectA.id}/close?force=true`, { method: "POST", json: {} });
-		expect(hoster.calls.filter((c) => c.method === "app.stop").length).toBeGreaterThan(stopsBefore);
-		const resetsBefore = hoster.calls.filter((c) => c.method === "app.reset").length;
+		expect(hosting.calls.filter((c) => c.method === "app.stop").length).toBeGreaterThan(stopsBefore);
+		const resetsBefore = hosting.calls.filter((c) => c.method === "app.reset").length;
 		expect((await alex.request(`/v1/containers/${projectA.id}?force=true`, { method: "DELETE" })).status).toBe(200);
-		expect(hoster.calls.filter((c) => c.method === "app.reset").length).toBeGreaterThanOrEqual(resetsBefore + 2);
-		expect(hoster.last("app.network.remove")).toMatchObject({ network: expect.stringContaining("yard-net-") });
+		expect(hosting.calls.filter((c) => c.method === "app.reset").length).toBeGreaterThanOrEqual(resetsBefore + 2);
+		expect(hosting.last("app.network.remove")).toMatchObject({ network: expect.stringContaining("yard-net-") });
 	}, 60_000);
 });

@@ -33,6 +33,8 @@ export const Org = z
 		allowedEmailDomains: z.array(z.string()),
 		/** Agents may send feedback about their environment to Yard themselves (`yard feedback`); off by default. */
 		agentFeedback: z.boolean(),
+		/** Free names on the public edge read `<app>-<repo>-<org>` instead of `<app>-<random id>`; off by default. */
+		publicReadableNames: z.boolean(),
 		role: OrgRole,
 		memberCount: z.number().int(),
 		createdAt: z.string(),
@@ -52,6 +54,7 @@ export const UpdateOrgBody = z
 		defaultEffort: z.string().max(20).nullable(),
 		allowedEmailDomains: z.array(EmailDomain).max(20),
 		agentFeedback: z.boolean(),
+		publicReadableNames: z.boolean(),
 	})
 	.partial()
 	.meta({ id: "UpdateOrgBody" });

@@ -3,7 +3,7 @@
 		seq: number;
 		/** Milliseconds since the epoch. */
 		t: number;
-		/** `build`: fetching and building; `run`: the app itself; `system`: the hoster. */
+		/** `build`: fetching and building; `run`: the app itself; `system`: the runner's hosting. */
 		stream: "build" | "run" | "system";
 		text: string;
 	}

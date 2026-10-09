@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, HosterRow, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -392,7 +392,7 @@
 		<NavMenu id="demo-ws" kind="switcher" label="Asset library" open={topMenu === "ws" && theme === "light"} ontoggle={(open) => toggleTop("ws", open)} groups={filterGroups(WORKSPACE_GROUPS, topQueryOf("ws"))} actions={WORKSPACE_ACTIONS} description="A workspace is one board, its repositories and the projects agents work on." searchLabel="Find a workspace" query={topQueryOf("ws")} onquery={(q) => setTopQuery("ws", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
 		<NavMenu id="demo-projects" label="Projects" count={3} countLabel="open projects" current open={topMenu === "projects" && theme === "light"} ontoggle={(open) => toggleTop("projects", open)} groups={filterGroups(PROJECT_GROUPS, topQueryOf("projects"))} actions={PROJECT_ACTIONS} description="Each project is one task: a spec, its branches and the agent working on it." searchLabel="Find a project" query={topQueryOf("projects")} onquery={(q) => setTopQuery("projects", q)} onselect={(item) => (topEvent = item.name)} onaction={(action) => (topEvent = action.label)} />
 		<NavMenu id="demo-runners" label="Runners" count={2} countLabel="runners" open={topMenu === "runners" && theme === "light"} ontoggle={(open) => toggleTop("runners", open)} groups={filterGroups(RUNNER_GROUPS, topQueryOf("runners"))} description="Runners are the machines that host workspaces." searchLabel="Find a runner" query={topQueryOf("runners")} onquery={(q) => setTopQuery("runners", q)} />
-		<NavMenu id="demo-loading" label="Hosters" open={topMenu === "loading" && theme === "light"} ontoggle={(open) => toggleTop("loading", open)} groups={[]} loading query="" onquery={() => {}} />
+		<NavMenu id="demo-loading" label="Projects" open={topMenu === "loading" && theme === "light"} ontoggle={(open) => toggleTop("loading", open)} groups={[]} loading query="" onquery={() => {}} />
 		<NavMenu id="demo-empty" label="Settings" open={topMenu === "empty" && theme === "light"} ontoggle={(open) => toggleTop("empty", open)} groups={[]} empty="No settings match." query="" onquery={() => {}} />
 	{/snippet}
 </Demo>
@@ -1122,7 +1122,7 @@
 	</div>
 </Demo>
 
-<Demo name="RunnerRow" note="official, pro, org, personal; offline; a data directory problem; trailing actions" column>
+<Demo name="RunnerRow" note="official, pro, org, personal; offline; a data directory problem; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU, 64 GB, A10G GPU, metered" workspaces={1} online />
 	<RunnerRow name="northport-mac-02" kind="org" spec="macOS, 10 CPU, 32 GB, v0.1.0" workspaces={3} online notice="Update available: 0.2.0 (you have 0.1.0)">
@@ -1136,14 +1136,31 @@
 	<RunnerRow name="yard-server-01" kind="org" spec="Linux, 16 CPU, 64 GB" workspaces={0} online={false} lastSeen="3h ago">
 		{#snippet trailing()}<Button size="sm" variant="secondary">Remove</Button>{/snippet}
 	</RunnerRow>
+	<RunnerRow name="preview-01" kind="org" spec="Linux, 8 CPU, 32 GB, v0.31.0" workspaces={0} online hosting="apps.northport.dev" hostingOnly />
+	<RunnerRow name="alex-laptop" kind="personal" owner="Alex" spec="macOS, 10 CPU, 32 GB" workspaces={2} online hosting="yrd.sh" />
+	<RunnerRow name="yard-edge" kind="official" spec="Linux, 4 vCPU, 8 GB" workspaces={0} online edge />
 </Demo>
 
-<Demo name="HosterRow" note="online with its domain; offline; registered but never connected" column>
-	<HosterRow name="preview-01" domain="preview.northport.dev" detail="TLS manual, v0.7.0, box-a" online device="pinned" />
-	<HosterRow name="preview-02" domain="apps.northport.dev" detail="TLS off, v0.7.0, edge-02" online={false} lastSeen="2h ago" device="pinned" />
-	<HosterRow name="preview-03" domain={null} detail="registered" online={false} device="unpinned">
-		{#snippet trailing()}<Button size="sm" variant="secondary">Settings</Button>{/snippet}
-	</HosterRow>
+<Demo name="DnsRecordList" note="the records a runner's hosting domain needs: the TXT record with its token, the domain and the wildcard" column>
+	<div class="flex max-w-[560px] flex-col gap-[12px]">
+		<DnsRecordList
+			records={[
+				{ type: "TXT", name: "_yard-verify.apps.northport.dev", value: "yard-verify=9f2c41b07a3e4d58b1c6e0f2a7d3b915", purpose: "Proves this runner may serve the domain." },
+				{ type: "A", name: "apps.northport.dev", value: null, purpose: "The domain itself → the runner's machine (A/AAAA, or a CNAME to it)." },
+				{ type: "A", name: "*.apps.northport.dev", value: null, purpose: "Every app under it → the same machine." },
+			]}
+			oncopy={() => {}}
+		/>
+	</div>
+</Demo>
+
+<Demo name="DomainStatus" note="pending with what the last check found; verified; lapsed inside its grace period; failed" column>
+	<div class="flex max-w-[560px] flex-col gap-[14px]">
+		<DomainStatus domain="apps.northport.dev" status="pending" lastError="_yard-verify.apps.northport.dev has no TXT record." checked="2m ago" />
+		<DomainStatus domain="apps.northport.dev" status="verified" method="txt" checked="3h ago" />
+		<DomainStatus domain="preview.northport.dev" status="pending" graceUntil="16 Oct" lastError="_yard-verify.preview.northport.dev has no TXT record." />
+		<DomainStatus domain="old.northport.dev" status="failed" lastError="_yard-verify.old.northport.dev has TXT records, but none says yard-verify=…" />
+	</div>
 </Demo>
 
 <Demo name="RunnerDeviceChange" note="a runner's token used from another machine: waiting now, and one not connected" column>

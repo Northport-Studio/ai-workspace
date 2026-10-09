@@ -1,0 +1,134 @@
+<script lang="ts">
+	import { Banner, Button, DnsRecordList, DomainStatus, Segmented, Select, SettingRow, Status, TextField, Toggle } from "@yard/shared/ui";
+	import { type HostingForm, hostingStateLines, type RunnerHosting, TLS_OPTIONS } from "#lib/state/runner-hosting.svelte.ts";
+	import { relativeTime } from "#lib/workspace/time.ts";
+
+	interface Props {
+		hosting: RunnerHosting;
+		form: HostingForm;
+		busy?: "save" | "verify" | "edge" | "vouch" | null;
+		error?: string | null;
+		/** An official runner: it hosts only as the public edge, which instance admins switch. */
+		official?: boolean;
+		oncopy: (text: string) => void;
+		onsave: () => void;
+		onverify: () => void;
+		onedge?: (edge: boolean) => void;
+		onvouch?: () => void;
+	}
+
+	let { hosting, form, busy = null, error = null, official = false, oncopy, onsave, onverify, onedge, onvouch }: Props = $props();
+
+	const MODES = [
+		{ value: "tunnel", label: "Tunnel (no open port)" },
+		{ value: "proxy", label: "Proxy to this address" },
+	];
+	const ORIGIN = { ok: "answers as this runner", unverified: "not checked yet", unreachable: "does not answer as this runner" } as const;
+
+	const savedDomain = $derived(hosting.domain?.domain ?? "");
+	/** The typed domain is the one saved: its status and records apply. */
+	const domainShown = $derived(!!hosting.domain && form.domain.trim().toLowerCase() === savedDomain);
+	const lines = $derived(hostingStateLines(hosting));
+	const edgeName = $derived(hosting.edgeDomain ?? "yrd.sh");
+	const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : null);
+</script>
+
+<!-- A runner's Hosting: apps of workspaces run on this machine behind its own proxy, under a verified domain or a free subdomain on the edge. -->
+<div class="flex flex-col gap-[10px]" data-runner-hosting-settings data-hosting-enabled={hosting.enabled}>
+	{#if official}
+		<SettingRow label="Public edge" description="This official runner forwards free subdomains ({edgeName}) to customers' runners, through their tunnels or to their addresses. It runs no apps and takes no workspaces. One edge per instance.">
+			<Toggle checked={hosting.edge} label="Make this runner the public edge" disabled={busy !== null} onchange={(v) => onedge?.(v)} />
+		</SettingRow>
+	{:else}
+		<SettingRow
+			label="Hosting"
+			description="Run apps of workspaces on this machine, behind a proxy it sets up by itself (Traefik, routes, certificates). Needs Docker. Its address is internet-facing: for workspaces you would rather keep apart, use a hosting-only runner."
+		>
+			<Toggle checked={form.enabled} label="Turn hosting on" disabled={busy !== null} onchange={(v) => (form.enabled = v)} />
+		</SettingRow>
+	{/if}
+
+	{#if form.enabled || (official && hosting.edge)}
+		{#if !official}
+			<SettingRow label="Use for workspaces" description="Off: a hosting-only runner. It runs apps and takes no workspaces, so the proxy never shares a machine with workspace files.">
+				<Toggle checked={form.acceptsWorkspaces} label="Use this runner for workspaces too" disabled={busy !== null} onchange={(v) => (form.acceptsWorkspaces = v)} />
+			</SettingRow>
+		{/if}
+
+		<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-domain>
+			<div class="flex flex-col gap-0.5">
+				<span class="text-body font-medium">{official ? "Edge domain" : "Domain"}</span>
+				<span class="text-small text-fg-muted">
+					{official ? `Free subdomains are <label>.${savedDomain || "<domain>"}.` : "Optional. Each app gets <app>-<project>-<repo>.<domain>, once Yard has seen the TXT record below: nobody can use a domain they do not control."}
+				</span>
+			</div>
+			<div class="flex flex-wrap items-start gap-[6px]">
+				<TextField size="sm" mono class="min-w-[220px] flex-1" placeholder="apps.example.com" value={form.domain} error={form.errors.domain} oninput={(v) => (form.domain = v)} />
+				{#if domainShown && hosting.domain?.status !== "verified"}
+					<Button variant="secondary" size="sm" loading={busy === "verify"} disabled={busy !== null || form.dirty} onclick={onverify}>Verify</Button>
+				{/if}
+				{#if official && onvouch && domainShown && hosting.domain?.status !== "verified"}
+					<Button variant="ghost" size="sm" loading={busy === "vouch"} disabled={busy !== null} onclick={onvouch}>Mark verified</Button>
+				{/if}
+			</div>
+			{#if domainShown && hosting.domain}
+				<DomainStatus domain={hosting.domain.domain} status={hosting.domain.status} method={hosting.domain.method} lastError={hosting.domain.lastError} graceUntil={date(hosting.domain.graceUntil)} checked={hosting.domain.lastCheckedAt ? relativeTime(hosting.domain.lastCheckedAt) : null} />
+				<DnsRecordList records={hosting.domain.records} {oncopy} />
+			{:else if form.domain.trim() && !form.errors.domain}
+				<span class="text-small text-fg-muted" data-hosting-domain-unsaved>Save to get the DNS records to create for it.</span>
+			{/if}
+		</div>
+
+		<div class="grid grid-cols-2 gap-[8px] max-[480px]:grid-cols-1">
+			<Select label="TLS" full value={form.tls} options={TLS_OPTIONS} disabled={busy !== null} onchange={(v) => (form.tls = v as typeof form.tls)} />
+			{#if !official}
+				<TextField size="sm" label="Max apps" placeholder="20" value={form.maxApps} error={form.errors.maxApps} hint="Empty: what the machine offers" oninput={(v) => (form.maxApps = v)} />
+			{/if}
+		</div>
+
+		{#if !official && (hosting.edgeDomain || form.publicSubdomains)}
+			<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-4 py-3" data-hosting-public>
+				<div class="flex flex-wrap items-center gap-3.5">
+					<div class="flex min-w-[200px] flex-1 flex-col gap-0.5">
+						<span class="text-body font-medium">Free subdomain on {edgeName}</span>
+						<span class="text-small text-fg-muted">Apps also get <span class="font-mono">&lt;app&gt;-&lt;id&gt;.{edgeName}</span>, without a domain of your own. The edge only forwards: the apps still run here. Team apps still ask for a Yard sign-in.</span>
+					</div>
+					<Toggle checked={form.publicSubdomains} label="Free subdomain on {edgeName}" disabled={busy !== null} onchange={(v) => (form.publicSubdomains = v)} />
+				</div>
+				{#if form.publicSubdomains}
+					<div class="max-w-full overflow-x-auto"><Segmented items={MODES} value={form.publicMode} onchange={(v) => (form.publicMode = v as "proxy" | "tunnel")} label="How the edge reaches this runner" /></div>
+					{#if form.publicMode === "tunnel"}
+						<span class="text-small text-fg-muted">This runner opens a connection out to the edge. No open port, no domain.</span>
+					{:else}
+						<TextField size="sm" mono label="This runner's public address" placeholder="203.0.113.7:443" value={form.publicOrigin} error={form.errors.publicOrigin} hint="The edge connects here over https, trusts only this runner's certificate, and signs every request; anything else is refused." oninput={(v) => (form.publicOrigin = v)} />
+						{#if hosting.publicOrigin && hosting.publicOriginStatus}
+							<span class="text-small {hosting.publicOriginStatus === 'ok' ? 'text-ok-text' : hosting.publicOriginStatus === 'unreachable' ? 'text-danger-text' : 'text-fg-muted'}" data-hosting-origin={hosting.publicOriginStatus}>
+								{hosting.publicOrigin} {ORIGIN[hosting.publicOriginStatus]}{hosting.publicOriginError ? ` (${hosting.publicOriginError})` : ""}
+							</span>
+						{/if}
+					{/if}
+				{/if}
+			</div>
+		{/if}
+
+		{#if lines.length}
+			<div class="flex flex-col gap-[6px] rounded-panel border border-line bg-bg px-4 py-3" data-hosting-state>
+				<span class="text-small font-medium text-fg">On the machine</span>
+				{#each lines as line (line.label)}
+					<div class="flex min-w-0 flex-wrap items-baseline gap-x-[10px] gap-y-[2px] text-small">
+						<span class="w-[92px] flex-none text-fg-muted">{line.label}</span>
+						{#if line.tone === "neutral"}<span class="min-w-0 flex-1 break-words text-fg">{line.value}</span>{:else}<Status variant="plain" label={line.value} tone={line.tone} />{/if}
+					</div>
+				{/each}
+			</div>
+		{/if}
+	{/if}
+
+	{#if error}<Banner tone="red">{error}</Banner>{/if}
+
+	{#if !official || hosting.edge}
+		<div class="flex justify-end">
+			<Button variant="secondary" size="sm" loading={busy === "save"} disabled={busy !== null || !form.dirty || !form.body} onclick={onsave}>Save hosting</Button>
+		</div>
+	{/if}
+</div>

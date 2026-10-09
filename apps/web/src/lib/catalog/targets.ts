@@ -28,7 +28,7 @@ export interface CaptureTarget {
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
-	 * API answers the capture stands in for, for what the stack cannot produce (apps need a hoster). `path` is a
+	 * API answers the capture stands in for, for what the stack cannot produce (apps need a runner with hosting). `path` is a
 	 * regular expression tested against the request's path; the first mock that matches path and method answers.
 	 */
 	/** `query`: the request's query must contain it (`""`: the request has no query at all). */
@@ -1184,7 +1184,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-dialog='workspace-settings'] [data-automation]" }, { click: "[data-automation] [role='switch'] >> nth=2" }],
 	},
-	// The Apps tab. The stack has no hoster, so the apps routes are answered with the demo data of /design-system.
+	// The Apps tab. The stack has no runner with hosting, so the apps routes are answered with the demo data of /design-system.
 	{ id: "design-system-apps", path: "/design-system?section=apps", waitFor: "[data-component='DbTableView'] [data-db-rows]" },
 	{ id: "apps-empty", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-apps-view] [data-apps-empty]", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS_EMPTY) },
 	{ id: "apps-running", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-apps-view] [data-app-row='atlas/db']", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS) },
@@ -1252,7 +1252,7 @@ function APPS_MOCKS(apps: unknown): Mocks {
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/tables$", body: DEMO_TABLES },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/rows$", body: DEMO_ROWS },
 		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
-		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { hosterId: null, hosters: [{ id: "hst_preview01", name: "preview-01", domain: "preview.northport.dev", online: true, kind: "org" }] } },
+		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { runnerId: null, runners: [{ id: "rnr_preview01", name: "preview-01", domain: "preview.northport.dev", edgeDomain: "yrd.sh", online: true, kind: "org" }] } },
 		{ path: "^/v1/workspaces/[^/]+/apps$", body: { configs: DEMO_WORKSPACE_CONFIGS } },
 		{ path: "^/v1/orgs/[^/]+/repos/[^/]+/apps$", body: { configs: DEMO_ORG_CONFIGS } },
 	];

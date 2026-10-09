@@ -9,6 +9,7 @@ import { BoxCliOp, BoxCliResult } from "./box-cli.ts";
 import { ProjectProgress } from "../contract/agent.ts";
 import { TEST_FORMATS } from "../tests/types.ts";
 import { BackgroundProcess } from "../contract/agent-events.ts";
+import { hostingApiMethods, hostingEvents, hostingMethods } from "./hosting.ts";
 
 /** Where a path is rooted inside a workspace home. */
 export const RootRef = z.object({
@@ -202,6 +203,8 @@ export const TestsRunResult = z.object({
 export type TestsRunResult = z.infer<typeof TestsRunResult>;
 
 export const runnerMethods = {
+	/** Hosting (protocol 3): the app methods, its settings and the edge's labels. */
+	...hostingMethods,
 	"runner.info": defineMethod(Empty, RunnerCapabilities),
 	/** A new token for this runner: it saves it to its config and uses it from the next connection on. The API revokes the old one once this answers. */
 	"runner.rotateToken": defineMethod(z.object({ token: z.string().min(16).max(200) }), z.object({ ok: z.literal(true), fromEnv: z.boolean() })),
@@ -485,12 +488,13 @@ export const runnerMethods = {
 		z.object({ renamed: z.boolean(), reason: z.string().optional() }),
 	),
 	/**
-	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included, uploaded with a
-	 * signed PUT for a hoster (docs/hoster.md, Source and builds). `sha` is the git tree of that state: the same files
-	 * give the same sha, so a hoster can skip a rebuild. Since runner 0.10.0.
+	 * A tarball of a worktree's current state, uncommitted and untracked (not ignored) files included (docs/hosting.md,
+	 * Source and builds): uploaded with a signed PUT for another runner, or (`url` null, protocol 3) written straight
+	 * into this runner's own hosting directory when the app runs here, with no bucket. `sha` is the git tree of that
+	 * state: the same files give the same sha, so a rebuild can be skipped. Since runner 0.10.0.
 	 */
 	"container.sourceArchive": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
+		z.object({ workspaceId: z.string(), slug: z.string(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024) }),
 		z.object({ sha: z.string(), size: z.number() }),
 	),
 	/** Which of these paths exist in a worktree: an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
@@ -680,6 +684,7 @@ export type PtyServerChunk = z.infer<typeof PtyServerChunk>;
 export const SignItem = z.object({ op: z.enum(["put", "get"]), path: z.string(), contentType: z.string().optional() });
 
 export const apiMethods = {
+	...hostingApiMethods,
 	"api.time": defineMethod(Empty, z.object({ time: z.string() })),
 	/**
 	 * A browser opened a direct connection to this runner with a ticket: may it? Once per ticket. The API checks the
@@ -712,6 +717,7 @@ export type ApiMethod = keyof typeof apiMethods;
 
 /** Events a runner emits. */
 export const runnerEvents = {
+	...hostingEvents,
 	/** `stoppedBy` says who stopped it, and `paused` that the runner stopped it under load and starts it again once load is back to normal. */
 	"box.status": z.object({ boxId: z.string(), workspaceId: z.string(), container: z.string().nullable(), running: z.boolean(), stoppedBy: StoppedBy.nullable().optional(), paused: z.boolean().optional(), restarted: z.boolean().optional() }),
 	/**

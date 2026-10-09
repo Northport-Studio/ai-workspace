@@ -591,7 +591,7 @@ describe("the workspace frame", () => {
 			await alex.mouse.click(10, 300);
 			await palette.waitFor({ state: "detached", ...T });
 
-			// Settings tabs, the account pages, runners and hosters are all there.
+			// Settings tabs, the account pages and the runners (with their hosting) are all there.
 			await openPalette();
 			await search.fill("workspace settings");
 			const titles = await palette.locator("[role='option']").allInnerTexts();
@@ -603,7 +603,7 @@ describe("the workspace frame", () => {
 			expect(new URL(alex.url()).search).toBe("?settings=runner");
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
-			for (const query of ["account security", "runners", "hosters", "organization members"]) {
+			for (const query of ["account security", "runners", "hosting", "organization members"]) {
 				await openPalette();
 				await search.fill(query);
 				expect((await palette.locator("[role='option']").count()) > 0).toBe(true);

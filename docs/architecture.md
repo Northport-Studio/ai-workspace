@@ -25,6 +25,12 @@ It dials out to the API, so it needs no inbound port. It owns:
 - git clones, worktrees, terminals, agent CLIs, the virtual display;
 - continuous sync of workspace files to the org's bucket.
 
+With **hosting** on (a feature in the runner's settings), a runner also runs
+projects' apps in containers behind its own Traefik proxy, under a verified
+domain or a free name on the public edge (`yrd.sh`), reached by a tunnel the
+runner opens or by the edge proxying to it. A runner can be hosting-only (no
+workspaces). See [hosting.md](hosting.md).
+
 If a runner is offline its workspaces are read-only, served from the bucket.
 
 **Box** (`docker/box`) — the image boxes run: git, gh, ripgrep, node, bun,
@@ -66,6 +72,15 @@ last change, or on Save.
   link is never silent; the runner's pong carries `host`, its machine's CPU,
   memory and disk, which the hub passes on to the health card). Runners reconnect with backoff (1 s → 30 s) and a
   60 s silence watchdog.
+  Protocol 3 (`LINK_PROTOCOL_VERSION`) adds hosting: the app methods,
+  `hosting.configure` and `edge.labels` (API → runner), `auth.check`,
+  `hosting.edgeTicket` and `tunnel.authorize` (runner → API), and the
+  `app.status`, `app.log`, `hosting.state` and `edge.usage` events
+  (`packages/shared/src/protocol/hosting.ts`).
+- **Edge tunnel** (`packages/shared/src/protocol/tunnel.ts`): one WebSocket
+  from a customer runner to the public edge, opened with a one-minute ticket
+  the API signed, carrying multiplexed HTTP and WebSocket streams for the
+  runner's free names.
 - **Browser hub** (`packages/shared/src/protocol/ws.ts`): one socket per tab
   on `GET /ws`. JSON frames for subscriptions, presence and events; binary
   frames for Yjs sync, tagged with the document id.
@@ -207,6 +222,7 @@ Where the code is:
 | GitHub | `lib/github/*`, `v1/{github,repos,fs}.ts` | `git/*` |
 | Screenshots | `v1/screens.ts` | `screen.capture` in `runner.ts`, `docker/box/yard-shot.ts` |
 | Retention | `lib/retention.ts` | `trash.ts` |
+| Apps and hosting | `lib/apps/*`, `lib/hosting.ts`, `lib/hosting-domains.ts`, `v1/{apps,app-config,runners,public-hosting}.ts` | `hosting/*`, `cli/hosting.ts` |
 
 ## Storage
 
@@ -227,6 +243,7 @@ period.
 | Workspace → workspace | distinct POSIX uid per workspace, home mode 0700 |
 | Code → host | boxes: non-root uid, all capabilities dropped, no `docker.sock`, no privileged mode |
 | Paths | symlink-aware jail on every wire path |
+| Internet → hosted apps | a runner's Traefik routes only hosts under its verified domain or its edge names; `team` apps behind forward-auth with a host-only cookie; app containers only on their project's network; the edge forwards only, rate-limits, and strips Yard's session cookie |
 | Secrets | sealed at rest (AES-256-GCM), passed per call, redacted from logs |
 
 More in [security.md](security.md).

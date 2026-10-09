@@ -1,6 +1,6 @@
 /**
- * The Apps tab of one project (docs/hoster.md): its apps after the config
- * layers are merged, their instances on the hoster, live logs, the data
+ * The Apps tab of one project (docs/hosting.md): its apps after the config
+ * layers are merged, their instances on the runner that hosts them, live logs, the data
  * browser and the env of the project and the workspace.
  *
  * Realtime: `app.status` and `app.log` arrive on the project's channel
@@ -24,7 +24,7 @@ export type AppsDrawer = { kind: "logs" | "data"; repo: string; name: string } |
 
 /** The one prompt "Set up apps" sends (prompt templates are a later step). */
 export const SET_UP_APPS_PROMPT = [
-	"Set up apps for this project so they can run on the hoster.",
+	"Set up apps for this project so they can run on the runner that hosts them.",
 	"Look at each repository and propose one app per web front end, API, worker or database it needs.",
 	"For each app, write a JSON file with its name and spec and save it as a project-layer app with `yard app config set <repo> <file.json>`.",
 	"Check the result with `yard app config show`. Do not start the apps: tell me what you set up, so I can try them and promote them to the workspace.",

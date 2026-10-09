@@ -259,8 +259,18 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/account/api-keys/**", "apps/web/src/routes/(app)/*/settings/api-keys/**", "apps/web/src/routes/(app)/cli/**", "apps/web/src/lib/state/api-keys.svelte.ts", "apps/web/src/lib/state/cli-login.svelte.ts", "apps/web/src/lib/settings/ApiKeysPanel.svelte", "packages/shared/ui/settings/ApiKeySecret.svelte", "apps/api/src/v1/api-keys.ts", "apps/api/src/v1/cli-login.ts", "apps/api/src/lib/api-keys.ts"],
 		run: ["org", "security"],
 	},
-	{ why: "hosters: the org page and the admin list", paths: ["apps/web/src/routes/(app)/*/hosters/**", "apps/web/src/routes/(app)/admin/hosters/**", "apps/web/src/lib/state/hosters.svelte.ts", "packages/shared/ui/app/HosterRow.svelte", "apps/api/src/v1/hosters.ts", "apps/api/src/ws/hoster-link.ts"], run: ["org"] },
-	{ why: "the hoster daemon and its CLI (full-stack tests cover them)", paths: ["apps/runner/src/hoster/**"], run: "none" },
+	{
+		why: "a runner's Hosting settings (the section on the runners page, its domain's records) and the old Hosters links that redirect to it",
+		paths: ["apps/web/src/lib/state/runner-hosting.svelte.ts", "apps/web/src/lib/runners/RunnerHostingSettings.svelte", "packages/shared/ui/app/DnsRecordList.svelte", "packages/shared/ui/app/DomainStatus.svelte", "apps/web/src/routes/(app)/*/hosters/**", "apps/api/src/lib/hosting-domains.ts", "apps/api/src/lib/hosting.ts"],
+		run: ["apps", "org"],
+	},
+	{ why: "Admin → Public hosting (no journey of its own: the smoke journey proves the app still loads; hosting-edge.test.ts covers the API)", paths: ["apps/web/src/routes/(app)/admin/public-hosting/**", "apps/web/src/routes/(app)/admin/hosters/**", "apps/web/src/lib/admin/public-hosting.svelte.ts", "apps/api/src/v1/public-hosting.ts"], run: ["smoke"] },
+	{ why: "hosting on the runner: apps, the proxy, the tunnel and the edge (full-stack tests cover them)", paths: ["apps/runner/src/hosting/**", "apps/runner/src/cli/hosting.ts", "apps/runner/src/cli/hoster.ts"], run: "none" },
+	{
+		why: "removed when hosting became part of runners: the old daemon, its link, routes and page state (nothing imports them any more)",
+		paths: ["apps/runner/src/hoster/**", "apps/api/src/v1/hosters.ts", "apps/api/src/ws/hoster-link.ts", "apps/api/src/lib/hoster-domain.ts", "apps/web/src/lib/state/hosters.svelte.ts", "packages/shared/ui/app/HosterRow.svelte"],
+		run: "none",
+	},
 	{ why: "several API processes (full-stack tests cover them; CLUSTER is off in the browser stack)", paths: ["apps/api/src/lib/cluster/**"], run: "none" },
 	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
@@ -328,7 +338,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "the spec", paths: ["apps/web/src/lib/container/SpecPane.svelte", "apps/web/src/lib/container/CreateSpecDialog.svelte", "apps/web/src/lib/container/spec-refs.svelte.ts", "packages/shared/ui/container/Spec*.svelte", "packages/shared/ui/container/PlanCard.svelte", "packages/shared/ui/container/CriteriaProgress.svelte", "packages/shared/ui/container/OpenCriteriaCard.svelte", "apps/web/src/lib/container/progress.ts"], run: ["spec-flow", "frame"] },
 	{
 		why: "terminals",
-		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],
+		paths: ["apps/web/src/lib/terminal/**", "packages/shared/ui/container/TerminalFrame.svelte", "apps/api/src/lib/terminals.ts", "apps/runner/src/pty/**", "apps/runner/src/direct/**", "apps/api/src/lib/direct-tickets.ts", "docker/box/yard-pty.py", "apps/api/src/lib/box-cli.ts", "docker/box/yard.ts"],
 		run: ["frame", "workspace", "code", "connections"],
 	},
 	{

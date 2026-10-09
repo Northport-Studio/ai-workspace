@@ -4,7 +4,7 @@ slug: getting-started
 description: Sign up, set up an organization, invite your team and open your first workspace in Yard.
 section: Start
 order: 1
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/setup/**
@@ -68,8 +68,8 @@ opens on its board. From there:
 
 Your avatar at the top right opens the account menu: **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
-On organization pages the top bar has the **Runners**, **Hosters** and
-**Settings** menus; in a workspace it has **Board**, **Projects** and
+On organization pages the top bar has the **Runners** and **Settings**
+menus; in a workspace it has **Board**, **Projects** and
 **Files**, and **Workspace settings** holds the workspace's own settings. **Search** (`⌘K`, or `Ctrl+K`) searches the workspace's
 projects, blocks, settings and actions ([hotkeys](reference/hotkeys.md)).
 
