@@ -139,6 +139,15 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
  * Opens the projects panel where it is a rail (on the board and the workspace files it starts collapsed). The
  * choice is kept per browser, so it stays open on later visits to the same kind of page.
  */
+/** Back to the workspace's first board from anywhere in it: the sidebar's Workspace row, then the Board view and the first board's tab. */
+export async function toFirstBoard(page: Page): Promise<void> {
+	await showProjects(page);
+	await page.locator("[data-sidebar='left'] [data-sidebar-nav='workspace']").first().click();
+	await page.locator("[data-view-tab='board']").first().click();
+	await page.locator("[data-canvas-dock] [data-sheet-tab='first'] [role='tab']").click();
+	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 15_000 });
+}
+
 export async function showProjects(page: Page): Promise<void> {
 	// A narrow window has no panel: the top bar's Projects button opens them as a drawer.
 	if ((page.viewportSize()?.width ?? 1440) < 900) {

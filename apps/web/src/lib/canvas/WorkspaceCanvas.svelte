@@ -49,9 +49,11 @@
 		bar?: Snippet;
 		/** After the tools in the toolbar row: a project's title and menu. */
 		heading?: Snippet;
+		/** The view tabs, first in the toolbar row (Board · Files, or a project's views). */
+		tabs?: Snippet;
 	}
 
-	let { canvas, bar, heading }: Props = $props();
+	let { canvas, bar, heading, tabs }: Props = $props();
 
 	let root = $state<HTMLDivElement>();
 	let layer = $state<HTMLDivElement>();
@@ -85,7 +87,7 @@
 	/** The pointer mode lives in the toolbar row above the board now: it never has to make way for a block. */
 	const modeYields = false;
 
-	// ── The toolbar (bottom left) and its keys ─────────────────────────
+	// ── The toolbar (in the row above the board) and its keys ──────────
 	const toolbar = $derived(new CanvasToolbarState(canvas, repoMenu, { root: () => root, fileInput: () => fileInput }));
 	$effect(() => toolbar.listen());
 	/** The toolbar's Add button, which the repository menu hangs from. */
@@ -215,16 +217,9 @@
 	];
 	const plan = $derived(canvas.organizePlan);
 
-	// ── Where the bars along the bottom go ─────────────────────────────
-	/**
-	 * The tools hold the bottom-left corner and the zoom the bottom-right one; the selection bar is centred between
-	 * them or, where the three do not fit in a row, centred above them. Neither moves the other.
-	 */
-	let barWidth = $state(0);
-	/** Where the tools take the whole edge (a phone), zoom goes above them. */
-	/** The selection bar sits at the bottom of the board, centred in the room the floating panels leave. */
+	// ── Where the bar along the bottom goes ─────────────────────────────
+	/** The selection bar sits at the bottom of the board, just above the bottom bar, centred in the room the chat panel leaves. */
 	const barBottom = 14;
-	const lifted = false;
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
 	let menuPoint = $state<HTMLElement | null>(null);
@@ -307,9 +302,13 @@
 	data-expanded={canvas.expanded ? (overlay ? "overlay" : "full") : undefined}
 	class="relative flex h-full w-full flex-col overflow-hidden bg-bg text-fg outline-none"
 >
-	<!-- One toolbar row above the board: the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
-	<!-- On a phone: Select and Hand as icons, Note, and "…" for the rest; zoom is out and in (and a pinch). It never clips. -->
-	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
+	<!-- One toolbar row above the board: the view tabs, the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
+	<!-- On a phone: the view tabs and Select and Hand as icons, Add, and "…" for the rest (Fit and 100% too; a pinch zooms). It never clips. -->
+	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
+		{#if tabs}
+			<div class="flex flex-none" data-view-row-tabs>{@render tabs()}</div>
+			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+		{/if}
 		<div class="flex flex-none" data-canvas-mode-switch>
 			<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
 		</div>
@@ -317,16 +316,19 @@
 		<div class="flex flex-none" data-canvas-toolbar>
 			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
-		{#if heading}<div class="flex min-w-0">{@render heading()}</div>{/if}
+		{#if heading}<div class="flex flex-none">{@render heading()}</div>{/if}
 		<span class="min-w-2 flex-1"></span>
 		{#if status}
 			<div class="flex h-8 flex-none items-center gap-2 px-2 text-small font-medium text-fg-muted" role="status" data-canvas-status={status.tone}>
 				{#if status.tone === "busy"}<Spinner size={14} />{/if}{status.text}
 			</div>
 		{/if}
-		<div class="flex flex-none" data-canvas-zoom>
-			<ZoomControl zoom={canvas.viewport.zoom} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent" : ""} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
-		</div>
+		<!-- A phone zooms with a pinch, and "…" has Fit and 100%. -->
+		{#if !viewport.phone}
+			<div class="flex flex-none" data-canvas-zoom>
+				<ZoomControl zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
+			</div>
+		{/if}
 	</div>
 	<!-- The canvas itself. An opened block lies over it; the canvas keeps its width. -->
 	<div class="relative flex min-h-0 flex-1">
@@ -395,7 +397,7 @@
 				<button
 					type="button"
 					class="absolute z-[15] flex h-9 touch-none items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
-					style={side === "right" ? "right:calc(12px + var(--board-inset-right, 0px))" : side === "left" ? `left:max(${12 + canvas.coverLeft}px, calc(12px + var(--board-inset-left, 0px)))` : undefined}
+					style={side === "right" ? "right:calc(12px + var(--chat-cover, 0px))" : undefined}
 					aria-label="{ids.length} more {ids.length === 1 ? 'block' : 'blocks'} to the {side}: show the nearest"
 					data-off-edge={side}
 					onclick={() => canvas.revealBlock(ids[0]!)}
@@ -411,10 +413,10 @@
 			</div>
 		{/if}
 
-		<!-- The selection bar. Always centred: between the tools and zoom where there is room, floating above them where there is not. A project's page shows only its unsynced edits there. -->
+		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode alone). A project's page shows only its unsynced edits there. -->
 		{#if bar || (!canvas.host.container && !docked)}
-			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:calc({barBottom}px + var(--board-inset-bottom, 0px));left:calc(14px + var(--board-inset-left, 0px));right:calc(14px + var(--board-inset-right, 0px))" data-canvas-selection-bar="beside">
-				<div class="flex w-max max-w-full flex-col items-center gap-[8px]" bind:clientWidth={barWidth}>
+			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
+				<div class="flex w-max max-w-full flex-col items-center gap-[8px]">
 					{#if bar}
 						{@render bar()}
 					{:else}
@@ -463,7 +465,7 @@
 
 	{#if docked}
 		<!-- A narrow board: the selection bar is a strip across the bottom, right above the chat bar, never a card over the board. -->
-		<div class="relative z-20 flex flex-none" style="margin-bottom:var(--board-inset-bottom, 0px)" data-canvas-selection-bar="docked">
+		<div class="relative z-20 flex flex-none" data-canvas-selection-bar="docked">
 			<SelectionBar
 				docked
 				count={selected.length}
@@ -494,6 +496,8 @@
 			<MenuItem disabled={tool.disabled} onselect={() => toolbar.tool(tool.id)}>{tool.label}</MenuItem>
 		{/each}
 		<MenuDivider />
+		<MenuItem onselect={() => ((toolbar.overflowOpen = false), canvas.zoomIn())}>Zoom in</MenuItem>
+		<MenuItem onselect={() => ((toolbar.overflowOpen = false), canvas.zoomOut())}>Zoom out</MenuItem>
 		<MenuItem onselect={() => ((toolbar.overflowOpen = false), canvas.fit())}>Fit to screen</MenuItem>
 		<MenuItem onselect={() => ((toolbar.overflowOpen = false), canvas.resetZoom())}>Zoom to 100% ({Math.round(canvas.viewport.zoom * 100)}% now)</MenuItem>
 	</Menu>

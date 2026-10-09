@@ -969,7 +969,9 @@ describe("canvas tools", () => {
 				const phoneChat = phone.locator("[data-chat-window='open']");
 				if (await phoneChat.count()) await phoneChat.getByRole("button", { name: "Minimise chat" }).click();
 				await phone.locator("[data-chat-window='minimised']").waitFor({ timeout: 5000 });
-				await phone.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" }).click();
+				// A phone's row has no zoom buttons (a pinch zooms): "…" has Zoom out.
+				await phone.locator("[data-tool='overflow']").click();
+				await phone.getByRole("menuitem", { name: "Zoom out" }).click();
 				await panAway(phone);
 				await lostPill(phone).waitFor({ timeout: 5000 });
 				const box = await boxOf(lostPill(phone));

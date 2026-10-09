@@ -70,7 +70,8 @@ export class CanvasToolbarState {
 
 	/** A phone's row: Add and "…"; the rest of `tools` is in the "…" menu (`overflow`). */
 	get phoneTools(): CanvasTool[] {
-		const add = this.tools.find((tool) => tool.id === "add")!;
+		// Its icon alone: the row also holds the view tabs and the cursor mode, and must not clip at 390px.
+		const add = { ...this.tools.find((tool) => tool.id === "add")!, iconOnly: true };
 		return [add, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.settingsOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
 	}
 

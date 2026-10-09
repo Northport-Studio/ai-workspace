@@ -18,8 +18,8 @@
 
 	interface Props {
 		tabs: SheetTab[];
-		/** The open sheet. */
-		active: string | null;
+		/** The open sheet; undefined when no board is on screen (the files, a project's other views). */
+		active?: string | null;
 		/** "+" is offered: the person edits the workspace and its runner is there. */
 		canCreate: boolean;
 		/** The tab whose name is being typed (a new sheet starts so). */
@@ -87,9 +87,9 @@
 	}
 </script>
 
-<!-- Like a spreadsheet's sheets: the boards of the workspace, along the bottom edge; the open one has an orange line on top. -->
+<!-- Like a spreadsheet's sheets: the boards of the workspace, on the left of the bottom bar; the open one has an orange line on top. -->
 <!-- The tab list holds only the tabs: "New board" and "Find" sit beside it. Each tab's menu button is for the pointer; the keyboard opens the same menu with the menu key or Shift+F10. -->
-<div class="flex h-11 flex-none items-stretch gap-0.5 overflow-x-auto border-t border-line bg-bg px-2" data-sheet-tabs>
+<div class="flex h-full flex-none items-stretch gap-0.5 px-2" data-sheet-tabs>
 	<div class="flex flex-none items-stretch gap-0.5" role="tablist" aria-label="Boards">
 		{#each tabs as tab (tab.id ?? "first")}
 			{@const selected = tab.id === active}

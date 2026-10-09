@@ -75,19 +75,34 @@ test(
 		await p.click("form[data-page='signin'] button[type='submit']");
 		await p.waitForURL((url) => url.pathname !== "/signin", T);
 
-		// The workspace: no rail on the left edge of the board, the selection bar docked, the chat a bar above the footer.
+		// The workspace: no rail on the left edge of the board, the selection bar docked, the bottom bar (boards, chats) above the footer.
 		await p.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
 		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
 		expect(await p.locator("[data-projects-panel]").count()).toBe(0);
 		await p.locator("[data-canvas-selection-bar='docked']").waitFor(T);
-		const chatBar = await boxOf(p.locator("[data-chat-bar-phone]"));
+		const dock = await boxOf(p.locator("[data-canvas-dock]"));
 		const footer = await boxOf(p.locator("footer"));
-		expect(Math.round(chatBar.height)).toBe(48);
-		expect(Math.abs(chatBar.y + chatBar.height - footer.y)).toBeLessThanOrEqual(1);
+		expect(Math.round(dock.height)).toBe(40);
+		expect(Math.abs(dock.y + dock.height - footer.y)).toBeLessThanOrEqual(1);
 		const strip = await boxOf(p.locator("[data-canvas-selection-bar='docked']"));
 		expect(strip.width).toBeGreaterThan(PHONE.width - 4);
-		expect(strip.y + strip.height).toBeLessThanOrEqual(chatBar.y + 1);
+		expect(strip.y + strip.height).toBeLessThanOrEqual(dock.y + 1);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
+		// The toolbar row: the view tabs as icons (named in their tooltips), Select and Hand, Add, and "…".
+		const row = p.locator("[data-canvas-topbar]");
+		expect(await row.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => [el.getAttribute("data-view-tab"), el.getAttribute("aria-label"), el.textContent?.trim()]))).toEqual([
+			["board", "Board", ""],
+			["files", "Files", ""],
+		]);
+		expect(await row.locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")))).toEqual(["add", "overflow"]);
+		for (const part of ["[data-view-tab='files']", "[data-canvas-mode-switch]", "[data-tool='add']", "[data-tool='overflow']"]) {
+			const box = await boxOf(row.locator(part).first());
+			expect({ part, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, inside: true });
+		}
+		// The chat tabs stay in view at the right of the bottom bar; the board tabs scroll sideways when they do not fit.
+		const chatTab = await boxOf(p.locator("[data-canvas-dock] [data-dock-chat]").first());
+		expect(chatTab.x + chatTab.width).toBeLessThanOrEqual(PHONE.width);
+		expect(await p.locator("[data-dock-boards]").evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
 
 		// One finger on empty canvas pans; Select mode stays on.
 		const area = await boxOf(p.locator("[data-canvas-area]"));
@@ -215,9 +230,10 @@ test(
 		await sheet.getByRole("button", { name: "Close chat" }).tap();
 		await sheet.waitFor({ state: "detached", ...T });
 
-		// Back to the board from the drawer, which lists the boards above the projects.
+		// Back to the board from the drawer: its Workspace row, above the projects, under the organisation.
 		await p.locator("[data-projects-button]").tap();
-		await p.locator("[data-projects-drawer] [data-board-item]").first().tap();
+		await p.locator("[data-projects-drawer] [data-drawer-org]").waitFor(T);
+		await p.locator("[data-projects-drawer] [data-sidebar-nav='workspace']").tap();
 		await p.waitForSelector(BOARD_READY, { timeout: 20_000 });
 
 		// Menu → Workspace settings, and close it.
@@ -253,7 +269,7 @@ test(
 		await p.locator("[data-projects-panel='open']").waitFor(T);
 		await p.locator("[data-chat-window='open']").waitFor(T);
 
-		// Narrow: no panel, no rail, the chat minimised to its bar; the drawer is the way to the projects.
+		// Narrow: no panel, no rail, the chat minimised to its tab; the drawer is the way to the projects.
 		await p.setViewportSize({ width: 600, height: 900 });
 		await p.locator("[data-chat-window='minimised']").waitFor(T);
 		expect(await p.locator("[data-projects-panel]").count()).toBe(0);

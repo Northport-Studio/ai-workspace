@@ -1,5 +1,7 @@
 <script lang="ts" module>
-	/** One view of a workspace or a project: Canvas, Spec, Files, Git. */
+	import type { IconName } from "../icons.ts";
+
+	/** One view of a workspace or a project: Board, Files; Spec, Context, Files, Git. */
 	export interface ViewTab {
 		id: string;
 		label: string;
@@ -9,11 +11,14 @@
 		key?: string;
 		/** What the view holds, after the label: "4 of 9", "#214", "1 running". */
 		count?: string;
+		/** Drawn before the label; `compact` shows it alone. */
+		icon?: IconName;
 	}
 </script>
 
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		tabs: ViewTab[];
@@ -23,10 +28,12 @@
 		label?: string;
 		/** A tab was picked. With `href` the link navigates as well. */
 		onselect?: (id: string) => void;
+		/** Icons only, each label in its tooltip (a phone's toolbar row); `others`: the current tab keeps its label (a crowded row). */
+		compact?: boolean | "others";
 		class?: string;
 	}
 
-	let { tabs, value, label = "Views", onselect, class: klass = "" }: Props = $props();
+	let { tabs, value, label = "Views", onselect, compact = false, class: klass = "" }: Props = $props();
 
 	/** The tab on screen scrolls into view when the strip is narrower than its tabs (a phone). */
 	const reveal = (el: HTMLElement) => {
@@ -39,19 +46,24 @@
 		else if (a.right > b.right) strip.scrollLeft += a.right - b.right + 16;
 	};
 
-	const ITEM = "relative flex h-11 flex-none items-center gap-2 border-none bg-transparent px-3 text-body font-medium no-underline transition-colors duration-150";
+	const ITEM = "relative flex h-11 flex-none items-center gap-2 border-none bg-transparent text-body font-medium no-underline transition-colors duration-150";
 </script>
 
 <!-- One tab style for the app: the current tab has an orange line under it and `aria-current`. -->
 <nav aria-label={label} class={cx("flex min-w-0 flex-none gap-1 overflow-x-auto", klass)} data-view-tabs>
 	{#each tabs as tab (tab.id)}
 		{@const current = tab.id === value}
-		{@const title = tab.key ? `${tab.label} (${tab.key})` : undefined}
-		{@const cls = cx(ITEM, current ? "text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg-muted hover:text-fg")}
+		{@const iconOnly = !!compact && !!tab.icon && !(compact === "others" && current)}
+		{@const title = tab.key ? `${tab.label} (${tab.key})` : iconOnly ? tab.label : undefined}
+		{@const cls = cx(ITEM, iconOnly ? "min-w-11 justify-center px-2" : "px-3", current ? cx("text-fg after:absolute after:bottom-0 after:h-0.5 after:bg-accent", iconOnly ? "after:inset-x-2" : "after:inset-x-3") : "text-fg-muted hover:text-fg")}
+		{#snippet inner()}
+			{#if tab.icon}<Icon name={tab.icon} size={16} class={cx("flex-none", current ? "text-fg" : "text-fg-muted")} />{/if}
+			{#if !iconOnly}{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}{/if}
+		{/snippet}
 		{#if tab.href}
-			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} {@attach current ? reveal : undefined} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</a>
+			<a href={tab.href} {title} aria-label={iconOnly ? tab.label : undefined} data-tip={iconOnly ? tab.label : undefined} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} {@attach current ? reveal : undefined} onclick={() => onselect?.(tab.id)}>{@render inner()}</a>
 		{:else}
-			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} {@attach current ? reveal : undefined} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</button>
+			<button type="button" {title} aria-label={iconOnly ? tab.label : undefined} data-tip={iconOnly ? tab.label : undefined} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} {@attach current ? reveal : undefined} onclick={() => onselect?.(tab.id)}>{@render inner()}</button>
 		{/if}
 	{/each}
 </nav>

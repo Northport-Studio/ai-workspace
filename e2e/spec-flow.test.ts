@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, startE2E, until, blockAction, blockActionNames } from "./harness.ts";
-import { boxOf, byId, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, showProjects, toast } from "./helpers.ts";
+import { boxOf, byId, CANVAS_READY, caretToEnd, journey, openCanvas, setRole, showProjects, toast, toFirstBoard } from "./helpers.ts";
 
 /**
  * A project (a "container" in code, routes and the API) from start to
@@ -128,10 +128,9 @@ async function openProjectBoard(page: Page) {
 	await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 	await page.locator("[data-container-canvas]").waitFor(T);
 }
-/** The first board in the left sidebar. */
+/** The first board, through the sidebar's Workspace row. */
 async function boardFromNav(page: Page) {
-	await showProjects(page);
-	await page.locator("[data-sidebar='left'] [data-board-item]").first().click();
+	await toFirstBoard(page);
 	await page.waitForSelector(CANVAS_READY, T);
 }
 /** Opens a project from its row in the projects panel, then its Spec tab (where these journeys work). */

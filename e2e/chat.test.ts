@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, setRole, showProjects, TOP } from "./helpers.ts";
+import { journey, setRole, showProjects, TOP, toFirstBoard } from "./helpers.ts";
 
 /**
  * The chat sidebar and the notifications menu, with the scripted agent
@@ -72,10 +72,9 @@ async function sample(page: Page, forMs: number): Promise<number[]> {
 	}
 	return seen;
 }
-/** Back to the workspace board from anywhere in it: the first board in the left sidebar. */
+/** Back to the workspace board from anywhere in it: the first board, through the sidebar's Workspace row. */
 async function toBoard(page: Page) {
-	await showProjects(page);
-	await page.locator("[data-sidebar='left'] [data-board-item]").first().click();
+	await toFirstBoard(page);
 	await page.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
 }
 const growing = (lengths: number[]) => lengths.every((n, i) => i === 0 || n > lengths[i - 1]!);

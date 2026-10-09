@@ -875,6 +875,8 @@ export class ChatTabs {
 	error = $state<string | null>(null);
 	/** A chat is being started, closed or cleared. */
 	working = $state(false);
+	/** How many messages of each chat this tab has shown: the rest are unread. A chat is counted from when it was first listed. */
+	#seen = $state<Record<string, number>>({});
 	#load: Promise<boolean> | null = null;
 	#disposed = false;
 
@@ -906,6 +908,25 @@ export class ChatTabs {
 		return { running: running.length, activity: null };
 	}
 
+	/** Messages in a chat since it was last on screen here. */
+	unread(chatId: string): number {
+		const chat = this.chats.find((entry) => entry.id === chatId);
+		const seen = this.#seen[chatId];
+		return chat && seen !== undefined ? Math.max(0, chat.messages - seen) : 0;
+	}
+
+	/** The chat is on screen: what it holds now is read. */
+	markSeen(chatId: string): void {
+		const chat = this.chats.find((entry) => entry.id === chatId);
+		if (chat && this.#seen[chatId] !== chat.messages) this.#seen = { ...this.#seen, [chatId]: chat.messages };
+	}
+
+	/** Chats listed for the first time start out read: only what arrives while they are not shown counts. */
+	#know(chats: ChatSummaryDto[]): void {
+		const unknown = chats.filter((chat) => this.#seen[chat.id] === undefined);
+		if (unknown.length) this.#seen = { ...this.#seen, ...Object.fromEntries(unknown.map((chat) => [chat.id, chat.messages])) };
+	}
+
 	load(): Promise<boolean> {
 		this.#load ??= this.#fetch().finally(() => (this.#load = null));
 		return this.#load;
@@ -925,6 +946,7 @@ export class ChatTabs {
 			const known = new Map(list.chats.map((chat) => [chat.id, chat]));
 			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
 			this.chats = [...known.values()];
+			this.#know(this.chats);
 			if (!this.selectedId || !known.has(this.selectedId)) this.selectedId = this.#preferred();
 			this.error = null;
 			return true;
@@ -1041,6 +1063,8 @@ export class ChatTabs {
 	}
 
 	#upsert(summary: ChatSummaryDto): void {
+		// A chat someone else started with messages in it: those are new to this person.
+		if (this.#seen[summary.id] === undefined) this.#seen = { ...this.#seen, [summary.id]: summary.owner?.id === this.host.user().id ? summary.messages : 0 };
 		const at = this.chats.findIndex((chat) => chat.id === summary.id);
 		this.chats = at < 0 ? [...this.chats, summary] : this.chats.map((chat, i) => (i === at ? summary : chat));
 	}

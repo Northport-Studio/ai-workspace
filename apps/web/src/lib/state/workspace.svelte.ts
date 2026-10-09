@@ -169,6 +169,10 @@ export class WorkspaceSession {
 	sheets = $state.raw<SheetsState | null>(null);
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
 	sheetId = $state<string | null>(null);
+	/** How many blocks the open board shows at its top level, for its tab in the bottom bar; undefined away from the board. */
+	boardCount = $state<number | undefined>(undefined);
+	/** Where the sidebar's Workspace row goes: the workspace's view (Board or Files) and board that were open last. */
+	workspaceHref = $state<string | null>(null);
 	/** "Show hidden" in the canvas toolbar: mirrors turned off on a sheet are drawn faded instead of not at all. */
 	showHidden = $state(false);
 	retrying = $state(false);

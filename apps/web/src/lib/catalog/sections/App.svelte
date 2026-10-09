@@ -18,18 +18,19 @@
 	let leftPinned = $state(true);
 	let rightPinned = $state(false);
 	// ViewTabs
-	let workspaceView = $state("canvas");
+	let workspaceView = $state("board");
 	let projectView = $state("spec");
 	const WORKSPACE_VIEWS: ViewTab[] = [
-		{ id: "canvas", label: "Canvas", key: "1" },
-		{ id: "files", label: "Files", key: "2" },
-		{ id: "git", label: "Git", key: "3" },
+		{ id: "board", label: "Board", icon: "board", key: "1" },
+		{ id: "files", label: "Files", icon: "folder", key: "2" },
 	];
 	const PROJECT_VIEWS: ViewTab[] = [
-		{ id: "canvas", label: "Canvas", key: "1" },
-		{ id: "spec", label: "Spec", key: "2" },
-		{ id: "files", label: "Files", key: "3" },
-		{ id: "git", label: "Git", key: "4" },
+		{ id: "spec", label: "Spec", icon: "file-text", key: "1" },
+		{ id: "context", label: "Context", icon: "layers", key: "2" },
+		{ id: "progress", label: "Progress", icon: "list", count: "4 of 9", key: "3" },
+		{ id: "files", label: "Files", icon: "folder", key: "4" },
+		{ id: "git", label: "Git", icon: "branch", count: "#214" },
+		{ id: "apps", label: "Apps", icon: "server" },
 	];
 	// TopNav, NavMenu: one open menu at a time; only the light copy of a demo opens its panel (it portals to the page).
 	let topMenu = $state<string | null>(null);
@@ -415,14 +416,21 @@
 	/>
 {/if}
 
-<Demo name="ViewTabs" note="one tab bar for every view, top left of the canvas area beside the cursor picker: a workspace has Canvas, Files and Git, a project Canvas, Spec, Files and Git; keys 1–4 in the tooltips" column>
+<Demo name="ViewTabs" note="one tab bar for every view, first in the toolbar row at the top left of the canvas area, before the cursor picker: the workspace has Board and Files, a project Spec, Context, Progress, Files, Git and Apps; keys 1–4 in the tooltips. On a phone only the icons (compact), each named in its tooltip; on a crowded row (a project's board) the current one keeps its label" column>
 	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
 		<ViewTabs tabs={WORKSPACE_VIEWS} value={workspaceView} label="Workspace views" onselect={(id) => (workspaceView = id)} />
 		<ModeSwitch mode="select" onchange={() => {}} />
 	</div>
 	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
 		<ViewTabs tabs={PROJECT_VIEWS} value={projectView} label="Project views" onselect={(id) => (projectView = id)} />
+	</div>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
+		<ViewTabs tabs={PROJECT_VIEWS} value={projectView} label="Project views, crowded row" compact="others" onselect={(id) => (projectView = id)} />
 		<ModeSwitch mode="select" onchange={() => {}} />
+	</div>
+	<div class="canvas-dots flex flex-wrap items-center gap-[8px] rounded-panel bg-bg p-[12px]">
+		<ViewTabs tabs={WORKSPACE_VIEWS} value={workspaceView} label="Workspace views, phone" compact onselect={(id) => (workspaceView = id)} />
+		<ModeSwitch mode="select" compact onchange={() => {}} />
 	</div>
 	<span class="text-small text-fg-muted">Workspace: {workspaceView}, project: {projectView}</span>
 </Demo>

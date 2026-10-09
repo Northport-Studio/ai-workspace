@@ -29,6 +29,7 @@
 	import { useShell } from "#lib/workspace/shell.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { projectTabs, projectViewHref, projectViewOf, type ProjectViewId } from "#lib/workspace/views.svelte.ts";
+	import ViewRow from "#lib/workspace/ViewRow.svelte";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const session = useSession();
@@ -166,10 +167,11 @@
 	// Apps only this project has (not promoted): said on the tab, so it shows from every view.
 	const onlyHere = $derived(container?.projectApps ? "Only here" : undefined);
 	const tabs = $derived(projectTabs(base, slug, { progress: progressCount, git: prNumbers, apps: onlyHere }));
-	/** Context shows a page; "Arrange on a board" shows the same blocks on the project's own board. */
-	let boardOpen = $state(false);
 	const tab = $derived(projectViewOf(page.url.searchParams));
 	const hrefFor = (next: ProjectViewId, root?: string) => projectViewHref(base, slug, next, root);
+	/** Context shows a page; "Arrange on a board" (`&board`) shows the same blocks on the project's own board, the tab in the bottom bar too. */
+	const boardOpen = $derived(tab === "context" && page.url.searchParams.has("board"));
+	const showBoard = () => void goto(`${hrefFor("context")}&board`);
 
 	// ── Apps ────────────────────────────────────────────────────────────
 	// One state per project while its Apps tab shows; it follows the project's and the workspace's realtime channels.
@@ -329,7 +331,7 @@
 {#snippet header()}
 	{#if container && status}
 		{@const repo = container.repos.find((r) => r.mode === "worktree" && !r.worktreeRemoved)}
-		<header class="flex flex-none flex-col gap-2 border-b border-line bg-bg px-4 pt-3 md:px-6" data-project-header>
+		<header class="flex flex-none flex-col gap-2 border-b border-line bg-bg px-4 pb-3 pt-3 md:px-6" data-project-header>
 			<!-- A phone shows the title alone (truncated, whole in its tooltip), the status as a dot, the next step and More. -->
 			<div class={["flex items-center gap-x-3 gap-y-2", viewport.phone ? "flex-nowrap" : "flex-wrap"]} data-no-clip="project header">
 				<nav aria-label="Breadcrumb" class="flex min-w-0 flex-1 items-center gap-2">
@@ -368,9 +370,14 @@
 				{/if}
 				{#if sentence}<span class="min-w-0 text-fg">{sentence}</span>{:else}<span class="text-fg">{nextStep(container)}.</span>{/if}
 			</p>
-			<ViewTabs {tabs} value={tab} label="Project views" class="-mb-px" />
 		</header>
 	{/if}
+{/snippet}
+
+<!-- The project's views, at the top left of the toolbar row under the header (the canvas's own row on its board). -->
+{#snippet viewTabs()}
+	<!-- On the board the row also holds the canvas tools: the other views are icons, named in their tooltips. -->
+	<ViewTabs {tabs} value={tab} label="Project views" compact={viewport.phone ? true : boardOpen ? "others" : false} />
 {/snippet}
 
 {#snippet specPane(overlay: boolean)}
@@ -395,11 +402,10 @@
 					<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 					{#key view}
 						<!-- No selection bar here: a project has one spec and is closed when it is done. Only edits not yet synced to the workspace show bottom centre. -->
-						<WorkspaceCanvas canvas={view.canvas}>
+						<WorkspaceCanvas canvas={view.canvas} tabs={viewTabs}>
 							{#snippet heading()}
 								<span class="flex items-center gap-1">
 									<span data-spec-overlay-toggle><Button variant={specOverlay ? "secondary" : "ghost"} size="sm" onclick={() => (specOverlay = !specOverlay)}><Icon name="file" size={16} />{specOverlay ? "Hide spec" : "Show spec"}</Button></span>
-									<Button variant="ghost" size="sm" onclick={() => (boardOpen = false)}>Back to the list</Button>
 								</span>
 							{/snippet}
 							{#snippet bar()}
@@ -431,12 +437,14 @@
 				{/if}
 			</div>
 		{:else}
-			{#if tab === "files" && roots.length > 1}
-				<div class="flex flex-none flex-wrap items-center gap-2 border-b border-line bg-bg px-4 py-2 md:px-6" data-view-bar>
-					<span class="text-small text-fg-muted">Showing</span>
-					<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[220px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
-				</div>
-			{/if}
+			<ViewRow tabs={viewTabs}>
+				{#if tab === "files" && roots.length > 1}
+					<span class="flex min-w-0 items-center gap-2" data-view-bar>
+						<span class="text-small text-fg-muted max-sm:hidden">Showing</span>
+						<Select size="sm" placeholder="Which files" value={root?.value ?? ""} options={roots} class="w-[220px] max-w-full" onchange={(value) => goto(hrefFor("files", value))} />
+					</span>
+				{/if}
+			</ViewRow>
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 				{#if tab === "context"}
 					<ProjectContext
@@ -449,7 +457,7 @@
 						onattach={(repoId, mode) => void attachRepo(repoId, mode)}
 						onfiles={(repo) => goto(hrefFor("files", repo))}
 						ongit={(repo) => void showGit(repo)}
-						onboard={() => (boardOpen = true)}
+						onboard={showBoard}
 						onworkspace={() => (picking = true)}
 						onunlink={(blockId) => void unlinkBlock(blockId)}
 						{uploads}
@@ -461,7 +469,7 @@
 				{:else if tab === "progress"}
 					<ProjectProgress {container} onanswer={() => session.layout?.setChat("open")} onspec={() => goto(hrefFor("spec"))} />
 				{:else if tab === "spec"}
-					<div class="flex min-h-0 min-w-0 flex-1 flex-col" style="--spec-bar-inset:var(--board-inset-right, 0px)" data-spec-tab>{@render specPane(false)}</div>
+					<div class="flex min-h-0 min-w-0 flex-1 flex-col" style="--spec-bar-inset:var(--chat-cover, 0px)" data-spec-tab>{@render specPane(false)}</div>
 				{:else if tab === "files"}
 					{#if root}
 						{#key rootKey(root.root)}

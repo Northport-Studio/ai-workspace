@@ -126,19 +126,23 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the projects panel opens over the board and collapses; the chat window resizes, moves and minimises; both stay that way across a reload",
+		"the projects panel opens beside the board and collapses; the chat is docked on the bottom bar, opens, expands and minimises but never moves; both stay that way across a reload",
 		journey("workspace-sidebars", pages, async () => {
 			const board = () => boxOf(alex.locator("[data-canvas]").first());
-			const chatBox = () => boxOf(alex.locator("[data-chat-window]"));
-			// On the board the panel starts as a rail; open, it floats over the board's left edge and the board keeps its size.
+			const chatBox = () => boxOf(alex.locator("[data-chat-window='open'], [data-chat-window='expanded']").first());
+			// On the board the panel starts as a rail, beside the board; open, it is a column beside it and the board gets narrower.
 			const rail = alex.locator("[data-projects-panel='rail']");
 			await rail.waitFor(T);
 			const before = await board();
+			expect((await boxOf(rail)).x + (await boxOf(rail)).width).toBeLessThanOrEqual(before.x + 1);
 			await rail.getByRole("button", { name: "Show projects" }).click();
 			const panel = alex.locator("[data-projects-panel='open']");
 			await panel.waitFor(T);
-			expect(await board()).toEqual(before);
-			expect(await alex.locator("[data-sidebar-frame='left'][data-floating='true']").count()).toBe(1);
+			const opened = await board();
+			const column = await boxOf(panel);
+			expect(column.x + column.width).toBeLessThanOrEqual(opened.x + 1);
+			expect(opened.width).toBeLessThan(before.width);
+			expect(await alex.locator("[data-floating]").count()).toBe(0);
 			// Collapse in its head row, and the keyboard (Ctrl+B), switch it.
 			await panel.getByRole("button", { name: "Collapse" }).click();
 			await rail.waitFor(T);
@@ -146,28 +150,47 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Control+b");
 			await panel.waitFor(T);
 
-			// The chat floats at the bottom right, open: its corner resizes it, its head moves it.
+			// The chat stands on the bottom bar at the right, open: 340px wide, with nothing to resize it by.
 			const chat = alex.locator("[data-chat-window='open']");
 			await chat.waitFor(T);
+			const dock = await boxOf(alex.locator("[data-canvas-dock]"));
 			const start = await chatBox();
-			const corner = await boxOf(chat.getByRole("slider", { name: "Resize the chat", exact: true }));
-			await drag(alex, { x: corner.x + 4, y: corner.y + 4 }, { x: corner.x + 4 - 60, y: corner.y + 4 - 40 });
-			await until("the chat is bigger", () => chatBox(), (box) => Math.round(box.width) === Math.round(start.width) + 60 && Math.round(box.height) === Math.round(start.height) + 40);
+			expect(Math.round(start.width)).toBe(340);
+			expect(Math.abs(start.y + start.height - (dock.y + dock.height))).toBeLessThanOrEqual(1);
+			expect(dock.x + dock.width - (start.x + start.width)).toBeLessThanOrEqual(16);
+			expect(await chat.getByRole("slider").count()).toBe(0);
+			// Its head does not move it.
 			const head = await boxOf(chat.locator("[data-chat-header]"));
-			await drag(alex, { x: head.x + 60, y: head.y + head.height / 2 }, { x: head.x + 60 - 80, y: head.y + head.height / 2 - 30 });
-			const moved = await until("the chat moved", () => chatBox(), (box) => Math.abs(box.x + box.width - (start.x + start.width - 80)) <= 2);
+			await drag(alex, { x: head.x + 60, y: head.y + head.height / 2 }, { x: head.x - 100, y: head.y - 120 });
+			expect(await chatBox()).toEqual(start);
+			// Expanded: 560px wide, from just under the toolbar row down to the bottom edge.
+			await chat.locator("[data-chat-header]").getByRole("button", { name: "Expand chat" }).click();
+			const expanded = alex.locator("[data-chat-window='expanded']");
+			await expanded.waitFor(T);
+			const wide = await chatBox();
+			const row = await boxOf(alex.locator("[data-canvas-topbar]"));
+			expect(Math.round(wide.width)).toBe(560);
+			expect(wide.y).toBeGreaterThanOrEqual(row.y + row.height);
+			expect(wide.y - (row.y + row.height)).toBeLessThanOrEqual(12);
+			expect(Math.abs(wide.y + wide.height - (dock.y + dock.height))).toBeLessThanOrEqual(1);
 			await reload(alex);
-			await panel.waitFor(T);
-			await until("the chat kept its place and size", () => chatBox(), (box) => Math.abs(box.x - moved.x) <= 1 && Math.abs(box.y - moved.y) <= 1 && Math.abs(box.width - moved.width) <= 1);
+			await expanded.waitFor(T);
+			await expanded.locator("[data-chat-header]").getByRole("button", { name: "Shrink chat" }).click();
+			await chat.waitFor(T);
+			expect(await chatBox()).toEqual(start);
 
-			// Minimised it is a bar; that is kept too, and Ctrl+Shift+J opens it again.
+			// Minimised it is its tab in the bottom bar; that is kept too, and Ctrl+Shift+J opens it again.
 			await chat.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
-			const bar = alex.locator("[data-chat-window='minimised'] [data-chat-bar]");
+			const bar = alex.locator("[data-canvas-dock] [data-chat-window='minimised'] [data-chat-bar]");
 			await bar.waitFor(T);
 			await reload(alex);
 			await bar.waitFor(T);
 			expect(await alex.locator("[data-sidebar='right']").count()).toBe(0);
 			await alex.keyboard.press("Control+Shift+J");
+			await chat.waitFor(T);
+			// Its tab opens it too.
+			await chat.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+			await bar.getByRole("button", { name: /^Open chat/ }).click();
 			await chat.waitFor(T);
 
 			// Back to how a new browser has them, for the tests that follow.
@@ -181,7 +204,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the board has one toolbar row and no view tabs; a project has its tabs under its header; its own board with spec.md over it keeps the board's size",
+		"the board has one toolbar row that starts with its view tabs; a project has its tabs in the row under its header; its own board with spec.md over it keeps the board's size",
 		journey("workspace-view-tabs", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", { width: 1440, height: 900 });
 			try {
@@ -194,9 +217,10 @@ describe("the workspace frame", () => {
 				}
 				const zoom = await boxOf(page.locator("[data-view='canvas'] [data-canvas-zoom]"));
 				expect(row.x + row.width - (zoom.x + zoom.width)).toBeLessThan(24);
-				expect(await page.locator("[data-view-tab]").count()).toBe(0);
+				// The view tabs, Board and Files, are the first item of the row.
+				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["board", "files"]);
 
-				// A project: its header (title, status, the next step), then its tabs.
+				// A project: its header (title, status, the next step), then the row with its tabs.
 				const project = e2e.seeded.container!;
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				const header = page.locator("[data-project-header]");
@@ -209,6 +233,7 @@ describe("the workspace frame", () => {
 				expect(await page.locator("[data-view-tab='spec']").getAttribute("aria-current")).toBe("page");
 				await page.locator("[data-view-tab='context']").click();
 				await page.waitForURL(/\?tab=context$/, T);
+				expect(await header.locator("[data-view-tabs]").count()).toBe(0);
 				await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 				await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
 				const [canvasArea, headerBox] = [await boxOf(page.locator("[data-container-canvas]")), await boxOf(header)];
@@ -231,11 +256,15 @@ describe("the workspace frame", () => {
 				await until("the spec is put away", () => page.locator("[data-spec-overlay]").count(), (n) => n === 0);
 				expect(await canvasBox()).toEqual(before);
 
-				// The Spec tab shows it on its own, under the same header; Progress, Files and Git too.
+				// On its board the tabs are the first item of the canvas's own row.
+				expect(await page.locator("[data-container-canvas] [data-canvas-topbar] > :first-child [data-view-tab]").count()).toBe(6);
+
+				// The Spec tab shows it on its own, under the same header and row; Progress, Files and Git too.
 				for (const tab of ["spec", "progress", "files", "git"]) {
 					await page.locator(`[data-view-tab='${tab}']`).click();
 					await until(`the ${tab} tab is on`, () => page.locator(`[data-view-tab='${tab}']`).getAttribute("aria-current"), (v) => v === "page");
-					expect(await page.locator("[data-project-header] [data-view-tabs]").count()).toBe(1);
+					expect(await page.locator("[data-view-row] [data-view-tabs]").count()).toBe(1);
+					expect(await page.locator("[data-project-header] [data-view-tabs]").count()).toBe(0);
 					expect(await page.locator("[data-container-canvas]").count()).toBe(0);
 				}
 			} finally {
@@ -246,46 +275,49 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the projects panel floats over the board and sits beside a project's page; collapsing it holds on every page and across a reload",
+		"the projects panel sits beside the board, the files and a project's page alike; collapsing it holds on every page and across a reload; its nav is one Workspace row",
 		journey("workspace-sidebar-pins", pages, async () => {
 			const wide = { width: 1440, height: 900 };
 			const page = await e2e.open("alex", "/:org/w/:workspace", wide);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				const canvasWidth = () => boxOf(page.locator("[data-canvas]").first()).then((b) => b.width);
-				// A new browser: a rail over the board.
-				await page.locator("[data-sidebar-frame='left'][data-floating='true'] [data-projects-panel='rail']").waitFor(T);
-				const full = await canvasWidth();
+				// A new browser: a rail beside the board.
+				const rail = page.locator("[data-projects-panel='rail']");
+				await rail.waitFor(T);
+				const [railBox, railCanvas] = [await boxOf(rail), await boxOf(page.locator("[data-canvas]").first())];
+				expect(railBox.x + railBox.width).toBeLessThanOrEqual(railCanvas.x + 1);
 				await showProjects(page);
-				const floating = await boxOf(page.locator("[data-sidebar-frame='left']"));
+				const open = await boxOf(page.locator("[data-projects-panel='open']"));
 				const canvas = await boxOf(page.locator("[data-canvas]").first());
-				expect(await canvasWidth()).toBe(full);
-				expect(floating.x).toBeGreaterThanOrEqual(canvas.x);
-				expect(floating.x + floating.width).toBeGreaterThan(canvas.x + 100);
+				expect(open.x + open.width).toBeLessThanOrEqual(canvas.x + 1);
 
-				// Opened on the board, it is open beside a project's page too.
+				// Opened on the board, it is open beside a project's page too, at the same place and width.
 				const project = e2e.seeded.container!;
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				const beside = page.locator("[data-projects-panel='open']");
 				await beside.waitFor(T);
-				// Beside the page, not over it.
-				expect(await page.locator("[data-sidebar-frame='left'][data-floating='true']").count()).toBe(0);
 				const [list, content] = [await boxOf(beside), await boxOf(page.locator("[data-content]"))];
+				expect({ x: list.x, width: list.width }).toEqual({ x: open.x, width: open.width });
 				expect(list.x + list.width).toBeLessThanOrEqual(content.x + 1);
 				// Collapsed there, it is collapsed on the board and the files too, also after a reload.
 				await beside.getByRole("button", { name: "Collapse" }).click();
-				await page.locator("[data-projects-panel='rail']").waitFor(T);
+				await rail.waitFor(T);
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
 				await page.waitForSelector(CANVAS_READY, T);
-				await page.locator("[data-sidebar-frame='left'] [data-projects-panel='rail']").waitFor(T);
+				await rail.waitFor(T);
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/files`, { waitUntil: "domcontentloaded" });
-				await page.locator("[data-projects-panel='rail']").waitFor(T);
+				await rail.waitFor(T);
 				await page.reload({ waitUntil: "domcontentloaded" });
-				await page.locator("[data-projects-panel='rail']").waitFor(T);
-				// The boards are in it: the rail's board button lists them.
-				await page.locator("[data-projects-panel='rail']").getByRole("button", { name: "Boards" }).click();
-				await page.getByRole("menu", { name: "Boards" }).getByRole("menuitem").first().waitFor(T);
-				await page.keyboard.press("Escape");
+				await rail.waitFor(T);
+				// The rail has Workspace and the projects, no boards.
+				expect(await rail.getByRole("button", { name: "Boards" }).count()).toBe(0);
+				expect(await rail.locator("[data-sidebar-nav='workspace']").getAttribute("aria-current")).toBe("page");
+				// Workspace goes back to the view that was open last: here, the files.
+				await rail.locator(`[data-rail-project='${project.slug}']`).click();
+				await page.locator("[data-view='container']").waitFor(T);
+				expect(await rail.locator("[data-sidebar-nav='workspace']").getAttribute("aria-current")).toBeNull();
+				await rail.locator("[data-sidebar-nav='workspace']").click();
+				await page.waitForURL((url) => url.pathname.endsWith("/files"), T);
 			} finally {
 				await page.context().close();
 			}
@@ -294,7 +326,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"with the projects panel collapsed and the chat minimised, the rail and the chat bar lie over no control of any view, on a wide window and on a phone",
+		"with the projects panel collapsed and the chat minimised, the rail and the chat's tab lie over no control of any view, on a wide window and on a phone",
 		journey("workspace-sidebar-buttons", pages, async () => {
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
@@ -463,7 +495,7 @@ describe("the workspace frame", () => {
 			await until("the organization's access", () => dialog.locator("[data-share-org-access]").getByRole("combobox").innerText(), (t) => t.includes("Can view"));
 
 			await until("hannah's canvas is read-only", () => canvasStatus(hannah), (t) => t.includes("Read-only"));
-			for (const tool of ["add", "upload"]) expect(await tools(hannah).locator(`[data-tool='${tool}']`).isDisabled()).toBe(true);
+			for (const tool of ["add"]) expect(await tools(hannah).locator(`[data-tool='${tool}']`).isDisabled()).toBe(true);
 			await until("hannah has no Terminal", () => footer(hannah, "Terminal").count(), (n) => n === 0);
 			const fixed = await posOf(hannah, thread);
 			await move(hannah);
