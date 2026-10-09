@@ -311,6 +311,11 @@ was already merged.
 When the agent creates a follow-up project (`yard project create`), a line
 in the chat it was asked in says so, with **Open project** to go to it.
 
+When the agent sends a message to another project (`yard project message`),
+a line says "Message sent to …" with **Open project**. In the other
+project's chat the message shows who sent it, with a "From <project>" line
+linking back.
+
 ## Memory kills in the chat
 
 When the kernel ends a command in the project's container because the
