@@ -27,6 +27,8 @@ const docs = new Map<string, Y.Doc>();
 const caps: RunnerCapabilities = { os: "linux", arch: "x64", hostname: "box-01", cpus: 4, memBytes: 8 * 1024 ** 3, docker: "27.1", gpu: [], display: false, driver: "docker", posixMode: "numeric" };
 
 type Answer = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; error: string };
+/** A field of an answer that worked, as text. */
+const field = (answer: Answer, key: string) => String(answer.ok ? answer.data[key] : "");
 /** What the runner relays from a box of project `menu`, for a turn of `who`. */
 function call(turn: string, request: Record<string, unknown>, who: TestUser = alex): Promise<Answer> {
 	const session = t.deps.boxSessions.issue({ userId: who.id, workspaceId: wsId, container: "menu", kind: "turn", ref: turn, ttlMs: 60_000 });
@@ -108,7 +110,7 @@ describe("yard project message", () => {
 	test("a started project gets a turn queued, marked with the sending project; the sending chat links to it", async () => {
 		const answer = await call("turn-1", { op: "projects.message", to: "kitchen", text: "Please take the oven API." });
 		expect(answer).toMatchObject({ ok: true, data: { project: "kitchen", delivered: "started", waiting: false } });
-		expect(String((answer as { data: { url: string } }).data.url)).toEndWith("/c/kitchen");
+		expect(field(answer, "url")).toEndWith("/c/kitchen");
 		expect(await queueOf("kitchen")).toEqual([expect.objectContaining({ text: "Please take the oven API.", userId: alex.id, fromContainerId: ids.menu, mode: "chat" })]);
 		// Not steerable into a running turn: it runs as a turn of its own, so its prompt names where it came from.
 		expect((await t.deps.chats.queue((await chatOf("kitchen"))!.id))[0]).toMatchObject({ steerable: false });
@@ -133,7 +135,7 @@ describe("yard project message", () => {
 			const before = (await queueOf("kitchen")).length;
 			const answer = await call("turn-echo", { op: "projects.message", to: "kitchen", text: "Thanks, done." });
 			expect(answer).toMatchObject({ ok: true, data: { delivered: "posted" } });
-			expect(String((answer as { data: { note: string } }).data.note)).toContain("not woken");
+			expect(field(answer, "note")).toContain("not woken");
 			expect(await queueOf("kitchen")).toHaveLength(before);
 		} finally {
 			chats.turnFromProject = real;
@@ -157,7 +159,7 @@ describe("yard project note", () => {
 		const doc = docs.get(docIds.container(wsId, "kitchen"))!;
 		const blocks = readBlocks(doc);
 		expect(blocks).toHaveLength(2);
-		const note = blocks.find((b) => b.id === (first as { data: { blockId: string } }).data.blockId)!;
+		const note = blocks.find((b) => b.id === field(first, "blockId"))!;
 		expect(note).toMatchObject({ type: "note", title: "Findings", by: "Alex Kim" });
 		const text = fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(note.id)));
 		expect(text).toStartWith("# Findings");
