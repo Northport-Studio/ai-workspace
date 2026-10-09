@@ -229,6 +229,32 @@ describe("organization", () => {
 		}
 	}, 150_000);
 
+	test("the home lists workspaces as table rows, and a project ready for review shows under Needs you with a verb", async () => {
+		const page = await open("alex", `/${org}`);
+		try {
+			const row = page.locator(`table [data-workspace='${e2e.seeded.workspace!.slug}']`);
+			await row.waitFor(T);
+			expect(await row.locator("td").count()).toBeGreaterThanOrEqual(4);
+			// Nothing waits for anyone yet: no section at all.
+			expect(await page.locator("[data-needs-you]").count()).toBe(0);
+
+			// The project's work finishes: it is ready for review.
+			const project = e2e.seeded.container!;
+			await e2e.api("alex", `/v1/containers/${project.id}/start`, { json: {} });
+			await until("the work is done", () => e2e.api<{ status: string }>("alex", `/v1/containers/${project.id}`).then((c) => c.status), (s) => s === "done", 120_000);
+			await page.reload({ waitUntil: "domcontentloaded" });
+			const needs = page.locator(`[data-needs-you-row='${project.slug}']`);
+			await needs.waitFor(T);
+			const text = await needs.innerText();
+			expect(text).toMatch(/^Review /);
+			expect(text).toContain("Ready for review");
+			await needs.getByRole("link", { name: "Review", exact: true }).waitFor(T);
+		} catch (err) {
+			await snapshotFailure("org-home-needs-you", [page]);
+			throw err;
+		}
+	}, 180_000);
+
 	test("Account has the settings layout: sections on the left, old links land on their section", async () => {
 		const page = await open("alex", "/account");
 		try {

@@ -585,6 +585,51 @@ describe("workspace settings", () => {
 	);
 });
 
+test("the theme follows the system by default; Light or Dark in Appearance is kept in this browser and set before the first paint", async () => {
+	const context = await e2e.context("alex");
+	const page = await context.newPage();
+	try {
+		await page.emulateMedia({ colorScheme: "dark" });
+		await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+		const system = page.getByRole("radio", { name: /^System/ });
+		await system.waitFor(T);
+		/** How light the page's background is, 0 to 255. */
+		const background = () => page.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0));
+		const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? null);
+		// Nothing chosen: the system's dark.
+		expect(await system.isChecked()).toBe(true);
+		expect(await theme()).toBe(null);
+		expect(await background()).toBeLessThan(60);
+
+		// Light, chosen here, wins over the system and is kept in this browser.
+		await page.getByRole("radio", { name: /^Light/ }).check();
+		await until("the page is light", background, (v) => v > 200);
+		expect(await theme()).toBe("light");
+		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe("light");
+
+		// Before any of the app's code runs, the page already has it: no dark flash on load. The same browser storage in a
+		// context of its own, with the app's code held back (its failing bootstrap is expected, so it is not watched).
+		const bare = await e2e.browser.newContext({ storageState: await context.storageState(), colorScheme: "dark" });
+		try {
+			const first = await bare.newPage();
+			await first.route(/\/_app\//, (route) => route.abort());
+			await first.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+			expect(await first.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("light");
+			expect(await first.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0))).toBeGreaterThan(200);
+		} finally {
+			await bare.close();
+		}
+
+		// System again: the choice is forgotten and the device decides.
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await page.getByRole("radio", { name: /^System/ }).check();
+		await until("the page follows the system again", background, (v) => v < 60);
+		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe(null);
+	} finally {
+		await context.close();
+	}
+}, 60_000);
+
 test("the settings logged no errors", () => {
 	// Requests refused on purpose (a member changing limits) are logged by the browser as failed resources.
 	expect(e2e.errors.filter((e) => !/Failed to load resource/.test(e))).toEqual([]);

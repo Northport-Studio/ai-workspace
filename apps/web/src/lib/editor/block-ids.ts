@@ -60,7 +60,8 @@ export const blockIdChips = (host: () => EditorReferences | null) =>
 					key,
 					state: {
 						init: (_config, state) => decorations(state.doc, host()),
-						apply: (tr, value, _old, state) => (tr.docChanged || tr.getMeta(key) ? decorations(state.doc, host()) : value.map(tr.mapping, tr.doc)),
+						// Looked up again on every change: the blocks can arrive after the text (the board syncs on its own).
+						apply: (_tr, _value, _old, state) => decorations(state.doc, host()),
 					},
 					props: { decorations: (state) => key.getState(state) },
 				}),

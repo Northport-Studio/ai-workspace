@@ -60,7 +60,7 @@ export interface EditorReferences {
 	uploaded?(path: string, size: number): void;
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "IMAGE", file: "FILE", link: "LINK", block: "BLOCK", repo: "REPO", code: "CODE" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */

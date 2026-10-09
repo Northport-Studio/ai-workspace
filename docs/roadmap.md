@@ -94,6 +94,14 @@ below (the number in brackets is how those checks refer to it).
 - `drizzle-kit generate` makes the moved migration again only when exactly one of ours moved and drizzle-kit is installed in the worktree; otherwise the journal is rewritten and our snapshot is chained after the base's, which leaves it without the base's tables until the next `db:generate`.
 - Check on a real GitHub App that "has conflicts" is said once per base commit: GitHub's `base.sha` on `/pulls/{n}` is what the notice is keyed on.
 
+### Redesign, the rest
+
+- Capture targets whose steps run in one shared demo stack depend on what the targets before them left (blocks piling up on the board, a chat already busy, a setup step already passed): give each target a fresh workspace, or reset the board between targets, so `capture --audit` reaches every one. The admin targets (`admin-overview`, `admin-users`, `admin-usage`) need an admin in the demo seed, which `admin-claim` must not have: a second seeded instance, or a step that claims admin first.
+- `capture --audit` takes about 70 s per process to boot its stack; on a box with 8 GB the run has to be split into batches of about six targets (`--target a,b,…`), because one process for all of them runs out of memory. A lighter stack, or one browser context per theme, would let it run as one command.
+- PDF blocks show the first page and the file size, not the page count: the count needs the file parsed.
+- The projects panel and the chat float over the board; a phone has little room left between them. Check the board at 390×844 with both open on a real phone.
+- `code.test.ts`'s "same keys everywhere" journey failed once in five runs (flaky: a Monaco tab not yet selected).
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list

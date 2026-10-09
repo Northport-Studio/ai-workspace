@@ -92,7 +92,8 @@ export class SpecReferences implements EditorReferences {
 		const title = referenceLabel(ref);
 		switch (ref.kind) {
 			case "block": {
-				const block = canvas.byId.get(ref.target);
+				// A block cited by its workspace id is here as the copy linked from it.
+				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
 				// The label it was given is kept: it is all that is left to say what was meant.
 				if (!block || !KIND[block.type]) return { kind: "block", title, label: "Block", meta: "no longer on this canvas", missing: true };
 				return { kind: KIND[block.type]!, title: canvas.titleOf(block) || title, label: LABEL[block.type], meta: this.#blockFacts(block), src: block.type === "image" && block.file && !block.uploading ? canvas.host.fileUrl(block.file) : undefined };
@@ -129,7 +130,7 @@ export class SpecReferences implements EditorReferences {
 		const { canvas } = this.host;
 		switch (ref.kind) {
 			case "block": {
-				const block = canvas.byId.get(ref.target);
+				const block = canvas.byId.get(ref.target) ?? canvas.blocks.find((candidate) => candidate.origin === ref.target);
 				if (!block) return canvas.host.toast("That block is no longer on this task's canvas.");
 				this.host.showCanvas();
 				// A code excerpt and a repository open in the explorer; a link in its own tab; everything else in the overlay.

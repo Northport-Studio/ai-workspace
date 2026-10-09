@@ -355,10 +355,10 @@
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"] {
 		appearance: none;
-		box-sizing: content-box;
-		/* 24px with its border: WCAG 2.2's minimum target, whatever sits beside it (the block handle in the margin). */
-		width: 21px;
-		height: 21px;
+		/* 24px with its border, at any pixel ratio: WCAG 2.2's minimum target. */
+		box-sizing: border-box;
+		width: 24px;
+		height: 24px;
 		margin: 0;
 		border-radius: var(--radius-control);
 		border: 1.5px solid var(--line-strong);

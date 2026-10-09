@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollBehavior } from "#lib/motion.ts";
 	/* One project: its context, spec.md, progress, files, git state and apps, as tabs. A closed one says so and offers to reopen it. */
 	import { tick, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
@@ -233,7 +234,7 @@
 		await goto(hrefFor("git"));
 		if (!repo) return;
 		await tick();
-		document.querySelector(`[data-worktree="${CSS.escape(repo)}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+		document.querySelector(`[data-worktree="${CSS.escape(repo)}"]`)?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
 	}
 	/** "Rename" in the project menu: the caret goes into the title. */
 	let renaming = $state(false);

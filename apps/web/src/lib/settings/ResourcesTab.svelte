@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollBehavior } from "#lib/motion.ts";
 	/* Resources: what the containers use right now, where the disk goes, and the limits each container gets. */
 	import { tick, untrack } from "svelte";
 	import { Banner, Button, EmptyState, LimitField, Meter, SettingsSection, Sparkline, StackedBar, StatTile, UsageRow, type LimitPreset } from "@yard/shared/ui";
@@ -53,7 +54,7 @@
 	let limits = $state<HTMLElement | null>(null);
 	/** From the kills tile to the memory limit, further down the tab. */
 	function showLimits() {
-		limits?.scrollIntoView({ behavior: "smooth", block: "center" });
+		limits?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
 		limits?.querySelector<HTMLElement>("[data-limit-memory] button, [data-limit-memory] input")?.focus({ preventScroll: true });
 	}
 	const stale = $derived(resources.stale);

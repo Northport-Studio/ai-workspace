@@ -377,7 +377,8 @@
 		<!-- "N more" on an edge with blocks past it: it pans to the nearest of them. -->
 		{#each [["right", "right-3 top-1/2 -translate-y-1/2", "chevron-right"], ["left", "left-3 top-1/2 -translate-y-1/2", "chevron-left"], ["bottom", "bottom-16 left-1/2 -translate-x-1/2", "chevron-down"], ["top", "left-1/2 top-3 -translate-x-1/2", "chevron-up"]] as const as [side, place, icon] (side)}
 			{@const ids = canvas.offEdges[side]}
-			{#if ids.length > 0 && !canvas.pressing}
+			<!-- On a short board (a phone with the terminal open) the side ones would sit under the selection bar: only top and bottom. -->
+			{#if ids.length > 0 && !canvas.pressing && (side === "top" || side === "bottom" || canvas.size.h >= 480)}
 				<button
 					type="button"
 					class="absolute z-[15] flex h-9 items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
