@@ -22,7 +22,9 @@ the same board, live, with each other's pointers and selections.
 
 The toolbar sits at the bottom left of the board.
 
-- **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**.
+- **Add** opens a menu: **Note**, **Link**, **Repository**, **Group** or **Tree**,
+  and **Generate…** when a service that makes images or video is connected
+  ([integrations](integrations.md#generate-on-the-canvas)).
 - **Upload** picks files from your computer. Images become image blocks,
   everything else becomes a file block. A file can be at most 200 MB.
 - **Organize…** tidies the board by type or into islands of nearby blocks,

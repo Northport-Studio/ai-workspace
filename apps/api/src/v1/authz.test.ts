@@ -276,6 +276,20 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/git/commit": { policy: "ws.edit", query: wt, body: { message: "Save" } },
 	"POST /v1/workspaces/{ws}/git/discard": { policy: "ws.edit", query: wt, body: { paths: ["a.txt"] } },
 	"POST /v1/workspaces/{ws}/link-preview": { policy: "ws.edit", body: { url: "https://example.com/" } },
+	// Generation jobs. Nobody here connected Luma: a call past the gate ends in 409 integration_missing.
+	"POST /v1/workspaces/{ws}/integrations/{provider}/jobs": { policy: "ws.edit", body: { type: "image", prompt: "A red chair" } },
+	"GET /v1/workspaces/{ws}/integration-jobs/{id}": { policy: "ws.view" },
+	"GET /v1/workspaces/{ws}/integration-jobs": { policy: "ws.view" },
+	// MCP servers for agents. The test is the organization's server; no runner is connected, so it ends in 409.
+	"POST /v1/workspaces/{ws}/mcp-servers/{id}/test": { policy: "ws.edit" },
+	"GET /v1/me/mcp-servers": { policy: "user" },
+	"POST /v1/me/mcp-servers": { policy: "user", body: { name: "my-docs", transport: "http", url: "https://mcp.example.com/mcp", headers: { Authorization: "Bearer secret-123" } } },
+	"PATCH /v1/me/mcp-servers/{id}": { policy: "mine", body: { enabled: false } },
+	"DELETE /v1/me/mcp-servers/{id}": { policy: "mine", skipAllowed: true },
+	"GET /v1/orgs/{org}/mcp-servers": { policy: "org.member" },
+	"POST /v1/orgs/{org}/mcp-servers": { policy: "org.admin", body: { name: "team-docs", transport: "http", url: "https://mcp.example.com/mcp" } },
+	"PATCH /v1/orgs/{org}/mcp-servers/{id}": { policy: "org.admin", body: { enabled: true } },
+	"DELETE /v1/orgs/{org}/mcp-servers/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/fs/transfer": { policy: "ws.edit", body: { from: { scope: "workspace", path: "canvas/a.md" }, to: { scope: "workspace" } } },
 	"POST /v1/workspaces/{ws}/git/push": { policy: "ws.edit", query: wt, body: {} },
 	"POST /v1/workspaces/{ws}/git/fetch": { policy: "ws.edit", query: wt, body: {} },
@@ -489,6 +503,8 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
+	const orgMcp = await t.deps.mcpServers.create("org", org.id, owner.id, { name: "sentry", transport: "http", url: "https://mcp.sentry.dev/mcp" });
+	const memberMcp = await t.deps.mcpServers.create("user", people.member.id, people.member.id, { name: "notes", transport: "stdio", command: "notes-mcp" });
 	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
 
 	Object.assign(ids, {
@@ -520,7 +536,10 @@ beforeAll(async () => {
 		code: "ABCD-EFGH",
 		repo: "atlas",
 		name: "web",
-		provider: "mistral",
+		provider: "luma",
+		"id@integration-jobs": "ijb_none",
+		"id@mcp-servers": orgMcp.id,
+		"id@me-mcp-servers": memberMcp.id,
 		"id@notifications": ntf!.id,
 		"id@passkeys": "pky_not_a_real_one",
 		"id@runners": runner.runner.id,

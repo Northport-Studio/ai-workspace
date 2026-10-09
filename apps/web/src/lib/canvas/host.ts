@@ -1,4 +1,5 @@
 import type { Block, CanvasSnapshot } from "@yard/shared/canvas";
+import type { StartIntegrationJobBody } from "@yard/shared/contract";
 import type { HubSocket } from "@yard/shared/realtime";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { ProjectIntent, ProjectSource } from "./repo-refs.ts";
@@ -18,6 +19,17 @@ export interface RepoPullInfo {
 	checks: "success" | "failure" | "pending" | null;
 	updatedAt: string;
 }
+
+/** A connected service that makes media, as the canvas offers it. */
+export interface CanvasGenerator {
+	id: string;
+	name: string;
+	image: boolean;
+	video: boolean;
+}
+
+/** What Generate, Make video and the like ask a service for (`StartIntegrationJobBody` without where it goes). */
+export type GenerateInput = Omit<StartIntegrationJobBody, "container" | "sheet">;
 
 /** A sheet of the workspace canvas this person may open. The first one (the workspace canvas itself) has no id. */
 export interface CanvasSheet {
@@ -201,6 +213,18 @@ export interface CanvasHost {
 	 * person. When absent, link blocks keep what they were made with.
 	 */
 	linkPreview?(url: string): Promise<LinkPreviewInfo | null>;
+	/**
+	 * Connected services that make images or video for this person (Luma, …): Generate in the Add menu, and
+	 * Regenerate and Make video on what they made. Absent or empty: none of that is offered.
+	 */
+	readonly generators?: readonly CanvasGenerator[];
+	/**
+	 * Starts a generation onto this canvas (`POST /v1/workspaces/{ws}/integrations/{provider}/jobs`). Its placeholder
+	 * arrives through the document. Rejects with a readable message.
+	 */
+	generate?(provider: string, input: GenerateInput): Promise<void>;
+	/** "Regenerate" on a block a service made: the same job again (its options are the job's), next to that block. */
+	regenerate?(jobId: string, near: string): Promise<void>;
 	/**
 	 * The canvas's saved history (git commits), so Undo and Redo go on past this session's own steps, in the order
 	 * things happened (`timeline.ts`). Absent: Undo and Redo are this session's steps only.

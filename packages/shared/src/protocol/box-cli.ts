@@ -84,6 +84,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * organization lets agents do so. Stored as the person's, marked as sent by an agent.
 	 */
 	z.object({ op: z.literal("feedback"), title: z.string().trim().min(1).max(140), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
+	/**
+	 * A connected service's MCP server, through the generic bridge `yard-mcp <server>` (`docker/box/yard-mcp.ts`):
+	 * its tools, and one call. No provider is named here; the API answers for the services connected for this person.
+	 */
+	z.object({ op: z.literal("mcp.tools"), server: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/) }),
+	z.object({ op: z.literal("mcp.call"), server: z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/), tool: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), args: z.record(z.string(), z.unknown()).default({}) }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;

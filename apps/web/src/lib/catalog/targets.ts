@@ -229,6 +229,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "account", path: "/account", waitFor: "[data-page='account'] input[name='name']", needsStack: true, as: "alex" },
 	{ id: "account-security", path: "/account/security", waitFor: "[data-page='account'] [data-totp]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-page='account'] [data-passkey-list]" }] },
 	{ id: "account-email", path: "/account/email", waitFor: "[data-account-section='email'] [data-email-category='security'] [role='switch']", needsStack: true, as: "alex" },
+	{ id: "account-integrations", path: "/account/integrations", waitFor: "[data-integrations] [data-integration='luma']", needsStack: true, as: "alex" },
 	{ id: "account-api-keys", path: "/account/api-keys", waitFor: "[data-api-keys='personal']", needsStack: true, as: "alex" },
 	{ id: "account-api-key-new", path: "/account/api-keys", waitFor: "[data-api-keys='personal']", needsStack: true, as: "alex", steps: [{ click: "[data-api-keys] button:has-text('Create key') >> nth=0" }, { fill: ["input[name='api-key-name']", "Nightly report {viewport}"] }, { click: "button[type='submit']:has-text('Create key')" }, { waitFor: "[data-api-key-secret]" }] },
 	{ id: "org-settings-api-keys", path: "/:org/settings/api-keys", waitFor: "[data-api-keys='organization']", needsStack: true, as: "alex" },
@@ -1051,7 +1052,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{
 				fill: [
 					"[data-sidebar='right'] textarea >> nth=-1",
-					'@@say Yard cannot make videos yet, and backups need storage.\n@@say ```json chat-actions\n@@say [{"kind":"feedback","title":"Generate videos with Luma","summary":"A teaser video made from the canvas sketches."},{"kind":"connect","target":"storage","label":"Set up storage"},{"kind":"connect","target":"integration","integration":"luma","label":"Connect Luma"}]\n@@say ```',
+					'@@say Yard cannot embed Figma frames yet, and backups need storage.\n@@say ```json chat-actions\n@@say [{"kind":"feedback","title":"Embed Figma frames","summary":"Live Figma frames next to the canvas sketches."},{"kind":"connect","target":"storage","label":"Set up storage"},{"kind":"connect","target":"integration","integration":"figma","label":"Connect Figma"}]\n@@say ```',
 				],
 			},
 			// The composer's field and Send are the last ones: a reply's suggestion form has its own (the mobile capture finds the desktop's).

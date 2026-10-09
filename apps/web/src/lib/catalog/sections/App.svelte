@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, HosterRow, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, HosterRow, IntegrationCard, McpServerCard, McpServerForm, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -604,12 +604,29 @@
 	</div>
 </Demo>
 
-<Demo name="IntegrationCard" note="not connected with the key field; connected (key shown only by its end); a key that can no longer be read; read-only for an org member" column>
+<Demo name="IntegrationCard" note="not connected with the key field; connected (key shown only by its end) with a warning from the service; a key that can no longer be read; read-only for an org member; a service coming soon" column>
 	<div class="flex max-w-[620px] flex-col gap-[10px]">
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral: dictation in the chat and in Create spec, in every browser." uses={["dictation"]} connected={false} draft={integrationKey} keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key from La Plateforme" oninput={(v) => (integrationKey = v)} onconnect={() => {}} ondisconnect={() => {}} />
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…a1b2" connectedLabel="3 days ago" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem="Mistral refused that key. Check it and try again." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
-		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." uses={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral: dictation in the chat and in Create spec, in every browser." capabilities={["dictation"]} docsUrl="https://docs.mistral.ai" connected={false} draft={integrationKey} keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key from La Plateforme" oninput={(v) => (integrationKey = v)} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Luma" description="Images and video with Luma's agents API." capabilities={["images", "image edits", "video", "agent tools"]} connected hint="…a1b2" connectedLabel="3 days ago" warning="Luma accepted the key, but the account has no balance left." draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." capabilities={["dictation"]} connected unreadable draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" problem="Mistral refused that key. Check it and try again." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Mistral" description="Speech to text with Voxtral." capabilities={["dictation"]} connected hint="…9876" draft="" keyUrl="https://console.mistral.ai/api-keys" keyHint="An API key" editable={false} readOnlyText="Only org admins can connect or change it." oninput={() => {}} onconnect={() => {}} ondisconnect={() => {}} />
+		<IntegrationCard name="Figma" description="Frame links as live previews on the canvas, exported for agents." capabilities={[]} soon />
+	</div>
+</Demo>
+
+<Demo name="McpServerCard" note="an HTTP server with a secret header after a Test; a stdio server turned off; one whose Test failed; read-only for an org member" column>
+	<div class="flex max-w-[620px] flex-col gap-[10px]">
+		<McpServerCard name="team-docs" transport="http" target="https://mcp.northport.dev/mcp" secrets={["Authorization …a1b2"]} enabled canTest test={{ ok: true, tools: ["lookup", "search"], error: null }} ontoggle={() => {}} ontest={() => {}} onremove={() => {}} />
+		<McpServerCard name="context7" transport="stdio" target="npx -y @upstash/context7-mcp" secrets={["CONTEXT7_API_KEY …9f0c"]} enabled={false} canTest ontoggle={() => {}} ontest={() => {}} onremove={() => {}} />
+		<McpServerCard name="sentry" transport="http" target="https://mcp.sentry.dev/mcp" secrets={[]} enabled canTest test={{ ok: false, tools: [], error: "HTTPError: HTTP Error 401: Unauthorized" }} ontoggle={() => {}} ontest={() => {}} onremove={() => {}} />
+		<McpServerCard name="team-docs" transport="http" target="https://mcp.northport.dev/mcp" secrets={["Authorization …a1b2"]} enabled editable={false} canTest ontest={() => {}} />
+	</div>
+</Demo>
+
+<Demo name="McpServerForm" note="adding an HTTP server with a secret header; a stdio command with an error" column>
+	<div class="flex max-w-[620px] flex-col gap-[10px]">
+		<McpServerForm name="team-docs" transport="http" url="https://mcp.northport.dev/mcp" command="" args="" secrets={[{ name: "Authorization", value: "Bearer abc" }]} onchange={() => {}} onsubmit={() => {}} oncancel={() => {}} />
+		<McpServerForm name="yard" transport="stdio" url="" command="npx" args="-y @upstash/context7-mcp" secrets={[{ name: "CONTEXT7_API_KEY", value: "" }]} error="yard is taken by Yard; choose another name." onchange={() => {}} onsubmit={() => {}} oncancel={() => {}} />
 	</div>
 </Demo>
 

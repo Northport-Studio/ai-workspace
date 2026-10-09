@@ -29,6 +29,8 @@
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
  *   @@failonce <flag> <message>  fail the first time only (as above)
  *   @@limits <5h %> <week %>     report plan limits as Claude Code's rate_limit_event does
+ *   @@mcp                        list the tools of the MCP servers it was started with (`--mcp-config`, as Claude Code)
+ *   @@mcpcall <server> <tool> <json>  call one MCP tool and say what it answered
  *   @@subagent <description> | <ms> [| background]
  *                                hand work to a subagent that runs a step for <ms> and answers; in the
  *                                background the turn goes on and takes a second turn once it is done
@@ -223,6 +225,50 @@ async function answerSteered(): Promise<void> {
 	}
 }
 
+// --- MCP servers, as Claude Code takes them: `--mcp-config <json>`, with `${VAR}` from the environment ---------
+type McpEntry = { type?: string; url?: string; headers?: Record<string, string>; command?: string; args?: string[]; env?: Record<string, string> };
+const mcpConfig: Record<string, McpEntry> = (() => {
+	const at = process.argv.indexOf("--mcp-config");
+	if (at < 0) return {};
+	try {
+		return (JSON.parse(process.argv[at + 1] ?? "{}") as { mcpServers?: Record<string, McpEntry> }).mcpServers ?? {};
+	} catch {
+		return {};
+	}
+})();
+const expand = (text: string) => text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (_, name: string) => process.env[name] ?? "");
+const expandAll = (map: Record<string, string> = {}) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, expand(v)]));
+
+/** One JSON-RPC exchange after `initialize`, over Streamable HTTP or a stdio process. */
+async function mcpRequest(name: string, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+	const server = mcpConfig[name];
+	if (!server) throw new Error(`no MCP server ${name}`);
+	const init = { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-agent", version: "1" } } };
+	const call = { jsonrpc: "2.0", id: 2, method, params };
+	const pick = (text: string, id: number) => text.split("\n").map((l) => l.replace(/^data:\s*/, "").trim()).filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Record<string, unknown>).find((m) => m.id === id);
+	if (server.type === "http") {
+		const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...expandAll(server.headers) };
+		const post = async (msg: unknown) => (await fetch(server.url!, { method: "POST", headers, body: JSON.stringify(msg) })).text();
+		await post(init);
+		await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+		return pick(await post(call), 2) ?? {};
+	}
+	const child = Bun.spawn([expand(server.command ?? ""), ...(server.args ?? []).map(expand)], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, ...expandAll(server.env) } });
+	child.stdin.write(`${JSON.stringify(init)}\n${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n${JSON.stringify(call)}\n`);
+	await child.stdin.flush();
+	let text = "";
+	const decoder = new TextDecoder();
+	for await (const chunk of child.stdout) {
+		text += decoder.decode(chunk, { stream: true });
+		const found = pick(text, 2);
+		if (found) {
+			child.kill();
+			return found;
+		}
+	}
+	return {};
+}
+
 async function finish(text: string, isError = false): Promise<never> {
 	if (!isError) await answerSteered();
 	result(text, isError);
@@ -336,6 +382,25 @@ for (let i = 0; i < lines.length; i++) {
 		let res = { code: 127, out: "", err: "yard: not in this box" };
 		if (yardCli) await useTool("Bash", { command: `yard ${rest}` }, async () => ((res = await yard(...argv)), res.out));
 		await say(`yard ${rest} → exit ${res.code}: ${(res.out + res.err).trim()}`);
+	}
+	else if (cmd === "mcp") {
+		const found: string[] = [];
+		for (const name of Object.keys(mcpConfig)) {
+			const res = await mcpRequest(name, "tools/list", {}).catch((err) => ({ error: { message: String(err) } }));
+			const tools = ((res.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map((t) => `mcp__${name}__${t.name}`);
+			found.push(...(tools.length ? tools : [`${name}: ${JSON.stringify(res.error ?? "no tools")}`]));
+		}
+		await say(`MCP tools: ${found.join(", ") || "none"}`);
+	} else if (cmd === "mcpcall") {
+		const [server, toolName, ...json] = rest.split(" ");
+		let answer = "";
+		await useTool(`mcp__${server}__${toolName}`, JSON.parse(json.join(" ") || "{}"), async () => {
+			const res = await mcpRequest(server!, "tools/call", { name: toolName, arguments: JSON.parse(json.join(" ") || "{}") });
+			const result = res.result as { content?: { text?: string }[]; isError?: boolean } | undefined;
+			answer = result ? `${result.isError ? "error: " : ""}${(result.content ?? []).map((c) => c.text ?? "").join("")}` : `error: ${JSON.stringify(res.error ?? "no answer")}`;
+			return answer;
+		});
+		await say(`mcp__${server}__${toolName} → ${answer}`);
 	}
 	else if (cmd === "bg") await bg(rest);
 	else if (cmd === "sleep") await sleep(Number(rest));

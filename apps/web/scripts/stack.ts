@@ -9,6 +9,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
+import { type FakeLuma, startFakeLuma } from "./fake-luma.ts";
 import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
 
 /** What the live runner reports with its next pongs instead of its own numbers: its machine, and boxes by workspace id. */
@@ -24,6 +25,8 @@ export interface DemoStack {
 	dataDir: string;
 	/** The stand-in GitHub the API and the runner talk to: tests open pull requests on it. */
 	github: FakeGithub;
+	/** The stand-in Luma the API talks to: any key that starts with `luma-` connects. */
+	luma: FakeLuma;
 	/**
 	 * The live runner: tests take it offline and bring it back on the same data. `freeze` makes it stop answering
 	 * without closing its connection, as a laptop that goes to sleep does: the API keeps thinking it is online until
@@ -56,6 +59,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	}
 
 	const github = startFakeGithub();
+	const luma = startFakeLuma();
 	const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 	const api = await bootApi({
 		port: apiPort,
@@ -74,8 +78,11 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			GITHUB_APP_CLIENT_ID: "Iv1.demo",
 			GITHUB_APP_CLIENT_SECRET: "demo-secret",
 			GITHUB_APP_WEBHOOK_SECRET: "whsec_demo",
+			LUMA_API_URL: luma.url,
 		}),
 	});
+	// Generations move on by themselves here, as in production (tests of the API alone drive them by hand).
+	(api.deps as { integrationJobs: { start(): void } }).integrationJobs.start();
 	github.installCallback = `${api.url}/v1/github/app/installed`;
 
 	const seeded = await seed(api.url, options.webUrl);
@@ -106,6 +113,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 		seeded,
 		dataDir,
 		github,
+		luma,
 		forgetDoc: (docId) => (api.deps as { rooms: { drop(docId: string): void } }).rooms.drop(docId),
 		runner: {
 			async stop() {
@@ -145,6 +153,7 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 			await runner?.stop();
 			await api.stop();
 			github.stop();
+			luma.stop();
 		},
 	};
 }

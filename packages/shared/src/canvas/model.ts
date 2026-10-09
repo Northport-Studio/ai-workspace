@@ -84,8 +84,22 @@ export const NoteBlock = z.object({
 });
 /** `false`: the block shows only the file's name, path, size and type, not its contents. */
 const preview = z.boolean().optional().catch(undefined);
-export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional(), preview });
-export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional(), preview });
+/**
+ * Made by a connected service (`apps/api/src/lib/integrations/jobs.ts`): which one, its job and the prompt, for the
+ * caption and for Regenerate. `error`: the job failed, and this block is the placeholder that says why.
+ */
+export const BlockSource = z
+	.object({
+		provider: z.string().regex(/^[a-z0-9-]{1,40}$/),
+		jobId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+		prompt: z.string().max(6000),
+		error: z.string().max(400).optional(),
+	})
+	.optional()
+	.catch(undefined);
+export type BlockSource = NonNullable<z.infer<typeof BlockSource>>;
+export const ImageBlock = z.object({ ...base, type: z.literal("image"), title: z.string(), /** Path under the workspace home, e.g. `uploads/sketch.png`. */ file: BlockPath, uploading: z.boolean().optional(), preview, source: BlockSource });
+export const FileBlock = z.object({ ...base, type: z.literal("file"), title: z.string(), file: BlockPath, size: z.number().optional(), mime: z.string().optional(), uploading: z.boolean().optional(), preview, source: BlockSource });
 export const LinkBlock = z.object({
 	...base,
 	type: z.literal("link"),

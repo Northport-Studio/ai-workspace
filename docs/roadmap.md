@@ -314,24 +314,51 @@ what is still open.
 - **Integrations** — Account → Integrations and Settings → Integrations
   exist (step 169): a service connected with a person's or an
   organization's own key, sealed and checked with the service first, a
-  person's key before the organization's. Mistral (dictation) is the first.
-  Next on the same pages:
+  person's key before the organization's. Mistral (dictation) was the first.
+  Providers are a registry (`apps/api/src/lib/integrations/`, one driver per
+  service plus its catalog entry), with capabilities and categories.
+  *Done:* Luma for images and video (Generate on the canvas, results as
+  blocks under `uploads/luma/`), connected services as their own MCP server
+  for agents (`yard-mcp <service>`), and MCP servers an organization or a
+  person registers for their agents (Agent tools). Next on the same pages:
   - *More keyed services* — OpenAI, Deepgram or ElevenLabs as other
-    speech-to-text engines; Luma for image and video generation; an
-    instance-wide default key set by the instance admin.
-  - *OAuth connections* — Linear, Jira, Slack, Google Drive, Figma, Notion,
-    Sentry: a sign-in instead of a pasted key, per person or per
-    organization, with the tokens refreshed and sealed like GitHub's.
-  - *Agent tools* — MCP servers (a URL or a command run in the box, with
-    secrets passed per turn), plugins and skills that an organization
-    enables for its agents, and a person or a workspace narrows.
+    speech-to-text engines (and voice-over for Luma videos, a new
+    `generate.audio` capability); OpenAI Images, Replicate or fal.ai as other
+    image models behind the same Generate menu; an instance-wide default key
+    set by the instance admin.
+  - *OAuth connections* — a sign-in instead of a pasted key (the registry's
+    `auth` field), per person or per organization, with the tokens refreshed
+    and sealed like GitHub's. Suggested, with where each fits:
+    - **Figma** (canvas, agent context): a frame link becomes a live preview
+      block; "Pull in" exports PNGs plus text and structure for agents.
+    - **Linear / Jira** (canvas, spec, agent tools): issue and board blocks as
+      live context; a project links to its issue and comments when it
+      finishes; agents get issue tools over MCP.
+    - **GitHub Issues / Projects** (canvas, spec): the same block as Linear,
+      with the GitHub App Yard already has.
+    - **Sentry** (agent tools, canvas): an error becomes a project with the
+      stack trace as context; agents query issues over Sentry's MCP server.
+    - **Notion / Google Drive / Confluence** (canvas, agent context): a pasted
+      link stays a preview until an agent needs it, then it is fetched into
+      `contexts/`.
+    - **Slack / Discord** (notify, chat): a post when a project finishes or
+      asks a question; answer a question from Slack.
+    - **Vercel / Netlify / Cloudflare** (apps, notify): preview deploys
+      linked on the project card, next to Yard's own hoster.
+  - *More agent tools* — Postgres, Supabase or Neon read-only over MCP;
+    Context7 or another docs search; a Playwright browser server next to
+    `yard-shot`; plugins and skills an organization enables; Yard's own
+    canvas commands as typed tools through the same bridge (a `yard` server).
+    Cursor turns get MCP servers once its CLI takes them from a flag or a
+    config directory.
   - *Per workspace* — which of the organization's integrations a workspace
     may use, and who may spend a shared key (a monthly cap, usage on
     Settings → Usage).
   - *Webhooks out* — tell Slack or a URL when a project finishes or asks a
     question.
-  Agents can already say an integration is missing and offer to suggest
-  it. See "Ideas: the canvas for the whole team" for Jira, Drive and Figma.
+  - *Luma, further* — `video_edit` and `video_reframe` as tools, HDR/EXR
+    output, Luma's file library as a browsable list.
+  See "Ideas: the canvas for the whole team" for Jira, Drive and Figma.
 
 ## Ideas: the canvas for the whole team
 

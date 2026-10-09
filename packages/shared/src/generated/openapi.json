@@ -2386,6 +2386,9 @@
 					},
 					"unreadable": {
 						"type": "boolean"
+					},
+					"warning": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -2399,7 +2402,8 @@
 			"IntegrationProvider": {
 				"type": "string",
 				"enum": [
-					"mistral"
+					"mistral",
+					"luma"
 				]
 			},
 			"ConnectIntegrationBody": {
@@ -2469,6 +2473,519 @@
 				},
 				"required": [
 					"audio"
+				]
+			},
+			"IntegrationJob": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"provider": {
+						"$ref": "#/components/schemas/IntegrationProvider"
+					},
+					"type": {
+						"$ref": "#/components/schemas/IntegrationJobType"
+					},
+					"state": {
+						"$ref": "#/components/schemas/IntegrationJobState"
+					},
+					"prompt": {
+						"type": "string"
+					},
+					"options": {
+						"type": "object",
+						"properties": {
+							"model": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9._-]{1,60}$"
+							},
+							"aspectRatio": {
+								"type": "string",
+								"pattern": "^\\d{1,2}:\\d{1,2}$"
+							},
+							"resolution": {
+								"type": "string",
+								"enum": [
+									"360p",
+									"540p",
+									"720p",
+									"1080p"
+								]
+							},
+							"durationS": {
+								"anyOf": [
+									{
+										"type": "number",
+										"enum": [
+											5
+										]
+									},
+									{
+										"type": "number",
+										"enum": [
+											10
+										]
+									}
+								]
+							},
+							"loop": {
+								"type": "boolean"
+							},
+							"refs": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"maxLength": 400
+								},
+								"maxItems": 9
+							},
+							"source": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"startFrame": {
+								"type": "string",
+								"maxLength": 400
+							},
+							"endFrame": {
+								"type": "string",
+								"maxLength": 400
+							}
+						}
+					},
+					"container": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sheet": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"files": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"blockIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"provider",
+					"type",
+					"state",
+					"prompt",
+					"options",
+					"container",
+					"sheet",
+					"files",
+					"blockIds",
+					"error",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"IntegrationJobType": {
+				"type": "string",
+				"enum": [
+					"image",
+					"image_edit",
+					"video",
+					"video_edit",
+					"video_reframe"
+				]
+			},
+			"IntegrationJobState": {
+				"type": "string",
+				"enum": [
+					"queued",
+					"running",
+					"placing",
+					"done",
+					"failed"
+				]
+			},
+			"StartIntegrationJobBody": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"$ref": "#/components/schemas/IntegrationJobType"
+					},
+					"prompt": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 6000
+					},
+					"model": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9._-]{1,60}$"
+					},
+					"aspectRatio": {
+						"type": "string",
+						"pattern": "^\\d{1,2}:\\d{1,2}$"
+					},
+					"resolution": {
+						"type": "string",
+						"enum": [
+							"360p",
+							"540p",
+							"720p",
+							"1080p"
+						]
+					},
+					"durationS": {
+						"anyOf": [
+							{
+								"type": "number",
+								"enum": [
+									5
+								]
+							},
+							{
+								"type": "number",
+								"enum": [
+									10
+								]
+							}
+						]
+					},
+					"loop": {
+						"type": "boolean"
+					},
+					"refs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 400
+						},
+						"maxItems": 9
+					},
+					"source": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"startFrame": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"endFrame": {
+						"type": "string",
+						"maxLength": 400
+					},
+					"container": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"sheet": {
+						"type": "string",
+						"maxLength": 100
+					},
+					"near": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_-]{1,64}$"
+					}
+				},
+				"required": [
+					"type",
+					"prompt"
+				]
+			},
+			"IntegrationJobList": {
+				"type": "object",
+				"properties": {
+					"jobs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IntegrationJob"
+						}
+					}
+				},
+				"required": [
+					"jobs"
+				]
+			},
+			"McpServerList": {
+				"type": "object",
+				"properties": {
+					"servers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/McpServer"
+						}
+					},
+					"unsupportedAgents": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"servers",
+					"unsupportedAgents"
+				]
+			},
+			"McpServer": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z][a-z0-9_-]{0,31}$"
+					},
+					"transport": {
+						"type": "string",
+						"enum": [
+							"http",
+							"stdio"
+						]
+					},
+					"url": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"command": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"args": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"headers": {
+						"type": "object",
+						"additionalProperties": {
+							"$ref": "#/components/schemas/SecretRef"
+						}
+					},
+					"env": {
+						"type": "object",
+						"additionalProperties": {
+							"$ref": "#/components/schemas/SecretRef"
+						}
+					},
+					"enabled": {
+						"type": "boolean"
+					},
+					"scope": {
+						"type": "string",
+						"enum": [
+							"org",
+							"user"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"transport",
+					"url",
+					"command",
+					"args",
+					"headers",
+					"env",
+					"enabled",
+					"scope",
+					"createdAt"
+				]
+			},
+			"SecretRef": {
+				"type": "object",
+				"properties": {
+					"set": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					},
+					"hint": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"set",
+					"hint"
+				]
+			},
+			"CreateMcpServerBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"pattern": "^[a-z][a-z0-9_-]{0,31}$"
+					},
+					"transport": {
+						"type": "string",
+						"enum": [
+							"http",
+							"stdio"
+						]
+					},
+					"url": {
+						"type": "string",
+						"maxLength": 2000,
+						"format": "uri"
+					},
+					"command": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 400
+					},
+					"args": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						},
+						"maxItems": 40,
+						"default": []
+					},
+					"headers": {
+						"type": "object",
+						"additionalProperties": {
+							"type": [
+								"string",
+								"null"
+							],
+							"maxLength": 4000
+						},
+						"default": {}
+					},
+					"env": {
+						"type": "object",
+						"additionalProperties": {
+							"type": [
+								"string",
+								"null"
+							],
+							"maxLength": 4000
+						},
+						"default": {}
+					},
+					"enabled": {
+						"type": "boolean",
+						"default": true
+					}
+				},
+				"required": [
+					"name",
+					"transport"
+				]
+			},
+			"UpdateMcpServerBody": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string",
+						"maxLength": 2000,
+						"format": "uri"
+					},
+					"command": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 400
+					},
+					"args": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 1000
+						},
+						"maxItems": 40
+					},
+					"headers": {
+						"type": "object",
+						"additionalProperties": {
+							"type": [
+								"string",
+								"null"
+							],
+							"maxLength": 4000
+						}
+					},
+					"env": {
+						"type": "object",
+						"additionalProperties": {
+							"type": [
+								"string",
+								"null"
+							],
+							"maxLength": 4000
+						}
+					},
+					"enabled": {
+						"type": "boolean"
+					}
+				}
+			},
+			"McpTestResult": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean"
+					},
+					"tools": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"description": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"name",
+								"description"
+							]
+						}
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"ok",
+					"tools",
+					"error"
 				]
 			},
 			"StorageBucket": {
@@ -21202,7 +21719,7 @@
 				"tags": [
 					"integrations"
 				],
-				"summary": "Turn a recording into text with Mistral",
+				"summary": "Turn a recording into text with the connected speech-to-text service",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -21220,6 +21737,1148 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Transcription"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/integrations/{provider}/jobs": {
+			"post": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Generate an image or a video with a connected service; the result is placed on the canvas",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"$ref": "#/components/schemas/IntegrationProvider"
+						},
+						"required": true,
+						"name": "provider",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StartIntegrationJobBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IntegrationJob"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/integration-jobs/{id}": {
+			"get": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "One generation job",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IntegrationJob"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/integration-jobs": {
+			"get": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "The workspace's recent generation jobs",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IntegrationJobList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/mcp-servers": {
+			"get": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "MCP servers you added for your agents",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpServerList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Add an MCP server for your agents",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateMcpServerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpServer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/mcp-servers/{id}": {
+			"patch": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Change one of your MCP servers",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateMcpServerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpServer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Remove one of your MCP servers",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/mcp-servers": {
+			"get": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "MCP servers the organization added for its members' agents",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpServerList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Add an MCP server for everyone's agents (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateMcpServerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpServer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/mcp-servers/{id}": {
+			"patch": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Change an organization's MCP server (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateMcpServerBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpServer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "Remove an organization's MCP server (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/mcp-servers/{id}/test": {
+			"post": {
+				"tags": [
+					"integrations"
+				],
+				"summary": "List an MCP server's tools once, from inside the workspace's box",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/McpTestResult"
 								}
 							}
 						}

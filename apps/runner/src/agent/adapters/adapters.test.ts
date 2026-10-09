@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent } from "@yard/shared/contract";
 import { newParseState } from "../adapter.ts";
+import { prepareMcp } from "../mcp.ts";
 import { ADAPTERS } from "./index.ts";
 
 const parseFixture = (provider: "claude" | "codex" | "cursor", file: string = provider, state = newParseState()): AgentEvent[] =>
@@ -227,5 +228,50 @@ describe("agent adapters", () => {
 		// Out of credit is not signed out.
 		expect(ADAPTERS.claude.isAuthError("Credit balance is too low")).toBe(false);
 		expect(ADAPTERS.codex.isAuthError("Not logged in. Run `codex login`")).toBe(true);
+	});
+});
+
+describe("MCP servers in the CLIs' own form (__fixtures__/mcp-probes.md)", () => {
+	const { launches, env, secrets } = prepareMcp([
+		{ name: "team-docs", transport: "http", url: "https://mcp.example.com/mcp", args: [], headers: { Authorization: "Bearer s3cret-header" }, env: {} },
+		{ name: "luma", transport: "stdio", command: "yard-mcp", args: ["luma"], headers: {}, env: { API_TOKEN: "s3cret-env" }, passEnv: ["YARD_BOX_SESSION"] },
+	]);
+	const request = { credsDir: null, toolsDir: "/opt/yard", mcp: launches };
+
+	test("secrets are variables of the turn's environment, never in argv", () => {
+		expect(env).toEqual({ YARD_MCP_1_H1: "Bearer s3cret-header", YARD_MCP_2_E1: "s3cret-env" });
+		expect(secrets).toEqual(["Bearer s3cret-header", "s3cret-env"]);
+		for (const provider of ["claude", "codex"] as const) expect(ADAPTERS[provider].argv(request).join(" ")).not.toContain("s3cret");
+	});
+
+	test("claude: one inline --mcp-config with ${VAR} references, followed by another flag", () => {
+		const argv = ADAPTERS.claude.argv(request);
+		const at = argv.indexOf("--mcp-config");
+		expect(argv[at + 2]).toStartWith("--");
+		expect(JSON.parse(argv[at + 1]!)).toEqual({
+			mcpServers: {
+				"team-docs": { type: "http", url: "https://mcp.example.com/mcp", headers: { Authorization: "${YARD_MCP_1_H1}" } },
+				luma: { type: "stdio", command: "yard-mcp", args: ["luma"], env: { API_TOKEN: "${YARD_MCP_2_E1}" } },
+			},
+		});
+		// A one-shot question without tools gets no servers.
+		expect(ADAPTERS.claude.argv({ ...request, tools: false })).not.toContain("--mcp-config");
+	});
+
+	test("codex: -c overrides, headers from variables, a stdio server's own variables mapped by sh", () => {
+		const argv = ADAPTERS.codex.argv(request);
+		const overrides = argv.flatMap((arg, i) => (argv[i - 1] === "-c" && arg.startsWith("mcp_servers.") ? [arg] : []));
+		expect(overrides).toEqual([
+			'mcp_servers.team-docs.url="https://mcp.example.com/mcp"',
+			'mcp_servers.team-docs.env_http_headers={"Authorization"="YARD_MCP_1_H1"}',
+			'mcp_servers.luma.command="sh"',
+			`mcp_servers.luma.args=${JSON.stringify(["-c", 'exec env API_TOKEN="$YARD_MCP_2_E1" "$0" "$@"', "yard-mcp", "luma"])}`,
+			'mcp_servers.luma.env_vars=["YARD_MCP_2_E1","YARD_BOX_SESSION"]',
+		]);
+		expect(argv.at(-1)).toBe("-");
+	});
+
+	test("cursor gets none: its CLI reads MCP servers only from the project or the home", () => {
+		expect(ADAPTERS.cursor.argv(request).join(" ")).not.toContain("mcp");
 	});
 });

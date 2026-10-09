@@ -4,6 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { appConfig, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
+import { ServiceTools } from "./integrations/tools.ts";
 import { repoState } from "./repos.ts";
 import { checkSpec } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
@@ -26,7 +27,11 @@ const ANSWER_WITHIN_MS = 20_000;
  * the operation needs. Everything else is refused as if it did not exist.
  */
 export class BoxCli {
-	constructor(private readonly deps: AppDeps) {}
+	private readonly tools: ServiceTools;
+
+	constructor(private readonly deps: AppDeps) {
+		this.tools = new ServiceTools(deps);
+	}
 
 	install(): void {
 		this.deps.links.handle("box.call", async (runnerId, params) => {
@@ -245,6 +250,14 @@ export class BoxCli {
 				const wanted = request.memoryMb ?? allowed;
 				if (wanted > allowed) throw new RequestError(403, "check_memory_too_large", `Check runs in this workspace may use up to ${memorySize(allowed * 1024 * 1024, true)}.`);
 				return this.deps.links.call(runnerId, "box.memory", { workspaceId: ws.id, container: params.container, memoryMb: wanted });
+			}
+			case "mcp.tools":
+			case "mcp.call": {
+				const caller = { userId: claims.userId, orgId: ws.orgId, workspaceId: ws.id, container: params.container ?? null, kind: claims.kind, ref: claims.ref };
+				if (request.op === "mcp.tools") return this.tools.list(caller, request.server);
+				// Results land on the canvas: only someone who may change the workspace makes them.
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You have view-only access to this workspace.");
+				return this.tools.call(caller, request.server, request.tool, request.args);
 			}
 			case "feedback": {
 				const [settings] = await db.select({ agentFeedback: org.agentFeedback }).from(org).where(eq(org.id, ws.orgId));

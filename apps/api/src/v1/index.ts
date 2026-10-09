@@ -25,7 +25,9 @@ import { registerGithubRoutes } from "./github.ts";
 import { registerGithubSigninRoutes } from "./github-signin.ts";
 import { registerRepoRoutes } from "./repos.ts";
 import { registerHealthRoutes } from "./health.ts";
+import { registerIntegrationJobRoutes } from "./integration-jobs.ts";
 import { registerIntegrationRoutes } from "./integrations.ts";
+import { registerMcpServerRoutes } from "./mcp-servers.ts";
 import { registerInviteRoutes } from "./invites.ts";
 import { registerOrgRoutes } from "./orgs.ts";
 import { registerRunnerReleaseRoutes } from "./runner-releases.ts";
@@ -50,6 +52,8 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerHosterRoutes(v1, deps);
 	registerStorageRoutes(v1, deps);
 	registerIntegrationRoutes(v1, deps);
+	registerIntegrationJobRoutes(v1, deps);
+	registerMcpServerRoutes(v1, deps);
 	registerBucketRoutes(v1, deps);
 	registerWorkspaceRoutes(v1, deps);
 	registerWorkspaceContentRoutes(v1, deps);

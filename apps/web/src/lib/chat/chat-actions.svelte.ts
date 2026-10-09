@@ -5,6 +5,7 @@
  * a message is refused, and the send it asks about once an agent is connected.
  */
 import type { components } from "@yard/shared/client";
+import { integrationInfo } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 import { GithubState } from "#lib/state/github.svelte.ts";
@@ -20,6 +21,7 @@ export type SpecAction = Extract<ChatAction, { kind: "spec" }>;
 export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
 export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
+type Integration = components["schemas"]["Integration"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
 export interface ChatActionsHost {
@@ -29,6 +31,8 @@ export interface ChatActionsHost {
 	runnerOnline(): boolean;
 	/** The person may change the workspace's settings (its runner, GPU and limits). */
 	canManage(): boolean;
+	/** The person is an admin of the workspace's organization: they may connect services for all of it. */
+	orgAdmin?(): boolean;
 	/** The person's agent accounts (the chat's model picker reads the same ones). */
 	accounts: AgentAccountsState;
 	/** A project's chat is shown: spec cards only make sense next to the workspace canvas. */
@@ -62,12 +66,20 @@ const AGENT_ORDER = ["claude", "codex", "cursor"];
 /** The key of one action of one message: `<message id>:<index>`. */
 export const actionKey = (messageId: string, index: number) => `${messageId}:${index}`;
 
-/** Where each kind of connection is set up, or null when it is done right in the chat (agents) or has no page yet. */
-export function connectHref(target: ConnectTarget, orgSlug: string): string | null {
+/**
+ * Where each kind of connection is set up, or null when it is done right in the chat (agents) or Yard cannot connect
+ * it (an integration it does not know). A service is connected under Account → Integrations, or on the
+ * organization's page when an org admin has no key of their own (`orgPage`).
+ */
+export function connectHref(target: ConnectTarget, orgSlug: string, integration?: string, orgPage = false): string | null {
 	if (target === "github") return "/account#github";
 	if (target === "storage") return `/${orgSlug}/settings/storage`;
 	if (target === "runner") return `/${orgSlug}/runners`;
-	// Agents are added right in the chat; integrations (Luma, …) have no settings page yet.
+	if (target === "integration") {
+		const info = integrationInfo(integration ?? "");
+		if (!info) return null;
+		return orgPage ? `/${orgSlug}/settings/integrations#${info.id}` : `/account/integrations#${info.id}`;
+	}
 	return null;
 }
 
@@ -80,11 +92,14 @@ export function connectLabel(action: ConnectAction): string {
 	return action.target === "agent" ? "Connect an agent" : action.target === "github" ? "Connect GitHub" : action.target === "storage" ? "Set up storage" : action.target === "runner" ? "Register a runner" : `Connect ${integrationName(action.integration)}`;
 }
 
-/** `luma` → `Luma`, `luma.ai` → `Luma.ai`. */
+/** A service's name: from Yard's catalog when it knows it (`luma` → `Luma`), else the id capitalised (`figma` → `Figma`). */
 export function integrationName(id: string | undefined): string {
 	const name = (id ?? "").trim();
-	return name ? name[0]!.toUpperCase() + name.slice(1) : "it";
+	return integrationInfo(name)?.name ?? (name ? name[0]!.toUpperCase() + name.slice(1) : "it");
 }
+
+/** Yard can connect this service (it is in the catalog); otherwise the card offers to suggest it. */
+export const knownIntegration = (id: string | undefined): boolean => !!integrationInfo((id ?? "").trim());
 
 function readSent(): Record<string, string> {
 	try {
@@ -120,6 +135,8 @@ export class ChatActionsState {
 
 	/** The organization's storage, once read; null while unknown (not read yet, or not readable by this person). */
 	storage = $state.raw<OrgStorage | null>(null);
+	/** The services connected with the person's own key, and with the organization's; null until read. */
+	integrations = $state.raw<{ mine: Integration[]; org: Integration[] } | null>(null);
 	readonly github = new GithubState();
 	/** The agent the person just started connecting from a card: once it is signed in, the chat uses it. */
 	connecting = $state<AgentProvider | null>(null);
@@ -152,8 +169,13 @@ export class ChatActionsState {
 	// ── Connections ─────────────────────────────────────────────────────
 
 	/** Whether what a connect card offers is there: true, false, or null while it is not known yet. Reading starts on the first ask. */
-	connected(target: ConnectTarget): boolean | null {
+	connected(target: ConnectTarget, integration?: string): boolean | null {
 		this.#ensure(target);
+		if (target === "integration") {
+			if (!this.integrations) return null;
+			const id = (integration ?? "").trim();
+			return [...this.integrations.mine, ...this.integrations.org].some((entry) => entry.provider === id && entry.connected);
+		}
 		if (target === "agent") return this.accounts.loaded ? this.hasAgent : null;
 		if (target === "github") return this.github.me ? this.github.usable : null;
 		if (target === "storage") return this.storage ? this.storage.usable : null;
@@ -172,6 +194,20 @@ export class ChatActionsState {
 		if (target === "agent" && !this.accounts.loaded && !this.accounts.loading) await this.accounts.load();
 		else if (target === "github") await this.github.loadMe();
 		else if (target === "storage") await this.#readStorage();
+		else if (target === "integration") await this.#readIntegrations();
+	}
+
+	async #readIntegrations(): Promise<void> {
+		const org = this.host.orgId();
+		try {
+			const [mine, shared] = await Promise.all([
+				unwrap(api.GET("/v1/me/integrations")),
+				org ? unwrap(api.GET("/v1/orgs/{org}/integrations", { params: { path: { org } } })).catch(() => ({ integrations: [] })) : { integrations: [] },
+			]);
+			this.integrations = { mine: mine.integrations, org: shared.integrations };
+		} catch {
+			// Not reachable: the card keeps offering the page.
+		}
 	}
 
 	async #readStorage(): Promise<void> {
@@ -192,8 +228,10 @@ export class ChatActionsState {
 		}
 	}
 
-	href(target: ConnectTarget): string | null {
-		return connectHref(target, this.host.orgSlug());
+	href(target: ConnectTarget, integration?: string): string | null {
+		const id = (integration ?? "").trim();
+		const ownKey = !!this.integrations?.mine.some((entry) => entry.provider === id && entry.connected);
+		return connectHref(target, this.host.orgSlug(), id, target === "integration" && !!this.host.orgAdmin?.() && !ownKey);
 	}
 
 	// ── Workspace settings ──────────────────────────────────────────────

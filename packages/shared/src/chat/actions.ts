@@ -6,8 +6,8 @@ import { ChatAction } from "../contract/agent.ts";
  * agent ends its reply with a fenced block the chat renders as cards:
  *
  *   ```json chat-actions
- *   [{ "kind": "feedback", "title": "Generate videos with Luma", "summary": "…" },
- *    { "kind": "connect", "target": "integration", "integration": "luma", "label": "Connect Luma" }]
+ *   [{ "kind": "feedback", "title": "Embed Figma frames", "summary": "…" },
+ *    { "kind": "connect", "target": "integration", "integration": "figma", "label": "Connect Figma" }]
  *   ```
  *
  * When the box itself falls short, the agent points to a setting, or

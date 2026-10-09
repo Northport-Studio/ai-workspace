@@ -71,6 +71,7 @@ import { projectBadge, truncate } from "./project-badge.ts";
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
+import { GenerateState, referenceable } from "./generate.svelte.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
 import { sourcesOf } from "#lib/code/sources.svelte.ts";
 import { testBaselines } from "#lib/code/test-baselines.svelte.ts";
@@ -435,6 +436,8 @@ export class CanvasState {
 	 */
 	pressing = $state(false);
 	linkDialogOpen = $state(false);
+	/** Add → Generate, Regenerate and Make video: what connected services make for this canvas. */
+	readonly generate = new GenerateState(this);
 
 	/** Upload progress (0–1) by block id, for uploads started here. */
 	readonly uploads = new SvelteMap<string, number>();
@@ -1611,16 +1614,23 @@ export class CanvasState {
 					...del,
 				];
 			case "image":
-			case "file":
+			case "file": {
+				// What a connected service made can be made again, and an image can become a video's first frame.
+				const generated: BlockAction[] = [
+					...(edit && block.source && this.host.regenerate && this.generate.generators.some((g) => g.id === block.source!.provider) ? [{ id: "regenerate", label: "Regenerate", overflow: true } satisfies BlockAction] : []),
+					...(edit && referenceable(block) && this.generate.generators.some((g) => g.video) ? [{ id: "make-video", label: "Make video", overflow: true } satisfies BlockAction] : []),
+				];
 				// A block for a file can show that file where it lives, when the page has a Files view to show it in.
 				return [
 					expand(),
 					...(block.file && !block.uploading && this.host.openFile ? [{ id: "open-file", label: "Open in Files", icon: "folder" } satisfies BlockAction] : []),
 					ask,
+					...generated,
 					...(edit ? [block.preview === false ? ({ id: "preview-on", label: "Show preview", overflow: true } satisfies BlockAction) : ({ id: "preview-off", label: "Hide preview", overflow: true } satisfies BlockAction)] : []),
 					...more,
 					...del,
 				];
+			}
 			case "note":
 				// A note is written in the pane beside the canvas, never on the canvas itself.
 				return [expand(edit ? "Edit" : "Expand"), ask, ...more, ...del];
@@ -1695,6 +1705,10 @@ export class CanvasState {
 			case "preview-on":
 			case "preview-off":
 				return this.setPreview(blockId, action === "preview-on");
+			case "regenerate":
+				return void this.generate.regenerate(block);
+			case "make-video":
+				return void this.generate.makeVideo(block);
 			case "refresh-baseline":
 				if (block.type === "repo") void this.refreshBaseline(block);
 				return;

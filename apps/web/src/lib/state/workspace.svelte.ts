@@ -1,6 +1,8 @@
 import { blockTitle, docIds, isContextual, type Block, type CanvasSnapshot } from "@yard/shared/canvas";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import type { components } from "@yard/shared/client";
+import type { IntegrationProvider } from "@yard/shared/contract";
+import { ConnectedServicesState } from "#lib/integrations/connected.svelte.ts";
 import { getContext, setContext } from "svelte";
 import { goto } from "$app/navigation";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
@@ -163,6 +165,8 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
+	/** The services connected for this person here: Generate on the canvas. */
+	readonly services = new ConnectedServicesState(() => this.workspace?.orgId ?? null);
 	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId });
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
 	sheets = $state.raw<SheetsState | null>(null);
@@ -1044,6 +1048,17 @@ export class WorkspaceSession {
 			} catch {
 				return null;
 			}
+		},
+		// Images and video from a connected service (Luma, …): the job runs in the API, its placeholder and result come through the document.
+		get generators() {
+			return session.services.generators;
+		},
+		generate: async (provider, input) => {
+			await unwrap(api.POST("/v1/workspaces/{ws}/integrations/{provider}/jobs", { params: { path: { ws: session.#id, provider: provider as IntegrationProvider } }, body: { ...input, container: container ?? undefined, sheet: container ? undefined : (session.sheetId ?? undefined) } }));
+		},
+		regenerate: async (jobId, near) => {
+			const job = await unwrap(api.GET("/v1/workspaces/{ws}/integration-jobs/{id}", { params: { path: { ws: session.#id, id: jobId } } }));
+			await unwrap(api.POST("/v1/workspaces/{ws}/integrations/{provider}/jobs", { params: { path: { ws: session.#id, provider: job.provider } }, body: { ...job.options, type: job.type, prompt: job.prompt, near, container: job.container ?? undefined, sheet: job.sheet ?? undefined } }));
 		},
 		// The workspace canvas's commits: Undo goes on into them once this session's own steps are older (`timeline.ts`).
 		// Other sheets undo their own steps only: the history is the first sheet's.

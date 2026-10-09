@@ -21,6 +21,8 @@ import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
 import canvasTool from "../../../../docker/box/yard-canvas.ts" with { type: "file" };
 // @ts-expect-error As above.
 import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
+// @ts-expect-error As above.
+import yardMcp from "../../../../docker/box/yard-mcp.ts" with { type: "file" };
 
 const BOX_FILES: Record<string, string> = {
 	Dockerfile: dockerfile,
@@ -36,6 +38,7 @@ const BOX_FILES: Record<string, string> = {
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,
 	"yard.ts": yardTool as string,
+	"yard-mcp.ts": yardMcp as string,
 };
 
 /**

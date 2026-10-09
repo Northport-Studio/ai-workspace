@@ -11,7 +11,7 @@
 	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
-	import { actionKey, connectLabel, integrationName, type ChatAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
+	import { actionKey, connectLabel, integrationName, knownIntegration, type ChatAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
 
 	interface Props {
 		message: ChatMessageDto;
@@ -22,7 +22,8 @@
 
 	let { message, state, canAct }: Props = $props();
 
-	const TEXT: Record<Exclude<ConnectAction["target"], "integration">, string> = {
+	const TEXT: Record<ConnectAction["target"], string> = {
+		integration: "Connect it with an API key under Integrations. The key is sealed on the server; agents and browsers never see it.",
 		agent: "Chats and projects run with your own agent account: sign in once, or use an API key.",
 		github: "Private repositories, pushes and pull requests then work as your GitHub account.",
 		storage: "The organization's bucket keeps workspaces backed up, and readable while a runner is offline.",
@@ -36,7 +37,7 @@
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
 
 	/** Actions that can become a suggestion, in order: the message counts what was sent from it the same way. */
-	const suggestable = (action: ChatAction) => action.kind === "feedback" || (action.kind === "connect" && action.target === "integration");
+	const suggestable = (action: ChatAction) => action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && !knownIntegration(action.integration));
 
 	const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -79,7 +80,7 @@
 	function connectAction(action: ConnectAction, id: string, anchor: HTMLElement) {
 		if (id.startsWith("agent:")) return state.signIn(id.slice(6) as AgentProvider);
 		if (id === "agent-key") return void (state.keyMenu = state.keyMenu ? null : anchor);
-		const href = state.href(action.target);
+		const href = state.href(action.target, action.integration);
 		if (href) void goto(href);
 	}
 </script>
@@ -88,7 +89,7 @@
 	{#each message.actions as action, index (index)}
 		{@const key = actionKey(message.id, index)}
 		{@const nth = message.actions.slice(0, index).filter(suggestable).length}
-		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && (state.suggesting[key] || state.isSent(message, index, nth)))}
+		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && !knownIntegration(action.integration) && (state.suggesting[key] || state.isSent(message, index, nth)))}
 		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" || action.kind === "configure" ? action.target : undefined}>
 			{#if action.kind === "spec"}
 				{@const missing = state.missing[key] ?? 0}
@@ -134,7 +135,7 @@
 					onsend={() => void state.send(message, index, source)}
 					oncancel={action.kind === "connect" ? () => state.setSuggesting(key, false) : undefined}
 				/>
-			{:else if action.kind === "connect" && action.target === "integration"}
+			{:else if action.kind === "connect" && action.target === "integration" && !knownIntegration(action.integration)}
 				{@const name = integrationName(action.integration)}
 				<ChatActionCard
 					state="offer"
@@ -145,12 +146,12 @@
 					onaction={() => state.setSuggesting(key, true)}
 				/>
 			{:else if action.kind === "connect"}
-				{@const connected = state.connected(action.target)}
+				{@const connected = state.connected(action.target, action.integration)}
 				<ChatActionCard
 					state={connected ? "connected" : "offer"}
 					eyebrow="Connect"
 					title={connectLabel(action)}
-					text={connected ? undefined : TEXT[action.target as keyof typeof TEXT]}
+					text={connected ? undefined : TEXT[action.target]}
 					actions={connected || !canAct ? [] : action.target === "agent" ? agentButtons() : [{ id: "go", label: connectLabel(action), primary: true }]}
 					busy={action.target === "agent" && state.accounts.busy ? `agent:${state.connecting}` : null}
 					onaction={(id, anchor) => connectAction(action, id, anchor)}

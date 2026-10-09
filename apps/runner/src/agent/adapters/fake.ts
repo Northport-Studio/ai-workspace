@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { type AgentAdapter, usageLimitOf } from "../adapter.ts";
+import { claudeMcpConfig } from "../mcp.ts";
 import { claude } from "./claude.ts";
 
 /**
@@ -8,7 +9,8 @@ import { claude } from "./claude.ts";
  * with RUNNER_ENABLE_FAKE_AGENT=1.
  */
 export const fake: AgentAdapter = {
-	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), "--input-format", "stream-json"],
+	// MCP servers as Claude Code takes them, so a test sees what a real turn would get.
+	argv: (request) => ["bun", join(request.toolsDir, "fake-agent.ts"), ...(request.mcp?.length ? ["--mcp-config", claudeMcpConfig(request.mcp)] : []), "--input-format", "stream-json"],
 	env(request) {
 		const env: Record<string, string> = {};
 		if (request.credsDir) env.FAKE_AGENT_CREDS = request.credsDir;
