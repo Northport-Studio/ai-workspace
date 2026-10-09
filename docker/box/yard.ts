@@ -21,6 +21,10 @@
  *   yard run [--memory [<size>]] -- <command…>
  *   yard pg start | stop | reset | url
  *   yard feedback "<title>" --details "<text>" [--area environment]
+ *   yard flow list | show <id> | create <file.json> | update <id> <file.json> | run <id> [--env <name>] | runs <id>
+ *   yard cron list | show <id> | create <file.json>
+ *   yard env list | set <environment> <NAME> <value>|- [--secret] [--create]
+ *   yard insight list | ask <board> "<question>"
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -96,6 +100,25 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  tell the people who build Yard what this environment lacks (when the
                                                  organization lets agents do so); the runner's details go with it
 
+  yard flow list                                 the workspace's flows (multi-step HTTP checks) and their health
+  yard flow show <flw_…>                         a flow's steps and its last run, step by step
+  yard flow create <file.json>                   { "name", "steps": [{ "name", "method", "url", "headers", "body",
+                                                 "assertions": [{ "type": "status_code", "expected": 200 }], "captures" }],
+                                                 "schedule": "5m", "active": true, "environmentId": "<name or id>" }
+                                                 URLs and values may use {{env.HOST}}, {{steps.0.body.id}}, {{captures.x}}
+  yard flow update <flw_…> <file.json>           change any of those fields (the file holds only what changes)
+  yard flow run <flw_…> [--env <name>]           run it now on the workspace's runner; prints each step and why a
+                                                 failing one failed; exits 1 unless it passed
+  yard flow runs <flw_…>                         its recent runs
+  yard cron list                                 cron monitors: status, schedule, last ping
+  yard cron show <cmon_…>                        one, with its ping URL and recent executions
+  yard cron create <file.json>                   { "name", "schedule": "0 3 * * *", "graceSeconds": 300, "maxRuntimeSeconds": 600 }
+  yard env list                                  monitor environments and their variables (secret values never shown)
+  yard env set <environment> <NAME> <value>|- [--secret] [--create]
+                                                 set a variable (- reads the value from stdin); --create makes the environment
+  yard insight list                              insight boards and their sources
+  yard insight ask <board> "<question>"          your agent writes one read-only SELECT; it runs and becomes a card
+
 In a project's box the project is always that one. Options: --json.`;
 
 const args = process.argv.slice(2);
@@ -107,7 +130,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file"]);
+const VALUED = new Set(["--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -756,6 +779,169 @@ if (group === "tests" || group === "test") {
 		process.exit(bad ? 1 : 0);
 	}
 	fail('usage: yard tests config show|set | baseline <repo> | compare <repo> [--cached] [--for "<criterion>"]');
+}
+
+/** Reads a JSON file an agent wrote (`yard flow create <file.json>`). */
+const jsonFile = (file: string | undefined, usage: string) => {
+	if (!file) fail(usage);
+	try {
+		return JSON.parse(readFileSync(file, "utf8"));
+	} catch (err) {
+		fail(`cannot read ${file}: ${err.message}`);
+	}
+};
+
+/** Asks, then follows a `pending` answer until it is done (a flow run or a question can outlast one call). */
+const followJob = async (request, label: string) => {
+	let result = await ask(request, 60_000);
+	const until = Date.now() + 20 * 60_000;
+	if (result.ok && result.data?.pending && !json) console.error(`${label}…`);
+	while (result.ok && result.data?.pending) {
+		if (Date.now() > until) fail(`${label} is still running after 20 min; look at it in Yard.`);
+		await Bun.sleep(2_000);
+		result = await ask({ ...request, job: result.data.job }, 60_000);
+	}
+	return result;
+};
+
+const ms = (n) => (n == null ? "" : n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1)} s`);
+
+/** One step of a run, and when it did not pass, everything that says why. */
+function printStep(s) {
+	const head = `${String(s.index + 1).padStart(2)}. ${s.status.toUpperCase().padEnd(8)} ${s.method} ${s.url}${s.statusCode ? ` → ${s.statusCode}` : ""}${s.responseTimeMs != null ? ` (${ms(s.responseTimeMs)})` : ""}${s.name ? `  ${s.name}` : ""}`;
+	console.log(head);
+	if (s.status === "passed" || s.status === "skipped") {
+		if (s.skipReason) console.log(`      skipped: ${s.skipReason}${s.logOutput?.[0] ? ` — ${s.logOutput[0]}` : ""}`);
+		return;
+	}
+	if (s.error) console.log(`      error: ${s.error}${s.failureSource === "runner" ? " (the runner's own network)" : ""}`);
+	for (const a of s.assertionResults ?? []) {
+		if (a.passed) continue;
+		console.log(`      assertion ${a.type}${a.target ? ` ${a.target}` : ""}: expected ${JSON.stringify(a.expected)}, got ${JSON.stringify(a.actual)}`);
+	}
+	for (const line of s.logOutput ?? []) console.log(`      log: ${line}`);
+	if (s.responseBody) console.log(`      body: ${s.responseBody.slice(0, 1200).replace(/\n/g, "\n            ")}${s.responseBody.length > 1200 ? " …" : ""}`);
+}
+
+if (group === "flow" || group === "flows") {
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "monitors.flows.list" }), (d) => {
+			if (!d.flows.length) return console.log("No flows yet: yard flow create <file.json>");
+			table([["ID", "NAME", "HEALTH", "SCHEDULE", "STEPS", "LAST RUN"], ...d.flows.map((f) => [f.id, f.name, f.health, f.active && f.schedule ? f.schedule : "on demand", String(f.stepCount), f.lastRun ? `${f.lastRun.status} · ${ago(f.lastRun.startedAt)}` : "never"])]);
+		});
+	}
+	if (command === "show") {
+		if (!target) fail("usage: yard flow show <flw_…>");
+		done(await ask({ op: "monitors.flows.show", id: target }), (d) => {
+			const f = d.flow;
+			console.log(`${f.name} (${f.id}) · ${f.health} · ${f.active && f.schedule ? `every ${f.schedule} (${f.timezone})` : "on demand"}${f.environmentId ? ` · environment ${f.environmentId}` : ""}`);
+			console.log(d.url);
+			f.steps.forEach((s, i) => console.log(`${String(i + 1).padStart(2)}. ${s.method} ${s.url}${s.name ? `  ${s.name}` : ""}${s.assertions.length ? `  [${s.assertions.length} assertion${s.assertions.length === 1 ? "" : "s"}]` : ""}`));
+			if (d.lastRun) {
+				console.log(`\nLast run ${d.lastRun.id}: ${d.lastRun.status}${d.lastRun.reason ? ` (${d.lastRun.reason})` : ""} · ${ago(d.lastRun.startedAt)}`);
+				for (const s of d.lastRun.steps) printStep(s);
+			}
+		});
+	}
+	if (command === "create") {
+		const body = jsonFile(target, "usage: yard flow create <file.json>");
+		done(await ask({ op: "monitors.flows.create", flow: body }), (d) => console.log(`Created ${d.flow.name} (${d.flow.id}) with ${d.flow.steps.length} step${d.flow.steps.length === 1 ? "" : "s"}.\n${d.url}\nRun it: yard flow run ${d.flow.id}\nPut it on the canvas: yard-canvas monitor ${d.flow.id}`));
+	}
+	if (command === "update") {
+		const patch = jsonFile(positional[3], "usage: yard flow update <flw_…> <file.json>");
+		if (!target) fail("usage: yard flow update <flw_…> <file.json>");
+		done(await ask({ op: "monitors.flows.update", id: target, patch }), (d) => console.log(`Updated ${d.flow.name} (${d.flow.id}).`));
+	}
+	if (command === "run") {
+		if (!target) fail("usage: yard flow run <flw_…> [--env <name>]");
+		const env = flag("--env");
+		const result = await followJob({ op: "monitors.flows.run", id: target, ...(env ? { environment: env } : {}) }, "Running the flow");
+		if (json) {
+			console.log(JSON.stringify(result));
+			process.exit(result.ok && result.data.run?.status === "passed" ? 0 : 1);
+		}
+		if (!result.ok) fail(result.error ?? result.code ?? "refused");
+		const run = result.data.run;
+		if (!run) fail("the run was already started elsewhere");
+		console.log(`Run ${run.id}: ${run.status.toUpperCase()}${run.reason ? ` (${run.reason})` : ""} · ${ms(run.durationMs)}`);
+		for (const s of run.steps) printStep(s);
+		if (run.status === "inconclusive") console.log("Inconclusive: the runner could not reach the target or is offline; this says nothing about the target.");
+		process.exit(run.status === "passed" ? 0 : 1);
+	}
+	if (command === "runs") {
+		if (!target) fail("usage: yard flow runs <flw_…>");
+		done(await ask({ op: "monitors.flows.runs", id: target, limit: Number(flag("--limit") ?? 20) }), (d) => {
+			if (!d.runs.length) return console.log("No runs yet.");
+			table([["RUN", "STATUS", "BY", "TOOK", "WHEN"], ...d.runs.map((r) => [r.id, `${r.status}${r.failedStep != null ? ` at step ${r.failedStep + 1}` : ""}${r.reason ? ` (${r.reason})` : ""}`, r.triggeredBy, ms(r.durationMs), ago(r.startedAt)])]);
+		});
+	}
+	fail("usage: yard flow list | show <id> | create <file.json> | update <id> <file.json> | run <id> [--env <name>] | runs <id>");
+}
+
+if (group === "cron") {
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "monitors.cron.list" }), (d) => {
+			if (!d.monitors.length) return console.log("No cron monitors yet: yard cron create <file.json>");
+			table([["ID", "NAME", "STATUS", "SCHEDULE", "LAST PING"], ...d.monitors.map((m) => [m.id, m.name, m.status, `${m.schedule} (${m.timezone})`, m.lastPingAt ? ago(m.lastPingAt) : "never"])]);
+		});
+	}
+	if (command === "show") {
+		if (!target) fail("usage: yard cron show <cmon_…>");
+		done(await ask({ op: "monitors.cron.show", id: target }), (d) => {
+			const m = d.monitor;
+			console.log(`${m.name} (${m.id}) · ${m.status} · ${m.schedule} (${m.timezone}), grace ${m.graceSeconds} s${m.maxRuntimeSeconds ? `, max runtime ${m.maxRuntimeSeconds} s` : ""}`);
+			if (m.pingUrl) console.log(`Ping: curl -fsS -m 10 --retry 3 ${m.pingUrl}   (start: ${m.pingUrl}/start, failure: ${m.pingUrl}/fail)`);
+			for (const e of d.executions) console.log(`  ${e.status.padEnd(9)} ${e.startedAt ? ago(e.startedAt) : ""}${e.durationMs != null ? ` · ${ms(e.durationMs)}` : ""}${e.slow ? " · slow" : ""}`);
+		});
+	}
+	if (command === "create") {
+		const body = jsonFile(target, "usage: yard cron create <file.json>");
+		done(await ask({ op: "monitors.cron.create", monitor: body }), (d) => console.log(`Created ${d.monitor.name} (${d.monitor.id}).\nPing it from the job: curl -fsS -m 10 --retry 3 ${d.monitor.pingUrl}\nPut it on the canvas: yard-canvas monitor ${d.monitor.id}`));
+	}
+	fail("usage: yard cron list | show <id> | create <file.json>");
+}
+
+if (group === "env") {
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "monitors.env.list" }), (d) => {
+			if (!d.environments.length) return console.log("No environments yet: yard env set production HOST https://… --create");
+			for (const e of d.environments) {
+				console.log(`${e.name}${e.isDefault ? " (default)" : ""} · ${e.id}`);
+				for (const v of e.vars) console.log(`  ${v.name} = ${v.secret ? "•••••• (secret)" : v.value}`);
+			}
+		});
+	}
+	if (command === "set") {
+		const [, , environment, name, value] = positional;
+		if (!environment || !name || value === undefined) fail("usage: yard env set <environment> <NAME> <value>|- [--secret] [--create]");
+		const text = value === "-" ? readFileSync(0, "utf8").replace(/\n$/, "") : value;
+		done(await ask({ op: "monitors.env.set", environment, name, value: text, secret: own.includes("--secret"), create: own.includes("--create") }), (d) => console.log(`Set ${d.name} in ${d.environment}${d.secret ? " (secret: it is never shown again)" : ""}.`));
+	}
+	fail("usage: yard env list | set <environment> <NAME> <value>|- [--secret] [--create]");
+}
+
+if (group === "insight" || group === "insights") {
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "insights.list" }), (d) => {
+			if (!d.boards.length) return console.log(d.sources.length ? "No boards yet: make one in Monitors → Insights." : "No insight sources: connect a database in Monitors → Insights.");
+			table([["ID", "BOARD", "CARDS", "REFRESH"], ...d.boards.map((b) => [b.id, b.name, String(b.cardCount), b.refreshMinutes ? `every ${b.refreshMinutes} min` : "on demand"])]);
+		});
+	}
+	if (command === "ask") {
+		const question = positional[3];
+		if (!target || !question) fail('usage: yard insight ask <board> "<question>"');
+		const result = await followJob({ op: "insights.ask", board: target, question }, "Asking");
+		done(result, (d) => {
+			const c = d.card;
+			console.log(`${c.title} (${c.viz}) · ${c.id}\n${c.sql}`);
+			const r = c.latest?.result;
+			if (r) {
+				table([r.columns, ...r.rows.slice(0, 20).map((row) => r.columns.map((col) => String(row[col] ?? "")))]);
+				if (r.rows.length > 20 || r.truncated) console.log(`… ${r.rows.length} rows${r.truncated ? " (capped)" : ""}`);
+			}
+		});
+	}
+	fail('usage: yard insight list | ask <board> "<question>"');
 }
 
 if (group === "feedback") {

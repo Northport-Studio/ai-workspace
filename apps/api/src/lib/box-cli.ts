@@ -12,6 +12,7 @@ import { repoState } from "./repos.ts";
 import { configsChanged, saveConfig } from "./apps/configs.ts";
 import { layerOf, layerRows, mergeLayers } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { isMonitorOp, monitorBoxOp } from "./monitors/box-ops.ts";
 
 /** Runners from this version raise a box's memory for a check run (`box.memory`). */
 export const MIN_BOX_MEMORY_VERSION = "0.16.0";
@@ -98,6 +99,8 @@ export class BoxCli {
 		};
 		const sourceRef = async (row: Awaited<ReturnType<typeof projectOf>>) => ({ containerId: row.id, slug: row.slug, title: row.title, href: await containers.href(row) });
 		const webUrl = (href: string) => `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
+
+		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind }, request);
 
 		switch (request.op) {
 			case "whoami": {

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
+import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody } from "../contract/monitors.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -118,6 +119,26 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * organization lets agents do so. Stored as the person's, marked as sent by an agent.
 	 */
 	z.object({ op: z.literal("feedback"), title: z.string().trim().min(1).max(140), details: z.string().trim().max(5000).default(""), area: z.enum(["environment"]).optional() }),
+	/**
+	 * Monitors of the workspace (`yard flow|cron|env|insight`), with the same checks as the routes: viewers read,
+	 * editors write and run. Ids are the monitors' own (`flw_…`, `cmon_…`, `ibrd_…`); an environment may be named.
+	 */
+	z.object({ op: z.literal("monitors.flows.list") }),
+	z.object({ op: z.literal("monitors.flows.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("monitors.flows.create"), flow: CreateFlowBody }),
+	z.object({ op: z.literal("monitors.flows.update"), id: z.string().max(64), patch: PatchFlowBody }),
+	/** Runs a flow now; a long one answers `pending` with a `job` to ask again with. */
+	z.object({ op: z.literal("monitors.flows.run"), id: z.string().max(64), environment: z.string().max(64).optional(), job: z.string().uuid().optional() }),
+	z.object({ op: z.literal("monitors.flows.runs"), id: z.string().max(64), limit: z.number().int().min(1).max(100).optional() }),
+	z.object({ op: z.literal("monitors.runs.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("monitors.cron.list") }),
+	z.object({ op: z.literal("monitors.cron.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("monitors.cron.create"), monitor: CreateCronMonitorBody }),
+	z.object({ op: z.literal("monitors.env.list") }),
+	/** Sets a variable; a secret's value is never shown again. The environment is created when `create` is set. */
+	z.object({ op: z.literal("monitors.env.set"), environment: z.string().min(1).max(64), name: EnvVarName, value: z.string().max(10_000), secret: z.boolean().optional(), create: z.boolean().optional() }),
+	z.object({ op: z.literal("insights.list") }),
+	z.object({ op: z.literal("insights.ask"), board: z.string().max(64), question: z.string().trim().min(3).max(1000), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
