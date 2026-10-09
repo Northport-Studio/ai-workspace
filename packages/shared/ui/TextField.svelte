@@ -65,7 +65,7 @@
 <label class={cx("flex flex-col gap-1.5 text-small text-fg", klass)}>
 	{#if label}<span class="font-medium">{label}</span>{/if}
 	<span
-		data-field
+		data-field="box"
 		class={cx(
 			"flex items-center rounded-control border transition-colors duration-150",
 			error ? "border-danger" : "border-gray-9",

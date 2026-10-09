@@ -233,7 +233,7 @@
 		{#if canEdit}<span data-new-project><IconButton label="New project" onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
 	</div>
 	{#if containers.length > 3}
-		<label data-field class="mx-3 mb-2 flex h-10 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
+		<label data-field="box" class="mx-3 mb-2 flex h-10 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<span class="sr-only">Find a project</span>
 			<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted" placeholder="Find a project" bind:value={query} />

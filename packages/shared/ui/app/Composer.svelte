@@ -263,7 +263,7 @@
 	<div
 		role="group"
 		aria-label="Message composer"
-		data-field
+		data-field="box"
 		ondragenter={dragenter}
 		ondragover={dragover}
 		ondragleave={dragleave}

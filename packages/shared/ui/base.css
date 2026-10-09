@@ -69,7 +69,7 @@
 	}
 
 	/*
-	 * A field wrapper (`data-field`: a search box with an icon, a prefixed field) draws the one ring for the input
+	 * A field wrapper (`data-field="box"`: a search box with an icon, a prefixed field, the chat composer) draws the one ring for the input
 	 * inside it, on its own edge; `data-field="inset"` draws it just inside, for a search row at the edge of a panel
 	 * whose `overflow: hidden` would clip it.
 	 */
