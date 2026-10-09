@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -375,6 +375,20 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/ping/{token}/start": { policy: "public" },
 	"GET /v1/ping/{token}/fail": { policy: "public" },
 	"POST /v1/ping/{token}/fail": { policy: "public" },
+	"GET /v1/workspaces/{ws}/insights/sources": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/insights/sources": { policy: "ws.edit", body: { name: "Shop", url: "postgres://reader:pw@db.northport.dev:5432/shop" } },
+	"PATCH /v1/insights/sources/{id}": { policy: "ws.edit", body: { name: "Shop DB" } },
+	"DELETE /v1/insights/sources/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/insights/sources/{id}/introspect": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/insights/boards": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/insights/boards": { policy: "ws.edit", body: { name: "Sales", sourceId: "@isrc" } },
+	"GET /v1/insights/boards/{id}": { policy: "ws.view" },
+	"PATCH /v1/insights/boards/{id}": { policy: "ws.edit", body: { refreshMinutes: 30 } },
+	"DELETE /v1/insights/boards/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/insights/boards/{id}/ask": { policy: "ws.edit", body: { question: "How many orders today?" } },
+	"POST /v1/insights/boards/{id}/refresh": { policy: "ws.edit" },
+	"PATCH /v1/insights/cards/{id}": { policy: "ws.edit", body: { title: "Orders today" } },
+	"DELETE /v1/insights/cards/{id}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/monitors/alert-channels": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/alert-channels": { policy: "ws.edit", body: { name: "On call", address: "oncall@northport.dev" } },
 	"PATCH /v1/monitors/alert-channels/{id}": { policy: "ws.edit", body: { enabled: true } },
@@ -548,6 +562,10 @@ beforeAll(async () => {
 	const [flw] = await db.insert(flow).values({ orgId: org.id, workspaceId: ws!.id, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
 	const [frn] = await db.insert(flowRun).values({ flowId: flw!.id, workspaceId: ws!.id, status: "passed", triggeredBy: "manual" }).returning();
 	const [cmon] = await db.insert(cronMonitor).values({ orgId: org.id, workspaceId: ws!.id, name: "Nightly backup", pingToken: "ping-token-000000000000000", schedule: "0 3 * * *", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
+	const [isrc] = await db.insert(insightSource).values({ orgId: org.id, workspaceId: ws!.id, name: "Shop", display: "db.northport.dev:5432/shop", sslMode: "require", tableStructure: [{ schema: "public", name: "orders", visible: true, columns: [{ name: "total", type: "integer", nullable: false, visible: true }] }] }).returning();
+	const [ibrd] = await db.insert(insightBoard).values({ orgId: org.id, workspaceId: ws!.id, sourceId: isrc!.id, name: "Sales" }).returning();
+	const [icrd] = await db.insert(insightCard).values({ boardId: ibrd!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
+	ROUTES["POST /v1/workspaces/{ws}/insights/boards"]!.body = { name: "Sales", sourceId: isrc!.id };
 	const [mach] = await db.insert(monitorAlertChannel).values({ orgId: org.id, workspaceId: ws!.id, kind: "email", name: "On call", target: "oncall@northport.dev" }).returning();
 
 	Object.assign(ids, {
@@ -582,6 +600,9 @@ beforeAll(async () => {
 		"id@runs": frn!.id,
 		"id@alert-channels": mach!.id,
 		"id@cron": cmon!.id,
+		"id@sources": isrc!.id,
+		"id@boards": ibrd!.id,
+		"id@cards": icrd!.id,
 		user: spare.id,
 		"id@feedback": "fbk_none",
 		code: "ABCD-EFGH",
