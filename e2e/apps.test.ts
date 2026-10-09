@@ -75,7 +75,7 @@ describe("apps", () => {
 		"a runner's Hosting settings: on with a domain, they show its TXT and A records, and it stays pending until Verify sees the record",
 		journey("apps-hosting-settings", () => [alex], async () => {
 			await e2e.api("alex", "/v1/orgs/:org/runners", { json: { name: "hosting-box" } });
-			await alex.goto(e2e.path("/:org/runners"), { waitUntil: "domcontentloaded" });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}`, { waitUntil: "domcontentloaded" });
 			await alex.click("[data-runner='hosting-box'] >> text=Settings", T);
 			const section = alex.locator("[data-runner-hosting-settings]");
 			await section.waitFor(T);
