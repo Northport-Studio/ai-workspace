@@ -298,7 +298,8 @@
 </script>
 
 {#snippet bar()}
-	<div class="flex flex-col gap-[8px]" data-spec-actions>
+	<!-- `--spec-bar-inset`: the room the floating chat takes on the right, so it never covers the next step. -->
+	<div class="flex flex-col gap-[8px]" style="padding-right:var(--spec-bar-inset, 0px)" data-spec-actions>
 		{#if failure}
 			<Banner tone="red">
 				{failure.text}
@@ -423,6 +424,7 @@
 				{#key canvas.doc}
 					<div class="max-w-[72ch] text-reading" data-spec-editor bind:this={specRoot}>
 						<RichEditor
+							label="Spec"
 							fragment={view.specFragment}
 							provider={canvas.provider}
 							user={canvas.user}

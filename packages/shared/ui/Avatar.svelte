@@ -36,7 +36,8 @@
 
 	let { name, seed, size = 26, square = false, accent = false, ring = false, letters = 2, src = null, class: klass = "" }: Props = $props();
 
-	const text = $derived(letters === 1 ? (name.trim()[0] ?? "?").toUpperCase() : initials(name));
+	/** Initials are never set below 14px: an avatar too small for two letters at that size shows one. */
+	const text = $derived(letters === 1 || size < 30 ? (name.trim()[0] ?? "?").toUpperCase() : initials(name));
 	/** The picture that did not load, so the initials show instead of a broken image. */
 	let broken = $state<string | null>(null);
 	const picture = $derived(src && src !== broken ? src : null);
@@ -61,7 +62,7 @@
 		ring && "box-content border-2 border-bg",
 		klass,
 	)}
-	style="width:{size}px;height:{size}px;font-size:{Math.max(9, Math.round(size * 0.4))}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"
+	style="width:{size}px;height:{size}px;font-size:{Math.max(14, Math.round(size * 0.4))}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"
 >
 	{text}
 </span>

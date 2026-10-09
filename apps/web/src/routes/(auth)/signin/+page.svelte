@@ -215,5 +215,5 @@
 		<Button size="lg" full variant="secondary" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey}>Sign in with a passkey</Button>
 	{/if}
 
-	<span class="text-center text-small text-fg-muted">New here? <a href={withEmail(withNext("/signup", next), invited)}>Create an account</a></span>
+	<p class="m-0 text-center text-small text-fg-muted">New here? <a href={withEmail(withNext("/signup", next), invited)}>Create an account</a></p>
 {/if}

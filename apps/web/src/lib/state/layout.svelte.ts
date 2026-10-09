@@ -28,7 +28,8 @@ export interface ChatRect {
 const BROWSER_KEY = "yard:workspace-frame";
 /** Collapsed to the rail on the board and the files, so they keep their room; open beside a project's page. */
 const PROJECTS_DEFAULT: Record<ProjectsPlace, boolean> = { board: false, files: false, project: true };
-export const CHAT_DEFAULT: ChatRect = { right: 16, bottom: 56, width: 380, height: 560 };
+/** Low enough at 1440×900 that the toolbars at the top of a view (a project's Files and Git, the board) stay clear. */
+export const CHAT_DEFAULT: ChatRect = { right: 16, bottom: 56, width: 380, height: 440 };
 export const CHAT_MIN = { width: 320, height: 320 };
 
 interface BrowserFrame {
@@ -136,7 +137,13 @@ export class WorkspaceLayout {
 			// Storage is blocked: nothing to tidy.
 		}
 		const frame = readFrame();
-		if (frame.projects) this.projects = { ...PROJECTS_DEFAULT, ...frame.projects };
+		// A small window keeps its room for the page: the projects panel starts as its rail and the chat as its bar.
+		const small = window.innerWidth < OVERLAY_BELOW;
+		if (small) {
+			this.projects = { board: false, files: false, project: false };
+			this.chat = "minimised";
+		}
+		if (frame.projects) this.projects = { ...this.projects, ...frame.projects };
 		if (frame.chat === "open" || frame.chat === "minimised") this.chat = frame.chat;
 		if (frame.chatRect && typeof frame.chatRect.width === "number") this.chatRect = { ...CHAT_DEFAULT, ...frame.chatRect };
 		const width = window.innerWidth;
@@ -230,11 +237,9 @@ export class WorkspaceLayout {
 		this.setRightOpen(this.floats("right") ? !this.rightPeek : !this.rightOpen);
 	}
 
+	/** Opens the chat window, or minimises it to its bar (what "show the chat" means since the chat floats). */
 	setRightOpen(open: boolean): void {
-		if (this.floats("right")) return this.peek("right", open);
-		this.rightOpen = open;
-		if (open && window.innerWidth < OVERLAY_BELOW) this.leftOpen = false;
-		this.#save();
+		this.setChat(open ? "open" : "minimised");
 	}
 
 	startResize(part: "left" | "right" | "panel"): void {

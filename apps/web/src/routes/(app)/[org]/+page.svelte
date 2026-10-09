@@ -112,6 +112,8 @@
 		if (nav?.needsYouIn(w.id)) return { label: "Needs input", tone: "warn" };
 		if (w.agentWorking) return { label: "Working", tone: "info" };
 		if (!w.runner?.online) return { label: "Runner offline", tone: "neutral" };
+		// Its runner's machine, or its own CPU and memory, near a limit: still usable, but slow.
+		if (w.runner.load && w.runner.load !== "normal") return { label: "Busy", tone: "warn", title: "Under high load" };
 		return { label: "Idle", tone: "neutral" };
 	}
 

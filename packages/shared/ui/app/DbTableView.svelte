@@ -50,7 +50,7 @@
 
 <div class={cx("flex min-h-0 min-w-0 flex-col bg-surface text-fg sm:flex-row", klass)} data-db-view>
 	<!-- The tables: a column beside the grid, or a strip above it on a phone. -->
-	<div class="flex max-h-[96px] flex-none flex-col overflow-auto border-b border-line py-[6px] sm:max-h-none sm:w-[200px] sm:border-r sm:border-b-0" role="listbox" aria-label="Tables">
+	<div class="flex max-h-[96px] flex-none flex-col overflow-auto border-b border-line py-[6px] sm:max-h-none sm:w-[200px] sm:border-r sm:border-b-0" role={tables.length ? "listbox" : undefined} aria-label={tables.length ? "Tables" : undefined}>
 		<span class="px-3 pb-1 text-small font-medium text-fg-muted" role="presentation">Tables</span>
 		{#each tables as table (full(table))}
 			{@const on = selected === full(table)}
@@ -72,7 +72,8 @@
 
 	<!-- On a short screen the whole column scrolls, so the query box is never cut off. -->
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col max-sm:overflow-y-auto">
-		<div class="relative min-h-[120px] flex-1 overflow-auto max-sm:min-h-[150px]" data-db-rows={count}>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div role="region" aria-label="Rows" tabindex="0" class="relative min-h-[120px] flex-1 overflow-auto max-sm:min-h-[150px]" data-db-rows={count}>
 			{#if error}
 				<p class="m-0 px-[12px] py-[10px] font-mono text-small text-danger-text" data-db-error>{error}</p>
 			{:else if rows && rows.columns.length}

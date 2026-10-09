@@ -20,27 +20,31 @@
 		onmenu: (open: boolean) => void;
 		/** Search, first in the phone's "Menu" panel (the bar has no room for it there). */
 		onsearch?: () => void;
+		/** Share, in the phone's "Menu" panel on workspace pages (the bar hides its Share button there). */
+		onshare?: () => void;
 	}
 
-	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch }: Props = $props();
+	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare }: Props = $props();
 	const uid = $props.id();
 </script>
 
-<header class="relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav>
+<!-- Its own width decides when the menus fold into "Menu" (48rem, the md breakpoint in the app), so a narrow bar never crowds them. -->
+<header class="@container relative z-40 flex h-14 flex-none items-center gap-1 border-b border-line bg-bg px-2 text-fg sm:px-3" data-top-nav>
 	<Logo href={homeHref} markOnly size={24} label="Yard home" />
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}
 	</nav>
-	<span class="mx-1 hidden h-6 w-px flex-none bg-line md:block" aria-hidden="true"></span>
-	<nav aria-label="Sections" class="hidden min-w-0 flex-1 items-center gap-0.5 md:flex">
+	<span class="mx-1 hidden h-6 w-px flex-none bg-line @3xl:block" aria-hidden="true"></span>
+	<!-- The menus keep their width; where the bar is narrow the switchers' names truncate instead, so nothing lies over search. -->
+	<nav aria-label="Sections" class="hidden flex-[1_0_auto] items-center gap-0.5 @3xl:flex">
 		{@render menus()}
 	</nav>
-	<div class="flex-1 md:hidden"></div>
+	<div class="flex-1 @3xl:hidden"></div>
 	<button
 		type="button"
-		class={cx("inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg md:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
+		class={cx("inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg @3xl:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}
 		aria-expanded={menuOpen}
-		aria-controls="{uid}-menu"
+		aria-controls={menuOpen ? `${uid}-menu` : undefined}
 		data-top-nav-menu
 		onclick={() => onmenu(!menuOpen)}
 	>
@@ -50,10 +54,15 @@
 		{@render actions()}
 	</div>
 	{#if menuOpen}
-		<nav id="{uid}-menu" aria-label="Sections" class="absolute inset-x-0 top-full z-50 flex flex-col gap-1 border-b border-line bg-surface p-2 shadow-overlay md:hidden">
+		<nav id="{uid}-menu" aria-label="Sections" class="absolute inset-x-0 top-full z-50 flex flex-col gap-1 border-b border-line bg-surface p-2 shadow-overlay @3xl:hidden">
 			{#if onsearch}
 				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" onclick={() => (onmenu(false), onsearch())}>
 					<Icon name="search" size={16} class="text-fg-muted" />Search
+				</button>
+			{/if}
+			{#if onshare}
+				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-share onclick={() => (onmenu(false), onshare())}>
+					<Icon name="users" size={16} class="text-fg-muted" />Share
 				</button>
 			{/if}
 			{#each links as link (link.href)}

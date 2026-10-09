@@ -150,9 +150,10 @@
 	bind:this={trigger}
 	type="button"
 	class={cx(
-		"relative inline-flex h-10 min-w-0 flex-none items-center gap-2 rounded-control px-2.5 text-body transition-colors duration-150",
+		"relative inline-flex h-10 min-w-0 items-center gap-2 rounded-control px-2.5 text-body transition-colors duration-150",
 		open ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover",
-		kind === "switcher" ? "font-medium" : "",
+		// A switcher's name truncates where the bar is narrow, rather than running over what follows.
+		kind === "switcher" ? "flex-initial font-medium" : "flex-none",
 		current && "after:absolute after:inset-x-2.5 after:-bottom-2 after:h-0.5 after:bg-accent",
 		klass,
 	)}

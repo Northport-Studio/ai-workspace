@@ -34,10 +34,16 @@ async function openWorkspace(who: Who, path = "/:org/w/:workspace"): Promise<Pag
 }
 async function send(page: Page, text: string) {
 	await page.fill(`${SIDEBAR} textarea`, text);
-	await page.click(`${SIDEBAR} button:text-is('Send')`);
+	await page.click(`${SIDEBAR} [aria-label='Message composer'] button:text-is('Send')`);
 }
 const status = (page: Page, value: string) => page.waitForSelector(`${SIDEBAR}[data-chat-status='${value}']`, T);
-const lastAgent = (page: Page) => page.evaluate(() => [...document.querySelectorAll("[data-chat-message='agent']")].pop()?.textContent?.trim() ?? "");
+/** The last agent reply as read: without what its turn used, which shows only while the pointer rests on it. */
+const lastAgent = (page: Page) =>
+	page.evaluate(() => {
+		const last = [...document.querySelectorAll("[data-chat-message='agent']")].pop()?.cloneNode(true) as HTMLElement | undefined;
+		last?.querySelectorAll("[data-chat-turn-usage]").forEach((el) => el.remove());
+		return last?.textContent?.trim() ?? "";
+	});
 const tab = (page: Page, label: string) => page.locator(`${SIDEBAR} [data-chat-tab]`, { hasText: label });
 
 /** Signs a seeded person in to the scripted agent, the way the seed does it for Alex. */
@@ -185,6 +191,8 @@ describe("chats with several people", () => {
 		journey("chat-people-project", pages, async () => {
 			const project = "/:org/w/:workspace/c/:container";
 			await hannah!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
+			// A project opens on its Context tab; the spec is on the Spec tab.
+			await hannah!.locator("[data-view-tab='spec']").click();
 			await hannah!.waitForSelector("[data-spec-pane] [data-spec-editor] .paper-doc h1", T);
 			await hannah!.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 			expect(await hannah!.locator(`${SIDEBAR} [data-chat-tab][aria-selected='true']`).innerText()).toContain("Alex Kim");

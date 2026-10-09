@@ -137,8 +137,8 @@
 			{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{/if}
 		</div>
 		<div class="flex flex-wrap items-center justify-end gap-2">
-			{#if oncancel}<Button variant="ghost" size="sm" disabled={sending} onclick={() => oncancel()}>Back</Button>{/if}
-			<Button variant="primary" size="sm" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
+			{#if oncancel}<Button variant="ghost" size="md" disabled={sending} onclick={() => oncancel()}>Back</Button>{/if}
+			<Button variant="secondary" size="lg" loading={sending} disabled={!canSend} onclick={() => onsend?.()}>Send</Button>
 		</div>
 	{:else if state === "sent"}
 		<span class="flex items-center gap-2 text-body text-fg" role="status"><Icon name="check-circle" size={16} class="flex-none text-ok-text" />{sentText}</span>
@@ -159,8 +159,10 @@
 						aria-haspopup={action.menu ? "menu" : undefined}
 						data-chat-action={action.id}
 						class={cx(
-							"inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-control border px-3 text-small font-medium transition-colors duration-150 disabled:opacity-60",
-							action.primary ? "border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover" : "border-line-strong bg-surface text-fg hover:bg-surface-hover",
+							"inline-flex items-center gap-1.5 whitespace-nowrap rounded-control border px-4 text-body font-medium transition-colors duration-150 disabled:opacity-60",
+							// The chat floats over every page, which has its own one orange button: a card's main action is 44px and
+							// bordered, never accent-filled; the others 36px.
+							action.primary ? "h-11 border-fg bg-surface text-fg hover:bg-surface-hover" : "h-9 border-line-strong bg-surface text-fg hover:bg-surface-hover",
 						)}
 						onclick={(event) => onaction?.(action.id, event.currentTarget)}
 					>

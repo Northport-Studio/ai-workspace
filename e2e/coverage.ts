@@ -29,11 +29,11 @@ export interface Rule {
 }
 
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
-const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace"] as const;
+const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace", "keyboard"] as const;
 /** Everything that draws or edits blocks on a canvas. */
 const CANVAS = ["canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks"] as const;
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background"] as const;
 
@@ -170,6 +170,13 @@ export const RULES: readonly Rule[] = [
 		why: "design tokens, base styles and the components every page is made of",
 		paths: ["packages/shared/ui/*.css", "packages/shared/ui/*.svelte", "packages/shared/ui/*.ts", "packages/shared/ui/controls/**"],
 		run: "all",
+	},
+
+	// --- the top bar of organisation and workspace pages, its menus and the command palette -------------------------
+	{
+		why: "the top bar (switchers, rich menus, search, account) and the project grouping its menus and the home page use",
+		paths: ["packages/shared/ui/app/TopNav.svelte", "packages/shared/ui/app/NavMenu.svelte", "packages/shared/ui/app/CommandPalette.svelte", "apps/web/src/lib/workspace/AppTopBar.svelte", "apps/web/src/lib/workspace/nav.svelte.ts", "apps/web/src/lib/workspace/project-groups.ts"],
+		run: ["org", "workspace", "frame", "smoke", "keyboard"],
 	},
 
 	// --- the marketing site and signing in ---------------------------------------------------------------------

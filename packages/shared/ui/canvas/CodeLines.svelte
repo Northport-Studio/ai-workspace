@@ -44,7 +44,8 @@
 			{@const marked = !selected && highlighted.some((range) => within(line.n, range))}
 			<div
 				class={cx(
-					"flex gap-[14px] px-[14px]",
+					// 24px lines: each line number is a button, and a target is at least 24px tall.
+					"flex gap-[14px] px-[14px] leading-6",
 					selected && "bg-accent-subtle",
 					marked && "bg-surface-active",
 				)}
@@ -53,7 +54,7 @@
 					type="button"
 					aria-label="Line {line.n}"
 					aria-pressed={selected}
-					class={cx("flex-none border-none bg-transparent p-0 text-right font-mono text-small", selected ? "text-accent-text" : "text-fg-muted hover:text-fg")}
+					class={cx("min-h-6 flex-none border-none bg-transparent p-0 text-right font-mono text-small leading-6", selected ? "text-accent-text" : "text-fg-muted hover:text-fg")}
 					style="width:{numberWidth}"
 					onclick={(event) => onlineclick(line.n, event)}
 				>

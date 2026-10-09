@@ -158,7 +158,7 @@
 
 	// Chat
 	const markdown = `<p>I added bulk select to <a href="#ChatMessage" data-file-link><code>AssetGrid.tsx</code></a> and wired it to <code>BulkActionBar</code>. Two things to check:</p><ul><li><strong>Undo</strong> restores the previous selection.</li><li>Shift-click selects a range; see the <a href="#ChatMessage">spec</a>.</li></ul><pre><code>pnpm test --filter atlas\n✓ 42 passed</code></pre>`;
-	const table = `<p>Where each screen stands:</p><div class="md-table"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
+	const table = `<p>Where each screen stands:</p><div class="md-table" role="region" aria-label="Table" tabindex="0"><table><thead><tr><th>Screen</th><th>Status</th><th>Owner</th><th>Last change</th><th>Notes</th><th>Branch</th></tr></thead><tbody><tr><td>Asset grid</td><td>Ready</td><td>Hannah Lee</td><td>2026-10-04</td><td>Bulk select and shift-click range</td><td><code>ctr/asset-grid-bulk-select</code></td></tr><tr><td>Billing banner</td><td>In review</td><td>Alex Kim</td><td>2026-10-05</td><td>Copy approved, waiting on the illustration</td><td><code>ctr/billing-banner</code></td></tr></tbody></table></div>`;
 	const media = `<p>The first mockups are on the canvas:</p><p><a href="#ChatMessage" data-file-link class="chat-media"><img src="/og.png" alt="Three weather moods" loading="lazy"></a></p><p>Each screen is also saved on its own in <a href="#ChatMessage" data-file-link><code>uploads/</code></a>.</p>`;
 	const peekLines = [
 		'<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">BulkActionBar</span>(<span class="hljs-params">{ count, onclear }</span>) {',
@@ -529,7 +529,7 @@
 </Demo>
 
 <Demo name="FilePeek" note="the preview a file link shows while the pointer rests on it: an excerpt around the linked line, loading, an image, an error">
-	<div class="flex flex-wrap items-start gap-[14px]">
+	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
 		<FilePeek inline anchor={null} name="BulkActionBar.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" meta="tsx, 48 lines, 1.6 KB" status="ready" lines={peekLines} mark={13} />
 		<FilePeek inline anchor={null} name="AssetGrid.tsx" location="~/atlas-bulk/atlas/apps/web/src/components/assets" status="loading" />
 		<FilePeek inline anchor={null} name="mood-board.png" location="~/uploads" meta="182 KB" status="binary" image="/og.png" />
@@ -550,7 +550,7 @@
 </Demo>
 
 <Demo name="GithubPeek" note="the card a GitHub link shows while the pointer rests on it: a pull request, an issue, a commit, a file excerpt, loading and an error">
-	<div class="flex flex-wrap items-start gap-[14px]">
+	<div class="flex min-w-0 flex-wrap items-start gap-[14px] [&>*]:max-w-full">
 		<GithubPeek inline anchor={null} kind="pull" state="open" heading="Keep long git requests open instead of ending in 502" context="northport/atlas #12" details={["alexkim", "ctr/fetch into main", "+38 −3", "4 comments", "updated 2h ago"]} status="ready" hint="Click to open on GitHub" />
 		<GithubPeek inline anchor={null} kind="issue" state="closed" heading="Could not fetch main: Failed to fetch" context="northport/atlas #31" details={["sam", "bug", "2 comments"]} status="ready" hint="Click to open on GitHub" />
 		<GithubPeek inline anchor={null} kind="commit" heading="fix(canvas): re-subscribe document after a refused subscription" context="northport/atlas 36cdd39" details={["alexkim", "Oct 3"]} status="ready" hint="Click to open on GitHub" />
@@ -834,7 +834,7 @@
 		<ChatActionCard state="connected" eyebrow="Connect" title="Connect GitHub" />
 		<ChatActionCard state="offer" eyebrow="Change a setting" title="Turn on the GPU" text="This workspace's runner has a GPU: switch on “Use the runner's GPU” in the Runner settings." actions={[{ id: "open", label: "Open settings", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard state="offer" eyebrow="Change a setting" title="Move to a runner with a GPU" text={"This runner has no GPU: move the workspace to one that has.\nA workspace owner or admin can change this."} />
-		<ChatActionCard state="form" eyebrow="Missing in the environment" title="Tell the Yard team what is missing" text="It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." formTitle="ffmpeg is missing in the box" formBody={"ffmpeg -i in.mov out.mp4 → ffmpeg: command not found"} onsend={() => (actionEvent = "send")} />
+		<ChatActionCard state="form" eyebrow="Missing in the environment" title="Tell the Yard team what is missing" text="It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." formTitle="ffmpeg is missing in the box" formBody={"ffmpeg -i in.mov out.mp4 failed: ffmpeg: command not found"} onsend={() => (actionEvent = "send")} />
 		<ChatActionCard state="offer" eyebrow="Not available yet" title="Luma cannot be connected yet" text="Yard has no Luma integration so far. Suggest it, and the Yard team hears that you need it." actions={[{ id: "suggest", label: "Suggest it", primary: true }]} onaction={(id) => (actionEvent = id)} />
 		<ChatActionCard
 			state="offer"
@@ -846,7 +846,7 @@
 				{ id: "b2", label: "logo-sketch.png" },
 			]}
 			onitem={(id) => (actionEvent = `show ${id}`)}
-			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			actions={[{ id: "create", label: "Write spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
 		<ChatActionCard
@@ -860,7 +860,7 @@
 			]}
 			onitem={(id) => (actionEvent = `show ${id}`)}
 			error="1 named block is not on the workspace canvas, so the dialog leaves it out."
-			actions={[{ id: "create", label: "Create spec…", primary: true }]}
+			actions={[{ id: "create", label: "Write spec…", primary: true }]}
 			onaction={(id) => (actionEvent = id)}
 		/>
 		<ChatActionCard

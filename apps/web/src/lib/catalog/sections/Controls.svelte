@@ -411,6 +411,9 @@
 			direction="horizontal"
 			side="right"
 			label="Resize sidebar"
+			value={sidebar}
+			min={180}
+			max={520}
 			ondragstart={() => (sidebarStart = sidebar)}
 			ondrag={(d) => (sidebar = Math.min(520, Math.max(180, sidebarStart + d)))}
 		/>

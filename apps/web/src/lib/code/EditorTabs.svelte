@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Open files as tabs above the editor. A tab opens on click; ×, or a middle click, closes it. */
+	/* Open files as tabs above the editor. A tab opens on click; ×, a middle click or Delete closes it. */
 	import { cx, Icon } from "@yard/shared/ui";
 
 	interface Props {
@@ -46,14 +46,30 @@
 				}}
 				role="presentation"
 			>
-				<button type="button" role="tab" aria-selected={on} title={path} class={cx("max-w-[220px] truncate border-none bg-transparent py-[6px] pl-[12px] pr-[4px] font-mono text-small", on ? "text-fg" : "text-fg-muted")} onclick={() => onselect(path)}>
+				<button
+					type="button"
+					role="tab"
+					aria-selected={on}
+					aria-keyshortcuts="Delete"
+					title={path}
+					class={cx("max-w-[220px] truncate border-none bg-transparent py-[6px] pl-[12px] pr-[4px] font-mono text-small", on ? "text-fg" : "text-fg-muted")}
+					onclick={() => onselect(path)}
+					onkeydown={(event) => {
+						if (event.key !== "Delete" && event.key !== "Backspace") return;
+						event.preventDefault();
+						onclose(path);
+					}}
+				>
 					{label(path)}
 				</button>
+				<!-- A tab list holds only tabs: the × is for the pointer, the keyboard closes the focused tab with Delete. -->
 				<button
 					type="button"
 					aria-label={`Close ${nameOf(path)}`}
+					aria-hidden="true"
+					tabindex="-1"
 					title={on && dirty ? "Unsaved changes. Close" : "Close"}
-					class={cx("mr-[4px] grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", !on && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100", on && dirty && "opacity-100")}
+					class={cx("mr-[4px] grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", !on && "opacity-0 group-hover:opacity-100", on && dirty && "opacity-100")}
 					onclick={() => onclose(path)}
 				>
 					{#if on && dirty}

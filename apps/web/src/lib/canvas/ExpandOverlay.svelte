@@ -64,6 +64,7 @@
 				<div class="expand-note mx-auto box-content flex max-w-[680px] flex-col gap-2 py-[30px] pl-[48px] pr-5 sm:pr-[48px]">
 					{#if fragment}
 						<RichEditor
+							label="Note"
 							bind:this={editor}
 							{fragment}
 							provider={canvas.provider}

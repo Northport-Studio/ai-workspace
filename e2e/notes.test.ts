@@ -405,7 +405,8 @@ describe("a note is a list of blocks", () => {
 			// With Alt held, a note dragged onto a note merges into it.
 			const card = await boxOf(made);
 			const top = await boxOf(shownDoc(alex).locator("h2"));
-			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 }, undefined, true);
+			// Let go once the line shows where it goes (it waits for a short hover).
+			await dragTo(alex, { x: card.x + card.width - 30, y: card.y + 10 }, { x: top.x + 60, y: top.y + top.height + 3 }, () => until("the merge line", () => note(alex).locator("[data-drop-line]").count(), (n) => n === 1).then(() => {}), true);
 			await toast(alex, /Moved into "[^"]{1,40}"\. Undo brings it back/).waitFor({ timeout: 5000 });
 			for (const page of both()) {
 				await until("the heading is back in the brief, under its first heading", () => outline(page, shownDoc(page)), (o) => o[1] === "h3:Typed heading");
@@ -440,7 +441,11 @@ describe("a note is a list of blocks", () => {
 				{ gap: card.x + card.width - (text.x + text.width), at: (d: number) => ({ x: text.x + text.width + d, y: text.y + Math.min(40, text.height / 2) }) },
 				{ gap: card.y + card.height - (text.y + text.height), at: (d: number) => ({ x: text.x + text.width / 2, y: text.y + text.height + d }) },
 			].sort((a, b) => b.gap - a.gap);
-			const side = sides[0]!;
+			// Only a side the pointer can reach: the projects rail floats over the board's left edge.
+			const onCard = (at: { x: number; y: number }) => alex.evaluate(({ x, y, id }) => document.elementFromPoint(x, y)?.closest("[data-bid]")?.getAttribute("data-bid") === id, { ...at, id: brief });
+			const open = [];
+			for (const candidate of sides) if ((await onCard(candidate.at(3))) && (await onCard(candidate.at(10)))) open.push(candidate);
+			const side = open[0]!;
 			// The card has room outside the 4px: the far point is on the card, not beside it.
 			expect(side.gap).toBeGreaterThanOrEqual(11);
 			const line = () => note(alex).locator("[data-drop-line]").count();
@@ -578,7 +583,7 @@ describe("a note is a list of blocks", () => {
 			await hannah.mouse.move(heading.x + 40, heading.y + 8);
 			await hannah.mouse.move(heading.x + 44, heading.y + 9);
 			await doc(hannah).locator("h2").dblclick();
-			const overlay = hannah.locator("[data-canvas] [role='dialog']");
+			const overlay = pane(hannah);
 			await overlay.waitFor({ timeout: 5000 });
 			const title = await boxOf(overlay.locator(".ProseMirror h2"));
 			await hannah.mouse.move(title.x + 40, title.y + 8);

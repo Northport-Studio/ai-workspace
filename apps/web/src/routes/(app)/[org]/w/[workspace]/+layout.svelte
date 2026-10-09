@@ -125,16 +125,20 @@
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
 	const place = $derived<ProjectsPlace>(containerSlug ? "project" : path.endsWith("/files") ? "files" : "board");
 	/** On the board the panel floats over its left edge (the board keeps its width); elsewhere it sits beside the page. */
-	const floatsOver = $derived(place === "board");
+	// Only the board itself: another page of the workspace (Conflicts) keeps its left column clear.
+	const floatsOver = $derived(place === "board" && path === viewBase);
 	const projectsOpen = $derived(!!layout && layout.projects[place]);
 	let contentWidth = $state(0);
 	let contentHeight = $state(0);
-	/** The board centres its selection bar in what the panel and the chat leave free. */
-	const insetLeft = $derived(floatsOver && projectsOpen && contentWidth > 900 ? 300 + 24 : 0);
+	/** The board centres its selection bar in what the panel (or its 56px rail, 12px in) and the chat leave free. */
+	const insetLeft = $derived(!floatsOver ? 0 : projectsOpen && contentWidth > 900 ? 300 + 24 : 56 + 12);
 	let chatHeight = $state(0);
 	/** A narrow view has no room beside the chat: the selection bar goes above it. */
 	const insetBottom = $derived(contentWidth > 0 && contentWidth <= 900 && layout ? chatHeight + layout.chatRect.bottom + 4 : 0);
-	const insetRight = $derived(layout && layout.chat === "open" && contentWidth > 900 ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
+	// Open or minimised to its bar, the chat sits at the bottom right: what floats at the bottom keeps clear of it.
+	/** On a narrow view the chat's bar lies across the bottom: a page (not the board, which keeps its selection bar clear itself) ends above it, so nothing is hidden under it. */
+	const reserveBottom = $derived(!floatsOver && layout && layout.chat === "minimised" && contentWidth > 0 && contentWidth <= 900 ? chatHeight + layout.chatRect.bottom + 4 : 0);
+	const insetRight = $derived(layout && contentWidth > 900 ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
 	$effect(() =>
 		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => layout?.toggleProjects(place) }]),
 	);
@@ -227,6 +231,7 @@
 		{:else}
 			<AppTopBar
 				{nav}
+				onshare={() => (shareOpen = true)}
 				{orgSlug}
 				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
 				{workspace}
@@ -321,7 +326,7 @@
 				<div class="relative flex min-w-0 flex-1 flex-col">
 					<div
 						class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-						style="--board-inset-left:{insetLeft}px;--board-inset-right:{insetRight}px;--board-inset-bottom:{insetBottom}px"
+						style="--board-inset-left:{insetLeft}px;--board-inset-right:{insetRight}px;--board-inset-bottom:{insetBottom}px;padding-bottom:{reserveBottom}px"
 						bind:clientWidth={contentWidth}
 						bind:clientHeight={contentHeight}
 						data-content

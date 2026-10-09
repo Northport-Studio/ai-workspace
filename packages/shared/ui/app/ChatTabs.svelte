@@ -30,7 +30,7 @@
 		onselect: (id: string) => void;
 		/** The × of a closable tab. Without it no tab shows one. */
 		onclose?: (id: string) => void;
-		/** The + after the tabs: another chat of the person's own. Without it there is none. */
+		/** The + before the tabs: another chat of the person's own. Without it there is none. */
 		onnew?: () => void;
 		/** A chat is being started or closed: the + and the × wait. */
 		busy?: boolean;
@@ -50,8 +50,14 @@
 		if (selected) list?.querySelector<HTMLElement>(`[data-chat-tab="${selected}"]`)?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
 	});
 
-	/** Arrow keys move between tabs, as in any tab list. */
+	/** Arrow keys move between tabs, as in any tab list; Delete closes a closable one. */
 	function keydown(event: KeyboardEvent, index: number) {
+		const tab = tabs[index]!;
+		if ((event.key === "Delete" || event.key === "Backspace") && onclose && tab.closable && !busy) {
+			event.preventDefault();
+			onclose(tab.id);
+			return;
+		}
 		const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
 		if (!step || tabs.length < 2) return;
 		event.preventDefault();
@@ -62,6 +68,19 @@
 </script>
 
 <div class="flex min-w-0 flex-none items-center gap-1 border-b border-line py-1.5 pl-2.5 pr-2" data-chat-tabs>
+	{#if onnew}
+		<button
+			type="button"
+			title="New chat"
+			aria-label="New chat"
+			disabled={busy}
+			data-chat-new-tab
+			class="inline-grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50"
+			onclick={() => onnew?.()}
+		>
+			<Icon name="plus" size={16} />
+		</button>
+	{/if}
 	<div bind:this={list} role="tablist" aria-label="Chats" class="flex min-w-0 items-center gap-[4px] overflow-x-auto [scrollbar-width:none]">
 		{#each tabs as tab, index (tab.id)}
 			{@const active = tab.id === selected}
@@ -76,6 +95,7 @@
 					type="button"
 					role="tab"
 					aria-selected={active}
+					aria-keyshortcuts={closes ? "Delete" : undefined}
 					tabindex={active ? 0 : -1}
 					title={describe(tab)}
 					data-chat-tab={tab.id}
@@ -90,15 +110,18 @@
 					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{/if}
 				</button>
 				{#if closes}
+					<!-- A tab list holds only tabs: the × is for the pointer, the keyboard closes the focused tab with Delete. -->
 					<button
 						type="button"
 						title="Close chat"
 						aria-label="Close chat: {tab.label}"
+						aria-hidden="true"
+						tabindex="-1"
 						disabled={busy}
 						data-chat-tab-close={tab.id}
 						class={cx(
 							"mr-0.5 inline-grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50",
-							!active && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
+							!active && "opacity-0 group-hover:opacity-100",
 						)}
 						onclick={() => onclose?.(tab.id)}
 					>
@@ -108,17 +131,4 @@
 			</span>
 		{/each}
 	</div>
-	{#if onnew}
-		<button
-			type="button"
-			title="New chat"
-			aria-label="New chat"
-			disabled={busy}
-			data-chat-new-tab
-			class="inline-grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-50"
-			onclick={() => onnew?.()}
-		>
-			<Icon name="plus" size={16} />
-		</button>
-	{/if}
 </div>

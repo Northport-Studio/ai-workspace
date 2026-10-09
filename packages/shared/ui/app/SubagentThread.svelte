@@ -67,7 +67,8 @@
 					<Icon name="chevron-right" size={16} class="flex-none text-fg-muted group-open/prompt:rotate-90" />
 					What it was asked
 				</summary>
-				<div class="mt-[4px] ml-[10px] max-h-[260px] overflow-auto whitespace-pre-wrap border-l border-line pl-3 text-body [overflow-wrap:anywhere] text-fg-muted">{subagent.prompt}</div>
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div tabindex="0" role="region" aria-label="What it was asked" class="mt-[4px] ml-[10px] max-h-[260px] overflow-auto whitespace-pre-wrap border-l border-line pl-3 text-body [overflow-wrap:anywhere] text-fg-muted">{subagent.prompt}</div>
 			</details>
 		{/if}
 

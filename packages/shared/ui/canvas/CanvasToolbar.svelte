@@ -18,7 +18,7 @@
 		divider?: boolean;
 		/** A toggle: true while it is on (`aria-pressed`). */
 		pressed?: boolean;
-		/** Its keyboard shortcut as this machine writes it (`⇧A`, `Ctrl Z`): shown in the tooltip of a vertical toolbar. */
+		/** Its keyboard shortcut as this machine writes it (`⇧A`, `Ctrl Z`): shown in its tooltip, after what it does. */
 		keys?: string;
 	}
 </script>
@@ -88,8 +88,9 @@
 			type="button"
 			disabled={tool.disabled}
 			data-tool={tool.id}
-			title={tool.title}
+			data-tip={tool.keys ? `${tool.title ?? tool.label} (${tool.keys})` : tool.title}
 			aria-label={tool.iconOnly ? tool.label : undefined}
+			aria-keyshortcuts={tool.keys}
 			aria-haspopup={tool.expanded === undefined ? undefined : "dialog"}
 			aria-expanded={tool.expanded}
 			aria-pressed={tool.pressed}

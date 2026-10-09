@@ -111,6 +111,7 @@
 	import BlockMenu, { type BlockMenuTarget } from "./BlockMenu.svelte";
 	import { isPersonColor } from "./caret.ts";
 	import { githubLinkViews } from "./github-links.svelte.ts";
+	import { blockIdChips } from "./block-ids.ts";
 	import { referenceViews, type EditorReferences, type ReferenceOption, type ReferenceScope } from "./references.svelte.ts";
 
 	interface Props {
@@ -124,6 +125,8 @@
 		/** Smaller type, for notes on the canvas. */
 		compact?: boolean;
 		placeholder?: string;
+		/** The text field's accessible name: "Note", "Spec". */
+		label?: string;
 		/**
 		 * The person may change the document, even while `editable` is off (a
 		 * note on the canvas that is not being typed in): blocks can then still
@@ -155,7 +158,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, writable, blocks = true, plus = false, files = null, references = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, label = "Text", writable, blocks = true, plus = false, files = null, references = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -446,6 +449,26 @@
 		return query ? all.filter((option) => option.title.toLowerCase().includes(query)) : all;
 	});
 
+	// Escape with the "/" menu or the "@" list open closes only that. A window the editor sits in (an expanded note) listens
+	// for Escape on the document before the editor sees the key, so this listens on the window, earlier still.
+	$effect(() => {
+		if (!(slash && slashOptions.length) && !(at && atOptions.length)) return;
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || !editor?.isFocused) return;
+			event.stopPropagation();
+			event.preventDefault();
+			if (slash) {
+				slashClosed = `/${slash.query}`;
+				slash = null;
+			} else if (at) {
+				atClosed = at.from;
+				at = null;
+			}
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	});
+
 	/**
 	 * "@" and what follows it, up to the caret, where a mention could be meant:
 	 * at the start of a word, in text that is not code. Anything that matches
@@ -533,6 +556,13 @@
 
 	const tintOf = (person: Record<string, unknown>) => (isPersonColor(person.tint) ? person.tint : "var(--accent)");
 
+	/** Runs `fn` once the current update is over, unless the editor is gone by then. */
+	function later(fn: () => void) {
+		queueMicrotask(() => {
+			if (editor && !editor.isDestroyed) fn();
+		});
+	}
+
 	function refresh(instance: Editor) {
 		empty = instance.isEmpty;
 		follow(instance);
@@ -565,6 +595,7 @@
 				new Editor({
 					element: { mount: target },
 					editable,
+					editorProps: { attributes: { "aria-label": untrack(() => label) } },
 					extensions: [
 						...docExtensions(),
 						Collaboration.configure({ fragment: text }),
@@ -577,6 +608,7 @@
 						attachmentViews(() => files, compact),
 						linkClicks(() => files),
 						githubLinkViews(() => files),
+						blockIdChips(() => references),
 						referenceViews(
 							() => references,
 							() => files,
@@ -605,16 +637,21 @@
 								]
 							: []),
 					],
-					onTransaction: ({ editor: e }) => refresh(e),
-					onFocus: ({ editor: e }) => {
-						refresh(e);
-						onfocus?.();
-					},
+					// Focus and blur can fire while Svelte updates the page (the focused editor's node is taken out), when state
+					// must not be written: what they change waits for the update to finish.
+					onTransaction: ({ editor: e, transaction }) => (transaction.getMeta("focus") || transaction.getMeta("blur") ? later(() => refresh(e)) : refresh(e)),
+					onFocus: ({ editor: e }) =>
+						later(() => {
+							refresh(e);
+							onfocus?.();
+						}),
 					onBlur: ({ editor: e, event }) => {
 						// Focus moving into the bubble menu (its link field) is not leaving the editor.
 						if (event.relatedTarget instanceof Node && menu?.contains(event.relatedTarget)) return;
-						refresh(e);
-						onblur?.();
+						later(() => {
+							refresh(e);
+							onblur?.();
+						});
 					},
 				}),
 		);

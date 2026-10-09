@@ -515,6 +515,8 @@ export class WorktreeGit {
 			const pr = await unwrap(api.POST("/v1/workspaces/{ws}/git/pr", { params: this.#params, body: { title: this.options.container.title, body: "" } }));
 			this.pr = pr;
 			this.#toast(pr ? `Opened pull request #${pr.number}` : "Opened the pull request");
+			// Whether it merges is GitHub's to say: asked now, and again until it has an answer.
+			void this.load();
 		} catch (err) {
 			this.#toast(failure(err, "Could not open the pull request."), "error");
 		} finally {
@@ -538,8 +540,8 @@ export class WorktreeGit {
 	}
 }
 
-/** `renumbered migration 0042_a → 0043_a`: what renumbering after a merge moved, in one line. */
+/** `renumbered migration 0042_a to 0043_a`: what renumbering after a merge moved, in one line. */
 export function renumberedLine(moved: { from: string; to: string }[]): string {
 	const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).replace(/\.sql$/, "");
-	return `renumbered ${moved.length === 1 ? "migration" : "migrations"} ${moved.map((m) => `${name(m.from)} → ${name(m.to)}`).join(", ")}`;
+	return `renumbered ${moved.length === 1 ? "migration" : "migrations"} ${moved.map((m) => `${name(m.from)} to ${name(m.to)}`).join(", ")}`;
 }

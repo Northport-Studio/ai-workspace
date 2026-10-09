@@ -233,7 +233,9 @@
 />
 
 <div class="relative flex min-h-0 flex-1 flex-col">
-	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
+	<!-- Focusable, so the keyboard can scroll the messages even when none of them has a link or button. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div bind:this={scroller} {onscroll} tabindex="0" role="region" aria-label="Messages" class="min-h-0 flex-1 overflow-auto [overflow-anchor:none]" data-chat-feed>
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the links inside are what is pressed; this only hears about it) -->
 		<div bind:this={content} class="flex flex-col gap-[11px] p-[14px]" onclick={clicked} onpointerover={over} onpointerout={out} onfocusin={focused} onfocusout={() => (peek?.hide(), github?.hide())}>
 			{#if chat.hasMore}
@@ -330,7 +332,7 @@
 									{#if message.error?.auth}<Button size="sm" variant="secondary" href="/account#agents">Sign in again</Button>
 									{:else if resumable}
 										<span data-chat-retry><Button size="sm" variant="ghost" disabled={chat.resumingTurn} loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>
-										<span data-chat-resume-turn><Button size="sm" variant="primary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>
+										<span data-chat-resume-turn><Button size="md" variant="secondary" disabled={chat.retrying} loading={chat.resumingTurn} onclick={() => void chat.resumeInterrupted()}>Resume</Button></span>
 									{:else if canRetry && message.id === lastAgentId}<span data-chat-retry><Button size="sm" variant="secondary" loading={chat.retrying} onclick={() => void chat.retry()}>Retry</Button></span>{/if}
 								{/snippet}
 							</Banner>

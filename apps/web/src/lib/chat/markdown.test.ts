@@ -26,7 +26,7 @@ describe("renderMarkdown", () => {
 
 	test("a fence renders as code, with its content escaped", () => {
 		const html = renderMarkdown("Run this:\n\n```ts\nconst a = '<b>';\n```\n");
-		expect(html).toContain('<pre class="hljs-host"><code>');
+		expect(html).toContain('<pre class="hljs-host" tabindex="0"><code>');
 		expect(html).toContain("&lt;b&gt;");
 		expect(html).not.toContain("<b>");
 	});
@@ -126,7 +126,7 @@ describe("relative links in a Markdown file", () => {
 
 	test("wrap a table in its own scrolling box", () => {
 		const html = renderMarkdown("| a | b |\n| - | - |\n| 1 | 2 |");
-		expect(html).toStartWith('<div class="md-table"><table>');
+		expect(html).toStartWith('<div class="md-table" role="region" aria-label="Table" tabindex="0"><table>');
 		expect(html).toContain("</table></div>");
 	});
 });

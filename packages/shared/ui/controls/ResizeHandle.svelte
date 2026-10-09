@@ -12,13 +12,20 @@
 		strong?: boolean;
 		/** Accessible name, e.g. "Resize sidebar". */
 		label: string;
+		/** Current size of the pane it resizes, in px, for assistive tech. Without it the handle reports 50 of 0 to 100. */
+		value?: number;
+		/** Smallest and largest size `value` can take. */
+		min?: number;
+		max?: number;
 		ondragstart?: () => void;
 		/** Pixels moved since the drag started (negative = left / up). */
 		ondrag: (deltaPx: number) => void;
 		ondragend?: () => void;
 	}
 
-	let { direction, side = "right", size = 5, strong = false, label, ondragstart, ondrag, ondragend }: Props = $props();
+	let { direction, side = "right", size = 5, strong = false, label, value, min, max, ondragstart, ondrag, ondragend }: Props = $props();
+
+	const known = $derived(value !== undefined);
 
 	const NUDGE = 16;
 	const horizontal = $derived(direction === "horizontal");
@@ -60,6 +67,9 @@
 	role="separator"
 	aria-orientation={horizontal ? "vertical" : "horizontal"}
 	aria-label={label}
+	aria-valuenow={known ? Math.round(value!) : 50}
+	aria-valuemin={known ? (min ?? 0) : 0}
+	aria-valuemax={known ? (max ?? Math.max(Math.round(value!), min ?? 0)) : 100}
 	tabindex="0"
 	onpointerdown={down}
 	onpointermove={move}

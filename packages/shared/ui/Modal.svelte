@@ -62,7 +62,8 @@
 			const natural = height ?? panel.offsetHeight;
 			rect = centered(width, natural, window.innerWidth, window.innerHeight);
 		}
-		queueMicrotask(() => (panel ? (focusables(panel)[0] ?? panel).focus() : undefined));
+		// A field marked `data-autofocus` (the text of a dialog that is mostly typing) takes the focus, else the first control.
+		queueMicrotask(() => (panel ? (panel.querySelector<HTMLElement>("[data-autofocus]") ?? focusables(panel)[0] ?? panel).focus() : undefined));
 		const onKey = (event: KeyboardEvent) => {
 			if (!isTopmost(entry.id) || !panel) return;
 			if (event.key === "Escape") {

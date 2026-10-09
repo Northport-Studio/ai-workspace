@@ -76,7 +76,8 @@
 		{#if onclear}<Button variant="ghost" size="sm" disabled={!lines.length} onclick={() => onclear()}>Clear</Button>{/if}
 		{#if onclose}<Button variant="ghost" size="sm" onclick={() => onclose()}>Close</Button>{/if}
 	</div>
-	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-small" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-small" tabindex="0" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
 		{#if error}
 			<p class="m-0 px-[12px] py-[6px] text-danger-text">{error}</p>
 		{/if}

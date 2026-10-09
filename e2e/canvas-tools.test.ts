@@ -40,7 +40,7 @@ const pane = (page: Page) => page.locator("[data-expand-pane] [role='dialog']");
 const canvasDoc = (page: Page, id: string) => byId(page, id).locator(".ProseMirror");
 const paneDoc = (page: Page) => pane(page).locator(".ProseMirror");
 /** A tool's tooltip (what it would do, then its keys). */
-const titleOf = (page: Page, id: string) => page.locator(`[aria-label='Canvas tools'] [data-tool-tip='${id}']`).textContent();
+const titleOf = (page: Page, id: string) => tool(page, id).getAttribute("data-tip");
 
 /** The blocks on the canvas itself as "Organize…" sees them: where they are, how big they are drawn. */
 async function itemsOf(page: Page): Promise<OrganizeItem[]> {
@@ -176,7 +176,7 @@ describe("canvas tools", () => {
 			// Enter on a selected note opens it as well; Close closes it.
 			await alex.reload({ waitUntil: "domcontentloaded" });
 			await alex.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
-			await byId(alex, brief).click({ position: { x: 30, y: 12 } });
+			await byId(alex, brief).click({ position: { x: 200, y: 12 } });
 			await alex.keyboard.press("Enter");
 			await pane(alex).waitFor({ timeout: 5000 });
 			expect(await alex.locator("[data-canvas]").getAttribute("data-expanded")).toBe("overlay");
@@ -233,6 +233,10 @@ describe("canvas tools", () => {
 				await alex.mouse.wheel(250, 0);
 				await settle(alex);
 				expect({ name, panned: await boxOf(win) }).toEqual({ name, panned: narrower });
+				// And back, so what opened it is on screen again.
+				await alex.mouse.wheel(-250, 0);
+				await alex.mouse.wheel(0, -300);
+				await settle(alex);
 
 				// Thrown far off to the right and down: at least half of it stays on screen.
 				const again = await boxOf(win.locator("[data-window-handle]").first());
@@ -258,44 +262,52 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the selection bar is centred at the bottom, between or above the tools, never moves them, and has no Pin, Link to project or Group",
+		"the selection bar is centred at the bottom, clear of the tools, the chat and the projects panel, never moves the tools, and has no Pin, Link to project or Group",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");
 			const at = await boxOf(tools(alex));
 			await byId(alex, thread).click({ position: { x: 100, y: 12 } });
-			await byId(alex, brief).click({ position: { x: 30, y: 12 }, modifiers: ["Shift"] });
+			await byId(alex, brief).click({ position: { x: 200, y: 12 }, modifiers: ["Shift"] });
 			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
 			await until("the bar counts them", () => alex.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("2 blocks selected"));
 			expect(await boxOf(tools(alex))).toEqual(at);
-			// Centred in the canvas, whatever is beside it; cursor mode is top left and zoom bottom right.
+			// At the bottom of the canvas, centred in the room the chat and the projects panel leave, over neither of them.
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
+			const room = await boxOf(alex.locator("[data-canvas-selection-bar]"));
 			const centred = await boxOf(alex.locator("[data-canvas-selection-bar] > div"));
-			expect(Math.abs(centred.x + centred.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(2);
+			expect(Math.abs(centred.x + centred.width / 2 - (room.x + room.width / 2))).toBeLessThanOrEqual(2);
+			expect(area.y + area.height - (centred.y + centred.height)).toBeLessThan(40);
+			const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+			for (const beside of ["[data-chat-window]", "[data-sidebar='left']"]) expect({ beside, apart: apart(centred, await boxOf(alex.locator(beside).first())) }).toEqual({ beside, apart: true });
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
 			expect(labels).toEqual(["Start work without a spec", "Write spec"]);
+			// The toolbar row above the canvas: cursor mode at its left, zoom at its right.
 			const modeBox = await boxOf(alex.getByRole("radiogroup", { name: "Cursor mode" }));
 			expect(modeBox.x + modeBox.width / 2).toBeLessThan(area.x + area.width / 2);
-			expect(modeBox.y).toBeLessThan(area.y + 80);
+			expect(modeBox.y + modeBox.height).toBeLessThanOrEqual(area.y);
 			const zoomBox = await boxOf(alex.locator("[data-canvas-zoom]"));
 			expect(zoomBox.x + zoomBox.width).toBeGreaterThan(area.x + area.width - 20);
-			expect(zoomBox.y + zoomBox.height).toBeGreaterThan(area.y + area.height - 20);
+			expect(zoomBox.y + zoomBox.height).toBeLessThanOrEqual(area.y);
 			await alex.keyboard.press("Escape");
 
-			// On a narrow window the bar goes above the tools, over the canvas; the tools stay where they are.
+			// On a narrow window the bar is still inside the canvas, under the toolbar row; the tools stay where they are.
 			const narrow = await openCanvas(e2e, "alex", { width: 560, height: 860 });
 			try {
+				// The chat would float over most of so narrow a board: minimised (a small window starts so), as a person would.
+				const narrowChat = narrow.locator("[data-chat-window='open']");
+				if (await narrowChat.count()) await narrowChat.getByRole("button", { name: "Minimise chat" }).click();
 				const corner = await boxOf(tools(narrow));
-				await byId(narrow, brief).click({ position: { x: 30, y: 12 } });
+				await byId(narrow, brief).click({ position: { x: 200, y: 12 } });
 				await until("selected", () => selectionOf(narrow), (ids) => ids.length === 1);
 				const bar = narrow.locator("[data-canvas-selection-bar]");
-				await until("the bar is above the tools", () => bar.getAttribute("data-canvas-selection-bar"), (v) => v === "above");
+				await bar.locator("> div").waitFor({ timeout: 5000 });
 				expect(await boxOf(tools(narrow))).toEqual(corner);
 				const box = await boxOf(bar.locator("> div"));
-				// Clear of the tools: above them, or beside the narrow column of them.
-				expect(box.y + box.height <= corner.y + 1 || box.x >= corner.x + corner.width).toBe(true);
 				const narrowArea = await boxOf(narrow.locator("[data-canvas-area]"));
-				expect(Math.abs(box.x + box.width / 2 - (narrowArea.x + narrowArea.width / 2))).toBeLessThanOrEqual(2);
+				expect(box.y).toBeGreaterThanOrEqual(corner.y + corner.height);
+				expect(box.x).toBeGreaterThanOrEqual(narrowArea.x);
+				expect(box.x + box.width).toBeLessThanOrEqual(narrowArea.x + narrowArea.width);
 				await narrow.keyboard.press("Escape");
 				expect(await boxOf(tools(narrow))).toEqual(corner);
 			} finally {
@@ -512,7 +524,9 @@ describe("canvas tools", () => {
 			const picker = alex.getByRole("dialog", { name: "Add a repository" });
 			await picker.waitFor({ timeout: 5000 });
 			const box = await boxOf(picker);
-			expect(Math.abs(box.x - r.x)).toBeLessThan(40);
+			// From the point, or as near it as the window's right edge lets it be.
+			const right = alex.viewportSize()!.width;
+			expect(Math.abs(box.x - r.x) < 40 || (box.x < r.x && box.x + box.width > right - 24)).toBe(true);
 			// Below the point, or above it where there is no room below.
 			expect(Math.min(Math.abs(box.y - r.y), Math.abs(box.y + box.height - r.y))).toBeLessThan(40);
 			const free = picker.getByRole("option").filter({ hasNotText: "On the board" }).first();
@@ -653,6 +667,9 @@ describe("canvas tools", () => {
 			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
 			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
+			// The chat gets out of the way of what has focus under it (an earlier journey's): open again, it shows its context.
+			const chat = alex.locator("[data-chat-window]");
+			if ((await chat.getAttribute("data-chat-window")) === "minimised") await chat.getByRole("button", { name: "Open chat" }).click();
 			await until("the chat's context counts it", () => alex.locator("[data-context-empty]").innerText().catch(() => ""), (t) => t.includes("1 pinned. Select blocks to add more."));
 
 			await hannah.reload({ waitUntil: "domcontentloaded" });
@@ -691,26 +708,26 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the tools are a column in the bottom-left corner, each tooltip names its keys, and the keys work on the canvas but not while typing",
+		"the tools are a row above the canvas, each tooltip names its keys, and the keys work on the canvas but not while typing",
 		journey("tools-hotkeys", both, async () => {
 			await alex.keyboard.press("Escape");
-			// A column, in this order, every tooltip with its keys.
+			// A row, in this order, every tooltip of a tool that has keys naming them.
 			const ids = await tools(alex).locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")));
 			// "Show who made what" is there because the seeded canvas has blocks from several people.
-			expect(ids).toEqual(["add", "note", "upload", "organize", "undo", "redo", "owners", "settings"]);
-			expect(await tools(alex).getAttribute("aria-orientation")).toBe("vertical");
-			const first = await boxOf(tool(alex, "add"));
+			expect(ids).toEqual(["note", "upload", "link", "add", "undo", "redo", "organize", "owners", "settings"]);
+			expect(await tools(alex).getAttribute("aria-orientation")).toBeNull();
+			const first = await boxOf(tool(alex, "note"));
 			const last = await boxOf(tool(alex, "settings"));
-			expect(Math.abs(first.x - last.x)).toBeLessThanOrEqual(1);
-			expect(last.y).toBeGreaterThan(first.y);
+			expect(Math.abs(first.y - last.y)).toBeLessThanOrEqual(1);
+			expect(last.x).toBeGreaterThan(first.x);
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
-			expect(first.x - area.x).toBeLessThan(40);
-			expect(area.y + area.height - (last.y + last.height)).toBeLessThan(40);
-			for (const id of ids) expect((await alex.locator(`[data-tool-tip='${id}'] kbd`).innerText()).length).toBeGreaterThan(0);
-			expect(await alex.locator("[data-tool-tip='add'] kbd").innerText()).toBe("Shift A");
-			expect(await alex.locator("[data-tool-tip='note'] kbd").innerText()).toBe("N");
+			expect(last.y + last.height).toBeLessThanOrEqual(area.y);
+			expect(area.y - (first.y + first.height)).toBeLessThan(40);
+			for (const id of ids.filter((id) => id !== "link")) expect({ id, tip: await titleOf(alex, id!) }).toEqual({ id, tip: expect.stringMatching(/ \(.+\)$/) });
+			expect(await titleOf(alex, "add")).toEndWith("(Shift A)");
+			expect(await titleOf(alex, "note")).toBe("Add a note (N)");
 			await tool(alex, "upload").hover();
-			await alex.locator("[data-tool-tip='upload']").waitFor({ state: "visible", timeout: 5000 });
+			await until("the upload tooltip shows", () => alex.locator("#yard-tooltip").evaluate((el) => ((el as HTMLElement).hidden ? "" : (el.textContent ?? ""))), (t) => t.includes("Upload files"), 5000);
 			await alex.mouse.move(area.x + area.width / 2, area.y + 20);
 
 			const free = await emptySpot(alex);
@@ -809,7 +826,7 @@ describe("canvas tools", () => {
 					const box = (el: Element) => el.getBoundingClientRect();
 					const self = box(document.querySelector(`[data-canvas-layer] > [data-bid="${moving}"]`)!);
 					const line = box(document.querySelector(`[data-canvas-layer] > [data-bid="${target}"]`)!).left;
-					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom]`)].map(box);
+					const others = [...document.querySelectorAll(`[data-canvas-layer] > [data-bid]:not([data-bid="${moving}"]), [data-canvas-toolbar], [data-canvas-zoom], [data-chat-window], [data-sidebar='left']`)].map(box);
 					const left = line - 3;
 					for (let top = area.top + 60; top + self.height < area.bottom - 20; top += 10) {
 						const clear = others.every((r) => left + self.width + 16 < r.left || left - 16 > r.right || top + self.height + 16 < r.top || top - 16 > r.bottom);
@@ -919,7 +936,10 @@ describe("canvas tools", () => {
 			// A phone: under the mode switch, inside the 14px gutters.
 			const phone = await openCanvas(e2e, "alex", { width: 390, height: 844 });
 			try {
-				// At 100% the blocks fill a phone: zoomed out there is open canvas to wheel from.
+				// At 100% the blocks fill a phone: zoomed out, and with the chat minimised (a small window starts so), there is open canvas to wheel from.
+				const phoneChat = phone.locator("[data-chat-window='open']");
+				if (await phoneChat.count()) await phoneChat.getByRole("button", { name: "Minimise chat" }).click();
+				await phone.locator("[data-chat-window='minimised']").waitFor({ timeout: 5000 });
 				await phone.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Zoom out" }).click();
 				await panAway(phone);
 				await lostPill(phone).waitFor({ timeout: 5000 });

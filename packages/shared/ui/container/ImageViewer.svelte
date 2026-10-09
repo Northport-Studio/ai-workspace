@@ -16,7 +16,9 @@
 	const base = $derived(natural && room ? Math.min(natural, Math.max(120, room - 48)) : 0);
 </script>
 
-<div class="flex min-h-0 flex-1 overflow-auto bg-bg" bind:clientWidth={room}>
+<!-- Focusable so the keyboard can scroll it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div role="region" aria-label={name} tabindex="0" class="flex min-h-0 flex-1 overflow-auto bg-bg" bind:clientWidth={room}>
 	{#if src}
 		<img
 			{src}

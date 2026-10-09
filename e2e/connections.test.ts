@@ -142,10 +142,14 @@ describe("agent accounts", () => {
 
 describe("GitHub and repositories", () => {
 	test("connect a GitHub account, connect a repository, and be told why one in use cannot be disconnected", async () => {
+		// Sam has a GitHub account of his own: one GitHub account links to one Yard account, and Alex's is taken.
+		const github = e2e.stack.github;
+		github.addUser("samortiz", { name: "Sam Ortiz", repos: ["northport/atlas", "northport/design-system", "northport/billing-api"] });
+		github.actingAs("samortiz");
 		const page = await e2e.open("sam", `/${org}/settings/repositories`);
 		try {
 			await page.waitForSelector("text=Connect your GitHub account", T);
-			await page.click("text=Connect GitHub");
+			await page.getByRole("button", { name: "Connect GitHub" }).click();
 			await page.waitForURL((u) => u.pathname === `/${org}/settings/repositories` && !u.search, T);
 			await page.waitForSelector("text=GitHub account connected", T);
 			await page.waitForSelector("[data-repo-add] li", T);
@@ -164,13 +168,15 @@ describe("GitHub and repositories", () => {
 		} catch (err) {
 			await snapshotFailure("repositories", [page]);
 			throw err;
+		} finally {
+			github.actingAs("alexkim");
 		}
 	}, 60_000);
 
 	test("disconnecting GitHub asks first; a token GitHub rejects says so", async () => {
 		const page = await e2e.open("sam", "/account#github");
 		try {
-			await page.waitForSelector("text=@alexkim", T);
+			await page.waitForSelector("text=@samortiz", T);
 			await page.click("text=Disconnect");
 			await page.click("[role='dialog'] button:has-text('Continue')");
 			// A second step lists the repositories only this token could read, when there are any.

@@ -1959,6 +1959,8 @@ export class CanvasState {
 		this.size = { w, h };
 		// On a narrow screen the controls span the top edge: start with the first blocks (and their action bar) below them.
 		if (first && w < NARROW_PX && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: -24, y: 48, zoom: 1 };
+		// A panel floating over the left edge (the projects rail on the board): the first blocks, and their action bars, start clear of it.
+		else if (first && this.coverLeft > 0 && this.viewport.x === 0 && this.viewport.y === 0 && this.viewport.zoom === 1) this.viewport = { x: this.coverLeft, y: 0, zoom: 1 };
 		this.#placeInitial();
 	}
 
@@ -1995,6 +1997,8 @@ export class CanvasState {
 
 	/** Screen px along the right edge that a panel over the canvas covers (the project's spec.md): Fit keeps blocks out of it. */
 	coverRight = $state(0);
+	/** Screen px along the left edge that a panel over the canvas covers (the projects rail on the board): the first view and Fit keep blocks out of it. */
+	coverLeft = $state(0);
 
 	/** Shows every block, zooming out as far as needed (never in past 100%). */
 	fit(): void {
@@ -2009,7 +2013,9 @@ export class CanvasState {
 		const bottom = Math.max(...rects.map((r) => r.y + r.h));
 		const { h } = this.size;
 		// Beside a panel over the canvas, unless that would leave too little room to show anything.
-		const w = this.size.w - this.coverRight >= 320 ? this.size.w - this.coverRight : this.size.w;
+		const covered = this.coverLeft + this.coverRight;
+		const left0 = this.size.w - covered >= 320 ? this.coverLeft : 0;
+		const w = this.size.w - covered >= 320 ? this.size.w - covered : this.size.w;
 		// Room for the mode switch above and the toolbars below.
 		const padX = 40;
 		const padTop = 64;
@@ -2017,7 +2023,7 @@ export class CanvasState {
 		const zoom = clampZoom(Math.min(1, (w - padX * 2) / Math.max(1, right - left), (h - padTop - padBottom) / Math.max(1, bottom - top)));
 		this.viewport = {
 			zoom,
-			x: padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
+			x: left0 + padX + (w - padX * 2 - (right - left) * zoom) / 2 - left * zoom,
 			y: padTop + (h - padTop - padBottom - (bottom - top) * zoom) / 2 - top * zoom,
 		};
 	}

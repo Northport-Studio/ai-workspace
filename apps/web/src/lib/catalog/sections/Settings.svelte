@@ -72,11 +72,11 @@
 	const MEMORY = [1.1, 1.1, 1.2, 1.2, 1.4, 1.7, 1.9, 2.0, 2.0, 2.1, 2.4, 2.4, 2.3, 2.3, 2.4, 2.4];
 
 	const STORAGE: StackedSegment[] = [
-		{ id: "workspace", label: "Workspace files", value: 1.9, text: "1.9 GB", tone: "violet" },
-		{ id: "repos", label: "Repositories", value: 4.2, text: "4.2 GB", tone: "orange" },
-		{ id: "p1", label: "Bulk select for assets", value: 2.6, text: "2.6 GB", tone: "blue" },
-		{ id: "p2", label: "Thumbnail cache", value: 0.8, text: "820 MB", tone: "blue" },
-		{ id: "p3", label: "Importer for the old asset format with a long name", value: 0.05, text: "48 MB", tone: "blue" },
+		{ id: "workspace", label: "Workspace files", value: 1.9, text: "1.9 GB", tone: "darkest" },
+		{ id: "repos", label: "Repositories", value: 4.2, text: "4.2 GB", tone: "dark" },
+		{ id: "p1", label: "Bulk select for assets", value: 2.6, text: "2.6 GB", tone: "mid" },
+		{ id: "p2", label: "Thumbnail cache", value: 0.8, text: "820 MB", tone: "mid" },
+		{ id: "p3", label: "Importer for the old asset format with a long name", value: 0.05, text: "48 MB", tone: "mid" },
 		{ id: "archived", label: "Closed projects", value: 1.3, text: "1.3 GB", tone: "muted" },
 	];
 

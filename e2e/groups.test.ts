@@ -66,7 +66,28 @@ const tile = (page: Page, groupId: string, text: string) => byId(page, groupId).
 const badge = (page: Page, id: string) => byId(page, id).locator("[data-block-badge]").innerText({ timeout: 500 }).catch(() => "");
 /** The projects menu ("Link to project ▾", or a block's badge). */
 const projectsMenu = (page: Page) => page.getByRole("menu", { name: "Projects" });
-const projectRow = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] [data-container-row='${slug}']`);
+/** A project in the projects panel: a row while it is open, an icon on its rail (the board's default). */
+const projectRow = (page: Page, slug: string) => page.locator(`[data-sidebar='left'] :is([data-container-row='${slug}'], [data-rail-project='${slug}'])`);
+/** Opens the projects panel from its rail (it floats over the board's left edge), or collapses it to the rail again. */
+async function projectsPanel(page: Page, open: boolean) {
+	const other = page.locator(`[data-projects-panel='${open ? "rail" : "open"}']`);
+	if (await other.count()) await other.getByRole("button", { name: open ? "Show projects" : "Collapse" }).click();
+	await page.locator(`[data-projects-panel='${open ? "open" : "rail"}']`).waitFor({ timeout: 5000 });
+}
+/** Pans the canvas sideways by `dx` screen px with the wheel, over a point of it with nothing on it. */
+async function panBy(page: Page, dx: number) {
+	const before = await viewOf(page);
+	const at = await page.evaluate(() => {
+		const surface = document.querySelector("[data-canvas-surface]")!;
+		const frame = surface.getBoundingClientRect();
+		for (let y = frame.top + 40; y < frame.bottom - 40; y += 20) for (let x = frame.left + frame.width / 2; x < frame.right - 40; x += 20) if (document.elementFromPoint(x, y) === surface) return { x, y };
+		return null;
+	});
+	if (!at) throw new Error("no free point on the canvas to wheel over");
+	await page.mouse.move(at.x, at.y);
+	await page.mouse.wheel(-dx, 0);
+	await until("panned", () => viewOf(page), (v) => Math.abs(v.x - (before.x + dx)) < 1);
+}
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
 /** The offline pill at the top of a canvas. */
 const pill = (page: Page) => page.locator("[data-canvas-offline-pill]");
@@ -121,7 +142,7 @@ async function emptySpot(page: Page): Promise<{ x: number; y: number }> {
 
 /** A place on the canvas (canvas units) where a new block covers nothing. */
 async function freePlace(page: Page): Promise<{ x: number; y: number }> {
-	const [spot, view, area] = [await emptySpot(page), await viewOf(page), await boxOf(page.locator("[data-canvas]"))];
+	const [spot, view, area] = [await emptySpot(page), await viewOf(page), await boxOf(page.locator("[data-canvas-area]"))];
 	return { x: Math.round((spot.x - area.x - view.x) / view.zoom), y: Math.round((spot.y - area.y - view.y) / view.zoom) };
 }
 
@@ -169,7 +190,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			ids.repo = await idOf(alex, "Explore & extract files");
 			seededProject = e2e.seeded.container!;
 			// The Add menu and the badge call it a group.
-			await tools(alex).getByRole("button", { name: "Add", exact: true }).click();
+			await tools(alex).locator("[data-tool='add']").click();
 			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Link", "Repository", "Group", "Tree"]);
 			await alex.keyboard.press("Escape");
 			expect(await byId(alex, ids.rules).innerText()).toContain("Group");
@@ -276,7 +297,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const from = await grip(byId(alex, ids.research));
 			const target = await boxOf(byId(alex, ids.rules));
 			await carry(alex, from, { x: target.x + target.width / 2, y: target.y + target.height - 40 });
-			await until("the group shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-accent(\s|$)/.test(c));
+			await until("the group shows its drop state", () => byId(alex, ids.rules).locator("> div").first().getAttribute("class"), (c) => !!c && /(^|\s)border-focus(\s|$)/.test(c));
 			await alex.mouse.up();
 			const nest = dialog(alex, 'Put the group "Research" inside "UI rules"?');
 			await nest.waitFor({ timeout: 5000 });
@@ -346,7 +367,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				expect((await tiles(page, ids.research)).length).toBe(2);
 			}
 			const view = await viewOf(alex);
-			const area = await boxOf(alex.locator("[data-canvas]"));
+			const area = await boxOf(alex.locator("[data-canvas-area]"));
 			expect(await posOf(alex, ids.research)).toEqual({ x: Math.round((free.x - area.x - view.x) / view.zoom - 24), y: Math.round((free.y - area.y - view.y) / view.zoom - 16) });
 			expect(await selectionOf(alex)).toEqual([ids.research]);
 			await until("the runner has it out", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.research && !b.parent), 15_000);
@@ -464,7 +485,12 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await until("the toast went", () => toast(alex, "Linked to Shift range").count(), (n) => n === 0, 15_000);
 
 			// Dragged off the canvas onto the project's row in the sidebar: the row lights up, and letting go links it.
+			// The panel, opened, lies over the board's left edge: the board is panned so the group is clear of it.
 			await alex.keyboard.press("Escape");
+			await projectsPanel(alex, true);
+			const panel = await boxOf(alex.locator("[data-projects-panel='open']"));
+			const clear = Math.max(0, Math.ceil(panel.x + panel.width + 40 - (await boxOf(byId(alex, ids.rules))).x));
+			if (clear) await panBy(alex, clear);
 			const start = await posOf(alex, ids.rules);
 			const row = alex.locator(`[data-sidebar='left'] [data-project-drop="${seededProject.id}"]`);
 			const other = alex.locator(`[data-sidebar='left'] [data-project-drop="${made.id}"]`);
@@ -485,6 +511,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			// Opening the project was not what the drop did.
 			expect(new URL(alex.url()).pathname).not.toContain("/c/");
 			await alex.keyboard.press("Escape");
+			await projectsPanel(alex, false);
+			if (clear) await panBy(alex, -clear);
 		}),
 		180_000,
 	);
@@ -692,7 +720,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await hannah.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await fitView(hannah);
 			for (const page of both()) {
-				await tools(page).locator("[data-tool='archived'][aria-label='Archived (1)']").waitFor({ timeout: 15_000 });
+				await tools(page).locator("[data-tool='archived']", { hasText: "Archived (1)" }).waitFor({ timeout: 15_000 });
 				expect(await byId(page, ids.research).count()).toBe(0);
 			}
 			// The viewer sees the list, without Restore.
@@ -729,6 +757,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			try {
 				const canvas = "[data-container-canvas] [data-canvas-layer] > [data-bid]";
 				const onProject = (id: string) => project.locator(`${canvas}[data-bid="${id}"]`);
+				// The project's own board is behind "Arrange on a board" on its Context tab. The chat, minimised, leaves all of it in view.
+				await project.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
+				const chatOpen = project.locator("[data-chat-window='open']");
+				if (await chatOpen.count()) await chatOpen.getByRole("button", { name: "Minimise chat" }).click();
 				await project.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 30_000 });
 				// Made inside the project (as its agent would), clear of what is linked there.
 				const found = projectDoc.add({ type: "note", x: 1000, y: 40, title: "", by: "Agent" }, "## Agent findings\n\nShift-range needs a visible anchor.\n");
@@ -931,7 +963,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			for (const page of both()) {
 				expect(await branch(page).getAttribute("data-repo-branch")).toBe("main");
 				expect(await branch(page).isDisabled()).toBe(false);
-				expect(await byId(page, ids.repo).innerText()).toContain("read-only here; edit it in a project");
+				// At rest: what new projects get of it is on offer again (not a clone or a checkout in progress).
+				expect(await byId(page, ids.repo).locator("[data-repo-mode]").count()).toBe(1);
 			}
 			expect(await repoFiles()).not.toContain("RELEASE.md");
 
@@ -969,7 +1002,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			for (const page of both()) {
 				await until("the block names the branch", () => branch(page).getAttribute("data-repo-branch").catch(() => null), (v) => v === "release/2.0", 15_000);
 				expect(await byId(page, ids.repo).locator("[data-repo-switching]").count()).toBe(0);
-				expect(await byId(page, ids.repo).innerText()).toContain("read-only here; edit it in a project");
+				// At rest: what new projects get of it is on offer again (not a clone or a checkout in progress).
+				expect(await byId(page, ids.repo).locator("[data-repo-mode]").count()).toBe(1);
 			}
 			// The runner has it checked out, the API says so, and the document carries it.
 			await until("the runner reads the branch's files", repoFiles, (files) => files.includes("RELEASE.md"), 15_000);
@@ -1136,7 +1170,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			for (const page of both()) {
 				await until("the placeholder became the repo block", () => byId(page, first).innerText(), (t) => t.includes("Repository") && t.includes("northport/design-system") && !t.includes("Add a repository"), 15_000);
 				expect(await posOf(page, first)).toEqual(at);
-				await until("the clone finished", () => byId(page, first).innerText(), (t) => t.includes("read-only here; edit it in a project"), 30_000);
+				await until("the clone finished", () => byId(page, first).locator("[data-repo-mode]").count(), (n) => n === 1, 30_000);
 			}
 			expect(await selectionOf(alex)).toEqual([first]);
 			await until("the runner has it as a repo block", runnerBlocks, (blocks) => blocks.some((b) => b.id === first && b.type === "repo"), 15_000);
@@ -1146,7 +1180,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				if (route.request().method() !== "GET") return route.continue();
 				const response = await route.fetch();
 				const body = (await response.json()) as { repos: { repo: { fullName: string }; status: string; error: string | null }[] };
-				for (const entry of body.repos) if (entry.repo.fullName === "northport/design-system") Object.assign(entry, { status: "error", error: "northport/design-system: authentication failed. Reconnect GitHub and try again." });
+				for (const entry of body.repos) if (entry.repo.fullName === "northport/design-system") Object.assign(entry, { status: "error", state: "error", error: "northport/design-system: authentication failed. Reconnect GitHub and try again." });
 				await route.fulfill({ response, json: body });
 			});
 			await alex.reload({ waitUntil: "domcontentloaded" });
@@ -1191,10 +1225,17 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			const said = (await pill(alex).innerText()).trim();
 			expect(said).toBe("Runner offline, read-only");
 			expect(await pill(alex).getByRole("status", { name: "Working" }).count()).toBe(1);
-			// Red-toned (the chip it replaces was amber): its text is the tokens' soft red.
-			expect(await pill(alex).locator("> div").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(252, 165, 165)");
+			// Red-toned (the chip it replaces was amber): its text is the tokens' danger red.
+			const dangerText = await alex.evaluate(() => {
+				const probe = document.body.appendChild(document.createElement("span"));
+				probe.className = "text-danger-text";
+				const color = getComputedStyle(probe).color;
+				probe.remove();
+				return color;
+			});
+			expect(await pill(alex).locator("> div").evaluate((el) => getComputedStyle(el).color)).toBe(dangerText);
 			// Top centre of the canvas, clear of the controls.
-			const canvasBox = await boxOf(alex.locator("[data-canvas]"));
+			const canvasBox = await boxOf(alex.locator("[data-canvas-area]"));
 			const pillBox = await boxOf(pill(alex));
 			expect(Math.abs(pillBox.x + pillBox.width / 2 - (canvasBox.x + canvasBox.width / 2))).toBeLessThanOrEqual(1);
 			expect(pillBox.y - canvasBox.y).toBeLessThan(70);
@@ -1204,7 +1245,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await chip(alex).count()).toBe(1);
 			expect(await chip(alex).getAttribute("data-canvas-status")).toBe("offline");
 			// The banner at the top of the page is still there.
-			expect(await alex.getByRole("status").filter({ hasText: "offline — this workspace is read-only" }).count()).toBe(1);
+			expect(await alex.getByRole("status").filter({ hasText: "offline, so this workspace is read-only" }).count()).toBe(1);
 			// The pointer says nothing can be done: over the canvas, over a block, over a block's text and buttons.
 			expect(await cursorOf(alex.locator("[data-canvas-surface]"))).toBe("not-allowed");
 			expect(await cursorOf(byId(alex, ids.thread))).toBe("not-allowed");
@@ -1232,7 +1273,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: OFFLINE }).count()).toBe(1);
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			expect(await byId(alex, ids.thread).count()).toBe(1);
-			for (const name of ["Add", "Upload"]) expect(await tools(alex).getByRole("button", { name, exact: true }).isDisabled()).toBe(true);
+			for (const id of ["note", "upload", "link", "add"]) expect(await tools(alex).locator(`[data-tool='${id}']`).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge's menu only follows the projects, the branch cannot be chosen.
 			await pick(alex, ids.thread);
@@ -1245,7 +1286,8 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await projectsMenu(alex).locator("[data-project-link], [data-project-unlink], [data-block-archive]").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			await pick(alex, ids.thread);
-			expect(await byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled()).toBe(true);
+			// (The block says the runner is offline where the branch was; a branch button, if any, is off.)
+			expect(await byId(alex, ids.repo).locator("[data-repo-branch]:not([disabled])").count()).toBe(0);
 			await alex.keyboard.press("Escape");
 			// Looking around still works: the wheel pans, and the zoom buttons zoom.
 			const viewBefore = await viewOf(alex);
@@ -1266,10 +1308,11 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// A project's own canvas says it too, and is as read-only.
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
+			await project.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 			await pill(project).waitFor({ timeout: 20_000 });
 			expect((await pill(project).innerText()).trim()).toBe("Runner offline, read-only");
 			expect(await cursorOf(project.locator("[data-container-canvas] [data-canvas-surface]"))).toBe("not-allowed");
-			const projectCanvas = await boxOf(project.locator("[data-container-canvas] [data-canvas]"));
+			const projectCanvas = await boxOf(project.locator("[data-container-canvas] [data-canvas-area]"));
 			const projectPill = await boxOf(pill(project));
 			expect(Math.abs(projectPill.x + projectPill.width / 2 - (projectCanvas.x + projectCanvas.width / 2))).toBeLessThanOrEqual(1);
 			// Beside or under the controls, never on them.
@@ -1283,7 +1326,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				await until("and no chip is left in its place", () => chip(page).count(), (n) => n === 0, 30_000);
 				expect(await cursorOf(page.locator("[data-canvas-surface]"))).not.toBe("not-allowed");
 				expect(await cursorOf(byId(page, ids.thread))).not.toBe("not-allowed");
-				await until("the tools are back", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 30_000);
+				await until("the tools are back", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 30_000);
 			}
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			await until("the branch can be chosen again", () => byId(alex, ids.repo).locator("[data-repo-branch]").isDisabled(), (disabled) => !disabled, 30_000);
@@ -1343,13 +1386,13 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			holding = false;
 			for (const release of held.splice(0)) release();
 			await until("the late tab's chip", () => chip(late).getAttribute("data-canvas-status").catch(() => null), (s) => s === "offline", 20_000);
-			await until("the late tab is read-only", () => tools(late).getByRole("button", { name: "Add", exact: true }).isDisabled(), Boolean, 15_000);
+			await until("the late tab is read-only", () => tools(late).locator("[data-tool='add']").isDisabled(), Boolean, 15_000);
 			expect(await posOf(late, ids.thread)).toEqual(moved);
 			console.log(`[offline-converge] after learning the runner is offline: ${JSON.stringify(await posOf(late, ids.thread))} (pill: ${(await pill(late).innerText()).trim()})`);
 
 			// The runner is back: the held move is applied, and the page says so with a way back.
 			await e2e.stack.runner.start();
-			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 30_000);
+			for (const page of [alex, hannah, late]) await until("editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 30_000);
 			await toast(late, /Applied \d+ changes? made while the runner was away/).waitFor({ timeout: 30_000 });
 			for (const page of [alex, hannah, late]) expect(await posOf(page, ids.thread)).toEqual(moved);
 			await until("the runner has the held move", runnerBlocks, (blocks) => blocks.some((b) => b.id === ids.thread && b.x === moved.x && b.y === moved.y), 15_000);

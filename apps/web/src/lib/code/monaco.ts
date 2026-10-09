@@ -167,6 +167,8 @@ export function defineThemes(): void {
 			"editor.background": token("surface"),
 			"editor.foreground": token("text"),
 			"editorLineNumber.foreground": token("text-muted"),
+			// The last line's number (after the final newline) is dimmed by default, below 4.5:1: the same muted text instead.
+			"editorLineNumber.dimmedForeground": token("text-muted"),
 			"editorLineNumber.activeForeground": token("text"),
 			"editorCursor.foreground": token("accent"),
 			"editor.selectionBackground": token("accent", 0.25),

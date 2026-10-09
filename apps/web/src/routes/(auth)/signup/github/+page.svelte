@@ -60,9 +60,9 @@
 		{#if auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
 		<Button size="lg" variant="primary" type="submit" full loading={auth.busy}>Create account</Button>
 	</form>
-	<span class="text-center text-small text-fg-muted">By creating an account you agree to the <a href="/terms">Terms of Service</a> and the <a href="/privacy">Privacy Policy</a>.</span>
+	<p class="m-0 text-center text-small text-fg-muted">By creating an account you agree to the <a href="/terms">Terms of Service</a> and the <a href="/privacy">Privacy Policy</a>.</p>
 {:else if auth.error}
 	<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>
 {/if}
 
-<span class="text-center text-small text-fg-muted">Already have an account? <a href={withNext("/signin", next)}>Sign in</a></span>
+<p class="m-0 text-center text-small text-fg-muted">Already have an account? <a href={withNext("/signin", next)}>Sign in</a></p>

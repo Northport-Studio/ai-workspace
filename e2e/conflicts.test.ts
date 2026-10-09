@@ -67,6 +67,9 @@ beforeAll(async () => {
 	home = dirname(project);
 	mkdirSync(shots, { recursive: true });
 	page = await openCanvas(e2e, "alex");
+	// The chat floats over the right of every page, open at first; the review page wants its whole width, so it is minimised, as a person would.
+	await page.locator("[data-chat-window='open']").getByRole("button", { name: "Minimise chat" }).click();
+	await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 5000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
 

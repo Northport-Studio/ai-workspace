@@ -37,7 +37,9 @@
 		<span class="min-w-0 flex-1 truncate text-body font-semibold">{title}</span>
 		<span class="flex-none text-small text-fg-muted">{count} {count === 1 ? "message" : "messages"}</span>
 	</div>
-	<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
+	<!-- Focusable so the keyboard can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div role="region" aria-label="Messages in {title}" tabindex="0" class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
 		{#each lines as line, i (i)}
 			<span class={cx("flex-none text-small", wrap ? "whitespace-pre-wrap break-words" : "truncate", TONES[line.tone])}>{line.text}</span>
 		{:else}

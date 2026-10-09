@@ -161,7 +161,7 @@ class AuthState {
 			try {
 				await unwrap(api.POST("/v1/auth/passkeys/login/verify", { body: { ticket, response, ...(challengeId ? { challengeId } : {}) } }));
 			} catch (err) {
-				if (err instanceof ApiRequestError && err.status === 401 && !challengeId) throw new ApiRequestError(401, err.code, "That passkey is not known here. Sign in with your password, then add it under Account → Security.");
+				if (err instanceof ApiRequestError && err.status === 401 && !challengeId) throw new ApiRequestError(401, err.code, "That passkey is not known here. Sign in with your password, then add it in Account settings, under Security.");
 				throw this.#challengeError(err);
 			}
 			this.challenge = null;

@@ -35,7 +35,9 @@
 	const GUTTER = "w-8 flex-none select-none text-right text-fg-muted";
 </script>
 
-<div class="hljs-host overflow-auto bg-bg-subtle py-2 font-mono text-small" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
+<!-- Focusable so the keyboard can scroll it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div role="region" aria-label="Changes" tabindex="0" class="hljs-host overflow-auto bg-bg-subtle py-2 font-mono text-small" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
 	<div class={wrap ? "min-w-0" : "min-w-max"}>
 		{#each lines as line, i (i)}
 			<div class={cx("flex gap-2.5 px-3", ROWS[line.type])}>

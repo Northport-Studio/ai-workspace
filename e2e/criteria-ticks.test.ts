@@ -4,7 +4,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openCanvas } from "./helpers.ts";
+import { journey, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * Ticks the agent makes with `yard criteria tick` are kept on the API with the commit they were verified on. A
@@ -24,6 +24,8 @@ let alex: Page;
 beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex");
+	// The projects panel starts as a rail on the board: its rows are what this journey reads.
+	await showProjects(alex);
 }, 120_000);
 afterAll(() => e2e?.stop());
 

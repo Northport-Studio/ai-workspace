@@ -26,6 +26,12 @@
 		text-decoration: none;
 	}
 
+	/* A link inside running text is underlined, so it is told apart by more than its colour. */
+	:where(p, li, dd, td, blockquote, figcaption) > a {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
 	code,
 	kbd,
 	samp,
@@ -109,7 +115,7 @@
 		background: var(--surface-hover);
 		color: var(--text) !important;
 		font-family: var(--font-mono);
-		font-size: 0.875em;
+		font-size: max(0.875rem, 0.875em);
 		line-height: 1.55;
 		text-decoration: none !important;
 		vertical-align: baseline;
@@ -248,7 +254,7 @@
 
 	.paper-doc code {
 		font-family: var(--font-mono);
-		font-size: 0.9em;
+		font-size: max(0.875rem, 0.9em);
 		background: var(--surface-hover);
 		border-radius: var(--radius-control);
 		padding: 1px 4px;
@@ -295,7 +301,7 @@
 		table-layout: auto;
 		max-width: 100%;
 		margin: 0;
-		font-size: 0.95em;
+		font-size: max(0.875rem, 0.95em);
 	}
 
 	.paper-doc :is(th, td) {
@@ -339,7 +345,7 @@
 
 	.paper-doc ul[data-type="taskList"] > li > label {
 		flex: none;
-		margin-top: 4px;
+		margin-top: 2px;
 	}
 
 	.paper-doc ul[data-type="taskList"] > li > div {
@@ -350,8 +356,9 @@
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"] {
 		appearance: none;
 		box-sizing: content-box;
-		width: 14px;
-		height: 14px;
+		/* 24px with its border: WCAG 2.2's minimum target, whatever sits beside it (the block handle in the margin). */
+		width: 21px;
+		height: 21px;
 		margin: 0;
 		border-radius: var(--radius-control);
 		border: 1.5px solid var(--line-strong);
@@ -368,8 +375,8 @@
 
 	.paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
 		content: "";
-		width: 8px;
-		height: 5px;
+		width: 10px;
+		height: 6px;
 		margin-top: -2px;
 		border: solid var(--accent-contrast);
 		border-width: 0 0 2px 2px;
@@ -566,5 +573,29 @@
 		font-weight: 500;
 		pointer-events: none;
 		box-shadow: var(--overlay-shadow);
+	}
+}
+
+@layer components {
+	/* A raw `[block blk_…]` in a document, drawn as a chip with the block's name (lib/editor/block-ids.ts). */
+	.block-id-raw {
+		display: none;
+	}
+	.block-id-chip {
+		display: inline-flex;
+		align-items: center;
+		max-width: 100%;
+		padding: 0 6px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--surface-hover);
+		color: var(--text);
+		font-size: max(0.875rem, 0.875em);
+		line-height: 1.6;
+		vertical-align: baseline;
+	}
+	.block-id-chip[data-missing] {
+		color: var(--text-muted);
+		text-decoration: line-through;
 	}
 }

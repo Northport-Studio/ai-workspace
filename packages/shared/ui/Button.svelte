@@ -4,7 +4,7 @@
 	 * `ghost` has no border until hovered, `danger` is for actions that destroy something.
 	 */
 	export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-	/** `lg` 44px for primary actions on a page, `md` 36px, `sm` 32px for toolbars and dense rows. */
+	/** `lg` 44px (every primary action is), `md` 36px, `sm` 32px for toolbars and dense rows. */
 	export type ButtonSize = "sm" | "md" | "lg";
 </script>
 
@@ -65,7 +65,8 @@
 		cx(
 			"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium no-underline transition-colors duration-150 select-none",
 			VARIANTS[variant],
-			SIZES[size],
+			// A primary action is always 44px tall, whatever row it sits in.
+			variant === "primary" ? SIZES.lg : SIZES[size],
 			full && "w-full",
 			(disabled || loading) && "opacity-60 pointer-events-none",
 			klass,

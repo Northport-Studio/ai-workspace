@@ -622,9 +622,9 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   refuses for some user agents or behind a redirect may still show the
   browser's own "refused to connect" page, which cannot be detected from the
   app. Verified instead: local fixture pages in headless Chromium, and the
-  header rules in `frameableBy`'s tests. There is no light theme in the app
-  yet, so the dark documents were checked in the one theme there is; the
-  light paper values are kept in `.paper-light`.
+  header rules in `frameableBy`'s tests. These were checked before the light
+  theme existed: check the light documents too (the light paper values are
+  in `.paper-light`).
 
 - **Agent sign-ins on a real Mac runner (110).** A real Claude Code sign-in on a Mac runner where the laptop sleeps between opening the URL and pasting the code, and a Claude turn that starts after the access token expired (about 8 h idle) while a second chat starts at the same time; both should finish without "needs signing in again". The e2e for a refused "Send it now" could not run here: the journey stops earlier while the chat round's per-person chats are in progress.
 

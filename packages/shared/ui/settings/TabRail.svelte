@@ -25,14 +25,32 @@
 	let { items, value, onchange, label, layout = "auto", idPrefix = "settings" }: Props = $props();
 
 	let list = $state<HTMLElement>();
+	/** `aria-controls` only names the panel once it is on the page. */
+	let panel = $state(false);
+	$effect(() => {
+		void value;
+		panel = !!document.getElementById(`${idPrefix}-panel`);
+	});
 
 	// The strip scrolls: the tab that is on stays in sight (without moving anything else on the page).
+	// Measured again when the strip changes size (a web font arriving widens the labels).
 	$effect(() => {
-		const active = list?.querySelector<HTMLElement>(`[data-tab="${value}"]`);
-		if (!list || !active || list.scrollWidth <= list.clientWidth) return;
-		const left = active.offsetLeft - list.offsetLeft;
-		if (left < list.scrollLeft) list.scrollLeft = left - 10;
-		else if (left + active.offsetWidth > list.scrollLeft + list.clientWidth) list.scrollLeft = left + active.offsetWidth - list.clientWidth + 10;
+		const strip = list;
+		const current = value;
+		if (!strip) return;
+		const reveal = () => {
+			const active = strip.querySelector<HTMLElement>(`[data-tab="${current}"]`);
+			if (!active || strip.scrollWidth <= strip.clientWidth) return;
+			const box = strip.getBoundingClientRect();
+			const tab = active.getBoundingClientRect();
+			if (tab.left < box.left) strip.scrollLeft -= box.left - tab.left + 10;
+			else if (tab.right > box.right) strip.scrollLeft += tab.right - box.right + 10;
+		};
+		reveal();
+		const observer = new ResizeObserver(reveal);
+		observer.observe(strip);
+		for (const tab of strip.children) observer.observe(tab);
+		return () => observer.disconnect();
 	});
 
 	function keydown(event: KeyboardEvent, index: number) {
@@ -68,7 +86,7 @@
 			role="tab"
 			id="{idPrefix}-tab-{item.value}"
 			aria-selected={active}
-			aria-controls="{idPrefix}-panel"
+			aria-controls={panel ? `${idPrefix}-panel` : undefined}
 			tabindex={active ? 0 : -1}
 			data-tab={item.value}
 			onclick={() => !active && onchange(item.value)}

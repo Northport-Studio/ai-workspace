@@ -1,6 +1,7 @@
 # Coding notes from the design
 
-Behaviour the prototype encodes, and what the build does with it.
+Behaviour the first design prototypes (now removed) encoded, and what the build does with it. The visual
+rules are in [README.md](README.md); this page is about behaviour only.
 
 ## Adopted as-is
 

@@ -23,7 +23,8 @@
 
 {#snippet fields(title: string, list: ApiField[])}
 	<p class="label">{title}</p>
-	<table>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<table tabindex="0" aria-label={title}>
 		<thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
 		<tbody>
 			{#each list as field (field.name)}

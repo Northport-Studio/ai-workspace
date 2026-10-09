@@ -26,9 +26,13 @@
 		/** Before Search: who is here and Share, on workspace pages. */
 		extra?: Snippet;
 		onsearch: () => void;
+		/** Share, offered in the phone's "Menu" panel (workspace pages). */
+		onshare?: () => void;
+		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
+		home?: boolean;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, home = false }: Props = $props();
 
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
@@ -39,7 +43,7 @@
 	}
 </script>
 
-<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch}>
+<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare}>
 	{#snippet switchers()}
 		<NavMenu
 			id="org"
@@ -62,7 +66,7 @@
 			label={workspace ? workspace.name : "All workspaces"}
 			count={workspace ? undefined : nav.needsYouCount || undefined}
 			countLabel="projects need you"
-			current={!workspace}
+			current={home}
 			class={["max-w-[240px] max-sm:max-w-[150px]", !workspace && "max-sm:hidden"].filter(Boolean).join(" ")}
 			open={nav.menu === "workspace"}
 			ontoggle={(open) => nav.toggle("workspace", open)}

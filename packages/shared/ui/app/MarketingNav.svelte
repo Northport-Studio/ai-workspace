@@ -25,7 +25,7 @@
 	let { links, signInHref, startHref, startLabel = "Get started", signedIn = false, homeHref = "/", scrolled = false }: Props = $props();
 </script>
 
-<!-- The public pages' bar: the logo, a few links, Sign in and the one primary action. It scrolls with the page. -->
+<!-- The public pages' bar: the logo, a few links, Sign in and "Join early access" (bordered: the page's own call to action is the one accent button in view). It scrolls with the page. -->
 <header class="border-b border-line bg-bg" data-scrolled={scrolled ? "" : undefined}>
 	<nav aria-label="Main" class="mx-auto box-content flex h-16 max-w-[1080px] items-center gap-6 whitespace-nowrap px-4 md:px-8">
 		<Logo href={homeHref} />
@@ -38,7 +38,7 @@
 		{#if !signedIn}
 			<a href={signInHref} class="flex h-10 items-center rounded-control px-3 text-body font-medium text-fg no-underline transition-colors duration-150 hover:bg-surface-hover">Sign in</a>
 		{/if}
-		<a href={startHref} class="flex h-11 items-center rounded-control border border-accent bg-accent px-4 text-body font-medium text-accent-contrast no-underline transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover max-sm:hidden">
+		<a href={startHref} class="flex h-11 items-center rounded-control border border-line-strong bg-surface px-4 text-body font-medium text-fg no-underline transition-colors duration-150 hover:bg-surface-hover max-sm:hidden">
 			{signedIn ? "Open the app" : startLabel}
 		</a>
 	</nav>

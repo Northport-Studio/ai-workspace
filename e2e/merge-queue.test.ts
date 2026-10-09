@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openCanvas } from "./helpers.ts";
+import { journey, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * The merge queue from the sidebar: two Done projects picked with Ctrl-click, queued from the selection bar, and
@@ -17,6 +17,8 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	workspaceId = e2e.seeded.workspace!.id;
 	alex = await openCanvas(e2e, "alex");
+	// The projects panel starts as a rail on the board: its rows are what these journeys use.
+	await showProjects(alex);
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -93,9 +95,10 @@ describe("the merge queue", () => {
 			// Paused, the queue holds the project at "queued": the fake GitHub would otherwise merge it before it can be seen.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/merge-queue/pause`, { method: "POST" });
 			other = await openCanvas(e2e, "alex");
+			await showProjects(other);
 			const otherRow = other.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
 			await otherRow.waitFor(T);
-			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}`), { waitUntil: "domcontentloaded" });
+			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}?tab=spec`), { waitUntil: "domcontentloaded" });
 			await row(project.slug).waitFor(T);
 			expect(await row(project.slug).getAttribute("data-merge-queue-state")).toBeNull();
 
@@ -139,6 +142,7 @@ describe("the merge queue", () => {
 				ws.onClose(() => open.delete(ws));
 			});
 			await watcher.goto(e2e.baseUrl + e2e.path("/:org/w/:workspace"), { waitUntil: "domcontentloaded" });
+			await showProjects(watcher);
 			const watched = watcher.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
 			await watched.waitFor(T);
 

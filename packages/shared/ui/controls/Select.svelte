@@ -114,9 +114,9 @@
 		role="combobox"
 		aria-haspopup="listbox"
 		aria-expanded={open}
-		aria-controls="{uid}-list"
+		aria-controls={open ? `${uid}-list` : undefined}
 		aria-activedescendant={open && active > -1 ? optionId(active) : undefined}
-		aria-labelledby={label && !hideLabel ? `${uid}-label ${uid}-value` : undefined}
+		aria-labelledby={label ? (hideLabel ? undefined : `${uid}-label ${uid}-value`) : `${uid}-value`}
 		aria-label={label && hideLabel ? label : undefined}
 		{disabled}
 		onclick={() => (open ? (open = false) : show())}

@@ -126,7 +126,7 @@ export class CommandPalette {
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
 		action("sidebar", layout.leftOpen ? "Hide sidebar" : "Show sidebar", () => layout.toggleLeft(), { keywords: "projects panel left", suggested: false });
-		action("chat", layout.rightOpen ? "Hide chat" : "Show chat", () => layout.setRightOpen(!layout.rightOpen), { keywords: "agent panel right", suggested: false });
+		action("chat", layout.chat === "open" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
 		action("canvas", "Go to the board", () => void goto(base), { keywords: "home", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });

@@ -388,7 +388,8 @@
 							{/if}
 							{#if step.code}
 								{#if step.code.kind === "file"}
-									<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{step.code.text}</code>
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<code tabindex="0" aria-label="Docker Compose file" class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{step.code.text}</code>
 								{:else}
 									<code class="select-all whitespace-pre-wrap break-all rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg">{step.code.text}</code>
 								{/if}
@@ -417,7 +418,8 @@
 			<span class="text-small text-fg-muted">{commandHint}</span>
 		</div>
 		{#if platform === "compose"}
-			<code class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{result.compose.file}</code>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<code tabindex="0" aria-label="Docker Compose file" class="max-h-[180px] select-all overflow-auto whitespace-pre rounded-panel border border-line bg-bg p-[12px] font-mono text-small text-fg-muted" data-runner-compose>{result.compose.file}</code>
 			<div class="flex items-center gap-[10px]">
 				<Button variant="secondary" size="sm" class="flex-none" onclick={() => copyCompose(result)}>Copy compose file</Button>
 				<a class="truncate font-mono text-small text-accent-text underline-offset-2 hover:underline" href={result.compose.url} target="_blank" rel="noreferrer">{result.compose.url}</a>

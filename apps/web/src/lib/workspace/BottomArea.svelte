@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { BottomPanel, ConfirmDialog, GitPanelRow, Icon, ResizeHandle, TerminalFrame, criteriaSentence } from "@yard/shared/ui";
 	import { openCriteria } from "#lib/state/containers.svelte.ts";
-	import type { PanelKind } from "#lib/state/layout.svelte.ts";
+	import { PANEL_MIN, type PanelKind } from "#lib/state/layout.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { TerminalList } from "#lib/terminal/list.svelte.ts";
 	import Terminal from "#lib/terminal/Terminal.svelte";
@@ -26,6 +26,13 @@
 	$effect(() => {
 		if (panel === "terminal" && session.runnerOnline && !settingUp) void list.load();
 	});
+
+	/** Delete on a terminal's tab closes it, as its × does, while there is more than one. */
+	function closeKey(event: KeyboardEvent, key: string) {
+		if ((event.key !== "Delete" && event.key !== "Backspace") || list.tabs.length < 2) return;
+		event.preventDefault();
+		void list.close(key);
+	}
 
 	async function addTerminal() {
 		const error = await list.add();
@@ -60,26 +67,31 @@
 <!-- The design has no strip above the panel: the handle lies over its top edge and shows on hover or focus. -->
 <div class="relative z-10 h-0 flex-none">
 	<div class="absolute inset-x-0 -top-[3px] opacity-0 transition-opacity duration-100 focus-within:opacity-100 hover:opacity-100">
-		<ResizeHandle direction="vertical" side="left" label="Resize panel" ondragstart={() => layout.startResize("panel")} ondrag={(delta) => layout.resize("panel", delta)} ondragend={() => layout.endResize()} />
+		<ResizeHandle direction="vertical" side="left" label="Resize panel" value={layout.panelHeight} min={PANEL_MIN} ondragstart={() => layout.startResize("panel")} ondrag={(delta) => layout.resize("panel", delta)} ondragend={() => layout.endResize()} />
 	</div>
 </div>
 <div class="contents" data-panel={panel}>
 	<BottomPanel height={layout.panelHeight} onclose={() => layout.closePanel()}>
 		{#snippet tabs()}
-			<div role="tablist" aria-label={panel === "terminal" ? "Terminals" : "Git"} class="flex min-w-0 items-center gap-[2px] overflow-x-auto">
+			<!-- The tab list holds only the tabs: "New terminal" sits after it, and a tab's × is for the pointer (Delete closes the focused tab). -->
+			<div class="flex min-w-0 items-center gap-[2px] overflow-x-auto">
+				<div role="tablist" aria-label={panel === "terminal" ? "Terminals" : "Git"} class="flex flex-none items-center gap-[2px]">
+					{#if panel === "terminal"}
+						{#each list.tabs as tab (tab.key)}
+							{@const active = current?.key === tab.key}
+							<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]}>
+								<button type="button" role="tab" aria-selected={active} aria-keyshortcuts={list.tabs.length > 1 ? "Delete" : undefined} class={[TAB, "bg-transparent text-inherit", list.tabs.length > 1 && "pr-[4px]"]} onclick={() => (list.active = tab.key)} onkeydown={(event) => closeKey(event, tab.key)}>{tab.title}</button>
+								{#if list.tabs.length > 1}
+									<button type="button" aria-label="Close {tab.title}" aria-hidden="true" tabindex="-1" title="Close terminal" class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => void list.close(tab.key)}><Icon name="close" size={14} /></button>
+								{/if}
+							</span>
+						{/each}
+					{:else}
+						<button type="button" role="tab" aria-selected="true" class={[TAB, "bg-surface-hover text-fg"]}>Worktrees</button>
+					{/if}
+				</div>
 				{#if panel === "terminal"}
-					{#each list.tabs as tab (tab.key)}
-						{@const active = current?.key === tab.key}
-						<span class={["flex flex-none items-center rounded-control transition-colors duration-100", active ? "bg-surface-hover text-fg" : "text-fg-muted hover:text-fg"]}>
-							<button type="button" role="tab" aria-selected={active} class={[TAB, "bg-transparent text-inherit", list.tabs.length > 1 && "pr-[4px]"]} onclick={() => (list.active = tab.key)}>{tab.title}</button>
-							{#if list.tabs.length > 1}
-								<button type="button" aria-label="Close {tab.title}" title="Close terminal" class="mr-[3px] grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => void list.close(tab.key)}><Icon name="close" size={14} /></button>
-							{/if}
-						</span>
-					{/each}
 					<button type="button" aria-label="New terminal" title="New terminal" disabled={list.adding || settingUp || !session.runnerOnline} class="grid size-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-100 hover:bg-surface-hover hover:text-fg disabled:opacity-50" onclick={() => void addTerminal()}><Icon name="plus" size={16} /></button>
-				{:else}
-					<button type="button" role="tab" aria-selected="true" class={[TAB, "bg-surface-hover text-fg"]}>Worktrees</button>
 				{/if}
 			</div>
 		{/snippet}

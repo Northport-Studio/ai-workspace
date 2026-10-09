@@ -95,7 +95,7 @@
 			<button
 				type="button"
 				data-nodrag
-				class="flex w-full items-baseline gap-1 rounded-control border-none bg-transparent p-0 text-left font-mono text-inherit hover:bg-surface-hover"
+				class="flex min-h-6 w-full items-center gap-1 rounded-control border-none bg-transparent p-0 text-left font-mono text-inherit hover:bg-surface-hover"
 				aria-expanded={open}
 				onclick={() => toggled.set(path, !open)}
 			>

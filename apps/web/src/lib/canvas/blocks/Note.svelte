@@ -34,6 +34,7 @@
 {:else}
 	<NoteBlock author={block.by ?? "You"} {time}>
 		<RichEditor
+			label="Note"
 			{fragment}
 			provider={canvas.provider}
 			user={canvas.user}

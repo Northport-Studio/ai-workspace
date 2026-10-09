@@ -99,11 +99,13 @@
 								{/if}
 								{#if step.input}
 									<span class="text-small text-fg-muted">Input</span>
-									<pre class={PRE}>{step.input}</pre>
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<pre class={PRE} tabindex="0">{step.input}</pre>
 								{/if}
 								{#if step.output}
 									<span class="text-small text-fg-muted">{step.ok === false ? "Error" : "Result"}</span>
-									<pre class={PRE}>{step.output}</pre>
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<pre class={PRE} tabindex="0">{step.output}</pre>
 								{/if}
 								{#if step.image}
 									<!-- A picture the agent looked at: shown as it is now, read from the chat's own directory. -->

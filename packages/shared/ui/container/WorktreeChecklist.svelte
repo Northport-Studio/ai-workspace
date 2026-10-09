@@ -50,10 +50,10 @@
 <div class="flex flex-col gap-1">
 	<span class="text-small font-medium text-fg-muted">{label}</span>
 	{#each repos as repo (repo.id)}
-		<div class={cx("flex min-h-10 items-center gap-2.5 rounded-control px-1 py-1", repo.disabled ? "opacity-55" : "hover:bg-surface-hover")}>
+		<div class={cx("flex min-h-10 items-center gap-2.5 rounded-control px-1 py-1", !repo.disabled && "hover:bg-surface-hover")}>
 			<label class={cx("flex min-w-0 flex-1 items-center gap-2", !repo.disabled && !repo.locked && "cursor-pointer")}>
 				<Checkbox checked={(repo.checked || !!repo.locked) && !repo.disabled} size={16} disabled={repo.disabled || repo.locked} onchange={() => ontoggle(repo.id)} />
-				<span class="min-w-0 truncate text-body text-fg">{repo.name}</span>
+				<span class={cx("min-w-0 truncate text-body", repo.disabled ? "text-fg-muted" : "text-fg")}>{repo.name}</span>
 			</label>
 			{#if repo.disabled}
 				{#if repo.note}<span class="flex-none text-small text-fg-muted">{repo.note}</span>{/if}

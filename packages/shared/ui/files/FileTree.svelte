@@ -163,8 +163,10 @@
 				{/if}
 			</button>
 			{#if (onadd && !node.dir) || onmenu}
-				<!-- Over the end of the row; always there where nothing can hover. -->
+				<!-- Over the end of the row; always there where nothing can hover. For the pointer only: a tree holds only
+				     tree items, and the keyboard reaches the same actions with ⌘/Ctrl+Enter and the menu key. -->
 				<span
+					aria-hidden="true"
 					class={cx(
 						"absolute inset-y-0 right-1 flex items-center gap-1 pl-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
 						busy === node.path && "opacity-100",

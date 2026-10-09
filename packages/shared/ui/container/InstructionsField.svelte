@@ -63,6 +63,8 @@
 	interface Props {
 		value: string;
 		placeholder?: string;
+		/** The field takes the focus when its dialog opens. */
+		autofocus?: boolean;
 		attachments: InstructionsAttachment[];
 		oninput: (value: string) => void;
 		/** Fired after a toolbar format was applied; the new value has already gone out through `oninput`. */
@@ -82,7 +84,7 @@
 		dictation?: { listening: boolean; supported: boolean; busy?: boolean; ontoggle: () => void };
 	}
 
-	let { value, placeholder = "What should this project do?", attachments, oninput, onformat, onattach, onfiles, onremoveattachment, commands = [], files = [], onmention, dictation }: Props = $props();
+	let { value, placeholder = "What should this project do?", autofocus = false, attachments, oninput, onformat, onattach, onfiles, onremoveattachment, commands = [], files = [], onmention, dictation }: Props = $props();
 
 	// ── /commands and @files ────────────────────────────────────────────
 	const uid = $props.id();
@@ -186,6 +188,7 @@
 		<ComposerSuggest {items} {active} id={listId} placement="below" onpick={(item) => void pick(item)} onhover={(i) => (active = i)} />
 	{/if}
 	<textarea
+		data-autofocus={autofocus || undefined}
 		bind:this={field}
 		rows="6"
 		{placeholder}

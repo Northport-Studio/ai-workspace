@@ -51,5 +51,5 @@
 	<Button size="lg" variant="primary" type="submit" full loading={auth.busy}>{earlyAccess ? "Join early access" : "Create account"}</Button>
 </form>
 
-<span class="text-center text-small text-fg-muted">By creating an account you agree to the <a href="/terms">Terms of Service</a> and the <a href="/privacy">Privacy Policy</a>.</span>
-<span class="text-center text-small text-fg-muted">Already have an account? <a href={withEmail(withNext("/signin", next), invited)}>Sign in</a></span>
+<p class="m-0 text-center text-small text-fg-muted">By creating an account you agree to the <a href="/terms">Terms of Service</a> and the <a href="/privacy">Privacy Policy</a>.</p>
+<p class="m-0 text-center text-small text-fg-muted">Already have an account? <a href={withEmail(withNext("/signin", next), invited)}>Sign in</a></p>

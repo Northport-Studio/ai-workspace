@@ -381,7 +381,7 @@
 				<button
 					type="button"
 					class="absolute z-[15] flex h-9 items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
-					style={side === "right" ? "right:calc(12px + var(--board-inset-right, 0px))" : side === "left" ? "left:calc(12px + var(--board-inset-left, 0px))" : undefined}
+					style={side === "right" ? "right:calc(12px + var(--board-inset-right, 0px))" : side === "left" ? `left:max(${12 + canvas.coverLeft}px, calc(12px + var(--board-inset-left, 0px)))` : undefined}
 					aria-label="{ids.length} more {ids.length === 1 ? 'block' : 'blocks'} to the {side}: show the nearest"
 					data-off-edge={side}
 					onclick={() => canvas.revealBlock(ids[0]!)}
@@ -563,7 +563,7 @@
 {/if}
 
 {#if repoMenu.open}
-	<Popover anchor={repoAnchor} placement={repoAnchor === addPoint ? "bottom-start" : "top-start"} width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
+	<Popover anchor={repoAnchor} placement="bottom-start" width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
 		<RepoPicker
 			items={repoMenu.items}
 			query={repoMenu.query}

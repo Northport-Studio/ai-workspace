@@ -129,7 +129,8 @@
 		{:else if text.status === "error"}
 			{@render message(reason, true)}
 		{:else}
-			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} data-file-preview-body>
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div class={cx("min-h-0 flex-1", full || scroll ? "overflow-auto overscroll-contain" : "overflow-hidden")} role={full || scroll ? "region" : undefined} aria-label={full || scroll ? name : undefined} tabindex={full || scroll ? 0 : undefined} data-file-preview-body>
 				{#if sheet}
 					<div class="flex flex-col" data-file-preview-sheet>
 						<table class="w-full border-collapse text-left text-small">
@@ -164,10 +165,6 @@
 					<div class="px-5 pb-4 text-small text-fg-muted" data-file-preview-truncated>Truncated: only the first {limit} are shown. Download the file for the rest.</div>
 				{/if}
 			</div>
-			{#if !full && !scroll}
-				<!-- Cut off at the bottom of the block: it fades rather than ends mid-line. -->
-				<div class="pointer-events-none absolute inset-x-0 bottom-0 h-[28px] bg-gradient-to-b from-transparent to-bg"></div>
-			{/if}
 			{#if text.truncated && !full}
 				<span class="absolute bottom-1 right-2 rounded-control bg-surface px-1.5 text-small text-fg-muted" data-file-preview-truncated>Truncated</span>
 			{/if}
@@ -223,7 +220,7 @@
 
 	.file-md :global(code) {
 		font-family: var(--font-mono);
-		font-size: 0.92em;
+		font-size: max(0.875rem, 0.92em);
 		background: var(--surface-hover);
 		border-radius: var(--radius-control);
 		padding: 1px 4px;

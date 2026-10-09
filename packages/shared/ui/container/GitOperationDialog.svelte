@@ -31,7 +31,8 @@
 			It stopped in the middle{files.length ? `, with ${files.length} ${files.length === 1 ? "file" : "files"} still in conflict` : ""}. Nothing can be committed, pulled or updated in this worktree until it is finished or aborted.
 		</p>
 		{#if files.length > 0}
-			<ul class="m-0 flex max-h-[180px] list-none flex-col gap-0.5 overflow-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-small text-fg-muted">
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<ul aria-label="Files in conflict" tabindex="0" class="m-0 flex max-h-[180px] list-none flex-col gap-0.5 overflow-auto rounded-control border border-line bg-bg-subtle p-2.5 font-mono text-small text-fg-muted">
 				{#each files.slice(0, SHOWN) as file (file)}<li class="truncate" title={file}>{file}</li>{/each}
 				{#if files.length > SHOWN}<li class="font-sans text-fg-muted">and {files.length - SHOWN} more</li>{/if}
 			</ul>

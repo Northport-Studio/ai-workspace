@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openCanvas } from "./helpers.ts";
+import { journey, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * Background work: the agent ends its turn with commands still running in the project's container. The project
- * reads WORKING · IN BACKGROUND (sidebar row and toolbar, with the command), the chat lists each command with a
- * Stop button, and once the last one ends the agent resumes by itself and the project moves on to DONE.
+ * reads "Working in background" (its row and its header, with the command), the chat lists each command with a
+ * Stop button, and once the last one ends the agent resumes by itself and the project moves on to Done.
  */
 let e2e: E2E;
 let alex: Page;
@@ -16,6 +16,8 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	workspaceId = e2e.seeded.workspace!.id;
 	alex = await openCanvas(e2e, "alex");
+	// The projects panel starts as a rail on the board: its rows are what this journey reads.
+	await showProjects(alex);
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -23,7 +25,7 @@ const T = { timeout: 30_000 };
 
 describe("background work", () => {
 	test(
-		"the project reads WORKING · IN BACKGROUND with the command, Stop ends one process, and after the resume it is DONE",
+		"the project reads Working in background with the command, Stop ends one process, and after the resume it is Done",
 		journey("background", () => [alex], async () => {
 			const made = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, {
 				json: { title: "Slow suite", flow: "direct", instructions: "Slow suite\n@@todo Start the suite\n@@step 1\n@@bg sleep 6.5\n@@bg sleep 90.5\n@@say The suite runs in the background.", blockIds: [], repos: [] },
@@ -36,7 +38,7 @@ describe("background work", () => {
 			await row.locator("button").first().click();
 			const pill = alex.locator("[data-view='container'] [data-status-pill='background']");
 			await pill.waitFor(T);
-			expect(await pill.innerText()).toBe("WORKING · IN BACKGROUND");
+			expect(await pill.innerText()).toBe("Working in background");
 
 			// The chat lists both commands with how long they run; Stop ends only the one it is on.
 			const list = alex.locator("[data-sidebar='right'] [data-chat-background='running']");

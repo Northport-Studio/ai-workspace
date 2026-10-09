@@ -52,6 +52,8 @@
 		void session.sheetId;
 		if (!settled) return;
 		const state = untrack(() => new CanvasState(session.canvasHost));
+		// The projects rail floats over the board's left edge (56px, 12px in): blocks start clear of it.
+		state.coverLeft = 80;
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");

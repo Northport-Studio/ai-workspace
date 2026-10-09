@@ -125,7 +125,7 @@
 							</div>
 						{/each}
 					{/if}
-					<GithubAccount {github} next="/setup" onleave={() => wizard.remember()} onstay={() => wizard.forget()} />
+					<GithubAccount {github} primary={!github.status.configured || github.installations.length > 0} next="/setup" onleave={() => wizard.remember()} onstay={() => wizard.forget()} />
 					<p class="m-0 text-small text-fg-muted">Commits, pushes and pull requests are made as you. Each person connects their own account.</p>
 				</div>
 

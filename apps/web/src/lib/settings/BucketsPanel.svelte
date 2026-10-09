@@ -33,7 +33,7 @@
 		title="Buckets"
 		description={kind === "instance"
 			? "Buckets every organization can keep workspaces in. A workspace stays in the bucket it was made in until someone moves it."
-			: "Where this organization's workspaces keep their files. New workspaces go to the default; existing ones stay where they are until you move them (Workspace settings → General)."}
+			: "Where this organization's workspaces keep their files. New workspaces go to the default; existing ones stay where they are until you move them (in Workspace settings, under General)."}
 	>
 		{#snippet aside()}<Button variant="secondary" size="sm" disabled={buckets.busy !== null} onclick={() => buckets.openAdd()}>Add bucket</Button>{/snippet}
 	</SettingsHeading>

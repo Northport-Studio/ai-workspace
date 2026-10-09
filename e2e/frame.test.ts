@@ -4,11 +4,11 @@ import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, toast } from "./helpers.ts";
+import { CANVAS_READY, journey, showProjects, toast } from "./helpers.ts";
 
 /**
- * The workspace frame's quick ways around: the header's logo and its two
- * switchers (organization, workspace), the count on the collapsed sidebar,
+ * The workspace frame's quick ways around: the top bar's logo and its two
+ * switchers (organization, workspace), the projects panel's rail,
  * a project row's quick actions and its progress from the agent's task list,
  * clearing notifications, the connection's ping times in the footer (and the
  * canvas going read-only while it lags), and the terminal's clipboard.
@@ -41,8 +41,9 @@ const row = (page: Page, containerSlug: string) => page.locator(`[data-sidebar='
 /** The row itself: its wrapper has no box of its own. */
 const rowButton = (page: Page, containerSlug: string) => row(page, containerSlug).getByRole("button").first();
 const tools = (page: Page) => page.getByRole("toolbar", { name: "Canvas tools" });
-const switcher = (page: Page, which: "org" | "workspace") => page.locator(`header [data-nav-switcher='${which}'] button`);
-const panel = (page: Page) => page.locator("[data-nav-switcher-panel]");
+/** The top bar's organization or workspace switcher, and the menu it opens. */
+const switcher = (page: Page, which: "org" | "workspace") => page.locator(`[data-top-nav] [data-nav-menu='${which}']`);
+const panel = (page: Page, which: "org" | "workspace") => page.locator(`[data-nav-panel='${which}']`);
 const focusedText = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.innerText?.trim() ?? "");
 const terminalText = (page: Page) => page.locator("[data-terminal='workspace'] .xterm-rows").innerText().catch(() => "");
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -64,59 +65,64 @@ beforeAll(async () => {
 }, 180_000);
 afterAll(() => e2e?.stop());
 
-describe("the header", () => {
+describe("the top bar", () => {
 	test(
-		"the logo goes to the organization's workspaces; the workspace crumb is a menu that switches workspace by pointer and by keyboard",
+		"the logo goes to the organization's workspaces; the workspace switcher is a menu that switches workspace by pointer and by keyboard",
 		journey("frame-nav-workspace", pages, async () => {
 			alex = await e2e.open("alex", "/:org/w/:workspace");
 			await alex.waitForSelector(CANVAS_READY, T);
 
-			const logo = alex.locator("header").getByRole("link", { name: "Yard home" });
+			const logo = alex.locator("[data-top-nav]").getByRole("link", { name: "Yard home" });
 			expect(await logo.getAttribute("href")).toBe(`/${org}`);
 
 			const button = switcher(alex, "workspace");
-			expect(await button.getAttribute("aria-label")).toBe("Switch workspace: Asset library");
+			expect((await button.innerText()).trim()).toBe("Asset library");
 			expect(await button.getAttribute("aria-expanded")).toBe("false");
 			await button.click();
-			const menu = alex.getByRole("menu", { name: "Switch workspace" });
+			const menu = panel(alex, "workspace");
 			await menu.waitFor(T);
-			const items = menu.getByRole("menuitemradio");
+			const items = menu.locator("[data-nav-item]");
 			await until("both workspaces are listed", () => items.allInnerTexts(), (names) => names.some((n) => n.includes("Asset library")) && names.some((n) => n.includes("Billing portal")));
-			// The open one is checked and has the focus; each says whether its runner is online.
-			expect(await menu.getByRole("menuitemradio", { checked: true }).innerText()).toContain("Asset library");
-			await until("the current row has the focus", () => focusedText(alex), (text) => text.includes("Asset library"));
-			expect(await menu.getByRole("img", { name: "runner online" }).count()).toBe(2);
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["New workspace…", "All workspaces"]);
+			// The open one is marked and says so; the search field has the focus; each says whether its runner is online.
+			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toMatch(/Asset library[\s\S]*Open/);
+			await until("the search field has the focus", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
+			await until("each runner is online", () => items.filter({ hasText: "Ready" }).count(), (n) => n === 2);
+			expect(await menu.locator("[data-nav-action]").allInnerTexts()).toEqual(["Create workspace", "All workspaces"]);
 
-			// Escape closes it and gives the focus back to the crumb.
+			// Escape closes it and gives the focus back to the switcher.
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", ...T });
 			expect(await button.evaluate((el) => el === document.activeElement)).toBe(true);
 
-			// Arrow down opens it; typing a letter jumps to the name that starts with it; Enter goes there.
-			await alex.keyboard.press("ArrowDown");
+			// Enter opens it; arrow keys, End and Home move through it; typing finds a workspace; Enter goes there.
+			await alex.keyboard.press("Enter");
 			await menu.waitFor(T);
-			await until("the current row has the focus again", () => focusedText(alex), (text) => text.includes("Asset library"));
+			await until("the search field has the focus again", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
+			await alex.keyboard.press("ArrowDown");
+			expect(await focusedText(alex)).toMatch(/Asset library|Billing portal/);
 			await alex.keyboard.press("End");
 			expect(await focusedText(alex)).toBe("All workspaces");
 			await alex.keyboard.press("Home");
-			await alex.keyboard.press("b");
-			await until("type-ahead reaches Billing portal", () => focusedText(alex), (text) => text.includes("Billing portal"));
+			await until("Home goes back to the search field", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
+			await alex.keyboard.type("billing");
+			await until("only Billing portal is left", () => items.allInnerTexts(), (names) => names.length === 1 && names[0]!.includes("Billing portal"));
+			await alex.keyboard.press("ArrowDown");
+			await until("Billing portal has the focus", () => focusedText(alex), (text) => text.includes("Billing portal"));
 			await alex.keyboard.press("Enter");
 			await alex.waitForURL(new RegExp(`/${org}/w/${otherWorkspace.slug}$`), T);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", T);
-			expect(await switcher(alex, "workspace").getAttribute("aria-label")).toBe("Switch workspace: Billing portal");
-			expect(await panel(alex).count()).toBe(0);
+			expect((await switcher(alex, "workspace").innerText()).trim()).toBe("Billing portal");
+			expect(await panel(alex, "workspace").count()).toBe(0);
 
 			// Back with the pointer.
 			await switcher(alex, "workspace").click();
-			await alex.getByRole("menu", { name: "Switch workspace" }).getByRole("menuitemradio", { name: /Asset library/ }).click();
+			await panel(alex, "workspace").locator("[data-nav-item]").filter({ hasText: "Asset library" }).click();
 			await alex.waitForURL(new RegExp(`/${org}/w/${slug}$`), T);
 			await alex.waitForSelector(CANVAS_READY, T);
 
-			// "New workspace…" opens the dialog right here; "All workspaces" and the logo go to the list.
+			// "Create workspace" opens the dialog right here; "All workspaces" and the logo go to the list.
 			await switcher(alex, "workspace").click();
-			await alex.getByRole("menuitem", { name: "New workspace…" }).click();
+			await panel(alex, "workspace").locator("[data-nav-action='new']").click();
 			await alex.locator("[data-dialog='new-workspace']").waitFor(T);
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-dialog='new-workspace']").waitFor({ state: "detached", ...T });
@@ -128,22 +134,22 @@ describe("the header", () => {
 	);
 
 	test(
-		"the organization crumb is a menu that switches organization, with the settings for an admin",
+		"the organization switcher is a menu that switches organization, with the settings for an admin",
 		journey("frame-nav-org", pages, async () => {
 			await openWorkspace(alex);
 			const button = switcher(alex, "org");
-			expect(await button.getAttribute("aria-label")).toBe(`Switch organization: ${ORG_NAME}`);
+			expect((await button.innerText()).trim()).toBe(ORG_NAME);
 			await button.click();
-			const menu = alex.getByRole("menu", { name: "Switch organization" });
+			const menu = panel(alex, "org");
 			await menu.waitFor(T);
 			// Every organization Alex belongs to: the seeded ones and the one made above.
-			const names = (await menu.getByRole("menuitemradio").allInnerTexts()).map((text) => text.trim().split("\n").pop());
+			const names = await menu.locator("[data-nav-item] .truncate.font-medium").allInnerTexts();
 			expect(names).toContain(ORG_NAME);
 			expect(names).toContain("Harbor Labs");
 			expect(names.length).toBe((await e2e.api<{ orgs: unknown[] }>("alex", "/v1/auth/me")).orgs.length);
-			expect(await menu.getByRole("menuitemradio", { checked: true }).innerText()).toContain(ORG_NAME);
-			expect(await menu.getByRole("menuitem", { name: "Organization settings" }).getAttribute("href")).toBe(`/${org}/settings`);
-			await menu.getByRole("menuitemradio", { name: /Harbor Labs/ }).click();
+			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toContain(ORG_NAME);
+			expect(await menu.locator("[data-nav-action='settings']").getAttribute("href")).toBe(`/${org}/settings`);
+			await menu.locator("[data-nav-item]").filter({ hasText: "Harbor Labs" }).click();
 			await alex.waitForURL(new RegExp(`/${otherOrg.slug}$`), T);
 			await alex.locator("[data-page='workspaces'] h1").waitFor(T);
 		}),
@@ -151,26 +157,29 @@ describe("the header", () => {
 	);
 
 	test(
-		"on a phone the logo, both crumbs and the header's buttons fit, and the menu stays on screen",
+		"on a phone the logo, the workspace switcher and the bar's buttons fit, and the menu stays on screen",
 		journey("frame-nav-phone", pages, async () => {
 			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 });
 			try {
 				await phone.waitForSelector(CANVAS_READY, T);
-				const fits = await phone.locator("header").evaluate((header) => {
+				const fits = await phone.locator("[data-top-nav]").evaluate((header) => {
 					const out: string[] = [];
-					if (header.scrollWidth > header.clientWidth) out.push(`the header is ${header.scrollWidth}px wide in ${header.clientWidth}px`);
+					if (header.scrollWidth > header.clientWidth) out.push(`the bar is ${header.scrollWidth}px wide in ${header.clientWidth}px`);
 					for (const el of header.querySelectorAll("a, button")) {
+						// What the phone layout leaves out (the organization, Search, Share) is not drawn at all; what is drawn must be on screen.
+						if (el.getClientRects().length === 0) continue;
 						const box = el.getBoundingClientRect();
-						if (box.width === 0) out.push(`hidden: ${el.getAttribute("aria-label") ?? el.textContent}`);
+						if (box.width === 0) out.push(`no width: ${el.getAttribute("aria-label") ?? el.textContent}`);
 						else if (box.left < 0 || box.right > window.innerWidth) out.push(`off screen: ${el.getAttribute("aria-label") ?? el.textContent}`);
 					}
 					return out;
 				});
 				expect(fits).toEqual([]);
-				expect(await phone.locator("header").getByRole("link", { name: "Yard home" }).isVisible()).toBe(true);
-				expect(await switcher(phone, "org").isVisible()).toBe(true);
+				expect(await phone.locator("[data-top-nav]").getByRole("link", { name: "Yard home" }).isVisible()).toBe(true);
+				expect(await switcher(phone, "workspace").isVisible()).toBe(true);
+				expect(await phone.locator("[data-top-nav-menu]").isVisible()).toBe(true);
 				await switcher(phone, "workspace").click();
-				const box = (await panel(phone).boundingBox())!;
+				const box = (await panel(phone, "workspace").boundingBox())!;
 				expect(box.x).toBeGreaterThanOrEqual(0);
 				expect(box.x + box.width).toBeLessThanOrEqual(390);
 				await phone.keyboard.press("Escape");
@@ -182,31 +191,31 @@ describe("the header", () => {
 	);
 });
 
-describe("the sidebar", () => {
+describe("the projects panel", () => {
 	let slow: Ctr;
 	/** Someone with the slow project open, so what is written into its spec.md reaches the document the agent is given. */
 	let viewer: Page | undefined;
 	afterAll(() => viewer?.context().close());
 
 	test(
-		"collapsed, Show sidebar carries the number of open projects",
+		"collapsed to its rail, the panel shows each open project with its status",
 		journey("frame-sidebar-count", pages, async () => {
 			await openWorkspace(alex);
 			const created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers`, { json: { title: "Slow task", instructions: "A task that takes a while.", blockIds: [], repos: [] } });
 			slow = await until("the spec draft", () => containerOf(created.id), (c) => c.status === "draft", 30_000);
-			await rowButton(alex, slow.slug).waitFor(T);
 			const open = (await e2e.api<{ containers: unknown[] }>("alex", `/v1/workspaces/${workspaceId}/containers`)).containers.length;
 			expect(open).toBe(2);
 
-			await alex.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" }).click();
-			const show = alex.locator("[data-content] [data-sidebar-toggle='left']");
-			await show.waitFor(T);
-			expect(await show.getAttribute("data-count")).toBe(String(open));
-			expect((await show.locator("[data-sidebar-count]").innerText()).trim()).toBe(String(open));
-			expect(await show.getAttribute("title")).toBe("Show sidebar, 2 open projects");
-			// Nobody's agent is at work: the number is not tinted.
-			expect(await show.getAttribute("data-activity")).toBeNull();
-			await show.click();
+			// On the board the panel starts as a rail: one status icon per open project, named with its status.
+			if (await alex.locator("[data-projects-panel='open']").count()) await alex.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
+			const rail = alex.locator("[data-projects-panel='rail']");
+			await rail.waitFor(T);
+			const icons = rail.locator("[data-rail-project]");
+			await until("one icon per open project", () => icons.count(), (n) => n === open);
+			expect(await rail.locator(`[data-rail-project='${slow.slug}']`).getAttribute("aria-label")).toBe("Slow task: Draft");
+			// Nobody's agent is at work.
+			expect(await rail.locator("[data-rail-project][aria-label$=': Working']").count()).toBe(0);
+			await showProjects(alex);
 			await rowButton(alex, slow.slug).waitFor(T);
 		}),
 		90_000,
@@ -216,7 +225,7 @@ describe("the sidebar", () => {
 		"a row's quick Start sets the agent to work; its bar follows the agent's task list with the task it is on; quick Stop returns it to draft",
 		journey("frame-sidebar-progress", pages, async () => {
 			// What the scripted agent does once started: a list of four tasks, ticked one at a time, slowly. Each line is a paragraph of its own in the spec.
-			viewer = await e2e.open("alex", `/:org/w/:workspace/c/${slow.slug}`);
+			viewer = await e2e.open("alex", `/:org/w/:workspace/c/${slow.slug}?tab=spec`);
 			await viewer.locator("[data-spec-editor] .paper-doc h1").waitFor(T);
 			const spec = [...new Glob(`**/${slow.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			appendFileSync(join(dirname(spec), "spec.md"), ["", "@@todo Read the spec | Sketch the change | Write the code | Run the tests", "@@sleep 1500", "@@step 1", "@@run echo first-task", "@@sleep 1500", "@@step 2", "@@run echo second-task", "@@sleep 30000", ""].join("\n\n"));
@@ -228,7 +237,7 @@ describe("the sidebar", () => {
 			expect(await item.getAttribute("data-progress")).toBeNull();
 			await rowButton(alex, slow.slug).hover();
 			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["start", "close", "menu"]);
-			await item.getByRole("button", { name: "Work: Slow task" }).click();
+			await item.getByRole("button", { name: "Start work: Slow task" }).click();
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-status='ready'][data-agent='running']`, T);
 
 			const seen: string[] = [];
@@ -250,7 +259,7 @@ describe("the sidebar", () => {
 			// The task is the one line under the bar: no list of the commands the agent ran.
 			expect(await item.locator("[data-row-steps], [data-row-step], [data-row-step-live]").count()).toBe(0);
 			expect(await item.locator("[data-progress-bar] > span").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
-			// While it runs the quick action is Stop; Show sidebar would say an agent is at work.
+			// While it runs the quick action is Stop.
 			await rowButton(alex, slow.slug).hover();
 			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["stop", "close", "menu"]);
 
@@ -268,13 +277,13 @@ describe("the sidebar", () => {
 		journey("frame-sidebar-close", pages, async () => {
 			const item = row(alex, slow.slug);
 			await rowButton(alex, slow.slug).hover();
-			await item.getByRole("button", { name: "Work: Slow task" }).click();
+			await item.getByRole("button", { name: "Start work: Slow task" }).click();
 			await alex.waitForSelector(`[data-container-row='${slow.slug}'][data-agent='running']`, T);
 
-			// Collapsed, the number is tinted while an agent works.
-			await alex.locator("[data-sidebar='left']").getByRole("button", { name: "Hide sidebar" }).click();
-			await alex.locator("[data-content] [data-sidebar-toggle='left'][data-activity='running'][data-count='2']").waitFor(T);
-			await alex.locator("[data-content] [data-sidebar-toggle='left']").click();
+			// Collapsed, the rail says the agent is at work.
+			await alex.locator("[data-projects-panel='open']").getByRole("button", { name: "Collapse" }).click();
+			await alex.locator(`[data-projects-panel='rail'] [data-rail-project='${slow.slug}'][aria-label='Slow task: Working']`).waitFor(T);
+			await showProjects(alex);
 
 			await rowButton(alex, slow.slug).hover();
 			await item.getByRole("button", { name: "Close project (archive): Slow task" }).click();
@@ -343,7 +352,7 @@ describe("the connection", () => {
 				const card = page.locator("[data-health-card]");
 				await page.waitForSelector("[data-health-card][data-api-ms][data-runner-ms]", T);
 				expect(await card.getByRole("tab").allInnerTexts()).toEqual(["Connection", "Runner", "Storage"]);
-				expect(await card.innerText()).toMatch(/This browser → API\s+\d+ ms\s+API → runner\s+\d+ ms/);
+				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms\s+API to the runner\s+\d+ ms/);
 				expect(Number(await card.getAttribute("data-api-ms"))).toBeLessThan(2000);
 				expect(await page.locator("[data-footer-stale]").count()).toBe(0);
 				expect(await status.getAttribute("data-lagging")).toBeNull();
@@ -355,7 +364,7 @@ describe("the connection", () => {
 				await card.getByRole("tab", { name: "Storage" }).click();
 				expect(await card.locator("[data-health-tab='storage']").innerText()).toMatch(/Storage\s+(Persisted|Not synced yet)\s+Last sync/);
 				await card.getByRole("tab", { name: "Connection" }).click();
-				expect(await tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled()).toBe(false);
+				expect(await tools(page).locator("[data-tool='add']").isDisabled()).toBe(false);
 
 				dropPongs = true;
 				// Over five seconds without a reply: the card says how long ago the last one was.
@@ -365,7 +374,7 @@ describe("the connection", () => {
 				// Over twelve: lagging, the status and its dot say so, and the canvas is read-only.
 				await page.waitForSelector("[data-footer-status][data-lagging]", { timeout: 20_000 });
 				expect(await status.innerText()).toContain("Lagging");
-				await until("the canvas is read-only", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), Boolean, 10_000);
+				await until("the canvas is read-only", () => tools(page).locator("[data-tool='add']").isDisabled(), Boolean, 10_000);
 				await card.getByRole("tab", { name: "Runner" }).click();
 				expect(await card.locator("[data-health-tab='runner']").innerText()).toMatch(/Read-only[\s\S]*Lag\s+(No reply from the API|Reconnecting)/);
 				await card.getByRole("tab", { name: "Connection" }).click();
@@ -374,9 +383,9 @@ describe("the connection", () => {
 				// The next answered ping clears it.
 				await page.waitForSelector("[data-footer-status]:not([data-lagging])", { timeout: 20_000 });
 				await until("the status is healthy again", () => status.innerText(), (t) => t.includes("Connected"), 20_000);
-				await until("the canvas is editable again", () => tools(page).getByRole("button", { name: "Add", exact: true }).isDisabled(), (disabled) => !disabled, 20_000);
+				await until("the canvas is editable again", () => tools(page).locator("[data-tool='add']").isDisabled(), (disabled) => !disabled, 20_000);
 				await until("the stale note is gone", () => page.locator("[data-footer-stale]").count(), (n) => n === 0);
-				expect(await card.innerText()).toMatch(/This browser → API\s+\d+ ms/);
+				expect(await card.innerText()).toMatch(/This browser to the API\s+\d+ ms/);
 			} finally {
 				await context.close();
 			}
@@ -465,5 +474,6 @@ describe("the terminal", () => {
 });
 
 test("the frame's quick ways logged no errors", () => {
-	expect(e2e.errors).toEqual([]);
+	// A terminal first asks for a direct address of the runner; this one has none, and the 409 that says so sends it through the relay. The browser logs that answer as a failed resource.
+	expect(e2e.errors.filter((e) => !/Failed to load resource: the server responded with a status of 409/.test(e))).toEqual([]);
 });

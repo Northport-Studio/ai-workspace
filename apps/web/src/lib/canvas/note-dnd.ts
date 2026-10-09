@@ -144,7 +144,9 @@ function create(canvas: CanvasState): BlockDnd {
 		const scrim = under?.closest("[data-expand-scrim]")?.closest("[data-canvas]");
 		const surface = under?.closest<HTMLElement>("[data-canvas-surface]") ?? scrim?.querySelector<HTMLElement>("[data-canvas-surface]");
 		// Open canvas: not on another block (or the note's own card), and the canvas the note is on, not another one on the page.
-		if (!under || !surface || under.closest("[data-bid]") || !surface.closest("[data-canvas]")?.contains(from.element)) return false;
+		// An expanded note's window lives at the end of the page (it floats over the canvas), so it counts as this canvas's.
+		const home = surface?.closest("[data-canvas]");
+		if (!under || !surface || under.closest("[data-bid]") || !(home?.contains(from.element) || (from.element.closest("[data-expand-pane]") && home?.matches("[data-expanded]")))) return false;
 		const frame = surface.getBoundingClientRect();
 		// Under the pointer, held by its top-left corner as a block's label row would be.
 		const at = canvas.toCanvas({ x: point.x - frame.left, y: point.y - frame.top });
@@ -214,9 +216,10 @@ function create(canvas: CanvasState): BlockDnd {
 			const local = toScreen(canvas.viewport, pointer);
 			const point = frame ? { x: frame.left + local.x, y: frame.top + local.y } : null;
 			// The merge line waits a moment: a block only moved past a note does not flash one on the way.
+			// Aimed again where the pointer is by then, not where it entered the note: it may have moved on since.
 			const retry = () => {
 				const drag = canvas.drag;
-				if (drag?.ids.has(id)) canvas.dragTo(drag.dx, drag.dy, pointer, drag.projectId, drag.into);
+				if (drag?.ids.has(id)) canvas.dragTo(drag.dx, drag.dy, drag.pointer ?? pointer, drag.projectId, drag.into);
 			};
 			const target = point ? dnd.aim(point, carried, { ms: MERGE_DELAY_MS, retry }) : null;
 			// A spec takes anything that can be pointed at; a note only what can become part of it.

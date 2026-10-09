@@ -285,6 +285,7 @@
 		<DialogHeader {title} description={from ? `Starts a new project from the canvas of "${from.title}", ${what}. "${from.title}" stays as it is.` : `Starts a new project ${what}. Linked blocks stay on the workspace canvas.`} />
 		<DialogBody>
 			<InstructionsField
+				autofocus
 				value={instructions}
 				placeholder="What should this project do? e.g. Add bulk select to the asset grid using the sketch and BulkActionBar. Keep Undo."
 				{attachments}

@@ -67,6 +67,7 @@
 		owner?: { name: string; color: string };
 		/** A drag is hovering this block and dropping would act on it. */
 		dropTarget?: boolean;
+		/** Set aside (e.g. hidden from a view): a dashed outline marks it. The content keeps full contrast, so it is not faded. */
 		dimmed?: boolean;
 		/** The block is being moved: it lifts off the canvas and the cursor closes. */
 		dragging?: boolean;
@@ -146,7 +147,6 @@
 		"group/frame absolute rounded-panel transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
 		selected ? "shadow-selected" : dragging ? "shadow-overlay" : "",
-		dimmed && "opacity-45",
 	)}
 	style="left:{x}px;top:{y}px;width:{width}px;height:{height === undefined ? 'auto' : `${height}px`};z-index:{z}"
 	{onpointerdown}
@@ -173,6 +173,10 @@
 		<span data-block-badge data-badge-tone={badgeTone} class={cx(BADGE, "pointer-events-none z-[2]", BADGE_FIT, BADGE_TONES[badgeTone])}>
 			{#if BADGE_ICONS[badgeTone]}<Icon name={BADGE_ICONS[badgeTone]} size={14} class="flex-none" />{/if}<span class="min-w-0 truncate">{badge}</span>
 		</span>
+	{/if}
+
+	{#if dimmed}
+		<span data-dimmed-border class="pointer-events-none absolute -inset-[3px] z-[4] rounded-panel border border-dashed border-line-strong" aria-hidden="true"></span>
 	{/if}
 
 	{#if pinned}

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, setRole, toast } from "./helpers.ts";
+import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast } from "./helpers.ts";
 
 /**
  * The workspace settings dialog: its tabs and their addresses, the settings the old dialog had, limits,
@@ -428,8 +428,9 @@ describe("workspace settings", () => {
 			const second = await closedProject("Pricing survey");
 			const third = await closedProject("Onboarding copy");
 
-			// From the sidebar: Closed → Manage… opens the Projects tab.
-			await alex.locator("[data-closed-section] button").click();
+			// From the projects panel: Closed projects → Manage closed projects opens the Projects tab.
+			await showProjects(alex);
+			await alex.locator("button[data-closed-section]").click();
 			await alex.locator("[data-closed-manage]").click();
 			const projects = panel(alex, "projects");
 			await projects.waitFor(T);
@@ -444,13 +445,14 @@ describe("workspace settings", () => {
 			await until("the open project's size", () => open.first().innerText(), (text) => /\d (B|KB|MB|GB)/.test(text));
 			const row = (ctr: Ctr) => projects.locator(`[data-closed-project='${ctr.slug}']`);
 			expect(await row(first).innerText()).toContain("Launch checklist");
-			expect(await row(first).innerText()).toMatch(/closed (just now|\dm ago)/);
+			expect(await row(first).innerText()).toMatch(/Closed (just now|\dm ago)/);
 
 			// Reopen: it is an open project again, for everyone.
 			await row(first).getByRole("button", { name: "Reopen" }).click();
 			await toast(alex, 'Reopened "Launch checklist"').waitFor(T);
 			await projects.locator(`[data-open-project='${first.slug}']`).waitFor(T);
 			expect(await row(first).count()).toBe(0);
+			await showProjects(hannah);
 			await hannah.locator(`[data-container-row='${first.slug}']`).waitFor(T);
 
 			// Close, from the same tab: the usual confirm, and it is back among the closed ones.

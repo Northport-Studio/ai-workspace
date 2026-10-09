@@ -93,7 +93,8 @@
 			onkeydown={keydown}
 		/>
 	</div>
-	<div bind:this={list} class="min-h-0 flex-1 overflow-auto py-[4px]" role="listbox" aria-label="Files">
+	<!-- A listbox while there is something to pick; the line saying there is nothing is not an option. -->
+	<div bind:this={list} class="min-h-0 flex-1 overflow-auto py-[4px]" role={matches.length ? "listbox" : undefined} aria-label={matches.length ? "Files" : undefined}>
 		{#each matches as path, index (path)}
 			{@const { name, dir } = split(path)}
 			<button

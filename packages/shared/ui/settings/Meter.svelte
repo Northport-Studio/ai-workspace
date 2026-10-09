@@ -30,7 +30,8 @@
 		<div class={cx("h-full", FILL[level])} style="width:{fraction * 100}%"></div>
 	</div>
 	{#if text}
-		<span class="flex flex-none items-center gap-2 whitespace-nowrap tabular-nums">
+		<!-- The status word goes under the reading where the row is narrow, rather than past its edge. -->
+		<span class="flex flex-wrap items-center justify-end gap-x-2 whitespace-nowrap tabular-nums">
 			{text}{#if level === "critical"}<Status variant="plain" tone="danger" label="Near limit" />{:else if level === "warning"}<Status variant="plain" tone="warn" label="High" />{/if}
 		</span>
 	{/if}

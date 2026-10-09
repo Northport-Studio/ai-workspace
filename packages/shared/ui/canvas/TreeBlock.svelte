@@ -92,7 +92,9 @@
 		<span class="min-w-0 flex-1 truncate text-body font-semibold">{title}</span>
 		<span class="flex-none text-small text-fg-muted">{total} {total === 1 ? "node" : "nodes"}</span>
 	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[8px] py-[6px]">
+	<!-- Focusable so the keyboard can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div role="region" aria-label="Nodes of {title}" tabindex="0" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[8px] py-[6px]">
 		{#if nodes.length}
 			<ul class="m-0 flex list-none flex-col p-0">{@render branch(nodes, 0, null)}</ul>
 		{:else}

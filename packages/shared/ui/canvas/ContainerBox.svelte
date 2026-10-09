@@ -86,7 +86,9 @@
 		</span>
 		<span class="text-small text-fg-muted">{worktrees} {worktrees === 1 ? "worktree" : "worktrees"}</span>
 	</div>
-	<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain bg-bg-subtle p-3">
+	<!-- Focusable so the keyboard can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div role="region" aria-label="Linked into {title}" tabindex="0" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain bg-bg-subtle p-3">
 		<span class="flex-none text-small font-medium text-fg-muted">Linked from the workspace, {count(tiles.length)}</span>
 		<div class="grid flex-none auto-rows-max grid-cols-[repeat(auto-fill,minmax(116px,1fr))] content-start gap-2">
 			{#each tiles as item (item.id)}

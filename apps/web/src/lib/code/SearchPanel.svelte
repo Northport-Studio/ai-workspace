@@ -77,7 +77,7 @@
 			{/if}
 		</div>
 	</div>
-	<div class="min-h-0 flex-1 overflow-auto px-[4px] pb-[8px]" role="tree" aria-label="Search results">
+	<div class="min-h-0 flex-1 overflow-auto px-[4px] pb-[8px]" role={results.length ? "tree" : undefined} aria-label={results.length ? "Search results" : undefined}>
 		{#each results as group (group.path)}
 			{@const { name, dir } = split(group.path)}
 			{@const open = !folded.has(group.path)}

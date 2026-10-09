@@ -60,9 +60,9 @@
 </script>
 
 <!-- The provider's page opens in a new tab. -->
-{#snippet open(label: string)}
+{#snippet open(label: string, primary = true)}
 	{#if login.url}
-		<Button variant="primary" size="md" href={login.url} external>{label}<Icon name="external" size={16} /></Button>
+		<Button variant={primary ? "primary" : "secondary"} size="md" href={login.url} external>{label}<Icon name="external" size={16} /></Button>
 	{/if}
 {/snippet}
 
@@ -77,7 +77,8 @@
 			<span class={STEP}>1</span>
 			<div class="flex min-w-0 flex-1 flex-col items-start gap-[9px]">
 				<span class="text-body">Open the {agentName} sign-in page and approve access.</span>
-				{@render open("Open the sign-in page")}
+				<!-- Submit is this view's one primary action. -->
+				{@render open("Open the sign-in page", false)}
 				{#if login.url}<span class="max-w-full select-all truncate font-mono text-small text-fg-muted" title={login.url}>{login.url}</span>{/if}
 			</div>
 		</div>
@@ -87,7 +88,7 @@
 				<span class="text-body">Paste the code it shows you.</span>
 				<div class="flex items-start gap-[8px]">
 					<TextField class="min-w-0 flex-1" size="sm" mono name="agent-login-code" autocomplete="off" placeholder="Paste the code" value={code} oninput={oncodechange} onenter={() => code.trim() && onsubmit()} />
-					<Button variant="primary" size="sm" class="h-[38px]" loading={busy} disabled={!code.trim()} onclick={() => onsubmit()}>Submit</Button>
+					<Button variant="primary" size="lg" loading={busy} disabled={!code.trim()} onclick={() => onsubmit()}>Submit</Button>
 				</div>
 				{#if phase === "verifying"}
 					<div class="flex items-center gap-[8px] text-small {stale ? 'text-warn-text' : 'text-fg-muted'}" role="status">

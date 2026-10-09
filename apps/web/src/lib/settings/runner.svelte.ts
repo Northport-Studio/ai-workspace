@@ -78,7 +78,7 @@ export class RunnerSettings {
 	get note(): string {
 		const workspace = this.#workspace;
 		if (!this.down) return "Moving copies the workspace's files straight to the new runner. It stays where it is until the copy is complete; containers then restart.";
-		if (!workspace.storageConnected) return "This runner is offline and the organization has no storage bucket, so the only copy of this workspace is on that runner. It cannot be moved, and its images and files cannot be shown, until the runner is back. Connecting storage (Settings → Storage) keeps a copy for next time.";
+		if (!workspace.storageConnected) return "This runner is offline and the organization has no storage bucket, so the only copy of this workspace is on that runner. It cannot be moved, and its images and files cannot be shown, until the runner is back. Connecting storage (in Settings, under Storage) keeps a copy for next time.";
 		if (!workspace.lastSyncedAt) return "This runner is offline and nothing of this workspace has reached storage yet, so it cannot be moved until the runner is back.";
 		return `This runner is offline. Moving now restores the copy that reached storage ${relativeTime(workspace.lastSyncedAt)}: anything changed after that, and commits that were not pushed, stay on the old runner.`;
 	}

@@ -53,7 +53,7 @@
 		title={hint}
 		data-reference-chip
 		class={cx(
-			"inline-flex max-w-full items-center gap-1 rounded-control px-1.5 align-baseline text-[length:0.92em] font-medium [overflow-wrap:anywhere]",
+			"inline-flex max-w-full items-center gap-1 rounded-control px-1.5 align-baseline text-[length:max(0.875rem,0.92em)] font-medium [overflow-wrap:anywhere]",
 			missing ? "border border-dashed border-line-strong text-fg-muted line-through decoration-fg-muted" : "bg-surface-hover text-fg",
 			onopen && !missing && "cursor-pointer hover:bg-surface-active",
 		)}

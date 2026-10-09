@@ -120,8 +120,13 @@ const fence = md.renderer.rules.fence!;
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
 	const lang = tokens[idx]!.info.trim().split(/\s+/)[0] ?? "";
 	const label = LANGUAGES[lang.toLowerCase()] ?? (lang ? lang : "Code");
-	return `<div class="code-block"><div class="code-head"><span>${md.utils.escapeHtml(label)}</span><button type="button" class="copy" data-copy>Copy</button></div>${fence(tokens, idx, options, env, self)}</div>`;
+	// The block scrolls sideways when a line is long: it takes focus, so the keyboard can scroll it too.
+	const block = fence(tokens, idx, options, env, self).replace("<pre>", `<pre tabindex="0" aria-label="${md.utils.escapeHtml(label)} code">`);
+	return `<div class="code-block"><div class="code-head"><span>${md.utils.escapeHtml(label)}</span><button type="button" class="copy" data-copy>Copy</button></div>${block}</div>`;
 };
+
+// A wide table scrolls sideways inside its own box: it takes focus, so the keyboard can scroll it too.
+md.renderer.rules.table_open = () => '<table tabindex="0">\n';
 
 /** `../features/canvas` seen from `tutorials/first-project` is `features/canvas`. */
 function resolve(from: string, relative: string): string {

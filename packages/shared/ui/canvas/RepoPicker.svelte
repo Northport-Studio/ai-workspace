@@ -101,6 +101,10 @@
 	/** Everything the arrow keys stop at, top to bottom. */
 	const stops = $derived([...items.map((item) => item.id), ...(canCreate ? [REPO_PICKER_CREATE] : []), ...(canConnect ? [REPO_PICKER_CONNECT] : [])]);
 	const optionId = (id: string) => `${uid}-${id === REPO_PICKER_CREATE ? "create" : id === REPO_PICKER_CONNECT ? "connect" : `o-${id}`}`;
+	/** `activeId` names a row that is on the page: the create row is gone while its name is typed. */
+	const activeShown = $derived(
+		activeId === REPO_PICKER_CREATE ? !!canCreate && !creating : activeId === REPO_PICKER_CONNECT ? !!canConnect && !creating : items.some((item) => item.id === activeId),
+	);
 
 	function searchKey(event: KeyboardEvent) {
 		if (event.key === "Enter") {
@@ -132,9 +136,9 @@
 			type="text"
 			role="combobox"
 			aria-label="Search repositories"
-			aria-expanded="true"
-			aria-controls="{uid}-list"
-			aria-activedescendant={activeId ? optionId(activeId) : undefined}
+			aria-expanded={items.length > 0}
+			aria-controls={items.length > 0 ? `${uid}-list` : undefined}
+			aria-activedescendant={activeId && activeShown ? optionId(activeId) : undefined}
 			aria-autocomplete="list"
 			autocomplete="off"
 			spellcheck="false"
@@ -147,63 +151,66 @@
 		{#if loading}<Spinner size={14} />{:else}<span class="flex-none text-small text-fg-muted">{items.length}</span>{/if}
 	</label>
 
-	<div id="{uid}-list" role="listbox" aria-label="Repositories" class="flex max-h-[min(296px,45vh)] flex-col gap-0.5 overflow-y-auto overscroll-contain p-1">
-		{#each items as item (item.id)}
-			{@const active = item.id === activeId}
-			{@const [before, match, after] = marked(item.name, query)}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<div
-				use:reveal={active}
-				id={optionId(item.id)}
-				role="option"
-				tabindex="-1"
-				aria-selected={active}
-				aria-disabled={busy}
-				data-repo-option={item.name}
-				class={cx("flex cursor-pointer flex-col gap-1 rounded-control px-2.5 py-2 transition-colors duration-150", active ? "bg-surface-hover" : "bg-transparent", busy && busyId !== item.id && "opacity-50")}
-				onpointermove={() => {
-					if (!active) onactive(item.id);
-				}}
-				onclick={() => {
-					if (!busy) onpick(item.id);
-				}}
-			>
-				<span class="flex items-center gap-2">
-					<Icon name={item.private ? "lock" : "github"} size={16} class="flex-none text-fg-muted" />
-					<span class="min-w-0 flex-1 truncate font-mono text-small">{before}{#if match}<mark class="rounded-control bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
-					{#if busyId === item.id}
-						<Spinner size={14} />
-					{:else if item.onCanvas}
-						<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />On the board</span>
-					{/if}
-					{#if item.private !== undefined}<Tag>{item.private ? "Private" : "Public"}</Tag>{/if}
-				</span>
-				<span class="flex items-center gap-1.5 pl-6 text-small text-fg-muted">
-					<span class="min-w-0 flex-1 truncate">{item.description || (item.branch ? `Default branch ${item.branch}` : "No description")}</span>
-					{#if item.description && item.branch}<span class="flex flex-none items-center gap-1 font-mono text-small text-fg-muted"><Icon name="branch" size={14} />{item.branch}</span>{/if}
-				</span>
+	<!-- The listbox holds only options: with none, what stands in for them sits outside it. -->
+	{#if items.length > 0}
+		<div id="{uid}-list" role="listbox" aria-label="Repositories" class="flex max-h-[min(296px,45vh)] flex-col gap-0.5 overflow-y-auto overscroll-contain p-1">
+			{#each items as item (item.id)}
+				{@const active = item.id === activeId}
+				{@const [before, match, after] = marked(item.name, query)}
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
+				<div
+					use:reveal={active}
+					id={optionId(item.id)}
+					role="option"
+					tabindex="-1"
+					aria-selected={active}
+					aria-disabled={busy}
+					data-repo-option={item.name}
+					class={cx("flex cursor-pointer flex-col gap-1 rounded-control px-2.5 py-2 transition-colors duration-150", active ? "bg-surface-hover" : "bg-transparent", busy && busyId !== item.id && "opacity-50")}
+					onpointermove={() => {
+						if (!active) onactive(item.id);
+					}}
+					onclick={() => {
+						if (!busy) onpick(item.id);
+					}}
+				>
+					<span class="flex items-center gap-2">
+						<Icon name={item.private ? "lock" : "github"} size={16} class="flex-none text-fg-muted" />
+						<span class="min-w-0 flex-1 truncate font-mono text-small">{before}{#if match}<mark class="rounded-control bg-accent-subtle text-fg">{match}</mark>{/if}{after}</span>
+						{#if busyId === item.id}
+							<Spinner size={14} />
+						{:else if item.onCanvas}
+							<span class="flex flex-none items-center gap-1 text-small text-fg-muted"><Icon name="check" size={16} />On the board</span>
+						{/if}
+						{#if item.private !== undefined}<Tag>{item.private ? "Private" : "Public"}</Tag>{/if}
+					</span>
+					<span class="flex items-center gap-1.5 pl-6 text-small text-fg-muted">
+						<span class="min-w-0 flex-1 truncate">{item.description || (item.branch ? `Default branch ${item.branch}` : "No description")}</span>
+						{#if item.description && item.branch}<span class="flex flex-none items-center gap-1 font-mono text-small text-fg-muted"><Icon name="branch" size={14} />{item.branch}</span>{/if}
+					</span>
+				</div>
+			{/each}
+		</div>
+	{:else}
+		{#if !loading && !query.trim() && canConnect}
+			<div class="flex flex-col items-start gap-2 px-3.5 py-4 text-small text-fg-muted">
+				<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
+				<button
+					type="button"
+					data-repo-connect-empty
+					disabled={busy}
+					class="inline-flex h-9 flex-none items-center gap-2 whitespace-nowrap rounded-control border border-accent bg-accent px-3.5 text-body font-medium text-accent-contrast transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover disabled:opacity-60"
+					onclick={() => onconnect?.()}
+				>
+					<Icon name="github" size={16} />Connect a repository
+				</button>
 			</div>
 		{:else}
-			{#if !loading && !query.trim() && canConnect}
-				<div class="flex flex-col items-start gap-2 px-2.5 py-3 text-small text-fg-muted">
-					<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
-					<button
-						type="button"
-						data-repo-connect-empty
-						disabled={busy}
-						class="inline-flex h-9 flex-none items-center gap-2 whitespace-nowrap rounded-control border border-accent bg-accent px-3.5 text-body font-medium text-accent-contrast transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover disabled:opacity-60"
-						onclick={() => onconnect?.()}
-					>
-						<Icon name="github" size={16} />Connect a repository
-					</button>
-				</div>
-			{:else}
-				<span class="px-2.5 py-3 text-small text-fg-muted">
-					{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}{emptyText}{/if}
-				</span>
-			{/if}
-		{/each}
-	</div>
+			<span class="px-3.5 py-4 text-small text-fg-muted">
+				{#if loading}Loading repositories…{:else if query.trim()}No repository matches “{query.trim()}”.{:else}{emptyText}{/if}
+			</span>
+		{/if}
+	{/if}
 
 	{#if error}
 		<span role="alert" class="border-t border-line px-3 py-2 text-small text-danger-text">{error}</span>

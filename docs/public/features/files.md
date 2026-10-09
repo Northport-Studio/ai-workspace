@@ -11,7 +11,6 @@ covers:
   - apps/web/src/lib/uploads.ts
   - apps/web/src/lib/code/FileWorkbench.svelte
   - apps/web/src/lib/code/CodeEditor.svelte
-  - apps/web/src/lib/code/CodeToolbar.svelte
   - apps/web/src/lib/code/workbench.svelte.ts
   - apps/web/src/lib/code/highlight.ts
   - apps/web/src/lib/canvas/blocks/File.svelte

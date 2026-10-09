@@ -55,10 +55,11 @@
 
 	const BAR = "flex flex-wrap items-center gap-2.5 rounded-panel border border-line px-4 py-3 text-fg";
 	const TEXT = "min-w-[160px] flex-1 text-body";
-	const BTN = "flex h-9 flex-none items-center gap-1.5 rounded-control px-3.5 text-body font-medium transition-colors duration-150 disabled:opacity-55";
-	const PRIMARY = "border border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover";
-	const SECONDARY = "border border-line-strong bg-surface text-fg hover:bg-surface-hover";
-	const STOP = cx(BTN, "border border-danger bg-surface text-danger-text hover:bg-danger-bg");
+	const BTN = "flex flex-none items-center gap-1.5 rounded-control px-3.5 text-body font-medium transition-colors duration-150 disabled:opacity-55";
+	/** The primary action is 44px tall, as everywhere; the others 36px. */
+	const PRIMARY = "h-11 border border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover";
+	const SECONDARY = "h-9 border border-line-strong bg-surface text-fg hover:bg-surface-hover";
+	const STOP = cx(BTN, "h-9 border border-danger bg-surface text-danger-text hover:bg-danger-bg");
 </script>
 
 {#if mode === "draft"}

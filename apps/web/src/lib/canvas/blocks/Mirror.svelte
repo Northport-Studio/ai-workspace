@@ -29,12 +29,17 @@
 	const KIND: Partial<Record<Block["type"], string>> = { context: "Group", repo: "Repository", chatlog: "Chat log" };
 </script>
 
-<!-- Turned off on this sheet, and drawn only because "Show hidden" is on: faded. -->
-<div class={["h-full min-h-[64px]", block.hidden && "opacity-45"]} data-mirror={view.status} data-mirror-hidden={block.hidden ? "" : undefined}>
+<!-- Turned off on this sheet, and drawn only because "Show hidden" is on: a dashed outline marks it (fading it would fade its text below AA). -->
+<div class="relative h-full min-h-[64px]" data-mirror={view.status} data-mirror-hidden={block.hidden ? "" : undefined}>
+	{#if block.hidden}
+		<span class="pointer-events-none absolute -inset-[3px] z-[1] rounded-panel border border-dashed border-line-strong" aria-hidden="true"></span>
+		<span class="sr-only">Hidden on this sheet.</span>
+	{/if}
 	{#if view.status === "ok" && source}
 		{#if source.type === "note"}
 			<NoteBlock author={source.by ?? "You"}>
 				<RichEditor
+					label="Note"
 					fragment={view.doc.getXmlFragment(noteFragmentName(source.id))}
 					provider={view.provider}
 					user={canvas.user}

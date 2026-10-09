@@ -26,7 +26,9 @@
 	{#if flush}
 		<div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
 	{:else}
-		<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-paper-body>
+		<!-- Focusable so the keyboard can scroll it, also when it holds nothing else that takes focus. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="flex min-h-0 flex-1 flex-col overflow-auto" role="region" aria-label={path ?? "Content"} tabindex="0" data-paper-body>
 			<div class="flex flex-1 flex-col gap-2 px-6 py-5">{@render children()}</div>
 		</div>
 		{#if footer}

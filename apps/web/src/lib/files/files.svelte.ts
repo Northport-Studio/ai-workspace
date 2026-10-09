@@ -354,6 +354,9 @@ export class WorkspaceFiles {
 			const title = nameOf(file.path);
 			const by = firstName(this.session.user.name);
 			const block: Block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by }, "files");
+			// A Files view of this tab following the same canvas (`watchCanvas`) is not sent this tab's own update back: it marks the file now.
+			const key = canvas ?? "";
+			if (this.#watchers.has(key)) this.#watched.set(key, readBlocks(doc));
 			return { id: block.id, existing: false };
 		} catch {
 			return null;

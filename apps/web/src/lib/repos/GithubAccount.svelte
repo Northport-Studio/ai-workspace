@@ -12,9 +12,11 @@
 		onleave?: () => void;
 		/** Leaving failed: the browser is still here. */
 		onstay?: () => void;
+		/** Connect is the view's primary action. Off where another step comes first (setup, before the GitHub App is installed). */
+		primary?: boolean;
 	}
 
-	let { github, next, onleave, onstay }: Props = $props();
+	let { github, next, onleave, onstay, primary = true }: Props = $props();
 
 	const me = $derived(github.me);
 	let tokenOpen = $state(false);
@@ -104,7 +106,7 @@
 		{:else if me?.connected}
 			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if github.configured}
-			<Button variant="primary" size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
+			<Button variant={primary ? "primary" : "secondary"} size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
 			{#if !tokenOpen}<Button variant="secondary" size="sm" onclick={() => (tokenOpen = true)}>Use a token instead</Button>{/if}
 		{/if}
 	{/snippet}
@@ -124,7 +126,7 @@
 					oninput={(v) => ((token = v), (tokenError = null))}
 					onenter={saveToken}
 				/>
-				<Button variant="primary" size="sm" class="h-[38px]" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
+				<Button variant="primary" size="lg" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
 				{#if github.configured || renew}<Button variant="ghost" size="sm" class="h-[38px]" onclick={() => ((tokenOpen = false), (token = ""), (tokenError = null))}>Cancel</Button>{/if}
 			</div>
 			<span class="text-small text-fg-muted">A fine-grained or classic token that can read and write the repositories' contents and pull requests. It is stored encrypted and used only for your own actions.</span>

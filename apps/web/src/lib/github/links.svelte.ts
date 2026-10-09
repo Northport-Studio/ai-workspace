@@ -248,7 +248,7 @@ function describe(peek: GithubPeek): GithubPeekView {
 				heading: peek.title,
 				context: `${peek.fullName} #${peek.number}`,
 				state: peek.draft && peek.state === "open" ? "draft" : peek.state,
-				details: [peek.author, `${peek.headRef} → ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
+				details: [peek.author, `${peek.headRef} into ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
 			};
 		case "issue":

@@ -2,6 +2,7 @@
 	/* The docs header's search field: "/" or a click opens the palette over the page. */
 	import { CommandPalette, Icon } from "@yard/shared/ui";
 	import { isTyping } from "#lib/hotkeys.svelte.ts";
+	import { untrack } from "svelte";
 	import type { DocSearchEntry } from "./docs.ts";
 	import { DocsSearch } from "./search.svelte.ts";
 
@@ -10,7 +11,8 @@
 	}
 
 	let { index }: Props = $props();
-	const search = new DocsSearch(index);
+	// The index is built once with the site: read once.
+	const search = new DocsSearch(untrack(() => index));
 
 	function keydown(event: KeyboardEvent) {
 		if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || search.open || isTyping(event.target)) return;

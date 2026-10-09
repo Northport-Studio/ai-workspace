@@ -1,6 +1,6 @@
 <script lang="ts" module>
-	/** Fixed fills, darkest first (the names are historical); `muted` is for what is set aside (archived, free). */
-	export type StackedTone = "violet" | "orange" | "blue" | "muted";
+	/** Fixed grey fills, darkest first; `muted` is for what is set aside (archived, free). */
+	export type StackedTone = "darkest" | "dark" | "mid" | "muted";
 
 	export interface StackedSegment {
 		id: string;
@@ -29,7 +29,7 @@
 
 	let { segments, label, total, stale = false }: Props = $props();
 
-	const TONES: Record<StackedTone, string> = { violet: "bg-gray-12", orange: "bg-gray-10", blue: "bg-gray-8", muted: "bg-gray-6" };
+	const TONES: Record<StackedTone, string> = { darkest: "bg-gray-12", dark: "bg-gray-10", mid: "bg-gray-8", muted: "bg-gray-6" };
 	const shown = $derived(segments.filter((segment) => segment.value > 0));
 	const whole = $derived(Math.max(total ?? 0, shown.reduce((sum, segment) => sum + segment.value, 0)));
 	/** The segment under the pointer (or focused in the legend): the others step back. */

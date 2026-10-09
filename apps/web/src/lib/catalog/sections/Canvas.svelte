@@ -429,7 +429,7 @@
 			y={56}
 			width={230}
 			selected={frameSelected === "fr2"}
-			badge="IN 2 PROJECTS"
+			badge="In 2 projects"
 			badgeLabel={'Linked into "Bulk select in the asset library", "Billing banner copy"'}
 			onbadge={() => (lastAction = "badge: projects menu")}
 			resizable
@@ -457,7 +457,7 @@
 			y={200}
 			width={200}
 			selected={false}
-			badge={'DONE IN "BULK SELECT IN THE ASSET LI…"'}
+			badge={'Done in "Bulk select in the asset li…"'}
 			badgeTone="green"
 			badgeLabel={'Done in "Bulk select in the asset library", PR #12 merged'}
 			onbadge={() => (lastAction = "badge: done menu")}
@@ -1023,7 +1023,7 @@
 </Demo>
 
 <Demo name="DropGhost" note="where a block dragged out of a group would land; still over its own group" surface="canvas">
-	<div class="relative h-[130px] w-full">
+	<div class="relative h-[130px] w-full overflow-hidden">
 		<DropGhost x={10} y={10} width={280} height={110} title="Open questions" hint="Release to put it on the canvas" />
 		<DropGhost x={320} y={10} width={240} height={90} title="support.northport.dev/t/4471" hint="Drag it outside the group to take it out" tone="idle" />
 	</div>
@@ -1153,7 +1153,7 @@
 </Demo>
 
 <Demo name="PresenceCursor" note="other people on the canvas" surface="canvas">
-	<div class="relative h-[110px] w-full">
+	<div class="relative h-[110px] w-full overflow-hidden">
 		<PresenceCursor x={40} y={20} name="Hannah" colorClass="bg-avatar-2" textClass="text-fg" />
 		<PresenceCursor x={220} y={50} name="Sam Ortiz" colorClass="bg-avatar-3" textClass="text-fg" />
 		<PresenceCursor x={420} y={24} name="Priya" colorClass="bg-avatar-4" />

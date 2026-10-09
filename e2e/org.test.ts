@@ -177,14 +177,14 @@ describe("organization", () => {
 		const ws = await archivedWorkspace("Old notes");
 		const page = await open("alex", `/:org`);
 		try {
-			await page.click("button:has-text('ARCHIVED')");
+			await page.click("details[data-archived] > summary");
 			const row = page.locator(`[data-archived='${ws.slug}']`);
 			await row.waitFor(T);
 
 			// The test stack has no bucket: without a stored copy the page says so and offers Recover only.
 			await row.getByRole("link", { name: "View" }).click();
 			await page.waitForSelector("[data-archived-view='empty'] >> text=Nothing to view", T);
-			expect(await page.locator("[data-panel='terminal'], [aria-label='Show chat'], [aria-label='Workspace settings']").count()).toBe(0);
+			expect(await page.locator("[data-panel='terminal'], [data-chat-window], [aria-label='Workspace settings']").count()).toBe(0);
 
 			// With a stored copy (served here in place of the bucket), the canvas shows, read-only.
 			const snapshot = {
@@ -218,7 +218,7 @@ describe("organization", () => {
 		const ws = await archivedWorkspace("Launch plan");
 		const page = await open("alex", `/:org`);
 		try {
-			await page.click("button:has-text('ARCHIVED')");
+			await page.click("details[data-archived] > summary");
 			await page.locator(`[data-archived='${ws.slug}']`).getByRole("button", { name: "Recover" }).click();
 			await page.waitForSelector(`[data-workspace='${ws.slug}']`, T);
 			await page.waitForSelector(`[data-workspace='${ws.slug}'][data-status='ready']`, { timeout: 60_000 });

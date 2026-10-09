@@ -142,12 +142,16 @@ describe("the Files view of the workspace", () => {
 	test(
 		"Add to canvas makes a file block for the file where it is, once, as one undo step; the block opens the file",
 		journey("files-view-add-once", pages, async () => {
+			// A clean start: whatever the seed left unsaved is saved, so the add is the only change after it.
+			const history = () => e2e.api<{ dirty: string[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/history`);
+			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/history/save`, { json: { message: "Before the add" } });
+			await until("a clean history", history, (h) => h.dirty.length === 0);
 			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			const before = await topCount(page);
 			await openFiles();
 			await row("notes-from-agent.md").hover();
-			await row("notes-from-agent.md").getByRole("button", { name: "Add notes-from-agent.md to canvas" }).click();
+			await row("notes-from-agent.md").locator(`button[aria-label="Add notes-from-agent.md to canvas"]`).click();
 			const added = toast(page, /Added notes-from-agent\.md to the workspace canvas/);
 			await added.waitFor(T);
 			// It points at the file where it is: nothing was copied.
@@ -167,14 +171,25 @@ describe("the Files view of the workspace", () => {
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			await until("one more block", () => topCount(page), (n) => n === before + 1);
 
-			// One undo step takes it away, one redo brings it back.
+			// Added while the board was not open, it is not a step of this board's own: Undo takes back what was saved before
+			// the board was opened, newest first. Once the add is saved (the runner's autosave) and the board opened again,
+			// one undo step takes it away, one redo brings it back.
+			await until("the add is saved to history", history, (h) => h.dirty.length === 0, 40_000);
+			await page.reload({ waitUntil: "domcontentloaded" });
+			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+			await until("the block is there", () => topCount(page), (n) => n === before + 1);
 			await page.locator("[data-canvas]").focus();
 			await page.keyboard.press("Control+z");
 			await until("the block is undone", () => topCount(page), (n) => n === before);
 			await page.keyboard.press("Control+Shift+z");
 			await until("the block is back", () => topCount(page), (n) => n === before + 1);
 
-			// "Open in Files" on the block shows the file in the Files view.
+			// "Open in Files" on the block shows the file in the Files view. The floating chat is minimised first: it sits over the board's corner.
+			const chatOpen = page.locator("[data-chat-window='open']");
+			if (await chatOpen.count()) {
+				await chatOpen.getByRole("button", { name: "Minimise chat" }).click();
+				await page.locator("[data-chat-window='minimised']").waitFor(T);
+			}
 			await blockWith(page, "notes-from-agent.md").click({ position: { x: 20, y: 12 } });
 			await page.locator("[aria-label='Block actions']").getByRole("button", { name: "Open in Files" }).click();
 			await page.waitForURL(/\/files\?path=notes-from-agent\.md/, T);
@@ -194,7 +209,7 @@ describe("the Files view of the workspace", () => {
 			await openFiles();
 			await row("handoff.md").waitFor(T);
 			await row("handoff.md").hover();
-			await tree().getByRole("button", { name: "Add handoff.md to canvas" }).click();
+			await tree().locator(`button[aria-label="Add handoff.md to canvas"]`).click();
 			const note = toast(page, /Added handoff\.md to the workspace canvas/);
 			await note.waitFor(T);
 			await note.getByRole("button", { name: "Show on canvas" }).click();
@@ -214,7 +229,7 @@ describe("the Files view of the workspace", () => {
 			await row("uploads").waitFor(T);
 			if ((await row("uploads/diagram.png").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
 			await row("uploads/diagram.png").hover();
-			await row("uploads/diagram.png").getByRole("button", { name: "Add diagram.png to canvas" }).click();
+			await row("uploads/diagram.png").locator(`button[aria-label="Add diagram.png to canvas"]`).click();
 			const note = toast(page, /Added diagram\.png to the workspace canvas/);
 			await note.waitFor(T);
 			await note.getByRole("button", { name: "Show on canvas" }).click();
@@ -264,7 +279,7 @@ describe("previews of files on the canvas", () => {
 	async function addFromTree(name: string) {
 		await row(name).waitFor(T);
 		await row(name).hover();
-		await row(name).getByRole("button", { name: `Add ${name} to canvas` }).click();
+		await row(name).locator(`button[aria-label="Add ${name} to canvas"]`).click();
 		await row(name).locator("[title='On the canvas']").waitFor(T);
 	}
 
@@ -451,10 +466,11 @@ describe("between a project and the workspace", () => {
 			await openFiles(`c/${slug}?tab=files`);
 			if ((await row("uploads/findings-q3.md").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
 			await row("uploads/findings-q3.md").hover();
-			await row("uploads/findings-q3.md").getByRole("button", { name: "Add findings-q3.md to canvas" }).click();
-			// Onto the project's canvas, the tab beside Files.
+			await row("uploads/findings-q3.md").locator(`button[aria-label="Add findings-q3.md to canvas"]`).click();
+			// Onto the project's board, opened from its Context tab.
 			await row("uploads/findings-q3.md").locator("[title='On the canvas']").waitFor(T);
-			await page.locator("[data-view-tab='canvas']").click();
+			await page.locator("[data-view-tab='context']").click();
+			await page.getByRole("button", { name: "Arrange on a board" }).click();
 			await page.locator("[data-canvas][data-sync='synced']").waitFor(T);
 			const made = page.locator(TOP, { hasText: "findings-q3.md" }).first();
 			await made.waitFor(T);
@@ -555,7 +571,7 @@ describe("without the runner", () => {
 			await openFiles();
 			await row("notes-from-agent.md").waitFor(T);
 			await e2e.stack.runner.stop();
-			await until("nothing can be added", () => tree().getByRole("button", { name: /^Add .* to canvas$/ }).count(), (n) => n === 0, 20_000);
+			await until("nothing can be added", () => tree().locator("button[aria-label^='Add '][aria-label$=' to canvas']").count(), (n) => n === 0, 20_000);
 			await openMenu("notes-from-agent.md");
 			expect(await menuItem("The runner is offline.").isDisabled()).toBe(true);
 			await page.keyboard.press("Escape");
@@ -563,7 +579,7 @@ describe("without the runner", () => {
 
 			await e2e.stack.runner.start();
 			await row("notes-from-agent.md").hover();
-			await row("notes-from-agent.md").getByRole("button", { name: "Add notes-from-agent.md to canvas" }).waitFor({ timeout: 30_000 });
+			await row("notes-from-agent.md").locator(`button[aria-label="Add notes-from-agent.md to canvas"]`).waitFor({ timeout: 30_000 });
 		}),
 		120_000,
 	);

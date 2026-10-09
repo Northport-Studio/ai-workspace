@@ -264,9 +264,9 @@ export class ResourcesState {
 		const disk = this.usage?.disk;
 		if (!disk) return [];
 		return [
-			{ id: "workspace", label: "Workspace files", value: disk.workspaceBytes, text: bytes(disk.workspaceBytes), tone: "violet" },
-			{ id: "repos", label: "Repositories", value: disk.reposBytes, text: bytes(disk.reposBytes), tone: "orange" },
-			...disk.projects.map((project): StackedSegment => ({ id: `project:${project.slug}`, label: this.#title(project.slug), value: project.bytes, text: bytes(project.bytes), tone: "blue" })),
+			{ id: "workspace", label: "Workspace files", value: disk.workspaceBytes, text: bytes(disk.workspaceBytes), tone: "darkest" },
+			{ id: "repos", label: "Repositories", value: disk.reposBytes, text: bytes(disk.reposBytes), tone: "dark" },
+			...disk.projects.map((project): StackedSegment => ({ id: `project:${project.slug}`, label: this.#title(project.slug), value: project.bytes, text: bytes(project.bytes), tone: "mid" })),
 			{ id: "archived", label: "Closed projects", value: disk.archivedBytes, text: bytes(disk.archivedBytes), tone: "muted" },
 		];
 	}

@@ -107,6 +107,7 @@
 				{#if picked.type === "note" && pickedFragment}
 					<div class="paper min-h-full bg-surface py-[14px] pl-[26px] pr-4 text-fg">
 						<RichEditor
+							label="Note"
 							fragment={pickedFragment}
 							provider={canvas.provider}
 							user={canvas.user}

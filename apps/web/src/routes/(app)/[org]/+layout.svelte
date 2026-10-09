@@ -109,7 +109,7 @@
 {:else}
 	<div class="flex min-h-screen flex-col bg-bg text-fg">
 		{#if !inWorkspace}
-			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} onsearch={() => palette.show()}>
+			<AppTopBar {nav} orgSlug={slug} org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null} {admin} {links} home={path === base} onsearch={() => palette.show()}>
 				{#snippet menus()}
 					<NavMenu
 						id="runners"

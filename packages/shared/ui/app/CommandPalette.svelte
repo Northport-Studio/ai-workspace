@@ -116,9 +116,9 @@
 				oninput={(event) => oninput(event.currentTarget.value)}
 				type="text"
 				role="combobox"
-				aria-expanded="true"
+				aria-expanded={count > 0}
 				aria-haspopup="listbox"
-				aria-controls={`${id}-list`}
+				aria-controls={count > 0 ? `${id}-list` : undefined}
 				aria-activedescendant={count > 0 ? `${id}-row-${selected}` : undefined}
 				aria-autocomplete="list"
 				aria-label="Search commands"
@@ -128,7 +128,8 @@
 				class="min-w-0 flex-1 border-none bg-transparent p-0 text-body text-fg outline-none placeholder:text-fg-muted"
 			/>
 		</label>
-		<div bind:this={list} id={`${id}-list`} role="listbox" aria-label="Commands" class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1.5">
+		<!-- A listbox while there is something to pick; the "Nothing matches" line is not an option. -->
+		<div bind:this={list} id={`${id}-list`} role={count > 0 ? "listbox" : undefined} aria-label={count > 0 ? "Commands" : undefined} class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-1.5">
 			{#each sections as section, s (section.section)}
 				{@const offset = sections.slice(0, s).reduce((sum, before) => sum + before.items.length, 0)}
 				<div role="group" aria-labelledby={`${id}-group-${s}`} class="flex flex-col" data-palette-section={section.section}>
@@ -152,7 +153,7 @@
 					{/each}
 				</div>
 			{:else}
-				<div class="px-2.5 py-3.5 text-body text-fg-muted" role="presentation">{query.trim() ? `Nothing matches “${query.trim()}”.` : "Type to search."}</div>
+				<div class="px-2.5 py-3.5 text-body text-fg-muted">{query.trim() ? `Nothing matches “${query.trim()}”.` : "Type to search."}</div>
 			{/each}
 		</div>
 		<div class="hidden flex-none items-center gap-4 border-t border-line px-4 py-2 text-small text-fg-muted min-[640px]:flex">
