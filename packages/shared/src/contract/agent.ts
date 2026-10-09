@@ -301,6 +301,10 @@ export const ChatUsage = z
 	.meta({ id: "ChatUsage" });
 export type ChatUsage = z.infer<typeof ChatUsage>;
 
+/** A project created from a chat with `yard project create`, and its place in the web app (`href`, a path). */
+export const ChatFollowUp = z.object({ containerId: z.string(), slug: z.string(), title: z.string(), href: z.string() }).meta({ id: "ChatFollowUp" });
+export type ChatFollowUp = z.infer<typeof ChatFollowUp>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -351,6 +355,8 @@ export const ChatMessage = z
 		memory: ChatMemoryNotice.nullable(),
 		/** System lines saying the project's box is small for heavy checks. */
 		resources: ChatResourcesNotice.nullable().default(null),
+		/** A system line saying an agent created a follow-up project from this chat (`yard project create`): where it is. */
+		followUp: ChatFollowUp.optional(),
 		/** Agent messages: what the turn used. Null on older messages and on turns that never reached the agent. */
 		turnUsage: ChatTurnUsage.nullable(),
 		createdAt: z.string(),

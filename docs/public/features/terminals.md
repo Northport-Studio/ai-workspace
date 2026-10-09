@@ -5,7 +5,7 @@ description: Open a shell in a workspace or a project's container from the foote
 section: How-to
 group: Run a project
 order: 9
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/terminal/**
   - apps/web/src/lib/workspace/BottomArea.svelte
@@ -93,7 +93,8 @@ browsers connect to it directly:
 
 1. On the runner machine, run `yard runner direct set --listen <host:port>`
    (with `--cert` and `--key`, or behind your own HTTPS proxy).
-2. In Yard, open **Runners**, choose **Settings** on the runner, and enter
+2. In Yard, choose the runner in the **Runners** menu (or **Settings** on
+   it on the Runners page) to open its settings, and enter
    its https address under **Own address**. Choose **Save**, then **Check**.
 
 The settings say whether the address "answers as this runner". This works

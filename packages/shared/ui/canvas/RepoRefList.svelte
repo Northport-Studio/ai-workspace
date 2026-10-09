@@ -63,7 +63,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col text-fg" data-repo-refs={noun}>
 	{#if searchable}
-		<label class="flex flex-none items-center gap-2 border-b border-line px-[14px] py-2">
+		<label data-field="inset" class="flex flex-none items-center gap-2 border-b border-line px-[14px] py-2">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<input
 				type="text"

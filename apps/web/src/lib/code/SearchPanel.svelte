@@ -58,7 +58,7 @@
 			spellcheck="false"
 			autocomplete="off"
 			maxlength={200}
-			class={cx("w-full rounded-control border px-[7px] py-[5px] font-mono text-small outline-none", paper ? "border-line-strong bg-surface text-fg focus:border-accent" : "border-line bg-surface text-fg focus:border-accent")}
+			class={cx("w-full rounded-control border px-[7px] py-[5px] font-mono text-small", paper ? "border-line-strong bg-surface text-fg" : "border-line bg-surface text-fg")}
 			oninput={(event) => oninput(event.currentTarget.value)}
 			onkeydown={(event) => {
 				if (event.key === "Enter") {

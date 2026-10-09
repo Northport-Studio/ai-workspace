@@ -1,24 +1,45 @@
 <script lang="ts">
+	/*
+	 * The account pages are tabs of the account settings dialog now. An old address (`/account/security`,
+	 * `/account#agents`, GitHub coming back to `/account/github?github=…`) opens that tab over the dashboard of the
+	 * organization open last. Without an organization there is no dashboard: the dialog opens here, on its own.
+	 */
+	import { onMount } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Icon, PageHeader, SettingsLayout } from "@yard/shared/ui";
+	import { Spinner } from "@yard/shared/ui";
+	import AccountSettingsDialog from "#lib/account/AccountSettingsDialog.svelte";
+	import { accountTabFromPath, ACCOUNT_PARAM, parseAccountTab } from "#lib/account/tabs.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { ACCOUNT_SECTIONS } from "#lib/state/settings-sections.ts";
+	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 
 	let { children } = $props();
 
-	const path = $derived(page.url.pathname.replace(/\/$/, "") || "/");
-	const items = $derived(ACCOUNT_SECTIONS.map((section) => ({ id: section.id, label: section.label, href: section.path, active: path === section.path })));
+	/** Set when there is no organization to go to: the dialog is shown on this page. */
+	let standalone = $state(false);
+
+	onMount(() => {
+		const tab = accountTabFromPath(page.url.pathname, location.hash);
+		const last = localStorage.getItem(LAST_ORG_KEY);
+		const slug = auth.orgs.find((o) => o.slug === last)?.slug ?? auth.orgs[0]?.slug;
+		if (!slug) {
+			standalone = true;
+			if (page.url.searchParams.get(ACCOUNT_PARAM) !== tab) void goto(`${page.url.pathname}?${ACCOUNT_PARAM}=${tab}`, { replaceState: true });
+			return;
+		}
+		const params = new URLSearchParams({ [ACCOUNT_PARAM]: tab });
+		const github = page.url.searchParams.get("github");
+		if (github) params.set("github", github);
+		void goto(`/${slug}?${params}`, { replaceState: true });
+	});
+
+	const tab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)) ?? "profile");
 </script>
 
-<!-- The same frame as an organization's settings: the page header, the sections on the left, the open one beside them. -->
-<div class="min-h-screen bg-bg text-fg">
-	<div class="mx-auto box-content flex max-w-[1100px] flex-col gap-[22px] px-[16px] pb-[60px] pt-[24px] md:px-[32px] md:pt-[36px]" data-page="account">
-		<a href="/app" class="-mb-[8px] inline-flex min-h-6 items-center gap-1 self-start text-small text-fg-muted no-underline hover:text-fg"><Icon name="chevron-left" size={16} />Back to app</a>
-		<PageHeader title="Account" description={auth.user ? `Signed in as ${auth.user.email}.` : undefined} />
-		{#if auth.user}
-			<SettingsLayout {items} label="Account">
-				<div class="flex w-full max-w-[640px] flex-col gap-3">{@render children()}</div>
-			</SettingsLayout>
-		{/if}
-	</div>
-</div>
+{#if standalone}
+	<div class="min-h-screen bg-bg"></div>
+	<AccountSettingsDialog {tab} ontab={(next) => goto(`${page.url.pathname}?${ACCOUNT_PARAM}=${next}`, { replaceState: true })} onclose={() => goto("/app")} />
+{:else}
+	<div class="grid min-h-screen place-items-center bg-bg"><Spinner size={20} /></div>
+{/if}
+<div class="hidden">{@render children()}</div>

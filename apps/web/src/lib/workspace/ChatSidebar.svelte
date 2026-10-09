@@ -3,7 +3,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, Spinner, Status, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -35,9 +35,13 @@
 		minimised?: boolean;
 		/** The bar's expand button (or ⇧⌘J): the window opens again. */
 		onexpand?: () => void;
+		/** The window is at the full height of the view. */
+		expanded?: boolean;
+		/** Expand / Restore: full height, or back to its size. */
+		ontogglefull?: () => void;
 	}
 
-	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand }: Props = $props();
+	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand, expanded = false, ontogglefull }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -156,10 +160,10 @@
 					: null
 				: hostKind === "org"
 					? org.isAdmin
-						? `/${session.orgSlug}/runners?settings=${workspace.runner.id}`
+						? `/${session.orgSlug}/runners?runner=${workspace.runner.id}`
 						: null
 					: // Only its owner finds a personal runner in their list; for anyone else the page just opens.
-						`/${session.orgSlug}/runners?settings=${workspace.runner.id}`,
+						`/${session.orgSlug}/runners?runner=${workspace.runner.id}`,
 	);
 	// A command killed for memory, or a box said to be small: the limits are on Settings → Resources, which owners
 	// change; in a project's chat, at that project's own limits.
@@ -342,9 +346,18 @@
 	);
 
 	// A project's conversation can be put on the workspace canvas as a chat-log block. Nothing does that by itself.
-	const hasLog = $derived(!!scopeContainer?.chatLogBlockId);
-	const exporting = $derived(!!scopeContainer && !!session.containerState?.isBusy(scopeContainer.id, "chatlog"));
-	const canExport = $derived(!!scopeContainer && session.canEdit);
+	// The text box grows to 40% of the window at most, and never so far that the feed gets less than 96px or Send is hidden.
+	let frameHeight = $state(0);
+	let headHeight = $state(0);
+	let tabsHeight = $state(0);
+	/** What the composer area takes besides its text box: padding, the toolbar row and a line of context. */
+	const COMPOSER_CHROME = 24 + 46 + 28;
+	const composerMax = $derived(frameHeight > 0 ? Math.min(Math.round(frameHeight * 0.4), frameHeight - headHeight - tabsHeight - 96 - COMPOSER_CHROME) : undefined);
+
+	/** The head's "…" menu: clearing the conversation, and starting one's own chat from someone else's. */
+	let moreAnchor = $state.raw<HTMLElement | null>(null);
+	const canStartOwn = $derived(canAct && !!chat && !chat.mine && chat.loaded);
+	const canClear = $derived(canAct && !!chat?.mine);
 
 	function removeChip(id: string) {
 		chat?.removeContext(id);
@@ -431,10 +444,11 @@
 		{/if}
 	</div>
 {:else}
-<div class="flex h-full min-h-0 w-full flex-col bg-surface" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
+<div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		class="flex flex-none cursor-grab items-center gap-1 border-b border-line py-1.5 pl-4 pr-2 active:cursor-grabbing"
+		bind:clientHeight={headHeight}
 		data-chat-header
 		onpointerdown={(event) => {
 			if (!(event.target as Element).closest("button, a, input, [role='button']")) ondragstart?.(event);
@@ -446,30 +460,19 @@
 			{@const usage = chat.usage}
 			<UsageMeter totals={usage.totals} windows={usage.limits?.windows ?? []} observedAt={usage.limits?.observedAt ?? null} {now} open={usageOpen} ontoggle={(open) => ((usageOpen = open), open && (now = Date.now()))} />
 		{/if}
-		{#if canAct && chat && !chat.mine && chat.loaded}
-			{@const current = chat}
-			<span data-chat-start-own>
-				<IconButton label="Start my own chat from this one" disabled={blocked !== null || current.forking} onclick={() => current.startOwn(agent.choice)}><Icon name="branch" size={16} /></IconButton>
-			</span>
+		{#if canStartOwn || canClear}
+			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
-		{#if canAct && chat?.mine}
-			<span data-chat-clear>
-				<IconButton label="Clear conversation" disabled={!clearable || tabs.working} onclick={clearChat}><Icon name="trash" size={16} /></IconButton>
-			</span>
-		{/if}
-		{#if canExport && scopeContainer}
-			{@const target = scopeContainer}
-			<span data-chat-log-button={hasLog ? "show" : "add"}>
-				<IconButton label={hasLog ? "Show chat log on the board" : "Add chat log to the board"} disabled={exporting} onclick={() => void session.chatLogToCanvas(target.id)}>
-					{#if exporting}<Spinner size={9} />{:else}<Icon name={hasLog ? "expand" : "upload"} size={16} />{/if}
-				</IconButton>
-			</span>
+		{#if ontogglefull}
+			<IconButton label={expanded ? "Restore chat size" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "minimize" : "expand"} size={18} /></IconButton>
 		{/if}
 		<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
 	</div>
 
 	{#if tabList.length > 1 || (canAct && tabList.length > 0)}
-		<ChatTabs tabs={tabList} selected={tabs.selectedId} busy={tabs.working} onselect={(id) => tabs.select(id)} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
+		<div class="flex-none" bind:clientHeight={tabsHeight}>
+			<ChatTabs tabs={tabList} selected={tabs.selectedId} busy={tabs.working} onselect={(id) => tabs.select(id)} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
+		</div>
 	{/if}
 
 	{#if !chat}
@@ -477,8 +480,8 @@
 			{#if tabs.error}<span class="px-[16px] text-center text-small">{tabs.error}</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
-	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. -->
-	<div class="relative flex min-h-0 flex-1 flex-col">
+	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
+	<div class="relative flex min-h-24 flex-1 flex-col" data-chat-feed-area>
 	<div class="flex min-h-0 flex-1 flex-col" inert={!!chat.openSubagent}>
 	{#key chat}
 		<ChatFeed {chat} {me} {intro} onanswer={answer} fileHref={hrefOf} fileSrc={srcOf} onfileopen={fileOpened} {peek} {github} {githubPlace} {canStartNow} {limitHref} {memoryHref} canStopSubagents={blocked === null} runnerOnline={session.runnerOnline}>
@@ -500,29 +503,32 @@
 	{/if}
 
 	{#if chat}
-	<div class="flex flex-none flex-col gap-[8px] border-t border-line p-[12px]">
-		{#if chat.forkAsk}
-			{@const ask = chat.forkAsk}
-			<ChatForkConfirm owner={ask.owner} answering={ask.kind === "answer"} busy={chat.forking} oncancel={() => chat.cancelFork()} onconfirm={() => void chat.confirmFork()} />
-		{/if}
-		{#if chat.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
-			<Banner tone="red">
-				{chat.problem.message}
-				{#snippet action()}
-					<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
-				{/snippet}
-			</Banner>
-		{/if}
-		{#if blocked}
-			<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
-		{:else if continuing && !continueNoteSeen && !chat.forkAsk}
-			{@const owner = chat.owner?.name ?? "them"}
-			<p class="m-0 flex items-start gap-[6px] text-small text-fg-muted" role="note" data-chat-continue-note>
-				<span class="min-w-0 flex-1">You're continuing {owner}'s chat on your own agent account. The agent sees the messages, not {owner}'s session.</span>
-				<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
-			</p>
-		{/if}
-		<ContextChips chips={chat.context} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} onremove={removeChip} />
+	<!-- Shrinks before the feed does: notes and context scroll in what is left, the box and its Send button always show. -->
+	<div class="flex min-h-0 flex-col gap-[8px] border-t border-line p-[12px]" data-chat-composer-area>
+		<div class="flex min-h-0 shrink flex-col gap-[8px] overflow-y-auto empty:hidden">
+			{#if chat.forkAsk}
+				{@const ask = chat.forkAsk}
+				<ChatForkConfirm owner={ask.owner} answering={ask.kind === "answer"} busy={chat.forking} oncancel={() => chat.cancelFork()} onconfirm={() => void chat.confirmFork()} />
+			{/if}
+			{#if chat.problem && chat.problem.code !== "agent_not_connected" && chat.problem.code !== "container_deleted"}
+				<Banner tone="red">
+					{chat.problem.message}
+					{#snippet action()}
+						<IconButton label="Dismiss" size={24} onclick={() => chat.dismissProblem()}><Icon name="close" size={16} /></IconButton>
+					{/snippet}
+				</Banner>
+			{/if}
+			{#if blocked}
+				<p class="m-0 text-small text-fg-muted" role="note" data-chat-blocked>{blocked}</p>
+			{:else if continuing && !continueNoteSeen && !chat.forkAsk}
+				{@const owner = chat.owner?.name ?? "them"}
+				<p class="m-0 flex items-start gap-[6px] text-small text-fg-muted" role="note" data-chat-continue-note>
+					<span class="min-w-0 flex-1">You're continuing {owner}'s chat on your own agent account. The agent sees the messages, not {owner}'s session.</span>
+					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
+				</p>
+			{/if}
+			<ContextChips chips={chat.context} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} onremove={removeChip} />
+		</div>
 		<Composer
 			value={chat.draft}
 			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
@@ -543,6 +549,7 @@
 			onsteerqueued={blocked ? undefined : (id) => void chat.steer(id)}
 			onsteer={blocked || !chat.mine || !chat.live?.canSteer ? undefined : () => void chat.steerDraft(agent.choice)}
 			{commands}
+			maxHeight={composerMax}
 			files={files?.paths ?? []}
 			onmention={mention}
 			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
@@ -555,6 +562,18 @@
 <svelte:window onfocus={() => actionsState.refresh()} />
 
 <AgentConnectDialogs state={actionsState} runnersHref={`/${session.orgSlug}/runners`} />
+
+{#if moreAnchor && chat}
+	{@const current = chat}
+	<Menu anchor={moreAnchor} placement="bottom-end" width={240} label="Chat actions" onclose={() => (moreAnchor = null)}>
+		{#if canStartOwn}
+			<MenuItem disabled={blocked !== null || current.forking} onselect={() => current.startOwn(agent.choice)}>Start my own chat from this one</MenuItem>
+		{/if}
+		{#if canClear}
+			<MenuItem tone="danger" disabled={!clearable || tabs.working} onselect={clearChat}>Clear conversation</MenuItem>
+		{/if}
+	</Menu>
+{/if}
 
 {#if confirming}
 	<ConfirmDialog

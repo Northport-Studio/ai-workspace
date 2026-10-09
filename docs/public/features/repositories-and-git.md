@@ -5,7 +5,7 @@ description: Add GitHub repositories to a workspace, highlight and extract code,
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/repos/**
   - apps/web/src/lib/canvas/repo-menu.svelte.ts
@@ -72,8 +72,12 @@ repository to place it on the board. **Connect a repository…** adds one from
 your GitHub account to the organization, and **Create repository** makes a
 new private repository on GitHub and adds it.
 
-The repository block shows its name, its branch and its files once the copy
-is ready. It always says what is true now, without reloading the page:
+The repository block shows its name, the branch the workspace reads with the
+commit it is at and when it was last fetched, its open pull requests (once
+you have selected it), and the projects working in a worktree of it, each
+with its branch, its changes and its pull request; click one to open that
+project. Below that are its top-level files, while the block has room for
+them. It always says what is true now, without reloading the page:
 
 - **Cloning…** or **Fetching…** while the runner copies or updates it.
 - **The runner is offline.**, with since when, while the workspace's runner

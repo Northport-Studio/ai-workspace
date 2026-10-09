@@ -53,7 +53,7 @@
 	font-size: max(0.875rem, 0.875em);
 }
 
-.prose :not(pre > code) {
+.prose :not(pre) > code {
 	border: 1px solid var(--line);
 	border-radius: var(--radius-control);
 	background: var(--bg-subtle);

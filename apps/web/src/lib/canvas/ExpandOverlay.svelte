@@ -7,7 +7,7 @@
 	import FileExpanded from "./blocks/FileExpanded.svelte";
 	import GroupCanvas from "./GroupCanvas.svelte";
 	import { GroupView } from "./group-view.svelte.ts";
-	import { noteDnd, noteFiles } from "./note-dnd.ts";
+	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "./note-dnd.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -73,7 +73,8 @@
 							files={noteFiles(canvas)}
 							dnd={noteDnd(canvas)}
 							plus
-							placeholder={canvas.readOnly ? undefined : "Write something…"}
+							placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS}
+							autofocus={canvas.focusTitle === block.id}
 						/>
 					{/if}
 					{#if !canvas.readOnly}

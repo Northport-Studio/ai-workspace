@@ -141,7 +141,7 @@ export class WorkspaceSession {
 	 * The pinned blocks of the workspace canvas, as it last showed them: always part of the agent's context and of new
 	 * projects (the API adds them), so the chat's context line and "Create spec" name them. Kept when the canvas page is left.
 	 */
-	pinned = $state.raw<{ id: string; label: string }[]>([]);
+	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
 	blockCount = $state(0);
 	/** The workspace's containers, kept live. Set once the row is known. */
@@ -883,7 +883,7 @@ export class WorkspaceSession {
 	 * being written, so it stays closed there and "Show chat" shows that the agent is working instead.
 	 */
 	showAgentWork(): void {
-		if (this.layout.chat === "open" || window.innerWidth < OVERLAY_BELOW) return;
+		if (this.layout.chat !== "minimised" || window.innerWidth < OVERLAY_BELOW) return;
 		this.layout.setChat("open");
 	}
 

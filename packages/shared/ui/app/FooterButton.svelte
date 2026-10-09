@@ -15,10 +15,12 @@
 		tone?: "default" | "warn" | "amber";
 		/** Leading status icon, in the status tone. The old names (`green`, `amber`, `red`, `muted`) still map; `accent` shows a commit icon. */
 		dot?: StatusTone | LegacyTone;
+		/** A leading icon for a plain action ("Send feedback"); a status uses `dot`. */
+		icon?: IconName;
 		onclick: (event: MouseEvent) => void;
 	}
 
-	let { label, active = false, tone = "default", dot, onclick }: Props = $props();
+	let { label, active = false, tone = "default", dot, icon, onclick }: Props = $props();
 
 	const LEGACY: Record<LegacyTone, StatusTone> = { accent: "info", green: "ok", amber: "warn", red: "danger", muted: "neutral" };
 	const ICON: Record<StatusTone, IconName> = { ok: "check-circle", warn: "alert", danger: "x-circle", info: "commit", neutral: "circle" };
@@ -36,6 +38,6 @@
 		warn ? "bg-warn-bg text-warn-text hover:bg-warn-bg" : active ? "bg-surface-active text-fg" : "bg-transparent text-fg hover:bg-surface-hover",
 	)}
 >
-	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{/if}
+	{#if resolved}<Icon name={ICON[resolved]} size={14} class={cx("flex-none", TEXT[resolved])} />{:else if icon}<Icon name={icon} size={16} class="flex-none text-fg-muted" />{/if}
 	{label}
 </button>

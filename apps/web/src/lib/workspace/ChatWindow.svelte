@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * The chat as a floating window over the view: open by default at the bottom right, moved by its head, resized from
-	 * its top-left corner, minimised to a small bar (⇧⌘J) that still shows what the agent does and takes a message.
+	 * its top edge, its left edge and its top-left corner (by pointer or arrow keys), expanded to the full height of the
+	 * view (its width kept) and minimised to a small bar (⇧⌘J) that still shows what the agent does and takes a message.
 	 * It never covers the focused element: when focus lands under it, it minimises (WCAG 2.2 Focus Not Obscured).
 	 */
 	import { untrack } from "svelte";
@@ -24,6 +25,7 @@
 	const KEYS = "Mod+Shift+J";
 	const shortcut = formatKeys(KEYS);
 	const minimised = $derived(layout.chat === "minimised");
+	const expanded = $derived(layout.chat === "expanded");
 	let windowEl = $state<HTMLElement | null>(null);
 
 	$effect(() =>
@@ -38,7 +40,9 @@
 
 	const rect = $derived(layout.chatRect);
 	const width = $derived(Math.min(rect.width, Math.max(CHAT_MIN.width, bounds.width - 16)));
-	const height = $derived(Math.min(rect.height, Math.max(CHAT_MIN.height, bounds.height - rect.bottom - 8)));
+	/** Expanded, it reaches from 8px under the top of the view down to its usual bottom. */
+	const room = $derived(Math.max(CHAT_MIN.height, bounds.height - rect.bottom - 8));
+	const height = $derived(expanded ? room : Math.min(rect.height, room));
 
 	/** Moves the window with the pointer, from where the head was pressed. */
 	function move(event: PointerEvent) {
@@ -55,12 +59,24 @@
 		window.addEventListener("pointerup", onUp);
 	}
 
-	/** Resizes from the top-left corner: the bottom-right corner stays where it is. */
-	function resize(event: PointerEvent) {
+	type Edge = "top" | "left" | "corner";
+
+	/** Resizes from the top edge, the left edge or the top-left corner: the bottom-right corner stays where it is. */
+	function resize(edge: Edge, event: PointerEvent) {
 		if (event.button !== 0) return;
 		event.preventDefault();
-		const start = { x: event.clientX, y: event.clientY, width: rect.width, height: rect.height };
-		const onMove = (e: PointerEvent) => layout.setChatRect({ ...layout.chatRect, width: start.width - (e.clientX - start.x), height: start.height - (e.clientY - start.y) }, bounds);
+		// Dragging the height of an expanded window gives it that height: it is a plain window again.
+		if (expanded && edge !== "left") layout.setChat("open");
+		const start = { x: event.clientX, y: event.clientY, width: width, height: height };
+		const onMove = (e: PointerEvent) =>
+			layout.setChatRect(
+				{
+					...layout.chatRect,
+					width: edge === "top" ? start.width : start.width - (e.clientX - start.x),
+					height: edge === "left" ? layout.chatRect.height : start.height - (e.clientY - start.y),
+				},
+				bounds,
+			);
 		const onUp = () => {
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);
@@ -70,12 +86,14 @@
 		window.addEventListener("pointerup", onUp);
 	}
 
-	/** Keyboard resizing for the corner handle: arrows grow or shrink the window by 20px. */
-	function resizeKey(event: KeyboardEvent) {
-		const step = { ArrowLeft: [20, 0], ArrowRight: [-20, 0], ArrowUp: [0, 20], ArrowDown: [0, -20] }[event.key];
-		if (!step) return;
+	/** Keyboard resizing for the handles: the arrows across the edge grow or shrink the window by 20px. */
+	function resizeKey(edge: Edge, event: KeyboardEvent) {
+		const steps: Record<string, [number, number]> = { ArrowLeft: [20, 0], ArrowRight: [-20, 0], ArrowUp: [0, 20], ArrowDown: [0, -20] };
+		const step = steps[event.key];
+		if (!step || (edge === "top" && step[1] === 0) || (edge === "left" && step[0] === 0)) return;
 		event.preventDefault();
-		layout.setChatRect({ ...layout.chatRect, width: layout.chatRect.width + step[0]!, height: layout.chatRect.height + step[1]! }, bounds);
+		if (expanded && step[1] !== 0) layout.setChat("open");
+		layout.setChatRect({ ...layout.chatRect, width: width + step[0], height: (step[1] !== 0 ? height : layout.chatRect.height) + step[1] }, bounds);
 		layout.saveChatRect();
 	}
 
@@ -83,7 +101,7 @@
 	$effect(() => {
 		const onFocus = (event: FocusEvent) => {
 			const target = event.target as HTMLElement | null;
-			if (!windowEl || !target || windowEl.contains(target) || layout.chat !== "open" || !(target instanceof HTMLElement)) return;
+			if (!windowEl || !target || windowEl.contains(target) || layout.chat === "minimised" || !(target instanceof HTMLElement)) return;
 			const a = target.getBoundingClientRect();
 			const b = windowEl.getBoundingClientRect();
 			// Entirely under the window (what WCAG 2.2 Focus Not Obscured forbids); a large element only partly behind it is still seen.
@@ -104,8 +122,40 @@
 	class="absolute z-30 flex flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-overlay"
 	style="right:{rect.right}px;bottom:{rect.bottom}px;width:{width}px;{minimised ? '' : `height:${height}px`}"
 	data-chat-window={minimised ? "minimised" : "open"}
+	data-chat-expanded={expanded || undefined}
 >
 	{#if !minimised}
+		<!-- Drag handles on the top and left edges (a visible grip in the middle of each) and the top-left corner. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			role="slider"
+			tabindex="0"
+			aria-label="Resize the chat's height"
+			aria-orientation="vertical"
+			aria-valuemin={CHAT_MIN.height}
+			aria-valuemax={Math.round(room)}
+			aria-valuenow={Math.round(height)}
+			aria-valuetext="{Math.round(height)} pixels high"
+			class="group absolute inset-x-4 top-0 z-10 flex h-2 cursor-ns-resize justify-center focus-visible:-outline-offset-2"
+			data-chat-resize="top"
+			onpointerdown={(event) => resize("top", event)}
+			onkeydown={(event) => resizeKey("top", event)}
+		><span class="mt-0.5 h-1 w-10 rounded-full bg-line-strong transition-colors duration-150 group-hover:bg-fg-muted" aria-hidden="true"></span></div>
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			role="slider"
+			tabindex="0"
+			aria-label="Resize the chat's width"
+			aria-orientation="horizontal"
+			aria-valuemin={CHAT_MIN.width}
+			aria-valuemax={Math.round(Math.max(CHAT_MIN.width, bounds.width - 16))}
+			aria-valuenow={Math.round(width)}
+			aria-valuetext="{Math.round(width)} pixels wide"
+			class="group absolute inset-y-4 left-0 z-10 flex w-2 cursor-ew-resize items-center focus-visible:-outline-offset-2"
+			data-chat-resize="left"
+			onpointerdown={(event) => resize("left", event)}
+			onkeydown={(event) => resizeKey("left", event)}
+		><span class="ml-0.5 h-10 w-1 rounded-full bg-line-strong transition-colors duration-150 group-hover:bg-fg-muted" aria-hidden="true"></span></div>
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
 			role="slider"
@@ -113,10 +163,11 @@
 			aria-label="Resize the chat"
 			aria-valuenow={Math.round(width)}
 			aria-valuetext="{Math.round(width)} by {Math.round(height)} pixels"
-			class="absolute left-0 top-0 z-10 size-4 cursor-nwse-resize"
-			onpointerdown={resize}
-			onkeydown={resizeKey}
+			class="absolute left-0 top-0 z-10 size-4 cursor-nwse-resize focus-visible:-outline-offset-2"
+			data-chat-resize="corner"
+			onpointerdown={(event) => resize("corner", event)}
+			onkeydown={(event) => resizeKey("corner", event)}
 		></div>
 	{/if}
-	<ChatSidebar {session} {shortcut} {minimised} onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} ondragstart={move} />
+	<ChatSidebar {session} {shortcut} {minimised} {expanded} onminimise={() => layout.setChat("minimised")} onexpand={() => layout.setChat("open")} ontogglefull={() => layout.toggleChatExpanded()} ondragstart={move} />
 </section>

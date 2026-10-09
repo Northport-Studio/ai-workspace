@@ -63,6 +63,8 @@
 		<div class="flex min-h-0 flex-1 max-sm:flex-col">
 			<TabRail {items} value={tab} label="Settings" onchange={(value) => ontab(value as SettingsTab)} />
 			<div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab-{tab}" class="flex min-h-0 min-w-0 flex-1 flex-col gap-[20px] overflow-y-auto px-[20px] py-[16px]" data-settings-panel={tab}>
+				<!-- A tab that fails to render says so here, instead of taking the whole page to the error screen. -->
+				<svelte:boundary onerror={(error) => console.error("workspace settings:", error)}>
 				{#if tab === "general"}
 					<GeneralTab {session} {form} onsave={save} {onarchived} />
 				{:else if tab === "runner"}
@@ -78,6 +80,13 @@
 				{:else}
 					<AccessTab {session} {onshare} />
 				{/if}
+					{#snippet failed(error, reset)}
+						<div class="flex flex-col items-start gap-[10px]" data-settings-error>
+							<Banner tone="red">This tab could not be shown: {(error as Error)?.message || "something went wrong"}.</Banner>
+							<Button variant="secondary" size="sm" onclick={reset}>Try again</Button>
+						</div>
+					{/snippet}
+				</svelte:boundary>
 				{#if form.error}<Banner tone="red">{form.error}</Banner>{/if}
 			</div>
 		</div>

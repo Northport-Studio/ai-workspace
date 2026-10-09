@@ -56,6 +56,71 @@
 		},
 	});
 
+	/** Per-node placeholders: what an empty title and an empty first line under it say. */
+	export interface NotePlaceholders {
+		title: string;
+		body: string;
+	}
+
+	/**
+	 * The placeholder an empty node shows, by its type and place (as Tiptap's Placeholder does it with a function):
+	 * the first heading is the title, the line under it (or the only line) the body. While the editor is not being
+	 * written in, they show only as long as nothing is written at all.
+	 */
+	function placeholderFor(doc: PmNode, node: PmNode, index: number, words: NotePlaceholders): string | null {
+		if (node.content.size > 0 || !node.isTextblock) return null;
+		const first = doc.firstChild;
+		if (index === 0) return node.type.name === "heading" ? words.title : doc.childCount === 1 && node.type.name === "paragraph" ? words.body : null;
+		return index === 1 && doc.childCount === 2 && first?.type.name === "heading" && node.type.name === "paragraph" ? words.body : null;
+	}
+
+	const placeholderKey = new PluginKey("notePlaceholders");
+	function notePlaceholders(words: () => NotePlaceholders | null | undefined) {
+		return Extension.create({
+			name: "notePlaceholders",
+			addProseMirrorPlugins() {
+				const editor = this.editor;
+				return [
+					new Plugin({
+						key: placeholderKey,
+						props: {
+							decorations(state) {
+								const given = words();
+								const { doc } = state;
+								if (!given || doc.childCount > 2) return null;
+								if (!editor.isEditable && doc.textContent.trim() !== "") return null;
+								const found: Decoration[] = [];
+								doc.forEach((node, pos, index) => {
+									const text = placeholderFor(doc, node, index, given);
+									if (text) found.push(Decoration.node(pos, pos + node.nodeSize, { class: "node-placeholder", "data-placeholder": text }));
+								});
+								// Only an empty title (the line under it was not kept, as a file it is just `#`): the body's placeholder goes under it.
+								const first = doc.firstChild;
+								if (doc.childCount === 1 && first?.type.name === "heading" && first.content.size === 0) {
+									found.push(
+										Decoration.widget(
+											doc.content.size,
+											() => {
+												const line = document.createElement("p");
+												line.className = "node-placeholder-line";
+												line.dataset.placeholder = given.body;
+												line.textContent = given.body;
+												line.contentEditable = "false";
+												return line;
+											},
+											{ side: 1, key: `body-placeholder:${given.body}`, ignoreSelection: true },
+										),
+									);
+								}
+								return found.length ? DecorationSet.create(doc, found) : null;
+							},
+						},
+					}),
+				];
+			},
+		});
+	}
+
 	const carriesFiles = (event: DragEvent): boolean => [...(event.dataTransfer?.types ?? [])].includes("Files");
 </script>
 
@@ -124,7 +189,12 @@
 		editable: boolean;
 		/** Smaller type, for notes on the canvas. */
 		compact?: boolean;
+		/** Said by the whole text while it is empty. */
 		placeholder?: string;
+		/** Said by an empty title and the empty line under it instead (a note): see `placeholderFor`. */
+		placeholders?: NotePlaceholders | null;
+		/** The caret goes into the first line once the editor is made (a note just added, into its title). */
+		autofocus?: boolean;
 		/** The text field's accessible name: "Note", "Spec". */
 		label?: string;
 		/**
@@ -158,7 +228,7 @@
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, label = "Text", writable, blocks = true, plus = false, files = null, references = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, dnd = null, criteria = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -615,6 +685,7 @@
 							compact,
 						),
 						AtKeys,
+						notePlaceholders(() => placeholders),
 						...(untrack(() => criteria) ? [CriteriaNotes] : []),
 						...(live
 							? [
@@ -657,7 +728,10 @@
 		);
 		editor = instance;
 		empty = instance.isEmpty;
+		// After the page has settled (a menu that was chosen from gives its focus back first).
+		const focusing = untrack(() => autofocus && editable) ? requestAnimationFrame(() => instance.isDestroyed || instance.commands.focus("start")) : 0;
 		return () => {
+			cancelAnimationFrame(focusing);
 			instance.destroy();
 			editor = null;
 			bubble = null;
@@ -1358,7 +1432,7 @@
 	ondrop={filesDropped}
 >
 	<div bind:this={mount} class={compact ? "paper-doc compact min-h-[1.55em] break-words outline-none" : "paper-doc min-h-[1.65em] break-words outline-none"}></div>
-	{#if placeholder && empty}
+	{#if placeholder && empty && !placeholders}
 		<span class={cx("rich-placeholder pointer-events-none absolute top-0 text-fg-muted", compact ? "text-small" : "text-body")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
 	{/if}
 
@@ -1602,6 +1676,21 @@
 	:global([data-spec-editor]) .rich-placeholder {
 		font-size: var(--text-reading);
 		line-height: var(--text-reading--line-height);
+	}
+
+	/* An empty title or line says what goes there (see `placeholderFor`), faint, in the type it stands for. */
+	:global(.paper-doc .node-placeholder::before) {
+		content: attr(data-placeholder);
+		float: left;
+		height: 0;
+		color: var(--color-fg-muted);
+		pointer-events: none;
+	}
+
+	:global(.paper-doc .node-placeholder-line) {
+		color: var(--color-fg-muted);
+		pointer-events: none;
+		user-select: none;
 	}
 
 	/* Other people's carets and selections, in their colour. The nodes are made by the editor, so the rules are global. */

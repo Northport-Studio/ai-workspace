@@ -253,6 +253,7 @@ everything it can do needs edit access to the workspace anyway.
 | `yard whoami` | Who it acts as, with which role, in which workspace and project. |
 | `yard repo list` | The repositories mounted in the workspace, with the status their block on the board shows (`ready`, `cloning`, `fetching`, `error`); a failure also says why and when it happened. |
 | `yard project list` | The open projects. |
+| `yard project create --title "<title>" --instructions <file>\|- [--repo <repo>]… [--base <branch>] [--attach <path>]…` | Create a follow-up project, set up but not started. The instructions (a file, or `-` for stdin) are its spec draft. Each repository gets a new `ctr/…` branch from `<base>`, by default the repository's default branch, fetched first, so work merged since is in it. `--repo` defaults to the calling project's repositories, and its linked blocks go with it; `--attach` adds a file (a path relative to `~/workspace`). It prints the new project's name and URL, and the calling project's chat links to it. Needs edit access; at most three per turn or terminal. |
 | `yard worktree list [--project <name>]` | A project's checkouts: repository, worktree or read-only, branch. |
 | `yard worktree add <repo> [--readonly] [--project <name>]` | Check a repository out in the project as a worktree on its branch, or make a read-only checkout writable. Yard's Git view, Git panel and agents see it at once. |
 | `yard worktree fetch [<repo>] [--project <name>]` | Refresh `origin/*` in a project's checkouts (one, or all of them) and print how far each is ahead of and behind its base. Yard fetches with your GitHub connection, so it works without a token in the box. |
@@ -294,6 +295,12 @@ the project's page shows which commit each tick and the last check were on.
 Ticking a box in spec.md by hand still counts. When every criterion is ticked
 and the work is committed, they run `yard spec status done`, so a project
 worked on through chat does not stay a Draft.
+
+When you ask a project's agent for a follow-up round (for example after its
+pull request was merged), it creates the new project itself with
+`yard project create` and says what it created. The new project waits for you:
+its agent writes the spec once you open it and send a message or edit
+spec.md. Agents cannot start it, push, or open pull requests for it.
 
 ## Environment variables
 

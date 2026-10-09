@@ -68,6 +68,24 @@
 		outline-offset: 2px;
 	}
 
+	/*
+	 * A field wrapper (`data-field="box"`: a search box with an icon, a prefixed field, the chat composer) draws the one ring for the input
+	 * inside it, on its own edge; `data-field="inset"` draws it just inside, for a search row at the edge of a panel
+	 * whose `overflow: hidden` would clip it.
+	 */
+	[data-field] :is(input, textarea):focus-visible {
+		outline: none !important;
+	}
+
+	[data-field]:has(:is(input, textarea):focus-visible) {
+		outline: 2px solid var(--focus);
+		outline-offset: 0;
+	}
+
+	[data-field="inset"]:has(:is(input, textarea):focus-visible) {
+		outline-offset: -2px;
+	}
+
 	/* Text fields draw the ring on their edge, so it does not cover the text around them. */
 	input:focus-visible,
 	textarea:focus-visible,

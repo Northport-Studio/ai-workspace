@@ -4,6 +4,7 @@
 	 * switchers, the menus of the level you are on, then Search, Notifications and the account. The workspace
 	 * adds who is here and Share through `extra`.
 	 */
+	import { openAccount } from "#lib/account/tabs.ts";
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
 	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, TopNav } from "@yard/shared/ui";
@@ -28,11 +29,13 @@
 		onsearch: () => void;
 		/** Share, offered in the phone's "Menu" panel (workspace pages). */
 		onshare?: () => void;
+		/** Send feedback, offered in the phone's "Menu" panel (workspace pages). */
+		onfeedback?: () => void;
 		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
 		home?: boolean;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, home = false }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false }: Props = $props();
 
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
@@ -43,7 +46,7 @@
 	}
 </script>
 
-<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare}>
+<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare} {onfeedback}>
 	{#snippet switchers()}
 		<NavMenu
 			id="org"
@@ -115,8 +118,8 @@
 						<span class="truncate text-small text-fg-muted">{auth.user.email}</span>
 					</div>
 					<MenuDivider />
-					<MenuItem onselect={() => goto("/account")}>Account settings</MenuItem>
-					<MenuItem onselect={() => goto("/account/appearance")}>Appearance</MenuItem>
+					<MenuItem onselect={() => openAccount("profile")}>Account settings</MenuItem>
+					<MenuItem onselect={() => openAccount("appearance")}>Appearance</MenuItem>
 					{#if admin}<MenuItem onselect={() => goto(`/${orgSlug}/settings`)}>Organisation settings</MenuItem>{/if}
 					<MenuDivider />
 					<MenuItem onselect={signOut}>Sign out</MenuItem>

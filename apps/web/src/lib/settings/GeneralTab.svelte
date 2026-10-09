@@ -24,7 +24,10 @@
 
 	// The logo: anyone who may edit the workspace may change it.
 	const canLogo = $derived(session.canEdit);
-	const logo = $derived(new WorkspaceLogo(workspace.id, () => void session.refresh()));
+	// One instance for the dialog's life: built in a `$derived`, a new one (with its own state) came with every read of the
+	// workspace, and was created while the dialog rendered. A move to another workspace closes the dialog anyway.
+	// svelte-ignore state_referenced_locally
+	const logo = new WorkspaceLogo(workspace.id, () => void session.refresh());
 	let githubAnchor = $state<HTMLElement | null>(null);
 	let githubOpen = $state(false);
 	let picker = $state<HTMLInputElement>();

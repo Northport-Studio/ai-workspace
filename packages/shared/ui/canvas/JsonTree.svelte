@@ -125,7 +125,7 @@
 
 <div class={cx("flex min-h-0 flex-col", klass)} data-json-tree>
 	<div class="flex flex-none items-center gap-1.5 border-b border-line px-2.5 py-1">
-		<label class="flex min-w-0 flex-1 items-center gap-1.5 text-fg-muted">
+		<label data-field="inset" class="flex min-w-0 flex-1 items-center gap-1.5 rounded-control text-fg-muted">
 			<Icon name="search" size={16} class="flex-none" />
 			<input
 				type="text"

@@ -278,6 +278,19 @@ const WORKTREES = `# Repositories in this project
 - \`git fetch origin\` and \`gh\` (reading: \`gh pr view\`, \`gh pr checks\`) work in a checkout when the person has connected GitHub. If they fail for lack of access, \`yard worktree fetch [<repo>]\` refreshes \`origin/*\` through Yard. Pushing and opening pull requests stay with people.
 - Dependencies installed in a worktree are kept between sessions (and handed to a new checkout of the same lockfile): install only when the lockfile changed or a command says a module is missing.
 
+# Follow-up projects
+
+When a person asks for a follow-up round, a next iteration or "a new project for the rest" (especially once this project's pull request is merged), create it yourself instead of offering a "spec" card:
+
+\`\`\`
+yard project create --title "<short title>" --instructions <file> [--repo <repo>]… [--base <branch>] [--attach <path>]…
+\`\`\`
+
+- Write the instructions to a file first (e.g. \`.yard/sources/follow-up.md\`) or pass \`--instructions -\` and pipe them in. They become the new project's spec draft, so make them complete and concrete: what is left to do (the open criteria, the review comments, what the person listed), with target paths, names and constraints. The new project does not see this chat.
+- Each repository gets a fresh \`ctr/…\` branch from its default branch, fetched first, so the merged work is in it. \`--repo\` defaults to this project's repositories and \`--base\` to the default branch; this project's linked blocks go with it, \`--attach <path>\` adds a file (a path relative to ~/workspace, such as \`<this project's directory>/uploads/chart.png\`).
+- It is set up but not started: its agent writes the spec once a person opens it and sends a message or edits spec.md. Do not try to start it, and do not do its work here.
+- Then say in your reply what you created: its title and the URL the command printed.
+
 # Running apps
 
 This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.

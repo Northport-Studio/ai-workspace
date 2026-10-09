@@ -25,10 +25,16 @@ covers:
 ---
 
 The chat is a floating window over the board, the Files view and every
-project page, at the bottom right. You can move and resize it. Its minimise
+project page, at the bottom right. Drag its header to move it, and resize
+it from its top edge, its left edge or its top-left corner, with the pointer
+or, once the handle has focus, the arrow keys. **Expand** in its header
+stretches it to the full height of the view (keeping its width) and
+**Restore** brings back its size. Its minimise
 button (or `⇧⌘J`, `Ctrl+Shift+J` elsewhere) shrinks it to a small bar that
 still shows what the agent is doing and takes a message; the same button or
-key opens it again. Whether it is open or minimised is kept per browser.
+key opens it again. Its size, and whether it is open, expanded or minimised,
+are kept per browser. The header's **…** menu holds **Clear conversation**
+and **Start my own chat from this one**.
 
 ## Workspace chat and project chat
 
@@ -63,7 +69,7 @@ context instead. Each message shows who wrote it. Retry and Resume are for
 whoever sent the message; only the chat's owner can close or clear it.
 
 To take the conversation somewhere of your own instead, write your message
-and choose **Start my own chat from this one** in the chat's top row (or
+and choose **Start my own chat from this one** in the chat's **…** menu (or
 `/fork`). Yard asks first, then your message goes to a new chat of yours
 that quotes theirs as text. Viewers can read chats but not write in them.
 
@@ -75,7 +81,7 @@ of what was said in the others, and they can work at the same time.
 
 - **New chat** (the **+** after the tabs, or `/new`) opens an empty chat
   in a new tab.
-- **Clear conversation** (the bin in the chat's top row, or `/clear`)
+- **Clear conversation** (in the chat's **…** menu, or `/clear`)
   empties the chat you are looking at. Yard asks first; after that the
   agent no longer knows what was said.
 - The **×** on a tab closes that chat. Its tab goes away for everyone. A
@@ -137,7 +143,8 @@ they are.
 
 ## Sending, queue and stop
 
-`Enter` sends; `Shift+Enter` starts a new line. A chat runs one message at
+`Enter` sends; `Shift+Enter` starts a new line. A long message scrolls
+inside the composer, so the chat above it and **Send** stay in view. A chat runs one message at
 a time. While the agent works, **Send** becomes **Stop**, and once you type
 something (or attach a file) a **Queue** button appears next to it; on a
 phone it is an arrow. **Queue** or `Enter` puts the message in a **Queued**
@@ -293,6 +300,9 @@ recorded once. The line goes into every open chat of the project that has
 messages, and the agent reads these lines too, so it knows a pull request
 was already merged.
 
+When the agent creates a follow-up project (`yard project create`), a line
+in the chat it was asked in says so, with **Open project** to go to it.
+
 ## Memory kills in the chat
 
 When the kernel ends a command in the project's container because the
@@ -359,5 +369,6 @@ setup or use administrator commands to work around it.
 ## Keeping a conversation
 
 A project's chat can be put on the workspace board as a chat log block
-with **Add chat log to board** in the chat's header. See
+with **Add chat log to board** in the project's **More** menu or its
+sidebar row. See
 [projects and specs](projects-and-specs.md#chat-log-on-the-board).

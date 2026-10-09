@@ -22,9 +22,11 @@
 		onsearch?: () => void;
 		/** Share, in the phone's "Menu" panel on workspace pages (the bar hides its Share button there). */
 		onshare?: () => void;
+		/** Send feedback, offered in the phone's "Menu" panel (the footer has no room for it there). */
+		onfeedback?: () => void;
 	}
 
-	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare }: Props = $props();
+	let { homeHref, switchers, menus, links, actions, menuOpen, onmenu, onsearch, onshare, onfeedback }: Props = $props();
 	const uid = $props.id();
 </script>
 
@@ -63,6 +65,11 @@
 			{#if onshare}
 				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-share onclick={() => (onmenu(false), onshare())}>
 					<Icon name="users" size={16} class="text-fg-muted" />Share
+				</button>
+			{/if}
+			{#if onfeedback}
+				<button type="button" class="flex h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover sm:hidden" data-top-nav-feedback onclick={() => (onmenu(false), onfeedback())}>
+					<Icon name="megaphone" size={16} class="text-fg-muted" />Send feedback
 				</button>
 			{/if}
 			{#each links as link (link.href)}

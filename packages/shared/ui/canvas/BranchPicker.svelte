@@ -50,7 +50,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex flex-col text-fg" onkeydown={keydown} data-branch-picker>
 	{#if searchable}
-		<label class="flex items-center gap-2 border-b border-line px-3 py-2">
+		<label data-field="inset" class="flex items-center gap-2 border-b border-line px-3 py-2">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<input
 				type="text"

@@ -217,6 +217,8 @@
 
 	/** The canvas menu hangs from an invisible point where the right-click was. */
 	let menuPoint = $state<HTMLElement | null>(null);
+	/** Where a block was right-clicked, for its menu. */
+	let blockPoint = $state<HTMLElement | null>(null);
 	/** Where the repository picker opened from the canvas menu hangs: the menu itself is gone by then. */
 	let addPoint = $state<HTMLElement | null>(null);
 	const moving = $derived(canvas.drag !== null || canvas.extract !== null);
@@ -420,6 +422,10 @@
 			</div>
 		{/if}
 
+		{#if canvas.blockMenuPoint}
+			<!-- Where a block was right-clicked: its menu hangs from here, and so does a menu one of its entries opens. -->
+			<span bind:this={blockPoint} class="pointer-events-none absolute h-0 w-0" style="left:{canvas.blockMenuPoint.x}px;top:{canvas.blockMenuPoint.y}px" aria-hidden="true" data-block-menu-point></span>
+		{/if}
 		{#if canvas.canvasMenu}
 			<span bind:this={menuPoint} class="pointer-events-none absolute h-0 w-0" style="left:{canvas.canvasMenu.x}px;top:{canvas.canvasMenu.y}px" aria-hidden="true"></span>
 		{/if}
@@ -503,12 +509,14 @@
 
 {#if canvas.blockMenu}
 	{@const menuBlock = canvas.byId.get(canvas.blockMenu.blockId)}
+	{@const menuAnchor = canvas.blockMenu?.anchor ?? blockPoint ?? null}
 	{#if menuBlock}
-		<Menu anchor={canvas.blockMenu?.anchor ?? null} placement="bottom-end" width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
-			{#each canvas.actionsFor(menuBlock).filter((a) => a.overflow) as action, i (action.id)}
-				<!-- The destructive entry is set apart from the rest. -->
-				{#if action.tone === "danger" && i > 0}<MenuDivider />{/if}
-				<MenuItem tone={action.tone} onselect={() => canvas.runAction(menuBlock.id, action.id)}><span data-block-menu={action.id}>{action.label}</span></MenuItem>
+		<!-- One menu for a block, from its "…" or a right-click on it: the quick actions, the others, then the destructive one, each group set apart. -->
+		<Menu anchor={menuAnchor} placement={canvas.blockMenu?.anchor ? "bottom-end" : "bottom-start"} width={220} label="More block actions" onclose={() => (canvas.blockMenu = null)}>
+			{#each canvas.menuActionsFor(menuBlock) as action, i (action.id)}
+				{@const previous = canvas.menuActionsFor(menuBlock)[i - 1]}
+				{#if previous && (action.tone === "danger" || (!!action.overflow && !previous.overflow))}<MenuDivider />{/if}
+				<MenuItem tone={action.tone} onselect={() => canvas.runAction(menuBlock.id, action.id, menuAnchor ?? undefined)}><span data-block-menu={action.id}>{action.label}</span></MenuItem>
 			{/each}
 		</Menu>
 	{/if}
@@ -564,7 +572,7 @@
 {/if}
 
 {#if repoMenu.open}
-	<Popover anchor={repoAnchor} placement="bottom-start" width={348} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
+	<Popover anchor={repoAnchor} placement="bottom-start" width={420} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
 		<RepoPicker
 			items={repoMenu.items}
 			query={repoMenu.query}

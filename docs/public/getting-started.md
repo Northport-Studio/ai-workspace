@@ -42,7 +42,7 @@ them can be changed later in **Settings**.
    **Settings**, **Storage & git**.
 4. **Models**: connect an agent. Agents run with each person's own account,
    inside containers: sign in to the one you use (Claude Code, Codex or
-   Cursor); teammates connect theirs from their account page.
+   Cursor); teammates connect theirs under **Account settings**, **Agents**.
 5. **Invite team**: send invitations by email or copy an invite link.
 
 ## Connect a runner
@@ -68,9 +68,17 @@ opens on its board. From there:
 
 Your avatar at the top right opens the account menu: **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
+Account settings (Profile, Appearance, Security, Email, Agents, GitHub,
+Integrations, API keys) open as a dialog over the page you are on; old
+`/account/…` links open it on the dashboard.
 On organization pages the top bar has the **Runners** and **Settings**
-menus; in a workspace it has **Board**, **Projects** and
-**Files**, and **Workspace settings** holds the workspace's own settings. **Search** (`⌘K`, or `Ctrl+K`) searches the workspace's
+menus; a runner in the **Runners** menu opens its settings as
+a dialog, also over the page you are on. In a workspace the top bar has
+**Projects** and **Files**, and **Workspace settings** holds the
+workspace's own settings. The left sidebar lists the workspace's
+**Boards** (with **New board**) and its projects; `⌘B` (or `Ctrl+B`)
+collapses it to a rail or opens it again, on every page, and the choice is
+kept across reloads. **Send feedback** is at the right end of the footer. **Search** (`⌘K`, or `Ctrl+K`) searches the workspace's
 projects, blocks, settings and actions ([hotkeys](reference/hotkeys.md)).
 
 [Board basics](tutorials/canvas-basics.md) and [your first

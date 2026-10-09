@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -37,7 +37,7 @@ Choose **Write spec** in the selection bar. In the dialog:
   or **read-only**;
 - pick the agent and model.
 
-Press **Create project** (or `⌘/Ctrl+Enter`). The project opens with its
+Press **Create project** (or `Enter` in the instructions). The project opens with its
 agent drafting `spec.md`: a goal and acceptance criteria. Read it and edit
 it like any note, together with your team, until it says what you mean.
 

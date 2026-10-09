@@ -7,6 +7,8 @@
 	import { Banner, Button, ConfirmDialog, Icon, IconButton, LocalEditsBar, Menu, MenuDivider, MenuItem, PaperPane, Select, Spinner, Status, ViewTabs, type SelectOption } from "@yard/shared/ui";
 	import ProjectContext from "#lib/container/ProjectContext.svelte";
 	import ProjectProgress from "#lib/container/ProjectProgress.svelte";
+	import LinkFromWorkspaceDialog from "#lib/container/LinkFromWorkspaceDialog.svelte";
+	import { ProjectUploads } from "#lib/container/project-uploads.svelte.ts";
 	import { doneBar } from "#lib/container/done-bar.ts";
 	import { nextStep, projectStatus } from "#lib/workspace/project-groups.ts";
 	import AppsPanel from "#lib/apps/AppsPanel.svelte";
@@ -123,6 +125,33 @@
 			release();
 			created.destroy();
 			view = null;
+		};
+	});
+
+	// ── Context: blocks picked from the board, and the project's uploaded files ──
+	let picking = $state(false);
+	const linking = $derived(!!container && !!containers.isBusy(container.id, "link"));
+	async function linkPicked(blockIds: string[]) {
+		if (!container) return;
+		if (await containers.link(container.id, blockIds, session.sheetId)) {
+			picking = false;
+			session.toast(blockIds.length === 1 ? "Added 1 block to the project" : `Added ${blockIds.length} blocks to the project`);
+		} else session.toast(containers.error ?? "The blocks could not be added.", "error");
+	}
+	async function unlinkBlock(blockId: string) {
+		if (!container) return;
+		if (!(await containers.unlink(container.id, blockId))) session.toast(containers.error ?? "The block could not be removed from the project.", "error");
+	}
+	let uploads = $state.raw<ProjectUploads | null>(null);
+	$effect(() => {
+		const ws = session.workspace?.id;
+		const wanted = slug;
+		if (!ws || !openable) return;
+		const list = untrack(() => new ProjectUploads(ws, wanted, (text, tone) => session.toast(text, tone)));
+		uploads = list;
+		void list.load();
+		return () => {
+			if (uploads === list) uploads = null;
 		};
 	});
 
@@ -410,7 +439,10 @@
 						onfiles={(repo) => goto(hrefFor("files", repo))}
 						ongit={(repo) => void showGit(repo)}
 						onboard={() => (boardOpen = true)}
-						onworkspace={() => goto(base)}
+						onworkspace={() => (picking = true)}
+						onunlink={(blockId) => void unlinkBlock(blockId)}
+						{uploads}
+						fileHref={(path) => `${hrefFor("files")}&path=${encodeURIComponent(path)}`}
 						localEdits={localEdits.length}
 						{syncing}
 						onsync={() => void syncEdits()}
@@ -485,6 +517,10 @@
 		<div class="grid h-full place-items-center"><Spinner size={18} /></div>
 	{/if}
 </div>
+
+{#if picking && container}
+	<LinkFromWorkspaceDialog {session} linked={container.links} boardHref={session.sheetId ? `${base}?sheet=${encodeURIComponent(session.sheetId)}` : base} busy={linking} onadd={(ids) => void linkPicked(ids)} onclose={() => (picking = false)} />
+{/if}
 
 {#if menuAnchor && container}
 	{@const target = container}

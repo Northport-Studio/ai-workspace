@@ -176,11 +176,11 @@ describe("two-step sign-in", () => {
 		try {
 			await page.goto(`${e2e.baseUrl}/account/security`);
 			await page.click("[data-totp='on'] button:has-text('Turn off')");
-			await page.fill("[role='dialog'] input[name='disable-code']", await freshCode());
-			await page.click("[role='dialog'] button[type='submit']");
+			await page.fill("[role='dialog']:not([aria-label='Account settings']) input[name='disable-code']", await freshCode());
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button[type='submit']");
 			await page.waitForSelector("[data-totp='off']", T);
 			await page.click("[data-passkey='Test laptop'] button:has-text('Remove')");
-			await page.click("[role='dialog'] button:has-text('Remove')");
+			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Remove')");
 			await page.waitForSelector("[data-passkey-list] >> text=No passkeys yet", T);
 			// Back to a password alone.
 			await signOut();
