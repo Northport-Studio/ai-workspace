@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { existsSync, readdirSync, statSync } from "node:fs";
+import { migrateOldHostingConfig } from "./hosting/migrate.ts";
 import { loadPersistedConfig, RunnerMode, tokenHash } from "./persist.ts";
 
 /** Root on a Unix host: real accounts and /var/lib are available. */
@@ -106,6 +107,24 @@ export interface RunnerConfig {
 	directListen: string | null;
 	directCert: string | null;
 	directKey: string | null;
+	/** Hosting's machine-local settings (docs/hosting.md); the rest comes from the API in `hosting.configure`. */
+	hosting: HostingLocal;
+}
+
+export interface HostingLocal {
+	/** Where the proxy listens: `0.0.0.0:443` by default (and `:80` too for http-01). */
+	listen: string;
+	/** `manual` TLS: certificate and key files. */
+	cert: string | null;
+	key: string | null;
+	/** ACME (http-01, dns-01): the account email. */
+	acmeEmail: string | null;
+	/** dns-01 with Cloudflare: a file (0600) holding the API token. */
+	dnsTokenFile: string | null;
+	/** Where visitors of `team` apps sign in, when not what the API says. */
+	webUrl: string | null;
+	/** The tunnel's local entrypoint on 127.0.0.1. */
+	tunnelPort: number;
 }
 
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
@@ -113,6 +132,8 @@ const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true"
 /** Environment first, then the config persisted by `enroll`. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): RunnerConfig {
 	const dataDir = resolve(env.RUNNER_DATA_DIR ?? defaultDataDir());
+	// A hoster's settings from before hosting was part of the runner move in first (once).
+	migrateOldHostingConfig(dataDir);
 	const persisted = loadPersistedConfig(dataDir);
 	// RUNNER_MODE (or the choice saved at install) picks the driver; RUNNER_DRIVER is the low-level switch tests use.
 	const mode = RunnerMode.parse(env.RUNNER_MODE ?? persisted?.mode ?? "docker");
@@ -147,6 +168,15 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 		directListen: env.RUNNER_DIRECT_LISTEN ?? persisted?.direct?.listen ?? null,
 		directCert: env.RUNNER_DIRECT_CERT ?? persisted?.direct?.cert ?? null,
 		directKey: env.RUNNER_DIRECT_KEY ?? persisted?.direct?.key ?? null,
+		hosting: {
+			listen: env.RUNNER_HOSTING_LISTEN ?? persisted?.hosting?.listen ?? "0.0.0.0:443",
+			cert: env.RUNNER_HOSTING_CERT ?? persisted?.hosting?.cert ?? null,
+			key: env.RUNNER_HOSTING_KEY ?? persisted?.hosting?.key ?? null,
+			acmeEmail: env.RUNNER_HOSTING_ACME_EMAIL ?? persisted?.hosting?.acmeEmail ?? null,
+			dnsTokenFile: env.RUNNER_HOSTING_DNS_TOKEN_FILE ?? persisted?.hosting?.dnsTokenFile ?? null,
+			webUrl: env.RUNNER_HOSTING_WEB_URL ?? persisted?.hosting?.webUrl ?? null,
+			tunnelPort: Number(env.RUNNER_HOSTING_TUNNEL_PORT ?? persisted?.hosting?.tunnelPort ?? 7481),
+		},
 	};
 	if (config.driver === "process" && !config.unsafeNoIsolation) {
 		throw new Error(

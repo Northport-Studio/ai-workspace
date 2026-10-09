@@ -55,10 +55,7 @@
 	});
 	$effect(() => {
 		if (!org.org?.id || inWorkspace) return;
-		untrack(() => {
-			void nav.runners.load();
-			void nav.hosters.load();
-		});
+		untrack(() => void nav.runners.load());
 	});
 	// "Needs you": the open projects of every workspace, read again when the list changes.
 	$effect(() => {
@@ -71,7 +68,6 @@
 	});
 
 	const onRunners = $derived(path.startsWith(`${base}/runners`));
-	const onHosters = $derived(path.startsWith(`${base}/hosters`));
 	const onSettings = $derived(path.startsWith(`${base}/settings`));
 	// Account settings: a dialog over any page of the organization, workspaces included (`?account=security`).
 	const accountTab = $derived(parseAccountTab(page.url.searchParams.get(ACCOUNT_PARAM)));
@@ -87,7 +83,6 @@
 	const links = $derived([
 		{ label: "All workspaces", href: base, current: path === base },
 		{ label: "Runners", href: `${base}/runners`, count: nav.runners.loaded ? nav.runners.runners.length : undefined, current: onRunners },
-		{ label: "Hosters", href: `${base}/hosters`, count: nav.hosters.loaded ? nav.hosters.hosters.length : undefined, current: onHosters },
 		{ label: "Settings", href: `${base}/settings`, current: onSettings },
 	]);
 
@@ -139,29 +134,12 @@
 							{ id: "all", label: "All runners", href: `${base}/runners`, icon: "server" },
 							...(admin ? [{ id: "connect", label: "Connect a runner", href: `${base}/runners?register=1`, icon: "plus" as const }] : []),
 						]}
-						description="Runners are the machines your workspaces and agents run on: yours, or a server of the organisation."
+						description="Runners are the machines your workspaces and agents run on: yours, or a server of the organisation. With Hosting on, they run your projects' apps too."
 						searchLabel="Find a runner"
 						query={nav.queries.runners}
 						onquery={(q) => nav.setQuery("runners", q)}
 						loading={!nav.runners.loaded}
 						empty="No runners yet."
-					/>
-					<NavMenu
-						id="hosters"
-						label="Hosters"
-						count={nav.hosters.loaded && nav.hosters.hosters.length ? nav.hosters.hosters.length : undefined}
-						countLabel="hosters"
-						current={onHosters}
-						open={nav.menu === "hosters"}
-						ontoggle={(open) => nav.toggle("hosters", open)}
-						groups={nav.hosterGroups()}
-						actions={[{ id: "all", label: "All hosters", href: `${base}/hosters`, icon: "globe" }]}
-						description="Hosters run the apps of your projects (a web front end, an API, a database) so people can try them."
-						searchLabel="Find a hoster"
-						query={nav.queries.hosters}
-						onquery={(q) => nav.setQuery("hosters", q)}
-						loading={!nav.hosters.loaded}
-						empty="No hosters yet. An organisation admin registers one on the Hosters page."
 					/>
 					<NavMenu
 						id="settings"

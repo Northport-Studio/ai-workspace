@@ -96,6 +96,9 @@
 		else toasts.show("Copy failed. Select the command and copy it by hand.", "error");
 	}
 
+	/** Where a runner's apps get addresses, for the badge on its row. */
+	const hostingBadge = (runner: Runner): string | undefined =>
+		runner.hosting.enabled ? (runner.hosting.domainStatus === "verified" && runner.hosting.domain ? runner.hosting.domain : runner.hosting.publicSubdomains ? "yrd.sh" : "") : undefined;
 
 	async function update(runner: Runner) {
 		updateBusy = runner.id;
@@ -150,7 +153,7 @@
 <div class="flex flex-col gap-6" data-page="runners">
 	<PageHeader
 		title="Runners"
-		description="Machines that host workspace files, containers, worktrees and terminals. While a runner is offline, its workspaces are read-only."
+		description="Machines that host workspace files, containers, worktrees and terminals, and, with Hosting on, your workspaces' apps. While a runner is offline, its workspaces are read-only."
 	>
 		{#snippet action()}
 			<Button variant="primary" onclick={openRegister}><Icon name="plus" size={16} />Register runner</Button>
@@ -194,6 +197,9 @@
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
+					hosting={hostingBadge(runner)}
+					hostingOnly={!runner.hosting.acceptsWorkspaces}
+					edge={runner.hosting.edge}
 				>
 					{#snippet trailing()}
 						{#if manages(runner)}

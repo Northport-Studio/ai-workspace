@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared board for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md

@@ -238,7 +238,7 @@ last reply, with a **Stop** button for each.
   which they are followed like any other process).
 
 A process that clears its own environment, or a service started outside the
-container (an app run by Yard's hosting), is not followed.
+container (an app the runner's hosting runs), is not followed.
 
 ## When an account runs out of usage
 

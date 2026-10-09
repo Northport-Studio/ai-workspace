@@ -51,6 +51,8 @@ interface Connection {
 	version: string;
 	/** The runner process (`hello.instance`); absent from runners older than 0.5.0. */
 	instance?: string;
+	/** The link protocol the runner said in its hello (3 and up: hosting). */
+	protocol: number;
 	connectedAt: number;
 	/** When the runner last sent anything, and how long its last ping took to come back. */
 	lastFrameAt: number;
@@ -107,10 +109,29 @@ type EventHandler<E extends RunnerEvent> = (runnerId: string, payload: z.output<
 /** What git on the runner refuses on purpose: the state of the checkout is in the way, nothing is broken. */
 const GIT_REFUSALS = new Set(["upstream_diverged", "git_operation_in_progress", "uncommitted_changes", "no_upstream", "nothing_to_abort", "detached_head"]);
 
+/** What hosting on a runner refuses on purpose (docs/hosting.md): the app or the runner is not in a state to do it. */
+const HOSTING_REFUSALS = new Set(["no_docker", "not_on_branch", "hosting_off", "edge_runs_no_apps", "source_unavailable", "not_the_edge", "network_in_use"]);
+/** What hosting refuses about the request itself (the data browser's checks among them). */
+const HOSTING_BAD_REQUESTS = new Set(["refused", "unknown_table", "read_only", "not_a_database", "unsupported", "source_too_large"]);
+
 /** Thrown when a runner cannot be reached or refuses a call; maps to an HTTP status for route handlers. */
 export class RunnerCallError extends RequestError {
 	constructor(code: string, message: string) {
-		super(code === "runner_offline" || code === "runner_elsewhere" ? 409 : code === "timeout" ? 504 : code === "not_found" ? 404 : code === "invalid_path" || code === "invalid_params" ? 400 : GIT_REFUSALS.has(code) ? 409 : 502, code, message);
+		super(
+			code === "runner_offline" || code === "runner_elsewhere"
+				? 409
+				: code === "timeout"
+					? 504
+					: code === "not_found"
+						? 404
+						: code === "invalid_path" || code === "invalid_params" || HOSTING_BAD_REQUESTS.has(code)
+							? 400
+							: GIT_REFUSALS.has(code) || HOSTING_REFUSALS.has(code)
+								? 409
+								: 502,
+			code,
+			message,
+		);
 	}
 }
 
@@ -150,6 +171,11 @@ export class LinkRegistry {
 		return this.connections.get(runnerId)?.capabilities ?? null;
 	}
 
+	/** The link protocol of the runner connected to this process, or null when it is not. */
+	protocol(runnerId: string): number | null {
+		return this.connections.get(runnerId)?.protocol ?? null;
+	}
+
 	/** The version of the runner connected to this process, or null when it is not. */
 	version(runnerId: string): string | null {
 		return this.connections.get(runnerId)?.version ?? null;
@@ -170,7 +196,7 @@ export class LinkRegistry {
 	 * Another process on the same token while the current one still answers is refused instead, with the host that
 	 * holds the link; otherwise the two would take turns replacing each other and neither would stay reachable.
 	 */
-	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string }): { ok: true } | { ok: false; heldBy: string } {
+	attach(runnerId: string, socket: RunnerSocket, info: { capabilities: RunnerCapabilities; version: string; instance?: string; protocol?: number }): { ok: true } | { ok: false; heldBy: string } {
 		const previous = this.connections.get(runnerId);
 		if (previous && previous.socket !== socket && previous.instance && info.instance && previous.instance !== info.instance && Date.now() - previous.lastFrameAt < ANSWERING_MS) {
 			return { ok: false, heldBy: previous.capabilities.hostname };
@@ -179,7 +205,7 @@ export class LinkRegistry {
 			this.failRunner(runnerId, "superseded");
 			previous.socket.close(4009, "superseded by a newer connection");
 		}
-		this.connections.set(runnerId, { runnerId, socket, ...info, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null, hostReadings: [], boxReadings: [], machineLoad: NORMAL_LOAD, limitsLoad: new Map() });
+		this.connections.set(runnerId, { runnerId, socket, ...info, protocol: info.protocol ?? 2, connectedAt: Date.now(), lastFrameAt: Date.now(), rttMs: null, host: null, hostReadings: [], boxReadings: [], machineLoad: NORMAL_LOAD, limitsLoad: new Map() });
 		if (!previous) for (const l of this.statusListeners) void l(runnerId, true);
 		return { ok: true };
 	}

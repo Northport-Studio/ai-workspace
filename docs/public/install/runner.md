@@ -20,6 +20,8 @@ covers:
   - docs/runner.md
   - apps/runner/src/capabilities.ts
   - apps/runner/src/box/docker-sidecar.ts
+  - apps/runner/src/cli/hosting.ts
+  - apps/runner/src/hosting/migrate.ts
 ---
 
 A runner is the machine where workspaces live: their files, containers,
@@ -395,7 +397,8 @@ yard runner doctor
 
 Shows what this machine offers: the mode, whether the workspace image is
 there, whether the runner is connected to Yard, the GPU, whether Docker has
-the Sysbox runtime (`sandboxedDocker`), and the direct-address settings. Use
+the Sysbox runtime (`sandboxedDocker`), the direct-address settings, and
+hosting's listen address with any clash between the two. Use
 it when a runner does not behave as expected.
 
 ## Docker inside containers {#docker}
@@ -612,6 +615,48 @@ yard runner service restart
 
 Then remove the address in the runner's Settings.
 
+## Hosting apps on a runner {#hosting}
+
+A runner can also run your projects' apps and give each a URL (see
+[Apps](../features/apps.md)). Turn it on in the runner's **Settings →
+Hosting** in Yard; the domain, TLS mode, max apps and the free subdomain on
+yrd.sh are set there. The machine needs Docker: the runner starts a Traefik
+proxy (`yard-proxy`) by itself.
+
+Only a few settings stay on the machine. Set them, then restart the runner:
+
+```sh
+# a certificate of your own (TLS "manual")
+yard runner hosting set --cert cert.pem --key key.pem
+
+# a wildcard certificate through Cloudflare (TLS "dns01")
+yard runner hosting set --dns-token-file /etc/yard/cloudflare-token --acme-email ops@example.com
+
+yard runner service restart
+yard runner hosting doctor
+```
+
+`yard runner hosting doctor` checks DNS, the `_yard-verify` TXT record,
+Docker, the proxy image, ports 443 and 80, and the tunnel to yrd.sh.
+`yard runner hosting status` shows what the runner last reported.
+
+**Ports.** With a domain of your own the proxy listens on `0.0.0.0:443`
+(`--listen` changes it), and on port 80 too with TLS `http01`. With only a
+free subdomain on yrd.sh in **Tunnel** mode, the runner connects out and
+needs no open port. A runner's own address and hosting cannot both use port
+443: move one (`yard runner direct set --listen …` or
+`yard runner hosting set --listen …`).
+
+**A separate machine for apps.** Hosting puts a proxy that faces the internet
+on the runner's machine. To keep it away from your workspaces' files, register
+another runner on another machine, turn on hosting there and turn **Use for
+workspaces** off: it then runs only apps.
+
+**From a hoster.** A machine that ran `yard hoster` becomes a hosting-only
+runner after `yard update`, with the same token: its settings move into the
+runner's on the first start, and `yard hoster` still works for one release,
+printing the new command.
+
 ## Settings
 
 The runner reads a few settings from its environment. Set them before
@@ -641,3 +686,4 @@ update them first.
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
 | `RUNNER_AUTO_UPDATE` | off | Install newer builds by itself, between jobs. |
+| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | see [Hosting](#hosting) | The machine's hosting settings, as `yard runner hosting set` saves them. |

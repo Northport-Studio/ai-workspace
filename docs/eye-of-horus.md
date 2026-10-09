@@ -48,8 +48,8 @@ at most 400 rows of a file until asked (todo 176).
 
 ## Planned from it
 
-- **Hosters** — Eye of Horus's "apps runtime" is the model for
-  [hoster.md](hoster.md): app kinds (`service`, `static`, `dockerfile`,
+- **Hosting** — Eye of Horus's "apps runtime" is the model for
+  [hosting.md](hosting.md): app kinds (`service`, `static`, `dockerfile`,
   `compose`, `database`), ports with a protocol (`http`, `ws`, `tcp`,
   `udp`), health checks before a route goes live, Traefik on a wildcard
   domain with DNS-01 or HTTP-01 certificates, a catch-all wake gateway for
@@ -84,13 +84,12 @@ at most 400 rows of a file until asked (todo 176).
 
 The round's new parts were read side by side with Eye of Horus's code.
 Taken from it then: a wider deny-list for API keys (members, invites,
-sharing, storage and hoster credentials, admin user changes, as its CLI
+sharing, storage credentials, admin user changes, as its CLI
 tokens have), expiring CLI keys, an audit log that redacts by field name,
 prompt-cache tokens counted apart and Codex's cached tokens taken out of its
 input (as its usage parser does), at most ten people per mention, and its
-Traefik lessons in [hoster.md](hoster.md). Where Yard went further than
-Eye of Horus: keys stored only as hashes, device pinning for runners and
-hosters, the console code for the first admin, direct runner domains,
+Traefik lessons in [hosting.md](hosting.md). Where Yard went further than
+Eye of Horus: keys stored only as hashes, device pinning for runners, the console code for the first admin, direct runner domains,
 several API processes.
 
 ## Worth taking later

@@ -1,5 +1,5 @@
 /**
- * Source tarballs: fetched through the signed GET the API sends, read
+ * Source tarballs: written here by this runner (`local:<sha>`) or fetched through the signed GET the API sends, read
  * in-process (no `tar` on the host), and checked for the paths an app needs
  * ("Not on this branch"). Extraction writes only regular files, directories
  * and symlinks, never through a symlink the archive itself made, never
@@ -111,7 +111,7 @@ export function readTar(input: Uint8Array): TarEntry[] {
 	return entries;
 }
 
-/** Which of `paths` the archive lacks. A path through a symlink counts as missing: the hoster never follows one. */
+/** Which of `paths` the archive lacks. A path through a symlink counts as missing: hosting never follows one. */
 export function missingPaths(entries: TarEntry[], paths: string[]): string[] {
 	const dirs = new Set<string>();
 	const files = new Set<string>();
@@ -182,7 +182,26 @@ export function extractTar(entries: TarEntry[], target: string): void {
 
 const SAFE_SHA = /^[A-Za-z0-9._-]{1,80}$/;
 
-/** Downloads a source once per sha into `<dir>/tarballs/`, keeping the last few. */
+/**
+ * Keeps a source tarball as `<dir>/tarballs/<sha>.tar.gz`, and only the newest few. The workspace's runner writes it
+ * here itself when the app runs on the same runner (`local:<sha>`); else it arrives through a signed URL.
+ */
+export function storeSource(dir: string, sha: string, body: Uint8Array): void {
+	if (!SAFE_SHA.test(sha)) throw new RpcError("invalid_params", "a source sha of letters and digits");
+	const store = join(dir, "tarballs");
+	mkdirSync(store, { recursive: true, mode: 0o700 });
+	const file = join(store, `${sha}.tar.gz`);
+	writeFileSync(`${file}.part`, body, { mode: 0o600 });
+	renameSync(`${file}.part`, file);
+	const old = readdirSync(store)
+		.filter((f) => f.endsWith(".tar.gz"))
+		.map((f) => ({ f, t: statSync(join(store, f)).mtimeMs }))
+		.sort((a, b) => b.t - a.t)
+		.slice(KEEP_TARBALLS);
+	for (const { f } of old) rmSync(join(store, f), { force: true });
+}
+
+/** A source once per sha from `<dir>/tarballs/`: already there (`local:<sha>`, or fetched before), else downloaded. */
 export async function fetchSource(dir: string, source: { url: string; sha: string }, fetcher: typeof fetch = fetch): Promise<Uint8Array> {
 	if (!SAFE_SHA.test(source.sha)) throw new RpcError("invalid_params", "a source sha of letters and digits");
 	const store = join(dir, "tarballs");
@@ -193,6 +212,7 @@ export async function fetchSource(dir: string, source: { url: string; sha: strin
 		utimesSync(file, now, now);
 		return new Uint8Array(await Bun.file(file).arrayBuffer());
 	}
+	if (source.url.startsWith("local:")) throw new RpcError("source_unavailable", "the packed source is not on this runner (any more): start the app again");
 	const url = new URL(source.url);
 	if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_params", "the source URL is not http(s)");
 	const res = await fetcher(url, { redirect: "follow", signal: AbortSignal.timeout(300_000) });
@@ -201,15 +221,7 @@ export async function fetchSource(dir: string, source: { url: string; sha: strin
 	if (length > MAX_DOWNLOAD_BYTES) throw new RpcError("source_too_large", "the source tarball is larger than 512 MiB");
 	const body = new Uint8Array(await res.arrayBuffer());
 	if (body.length > MAX_DOWNLOAD_BYTES) throw new RpcError("source_too_large", "the source tarball is larger than 512 MiB");
-	writeFileSync(`${file}.part`, body, { mode: 0o600 });
-	renameSync(`${file}.part`, file);
-	// Keep the newest few.
-	const old = readdirSync(store)
-		.filter((f) => f.endsWith(".tar.gz"))
-		.map((f) => ({ f, t: statSync(join(store, f)).mtimeMs }))
-		.sort((a, b) => b.t - a.t)
-		.slice(KEEP_TARBALLS);
-	for (const { f } of old) rmSync(join(store, f), { force: true });
+	storeSource(dir, source.sha, body);
 	return body;
 }
 

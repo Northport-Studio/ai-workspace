@@ -1,12 +1,12 @@
 /**
- * Forward-auth for `team` hosts (docs/hoster.md, "Who can open an app").
+ * Forward-auth for `team` hosts (docs/hosting.md, "Who can open an app").
  * Traefik asks the daemon before each request to a `team` host; the daemon
  * answers 200 (let it through) or a response Traefik hands the visitor.
  *
  * A visitor passes with:
  * - the host-only cookie `HOSTED_COOKIE`: a random session id this process
  *   keeps in memory with its host and expiry (a cookie for one app grants
- *   nothing on another, and a hoster restart signs everyone out);
+ *   nothing on another, and a runner restart signs everyone out);
  * - the ticket header `HOSTED_TICKET_HEADER` (the box's `yard-shot`), checked
  *   with the API (`auth.check`) and cached until it expires;
  * - `HOSTED_AUTH_PATH?ticket=…&next=…` on the app's host: the ticket is
@@ -24,10 +24,10 @@ export type TicketCheck = (ticket: string, host: string) => Promise<{ ok: boolea
 export interface AuthOptions {
 	check: TicketCheck;
 	webUrl: string;
-	/** Cookies get `Secure` unless the hoster serves plain http. */
-	secure: boolean;
-	/** How the visitor reached the app (`https` behind a proxy that terminates TLS). */
-	scheme: "http" | "https";
+	/** Cookies get `Secure` unless hosting serves this host over plain http. */
+	secure: boolean | ((host: string) => boolean);
+	/** How the visitor reached the app (`https` behind a proxy that terminates TLS, and through the edge). */
+	scheme: "http" | "https" | ((host: string) => "http" | "https");
 	now?: () => number;
 	/** API checks per address per minute. */
 	checksPerMinute?: number;
@@ -52,7 +52,8 @@ export class ForwardAuth {
 	}
 
 	private refuse(host: string, uri: string): Response {
-		const original = `${this.options.scheme}://${host}${uri.startsWith("/") ? uri : "/"}`;
+		const scheme = typeof this.options.scheme === "function" ? this.options.scheme(host) : this.options.scheme;
+		const original = `${scheme}://${host}${uri.startsWith("/") ? uri : "/"}`;
 		const to = new URL("/open-app", this.options.webUrl);
 		to.searchParams.set("url", original);
 		return new Response(null, { status: 302, headers: { location: to.toString(), "cache-control": "no-store" } });
@@ -121,7 +122,8 @@ export class ForwardAuth {
 			if (this.sessions.size > MAX_SESSIONS) this.prune();
 			this.sessions.set(sid, { host, expiresAt: r.expiresAt });
 			const maxAge = Math.max(1, Math.floor((r.expiresAt - this.now()) / 1000));
-			const cookie = `${HOSTED_COOKIE}=${sid}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${this.options.secure ? "; Secure" : ""}`;
+			const secure = typeof this.options.secure === "function" ? this.options.secure(host) : this.options.secure;
+			const cookie = `${HOSTED_COOKIE}=${sid}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 			return new Response(null, { status: 302, headers: { location: next, "set-cookie": cookie, "cache-control": "no-store" } });
 		}
 		if (this.cookieSession(req.headers.get("cookie"), host)) return new Response(null, { status: 200 });

@@ -6,7 +6,7 @@
  * call the API from a box.
  */
 import { z } from "zod";
-import { AppName, AppSpec } from "./hoster.ts";
+import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
@@ -57,7 +57,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),
 	/** Refreshes `origin/*` in a project's checkouts (one, or all of them): Yard fetches, the box needs no token. */
 	z.object({ op: z.literal("worktrees.fetch"), project: Slug.optional(), repo: RepoSlug.optional() }),
-	/** A project's apps on its hoster (`yard app …`). Without `app`, an action is for every app of the project. */
+	/** A project's apps on the runner that hosts them (`yard app …`). Without `app`, an action is for every app of the project. */
 	z.object({ op: z.literal("apps.list"), project: Slug.optional() }),
 	z.object({ op: z.enum(["apps.start", "apps.stop", "apps.restart"]), project: Slug.optional(), app: AppRef.optional() }),
 	z.object({ op: z.literal("apps.reset"), project: Slug.optional(), app: AppRef.optional(), keepData: z.boolean().optional() }),

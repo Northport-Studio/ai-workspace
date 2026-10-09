@@ -108,7 +108,7 @@ async function fit(page: Page, scope = "[data-view='canvas']") {
 /** The project's Spec tab: spec.md in the editor, with its actions. */
 async function specTab(page: Page) {
 	await page.locator("[data-view-tab='spec']").click();
-	await page.waitForURL(/tab=spec/, T);
+	await page.waitForURL(/\/c\/[^/?]+(\?tab=spec)?$/, T);
 	await page.locator("[data-spec-pane]").waitFor(T);
 }
 /** "Rename" in the project's menu (More in its header), a new title, Enter. */
@@ -124,7 +124,7 @@ async function renameProject(page: Page, title: string) {
 async function openProjectBoard(page: Page) {
 	if (await page.locator("[data-container-canvas]").count()) return;
 	await page.locator("[data-view-tab='context']").click();
-	await page.waitForURL(/tab=context|\/c\/[^/?]+$/, T);
+	await page.waitForURL(/tab=context/, T);
 	await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 	await page.locator("[data-container-canvas]").waitFor(T);
 }
@@ -197,7 +197,7 @@ describe("a project from selection to merged pull request, then closed, reopened
 			slugA = (await rowEl.getAttribute("data-container-row")) ?? "";
 			expect(slugA).not.toBe("");
 			// A project made to write a spec opens on its Spec tab.
-			await alex.waitForURL(new RegExp(`/c/${slugA}\\?tab=spec$`), T);
+			await alex.waitForURL(new RegExp(`/c/${slugA}(\\?tab=spec)?$`), T);
 			await toast(alex, "the agent is writing spec.md").waitFor(T);
 			idA = (await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugA}`)).id;
 
@@ -1259,7 +1259,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			expect(await dialog.locator("[data-spec-pinned]").innerText()).toContain("Open questions");
 			await dialog.locator("textarea").fill("Pinned only task. Start from what is pinned.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*\?tab=spec$/, T);
+			await alex.waitForURL(/\/c\/pinned-only-task[^/?]*(\?tab=spec)?$/, T);
 			slugC = new URL(alex.url()).pathname.split("/").pop()!;
 			created = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slugC}`);
 			// It links the pinned block and nothing else.
@@ -1748,7 +1748,7 @@ describe("a project without a repository, and a project started from another pro
 			expect(await dialog.locator("button[aria-label^='Remove ']").count()).toBe(1);
 			await dialog.locator("textarea").fill("Next step project. Build on the findings.");
 			await dialog.getByRole("button", { name: "Create project" }).click();
-			await alex.waitForURL(/\/c\/next-step-project[^/?]*\?tab=spec$/, T);
+			await alex.waitForURL(/\/c\/next-step-project[^/?]*(\?tab=spec)?$/, T);
 			const next = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${new URL(alex.url()).pathname.split("/").pop()!}`);
 			expect(next.links).toEqual([brief]);
 			await until("its draft", () => containerOf(next.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
@@ -1875,7 +1875,7 @@ test(
 			await until("disabled again", () => create.isDisabled(), Boolean);
 			await box.getByRole("checkbox").click();
 			await create.click();
-			await page.waitForURL(/\/c\/[^/?]+\?tab=spec$/, T);
+			await page.waitForURL(/\/c\/[^/?]+(\?tab=spec)?$/, T);
 			const slug = new URL(page.url()).pathname.split("/").pop()!;
 			const made = await e2e.api<Ctr>("alex", `/v1/workspaces/${workspaceId}/containers/by-slug/${slug}`);
 			const done = await until("the spec is drafted", () => containerOf(made.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);

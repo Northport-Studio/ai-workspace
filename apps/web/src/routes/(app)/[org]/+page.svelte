@@ -94,7 +94,7 @@
 	let filter = $state("");
 	const shown = $derived(list.workspaces.filter((w) => !filter.trim() || `${w.name} ${w.slug} ${w.runner?.name ?? ""}`.toLowerCase().includes(filter.trim().toLowerCase())));
 	const onlineRunners = $derived(nav ? nav.runners.runners.filter((r) => r.online).length : 0);
-	const hosterCount = $derived(nav?.hosters.hosters.length ?? 0);
+	const hostingCount = $derived(nav ? nav.runners.runners.filter((r) => r.hosting.enabled && !r.hosting.edge).length : 0);
 
 	const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -262,7 +262,7 @@
 
 	<footer class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-4 text-small text-fg-muted" data-home-footer>
 		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="server" size={16} />{plural(onlineRunners, "runner")} online</a>
-		<a href="{base}/hosters" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg"><Icon name="globe" size={16} />{plural(hosterCount, "hoster")}</a>
+		<a href="{base}/runners" class="inline-flex items-center gap-2 text-fg-muted no-underline hover:text-fg" data-home-hosting><Icon name="globe" size={16} />{plural(hostingCount, "runner")} with hosting</a>
 	</footer>
 </div>
 

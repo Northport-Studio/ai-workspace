@@ -12,6 +12,8 @@
 		visibility: "team" | "public";
 		/** Where the link goes, when not straight to `url` (a team app signs in first). */
 		href?: string;
+		/** Which address it is, when an app has several: `own domain`, `yrd.sh`. */
+		where?: string;
 	}
 
 	/** Status tone and words for an instance state; null is an app that was never started. */
@@ -59,7 +61,7 @@
 		missing?: string[];
 		/** The project has no writable checkout of the repository. */
 		noWorktree?: boolean;
-		/** Apps cannot start at all right now (no hoster online …); the reason is shown elsewhere. */
+		/** Apps cannot start at all right now (no runner with hosting online …); the reason is shown elsewhere. */
 		blocked?: boolean;
 		/** Viewers see the row without its actions. */
 		readOnly?: boolean;
@@ -115,10 +117,11 @@
 
 	{#if urls.length && state === "running"}
 		<div class="flex flex-col gap-1" data-app-urls>
-			{#each urls as link (link.port)}
-				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-2 text-small text-accent-text no-underline hover:underline">
-					{#if urls.length > 1}<span class="flex-none font-mono text-small text-fg-muted">{link.port}</span>{/if}
+			{#each urls as link (link.url)}
+				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-2 text-small text-accent-text no-underline hover:underline" data-app-url={link.where ?? ""}>
+					{#if new Set(urls.map((u) => u.port)).size > 1}<span class="flex-none font-mono text-small text-fg-muted">{link.port}</span>{/if}
 					<span class="min-w-0 truncate font-mono">{shortUrl(link.url)}</span>
+					{#if link.where}<span class="flex-none text-small text-fg-muted">{link.where}</span>{/if}
 					{#if link.visibility === "team"}<span class="flex-none text-small text-fg-muted">Team only</span>{/if}
 				</a>
 			{/each}

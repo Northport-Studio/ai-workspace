@@ -91,7 +91,7 @@ viewer, a member and an admin. A new route without an entry fails the test.
   and two-step settings, agent sign-ins, connecting GitHub, approving a CLI
   sign-in, claiming the instance, accepting invites; and no writes to who
   belongs to an org or a workspace (members, invites, sharing), to storage
-  credentials and buckets, to hosters, to people on `/v1/admin/users`, or
+  credentials and buckets, to people on `/v1/admin/users`, or
   deleting an org. A leaked key cannot make itself permanent, keep access
   through someone it invited, move files elsewhere, or take the account over.
 - Keys the CLI signs in with expire after 90 days. A CLI sign-in nobody
@@ -127,6 +127,65 @@ viewer, a member and an admin. A new route without an entry fails the test.
   answered; each address is limited to 120 requests a minute.
 - The address is checked against the device key the runner is pinned to, so
   another machine (or another runner) cannot pose as it.
+
+## Hosting and the public edge
+
+Hosting is a runner feature ([hosting.md](hosting.md)), so a runner with it
+on runs an **internet-facing proxy** (Traefik) on a machine that may also hold
+workspace files and, during a turn, agent credentials. What limits that:
+
+- The proxy has no Docker socket: routes are files the runner writes, one
+  router per host, only for hosts under the runner's **verified** domain or
+  its single-label names on the edge. Certificates are only asked for those.
+- App containers join only `yard-net-<project>` and `yard-proxy`, never a
+  box network; they get a packed copy of the source, never the workspace.
+- The runner's own server (forward-auth, its pages) listens on the
+  `yard-proxy` gateway address only.
+- An organization that does not want this on a workspace machine turns
+  **Use for workspaces** off on a separate runner (hosting-only).
+- Domains are proven by a DNS TXT record with a token issued for that
+  runner. Nobody can claim a domain, a parent or a child of one another org
+  (or person) verified (`409 domain_taken`); Yard's own domain, its cookie
+  domain and the edge domain are refused.
+
+**Who can open an app.** `team` apps (the default, on the edge too) use
+forward-auth: a five-minute HMAC ticket for one host, checked with the API,
+turned into a host-only `__yard_app` cookie, so one app's cookie grants
+nothing on another. The ticket header (`x-yard-ticket`) and the edge
+signature are stripped before an app sees the request. Yard's session cookie
+never reaches an app domain.
+
+**The edge as a shared surface.** The edge on `yrd.sh` is one official runner
+serving every organization's free names. It forwards only: no app, source,
+database or response body is kept on it. It strips `x-yard-ticket` and
+Yard's session cookie (`yard_session`) from requests and responses, adds
+`X-Robots-Tag: noindex`, rate-limits per client IP, per label, per tunnel,
+per runner and per org, and answers a neutral 404 for unknown, stopped and
+suspended names. Instance admins can suspend a name or an org (audited).
+Official runners never run customer apps.
+
+**Cookie isolation on `yrd.sh`.** All free names share one registrable
+domain. Until `yrd.sh` is on the Public Suffix List (an operations task),
+browsers let an app set a cookie for `.yrd.sh` that is then sent to every
+other app on it: customer apps are not isolated from each other's cookies.
+Yard's own cookies are not affected (Yard runs on another domain, and
+`__yard_app` is host-only). Apps that keep sessions should use their own
+domain until then.
+
+**Tunnel tickets.** A customer runner opens its tunnel with a ticket the API
+signed (Ed25519, the direct-ticket key) that names the runner and lasts one
+minute. It travels in the WebSocket subprotocol, never in a URL. The edge
+checks the signature, then asks the API once (`tunnel.authorize`), which
+refuses a used ticket and returns only that runner's labels: a ticket for one
+runner cannot serve another's names.
+
+**Proxy mode.** The edge connects to the runner's public address over https,
+pinning the self-signed certificate the runner reported, and signs every
+request with `x-yard-edge` (HMAC-SHA256 over time, host, method and path,
+±300 s, a key the API rotates on every `hosting.configure`). The runner's
+proxy refuses an edge name without a valid signature, so the edge's limits
+cannot be skipped by calling the origin directly. The address itself is
+checked like a direct address, against the runner's pinned device key.
 
 ## Rate limits
 

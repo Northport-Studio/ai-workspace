@@ -10,7 +10,7 @@ const tags = ["apps"];
 const IdParam = z.object({ id: z.string() });
 const AppParam = IdParam.extend({ repo: z.string(), name: z.string() });
 
-const list = createRoute({ method: "get", path: "/containers/{id}/apps", tags, summary: "A project's apps: their config after the layers are merged, and their instances on the hoster", request: { params: IdParam }, responses: { 200: jsonRes(ProjectApps), ...errorResponses } });
+const list = createRoute({ method: "get", path: "/containers/{id}/apps", tags, summary: "A project's apps: their config after the layers are merged, and their instances on the runner that hosts them", request: { params: IdParam }, responses: { 200: jsonRes(ProjectApps), ...errorResponses } });
 const one = (action: "start" | "stop" | "restart" | "reset", summary: string) =>
 	createRoute({ method: "post", path: `/containers/{id}/apps/{repo}/{name}/${action}`, tags, summary, request: { params: AppParam, body: jsonBody(AppActionBody) }, responses: { 200: jsonRes(ProjectApps), ...errorResponses } });
 const all = (action: "start" | "stop" | "reset", summary: string) =>
@@ -42,7 +42,7 @@ const ticket = createRoute({
 	responses: { 200: jsonRes(HostedTicket), ...errorResponses },
 });
 
-/** A project's apps on a hoster (docs/hoster.md): lifecycle, logs, the data browser, and tickets for team apps. */
+/** A project's apps on a runner with hosting (docs/hosting.md): lifecycle, logs, the data browser, and tickets for team apps. */
 export function registerAppRoutes(v1: App, deps: AppDeps): void {
 	const { apps } = deps;
 

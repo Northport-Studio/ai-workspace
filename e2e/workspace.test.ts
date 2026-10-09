@@ -201,12 +201,14 @@ describe("the workspace frame", () => {
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project.slug}`, { waitUntil: "domcontentloaded" });
 				const header = page.locator("[data-project-header]");
 				await header.waitFor(T);
-				expect(await page.getByRole("navigation", { name: "Project views" }).locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["context", "spec", "progress", "files", "git", "apps"]);
+				expect(await page.getByRole("navigation", { name: "Project views" }).locator("[data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["spec", "context", "progress", "files", "git", "apps"]);
 				expect(await header.locator("[data-project-title]").innerText()).toBe("Bulk select for assets");
 				const [title, tabs] = [await boxOf(header.locator("[data-project-title]")), await boxOf(page.getByRole("navigation", { name: "Project views" }))];
 				expect(title.y + title.height).toBeLessThanOrEqual(tabs.y);
-				// Context is the default; its board is one button away, right under the header.
-				expect(await page.locator("[data-view-tab='context']").getAttribute("aria-current")).toBe("page");
+				// Spec is the default; the board is on the Context tab, one button away, right under the header.
+				expect(await page.locator("[data-view-tab='spec']").getAttribute("aria-current")).toBe("page");
+				await page.locator("[data-view-tab='context']").click();
+				await page.waitForURL(/\?tab=context$/, T);
 				await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 				await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
 				const [canvasArea, headerBox] = [await boxOf(page.locator("[data-container-canvas]")), await boxOf(header)];
@@ -297,8 +299,8 @@ describe("the workspace frame", () => {
 			const views: [path: string, ready: string][] = [
 				["", CANVAS_READY],
 				["/files", "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
-				[`/c/${e2e.seeded.container!.slug}`, "[data-project-context]"],
-				[`/c/${e2e.seeded.container!.slug}?tab=spec`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
+				[`/c/${e2e.seeded.container!.slug}`, "[data-spec-pane] [data-spec-editor] .paper-doc h1"],
+				[`/c/${e2e.seeded.container!.slug}?tab=context`, "[data-project-context]"],
 				[`/c/${e2e.seeded.container!.slug}?tab=files`, "[data-file-workbench] [data-code-editor][data-ready='true'] .view-line"],
 				[`/c/${e2e.seeded.container!.slug}?tab=git`, "[data-git-view]"],
 			];
@@ -604,7 +606,7 @@ describe("the workspace frame", () => {
 			await alex.mouse.click(10, 300);
 			await palette.waitFor({ state: "detached", ...T });
 
-			// Settings tabs, the account pages, runners and hosters are all there.
+			// Settings tabs, the account pages and the runners (with their hosting) are all there.
 			await openPalette();
 			await search.fill("workspace settings");
 			const titles = await palette.locator("[role='option']").allInnerTexts();
@@ -616,7 +618,7 @@ describe("the workspace frame", () => {
 			expect(new URL(alex.url()).search).toBe("?settings=runner");
 			await alex.keyboard.press("Escape");
 			await alex.locator("[data-dialog='workspace-settings']").waitFor({ state: "detached", ...T });
-			for (const query of ["account security", "runners", "hosters", "organization members"]) {
+			for (const query of ["account security", "runners", "hosting", "organization members"]) {
 				await openPalette();
 				await search.fill(query);
 				expect((await palette.locator("[role='option']").count()) > 0).toBe(true);

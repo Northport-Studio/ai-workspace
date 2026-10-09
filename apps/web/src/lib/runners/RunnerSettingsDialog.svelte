@@ -1,15 +1,18 @@
 <script lang="ts">
 	/*
-	 * A runner's settings: its limits, load, queue, machine, own address, token and removal. A dialog over the page
+	 * A runner's settings: its limits, load, queue, machine, own address, hosting, token and removal. A dialog over the page
 	 * on screen, opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's "Change limit" link).
 	 * Someone who does not manage the runner sees its status only.
 	 */
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, Modal, SettingRow, TextField, Toggle } from "@yard/shared/ui";
 	import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, type RunnersState } from "#lib/state/runners.svelte.ts";
+	import { copyText } from "#lib/state/nav.ts";
+	import { RunnerHostingState } from "#lib/state/runner-hosting.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { LoadForm, retriedText, RunnerQueueState, type RunnerLoadSettings as LoadSettings } from "./load.svelte.ts";
 	import type { Platform } from "./register-steps.ts";
 	import RunnerCommand from "./RunnerCommand.svelte";
+	import RunnerHostingSettings from "./RunnerHostingSettings.svelte";
 	import RunnerLoadSettings from "./RunnerLoadSettings.svelte";
 	import RunnerQueueList from "./RunnerQueueList.svelte";
 
@@ -31,6 +34,10 @@
 	const scope = canManage ? runners.queueScope(runner.id) : null;
 	const queue = scope ? new RunnerQueueState(scope) : null;
 	$effect(() => void queue?.load());
+	/** Its Hosting settings, followed live while the dialog is open. */
+	const hostingScope = scope && scope.kind !== "workspace" ? scope : null;
+	const hosting = hostingScope ? new RunnerHostingState(() => hostingScope) : null;
+	$effect(() => hosting?.watch());
 
 	let loadBusy = $state(false);
 	// svelte-ignore state_referenced_locally
@@ -93,6 +100,27 @@
 		limitBusy = false;
 		if (ok) toasts.show(limitValue === null ? `${runner.name} uses its own limit again` : `${runner.name} now runs up to ${limitValue} agents at once`);
 		else toasts.show(runners.error ?? "Could not change the limit", "error");
+	}
+
+	async function saveHosting() {
+		if (!hosting) return;
+		const ok = await hosting.save();
+		if (!ok) return;
+		void runners.load();
+		const h = hosting.hosting;
+		toasts.show(!h?.enabled ? `Hosting is off on ${runner.name}` : h.domain && h.domain.status !== "verified" ? `Saved. Create the DNS records for ${h.domain.domain}, then Verify.` : `Hosting saved on ${runner.name}`);
+	}
+
+	async function verifyHosting() {
+		if (!hosting) return;
+		const ok = await hosting.verify();
+		const d = hosting.hosting?.domain;
+		if (ok && d) toasts.show(d.status === "verified" ? `${d.domain} is verified: apps get addresses under it` : `${d.domain} is not verified yet${d.lastError ? `: ${d.lastError}` : ""}`, d.status === "verified" ? "default" : "error");
+	}
+
+	async function copyRecord(text: string) {
+		if (await copyText(text)) toasts.show("Copied");
+		else toasts.show("Copy failed. Select it and copy it by hand.", "error");
 	}
 
 	async function saveDirect(value: string | null | "verify") {
@@ -192,6 +220,17 @@
 							{/if}
 						</div>
 					</SettingRow>
+					{#if hosting?.hosting && hosting.form}
+						<RunnerHostingSettings
+							hosting={hosting.hosting}
+							form={hosting.form}
+							busy={hosting.busy}
+							error={hosting.error}
+							oncopy={(text) => void copyRecord(text)}
+							onsave={() => void saveHosting()}
+							onverify={() => void verifyHosting()}
+						/>
+					{/if}
 					<SettingRow label="Token" description="Rotate it when it may have leaked, or when someone who had it leaves. The old token stops working.">
 						<Button variant="secondary" size="sm" onclick={() => (confirmRotate = true)}>Rotate token</Button>
 					</SettingRow>

@@ -1,0 +1,558 @@
+/**
+ * Hosting's app side with a stand-in Docker, driven through the runner's RPC
+ * registry as the API would: `hosting.configure`, the start lifecycle (and a
+ * restart that does not build again), forward-auth for `team` hosts, the edge
+ * signature in proxy mode, one route per host and only under the verified
+ * domain, the networks an app is on, turning hosting off, log redaction and
+ * the backlog file, and the data browser's refusals.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { edgeSignature, HOSTED_AUTH_PATH, HOSTED_COOKIE, type HostedAppRequest, HostedAppRequest as HostedAppRequestSchema, type HostingSettings } from "@yard/shared/protocol";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { HostingLocal } from "../config.ts";
+import { type ApiChannel, RpcError, RpcRegistry } from "../rpc.ts";
+import { appAlias } from "./apps.ts";
+import { DbBrowser, checkReadQuery, parseCsv, parseMysqlXml, redisRows } from "./db.ts";
+import type { Docker } from "./docker.ts";
+import { FakeDocker } from "../testing/fake-docker.ts";
+import { Hosting } from "./index.ts";
+import { AppLogs, RING_LINES } from "./logs.ts";
+import { migrateOldHostingConfig } from "./migrate.ts";
+import { missingPaths, readTar, storeSource } from "./preflight.ts";
+import { allowedHost, appRouteConfig, appRoutes } from "./proxy.ts";
+import { loadPersistedConfig, savePersistedConfig } from "../persist.ts";
+
+const until = async (fn: () => boolean, ms = 5000, what = "a condition") => {
+	const end = Date.now() + ms;
+	while (!fn()) {
+		if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+		await Bun.sleep(10);
+	}
+};
+
+// ---------------------------------------------------------------- a stand-in API
+
+/** The API's side of the link, in-process: what hosting calls and emits, and the registry the API would call into. */
+interface FakeApi extends ApiChannel {
+	events: { name: string; payload: Record<string, unknown> }[];
+	authChecks: { ticket: string; host: string }[];
+}
+
+function fakeApi(): FakeApi {
+	const api: FakeApi = {
+		events: [],
+		authChecks: [],
+		async call(method, params) {
+			if (method !== "auth.check") throw new RpcError("unknown_method", method);
+			const p = params as { ticket: string; host: string };
+			api.authChecks.push(p);
+			const ok = p.ticket === "good-ticket" && p.host === "web-p1-atlas.preview.test";
+			return { ok, userId: ok ? "usr_1" : null, expiresAt: ok ? Date.now() + 3_600_000 : null } as never;
+		},
+		emit(name, payload) {
+			api.events.push({ name, payload: payload as Record<string, unknown> });
+		},
+	};
+	return api;
+}
+
+/** Calls the registry as the link does, answering `{ ok, result }` or `{ ok: false, error }`. */
+const rpc = (registry: RpcRegistry) => async (method: string, params: unknown): Promise<{ ok: boolean; result?: any; error?: { code: string; message: string } }> => {
+	try {
+		return { ok: true, result: await registry.dispatch(method, params) };
+	} catch (err) {
+		return { ok: false, error: { code: err instanceof RpcError ? err.code : "internal", message: String((err as Error).message) } };
+	}
+};
+
+const local = (over: Partial<HostingLocal> = {}): HostingLocal => ({ listen: "127.0.0.1:0", cert: null, key: null, acmeEmail: null, dnsTokenFile: null, webUrl: null, tunnelPort: 7481, ...over });
+const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", tls: "off", maxApps: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
+
+function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-"))) {
+	const registry = new RpcRegistry();
+	const hosting = new Hosting({ dataDir: dir, local: local(), api: () => api, runnerId: () => "rnr_test", device: () => null, keys: () => [], docker, internalPort: 0, probe: { http: async () => true, tcp: async () => true }, pollMs: 10 });
+	hosting.register(registry);
+	return { hosting, registry, call: rpc(registry), dir };
+}
+
+// ---------------------------------------------------------------- fixtures
+
+function tarball(files: Record<string, string>, links: Record<string, string> = {}): Uint8Array {
+	const dir = mkdtempSync(join(tmpdir(), "yard-src-"));
+	for (const [p, content] of Object.entries(files)) {
+		mkdirSync(join(dir, p, ".."), { recursive: true });
+		writeFileSync(join(dir, p), content);
+	}
+	for (const [p, target] of Object.entries(links)) symlinkSync(target, join(dir, p));
+	const out = join(dir, "..", `${dir.split("/").pop()}.tar.gz`);
+	const r = Bun.spawnSync(["tar", "-czf", out, "-C", dir, "."]);
+	if (r.exitCode !== 0) throw new Error(String(r.stderr));
+	return new Uint8Array(readFileSync(out));
+}
+
+const sources = new Map<string, Uint8Array>();
+let sourceServer: ReturnType<typeof Bun.serve>;
+const sourceUrl = (sha: string) => `http://127.0.0.1:${sourceServer.port}/src/${sha}?sig=x`;
+
+function request(over: Partial<Omit<HostedAppRequest, "app">> & { sha?: string; app?: Record<string, unknown> } = {}): HostedAppRequest {
+	const sha = over.sha ?? "aaaaaaaaaaaa1111";
+	return HostedAppRequestSchema.parse({
+		instanceId: "hin_web1",
+		network: "yard-net-ctr-1",
+		hosts: [
+			{ port: "web", host: "web-p1-atlas.preview.test", visibility: "team" },
+			{ port: "admin", host: "web-admin-p1-atlas.preview.test", visibility: "public" },
+		],
+		env: { PORT: "3000", API_TOKEN: "sk_live_supersecret" },
+		secretNames: ["API_TOKEN"],
+		source: { url: sourceUrl(sha), sha },
+		...over,
+		app: {
+			kind: "service",
+			containerId: "ctr_1",
+			repo: "Atlas",
+			name: "web",
+			workdir: "apps/web",
+			setup: "bun install",
+			start: "bun run start",
+			ports: [
+				{ name: "web", port: 3000 },
+				{ name: "admin", port: 3001 },
+			],
+			...over.app,
+		},
+	});
+}
+
+beforeAll(() => {
+	sources.set("aaaaaaaaaaaa1111", tarball({ "apps/web/package.json": "{}", "README.md": "hi" }));
+	sources.set("bbbbbbbbbbbb2222", tarball({ "README.md": "no apps/web here" }));
+	sourceServer = Bun.serve({
+		port: 0,
+		hostname: "127.0.0.1",
+		fetch(req) {
+			const sha = new URL(req.url).pathname.split("/").pop()!;
+			const body = sources.get(sha);
+			return body ? new Response(body) : new Response("gone", { status: 404 });
+		},
+	});
+});
+afterAll(() => sourceServer.stop(true));
+
+// ---------------------------------------------------------------- hosting over the registry
+
+describe("hosting with Docker", () => {
+	let api: FakeApi;
+	let docker: FakeDocker;
+	let hosting: Hosting;
+	let call: ReturnType<typeof rpc>;
+	let dir: string;
+
+	beforeAll(async () => {
+		api = fakeApi();
+		docker = new FakeDocker();
+		({ hosting, call, dir } = hostingWith(docker, api));
+		const state = await call("hosting.configure", settings());
+		expect(state.result).toMatchObject({ enabled: true, docker: true, proxy: "up", maxApps: 20 });
+	});
+	afterAll(() => hosting.stop());
+
+	test("it offers apps; the proxy is started on the listen address, with no Docker socket", async () => {
+		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20 });
+		expect(api.events.some((e) => e.name === "hosting.state" && e.payload.proxy === "up")).toBe(true);
+		const run = docker.calls.find((c) => c[0] === "run" && c.includes("yard-proxy"))!;
+		expect(run).toContain("127.0.0.1:0:8000");
+		expect(run.join(" ")).not.toContain("docker.sock");
+		const own = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "hosting.yml"), "utf8"));
+		expect(own.http.routers["yard-catchall"]).toMatchObject({ rule: "HostRegexp(`^.+$`)", priority: 1 });
+		expect(own.http.routers["yard-hosting"].rule).toBe("Host(`yard.preview.test`) || Host(`hello.preview.test`) || Host(`preview.test`)");
+		expect(own.http.middlewares["yard-team-auth"].forwardAuth.forwardBody).toBe(false);
+		const traefik = JSON.parse(readFileSync(join(dir, "proxy", "traefik.yml"), "utf8"));
+		expect(traefik.entryPoints.web.transport.respondingTimeouts).toMatchObject({ readTimeout: "0s", idleTimeout: "0s" });
+		// No tunnel and no ACME unless asked for.
+		expect(traefik.entryPoints.tunnel).toBeUndefined();
+		expect(traefik.certificatesResolvers).toBeUndefined();
+	});
+
+	test("rpc: bad params are refused with a code", async () => {
+		expect((await call("app.stop", {})).error?.code).toBe("invalid_params");
+	});
+
+	test("a service starts, goes running with its routes live, and a restart with the same sha does not build", async () => {
+		const req = request();
+		const res = await call("app.start", req);
+		expect(res.ok).toBe(true);
+		expect(res.result).toMatchObject({ instanceId: "hin_web1", rebuilt: true });
+		await until(() => api.events.some((e) => e.name === "app.status" && e.payload.state === "running"), 5000, "running");
+		const states = api.events.filter((e) => e.name === "app.status" && e.payload.instanceId === "hin_web1").map((e) => e.payload.state);
+		expect(states.slice(0, 4)).toEqual(["fetching", "building", "starting", "running"]);
+
+		// The app container: on its project's network only, with its alias, a restart policy, env values never in argv.
+		const run = docker.calls.find((c) => c[0] === "run" && c.includes("yard-app-hin-web1"))!;
+		expect(run).toEqual(expect.arrayContaining(["--network", "yard-net-ctr-1", "--network-alias", "web-atlas", "--restart", "on-failure:5", "-e", "API_TOKEN"]));
+		expect(run.filter((a) => a === "--network")).toHaveLength(1);
+		expect(run.join(" ")).not.toContain("sk_live_supersecret");
+		expect(run.slice(-3)).toEqual(["sh", "-c", "bun run start"]);
+		expect(docker.calls.some((c) => c[0] === "create" && c.includes("bun install"))).toBe(true);
+		// The proxy joins the project's network; nothing joins a box's.
+		const connects = docker.calls.filter((c) => c[0] === "network" && c[1] === "connect");
+		expect(connects.map((c) => c[2])).toEqual(["yard-net-ctr-1"]);
+
+		// One route file, one router per host, each to its own port.
+		const routes = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "app-hin-web1.yml"), "utf8"));
+		expect(Object.values(routes.http.routers).map((r) => (r as { rule: string }).rule)).toEqual(["Host(`web-p1-atlas.preview.test`)", "Host(`web-admin-p1-atlas.preview.test`)"]);
+
+		// Logs: streamed as events, the secret value hidden.
+		await until(() => api.events.some((e) => e.name === "app.log"), 3000, "log events");
+		const logged = api.events.filter((e) => e.name === "app.log").flatMap((e) => e.payload.lines as { text: string }[]);
+		expect(logged.some((l) => l.text.includes("token ****"))).toBe(true);
+		expect(JSON.stringify(api.events)).not.toContain("sk_live_supersecret");
+
+		const commitsBefore = docker.count((c) => c[0] === "commit");
+		const again = await call("app.restart", request());
+		expect(again.result).toMatchObject({ rebuilt: false });
+		await until(() => docker.count((c) => c[0] === "run" && c.includes("yard-app-hin-web1")) === 2, 5000, "the second run");
+		expect(docker.count((c) => c[0] === "commit")).toBe(commitsBefore);
+	});
+
+	test("an app is never put on another network than its project's", async () => {
+		const res = await call("app.start", request({ instanceId: "hin_box", network: "yard-box-ws-1" }));
+		expect(res.error?.code).toBe("invalid_params");
+	});
+
+	test("a source the workspace's runner packed here (local:) is used with no download", async () => {
+		storeSource(dir, "cccccccccccc3333", sources.get("aaaaaaaaaaaa1111")!);
+		const res = await call("app.start", request({ instanceId: "hin_local", sha: "cccccccccccc3333", source: { url: "local:cccccccccccc3333", sha: "cccccccccccc3333" } }));
+		expect(res.ok).toBe(true);
+		await until(() => api.events.some((e) => e.payload.instanceId === "hin_local" && e.payload.state === "running"), 5000, "the local source's app");
+		// One packed elsewhere that never arrived is refused plainly.
+		const missing = await call("app.start", request({ instanceId: "hin_gone", sha: "dddddddddddd4444", source: { url: "local:dddddddddddd4444", sha: "dddddddddddd4444" } }));
+		expect(missing.error?.code).toBe("source_unavailable");
+	});
+
+	test("a source without the app's workdir is not on this branch", async () => {
+		const res = await call("app.start", request({ instanceId: "hin_web2", sha: "bbbbbbbbbbbb2222" }));
+		expect(res.error?.code).toBe("not_on_branch");
+		const pre = await call("app.preflight", { source: { url: sourceUrl("bbbbbbbbbbbb2222"), sha: "bbbbbbbbbbbb2222" }, apps: [{ name: "web", paths: ["apps/web", "README.md"] }] });
+		expect(pre.result).toEqual({ apps: [{ name: "web", missing: ["apps/web"] }] });
+	});
+
+	test("forward-auth: no ticket is sent to sign in, a ticket becomes a host-only cookie, the cookie works only on its host", async () => {
+		const auth = async (host: string, uri: string, headers: Record<string, string> = {}) => {
+			const own = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "hosting.yml"), "utf8"));
+			const address = own.http.middlewares["yard-team-auth"].forwardAuth.address as string;
+			return fetch(address, { redirect: "manual", headers: { "x-forwarded-host": host, "x-forwarded-uri": uri, "x-forwarded-for": "203.0.113.9", ...headers } });
+		};
+		const host = "web-p1-atlas.preview.test";
+		const anon = await auth(host, "/dash?x=1");
+		expect(anon.status).toBe(302);
+		expect(anon.headers.get("location")).toBe(`https://yard.test/open-app?url=${encodeURIComponent(`https://${host}/dash?x=1`)}`);
+
+		const bad = await auth(host, `${HOSTED_AUTH_PATH}?ticket=bad&next=/dash`);
+		expect(bad.headers.get("location")).toBe(anon.headers.get("location")!.replace("%3Fx%3D1", ""));
+		expect(bad.headers.get("set-cookie")).toBeNull();
+
+		const good = await auth(host, `${HOSTED_AUTH_PATH}?ticket=good-ticket&next=${encodeURIComponent("https://evil.test/")}`);
+		expect(good.status).toBe(302);
+		expect(good.headers.get("location")).toBe("/");
+		const cookie = good.headers.get("set-cookie")!;
+		expect(cookie).toMatch(new RegExp(`^${HOSTED_COOKIE}=[^;]+; Path=/; Max-Age=\\d+; HttpOnly; SameSite=Lax$`));
+		const value = cookie.split(";")[0]!;
+		expect((await auth(host, "/", { cookie: value })).status).toBe(200);
+		expect((await auth("web-admin-p1-atlas.preview.test", "/", { cookie: value })).status).toBe(302);
+
+		// The ticket header (yard-shot) passes, and its answer is cached.
+		const checks = api.authChecks.length;
+		expect((await auth(host, "/", { "x-yard-ticket": "good-ticket" })).status).toBe(200);
+		expect((await auth(host, "/", { "x-yard-ticket": "good-ticket" })).status).toBe(200);
+		expect(api.authChecks.length).toBe(checks);
+	});
+
+	test("the runner's own pages and the catch-all are served on the internal port", async () => {
+		const at = (host: string) => fetch(`http://127.0.0.1:${hosting.internalPort}/`, { headers: { host } });
+		expect((await at("hello.preview.test")).status).toBe(200);
+		expect((await at("nothing.preview.test")).status).toBe(404);
+	});
+
+	test("without a usable domain the routes go; with it again they come back", async () => {
+		const file = join(dir, "proxy", "dynamic", "app-hin-web1.yml");
+		await call("hosting.configure", settings({ domain: null }));
+		expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).http.routers)).toEqual([]);
+		await call("hosting.configure", settings());
+		expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).http.routers)).toHaveLength(2);
+	});
+
+	test("stop takes the route down; reset removes container, image, log and the volumes unless kept", async () => {
+		expect((await call("app.stop", { instanceId: "hin_web1" })).ok).toBe(true);
+		expect(() => readFileSync(join(dir, "proxy", "dynamic", "app-hin-web1.yml"))).toThrow();
+		expect((await call("app.reset", { instanceId: "hin_web1", volumes: ["yard-vol-ctr_1-atlas-db"], keepData: true })).ok).toBe(true);
+		expect(docker.calls.some((c) => c[0] === "volume")).toBe(false);
+		expect(docker.calls.some((c) => c[0] === "image" && c[1] === "rm")).toBe(true);
+		expect((await call("app.reset", { instanceId: "hin_web1", volumes: ["yard-vol-ctr_1-atlas-db"], keepData: false })).ok).toBe(true);
+		expect(docker.calls.some((c) => c.join(" ") === "volume rm -f yard-vol-ctr_1-atlas-db")).toBe(true);
+		const logs = await call("app.logs", { instanceId: "hin_web1" });
+		expect(logs.result).toEqual({ lines: [] });
+	});
+
+	test("a database runs the engine image with its credentials in the environment and no published port", async () => {
+		const req = request({ instanceId: "hin_db1", source: null, hosts: [], env: {}, secretNames: [], volumes: [{ volume: "yard-vol-ctr_1-atlas-db", path: "/var/lib/postgresql/data" }], db: { user: "app", password: "pw-123456", database: "app" }, app: { kind: "database", engine: "postgres", name: "db", workdir: null, ports: [] } });
+		expect((await call("app.start", req)).result).toMatchObject({ rebuilt: false });
+		await until(() => api.events.some((e) => e.payload.instanceId === "hin_db1" && e.payload.state === "running"), 5000, "the database");
+		const i = docker.calls.findIndex((c) => c[0] === "run" && c.includes("yard-app-hin-db1"));
+		const run = docker.calls[i]!;
+		expect(run).toEqual(expect.arrayContaining(["-v", "yard-vol-ctr_1-atlas-db:/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD", "--network-alias", "db-atlas", "postgres:16"]));
+		expect(run).not.toContain("-p");
+		expect(docker.envs[i]!.POSTGRES_PASSWORD).toBe("pw-123456");
+	});
+
+	test("turning hosting off stops the app containers and removes the proxy; volumes stay", async () => {
+		const before = docker.calls.length;
+		const state = await call("hosting.configure", settings({ enabled: false }));
+		expect(state.result).toMatchObject({ enabled: false, proxy: "off" });
+		const after = docker.calls.slice(before);
+		expect(after.some((c) => c[0] === "stop" && c.includes("yard-app-hin-db1"))).toBe(true);
+		expect(after.some((c) => c[0] === "rm" && c.includes("yard-proxy"))).toBe(true);
+		expect(after.some((c) => c[0] === "volume")).toBe(false);
+		expect((await call("app.start", request({ instanceId: "hin_web3" }))).error?.code).toBe("hosting_off");
+		// On again: the proxy comes back.
+		await call("hosting.configure", settings());
+		expect(docker.calls.slice(before).filter((c) => c[0] === "run" && c.includes("yard-proxy"))).toHaveLength(1);
+	});
+});
+
+describe("hosting in proxy mode", () => {
+	test("edge names are routed only with a valid edge signature; certificates are only for the verified domain", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		const { hosting, call, dir } = hostingWith(docker, api);
+		const key = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+		try {
+			await call("hosting.configure", settings({ tls: "http01", public: { edgeDomain: "yrd.test", mode: "proxy", edgeKey: key } }));
+			const traefik = JSON.parse(readFileSync(join(dir, "proxy", "traefik.yml"), "utf8"));
+			expect(traefik.entryPoints.http.http.redirections.entryPoint).toMatchObject({ to: "web", scheme: "https" });
+			expect(traefik.certificatesResolvers["yard-acme"].acme.httpChallenge.entryPoint).toBe("http");
+			const req = request({ instanceId: "hin_edge", hosts: [{ port: "web", host: "web-p1-atlas.preview.test", visibility: "public", edge: false }, { port: "web", host: "web-k3j2m1x9.yrd.test", visibility: "public", edge: true }, { port: "admin", host: "evil.example.com", visibility: "public", edge: false }] });
+			expect((await call("app.start", req)).ok).toBe(true);
+			await until(() => api.events.some((e) => e.payload.instanceId === "hin_edge" && e.payload.state === "running"), 5000, "running");
+			const routers = JSON.parse(readFileSync(join(dir, "proxy", "dynamic", "app-hin-edge.yml"), "utf8")).http.routers as Record<string, { rule: string; middlewares: string[]; tls?: { certResolver?: string } }>;
+			const byHost = Object.fromEntries(Object.values(routers).map((r) => [r.rule, r]));
+			// The own-domain host gets an ACME certificate; the edge name the proxy's own, behind the signature check; a host outside both, nothing.
+			expect(byHost["Host(`web-p1-atlas.preview.test`)"]!.tls).toEqual({ certResolver: "yard-acme" });
+			expect(byHost["Host(`web-k3j2m1x9.yrd.test`)"]!.middlewares[0]).toBe("yard-edge-auth@file");
+			expect(byHost["Host(`web-k3j2m1x9.yrd.test`)"]!.tls).toEqual({});
+			expect(byHost["Host(`evil.example.com`)"]).toBeUndefined();
+
+			const check = (headers: Record<string, string>) => fetch(`http://127.0.0.1:${hosting.internalPort}${hosting.checkPaths.edge}`, { headers: { "x-forwarded-host": "web-k3j2m1x9.yrd.test", "x-forwarded-method": "GET", "x-forwarded-uri": "/x?y=1", ...headers } });
+			const t = Math.floor(Date.now() / 1000);
+			expect((await check({ "x-yard-edge": await edgeSignature(key, t, "web-k3j2m1x9.yrd.test", "GET", "/x?y=1") })).status).toBe(200);
+			// Straight to the origin: no signature, an old one, one for another path, one with another key.
+			expect((await check({})).status).toBe(403);
+			expect((await check({ "x-yard-edge": await edgeSignature(key, t - 3600, "web-k3j2m1x9.yrd.test", "GET", "/x?y=1") })).status).toBe(403);
+			expect((await check({ "x-yard-edge": await edgeSignature(key, t, "web-k3j2m1x9.yrd.test", "GET", "/other") })).status).toBe(403);
+			expect((await check({ "x-yard-edge": await edgeSignature(Buffer.from("x".repeat(32)).toString("base64"), t, "web-k3j2m1x9.yrd.test", "GET", "/x?y=1") })).status).toBe(403);
+		} finally {
+			hosting.stop();
+		}
+	});
+
+	test("hosts are allowed under the verified domain and as one label under the edge domain", () => {
+		const s = { domain: "preview.test", edge: { domain: "yrd.test", mode: "tunnel" as const } };
+		expect(allowedHost({ host: "web-x.preview.test", edge: false }, s)).toBe(true);
+		expect(allowedHost({ host: "web-x.yrd.test", edge: true }, s)).toBe(true);
+		expect(allowedHost({ host: "a.b.yrd.test", edge: true }, s)).toBe(false);
+		expect(allowedHost({ host: "web-x.yrd.test", edge: false }, s)).toBe(false);
+		expect(allowedHost({ host: "web-x.preview.test", edge: false }, { domain: null, edge: null })).toBe(false);
+	});
+});
+
+describe("the edge runner", () => {
+	test("refuses to run apps", async () => {
+		const api = fakeApi();
+		const { hosting, call } = hostingWith(new FakeDocker(), api);
+		try {
+			await call("hosting.configure", settings({ domain: null, edge: { domain: "yrd.test", limits: (await import("@yard/shared/protocol")).DEFAULT_EDGE_LIMITS } }));
+			expect((await call("app.start", request())).error?.code).toBe("edge_runs_no_apps");
+			expect(hosting.edgePort).not.toBeNull();
+		} finally {
+			hosting.stop();
+		}
+	});
+});
+
+describe("hosting without Docker", () => {
+	test("offers no apps and answers every app method with no_docker", async () => {
+		const api = fakeApi();
+		const docker = new FakeDocker();
+		docker.handler = (args) => (args[0] === "version" ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon" } : null);
+		const { hosting, call } = hostingWith(docker, api);
+		try {
+			expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0 });
+			const state = await call("hosting.configure", settings());
+			expect(state.result).toMatchObject({ enabled: true, docker: false });
+			expect(state.result.lastError).toContain("Docker");
+			expect((await call("app.start", request())).error?.code).toBe("no_docker");
+			expect((await call("app.db.tables", { instanceId: "x", engine: "postgres", db: null })).error?.code).toBe("no_docker");
+		} finally {
+			hosting.stop();
+		}
+	});
+});
+
+describe("a hoster's settings from before", () => {
+	test("move into the runner config, with the token when the machine had no runner, and the file is renamed", () => {
+		const data = mkdtempSync(join(tmpdir(), "yard-data-"));
+		mkdirSync(join(data, "hoster"), { recursive: true });
+		writeFileSync(join(data, "hoster", "hoster.json"), JSON.stringify({ apiUrl: "https://api.example.dev/", token: "yhs_old", domain: "preview.example.dev", listen: "0.0.0.0:8443", tls: "manual", cert: "/etc/c.pem", key: "/etc/k.pem", webUrl: "https://example.dev" }));
+		writeFileSync(join(data, "hoster", "state.json"), "{}");
+		writeFileSync(join(data, "hoster", "device.key"), "the hoster's device key");
+		expect(migrateOldHostingConfig(data)).toEqual({ tookToken: true, domain: "preview.example.dev" });
+		// The runner proves the same machine the hoster was pinned to.
+		expect(readFileSync(join(data, "device.key"), "utf8")).toBe("the hoster's device key");
+		const saved = loadPersistedConfig(data)!;
+		expect(saved).toMatchObject({ apiUrl: "https://api.example.dev", token: "yhs_old", hosting: { listen: "0.0.0.0:8443", cert: "/etc/c.pem", key: "/etc/k.pem", webUrl: "https://example.dev" } });
+		// The directory moved along: apps, sources and the renamed file.
+		expect(existsSync(join(data, "hosting", "hoster.json.migrated"))).toBe(true);
+		expect(existsSync(join(data, "hosting", "state.json"))).toBe(true);
+		expect(existsSync(join(data, "hoster"))).toBe(false);
+		// Once.
+		expect(migrateOldHostingConfig(data)).toBeNull();
+
+		// A machine with a runner of its own keeps that runner's token.
+		const both = mkdtempSync(join(tmpdir(), "yard-data-"));
+		savePersistedConfig(both, { apiUrl: "https://api.example.dev", token: "yrn_runner" });
+		mkdirSync(join(both, "hoster"), { recursive: true });
+		writeFileSync(join(both, "device.key"), "the runner's own key");
+		writeFileSync(join(both, "hoster", "device.key"), "the hoster's device key");
+		writeFileSync(join(both, "hoster", "hoster.json"), JSON.stringify({ apiUrl: "https://api.example.dev", token: "yhs_old", domain: "p.example.dev", listen: "0.0.0.0:443" }));
+		expect(migrateOldHostingConfig(both)?.tookToken).toBe(false);
+		expect(loadPersistedConfig(both)).toMatchObject({ token: "yrn_runner", hosting: { listen: "0.0.0.0:443" } });
+		expect(readFileSync(join(both, "device.key"), "utf8")).toBe("the runner's own key");
+	});
+});
+
+// ---------------------------------------------------------------- pieces
+
+describe("routes", () => {
+	test("one router per host, each with its own Host rule and port; team hosts get forward-auth, the ticket and edge headers are stripped", () => {
+		const routes = appRoutes(request(), "yard-app-hin-web1");
+		expect(routes.map((r) => [r.host, r.port, r.team])).toEqual([
+			["web-p1-atlas.preview.test", 3000, true],
+			["web-admin-p1-atlas.preview.test", 3001, false],
+		]);
+		const config = appRouteConfig(routes, { tls: "off", domain: "preview.test", edge: null }) as { http: { routers: Record<string, { rule: string; middlewares?: string[]; service: string }>; services: Record<string, { loadBalancer: { servers: { url: string }[] } }> } };
+		const [web, admin] = Object.values(config.http.routers);
+		expect(web!.middlewares).toEqual(["yard-team-auth@file", "yard-strip-headers@file"]);
+		expect(admin!.middlewares).toEqual(["yard-strip-headers@file"]);
+		expect(config.http.services[admin!.service]!.loadBalancer.servers[0]!.url).toBe("http://yard-app-hin-web1:3001");
+		// A host that could break out of the rule is dropped.
+		expect(appRoutes(request({ hosts: [{ port: "web", host: "a`) || Host(`b", visibility: "public", edge: false }] }), "c")).toEqual([]);
+		expect(appAlias("web", "Atlas_UI")).toBe("web-atlas-ui");
+	});
+});
+
+describe("logs", () => {
+	test("secret values are hidden, the ring keeps 2000 lines, the file answers after a restart", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "yard-logs-"));
+		const sent: number[] = [];
+		const logs = new AppLogs(dir, (_, lines) => sent.push(...lines.map((l) => l.seq)), 5);
+		logs.begin("i1", ["hunter2-secret", "abc"]);
+		logs.push("i1", "run", "password=hunter2-secret short=abc");
+		for (let i = 0; i < RING_LINES + 10; i++) logs.push("i1", "run", `line ${i}`);
+		const lines = logs.lines("i1", 0, 2000);
+		expect(lines.length).toBe(2000);
+		expect(lines.at(-1)!.text).toBe(`line ${RING_LINES + 9}`);
+		logs.flushAll();
+		expect(sent.length).toBe(RING_LINES + 11);
+		expect(readFileSync(join(dir, "i1.log"), "utf8")).toContain("password=**** short=abc");
+		expect(readFileSync(join(dir, "i1.log"), "utf8")).not.toContain("hunter2-secret");
+		logs.stop();
+
+		// A new process: the ring is empty, the file answers, and numbering goes on.
+		const again = new AppLogs(dir, () => {}, 5);
+		const backlog = again.lines("i1", 0, 5);
+		expect(backlog.map((l) => l.text)).toEqual([2005, 2006, 2007, 2008, 2009].map((n) => `line ${n}`));
+		expect(again.lines("i1", backlog.at(-1)!.seq, 5)).toEqual([]);
+		again.push("i1", "system", "next");
+		expect(again.lines("i1", 0, 1)[0]!.seq).toBe(RING_LINES + 12);
+		// A new start empties the file.
+		again.begin("i1", []);
+		again.stop();
+		expect(readFileSync(join(dir, "i1.log"), "utf8")).toBe("");
+	});
+});
+
+describe("data browser", () => {
+	test("writes, several statements and client commands are refused before anything runs", () => {
+		const refused = (sql: string, engine: "postgres" | "mysql" = "postgres") => {
+			try {
+				checkReadQuery(sql, engine);
+				return null;
+			} catch (err) {
+				return (err as RpcError).code;
+			}
+		};
+		expect(refused("insert into users values (1)")).toBe("read_only");
+		expect(refused("DROP TABLE users")).toBe("read_only");
+		expect(refused("select 1; delete from users")).toBe("read_only");
+		expect(refused("select 1 \\! rm -rf /")).toBe("read_only");
+		expect(refused("select * from t into outfile '/tmp/x'", "mysql")).toBe("read_only");
+		expect(refused("select ';' as x, $$;$$ as y; -- trailing")).toBeNull();
+		expect(refused("with x as (select 1) select * from x;")).toBeNull();
+		expect(checkReadQuery("select 1; -- done", "postgres").sql).toBe("select 1");
+	});
+
+	test("a table must be in the catalogue; the query runs read-only with a row cap; NULLs survive", async () => {
+		const docker = new FakeDocker();
+		let script = "";
+		docker.handler = (args) => {
+			if (args[0] !== "exec") return null;
+			const marker = args[args.indexOf("-P") + 1]!.slice("null=".length);
+			const stdin = (docker as unknown as { lastStdin: string }).lastStdin;
+			script = stdin;
+			if (stdin.includes("information_schema")) return { code: 0, stdout: "table_schema,table_name,reltuples\npublic,users,2\npublic,Order Items,-1\n", stderr: "" };
+			return { code: 0, stdout: `id,name\n1,${marker}\n2,""\n3,"a,b"\n`, stderr: "" };
+		};
+		const run = docker.run.bind(docker);
+		docker.run = (args, options = {}) => {
+			(docker as unknown as { lastStdin: string }).lastStdin = String((options as { stdin?: string }).stdin ?? "");
+			return run(args, options);
+		};
+		const db = new DbBrowser(docker);
+		const t = { container: "yard-app-hin-db1", engine: "postgres" as const, db: { user: "app", password: "pw", database: "app" } };
+		expect(await db.tables(t)).toEqual([
+			{ schema: "public", name: "users", rows: 2 },
+			{ schema: "public", name: "Order Items", rows: null },
+		]);
+		await expect(db.rows(t, "users; drop table users", 0, 50)).rejects.toMatchObject({ code: "not_found" });
+		const rows = await db.rows(t, "Order Items", 0, 2);
+		expect(script).toContain('FROM "public"."Order Items" LIMIT 3 OFFSET 0');
+		expect(rows).toEqual({ columns: ["id", "name"], rows: [["1", null], ["2", ""]], truncated: true });
+		// The password travels in the exec's environment, not its argv.
+		const exec = docker.calls.findLast((c) => c[0] === "exec")!;
+		expect(exec).toContain("PGPASSWORD");
+		expect(exec).not.toContain("pw");
+
+		await db.query(t, "select * from users", 500);
+		expect(script).toMatch(/^BEGIN;\nSET TRANSACTION READ ONLY;\nSET LOCAL statement_timeout = '10s';\nSELECT \* FROM \(\nselect \* from users\n\) AS yard_query LIMIT 501\n;\nROLLBACK;\n$/);
+		docker.handler = () => ({ code: 3, stdout: "", stderr: "psql:<stdin>:4: ERROR:  cannot execute INSERT in a read-only transaction" });
+		await expect(db.query(t, "with x as (insert into users values (3) returning *) select * from x", 10)).rejects.toMatchObject({ code: "read_only" });
+		await expect(db.query({ ...t, engine: "redis" }, "DEL users", 10)).rejects.toMatchObject({ code: "read_only" });
+	});
+
+	test("output parsers", () => {
+		expect(parseCsv('a,b\n"x\ny","q""t"\n,\n')).toEqual([["a", "b"], ["x\ny", 'q"t'], ["", ""]]);
+		expect(parseMysqlXml('<?xml version="1.0"?>\n<resultset statement="select" xmlns:xsi="x">\n  <row>\n\t<field name="id">1</field>\n\t<field name="n" xsi:nil="true" />\n\t<field name="s">a &amp; &lt;b&gt;</field>\n  </row>\n</resultset>\n')).toEqual({ columns: ["id", "n", "s"], rows: [["1", null, "a & <b>"]] });
+		expect(redisRows("HGETALL", '{"f":"v"}')).toEqual({ columns: ["field", "value"], rows: [["f", "v"]] });
+		expect(redisRows("HGETALL", '["f","v","g","w"]').rows).toEqual([["f", "v"], ["g", "w"]]);
+		expect(redisRows("GET", "null")).toEqual({ columns: ["value"], rows: [[null]] });
+	});
+});
+
+describe("source", () => {
+	test("paths through a symlink count as missing; `..` never appears", () => {
+		const entries = readTar(tarball({ "apps/web/index.ts": "" }, { "linked": "/etc" }));
+		expect(missingPaths(entries, ["apps/web", "apps/web/index.ts", "linked/passwd", "linked", "nope", "../etc"])).toEqual(["linked/passwd", "linked", "nope", "../etc"]);
+	});
+});

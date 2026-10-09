@@ -146,7 +146,7 @@ export class Workspaces {
 		};
 	}
 
-	/** A runner this org may place workspaces on: its own, an official one its plan includes, or the caller's own personal runner. */
+	/** A runner this org may place workspaces on: its own, an official one its plan includes, or the caller's own personal runner; never a hosting-only one. */
 	async usableRunner(orgId: string, runnerId: string, userId: string): Promise<RunnerRow> {
 		const { db } = this.deps;
 		const [row] = await db
@@ -154,6 +154,8 @@ export class Workspaces {
 			.from(runner)
 			.where(and(eq(runner.id, runnerId), or(eq(runner.orgId, orgId), eq(runner.scope, "official"), and(eq(runner.scope, "personal"), eq(runner.ownerId, userId)))));
 		if (!row) throw new RequestError(404, "runner_not_found", "That runner is not available to this organization.");
+		// A hosting-only runner (set so, or carried over from before hosting was part of runners) and the public edge take no workspaces.
+		if (!row.acceptsWorkspaces || row.hostingEdge) throw new RequestError(409, "runner_hosting_only", `${row.name} only hosts apps: it takes no workspaces. Choose another runner.`);
 		if (row.scope === "official" && row.tier === "pro") {
 			const [o] = await db.select({ plan: org.plan }).from(org).where(eq(org.id, orgId));
 			if (!o || o.plan === "free") throw new RequestError(403, "plan_required", "This runner is part of a paid plan.");

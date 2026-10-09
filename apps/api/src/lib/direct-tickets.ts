@@ -85,6 +85,28 @@ export class DirectTickets {
 		return { ticket: `${body}.${b64url(signature)}`, expiresAt };
 	}
 
+	/** Signs any payload with the ticket key (`kid` is set to the key's): tunnel tickets to the edge use it too. */
+	async sign<T extends { kid: string }>(payload: Omit<T, "kid">): Promise<string> {
+		const key = await this.loadKey();
+		const body = Buffer.from(JSON.stringify({ ...payload, kid: key.kid })).toString("base64url");
+		const signature = await crypto.subtle.sign({ name: "Ed25519" }, key.privateKey, new TextEncoder().encode(body));
+		return `${body}.${b64url(signature)}`;
+	}
+
+	/** The payload of something `sign` made, or null when the signature does not hold. */
+	async open(raw: string): Promise<unknown> {
+		const key = await this.loadKey();
+		const [body, signature] = raw.split(".");
+		if (!body || !signature) return null;
+		try {
+			const verifyKey = await crypto.subtle.importKey("raw", Buffer.from(key.publicKey, "base64"), { name: "Ed25519" }, false, ["verify"]);
+			if (!(await crypto.subtle.verify({ name: "Ed25519" }, verifyKey, Buffer.from(signature, "base64url"), new TextEncoder().encode(body)))) return null;
+			return JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+		} catch {
+			return null;
+		}
+	}
+
 	/** One use per ticket, for the runner it names, while its person still has the access it needs. */
 	async authorize(runnerId: string, ticketId: string): Promise<void> {
 		const { db } = this.deps;

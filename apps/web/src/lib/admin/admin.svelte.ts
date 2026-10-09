@@ -6,7 +6,6 @@ type S = components["schemas"];
 export type AdminClaimState = S["AdminClaimState"];
 export type AdminUser = S["AdminUser"];
 export type AdminRunner = S["AdminRunner"];
-export type AdminHoster = S["Hoster"] & { org: { id: string; name: string } | null };
 export type AiUsageRow = S["AiUsageRow"];
 export type AiUsageGroup = "org" | "user" | "provider" | "model" | "day";
 export type FeedbackItem = S["Feedback"];
@@ -16,7 +15,7 @@ export const ADMIN_SECTIONS = [
 	{ id: "orgs", label: "Organizations" },
 	{ id: "users", label: "People" },
 	{ id: "runners", label: "Runners" },
-	{ id: "hosters", label: "Hosters" },
+	{ id: "public-hosting", label: "Public hosting" },
 	{ id: "storage", label: "Storage" },
 	{ id: "usage", label: "AI usage" },
 	{ id: "feedback", label: "Feedback" },
@@ -39,7 +38,6 @@ export class AdminState {
 	code = $state("");
 
 	overview = $state.raw<S["AdminOverview"] | null>(null);
-	hosters = $state.raw<AdminHoster[] | null>(null);
 	orgs = $state.raw<S["AdminOrg"][] | null>(null);
 	users = $state.raw<AdminUser[] | null>(null);
 	query = $state("");
@@ -97,7 +95,6 @@ export class AdminState {
 	}
 	loadRunners = () => this.#try(async () => void (this.runners = (await unwrap(api.GET("/v1/admin/runners"))).runners));
 	loadRunnerRelease = () => this.#try(async () => void (this.latestRunner = (await unwrap(api.GET("/v1/runner/releases"))).latest?.version ?? null));
-	loadHosters = () => this.#try(async () => void (this.hosters = (await unwrap(api.GET("/v1/admin/hosters"))).hosters as AdminHoster[]));
 	loadUsage = () => this.#try(async () => void (this.usage = (await unwrap(api.GET("/v1/admin/usage/ai", { params: { query: { groupBy: this.usageGroup, days: this.usageDays } } }))).rows));
 	loadFeedback = () =>
 		this.#try(async () => {
@@ -214,38 +211,6 @@ export class AdminState {
 			await this.loadRunners();
 		});
 		return created;
-	}
-
-	async registerHoster(name: string, domain: string): Promise<S["CreatedHoster"] | null> {
-		let created: S["CreatedHoster"] | null = null;
-		await this.#run("register-hoster", async () => {
-			created = await unwrap(api.POST("/v1/admin/hosters", { body: { name, domain } }));
-			await this.loadHosters();
-		});
-		return created;
-	}
-
-	async rotateHoster(id: string): Promise<S["CreatedHoster"] | null> {
-		let rotated: S["CreatedHoster"] | null = null;
-		await this.#run(`rotate-hoster:${id}`, async () => {
-			rotated = await unwrap(api.POST("/v1/admin/hosters/{id}/rotate-token", { params: { path: { id } } }));
-			await this.loadHosters();
-		});
-		return rotated;
-	}
-
-	resetHoster(id: string): Promise<boolean> {
-		return this.#run(`reset-hoster:${id}`, async () => {
-			await unwrap(api.POST("/v1/admin/hosters/{id}/reset-device", { params: { path: { id } } }));
-			await this.loadHosters();
-		});
-	}
-
-	removeHoster(id: string): Promise<boolean> {
-		return this.#run(`remove-hoster:${id}`, async () => {
-			await unwrap(api.DELETE("/v1/admin/hosters/{id}", { params: { path: { id } } }));
-			await this.loadHosters();
-		});
 	}
 
 	async #try(work: () => Promise<void>): Promise<void> {

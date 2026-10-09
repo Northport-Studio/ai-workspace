@@ -26,7 +26,7 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex", WIDE);
 	wsUrl = e2e.baseUrl + e2e.path("/:org/w/:workspace");
-	projectUrl = e2e.baseUrl + e2e.path("/:org/w/:workspace/c/:container");
+	projectUrl = e2e.baseUrl + e2e.path("/:org/w/:workspace/c/:container?tab=context");
 	const workspaceId = e2e.seeded.workspace!.id;
 	const open = (docId: string) => openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId });
 	workspaceDoc = await open(`ws:${workspaceId}`);

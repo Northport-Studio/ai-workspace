@@ -4,6 +4,7 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
+import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
@@ -28,7 +29,7 @@ export interface CaptureTarget {
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
-	 * API answers the capture stands in for, for what the stack cannot produce (apps need a hoster). `path` is a
+	 * API answers the capture stands in for, for what the stack cannot produce (apps need a runner with hosting). `path` is a
 	 * regular expression tested against the request's path; the first mock that matches path and method answers.
 	 */
 	/** `query`: the request's query must contain it (`""`: the request has no query at all). */
@@ -50,6 +51,9 @@ export const THEMES = ["light", "dark"] as const;
 
 type Steps = NonNullable<CaptureTarget["steps"]>;
 type Mocks = NonNullable<CaptureTarget["mocks"]>;
+
+/** The admin pages without claiming the instance first: the signed-in person is its admin. */
+const ADMIN_CLAIMED = { path: "^/v1/admin/claim$", method: "GET" as const, body: { open: false, method: "code", isAdmin: true, isOwner: true } };
 
 /** The workspace's container list for the merge-queue shots: open projects, none closed. */
 const QUEUE_MOCKS: Mocks = [
@@ -171,6 +175,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-settings]" }],
 	},
 	{
+		// A runner's Hosting section: on, its domain waiting for the TXT record, a free subdomain through the tunnel.
+		id: "org-runners-hosting",
+		path: "/:org/runners",
+		waitFor: "[data-runner-list]",
+		needsStack: true,
+		as: "alex",
+		mocks: [{ path: "^/v1/orgs/[^/]+/runners/[^/]+/hosting$", method: "GET", body: DEMO_RUNNER_HOSTING }],
+		steps: [{ click: "[data-runner='yard-server-01'] >> text=Settings" }, { waitFor: "[data-runner-hosting-settings] [data-dns-records]" }, { hover: "[data-hosting-domain] [data-dns-record='TXT']" }],
+	},
+	{
 		id: "org-runners-rotate-confirm",
 		path: "/:org/runners",
 		waitFor: "[data-runner-list]",
@@ -235,6 +249,22 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-claim", path: "/admin", waitFor: "[data-page='admin-claim']", needsStack: true, as: "sam" },
 	{ id: "admin-overview", path: "/admin", waitFor: "[data-admin-overview]", needsStack: true, as: "alex" },
 	{ id: "admin-users", path: "/admin/users", waitFor: "[data-admin-users]", needsStack: true, as: "alex" },
+	{ id: "admin-public-hosting", path: "/admin/public-hosting", waitFor: "[data-page='admin-public-hosting'] [data-public-labels]", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, { path: "^/v1/admin/public-hosting$", method: "GET", body: DEMO_PUBLIC_HOSTING }] },
+	{
+		// An official runner as the public edge: its settings in Admin → Runners.
+		id: "admin-runners-edge",
+		path: "/admin/runners",
+		waitFor: "[data-admin-runners]",
+		needsStack: true,
+		as: "alex",
+		mocks: [
+			ADMIN_CLAIMED,
+			{ path: "^/v1/admin/runners$", method: "GET", body: DEMO_ADMIN_RUNNERS },
+			{ path: "^/v1/runner/releases$", method: "GET", body: { latest: null, installScript: { sh: "", ps1: "" }, composeFile: "" } },
+			{ path: "^/v1/admin/runners/[^/]+/hosting$", method: "GET", body: DEMO_EDGE_HOSTING },
+		],
+		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],
+	},
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
@@ -1184,7 +1214,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-dialog='workspace-settings'] [data-automation]" }, { click: "[data-automation] [role='switch'] >> nth=2" }],
 	},
-	// The Apps tab. The stack has no hoster, so the apps routes are answered with the demo data of /design-system.
+	// The Apps tab. The stack has no runner with hosting, so the apps routes are answered with the demo data of /design-system.
 	{ id: "design-system-apps", path: "/design-system?section=apps", waitFor: "[data-component='DbTableView'] [data-db-rows]" },
 	{ id: "apps-empty", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-apps-view] [data-apps-empty]", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS_EMPTY) },
 	{ id: "apps-running", path: "/:org/w/:workspace/c/:container?tab=apps", waitFor: "[data-apps-view] [data-app-row='atlas/db']", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS) },
@@ -1252,7 +1282,7 @@ function APPS_MOCKS(apps: unknown): Mocks {
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/tables$", body: DEMO_TABLES },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/rows$", body: DEMO_ROWS },
 		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
-		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { hosterId: null, hosters: [{ id: "hst_preview01", name: "preview-01", domain: "preview.northport.dev", online: true, kind: "org" }] } },
+		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { runnerId: null, runners: [{ id: "rnr_preview01", name: "preview-01", domain: "preview.northport.dev", edgeDomain: "yrd.sh", online: true, kind: "org" }] } },
 		{ path: "^/v1/workspaces/[^/]+/apps$", body: { configs: DEMO_WORKSPACE_CONFIGS } },
 		{ path: "^/v1/orgs/[^/]+/repos/[^/]+/apps$", body: { configs: DEMO_ORG_CONFIGS } },
 	];

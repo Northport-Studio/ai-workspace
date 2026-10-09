@@ -71,8 +71,8 @@ Your avatar at the top right opens the account menu: **Account settings**,
 Account settings (Profile, Appearance, Security, Email, Agents, GitHub,
 Integrations, API keys) open as a dialog over the page you are on; old
 `/account/…` links open it on the dashboard.
-On organization pages the top bar has the **Runners**, **Hosters** and
-**Settings** menus; a runner in the **Runners** menu opens its settings as
+On organization pages the top bar has the **Runners** and **Settings**
+menus; a runner in the **Runners** menu opens its settings as
 a dialog, also over the page you are on. In a workspace the top bar has
 **Projects** and **Files**, and **Workspace settings** holds the
 workspace's own settings. The left sidebar lists the workspace's

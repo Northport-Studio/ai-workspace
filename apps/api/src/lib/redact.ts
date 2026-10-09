@@ -6,7 +6,7 @@ const PATTERNS: RegExp[] = [
 	/\bsk-[A-Za-z0-9_-]{32,}\b/g,
 	/(x-access-token|oauth2):[^@\s]{8,}@/g,
 	/\bhrn_[A-Za-z0-9_-]{20,}\b/g,
-	// Yard's own: API keys, runner and hoster tokens.
+	// Yard's own: API keys and runner tokens (`yhs_` ones date from before hosting was part of runners).
 	/\byard_(pk|ok)_[0-9a-f]{20,}\b/g,
 	/\by(rn|hs)_[A-Za-z0-9_-]{20,}\b/g,
 ];
