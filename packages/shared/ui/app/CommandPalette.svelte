@@ -108,7 +108,7 @@
 		onclick={(event) => event.stopPropagation()}
 		onkeydown={keydown}
 	>
-		<label class="flex h-12 flex-none items-center gap-2.5 border-b border-line px-4 text-fg-muted">
+		<label data-field="inset" class="flex h-12 flex-none items-center gap-2.5 border-b border-line px-4 text-fg-muted">
 			<Icon name="search" size={20} class="flex-none" />
 			<input
 				bind:this={input}

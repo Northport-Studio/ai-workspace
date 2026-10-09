@@ -179,7 +179,7 @@
 							placeholder="Filter files"
 							aria-label="Filter files"
 							spellcheck="false"
-							class="w-full rounded-control border border-line bg-surface px-[7px] py-[5px] text-small text-fg outline-none focus:border-accent"
+							class="w-full rounded-control border border-line bg-surface px-[7px] py-[5px] text-small text-fg"
 							oninput={(event) => (explorer.filter = event.currentTarget.value)}
 						/>
 					</div>

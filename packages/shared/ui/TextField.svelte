@@ -49,8 +49,12 @@
 		onblur,
 	}: Props = $props();
 
-	/** `sm` 32px for toolbars, `md` 40px, `lg` 44px for sign-in forms. */
-	const PAD = { sm: "h-8 px-2.5 text-small", md: "h-10 px-3 text-body", lg: "h-11 px-3 text-body" };
+	/** `sm` 32px for toolbars, `md` 40px, `lg` 44px for sign-in forms. A prefix uses the same text size as the value. */
+	const HEIGHT = { sm: "h-8", md: "h-10", lg: "h-11" };
+	const TEXT = { sm: "text-small", md: "text-body", lg: "text-body" };
+	const PX = { sm: "px-2.5", md: "px-3", lg: "px-3" };
+	const PREFIX_PL = { sm: "pl-2.5", md: "pl-3", lg: "pl-3" };
+	const PREFIX_PR = { sm: "pr-2.5", md: "pr-3", lg: "pr-3" };
 
 	function keydown(event: KeyboardEvent) {
 		onkeydown?.(event);
@@ -61,13 +65,14 @@
 <label class={cx("flex flex-col gap-1.5 text-small text-fg", klass)}>
 	{#if label}<span class="font-medium">{label}</span>{/if}
 	<span
+		data-field
 		class={cx(
-			"flex items-center overflow-hidden rounded-control border transition-colors duration-150 focus-within:border-focus has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-focus",
+			"flex items-center rounded-control border transition-colors duration-150",
 			error ? "border-danger" : "border-gray-9",
 			inset ? "bg-surface" : "bg-surface",
 		)}
 	>
-		{#if prefix}<span class="pl-3 font-mono text-small text-fg-muted">{prefix}</span>{/if}
+		{#if prefix}<span class={cx("flex-none select-none whitespace-nowrap text-fg-muted", PREFIX_PL[size], TEXT[size], mono && "font-mono", disabled && "opacity-60")}>{prefix}</span>{/if}
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			{type}
@@ -82,9 +87,10 @@
 			{onblur}
 			aria-invalid={error ? true : undefined}
 			class={cx(
-				"min-w-0 flex-1 border-none bg-transparent text-fg outline-none! placeholder:text-fg-muted",
-				PAD[size],
-				prefix && "pl-[2px]",
+				"min-w-0 flex-1 rounded-control border-none bg-transparent text-fg placeholder:text-fg-muted",
+				HEIGHT[size],
+				TEXT[size],
+				prefix ? `pl-0 ${PREFIX_PR[size]}` : PX[size],
 				mono && "font-mono",
 				disabled && "opacity-60",
 			)}

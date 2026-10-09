@@ -158,7 +158,7 @@
 		<div class="flex flex-wrap items-end justify-between gap-3">
 			<h2 id="all-workspaces" class="m-0 text-h3 font-bold">All workspaces</h2>
 			{#if list.workspaces.length > 4}
-				<label class="flex h-10 w-[260px] max-w-full items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 focus-within:border-focus">
+				<label data-field class="flex h-10 w-[260px] max-w-full items-center gap-2 rounded-control border border-gray-9 bg-surface px-3">
 					<Icon name="search" size={16} class="text-fg-muted" />
 					<span class="sr-only">Filter workspaces</span>
 					<input type="search" class="min-w-0 flex-1 border-none bg-transparent text-body text-fg outline-none! placeholder:text-fg-muted" placeholder="Filter workspaces" bind:value={filter} />

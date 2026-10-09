@@ -15,6 +15,9 @@
 	}
 
 	let { fullName, description, private: isPrivate, defaultBranch, trailing }: Props = $props();
+
+	const owner = $derived(fullName.includes("/") ? fullName.slice(0, fullName.indexOf("/")) : "");
+	const name = $derived(fullName.includes("/") ? fullName.slice(fullName.indexOf("/") + 1) : fullName);
 </script>
 
 <div class="flex items-center gap-[11px] px-[2px] py-[9px]">
@@ -26,8 +29,9 @@
 		{/if}
 	</span>
 	<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
-		<div class="flex min-w-0 items-center gap-[8px]">
-			<span class="min-w-0 truncate font-mono text-small text-fg" title={fullName}>{fullName}</span>
+		<!-- The name wraps (after the owner first) instead of being cut off; the branch tag moves to the next line. -->
+		<div class="flex min-w-0 flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+			<span class="min-w-0 font-mono text-small text-fg [overflow-wrap:anywhere]" title={fullName}>{owner}{#if owner}/<wbr />{/if}{name}</span>
 			{#if defaultBranch}<Tag class="max-w-[160px] overflow-hidden text-ellipsis font-mono">{defaultBranch}</Tag>{/if}
 		</div>
 		{#if description}<span class="truncate text-small text-fg-muted">{description}</span>{/if}
