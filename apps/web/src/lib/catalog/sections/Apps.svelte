@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AppRow, DbTableView, EnvEditor, LogView, type DbTableItem, type EnvRow } from "@yard/shared/ui";
+	import { AppProposalCard, AppRow, DbTableView, EnvEditor, LogView, type AppProposalLayer, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 	import { DEMO_ENV, DEMO_LOGS, DEMO_ROWS, DEMO_TABLES } from "../apps-demo.ts";
 
@@ -12,6 +12,13 @@
 	let query = $state("");
 	let env = $state<EnvRow[]>(DEMO_ENV.entries.map((entry) => ({ ...entry })));
 	const envDirty = $derived(JSON.stringify(env) !== JSON.stringify(DEMO_ENV.entries));
+
+	// An app card as the agent proposed it; edits here go nowhere.
+	let proposalName = $state("web");
+	let proposal = $state<AppProposalSpec>({ kind: "service", workdir: "apps/web", setup: "bun install", start: "bun run dev --host 0.0.0.0 --port 5173", ports: [{ name: "web", port: 5173 }], healthcheck: { path: "/" }, dependsOn: ["db"], databases: [{ app: "db", env: "DATABASE_URL" }] });
+	let proposalLayer = $state<AppProposalLayer>("project");
+	const database: AppProposalSpec = { kind: "database", engine: "postgres", version: "16" };
+	const siblings = [{ name: "web", kind: "service" as const }, { name: "db", kind: "database" as const }];
 </script>
 
 {#if event}<p class="m-0 font-mono text-small text-fg-muted" data-catalog-event>last: {event}</p>{/if}
@@ -25,6 +32,36 @@
 		<AppRow name="emails" repo="atlas" kind="service" detail="apps/emails/, bun run dev, :3030" state={null} missing={["apps/emails"]} source="workspace" onstart={say("start emails")} onlogs={say("logs emails")} onedit={say("edit emails")} />
 		<AppRow name="docs" repo="atlas" kind="static" detail="publishes site/dist" state="stopped" source="project" busy="promote" onstart={say("start docs")} onlogs={say("logs docs")} onedit={say("edit docs")} onpromote={say("promote docs")} />
 		<AppRow name="web" repo="design-system" kind="dockerfile" detail="Dockerfile, :8080" state="running" source="workspace" readOnly urls={[{ port: "web", url: "https://web-bulk-select-design-system.preview.northport.dev", visibility: "team" }]} />
+	</div>
+</Demo>
+
+<Demo name="AppProposalCard" note="an app the agent proposed, editable (try the fields); a database; saving; saved; skipped; refused by the API; Edit as JSON; a viewer's card" surface="paper" column>
+	<div class="grid max-w-[1120px] gap-[12px] lg:grid-cols-2">
+		<AppProposalCard
+			name={proposalName}
+			repo="atlas"
+			spec={proposal}
+			why="apps/web/package.json runs vite dev; .env.example asks for DATABASE_URL"
+			state="proposed"
+			{siblings}
+			layer={proposalLayer}
+			projectName="Bulk select"
+			onname={(value) => (proposalName = value)}
+			onchange={(spec) => (proposal = spec)}
+			onlayer={(layer) => (proposalLayer = layer)}
+			onjson={say("edit as json")}
+			onconfirm={say(`confirm ${proposalName} to ${proposalLayer}`)}
+			onskip={say("skip web")}
+		/>
+		<div class="flex flex-col gap-[12px]">
+			<AppProposalCard name="db" repo="atlas" spec={database} why="docker-compose.yml has postgres:16" state="proposed" {siblings} layer="workspace" onconfirm={say("confirm db")} onskip={say("skip db")} />
+			<AppProposalCard name="db" repo="atlas" spec={database} state="saving" {siblings} layer="workspace" />
+			<AppProposalCard name="web" repo="atlas" spec={proposal} state="saved" layer="workspace" savedText="Saved to the workspace as web: every project of it sees the app." onopen={say("open apps")} onreopen={say("change web")} />
+			<AppProposalCard name="worker" repo="atlas" spec={{ kind: "service", start: "bun run worker" }} state="skipped" layer="workspace" onreopen={say("set up worker")} />
+		</div>
+		<AppProposalCard name="docs" repo="atlas" spec={{ kind: "static", build: "bun run build", publishDir: "dist", ports: [{ port: 8080, visibility: "public" }] }} state="error" error="Give the app at least one http port." layer="workspace" onconfirm={say("confirm docs")} onskip={say("skip docs")} />
+		<AppProposalCard name="api" repo="atlas" spec={{ kind: "dockerfile", file: "Dockerfile" }} state="proposed" layer="workspace" json={'{\n  "kind": "dockerfile",\n  "file": "Dockerfile",\n  "ports": [{ "port": 8787 }],\n  "env": { "LOG_LEVEL": "info" }\n}'} onjson={say("back to the form")} />
+		<AppProposalCard name="web" repo="atlas" spec={proposal} why="apps/web/package.json runs vite dev" state="proposed" {siblings} layer="project" projectName="Bulk select" readOnly />
 	</div>
 </Demo>
 

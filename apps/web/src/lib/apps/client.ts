@@ -50,6 +50,11 @@ export const appsApi = {
 	settings: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } } })),
 	putSettings: (ws: string, hosterId: string | null) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: { hosterId } })),
 
+	// ── Apps the agent proposed in a chat ─────────────────────────────
+	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput }) =>
+		unwrap(api.POST("/v1/chats/{id}/messages/{messageId}/apps/{index}", { params: { path: { id: chatId, messageId, index } }, body: { ...body, ...full(body.spec) } })),
+	skipProposal: (chatId: string, messageId: string, index: number) => unwrap(api.POST("/v1/chats/{id}/messages/{messageId}/apps/{index}/skip", { params: { path: { id: chatId, messageId, index } } })),
+
 	// ── An org's defaults, per repository ──────────────────────────────
 	orgConfigs: (org: string, repo: string) => unwrap(api.GET("/v1/orgs/{org}/repos/{repo}/apps", { params: { path: { org, repo } } })),
 	putOrgConfig: (org: string, repo: string, name: string, spec: AppSpecInput) => unwrap(api.PUT("/v1/orgs/{org}/repos/{repo}/apps/{name}", { params: { path: { org, repo, name } }, body: full(spec) })),

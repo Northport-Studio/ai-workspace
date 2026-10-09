@@ -5,10 +5,11 @@
 	 * Yard does not have yet turns into a suggestion. Something the box lacks is a setting to change (a button to the
 	 * workspace settings, for those who may change them) or a problem to tell the Yard team about. A spec card lists
 	 * the blocks the agent named and opens "Create spec" filled in with its proposal; once a project is made from it,
-	 * it says so and offers to make another. Each card of a message is on its own.
+	 * it says so and offers to make another. An app card is an app the agent proposes, edited here and saved only on
+	 * Confirm, to this project or the whole workspace. Each card of a message is on its own.
 	 */
 	import { goto } from "$app/navigation";
-	import { ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
+	import { AppProposalCard, Button, ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
 	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
@@ -21,6 +22,9 @@
 	}
 
 	let { message, state, canAct }: Props = $props();
+
+	const apps = $derived(state.apps);
+	const pendingApps = $derived(apps.pending(message));
 
 	const TEXT: Record<Exclude<ConnectAction["target"], "integration">, string> = {
 		agent: "Chats and projects run with your own agent account: sign in once, or use an API key.",
@@ -85,12 +89,44 @@
 </script>
 
 <div class="flex flex-col gap-[8px]" data-chat-actions={message.actions.length}>
+	{#if canAct && pendingApps.length > 1}
+		<div class="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface px-3 py-2" data-app-proposals-all>
+			<span class="min-w-0 flex-1 text-body text-fg-muted">{pendingApps.length} apps proposed. Check each one, or save them all as they are.</span>
+			<Button variant="secondary" size="md" loading={apps.confirmingAll === message.id} disabled={!!apps.saving} onclick={() => void apps.confirmAll(message)}>Confirm all</Button>
+		</div>
+	{/if}
 	{#each message.actions as action, index (index)}
 		{@const key = actionKey(message.id, index)}
 		{@const nth = message.actions.slice(0, index).filter(suggestable).length}
 		{@const asSuggestion = action.kind === "feedback" || (action.kind === "connect" && action.target === "integration" && (state.suggesting[key] || state.isSent(message, index, nth)))}
 		<div data-chat-action-kind={action.kind} data-chat-action-target={action.kind === "connect" || action.kind === "configure" ? action.target : undefined}>
-			{#if action.kind === "spec"}
+			{#if action.kind === "app"}
+				{@const draft = apps.draft(message, index, action)}
+				{@const project = apps.project(action)}
+				<AppProposalCard
+					name={draft.name}
+					repo={action.repo}
+					spec={draft.spec}
+					why={action.why}
+					state={apps.state(message, index, action)}
+					error={apps.error(message, index)}
+					siblings={apps.siblings(message, action)}
+					layer={project ? draft.layer : "workspace"}
+					projectName={project?.title ?? null}
+					savedText={apps.savedText(message, index)}
+					json={draft.json}
+					readOnly={!canAct}
+					onname={(name) => apps.setName(message, index, action, name)}
+					onchange={(spec) => apps.setSpec(message, index, action, spec)}
+					onlayer={(layer) => apps.setLayer(message, index, action, layer)}
+					onjson={(open) => apps.toggleJson(message, index, action, open)}
+					onjsontext={(text) => apps.setJson(message, index, action, text)}
+					onconfirm={() => void apps.confirm(message, index, action)}
+					onskip={() => void apps.skip(message, index, action)}
+					onopen={() => apps.openApps(message, index)}
+					onreopen={() => apps.reopen(message, index, action)}
+				/>
+			{:else if action.kind === "spec"}
 				{@const missing = state.missing[key] ?? 0}
 				{@const created = state.createdFor(message, index)}
 				{@const latest = created.length ? state.project(created[created.length - 1]!) : undefined}

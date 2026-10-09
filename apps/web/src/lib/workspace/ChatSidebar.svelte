@@ -2,7 +2,7 @@
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
+	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
 	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, ModelPicker, Popover, Spinner, Status, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
@@ -125,6 +125,17 @@
 					return containers?.loaded ? null : undefined;
 				},
 				openProject: (id, slug) => session.openContainer(id, slug),
+				projectBySlug: (slug) => {
+					const containers = session.containerState;
+					const found = containers?.bySlug(slug);
+					if (found && !found.closedAt) return { id: found.id, slug: found.slug, title: found.title };
+					return containers?.loaded ? null : undefined;
+				},
+				chatProject: () => {
+					const found = session.chatScope ? session.containerState?.byId(session.chatScope.containerId) : null;
+					return found ? { id: found.id, slug: found.slug, title: found.title } : null;
+				},
+				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void openSettings("apps")),
 			}),
 	);
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.
