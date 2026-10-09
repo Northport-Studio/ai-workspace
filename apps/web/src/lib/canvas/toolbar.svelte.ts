@@ -1,8 +1,9 @@
 /**
- * The canvas toolbar in the bottom-left corner: a column of Add, Note,
- * Upload, Organize, Undo, Redo, Archived and Settings, the menus they open, and the
- * keys that do the same (registered with the hotkey registry while the
- * canvas is on the page). Every tooltip names its keys.
+ * The canvas tools in the toolbar row above the board: Add (a dropdown with
+ * Note, Upload files…, Link…, Repository…, Frame and Tree), Undo, Redo,
+ * Organize, Archived and Settings, the menus they open, and the keys that do
+ * the same (registered with the hotkey registry while the canvas is on the
+ * page). Every tooltip names its keys.
  */
 import type { CanvasSettingsValue, CanvasTool } from "@yard/shared/ui";
 import { formatKeys, hotkeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
@@ -12,7 +13,7 @@ import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "link" | "repo" | "group" | "tree";
+export type AddKind = "note" | "upload" | "link" | "repo" | "group" | "tree";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -53,10 +54,7 @@ export class CanvasToolbarState {
 		const editable = !canvas.readOnly;
 		const keys = (combo: string) => formatKeys(combo);
 		return [
-			{ id: "note", label: "Note", icon: "note", disabled: !editable, title: "Add a note", keys: keys(KEYS.addNote) },
-			{ id: "upload", label: "Upload", icon: "upload", disabled: !editable, title: "Upload files", keys: keys(KEYS.upload) },
-			{ id: "link", label: "Link", icon: "link", disabled: !editable, title: "Add a link" },
-			{ id: "add", label: "More", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a repository, group or tree", keys: keys(KEYS.addMenu) },
+			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a frame or a tree", keys: keys(KEYS.addMenu) },
 			{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
 			{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
 			{ id: "organize", label: "Organize the board", icon: "broom", iconOnly: true, divider: true, title: "Organize the board", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
@@ -70,15 +68,15 @@ export class CanvasToolbarState {
 		];
 	}
 
-	/** A phone's row: Note and "…"; the rest of `tools` is in the "…" menu (`overflow`). */
+	/** A phone's row: Add and "…"; the rest of `tools` is in the "…" menu (`overflow`). */
 	get phoneTools(): CanvasTool[] {
-		const note = this.tools.find((tool) => tool.id === "note")!;
-		return [note, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.settingsOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
+		const add = this.tools.find((tool) => tool.id === "add")!;
+		return [add, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.settingsOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
 	}
 
-	/** What the "…" menu lists on a phone: every tool but Note, by name. */
+	/** What the "…" menu lists on a phone: every tool but Add, by name. */
 	get overflow(): CanvasTool[] {
-		return this.tools.filter((tool) => tool.id !== "note").map((tool) => (tool.id === "add" ? { ...tool, label: "Repository, group or tree…" } : tool));
+		return this.tools.filter((tool) => tool.id !== "add");
 	}
 
 	/** How many blocks the "Archived" list holds: only the workspace canvas archives. */
@@ -101,10 +99,7 @@ export class CanvasToolbarState {
 		if (id === "add") return this.toggleAdd();
 		if (id === "settings") return this.toggleSettings();
 		if (id === "archived") return this.toggleArchived();
-		if (id === "note") canvas.addNote();
-		else if (id === "upload") this.page.fileInput()?.click();
-		else if (id === "link") canvas.linkDialogOpen = true;
-		else if (id === "organize") canvas.openOrganize();
+		if (id === "organize") canvas.openOrganize();
 		else if (id === "undo") canvas.undo();
 		else if (id === "redo") canvas.redo();
 		else if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
@@ -148,6 +143,7 @@ export class CanvasToolbarState {
 		this.addOpen = false;
 		canvas.addAt = null;
 		if (kind === "note") canvas.addNote();
+		else if (kind === "upload") this.page.fileInput()?.click();
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "group") canvas.addGroup();
 		else if (kind === "tree") canvas.addTree();

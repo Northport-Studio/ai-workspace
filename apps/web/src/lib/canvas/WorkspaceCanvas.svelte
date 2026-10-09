@@ -38,7 +38,7 @@
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
-	import { CanvasToolbarState } from "./toolbar.svelte.ts";
+	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -103,6 +103,16 @@
 		if (archivedItems.length === 0) toolbar.archivedOpen = false;
 	});
 
+	/** The Add menu's entries, shared by the toolbar's Add dropdown and the canvas menu so the two always match. */
+	const ADD_ENTRIES: { kind: AddKind; label: string; command: string; keys?: string; divider?: boolean }[] = [
+		{ kind: "note", label: "Note", command: "add-note", keys: KEYS.addNote },
+		{ kind: "upload", label: "Upload files…", command: "upload", keys: KEYS.upload },
+		{ kind: "link", label: "Link…", command: "add-link" },
+		{ kind: "repo", label: "Repository…", command: "add-repo", keys: KEYS.connectRepo, divider: true },
+		{ kind: "group", label: "Frame", command: "add-group", keys: KEYS.group },
+		{ kind: "tree", label: "Tree", command: "add-tree" },
+	];
+
 	/** The file chooser is open for the canvas menu's "Upload files…". */
 	let choosing = false;
 
@@ -110,7 +120,7 @@
 	 * The canvas menu's Add entries: the block goes where the menu was opened (`canvas.addAt`). A note or a group is
 	 * added at once; a link, a repository or files first ask, and the point waits for the answer.
 	 */
-	function addHere(kind: "note" | "link" | "repo" | "group" | "tree" | "upload") {
+	function addHere(kind: AddKind) {
 		const at = canvas.addAt ?? undefined;
 		if (kind === "note") canvas.addNote(at);
 		else if (kind === "group") canvas.addGroup(at);
@@ -490,12 +500,11 @@
 {/if}
 
 {#if toolbar.addOpen && toolbar.anchor}
-	<Menu anchor={toolbar.anchor} placement="bottom-start" width={220} label="Add" onclose={() => (toolbar.addOpen = false)}>
-		<MenuItem onselect={() => toolbar.add("note")}><span class="flex w-full justify-between gap-[12px]" data-add="note">Note<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(KEYS.addNote)}</kbd></span></MenuItem>
-		<MenuItem onselect={() => toolbar.add("link")}><span data-add="link">Link</span></MenuItem>
-		<MenuItem onselect={() => toolbar.add("repo")}><span class="flex w-full justify-between gap-[12px]" data-add="repo">Repository<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(KEYS.connectRepo)}</kbd></span></MenuItem>
-		<MenuItem onselect={() => toolbar.add("group")}><span data-add="group">Group</span></MenuItem>
-		<MenuItem onselect={() => toolbar.add("tree")}><span data-add="tree">Tree</span></MenuItem>
+	<Menu anchor={toolbar.anchor} placement="bottom-start" width={236} label="Add" onclose={() => (toolbar.addOpen = false)}>
+		{#each ADD_ENTRIES as entry (entry.kind)}
+			{#if entry.divider}<MenuDivider />{/if}
+			<MenuItem disabled={canvas.readOnly} onselect={() => toolbar.add(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-add={entry.kind}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
+		{/each}
 	</Menu>
 {/if}
 
@@ -553,12 +562,11 @@
 
 {#if canvas.canvasMenu && menuPoint}
 	<Menu anchor={menuPoint} placement="bottom-start" width={236} label="Canvas" onclose={canvasMenuClosed}>
-		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("note")}><span data-canvas-command="add-note">Add note</span></MenuItem>
-		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("link")}><span data-canvas-command="add-link">Add link…</span></MenuItem>
-		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("repo")}><span data-canvas-command="add-repo">Add repository…</span></MenuItem>
-		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("group")}><span data-canvas-command="add-group">Add group</span></MenuItem>
-		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("tree")}><span data-canvas-command="add-tree">Add tree</span></MenuItem>
-		<MenuItem disabled={canvas.readOnly} onselect={() => addHere("upload")}><span data-canvas-command="upload">Upload files…</span></MenuItem>
+		<!-- The same Add entries as the toolbar's Add menu, in the same order; what they add goes where the menu was opened. -->
+		{#each ADD_ENTRIES as entry (entry.kind)}
+			{#if entry.divider}<MenuDivider />{/if}
+			<MenuItem disabled={canvas.readOnly} onselect={() => addHere(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-canvas-command={entry.command}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
+		{/each}
 		<MenuDivider />
 		<MenuItem disabled={canvas.readOnly || canvas.topLevel.length === 0} onselect={() => canvas.openOrganize()}><span data-canvas-command="organize">Organize…</span></MenuItem>
 		<MenuDivider />

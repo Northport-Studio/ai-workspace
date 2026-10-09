@@ -374,7 +374,8 @@ describe("canvas tools", () => {
 			await alex.mouse.click(free.x, free.y, { button: "right" });
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
-			expect(await menu.getByRole("menuitem").allInnerTexts()).toEqual(["Add note", "Add link…", "Add repository…", "Add group", "Add tree", "Upload files…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
+			// The same Add entries as the toolbar's Add menu, in the same order.
+			expect(await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => (item.querySelector("[data-canvas-command]")?.firstChild?.textContent ?? item.textContent ?? "").trim()))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
 			await menu.getByRole("menuitem", { name: "Organize…" }).click();
 			const dialog = alex.locator("[data-dialog='organize']");
 			await dialog.getByRole("radio", { name: /By proximity/ }).click();
@@ -642,7 +643,7 @@ describe("canvas tools", () => {
 
 			// An upload: Undo takes the block away (the file stays on disk), Redo brings it back with its picture.
 			const chooser = alex.waitForEvent("filechooser");
-			await tools(alex).getByRole("button", { name: "Upload" }).click();
+			await addOnCanvas(tools(alex), "Upload");
 			await (await chooser).setFiles({ name: "undone.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") });
 			const image = (page: Page) => page.locator(`${TOP} img[alt="undone.png"]`);
 			const loaded = (page: Page) => image(page).evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
@@ -720,21 +721,43 @@ describe("canvas tools", () => {
 			// A row, in this order, every tooltip of a tool that has keys naming them.
 			const ids = await tools(alex).locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")));
 			// "Show who made what" is there because the seeded canvas has blocks from several people.
-			expect(ids).toEqual(["note", "upload", "link", "add", "undo", "redo", "organize", "owners", "settings"]);
+			expect(ids).toEqual(["add", "undo", "redo", "organize", "owners", "settings"]);
 			expect(await tools(alex).getAttribute("aria-orientation")).toBeNull();
-			const first = await boxOf(tool(alex, "note"));
+			const first = await boxOf(tool(alex, "add"));
 			const last = await boxOf(tool(alex, "settings"));
 			expect(Math.abs(first.y - last.y)).toBeLessThanOrEqual(1);
 			expect(last.x).toBeGreaterThan(first.x);
 			const area = await boxOf(alex.locator("[data-canvas-area]"));
 			expect(last.y + last.height).toBeLessThanOrEqual(area.y);
 			expect(area.y - (first.y + first.height)).toBeLessThan(40);
-			for (const id of ids.filter((id) => id !== "link")) expect({ id, tip: await titleOf(alex, id!) }).toEqual({ id, tip: expect.stringMatching(/ \(.+\)$/) });
+			for (const id of ids) expect({ id, tip: await titleOf(alex, id!) }).toEqual({ id, tip: expect.stringMatching(/ \(.+\)$/) });
 			expect(await titleOf(alex, "add")).toEndWith("(Shift A)");
-			expect(await titleOf(alex, "note")).toBe("Add a note (N)");
-			await tool(alex, "upload").hover();
-			await until("the upload tooltip shows", () => alex.locator("#yard-tooltip").evaluate((el) => ((el as HTMLElement).hidden ? "" : (el.textContent ?? ""))), (t) => t.includes("Upload files"), 5000);
+			await tool(alex, "add").hover();
+			await until("the Add tooltip shows", () => alex.locator("#yard-tooltip").evaluate((el) => ((el as HTMLElement).hidden ? "" : (el.textContent ?? ""))), (t) => t.includes("Add a note"), 5000);
 			await alex.mouse.move(area.x + area.width / 2, area.y + 20);
+
+			// The Add dropdown: every entry, in order, those with keys naming them.
+			await tool(alex, "add").click();
+			const addMenu = alex.getByRole("menu", { name: "Add" });
+			await addMenu.waitFor({ timeout: 5000 });
+			const entries = await addMenu.locator("[data-add]").evaluateAll((els) => els.map((el) => ({ kind: el.getAttribute("data-add"), label: el.firstChild?.textContent, keys: el.querySelector("kbd")?.textContent ?? null })));
+			expect(entries).toEqual([
+				{ kind: "note", label: "Note", keys: "N" },
+				{ kind: "upload", label: "Upload files…", keys: "U" },
+				{ kind: "link", label: "Link…", keys: null },
+				{ kind: "repo", label: "Repository…", keys: "Shift R" },
+				{ kind: "group", label: "Frame", keys: expect.stringMatching(/^(⌘|Ctrl )G$/) },
+				{ kind: "tree", label: "Tree", keys: null },
+			]);
+			// Upload files… opens the file chooser; Link… the link dialog.
+			const chooser = alex.waitForEvent("filechooser", { timeout: 5000 });
+			await addMenu.locator("[data-add='upload']").click();
+			await chooser;
+			await addOnCanvas(tools(alex), "Link");
+			const linkDialog = alex.getByRole("dialog", { name: "Add a link" });
+			await linkDialog.waitFor({ timeout: 5000 });
+			await linkDialog.getByRole("button", { name: "Cancel" }).click();
+			await linkDialog.waitFor({ state: "detached", timeout: 5000 });
 
 			const free = await emptySpot(alex);
 			await alex.mouse.click(free.x, free.y);

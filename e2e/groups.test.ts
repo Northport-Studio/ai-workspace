@@ -189,9 +189,9 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			ids.rules = await idOf(alex, "UI rules");
 			ids.repo = await idOf(alex, "Explore & extract files");
 			seededProject = e2e.seeded.container!;
-			// The Add menu and the badge call it a group.
+			// The Add menu calls it a frame; the badge calls it a group.
 			await tools(alex).locator("[data-tool='add']").click();
-			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Link", "Repository", "Group", "Tree"]);
+			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree"]);
 			await alex.keyboard.press("Escape");
 			expect(await byId(alex, ids.rules).innerText()).toContain("Group");
 			expect(await byId(alex, ids.rules).innerText()).not.toContain("CONTEXT");
@@ -887,7 +887,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 
 			// The tool: the same, in another free place. Escape keeps the name it was given.
 			await alex.keyboard.press("Escape");
-			await addOnCanvas(tools(alex), "Group");
+			await addOnCanvas(tools(alex), "Frame");
 			await name.waitFor({ timeout: 5000 });
 			expect(await name.inputValue()).toBe("Group");
 			await name.press("Escape");
@@ -1273,7 +1273,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await alex.locator("[role='status'], [role='alert']").filter({ hasText: OFFLINE }).count()).toBe(1);
 			expect(await posOf(alex, ids.thread)).toEqual(start);
 			expect(await byId(alex, ids.thread).count()).toBe(1);
-			for (const id of ["note", "upload", "link", "add"]) expect(await tools(alex).locator(`[data-tool='${id}']`).isDisabled()).toBe(true);
+			for (const id of ["add"]) expect(await tools(alex).locator(`[data-tool='${id}']`).isDisabled()).toBe(true);
 			expect(await alex.getByRole("button", { name: /^Resize from/ }).count()).toBe(0);
 			// Nothing that changes a project is on offer: no "Link to project", the badge's menu only follows the projects, the branch cannot be chosen.
 			await pick(alex, ids.thread);

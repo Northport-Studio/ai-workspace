@@ -556,7 +556,7 @@ describe("the workspace canvas, shared by two people", () => {
 
 			// The Group tool makes a plain group, named in place: no placeholder, nothing to pick from, nothing from other workspaces.
 			const groupsBefore = await alex.locator(`${TOP}:has([data-group-title], input[aria-label='Group name'])`).count();
-			await addOnCanvas(tools(alex), "Group");
+			await addOnCanvas(tools(alex), "Frame");
 			const naming = alex.locator(`${TOP} input[aria-label='Group name']`);
 			await naming.waitFor({ timeout: 5000 });
 			const groupId = (await alex.locator(`${TOP}:has(input[aria-label='Group name'])`).getAttribute("data-bid"))!;
@@ -1223,7 +1223,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.reload({ waitUntil: "domcontentloaded" });
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
-			for (const tool of ["note", "upload", "link", "add"]) expect(await tools(hannah).locator(`[data-tool='${tool}']`).isDisabled()).toBe(true);
+			for (const tool of ["add"]) expect(await tools(hannah).locator(`[data-tool='${tool}']`).isDisabled()).toBe(true);
 			expect(await hannah.getByRole("button", { name: "Write spec" }).isDisabled()).toBe(true);
 			// The canvas menu's Add entries are off too.
 			const free = await emptySpot(hannah);
