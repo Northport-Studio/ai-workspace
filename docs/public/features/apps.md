@@ -2,9 +2,10 @@
 title: Apps
 slug: features/apps
 description: Run a project's web front end, API or database on a hoster, read its logs, browse its data and open its URLs.
-section: Features
+section: How-to
+group: Run a project
 order: 16
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/api/src/lib/apps/**
   - apps/api/src/v1/apps.ts
@@ -77,7 +78,7 @@ An app runs with, in this order (the later one wins):
    other apps of the repository, and each database's URL in the variable the
    app names for it;
 2. the app's own defaults;
-3. the workspace's values (workspace settings → Apps);
+3. the workspace's values (the **Apps** tab of the workspace settings);
 4. the project's values (the Env panel of the Apps tab).
 
 There are no personal values: whoever starts an app, a person or the agent,

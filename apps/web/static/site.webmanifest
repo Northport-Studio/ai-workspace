@@ -1,11 +1,11 @@
 {
 	"name": "Yard",
 	"short_name": "Yard",
-	"description": "AI workspaces for shipping software: plan on a shared canvas, agree on a spec, and let agents implement it in isolated containers.",
+	"description": "A shared workspace where your team plans a change and a coding agent builds it in its own container.",
 	"start_url": "/app",
 	"display": "standalone",
-	"background_color": "#0b0a0f",
-	"theme_color": "#0b0a0f",
+	"background_color": "#ffffff",
+	"theme_color": "#ffffff",
 	"icons": [
 		{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
 		{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },

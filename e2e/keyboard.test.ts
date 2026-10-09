@@ -1,0 +1,97 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { journey } from "./helpers.ts";
+
+/**
+ * The whole road from a spec to a pushed branch, with the keyboard only: sign in, open the workspace, select blocks,
+ * write a spec, start the work, review it and push. Every stop on the way has a visible focus ring.
+ */
+let e2e: E2E;
+let page: Page;
+
+beforeAll(async () => {
+	e2e = await startE2E();
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+const T = { timeout: 20_000 };
+
+/** What has focus, and whether its focus ring shows (an outline, or a ring drawn by the control itself). */
+const focused = (p: Page) =>
+	p.evaluate(() => {
+		const el = document.activeElement as HTMLElement | null;
+		if (!el || el === document.body) return null;
+		const style = getComputedStyle(el);
+		const ring = (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2) || style.boxShadow !== "none" || !!el.closest("label, [class*='focus-within']");
+		return { tag: el.tagName.toLowerCase(), text: (el.getAttribute("aria-label") ?? el.innerText ?? "").trim().slice(0, 60), ring };
+	});
+
+/** Presses Tab until the element `selector` has focus; every element on the way must show its focus. */
+async function tabTo(p: Page, selector: string, max = 120): Promise<void> {
+	for (let i = 0; i < max; i++) {
+		await p.keyboard.press("Tab");
+		const now = await focused(p);
+		if (now) expect(now.ring, `focus ring on <${now.tag}> "${now.text}"`).toBe(true);
+		// A Playwright selector (`:text-is` included), so the check goes through a locator rather than `Element.matches`.
+		if (await p.locator(selector).evaluateAll((els) => els.some((el) => el === document.activeElement))) return;
+	}
+	throw new Error(`Tab never reached ${selector}`);
+}
+
+test(
+	"from a spec to a pushed branch with the keyboard only, the focus always visible",
+	journey("keyboard-spec-to-push", () => [page], async () => {
+		page = await e2e.open(null, "/signin");
+		await page.waitForSelector("form[data-page='signin'] button[type='submit']", T);
+
+		// Sign in.
+		await tabTo(page, "input[type='email'], input[name='email']");
+		await page.keyboard.type("alex@northport.dev");
+		await tabTo(page, "input[type='password']");
+		await page.keyboard.type(e2e.seeded.password);
+		await page.keyboard.press("Enter");
+		await page.waitForURL(/\/[a-z0-9-]+$/, T);
+		await page.waitForSelector("[data-page='workspaces'] [data-workspace]", T);
+
+		// Open the workspace from the home page's table.
+		await tabTo(page, `[data-workspace='${e2e.seeded.workspace!.slug}'] a`);
+		await page.keyboard.press("Enter");
+		await page.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", T);
+
+		// Select every block on the board and write a spec from them.
+		await tabTo(page, "[data-tool='note']");
+		await page.locator("[data-canvas]").focus();
+		await page.keyboard.press("Control+a");
+		await until("blocks selected", () => page.locator("[data-canvas-selection-bar]").innerText(), (text) => /\d+ blocks? selected/.test(text));
+		await tabTo(page, "[data-canvas-selection-bar] button:text-is('Write spec')", 200);
+		await page.keyboard.press("Enter");
+		const dialog = page.locator("[role='dialog'][aria-label='Write spec']");
+		await dialog.waitFor(T);
+		// The dialog puts the caret in its text: typing waits for that.
+		await dialog.locator("textarea:focus").waitFor(T);
+		await page.keyboard.type("Keyboard only project");
+		await tabTo(page, "[role='dialog'][aria-label='Write spec'] button:text-is('Create project')");
+		await page.keyboard.press("Enter");
+
+		// The project opens with its draft spec; start the work from its header.
+		await page.waitForSelector("[data-view='container'][data-container-status='draft']", { timeout: 60_000 });
+		await tabTo(page, "[data-project-next] button");
+		await page.keyboard.press("Enter");
+		await page.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 120_000 });
+
+		// Review the changes on the Git tab, then push the branch.
+		await tabTo(page, "[data-view-tab='git']");
+		await page.keyboard.press("Enter");
+		await page.waitForSelector("[data-git-view] [data-worktree]", T);
+		await tabTo(page, "[data-git-view] button:text-is('Push')", 200);
+		await page.keyboard.press("Enter");
+		await until(
+			"the branch is pushed",
+			() => page.locator("[data-git-view]").innerText(),
+			(text) => !/\bPush\b/.test(text) || /Open (a )?pull request|Open PR/i.test(text),
+			60_000,
+		);
+	}),
+	300_000,
+);

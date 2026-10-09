@@ -60,7 +60,7 @@ export interface EditorReferences {
 	uploaded?(path: string, size: number): void;
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "IMAGE", file: "FILE", link: "LINK", block: "BLOCK", repo: "REPO", code: "CODE" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
@@ -78,7 +78,7 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 			const range = code.from === undefined ? "" : `:${code.from}${code.to && code.to !== code.from ? `-${code.to}` : ""}`;
 			const at = files?.codeHref?.(code.repo, code.path, code.from);
 			const meta = `${code.repo}/${code.path}${range}`;
-			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta} · not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
+			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta}, not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
 		}
 		default:
 			return { kind: ref.kind, title, label: KIND_LABEL[ref.kind], meta: ref.target };

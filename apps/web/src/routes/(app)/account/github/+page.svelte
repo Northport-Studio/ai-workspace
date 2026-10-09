@@ -28,7 +28,7 @@
 	{#if github.error && !github.me}
 		<Banner tone="red">
 			{github.error}
-			{#snippet action()}<Button variant="outline" size="xs" onclick={() => github.loadMe()}>Try again</Button>{/snippet}
+			{#snippet action()}<Button variant="secondary" size="sm" onclick={() => github.loadMe()}>Try again</Button>{/snippet}
 		</Banner>
 	{:else}
 		<GithubAccount {github} next="/account/github" />

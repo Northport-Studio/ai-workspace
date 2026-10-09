@@ -1,10 +1,10 @@
 ---
-title: Canvas basics
+title: Board basics
 slug: tutorials/canvas-basics
-description: A five-minute tour of the canvas: add blocks, select them, group them and move around, with a demo to try on this page.
+description: A five-minute tour of the board: add blocks, select them, group them and move around, with a demo to try on this page.
 section: Tutorials
 order: 1
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/canvas/gestures.ts
   - apps/web/src/lib/canvas/canvas.svelte.ts
@@ -13,20 +13,20 @@ covers:
   - apps/web/src/lib/docs/demos/canvas-select.svelte.ts
 ---
 
-Every workspace opens on its canvas. This tutorial covers what you do on it
+Every workspace opens on its board. This tutorial covers what you do on it
 most: put things on it, pick some of them, and gather them into a group.
 
-## 1. Put something on the canvas
+## 1. Put something on the board
 
 The quickest ways to add a block:
 
 - **Paste.** A screenshot becomes an image block, a URL becomes a link
   with a preview, and plain text becomes a note.
-- **Drop.** Drag files from your computer onto the canvas: images, PDFs,
+- **Drop.** Drag files from your computer onto the board: images, PDFs,
   spreadsheets, anything. They upload into the workspace.
 - **The toolbar.** The column of buttons at the bottom left adds blocks
-  (`Shift+A`), a note (`N`) or an upload (`U`), tidies the canvas
-  (`Shift+O`), undoes and redoes, and opens the canvas settings. Hover a
+  (`Shift+A`), a note (`N`) or an upload (`U`), tidies the board
+  (`Shift+O`), undoes and redoes, and opens the board settings. Hover a
   button to see its key; `?` lists them all.
 - **Right-click.** Right-click an empty spot and pick Add note, Add link…,
   Add repository…, Add group or Upload files…. The block lands where you
@@ -35,7 +35,7 @@ The quickest ways to add a block:
 Blocks can be grabbed anywhere to move them and resized from their corners
 and edges. While you drag, guide lines show when a block lines up with
 another one's edge or centre, and it snaps there; hold `Alt` to place it
-freely. Grid and snapping can be turned off in the canvas settings.
+freely. Grid and snapping can be turned off in the board settings.
 
 ## 2. Select
 
@@ -48,11 +48,11 @@ saved.
 - **Click** a block to select it.
 - **Shift-click** another to add it to the selection (and again to take it
   out).
-- **Drag** across empty canvas to box-select everything inside.
+- **Drag** across empty board to box-select everything inside.
 - `Esc` clears the selection; `⌘/Ctrl+A` selects everything.
 
 The bar at the bottom centre says what is selected. It is also
-where you start a project from the selection with **Create spec →**; see
+where you start a project from the selection with **Write spec**; see
 [your first project](first-project.md).
 
 ## 3. Group
@@ -65,26 +65,27 @@ contexts](../features/groups-and-contexts.md).
 
 ## 4. Move around
 
-- Press `H` for the hand and drag the canvas, or hold `Space` and drag in
+- Press `H` for the hand and drag the board, or hold `Space` and drag in
   any mode. `V` goes back to selecting.
 - Scroll to pan; `⌘/Ctrl` + scroll or a pinch zooms.
 - `Enter` opens the selected block: a note to write in, a group, a picture.
-- Each canvas, sheet and project opens where you last left it on this
+- Each board and project opens where you last left it on this
   browser. If nothing would be in view there any more, it opens fitted
   around all its blocks.
 
 Every key is listed on the [hotkeys](../reference/hotkeys.md) page.
 
-## 5. Sheets
+## 5. Board tabs
 
-The tabs under the canvas are its **sheets**, like a spreadsheet's. Each
-sheet has its own blocks, and the chat takes its context from the sheet that
-is open. **+** adds one; a tab's menu renames, moves or deletes it and sets
-who may open it. **Show on sheet…** in a block's menu puts the same block on
-another sheet at a place of its own, where it can also be turned off. More in
+A workspace can have several boards, with a tab for each along the bottom,
+like a spreadsheet's sheets. Each board has its own blocks, and the chat
+takes its context from the board that is open. **+** adds one; a tab's menu
+renames, moves or deletes it and sets who may open it. **Show on board…** in
+a block's menu puts the same block on another board at a place of its own,
+where it can also be turned off. More in
 [sharing and roles](../features/sharing-and-roles.md).
 
 ## Next
 
-- [The canvas](../features/canvas.md) in full.
+- [The board](../features/canvas.md) in full.
 - [Pointing an agent at blocks](pointing-agents.md).

@@ -63,7 +63,7 @@ class FeedbackState {
 			this.open = false;
 			this.title = "";
 			this.body = "";
-			toasts.show("Thanks — sent");
+			toasts.show("Feedback sent. Thanks.");
 		} catch (err) {
 			this.error = errorText(err);
 		} finally {

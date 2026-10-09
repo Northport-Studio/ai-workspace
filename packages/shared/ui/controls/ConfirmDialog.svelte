@@ -2,10 +2,13 @@
 	import type { Snippet } from "svelte";
 	import Button from "../Button.svelte";
 	import Modal from "../Modal.svelte";
+	import DialogFooter from "./DialogFooter.svelte";
+	import DialogHeader from "./DialogHeader.svelte";
 
 	interface Props {
 		title: string;
 		body: string;
+		/** A verb for the action: "Delete project", "Archive". */
 		confirmLabel: string;
 		/** `accent` for reversible moves, `danger` for deletions. */
 		tone?: "accent" | "danger";
@@ -21,13 +24,13 @@
 </script>
 
 <Modal width={460} label={title} onclose={() => !busy && oncancel()}>
-	<div class="flex flex-col gap-[8px] p-[20px]">
-		<h2 class="m-0 text-[16px] font-semibold">{title}</h2>
-		<p class="m-0 whitespace-pre-line text-[13px] leading-[1.55] text-fg-2">{body}</p>
+	<DialogHeader {title} />
+	<div class="flex flex-col gap-3 px-5 pt-1 pb-5">
+		<p class="m-0 whitespace-pre-line text-body text-fg">{body}</p>
 		{@render children?.()}
 	</div>
-	<div class="flex justify-end gap-[8px] border-t border-line px-[20px] py-[12px]">
-		<Button variant="ghost" size="sm" disabled={busy} onclick={() => oncancel()}>Cancel</Button>
-		<Button variant={tone === "danger" ? "danger" : "ink"} size="sm" class="!px-[14px]" loading={busy} onclick={() => onconfirm()}>{confirmLabel}</Button>
-	</div>
+	<DialogFooter>
+		<Button variant="secondary" size="md" disabled={busy} onclick={() => oncancel()}>Cancel</Button>
+		<Button variant={tone === "danger" ? "danger" : "primary"} size="md" loading={busy} onclick={() => onconfirm()}>{confirmLabel}</Button>
+	</DialogFooter>
 </Modal>

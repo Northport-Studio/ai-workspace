@@ -4,7 +4,7 @@
 	 * canvas, copy or move it between a project and the workspace. The same
 	 * menu in every tree; what it offers depends on where the file lives.
 	 */
-	import { Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+	import { Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 	import { isImagePath, type CodeRoot } from "#lib/code/roots.ts";
 	import type { WorkspaceFiles } from "./files.svelte.ts";
 
@@ -64,7 +64,7 @@
 {#key pick}
 	<Menu {anchor} placement="bottom-start" label={pick ? "Choose a project" : `Actions for ${node.path.split("/").pop()}`} onclose={close}>
 		{#if pick}
-			<span class="px-[8px] pb-[4px] pt-[6px] font-mono text-[10px] font-medium uppercase tracking-[.06em] text-fg-4">{pick === "copy" ? "Copy to project" : pick === "move" ? "Move to project" : "Add to the canvas of"}</span>
+			<span class="px-[8px] pb-[4px] pt-[6px] text-small font-medium text-fg-muted">{pick === "copy" ? "Copy to project" : pick === "move" ? "Move to project" : "Add to the canvas of"}</span>
 			{#each projects as project (project.id)}
 				<MenuItem onselect={() => toProject(project.slug)}>{project.title}</MenuItem>
 			{/each}
@@ -90,7 +90,7 @@
 					{:else if projects.length === 1}
 						<MenuItem onselect={() => void files.addToCanvas(source, { canvas: projects[0]!.slug })}>Add to canvas of {projects[0]!.title}</MenuItem>
 					{:else if projects.length > 1}
-						<MenuItem onselect={() => step("canvas")}>Add to project canvas ▸</MenuItem>
+						<MenuItem onselect={() => step("canvas")}><span class="flex items-center justify-between gap-2">Add to project canvas<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></span></MenuItem>
 					{/if}
 					<MenuDivider />
 				{/if}
@@ -101,19 +101,19 @@
 					{/if}
 					<!-- A choice for the two rows above, not an action: the menu stays open. Remembered on this browser. -->
 					<span class="contents" data-menu-to-canvas>
-						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-[12px] text-fg-3">Add to the workspace canvas</span></MenuItem>
+						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-small text-fg-muted">Add to the workspace canvas</span></MenuItem>
 					</span>
 				{/if}
 				{#if !inProject}
 					{#if projects.length === 1}
-						<MenuItem onselect={() => void files.transfer(source, { scope: "container", container: projects[0]!.slug })}>Copy to project ▸ {projects[0]!.title}</MenuItem>
+						<MenuItem onselect={() => void files.transfer(source, { scope: "container", container: projects[0]!.slug })}>Copy to {projects[0]!.title}</MenuItem>
 						{#if movable}
-							<MenuItem onselect={() => void files.transfer(source, { scope: "container", container: projects[0]!.slug }, true)}>Move to project ▸ {projects[0]!.title}</MenuItem>
+							<MenuItem onselect={() => void files.transfer(source, { scope: "container", container: projects[0]!.slug }, true)}>Move to {projects[0]!.title}</MenuItem>
 						{/if}
 					{:else if projects.length > 1}
-						<MenuItem onselect={() => step("copy")}>Copy to project ▸</MenuItem>
+						<MenuItem onselect={() => step("copy")}><span class="flex items-center justify-between gap-2">Copy to project<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></span></MenuItem>
 						{#if movable}
-							<MenuItem onselect={() => step("move")}>Move to project ▸</MenuItem>
+							<MenuItem onselect={() => step("move")}><span class="flex items-center justify-between gap-2">Move to project<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></span></MenuItem>
 						{/if}
 					{:else if root.scope === "workspace"}
 						<MenuItem disabled onselect={() => {}}>No project to copy to yet</MenuItem>

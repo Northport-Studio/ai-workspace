@@ -11,7 +11,7 @@
 	let { label, children }: Props = $props();
 </script>
 
-<div class="flex items-center gap-[10px] rounded-[9px] bg-input px-[12px] py-[10px]">
-	<span class="min-w-0 flex-1 text-[12.5px] text-fg">{label}</span>
+<div class="flex min-h-11 items-center gap-2.5 rounded-panel bg-bg-subtle px-3 py-2">
+	<span class="min-w-0 flex-1 text-body text-fg">{label}</span>
 	{#if children}{@render children()}{/if}
 </div>

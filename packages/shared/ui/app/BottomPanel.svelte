@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
 
 	interface Props {
 		/** Panel height in px. */
@@ -13,11 +15,11 @@
 	let { height = 230, onclose, tabs, children }: Props = $props();
 </script>
 
-<section class="box-content flex flex-none flex-col border-t border-line bg-bg-deep" style="height:{height}px">
-	<div class="flex flex-none items-center gap-[2px] border-b border-line-dim px-[8px] py-[5px]">
+<section class="box-content flex flex-none flex-col border-t border-line bg-bg" style="height:{height}px">
+	<div class="flex flex-none items-center gap-[2px] border-b border-line px-[8px] py-[5px]">
 		{@render tabs?.()}
 		<div class="flex-1"></div>
-		<button type="button" aria-label="Close panel" title="Close panel" onclick={onclose} class="border-none bg-transparent px-[6px] py-[1px] text-[14px] text-fg-4 hover:text-fg">×</button>
+		<IconButton label="Close panel" size={28} onclick={() => onclose()}><Icon name="close" size={16} /></IconButton>
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col overflow-auto">
 		{@render children()}

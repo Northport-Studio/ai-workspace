@@ -4,7 +4,8 @@
 	 * secrets it is sent (names and ends only), on or off, and what the last Test listed.
 	 */
 	import Button from "../Button.svelte";
-	import Pill from "../Pill.svelte";
+	import Status from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 	import Toggle from "../Toggle.svelte";
 
 	interface Props {
@@ -30,28 +31,28 @@
 	let { name, transport, target, secrets, enabled, editable = true, busy = false, canTest = false, test = null, ontoggle, ontest, onremove }: Props = $props();
 </script>
 
-<div class="flex flex-col gap-[10px] rounded-[12px] border border-line bg-surface-2 px-[15px] py-[13px]" data-mcp-server={name} data-enabled={enabled ? "true" : "false"}>
+<div class="flex flex-col gap-[10px] rounded-panel border border-line bg-surface px-[15px] py-[13px]" data-mcp-server={name} data-enabled={enabled ? "true" : "false"}>
 	<div class="flex flex-wrap items-start gap-x-[12px] gap-y-[8px]">
 		<div class="flex min-w-[180px] flex-1 flex-col gap-[3px]">
 			<div class="flex flex-wrap items-center gap-[8px]">
-				<span class="font-mono text-[13.5px] font-medium text-fg">{name}</span>
-				<Pill>{transport}</Pill>
-				{#if !enabled}<Pill tone="amber">off</Pill>{/if}
+				<span class="font-mono text-body font-medium text-fg">{name}</span>
+				<Tag>{transport === "http" ? "HTTP" : "Command"}</Tag>
+				{#if !enabled}<Status tone="neutral" label="Off" />{/if}
 			</div>
-			<span class="truncate font-mono text-[11.5px] text-fg-3" title={target}>{target}</span>
-			{#if secrets.length}<span class="font-mono text-[11px] text-fg-4">{secrets.join(" · ")}</span>{/if}
+			<span class="truncate font-mono text-small text-fg-muted" title={target}>{target}</span>
+			{#if secrets.length}<span class="font-mono text-small text-fg-muted">{secrets.join(" · ")}</span>{/if}
 		</div>
 		<div class="flex flex-wrap items-center gap-[8px]">
 			{#if editable}<Toggle checked={enabled} label="Agents get {name}" disabled={busy} onchange={(on) => ontoggle?.(on)} />{/if}
-			<Button variant="outline" size="sm" disabled={busy || !canTest} loading={busy && !!ontest} onclick={() => ontest?.()}>Test</Button>
-			{#if editable}<Button variant="danger-outline" size="sm" disabled={busy} onclick={() => onremove?.()}>Remove</Button>{/if}
+			<Button variant="secondary" size="sm" disabled={busy || !canTest} loading={busy && !!ontest} onclick={() => ontest?.()}>Test</Button>
+			{#if editable}<Button variant="danger" size="sm" disabled={busy} onclick={() => onremove?.()}>Remove</Button>{/if}
 		</div>
 	</div>
 	{#if test}
 		{#if test.ok}
-			<span class="text-[12px] leading-[1.45] text-fg-3" data-mcp-test="ok">{test.tools.length ? `${test.tools.length} tool${test.tools.length === 1 ? "" : "s"}: ${test.tools.join(", ")}` : "Reached, but it offers no tools."}</span>
+			<span class="text-small text-fg-muted" data-mcp-test="ok">{test.tools.length ? `${test.tools.length} tool${test.tools.length === 1 ? "" : "s"}: ${test.tools.join(", ")}` : "Reached, but it offers no tools."}</span>
 		{:else}
-			<span class="text-[12px] leading-[1.45] text-red-text" data-mcp-test="failed">{test.error ?? "It could not be reached."}</span>
+			<span class="text-small text-danger-text" data-mcp-test="failed">{test.error ?? "It could not be reached."}</span>
 		{/if}
 	{/if}
 </div>

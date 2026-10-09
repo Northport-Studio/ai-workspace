@@ -1,10 +1,11 @@
 ---
 title: Tips
 slug: tips
-description: Get better results from Yard's agents and keep a canvas easy to work with: pinning, groups, the design system, short specs and more.
-section: Examples & tips
+description: Get better results from Yard's agents and keep a board easy to work with: pinning, groups, the design system, short specs and more.
+section: How-to
+group: Examples and tips
 order: 2
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
@@ -14,7 +15,7 @@ covers:
 ## Give the agent the design system
 
 An agent builds UI the way you show it. Keep the design system on the
-canvas as one group: a note listing the components and when to use them,
+board as one group: a note listing the components and when to use them,
 a screenshot of the colour and spacing tokens, and a link to the live
 component catalogue (Yard's own is at `/design-system`). Pin the group so
 it goes along with every project, and say "use the components in the design
@@ -28,7 +29,7 @@ The less the agent has to guess, the better the result:
   repository.
 - **Some lines**: highlight them in the repository explorer and add a note
   saying what is wrong with them.
-- **One file**: extract it onto the canvas as a block and select only that.
+- **One file**: extract it onto the board as a block and select only that.
 - **In writing**: type `@` in a project's spec to mention a block, a file
   or a repository.
 
@@ -44,7 +45,7 @@ project. Keep pins few: a pin that is not always relevant is noise.
 
 Gather everything about one feature (the note, mockups, research links)
 into a group. Selecting the group selects all of it, it moves as one, and
-the canvas stays readable as it grows. `⌘/Ctrl+G` groups the selection.
+the board stays readable as it grows. `⌘/Ctrl+G` groups the selection.
 
 ## Keep specs short and checkable
 
@@ -61,7 +62,7 @@ the chat.
 ## Workspace chat or a project?
 
 - Ask in the **workspace chat** to explain, summarise or plan. It reads the
-  canvas and the repositories; repositories can only be changed inside a
+  board and the repositories; repositories can only be changed inside a
   project.
 - Start a **project** when you want something built or written: it gets its
   own container and branches, and ends in pull requests or files.
@@ -69,11 +70,11 @@ the chat.
 ## Answer questions quickly
 
 When an agent is missing context it stops and asks, and the project shows
-**Needs your input**. You are notified; answering in the project's chat
+**Needs input**. You are notified; answering in the project's chat
 lets it carry on.
 
 ## Let history be your undo
 
-Everything on the canvas, in notes and in specs is saved with history.
+Everything on the board, in notes and in specs is saved with history.
 Rearrange freely: you can see who changed what and revert from
 [history](features/history.md).

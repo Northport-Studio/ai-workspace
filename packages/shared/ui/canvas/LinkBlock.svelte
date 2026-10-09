@@ -1,5 +1,7 @@
 <script lang="ts">
+	import Icon from "../Icon.svelte";
 	import Spinner from "../Spinner.svelte";
+	import Tag from "../Tag.svelte";
 	import WebFrame from "./WebFrame.svelte";
 
 	interface Props {
@@ -27,7 +29,7 @@
 		notice?: string;
 		/** The page view: the page takes the pointer (the block is selected on its own). */
 		interactive?: boolean;
-		/** The page view: "Open ↗", the address in a tab of its own. */
+		/** The page view: "Open", the address in a tab of its own. */
 		onopen?: () => void;
 	}
 
@@ -39,17 +41,16 @@
 </script>
 
 {#if view === "web"}
-	<div class="flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]" data-link-view="web">
+	<div class="flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-link-view="web">
 		<!-- The bar is the block's handle while the page below takes the pointer. -->
-		<div class="@container flex flex-none items-center gap-[6px] border-b border-line-soft px-[10px] py-[6px] font-mono text-[10px] text-fg-4">
-			<span class="flex-none">LINK</span>
-			<span class="flex-none" aria-hidden="true">·</span>
-			{#if favicon}<img src={favicon} alt="" draggable="false" class="h-[12px] w-[12px] flex-none rounded-[3px]" />{/if}
-			<span class="min-w-0 flex-1 truncate font-sans text-[11px] text-fg-3" title={title}>{site || title}</span>
-			<span class="hidden min-w-0 max-w-[45%] truncate text-[10.5px] text-fg-5 @[360px]:inline">{url}</span>
-			{#if loading}<Spinner size={8} />{/if}
+		<div class="@container flex flex-none items-center gap-2 border-b border-line px-3 py-1.5 text-small text-fg-muted">
+			<Tag>Link</Tag>
+			{#if favicon}<img src={favicon} alt="" draggable="false" class="h-4 w-4 flex-none rounded-control" />{/if}
+			<span class="min-w-0 flex-1 truncate text-small font-medium text-fg" title={title}>{site || title}</span>
+			<span class="hidden min-w-0 max-w-[45%] truncate font-mono text-small text-fg-muted @[360px]:inline">{url}</span>
+			{#if loading}<Spinner size={12} />{/if}
 			{#if onopen}
-				<button type="button" title="Open in a new tab" class="flex-none rounded-[5px] border-none bg-transparent px-[5px] py-[1px] font-sans text-[11px] text-fg-4 hover:bg-hover-3 hover:text-fg" onclick={() => onopen()}>Open ↗</button>
+				<button type="button" title="Open in a new tab" class="flex h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onopen()}>Open<Icon name="external" size={14} /></button>
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1">
@@ -57,27 +58,24 @@
 		</div>
 	</div>
 {:else}
-	<div class="link-card flex h-full flex-col overflow-hidden rounded-[12px] border border-line-soft bg-surface-3 leading-[normal]">
+	<div class="link-card flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
 		{#if cover}
 			<div class="link-cover" data-link-cover>
 				<img src={cover} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (broken = cover)} />
 			</div>
 		{/if}
-		<div class="flex flex-none flex-col gap-[5px] p-[12px]">
-			<span class="flex min-w-0 items-center gap-[6px] font-mono text-[10px] text-fg-4">
-				<span class="flex-none">LINK</span>
-				{#if site}
-					<span class="flex-none" aria-hidden="true">·</span>
-					<span class="min-w-0 truncate font-sans text-[11px] text-fg-3" data-link-site>{site}</span>
-				{/if}
-				{#if loading}<Spinner size={8} />{/if}
+		<div class="flex flex-none flex-col gap-1.5 p-3">
+			<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
+				<Tag>Link</Tag>
+				{#if site}<span class="min-w-0 truncate text-small text-fg-muted" data-link-site>{site}</span>{/if}
+				{#if loading}<Spinner size={12} />{/if}
 			</span>
-			<span class="flex items-center gap-[7px] text-[13px] font-medium">
-				{#if favicon}<img src={favicon} alt="" draggable="false" class="h-[14px] w-[14px] flex-none rounded-[3px]" />{/if}
+			<span class="flex items-center gap-2 text-body font-semibold">
+				{#if favicon}<img src={favicon} alt="" draggable="false" class="h-4 w-4 flex-none rounded-control" />{/if}
 				<span class="min-w-0 flex-1 break-words" data-link-title>{title}</span>
 			</span>
-			{#if description}<span class="line-clamp-2 break-words text-[12px] leading-[1.45] text-fg-3" data-link-description>{description}</span>{/if}
-			<span class="truncate font-mono text-[11px] text-fg-4">{url}</span>
+			{#if description}<span class="line-clamp-2 break-words text-small text-fg-muted" data-link-description>{description}</span>{/if}
+			<span class="truncate font-mono text-small text-fg-muted">{url}</span>
 		</div>
 	</div>
 {/if}

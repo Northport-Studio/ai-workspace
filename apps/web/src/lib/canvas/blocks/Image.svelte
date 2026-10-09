@@ -18,7 +18,7 @@
 <!-- A resized image block has a height: the picture takes what the frame leaves and is scaled to fit. -->
 {#if block.preview === false && !block.uploading}
 	<!-- Its preview turned off: the picture is not loaded, only what it is and where. -->
-	<FileAttachmentBlock name={block.title} size="—" type={fileKind(block.title)} path={block.file} />
+	<FileAttachmentBlock name={block.title} size="" type={fileKind(block.title)} path={block.file} />
 {:else if block.source && provider}
 	<!-- Made by a connected service: the file's name under the picture, the service and the prompt over it. -->
 	<div class="relative h-full">

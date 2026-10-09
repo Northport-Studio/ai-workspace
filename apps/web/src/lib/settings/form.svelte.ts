@@ -84,7 +84,7 @@ export class SettingsForm {
 	}
 
 	get modelChoices() {
-		return modelOptions(this.catalog, "No default · each person picks", this.agentDefaults);
+		return modelOptions(this.catalog, "No default, each person picks", this.agentDefaults);
 	}
 
 	get effortChoices() {
@@ -108,11 +108,11 @@ export class SettingsForm {
 		return this.accounts.catalog.filter((agent) => this.accounts.accounts.some((a) => a.provider === agent.provider && a.status !== "pending"));
 	}
 
-	/** "Default · <the account in use elsewhere>", then each of the person's accounts of that agent. */
+	/** "Default (<the account in use elsewhere>)", then each of the person's accounts of that agent. */
 	accountChoices(provider: string): SelectOption[] {
 		const wsId = this.session.workspace!.id;
 		const fallback = this.accounts.activeFor(provider);
-		const options: SelectOption[] = [{ value: "", label: fallback ? `Default · ${fallback.label}` : "Default · none signed in" }];
+		const options: SelectOption[] = [{ value: "", label: fallback ? `Default (${fallback.label})` : "Default (none signed in)" }];
 		for (const a of this.accounts.accounts) {
 			if (a.provider !== provider || a.status === "pending") continue;
 			const note = a.status === "expired" ? " (signed out)" : a.workspaces.some((w) => w.id !== wsId) ? " (pinned elsewhere too)" : "";

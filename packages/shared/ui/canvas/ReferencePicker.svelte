@@ -5,7 +5,7 @@
 		id: string;
 		kind: ReferenceCardKind;
 		title: string;
-		/** One fact beside the title: `NOTE`, a branch, a file size. */
+		/** One fact beside the title: `Note`, a branch, a file size. */
 		meta?: string;
 		/** Rows with the same group stand under one heading, in the order the groups first appear. */
 		group?: string;
@@ -20,7 +20,7 @@
 		return { update: show };
 	}
 
-	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "terminal", repo: "github", block: "note" } as const;
+	const ICON = { image: "image", file: "file", link: "link", note: "note", context: "folder", code: "code", repo: "repo", block: "note" } as const;
 </script>
 
 <script lang="ts">
@@ -83,58 +83,61 @@
 <!-- A small searchable list of things a document can point at. -->
 <div class="flex flex-col text-fg" data-reference-picker>
 	{#if search}
-		<label class="flex items-center gap-[8px] border-b border-line px-[11px] py-[9px]">
-			<Icon name="search" size={13} class="flex-none text-fg-4" />
+		<label class="flex items-center gap-2 border-b border-line px-3 py-2">
+			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<input
 				use:focusOnMount
 				type="text"
 				role="combobox"
 				aria-label={placeholder}
-				aria-expanded="true"
-				aria-controls="{uid}-list"
-				aria-activedescendant={activeId ? optionId(activeId) : undefined}
+				aria-expanded={items.length > 0}
+				aria-controls={items.length > 0 ? `${uid}-list` : undefined}
+				aria-activedescendant={activeId && items.some((item) => item.id === activeId) ? optionId(activeId) : undefined}
 				aria-autocomplete="list"
 				autocomplete="off"
 				spellcheck="false"
 				value={query}
 				{placeholder}
-				class="min-w-0 flex-1 border-none bg-transparent p-0 text-[13px] text-fg outline-none placeholder:text-fg-5"
+				class="min-w-0 flex-1 border-none bg-transparent p-0 text-body text-fg placeholder:text-fg-muted"
 				oninput={(event) => onquery(event.currentTarget.value)}
 				onkeydown={searchKey}
 			/>
-			{#if loading}<Spinner size={11} />{/if}
+			{#if loading}<Spinner size={14} />{/if}
 		</label>
 	{/if}
 
-	<div id="{uid}-list" role="listbox" aria-label="Matches" class="flex max-h-[min(264px,40vh)] flex-col gap-[1px] overflow-y-auto overscroll-contain p-[5px]">
-		{#each items as item, i (item.id)}
-			{@const active = item.id === activeId}
-			{#if item.group && item.group !== items[i - 1]?.group}
-				<span class={cx("px-[8px] pb-[3px] font-mono text-[9.5px] font-medium tracking-[.05em] text-fg-5", i === 0 ? "pt-[4px]" : "pt-[9px]")}>{item.group.toUpperCase()}</span>
-			{/if}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<div
-				use:reveal={active}
-				id={optionId(item.id)}
-				role="option"
-				tabindex="-1"
-				aria-selected={active}
-				aria-disabled={busyId !== null}
-				data-reference-option={item.title}
-				class={cx("flex cursor-pointer items-center gap-[8px] rounded-[7px] px-[8px] py-[7px] text-[13px]", active ? "bg-hover-3" : "bg-transparent", busyId !== null && busyId !== item.id && "opacity-50")}
-				onpointermove={() => {
-					if (!active) onactive(item.id);
-				}}
-				onclick={() => {
-					if (!busyId) onpick(item.id);
-				}}
-			>
-				<Icon name={ICON[item.kind]} size={13} class="flex-none text-fg-4" />
-				<span class="min-w-0 flex-1 truncate">{item.title}</span>
-				{#if busyId === item.id}<Spinner size={11} />{:else if item.meta}<span class="max-w-[45%] flex-none truncate font-mono text-[10px] text-fg-5">{item.meta}</span>{/if}
-			</div>
-		{:else}
-			<span class="px-[8px] py-[10px] text-[12px] leading-[1.4] text-fg-4">{#if loading}Loading…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else}{empty}{/if}</span>
-		{/each}
-	</div>
+	<!-- The listbox holds only options: with none, what stands in for them sits outside it. -->
+	{#if items.length > 0}
+		<div id="{uid}-list" role="listbox" aria-label="Matches" class="flex max-h-[min(264px,40vh)] flex-col gap-px overflow-y-auto overscroll-contain p-1">
+			{#each items as item, i (item.id)}
+				{@const active = item.id === activeId}
+				{#if item.group && item.group !== items[i - 1]?.group}
+					<span class={cx("px-2 pb-1 text-small font-medium text-fg-muted", i === 0 ? "pt-1" : "pt-2")}>{item.group}</span>
+				{/if}
+				<!-- svelte-ignore a11y_click_events_have_key_events -->
+				<div
+					use:reveal={active}
+					id={optionId(item.id)}
+					role="option"
+					tabindex="-1"
+					aria-selected={active}
+					aria-disabled={busyId !== null}
+					data-reference-option={item.title}
+					class={cx("flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1 text-body", active ? "bg-surface-hover" : "bg-transparent", busyId !== null && busyId !== item.id && "opacity-50")}
+					onpointermove={() => {
+						if (!active) onactive(item.id);
+					}}
+					onclick={() => {
+						if (!busyId) onpick(item.id);
+					}}
+				>
+					<Icon name={ICON[item.kind]} size={16} class="flex-none text-fg-muted" />
+					<span class="min-w-0 flex-1 truncate">{item.title}</span>
+					{#if busyId === item.id}<Spinner size={14} />{:else if item.meta}<span class="max-w-[45%] flex-none truncate text-small text-fg-muted">{item.meta}</span>{/if}
+				</div>
+			{/each}
+		</div>
+	{:else}
+		<span class="px-3 py-3.5 text-small text-fg-muted">{#if loading}Loading…{:else if query.trim()}Nothing matches “{query.trim()}”.{:else}{empty}{/if}</span>
+	{/if}
 </div>

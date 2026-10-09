@@ -1,129 +1,122 @@
 /*
- * Yard design tokens. Values are transcribed from docs/design/tokens.md.
- * Components use the Tailwind utilities these generate (bg-surface-2,
- * text-fg-3, border-line, …) and never raw colour values.
+ * Yard design tokens: docs/design/tokens.md is the contract.
+ *
+ * Two neutral 12-step scales (light and dark, Radix-style steps), one orange accent and four status
+ * colours. Components use the Tailwind utilities generated from the semantic aliases below
+ * (bg-surface, text-fg, text-fg-muted, border-line, bg-accent, text-ok-text, …) and never raw values.
+ * `scripts/check-tokens.ts` fails on arbitrary sizes, radii and raw hex in components.
  */
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource/atkinson-hyperlegible-next/400.css";
+@import "@fontsource/atkinson-hyperlegible-next/500.css";
+@import "@fontsource/atkinson-hyperlegible-next/700.css";
+@import "@fontsource/atkinson-hyperlegible-mono/400.css";
+@import "@fontsource/atkinson-hyperlegible-mono/500.css";
+@import "@fontsource/atkinson-hyperlegible-mono/700.css";
 
-@theme {
-	--font-sans: "Geist Variable", Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
-	--font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+/*
+ * `inline`: utilities read the variables where they are used, so a theme set on any element (the root,
+ * or `.theme-light` / `.theme-dark` around a sample) recolours everything below it.
+ */
+@theme inline {
+	--font-*: initial;
+	--font-sans: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-	/* Dark surfaces, darkest to lightest */
-	--color-bg-deep: #0b0a0f;
-	--color-bg: #0d0c11;
-	--color-input: #0f0e13;
-	--color-header: #111016;
-	--color-surface: #121117;
-	--color-surface-2: #141319;
-	--color-surface-3: #17161d;
-	--color-surface-4: #1b1a22;
-	--color-hover: #1d1c24;
-	--color-hover-2: #24232c;
-	--color-hover-3: #2c2a36;
-	--color-hover-4: #2a2833;
-	--color-off: #3a3842;
-	--color-scrim: rgba(5, 4, 8, 0.72);
+	/* Type scale. Nothing is smaller than `small`. The root stays at 100% so browser zoom and font settings work. */
+	--text-*: initial;
+	--text-small: 0.875rem;
+	--text-small--line-height: 1.25rem;
+	--text-body: 1rem;
+	--text-body--line-height: 1.5rem;
+	--text-reading: 1.125rem;
+	--text-reading--line-height: 1.75rem;
+	--text-h3: 1.25rem;
+	--text-h3--line-height: 1.75rem;
+	--text-h2: 1.5rem;
+	--text-h2--line-height: 2rem;
+	--text-h1: 2rem;
+	--text-h1--line-height: 2.5rem;
+	--text-display: 2.75rem;
+	--text-display--line-height: 3.25rem;
 
-	/* Borders: white at low alpha */
-	--color-line-dim: rgba(255, 255, 255, 0.06);
-	--color-line-faint: rgba(255, 255, 255, 0.07);
-	--color-line: rgba(255, 255, 255, 0.08);
-	--color-line-soft: rgba(255, 255, 255, 0.1);
-	--color-line-2: rgba(255, 255, 255, 0.12);
-	--color-line-3: rgba(255, 255, 255, 0.14);
-	--color-line-strong: rgba(255, 255, 255, 0.16);
-	--color-line-check: rgba(255, 255, 255, 0.25);
+	/* Three weights are loaded; 600 renders as 700. */
+	--font-weight-normal: 400;
+	--font-weight-medium: 500;
+	--font-weight-semibold: 700;
+	--font-weight-bold: 700;
 
-	/* Text on dark */
-	--color-fg: #ecebf2;
-	--color-fg-2: #c4c2cd;
-	--color-fg-3: #a3a1ae;
-	--color-fg-4: #8e8c99;
-	--color-fg-5: #76747f;
-	--color-fg-6: #6f6d7a;
-	--color-fg-7: #5a5866;
-	--color-fg-8: #4a4855;
-	--color-on-light: #111111;
+	/* Neutral steps, for the rare place an alias does not fit (charts, the dot grid). */
+	--color-gray-1: var(--gray-1);
+	--color-gray-2: var(--gray-2);
+	--color-gray-3: var(--gray-3);
+	--color-gray-4: var(--gray-4);
+	--color-gray-5: var(--gray-5);
+	--color-gray-6: var(--gray-6);
+	--color-gray-7: var(--gray-7);
+	--color-gray-8: var(--gray-8);
+	--color-gray-9: var(--gray-9);
+	--color-gray-10: var(--gray-10);
+	--color-gray-11: var(--gray-11);
+	--color-gray-12: var(--gray-12);
 
-	/* Accent */
-	--color-accent: #9d7cff;
-	--color-accent-strong: #7c5cf0;
-	--color-accent-text: #c8b8ff;
-	--color-accent-link: #b49cff;
-	--color-accent-link-hover: #d4c7ff;
+	/* Backgrounds */
+	--color-bg: var(--bg);
+	--color-bg-subtle: var(--bg-subtle);
+	--color-surface: var(--surface);
+	--color-surface-hover: var(--surface-hover);
+	--color-surface-active: var(--surface-active);
+	--color-scrim: var(--scrim);
 
-	/* Status */
-	--color-green: oklch(0.8 0.15 150);
-	--color-green-tint: rgb(74, 222, 128);
-	--color-amber: oklch(0.85 0.12 85);
-	--color-amber-tint: rgb(255, 214, 120);
-	--color-amber-solid: oklch(0.82 0.13 75);
-	--color-red: oklch(0.72 0.16 25);
-	--color-red-text: oklch(0.75 0.16 25);
-	--color-red-solid: oklch(0.6 0.19 25);
-	--color-red-tint: rgb(248, 113, 113);
-	--color-red-soft: #fca5a5;
-	--color-star: #f5c451;
-	--color-done: #14532d;
-	--color-done-fg: #d1fae5;
+	/* Lines */
+	--color-line: var(--line);
+	--color-line-strong: var(--line-strong);
 
-	/*
-	 * Paper: documents (notes, the spec, files and git panes). Yard is dark, so they are dark sheets with light
-	 * ink; the light paper of the design is kept below as `.paper-light`, for what must stay light whatever the
-	 * theme (a QR code) and for a light theme. Components only use these names, never the values.
-	 */
-	--color-paper: #18171e;
-	--color-paper-white: #1d1c24;
-	--color-ink: #ecebf2;
-	--color-ink-2: #c4c2cd;
-	--color-ink-3: #a3a1ae;
-	--color-ink-4: #8e8c99;
-	--color-ink-5: #76747f;
-	--color-paper-line: rgba(255, 255, 255, 0.08);
-	--color-paper-line-2: rgba(255, 255, 255, 0.1);
-	--color-paper-line-3: rgba(255, 255, 255, 0.13);
-	--color-paper-fill: rgba(255, 255, 255, 0.07);
-	--color-paper-check: rgba(255, 255, 255, 0.28);
-	--color-paper-selected: #26223a;
-	--color-paper-green: oklch(0.78 0.15 150);
-	--color-paper-red: oklch(0.75 0.16 25);
-	--color-paper-amber: oklch(0.82 0.13 75);
-	--color-paper-disabled: #5a5866;
-	/* A dark slab set into a document: code blocks, the agent's plan and action bar, diff lines. */
-	--color-paper-panel: #0f0e13;
-	/* Links and the primary colour on a document. */
-	--color-paper-accent: #b49cff;
-	--color-paper-scroll: rgba(255, 255, 255, 0.14);
+	/* Text. There is no fainter text than muted, and muted reaches 4.5:1 on every surface. */
+	--color-fg: var(--text);
+	--color-fg-muted: var(--text-muted);
 
-	/* Avatar hues */
-	--color-avatar-1: oklch(0.74 0.13 250);
-	--color-avatar-2: oklch(0.74 0.13 30);
-	--color-avatar-3: oklch(0.74 0.13 150);
-	--color-avatar-4: oklch(0.74 0.13 330);
-	--color-avatar-5: oklch(0.74 0.13 90);
-	--color-avatar-6: oklch(0.74 0.13 200);
+	/* The one accent: the primary button, the current place, links and focus. */
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-contrast: var(--accent-contrast);
+	--color-accent-text: var(--accent-text);
+	--color-accent-subtle: var(--accent-subtle);
+	--color-focus: var(--focus);
 
-	/* Organization tiles: the current accent, then the design's second org and the same tone at other hues */
-	--color-org-1: #9d7cff;
-	--color-org-2: oklch(0.66 0.14 160);
-	--color-org-3: oklch(0.66 0.14 40);
-	--color-org-4: oklch(0.66 0.14 250);
-	--color-org-5: oklch(0.66 0.14 330);
+	/* Status: green running/done, yellow waiting, red failed, blue info. Always with a word or an icon. */
+	--color-ok: var(--ok);
+	--color-ok-bg: var(--ok-bg);
+	--color-ok-text: var(--ok-text);
+	--color-warn: var(--warn);
+	--color-warn-bg: var(--warn-bg);
+	--color-warn-text: var(--warn-text);
+	--color-danger: var(--danger);
+	--color-danger-bg: var(--danger-bg);
+	--color-danger-text: var(--danger-text);
+	--color-info: var(--info);
+	--color-info-bg: var(--info-bg);
+	--color-info-text: var(--info-text);
 
-	/* Shadows */
-	--shadow-block: 0 14px 30px rgba(0, 0, 0, 0.3);
-	--shadow-selected: 0 0 0 2px var(--color-accent), 0 18px 36px rgba(0, 0, 0, 0.45);
-	--shadow-card-selected: 0 0 0 2px var(--color-accent), 0 12px 26px rgba(0, 0, 0, 0.35);
-	--shadow-card: 0 12px 26px rgba(0, 0, 0, 0.3);
-	--shadow-toolbar: 0 14px 30px rgba(0, 0, 0, 0.4);
-	--shadow-bar: 0 10px 24px rgba(0, 0, 0, 0.45);
-	--shadow-menu: 0 16px 36px rgba(0, 0, 0, 0.5);
-	--shadow-popover: 0 20px 40px rgba(0, 0, 0, 0.5);
-	--shadow-dialog: 0 30px 70px rgba(0, 0, 0, 0.6);
-	--shadow-toast: 0 10px 30px rgba(0, 0, 0, 0.4);
-	--shadow-hero: 0 40px 100px rgba(0, 0, 0, 0.5);
+	/* Avatars: people only, with dark text on a soft tint in both themes. */
+	--color-avatar-1: var(--avatar-1);
+	--color-avatar-2: var(--avatar-2);
+	--color-avatar-3: var(--avatar-3);
+	--color-avatar-4: var(--avatar-4);
+	--color-avatar-5: var(--avatar-5);
+	--color-avatar-6: var(--avatar-6);
+	--color-avatar-fg: var(--avatar-fg);
+
+	/* Radii: controls and panels. `full` only for avatars and status dots. */
+	--radius-*: initial;
+	--radius-control: 6px;
+	--radius-panel: 10px;
+	--radius-full: 9999px;
+
+	/* One shadow, for overlays only (menus, dialogs, the palette, the floating chat). */
+	--shadow-*: initial;
+	--shadow-overlay: var(--overlay-shadow);
+	/* A selection is a 2px focus-coloured outline, not a shadow. */
+	--shadow-selected: 0 0 0 2px var(--focus);
 
 	--animate-spin-fast: hspin 0.8s linear infinite;
 
@@ -134,38 +127,204 @@
 	}
 }
 
-/* The design's light paper: for what stays light in every theme (scanners expect a QR code dark on light). */
-.paper-light {
-	--color-paper: #fbfaf8;
-	--color-paper-white: #ffffff;
-	--color-ink: #1b1a20;
-	--color-ink-2: #3a3842;
-	--color-ink-3: #55525e;
-	--color-ink-4: #6a6774;
-	--color-ink-5: #9a97a3;
-	--color-paper-line: #ebe8e3;
-	--color-paper-line-2: #e6e3dd;
-	--color-paper-line-3: #e1ded8;
-	--color-paper-fill: #ece9e4;
-	--color-paper-check: #c9c5be;
-	--color-paper-selected: #efedf7;
-	--color-paper-green: #15803d;
-	--color-paper-red: #b42318;
-	--color-paper-amber: #b45309;
-	--color-paper-disabled: #b5b2bc;
-	--color-paper-panel: #1b1a20;
-	--color-paper-accent: #7c5cf0;
-	--color-paper-scroll: rgba(0, 0, 0, 0.18);
+/* Light: the default. */
+:root,
+.theme-light {
+	color-scheme: light;
+	--gray-1: #ffffff;
+	--gray-2: #f7f7f6;
+	--gray-3: #f0f0ef;
+	--gray-4: #e8e8e6;
+	--gray-5: #e2e2e0;
+	--gray-6: #dadad7;
+	--gray-7: #c9c9c6;
+	--gray-8: #b0b0ac;
+	--gray-9: #8a8a86;
+	--gray-10: #777773;
+	--gray-11: #595956;
+	--gray-12: #1a1a19;
+
+	--bg: var(--gray-1);
+	--bg-subtle: var(--gray-2);
+	--surface: var(--gray-1);
+	--surface-hover: var(--gray-3);
+	--surface-active: var(--gray-4);
+	--line: var(--gray-5);
+	--line-strong: var(--gray-7);
+	--text: var(--gray-12);
+	--text-muted: var(--gray-11);
+	--scrim: rgb(26 26 25 / 0.4);
+
+	--accent: #c2410c;
+	--accent-hover: #9a3412;
+	--accent-contrast: #ffffff;
+	--accent-text: #ad3a0b;
+	--accent-subtle: #fdeee4;
+	--focus: #c2410c;
+
+	--ok: #1a7f37;
+	--ok-bg: #e6f4ea;
+	--ok-text: #156a2e;
+	--warn: #a17c00;
+	--warn-bg: #fff5c2;
+	--warn-text: #634d00;
+	--danger: #b3123a;
+	--danger-bg: #fde8ec;
+	--danger-text: #9c1033;
+	--info: #1d5fbf;
+	--info-bg: #e7f0fc;
+	--info-text: #1a52a6;
+
+	--avatar-1: #d6e4fb;
+	--avatar-2: #fbdcd2;
+	--avatar-3: #d3efdc;
+	--avatar-4: #f3d9ec;
+	--avatar-5: #f4ecc4;
+	--avatar-6: #cdeef0;
+	--avatar-fg: #1a1a19;
+
+	/* Syntax colours for highlight.js, Monaco and the terminal. */
+	--code-comment: #6b6b67;
+	--code-keyword: #9c1033;
+	--code-string: #156a2e;
+	--code-number: #8a4b00;
+	--code-title: #1a52a6;
+	--code-tag: #8e1f8a;
+
+	--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
+	--grid-dot: var(--gray-5);
+}
+
+/* Dark: neutral, never pure black and never tinted. Applied by choice or by the system when none is chosen. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--gray-1: #141414;
+		--gray-2: #191919;
+		--gray-3: #1d1d1d;
+		--gray-4: #252525;
+		--gray-5: #2e2e2e;
+		--gray-6: #363636;
+		--gray-7: #444444;
+		--gray-8: #575757;
+		--gray-9: #6e6e6e;
+		--gray-10: #7c7c7c;
+		--gray-11: #a8a8a8;
+		--gray-12: #ededed;
+		--bg: var(--gray-1);
+		--bg-subtle: var(--gray-2);
+		--surface: var(--gray-3);
+		--surface-hover: var(--gray-4);
+		--surface-active: var(--gray-5);
+		--line: var(--gray-5);
+		--line-strong: var(--gray-7);
+		--text: var(--gray-12);
+		--text-muted: var(--gray-11);
+		--scrim: rgb(0 0 0 / 0.6);
+		--accent: #fb923c;
+		--accent-hover: #fdba74;
+		--accent-contrast: #141414;
+		--accent-text: #fb923c;
+		--accent-subtle: #2e2016;
+		--focus: #fb923c;
+		--ok: #4ade80;
+		--ok-bg: #12261a;
+		--ok-text: #6ee79b;
+		--warn: #facc15;
+		--warn-bg: #2a2410;
+		--warn-text: #fad84a;
+		--danger: #fb7190;
+		--danger-bg: #2e1419;
+		--danger-text: #fd8fa8;
+		--info: #7cb3ff;
+		--info-bg: #14213a;
+		--info-text: #9cc5ff;
+		--avatar-1: #9dbcf0;
+		--avatar-2: #f0ad99;
+		--avatar-3: #93d6a9;
+		--avatar-4: #e3a6d2;
+		--avatar-5: #e3d18a;
+		--avatar-6: #8fd6dc;
+		--avatar-fg: #141414;
+		--code-comment: #9a9a9a;
+		--code-keyword: #fd8fa8;
+		--code-string: #6ee79b;
+		--code-number: #fad84a;
+		--code-title: #9cc5ff;
+		--code-tag: #e7a6f0;
+		--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+		--grid-dot: var(--gray-5);
+	}
+}
+
+:root[data-theme="dark"],
+.theme-dark {
+	color-scheme: dark;
+	--gray-1: #141414;
+	--gray-2: #191919;
+	--gray-3: #1d1d1d;
+	--gray-4: #252525;
+	--gray-5: #2e2e2e;
+	--gray-6: #363636;
+	--gray-7: #444444;
+	--gray-8: #575757;
+	--gray-9: #6e6e6e;
+	--gray-10: #7c7c7c;
+	--gray-11: #a8a8a8;
+	--gray-12: #ededed;
+	--bg: var(--gray-1);
+	--bg-subtle: var(--gray-2);
+	--surface: var(--gray-3);
+	--surface-hover: var(--gray-4);
+	--surface-active: var(--gray-5);
+	--line: var(--gray-5);
+	--line-strong: var(--gray-7);
+	--text: var(--gray-12);
+	--text-muted: var(--gray-11);
+	--scrim: rgb(0 0 0 / 0.6);
+	--accent: #fb923c;
+	--accent-hover: #fdba74;
+	--accent-contrast: #141414;
+	--accent-text: #fb923c;
+	--accent-subtle: #2e2016;
+	--focus: #fb923c;
+	--ok: #4ade80;
+	--ok-bg: #12261a;
+	--ok-text: #6ee79b;
+	--warn: #facc15;
+	--warn-bg: #2a2410;
+	--warn-text: #fad84a;
+	--danger: #fb7190;
+	--danger-bg: #2e1419;
+	--danger-text: #fd8fa8;
+	--info: #7cb3ff;
+	--info-bg: #14213a;
+	--info-text: #9cc5ff;
+	--avatar-1: #9dbcf0;
+	--avatar-2: #f0ad99;
+	--avatar-3: #93d6a9;
+	--avatar-4: #e3a6d2;
+	--avatar-5: #e3d18a;
+	--avatar-6: #8fd6dc;
+	--avatar-fg: #141414;
+	--code-comment: #9a9a9a;
+	--code-keyword: #fd8fa8;
+	--code-string: #6ee79b;
+	--code-number: #fad84a;
+	--code-title: #9cc5ff;
+	--code-tag: #e7a6f0;
+	--overlay-shadow: 0 8px 24px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+	--grid-dot: var(--gray-5);
+}
+
+/* Text size "Large" (Appearance): the root scales, so every rem-based size follows. */
+:root[data-text-size="large"] {
+	font-size: 112.5%;
 }
 
 :root {
 	/* Layout constants shared by state modules and CSS */
-	--header-h: 50px;
-	--footer-h: 32px;
+	--header-h: 56px;
+	--footer-h: 36px;
 	--panel-h: 230px;
-	--canvas-dot: rgba(255, 255, 255, 0.07);
-	--canvas-dot-inner: rgba(255, 255, 255, 0.06);
-	/* The striped border of a pinned block */
-	--pinned-stripes: repeating-linear-gradient(-45deg, var(--color-accent) 0 5px, transparent 5px 9px);
-	color-scheme: dark;
 }

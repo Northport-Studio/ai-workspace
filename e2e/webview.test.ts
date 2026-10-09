@@ -145,7 +145,7 @@ describe("a link block showing its page", () => {
 			await bar.getByRole("button", { name: "Reload" }).click();
 			await until("the page loaded again", () => big.innerText().catch(() => ""), (text) => text === "Try it", 15_000);
 			const opened = alex.context().waitForEvent("page", T);
-			await bar.getByRole("button", { name: "Open ↗" }).click();
+			await bar.getByRole("button", { name: "Open", exact: true }).click();
 			const tab = await opened;
 			await until("the address opened in a tab of its own", () => tab.url(), (url) => url === `${site.url}/article?web`);
 			await tab.close();
@@ -175,7 +175,7 @@ describe("a link block showing its page", () => {
 				expect(await byId(who, denied).locator("iframe").count()).toBe(0);
 			}
 			const opened = alex.context().waitForEvent("page", T);
-			await byId(alex, denied).locator("[data-web-notice]").getByRole("button", { name: "Open ↗" }).click();
+			await byId(alex, denied).locator("[data-web-notice]").getByRole("button", { name: "Open", exact: true }).click();
 			const tab = await opened;
 			await until("the refusing page opened in a tab", () => tab.url(), (url) => url === `${site.url}/private`);
 			await tab.close();

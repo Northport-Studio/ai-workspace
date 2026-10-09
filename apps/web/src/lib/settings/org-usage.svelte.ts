@@ -25,15 +25,15 @@ export function usageTotals(usage: OrgUsage): UsageTotal[] {
 	return [
 		{ label: "Runners online", value: String(t.runnersOnline), detail: `${workspaces} ${workspaces === 1 ? "workspace" : "workspaces"}` },
 		{ label: "Containers running", value: String(t.containersRunning), detail: measured ? `in ${measured} measured ${measured === 1 ? "workspace" : "workspaces"}` : "CPU and memory not measured" },
-		{ label: "CPU", value: measured ? cores(t.cpuPercent / 100) : "—", detail: measured ? `${percent(t.cpuPercent)} of one core` : "not measured" },
-		{ label: "Memory", value: measured ? bytes(t.memBytes) : "—", detail: measured ? "in use right now" : "not measured" },
+		{ label: "CPU", value: measured ? cores(t.cpuPercent / 100) : "None", detail: measured ? `${percent(t.cpuPercent)} of one core` : "not measured" },
+		{ label: "Memory", value: measured ? bytes(t.memBytes) : "None", detail: measured ? "in use right now" : "not measured" },
 		{ label: "Storage", value: bytes(t.diskBytes), detail: "on the runners' disks" },
 	];
 }
 
 /** One workspace's rows: its own container and each project's, or one row that says why there are no numbers. */
 export function usageRows(entry: WorkspaceEntry, href: string): ContainerUsageRow[] {
-	const base = { workspace: entry.name, href, runner: entry.runner?.name ?? null, runnerOnline: entry.runner?.online ?? false, cpu: null, memory: null, cpuText: "—", memoryText: "—" };
+	const base = { workspace: entry.name, href, runner: entry.runner?.name ?? null, runnerOnline: entry.runner?.online ?? false, cpu: null, memory: null, cpuText: "None", memoryText: "None" };
 	const usage = entry.usage;
 	const one = (state: ContainerUsageRow["state"], note: string, diskText = ""): ContainerUsageRow[] => [{ ...base, key: `${entry.id}:`, project: null, state, note, diskText }];
 	if (!entry.runner) return one("no-runner", "This workspace has no runner.");
@@ -57,7 +57,7 @@ export function usageRows(entry: WorkspaceEntry, href: string): ContainerUsageRo
 			project: box.container,
 			state: box.running ? "running" : "stopped",
 			cpu: used === null || !cpus ? null : used / cpus,
-			cpuText: used === null ? "—" : cpus ? `${Number(used.toFixed(1))} of ${cpus}` : percent(box.cpuPercent),
+			cpuText: used === null ? "None" : cpus ? `${Number(used.toFixed(1))} of ${cpus}` : percent(box.cpuPercent),
 			memory: box.memBytes === null || !box.memLimitBytes ? null : box.memBytes / box.memLimitBytes,
 			memoryText: box.memLimitBytes ? `${bytes(box.memBytes)} of ${bytes(box.memLimitBytes)}` : bytes(box.memBytes),
 			diskText: bytes(diskOf(box.container)),

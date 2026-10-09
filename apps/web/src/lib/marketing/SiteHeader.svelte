@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { MarketingNav } from "@yard/shared/ui";
-	import { NAV_LINKS } from "./content.ts";
+	import { NAV_LINKS, ACCESS_CTA } from "./content.ts";
 
 	interface Props {
 		signedIn?: boolean;
@@ -13,5 +13,5 @@
 
 <svelte:window bind:scrollY />
 
-<!-- The sticky bar of the public pages. Mount it outside the 1180px column: its background spans the window. -->
-<MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : "/signup"} {signedIn} scrolled={scrollY > 0} />
+<!-- The bar of the public pages. Mount it outside the page column: its border spans the window. -->
+<MarketingNav links={NAV_LINKS} signInHref="/signin" startHref={signedIn ? "/app" : ACCESS_CTA.href} startLabel={ACCESS_CTA.navLabel} {signedIn} scrolled={scrollY > 0} />

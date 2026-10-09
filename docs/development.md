@@ -235,4 +235,4 @@ bun run capture -- --all --split     # one image per page and per component
 
 The capture fails on console errors or horizontal overflow. It uses
 Playwright's Chromium; set `CHROMIUM_PATH` to use a system browser instead.
-Compare the output with the prototypes in `docs/design/reference/`.
+Compare the output with the principles and screens in `docs/design/`.

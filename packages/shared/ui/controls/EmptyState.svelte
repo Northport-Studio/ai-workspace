@@ -4,7 +4,7 @@
 
 	interface Props {
 		title?: string;
-		/** `page`: a page-level empty (12px radius, 16px padding, 13px text). */
+		/** `page`: a page-level empty (more padding, body text). */
 		size?: "sm" | "page";
 		/** Button or link under the hint. */
 		action?: Snippet;
@@ -15,8 +15,8 @@
 	let { title, action, size = "sm", class: klass = "", children }: Props = $props();
 </script>
 
-<div class={cx("flex flex-col gap-[6px] border border-dashed border-line-2 leading-[1.5] text-fg-4", size === "page" ? "rounded-[12px] p-[16px] text-[13px]" : "rounded-[8px] p-[11px] text-[12px]", klass)}>
-	{#if title}<span class="text-[12.5px] font-medium text-fg-2">{title}</span>{/if}
+<div class={cx("flex flex-col gap-1.5 rounded-panel border border-line bg-bg-subtle text-fg-muted", size === "page" ? "p-4 text-body" : "p-3 text-small", klass)}>
+	{#if title}<span class={cx("font-medium text-fg", size === "page" ? "text-body" : "text-small")}>{title}</span>{/if}
 	<span>{@render children()}</span>
-	{#if action}<div class="flex pt-[2px]">{@render action()}</div>{/if}
+	{#if action}<div class="flex pt-1">{@render action()}</div>{/if}
 </div>

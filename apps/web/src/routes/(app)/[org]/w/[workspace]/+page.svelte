@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
-	import { ConfirmDialog, ViewTabs } from "@yard/shared/ui";
+	import { ConfirmDialog } from "@yard/shared/ui";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import SheetAccessDialog from "#lib/canvas/SheetAccessDialog.svelte";
 	import SheetTabs, { type SheetTab } from "#lib/canvas/SheetTabs.svelte";
@@ -9,7 +9,6 @@
 	import { errorText } from "#lib/state/nav.ts";
 	import { SheetAccessState } from "#lib/state/sheets.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
-	import { workspaceTabs } from "#lib/workspace/views.svelte.ts";
 
 	const session = useSession();
 	let canvas = $state.raw<CanvasState | null>(null);
@@ -41,7 +40,7 @@
 		const list = session.sheets;
 		if (!list?.loaded || session.sheetId === null || list.byId(session.sheetId)) return;
 		untrack(() => {
-			session.toast("That sheet is no longer there for you. Showing the first sheet.");
+			session.toast("That board is no longer there for you. Showing the first board.");
 			session.openSheet(null);
 		});
 	});
@@ -53,6 +52,8 @@
 		void session.sheetId;
 		if (!settled) return;
 		const state = untrack(() => new CanvasState(session.canvasHost));
+		// The projects rail floats over the board's left edge (56px, 12px in): blocks start clear of it.
+		state.coverLeft = 80;
 		canvas = state;
 		const release = untrack(() => {
 			session.setView("canvas");
@@ -100,7 +101,7 @@
 
 	// ── Sheet tabs ─────────────────────────────────────────────────────
 	const tabs = $derived<SheetTab[]>(
-		(sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: sheet.name, restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit })),
+		(sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: sheet.id === null && sheet.name === "Canvas" ? "Board" : sheet.name, restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit })),
 	);
 	let renaming = $state<string | null>(null);
 	let creating = $state(false);
@@ -113,7 +114,7 @@
 		if (!list || creating) return;
 		creating = true;
 		try {
-			const sheet = await list.create(`Sheet ${list.items.length + 1}`);
+			const sheet = await list.create(`Board ${list.items.length + 1}`);
 			// Named like a spreadsheet's new sheet; a double-click on its tab renames it.
 			session.openSheet(sheet.id);
 		} catch (err) {
@@ -154,13 +155,11 @@
 	}
 </script>
 
-{#snippet viewTabs()}<ViewTabs tabs={workspaceTabs(`/${page.params.org}/w/${page.params.workspace}`)} value="canvas" label="Workspace views" />{/snippet}
-
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-view="canvas" data-sheet={session.sheetId ?? "first"}>
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 		{#key canvas}
-			{#if canvas}<WorkspaceCanvas {canvas} tabs={viewTabs} />{/if}
+			{#if canvas}<WorkspaceCanvas {canvas} />{/if}
 		{/key}
 	</div>
 	{#if tabs.length}
@@ -175,7 +174,9 @@
 			onrename={(id, name) => void rename(id, name)}
 			onmove={(id, by) => void sheets?.move(id, by).catch((err) => session.toast(errorText(err), "error"))}
 			onaccess={openAccess}
-			ondelete={(id) => (deleting = { id, name: sheets?.byId(id)?.name ?? "this sheet" })}
+			ondelete={(id) => (deleting = { id, name: sheets?.byId(id)?.name ?? "this board" })}
+			count={canvas?.topLevel.length}
+			onfind={() => document.querySelector<HTMLButtonElement>("[data-top-search]")?.click()}
 		/>
 	{/if}
 </div>
@@ -187,8 +188,8 @@
 {#if deleting}
 	<ConfirmDialog
 		title={`Delete "${deleting.name}"?`}
-		body="It goes for everyone, with its blocks. Blocks of it shown on other sheets turn into “Removed” placeholders there. Its files stay in the workspace history."
-		confirmLabel="Delete sheet"
+		body="It goes for everyone, with its blocks. Blocks of it shown on other boards turn into “Removed” placeholders there. Its files stay in the workspace history."
+		confirmLabel="Delete board"
 		tone="danger"
 		busy={deleteBusy}
 		onconfirm={() => void remove()}

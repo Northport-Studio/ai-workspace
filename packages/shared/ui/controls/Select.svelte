@@ -11,6 +11,7 @@
 <script lang="ts">
 	import { portal } from "../anchor.ts";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 	import { floating } from "./floating.ts";
 
 	interface Props {
@@ -105,31 +106,31 @@
 	});
 </script>
 
-<span class={cx("flex-col gap-[6px] text-[12.5px] text-fg-3", full ? "flex w-full" : "inline-flex", klass)}>
-	{#if label && !hideLabel}<span id="{uid}-label">{label}</span>{/if}
+<span class={cx("flex-col gap-1.5 text-small text-fg", full ? "flex w-full" : "inline-flex", klass)}>
+	{#if label && !hideLabel}<span id="{uid}-label" class="font-medium">{label}</span>{/if}
 	<button
 		bind:this={trigger}
 		type="button"
 		role="combobox"
 		aria-haspopup="listbox"
 		aria-expanded={open}
-		aria-controls="{uid}-list"
+		aria-controls={open ? `${uid}-list` : undefined}
 		aria-activedescendant={open && active > -1 ? optionId(active) : undefined}
-		aria-labelledby={label && !hideLabel ? `${uid}-label ${uid}-value` : undefined}
+		aria-labelledby={label ? (hideLabel ? undefined : `${uid}-label ${uid}-value`) : `${uid}-value`}
 		aria-label={label && hideLabel ? label : undefined}
 		{disabled}
 		onclick={() => (open ? (open = false) : show())}
 		onkeydown={keydown}
 		class={cx(
-			// Line heights and the gap before the arrow give the box the size of the design's native selects (30px and 39px tall).
-			"flex items-center justify-between gap-[16px] border bg-input text-left transition-colors duration-100",
-			size === "sm" ? "rounded-[6px] border-line-2 px-[8px] py-[5px] text-[12px] leading-[18px] text-fg-2" : "rounded-[8px] border-line-3 px-[10px] py-[9px] text-[13px] leading-[19px] text-fg",
-			open && "border-accent/70",
+			// The same box as TextField: 32px (`sm`) or 40px (`md`), gray-9 border, focus colour while open.
+			"flex items-center justify-between gap-3 rounded-control border bg-surface text-left text-fg transition-colors duration-150",
+			size === "sm" ? "h-8 px-2.5 text-small" : "h-10 px-3 text-body",
+			open ? "border-focus" : "border-gray-9",
 			disabled && "opacity-60",
 		)}
 	>
-		<span id="{uid}-value" class={cx("min-w-0 truncate", !selected && "text-fg-5")}>{selected ? selected.label : placeholder}</span>
-		<span class="flex-none text-[11px] text-fg-4" aria-hidden="true">▾</span>
+		<span id="{uid}-value" class={cx("min-w-0 truncate", !selected && "text-fg-muted")}>{selected ? selected.label : placeholder}</span>
+		<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
 	</button>
 </span>
 
@@ -144,7 +145,7 @@
 		aria-labelledby={label && !hideLabel ? `${uid}-label` : undefined}
 		aria-label={label ? (hideLabel ? label : undefined) : placeholder}
 		onmousedown={(e) => e.preventDefault()}
-		class="z-[60] flex max-h-[280px] flex-col overflow-auto rounded-[10px] border border-line-3 bg-surface-4 p-[5px] shadow-menu"
+		class="z-[60] flex max-h-[280px] flex-col overflow-auto rounded-panel border border-line bg-surface p-1 shadow-overlay"
 	>
 		{#each options as option, i (option.value)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -157,15 +158,15 @@
 				onclick={() => pick(i)}
 				onpointermove={() => !option.disabled && (active = i)}
 				class={cx(
-					"flex items-center gap-[9px] whitespace-nowrap rounded-[7px] text-fg",
-					size === "sm" ? "px-[8px] py-[6px] text-[12px]" : "p-[8px] text-[13px]",
+					"flex min-h-9 items-center gap-2.5 whitespace-nowrap rounded-control px-2.5 py-1.5 text-fg",
+					size === "sm" ? "text-small" : "text-body",
 					option.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
-					i === active && "bg-hover-3",
+					i === active ? "bg-surface-hover" : option.value === value && "bg-surface-active",
 				)}
 			>
 				<span class="flex-1">{option.label}</span>
-				{#if option.hint}<span class="text-[11.5px] text-fg-4">{option.hint}</span>{/if}
-				<span class="w-[10px] flex-none text-accent-text" aria-hidden="true">{option.value === value ? "✓" : ""}</span>
+				{#if option.hint}<span class="text-small text-fg-muted">{option.hint}</span>{/if}
+				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if option.value === value}<Icon name="check" size={16} />{/if}</span>
 			</div>
 		{/each}
 	</div>

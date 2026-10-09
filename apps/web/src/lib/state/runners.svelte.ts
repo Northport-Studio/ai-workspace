@@ -46,7 +46,7 @@ export function runnerUpdateNotice(runner: Runner, latest: string | null | undef
 	if (updatingTo && runner.version !== updatingTo) return `Updating to ${updatingTo}… it reconnects in a moment`;
 	const kind = updateKind(runner.version, latest);
 	if (!kind) return null;
-	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} → ${latest}${runner.online ? "" : " · run: yard update"}`;
+	return `${kind === "major" ? "New major version" : "Update available"}: ${runner.version} to ${latest}${runner.online ? "" : ". Run yard update on it"}`;
 }
 
 /** The runners an organization can use: its own, the official ones, and the signed-in person's personal ones. */

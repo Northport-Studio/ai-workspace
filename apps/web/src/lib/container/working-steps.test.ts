@@ -23,8 +23,8 @@ describe("the line a sidebar row shows", () => {
 	});
 
 	test("while the spec is drafted the working step is writing spec.md (setting up without a spec)", () => {
-		expect(workingCaption(project({ status: "creating", activity: { text: "Reading schema.ts", steps: [], writingSpec: false } }))).toBe("writing spec.md");
-		expect(workingCaption(project({ status: "creating", flow: "direct", activity: null }))).toBe("setting up");
+		expect(workingCaption(project({ status: "creating", activity: { text: "Reading schema.ts", steps: [], writingSpec: false } }))).toBe("Writing spec.md");
+		expect(workingCaption(project({ status: "creating", flow: "direct", activity: null }))).toBe("Setting up");
 	});
 
 	test("without a plan the live line is the caption", () => {
@@ -34,7 +34,7 @@ describe("the line a sidebar row shows", () => {
 	test("a command reads without its cd; a bare cd keeps the step before it, else says working", () => {
 		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x && bun test", steps: [], writingSpec: false } }))).toBe("Running bun test");
 		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: ["Read a.ts", "Ran cd ~/workspace/x && bun test", "Ran cd ~/workspace/y"], writingSpec: false } }))).toBe("Ran bun test");
-		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: [], writingSpec: false } }))).toBe("working");
+		expect(workingCaption(project({ activity: { text: "Running cd ~/workspace/x", steps: [], writingSpec: false } }))).toBe("Working");
 	});
 
 	test("nothing while the agent does not run", () => {

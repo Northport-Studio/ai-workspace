@@ -1,24 +1,25 @@
 ---
 title: Example uses and prompts
 slug: examples
-description: Ways teams use Yard, each with a prompt you can copy into Create spec or the chat.
-section: Examples & tips
+description: Ways teams use Yard, each with a prompt you can copy into Write spec or the chat.
+section: How-to
+group: Examples and tips
 order: 1
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/container/CreateSpecDialog.svelte
   - apps/web/src/lib/chat/**
 ---
 
-Each example says what to put on the canvas, what to select, and a prompt
-to start from. Use the prompt in **Create spec** to start a project, or in
-the workspace chat to ask about the canvas without changing any code.
+Each example says what to put on the board, what to select, and a prompt
+to start from. Use the prompt in **Write spec** to start a project, or in
+the workspace chat to ask about the board without changing any code.
 
 ## Fix a bug from a report
 
-Put the bug report on the canvas (paste the issue link, the screenshot and
+Put the bug report on the board (paste the issue link, the screenshot and
 the error from the logs into a note), add the repository, select all of it
-and **Create spec**:
+and choose **Write spec**:
 
 ```text
 Fix the crash in the screenshot. The stack trace is in the note. Find the
@@ -60,7 +61,7 @@ write the result as findings.md.
 ```
 
 At the end, **Take files into the workspace…** brings the write-up onto the
-canvas.
+board.
 
 ## Get up to speed on a repository
 
@@ -83,7 +84,7 @@ not ask for.
 
 ## Plan before building
 
-When the work is big, ask for a plan first and keep it on the canvas:
+When the work is big, ask for a plan first and keep it on the board:
 
 ```text
 Do not change any code yet. Read the repository and the notes, and write a

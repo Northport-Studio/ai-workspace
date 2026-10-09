@@ -1,28 +1,30 @@
 <script lang="ts">
 	import { onDestroy, untrack } from "svelte";
-	import { MediaQuery } from "svelte/reactivity";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AppHeader, AvatarStack, Button, NavSwitcher, OfflineBanner, ResizeHandle, SidebarToggle, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Button, Icon, IconButton, NavMenu, OfflineBanner, Spinner } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
+	import PaletteHost from "#lib/palette/PaletteHost.svelte";
+	import type { ProjectsPlace } from "#lib/state/layout.svelte.ts";
+	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
+	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
-	import ChatSidebar from "#lib/workspace/ChatSidebar.svelte";
 	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
-	import NotificationsMenu from "#lib/workspace/NotificationsMenu.svelte";
 	import FeedbackButton from "#lib/feedback/FeedbackButton.svelte";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
@@ -32,8 +34,7 @@
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
-	import { AutoHide } from "#lib/workspace/auto-hide.ts";
-	import { projectTabs, projectViewOf, viewSwitch, workspaceTabs } from "#lib/workspace/views.svelte.ts";
+	import { projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
 
 	let { children } = $props();
 
@@ -58,9 +59,6 @@
 			void openConnectRepos();
 		});
 	});
-
-	// Small windows: the sidebars lie over the canvas instead of squeezing it.
-	const overlay = new MediaQuery(`max-width: ${OVERLAY_BELOW - 1}px`);
 
 	// One session per workspace in the URL. A rename changes the slug of the workspace that is already open: nothing to restart then.
 	$effect(() => {
@@ -111,58 +109,59 @@
 	const layout = $derived(session?.layout ?? null);
 	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
 	const settingUp = $derived(workspace?.status === "provisioning");
-	// An unpinned sidebar floats over the canvas: it shows while peeked at (its edge, its button) and hides itself again.
-	// A small window lays every sidebar over the canvas anyway, so there pinning does not apply.
-	const leftFloats = $derived(!overlay.current && !!layout && !layout.leftPinned);
-	const rightFloats = $derived(!overlay.current && !!layout && !layout.rightPinned);
-	const leftOpen = $derived(!settingUp && !!layout && (leftFloats ? layout.leftPeek : layout.leftOpen));
-	const rightOpen = $derived(!settingUp && !!layout && (rightFloats ? layout.rightPeek : layout.rightOpen));
-	const leftHide = new AutoHide(
-		() => session?.layout?.peek("left", true),
-		() => session?.layout?.peek("left", false),
-	);
-	const rightHide = new AutoHide(
-		() => session?.layout?.peek("right", true),
-		() => session?.layout?.peek("right", false),
-	);
-	onDestroy(() => {
-		leftHide.dispose();
-		rightHide.dispose();
-	});
-
 	// The view tabs of the page on screen (Canvas · Spec · Files · Git), for the keys 1–4.
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
 	$effect(() => {
-		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : workspaceTabs(viewBase);
+		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : [];
 	});
 	// Untracked: registering reads the table of keys it changes.
 	$effect(() => untrack(() => viewSwitch.bindKeys()));
 	// A terminal is a shell in the workspace: viewers do not get one.
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
-	const sideWidth = (px: number) => (overlay.current ? `min(${px}px, calc(100vw - 56px))` : `${px}px`);
 
-	// A hidden sidebar leaves a button at the top of the content's edge on its side. The views keep that
-	// corner of their top row free (`--edge-left` / `--edge-right`), so the button never lies over a control.
-	const EDGE = 36;
-	/** The canvas has its controls 14px down; the other views start with a toolbar row. */
-	const onCanvas = $derived(containerSlug ? projectViewOf(page.url.searchParams) === "canvas" : session?.view === "canvas");
-	const edgeTop = $derived(onCanvas ? 17 : 11);
-	/** What the agent of the chat that would open is doing, shown on "Show chat". */
-	const chatActivity = $derived.by(() => {
-		if (!session) return null;
-		const open = session.openContainerDto;
-		const state = open ? open.agentState : null;
-		if (state === "awaiting_input") return "waiting" as const;
-		return state === "running" || session.chat?.running ? ("running" as const) : null;
-	});
+	// ── Where the projects panel is, and the room the floating panels take ──
+	const path = $derived(page.url.pathname.replace(/\/$/, ""));
+	const place = $derived<ProjectsPlace>(containerSlug ? "project" : path.endsWith("/files") ? "files" : "board");
+	/** On the board the panel floats over its left edge (the board keeps its width); elsewhere it sits beside the page. */
+	// Only the board itself: another page of the workspace (Conflicts) keeps its left column clear.
+	const floatsOver = $derived(place === "board" && path === viewBase);
+	const projectsOpen = $derived(!!layout && layout.projects[place]);
+	let contentWidth = $state(0);
+	let contentHeight = $state(0);
+	/** The board centres its selection bar in what the panel (or its 56px rail, 12px in) and the chat leave free. */
+	const insetLeft = $derived(!floatsOver ? 0 : projectsOpen && contentWidth > 900 ? 300 + 24 : 56 + 12);
+	let chatHeight = $state(0);
+	/** A narrow view has no room beside the chat: the selection bar goes above it. */
+	const insetBottom = $derived(contentWidth > 0 && contentWidth <= 900 && layout ? chatHeight + layout.chatRect.bottom + 4 : 0);
+	// Open or minimised to its bar, the chat sits at the bottom right: what floats at the bottom keeps clear of it.
+	/** On a narrow view the chat's bar lies across the bottom: a page (not the board, which keeps its selection bar clear itself) ends above it, so nothing is hidden under it. */
+	const reserveBottom = $derived(!floatsOver && layout && layout.chat === "minimised" && contentWidth > 0 && contentWidth <= 900 ? chatHeight + layout.chatRect.bottom + 4 : 0);
+	const insetRight = $derived(layout && contentWidth > 900 ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
+	$effect(() =>
+		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => layout?.toggleProjects(place) }]),
+	);
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
 	const nav = new WorkspaceNav(
 		() => org.org?.id,
 		() => orgSlug,
 	);
+	const palette = new CommandPalette({
+		session: () => session,
+		orgSlug: () => orgSlug,
+		orgAdmin: () => isOrgAdmin(org.org?.role),
+		canTerminal: () => canTerminal,
+		newWorkspace: () => nav.openNew(),
+		share: () => (shareOpen = true),
+		signOut: async () => {
+			if (await auth.signOut()) await goto("/signin");
+		},
+	});
+	const base = $derived(`/${orgSlug}/w/${slug}`);
+	const boardHref = (sheet: string | null) => (sheet ? `${base}?sheet=${encodeURIComponent(sheet)}` : base);
+	const needsYou = $derived((session?.containers ?? []).filter((c) => c.agentState === "awaiting_input").length);
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
 	});
@@ -171,13 +170,6 @@
 		if (nav.newOpen && org.org?.id) return nav.runners.watch();
 	});
 	const orgAdmin = $derived(isOrgAdmin(org.org?.role));
-	/** What the hidden left sidebar holds: how many open projects, and whether an agent among them is at work or waiting for an answer. */
-	const projectCount = $derived(session?.containers.length ?? 0);
-	const projectActivity = $derived.by(() => {
-		const list = session?.containers ?? [];
-		if (list.some((container) => container.agentState === "awaiting_input")) return "waiting" as const;
-		return list.some((container) => container.agentState === "running") ? ("running" as const) : null;
-	});
 
 	async function createWorkspace(name: string, runnerId: string, useGpu: boolean, storageBucketId: string | null) {
 		const href = await nav.create(name, runnerId, useGpu, storageBucketId);
@@ -216,9 +208,9 @@
 		{:else if !workspace || !layout}
 			<div class="grid h-full place-items-center p-[24px]">
 				<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="missing">
-					<h1 class="m-0 text-[20px] font-semibold">Workspace not available</h1>
-					<p class="m-0 text-[13.5px] leading-[1.5] text-fg-3">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
-					<Button variant="outline" size="sm" href="/{orgSlug}">Back to workspaces</Button>
+					<h1 class="m-0 text-h3 font-semibold">Workspace not available</h1>
+					<p class="m-0 text-small text-fg-muted">{session.notFound ? "This workspace does not exist, or you do not have access to it." : (session.error ?? "Something went wrong.")}</p>
+					<Button variant="secondary" size="sm" href="/{orgSlug}">Back to workspaces</Button>
 				</div>
 			</div>
 		{:else if workspace.status === "archived"}
@@ -237,110 +229,135 @@
 				/>
 			{/if}
 		{:else}
-			<AppHeader
-				homeHref="/{orgSlug}"
-				orgName={org.org?.name ?? orgSlug}
-				orgHref="/{orgSlug}"
-				workspaceName={workspace.name}
-				runnerName={workspace.runner?.name ?? "none"}
-				runnerOnline={session.runnerOnline}
-				containerTitle={session.openContainerDto?.title}
+			<AppTopBar
+				{nav}
 				onshare={() => (shareOpen = true)}
-				onsettings={() => openSettings("general")}
+				{orgSlug}
+				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
+				{workspace}
+				admin={orgAdmin}
+				links={[
+					{ label: "Board", href: base, current: place === "board" },
+					{ label: "Projects", href: session.containers[0] ? `${base}/c/${session.containers[0].slug}` : base, count: session.containers.length, current: place === "project" },
+					{ label: "Files", href: `${base}/files`, current: place === "files" },
+				]}
+				onsearch={() => palette.show()}
 			>
-				{#snippet presence()}<span data-presence><AvatarStack people={session!.everyone} /></span>{/snippet}
-				{#snippet actions()}<FeedbackButton where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} /><NotificationsMenu />{/snippet}
-				{#snippet orgSwitcher()}
-					<span class="flex min-w-0 flex-[0_1_auto]" data-nav-switcher="org">
-						<NavSwitcher
-							label={org.org?.name ?? orgSlug}
-							title="Switch organization"
-							tone="muted"
-							tiles
-							class="max-w-[160px] max-[699px]:max-w-[74px]"
-							items={nav.orgItems(auth.orgs, org.org)}
-							currentId={org.org?.id ?? ""}
-							actions={orgAdmin ? [{ id: "settings", label: "Organization settings", href: `/${orgSlug}/settings` }] : []}
-							open={nav.menu === "org"}
-							ontoggle={(open) => nav.toggle("org", open)}
-							onselect={() => {}}
-						/>
-					</span>
+				{#snippet menus()}
+					<NavMenu
+						id="board"
+						label="Board"
+						current={place === "board"}
+						open={nav.menu === "board"}
+						ontoggle={(open) => nav.toggle("board", open)}
+						groups={nav.boardGroups(session!, boardHref)}
+						actions={[
+							...(session!.canEdit ? [{ id: "new-board", label: "New board", icon: "plus" as const }] : []),
+							{ id: "find", label: "Find on all boards", icon: "search" as const },
+						]}
+						description="A board is a shared surface of notes, files, links and repositories. Projects start from what you select on it."
+						searchLabel="Find a board"
+						query={nav.queries.board}
+						onquery={(q) => nav.setQuery("board", q)}
+						onaction={(action) => {
+							if (action.id === "find") palette.show();
+							if (action.id === "new-board") void session?.sheets?.create(`Board ${(session?.sheets?.items.length ?? 0) + 1}`).then((sheet) => session?.openSheet(sheet.id));
+						}}
+					/>
+					<NavMenu
+						id="projects"
+						label="Projects"
+						count={needsYou || undefined}
+						countLabel="need you"
+						current={place === "project"}
+						open={nav.menu === "projects"}
+						ontoggle={(open) => nav.toggle("projects", open)}
+						groups={nav.projectMenuGroups(session!, base, containerSlug ?? null)}
+						actions={[
+							...(session!.canEdit ? [{ id: "new", label: "New project", icon: "plus" as const }, { id: "from-selection", label: "Start from selected blocks", icon: "board" as const }] : []),
+							{ id: "closed", label: "Closed projects", icon: "archive" as const },
+						]}
+						description="A project is one change: a spec, an agent working in its own container, and a branch you review and push."
+						searchLabel="Find a project"
+						query={nav.queries.projects}
+						onquery={(q) => nav.setQuery("projects", q)}
+						empty="No open projects. Select blocks on the board and choose Write spec."
+						onaction={(action) => {
+							if (action.id === "new") session?.createSpec([], null);
+							if (action.id === "from-selection") session?.createSpec(session.contextBlocks, null);
+							if (action.id === "closed") void openSettings("projects");
+						}}
+					/>
+					<NavMenu
+						id="files"
+						label="Files"
+						current={place === "files"}
+						open={nav.menu === "files"}
+						ontoggle={(open) => nav.toggle("files", open)}
+						groups={[]}
+						actions={[
+							{ id: "all", label: "All files", href: `${base}/files`, icon: "folder" },
+							...(session!.canEdit ? [{ id: "upload", label: "Upload", href: `${base}/files?upload=1`, icon: "upload" as const }] : []),
+						]}
+						description="The workspace folder: boards, uploads and what the workspace agent writes. Repository files are in each project's Files tab."
+						searchLabel="Find a file"
+						query={nav.queries.files}
+						onquery={(q) => nav.setQuery("files", q)}
+						empty="Open All files to browse the workspace folder."
+					/>
 				{/snippet}
-				{#snippet workspaceSwitcher()}
-					<span class="flex min-w-[48px] flex-[1_1_auto]" data-nav-switcher="workspace">
-						<NavSwitcher
-							label={workspace.name}
-							logo={workspace.logo}
-							title="Switch workspace"
-							class="max-w-[260px]"
-							items={nav.workspaceItems(workspace, projectActivity === "running")}
-							currentId={workspace.id}
-							actions={nav.workspaceActions(true)}
-							loading={!nav.workspaces.loaded}
-							empty="No workspaces yet."
-							open={nav.menu === "workspace"}
-							ontoggle={(open) => nav.toggle("workspace", open)}
-							onselect={() => {}}
-							onaction={(id) => id === "new" && nav.openNew()}
-						/>
-					</span>
+				{#snippet extra()}
+					<span class="hidden md:flex" data-presence><AvatarStack people={session!.everyone} /></span>
+					<FeedbackButton where={{ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id }} />
+					<IconButton label="Workspace settings" onclick={() => openSettings("general")}><Icon name="gear" size={20} /></IconButton>
+					<Button variant="secondary" size="md" class="max-sm:hidden" onclick={() => (shareOpen = true)}>Share</Button>
 				{/snippet}
-			</AppHeader>
+			</AppTopBar>
 
 			{#if workspace.status === "ready" && !session.runnerOnline}
 				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} storage={workspace.storageConnected && !!workspace.lastSyncedAt} />
 			{/if}
 
 			<div class="relative flex min-h-0 flex-1">
-				{#if leftOpen}
-					<div
-						class={["flex min-h-0 flex-none", (overlay.current || leftFloats) && "absolute inset-y-0 left-0 z-30 shadow-popover"]}
-						role="presentation"
-						data-sidebar-frame="left"
-						data-floating={leftFloats ? "true" : undefined}
-						onpointerenter={leftFloats ? (event) => leftHide.enter(event) : undefined}
-						onpointerleave={leftFloats ? (event) => leftHide.leave(event) : undefined}
-					>
-						<ContainersSidebar {session} width={sideWidth(layout.leftWidth)} pinned={!leftFloats} onpin={overlay.current ? undefined : () => layout.togglePin("left")} onworkspace={() => goto(`/${orgSlug}/w/${workspace.slug}`)} onhide={() => layout.toggleLeft()} />
-						<ResizeHandle direction="horizontal" side="right" label="Resize sidebar" ondragstart={() => layout.startResize("left")} ondrag={(delta) => layout.resize("left", delta)} ondragend={() => layout.endResize()} />
-					</div>
+				{#if !settingUp && !floatsOver}
+					<ContainersSidebar {session} open={projectsOpen} place="beside" ontoggle={(open) => layout.setProjects(place, open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--edge-left:{(leftOpen && !leftFloats) || settingUp ? 0 : EDGE}px;--edge-right:{(rightOpen && !rightFloats) || settingUp ? 0 : EDGE}px" data-content>
-						<!-- Before the view in the document, so the keyboard reaches them first; drawn above its top row. -->
-						<!-- An unpinned sidebar comes up when the pointer rests on its edge of the content. -->
-						{#if !settingUp && leftFloats && !leftOpen}
-							<div class="absolute inset-y-0 left-0 z-10 w-[6px]" aria-hidden="true" data-sidebar-edge="left" onpointerenter={() => leftHide.edgeEnter()} onpointerleave={() => leftHide.edgeLeave()}></div>
-						{/if}
-						{#if !settingUp && rightFloats && !rightOpen}
-							<div class="absolute inset-y-0 right-0 z-10 w-[6px]" aria-hidden="true" data-sidebar-edge="right" onpointerenter={() => rightHide.edgeEnter()} onpointerleave={() => rightHide.edgeLeave()}></div>
-						{/if}
-						{#if !settingUp && !leftOpen}
-							<div class="absolute left-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="left" label="Show sidebar" open={false} floating count={projectCount} countLabel={`${projectCount} open ${projectCount === 1 ? "project" : "projects"}`} activity={projectActivity} onclick={() => layout.toggleLeft()} /></div>
-						{/if}
-						{#if !settingUp && !rightOpen}
-							<div class="absolute right-[10px] z-20" style="top:{edgeTop}px"><SidebarToggle side="right" label="Show chat" open={false} floating activity={chatActivity} onclick={() => layout.setRightOpen(true)} /></div>
-						{/if}
+					<div
+						class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+						style="--board-inset-left:{insetLeft}px;--board-inset-right:{insetRight}px;--board-inset-bottom:{insetBottom}px;padding-bottom:{reserveBottom}px"
+						bind:clientWidth={contentWidth}
+						bind:clientHeight={contentHeight}
+						data-content
+					>
 						{#if workspace.status === "provisioning"}
-							<div class="grid h-full place-items-center p-[24px]">
-								<div class="flex max-w-[380px] flex-col items-center gap-[12px] text-center" data-workspace-state="provisioning">
-									<Spinner size={18} />
-									<p class="m-0 text-[14px] text-fg-2">Setting up the workspace on <span class="font-mono text-[13px]">{workspace.runner?.name ?? "its runner"}</span>…</p>
-									<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4">The canvas opens as soon as it is ready.</p>
+							<div class="grid h-full place-items-center p-6">
+								<div class="flex max-w-[400px] flex-col items-center gap-3 text-center" data-workspace-state="provisioning">
+									<Spinner size={20} />
+									<p class="m-0 text-body text-fg">Setting up the workspace on <span class="font-mono text-small">{workspace.runner?.name ?? "its runner"}</span></p>
+									<p class="m-0 text-body text-fg-muted">The board opens as soon as it is ready.</p>
 								</div>
 							</div>
 						{:else if workspace.status === "error"}
-							<div class="grid h-full place-items-center p-[24px]">
-								<div class="flex max-w-[420px] flex-col items-center gap-[12px] text-center" data-workspace-state="error">
-									<h1 class="m-0 text-[20px] font-semibold">This workspace could not be set up</h1>
-									<p class="m-0 break-words text-[13.5px] leading-[1.5] text-fg-3">{workspace.error ?? "The runner reported a failure while creating it."}</p>
-									{#if session.isOwner}<Button size="sm" loading={session.retrying} onclick={() => session!.retry()}>Retry</Button>{/if}
+							<div class="grid h-full place-items-center p-6">
+								<div class="flex max-w-[440px] flex-col items-center gap-3 text-center" data-workspace-state="error">
+									<h1 class="m-0 text-h3 font-bold">This workspace could not be set up</h1>
+									<p class="m-0 break-words text-body text-fg-muted">{workspace.error ?? "The runner reported a failure while creating it."}</p>
+									{#if session.isOwner}<Button variant="primary" loading={session.retrying} onclick={() => session!.retry()}>Retry setup</Button>{/if}
 								</div>
 							</div>
 						{:else}
 							{@render children()}
+						{/if}
+						{#if !settingUp && floatsOver}
+							<!-- Over the board's left edge, under its toolbar row: the board keeps its full width. -->
+							<div class={["absolute left-3 top-[60px] z-30 flex", projectsOpen ? "bottom-3" : "max-h-[calc(100%-72px)]"]} data-sidebar-frame="left" data-floating="true">
+								<ContainersSidebar {session} open={projectsOpen} place="float" ontoggle={(open) => layout.setProjects(place, open)} />
+							</div>
+						{/if}
+						{#if !settingUp}
+							<ChatWindow {session} {layout} bounds={{ width: contentWidth, height: contentHeight }} bind:height={chatHeight} />
 						{/if}
 					</div>
 
@@ -349,20 +366,6 @@
 					{/if}
 					<WorkspaceFooter {session} terminal={canTerminal} />
 				</div>
-
-				{#if rightOpen}
-					<div
-						class={["flex min-h-0 flex-none", (overlay.current || rightFloats) && "absolute inset-y-0 right-0 z-30 shadow-popover"]}
-						role="presentation"
-						data-sidebar-frame="right"
-						data-floating={rightFloats ? "true" : undefined}
-						onpointerenter={rightFloats ? (event) => rightHide.enter(event) : undefined}
-						onpointerleave={rightFloats ? (event) => rightHide.leave(event) : undefined}
-					>
-						<ResizeHandle direction="horizontal" side="left" label="Resize chat" ondragstart={() => layout.startResize("right")} ondrag={(delta) => layout.resize("right", delta)} ondragend={() => layout.endResize()} />
-						<ChatSidebar {session} width={sideWidth(layout.rightWidth)} pinned={!rightFloats} onpin={overlay.current ? undefined : () => layout.togglePin("right")} onhide={() => layout.setRightOpen(false)} />
-					</div>
-				{/if}
 			</div>
 
 			{#if shareOpen}
@@ -396,6 +399,7 @@
 					}}
 				/>
 			{/if}
+			<PaletteHost {palette} />
 			{#if nav.newOpen}
 				<NewWorkspaceDialog runners={nav.runners.runners} loaded={nav.runners.loaded} runnersHref="/{orgSlug}/runners" buckets={nav.buckets.choices.map((b) => ({ ...b, provider: PROVIDER_LABEL[b.provider] }))} busy={nav.creating} error={nav.createError} oncreate={createWorkspace} onclose={() => (nav.newOpen = false)} />
 			{/if}

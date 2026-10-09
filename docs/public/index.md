@@ -1,17 +1,17 @@
 ---
 title: What Yard is
 slug: index
-description: Yard is a shared canvas for a product team, with coding agents that work in their own containers and leave pull requests to review.
+description: Yard is a shared board for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-03
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
 ---
 
 Yard is a shared workspace for everyone working on a product. Each workspace
-is a **canvas** where people put notes, images, files, links and
+is a **board** where people put notes, images, files, links and
 repositories, and edit them together in real time. When a piece of it is
 ready to build, you select the blocks that describe it and start a
 **project**: a coding agent gets that context, works in its own container
@@ -20,10 +20,10 @@ and ends with pull requests for someone to review.
 ## The parts
 
 - **Organizations** hold people, settings, runners and storage. You belong
-  to one or more and switch between them from the header.
-- **Workspaces** are the canvases inside an organization. Each one has its
+  to one or more and switch between them from the top bar.
+- **Workspaces** are the boards inside an organization. Each one has its
   own files, history, members and chat.
-- **Blocks** are what sits on a canvas: notes, images, files, links,
+- **Blocks** are what sits on a board: notes, images, files, links,
   repositories, groups and projects.
 - **Projects** are pieces of work handed to an agent. A project starts from
   a spec (a note describing the goal and its acceptance criteria), runs in
@@ -38,7 +38,7 @@ and ends with pull requests for someone to review.
 
 ## What makes it different
 
-- **Everything is files with history.** The canvas, specs, notes and
+- **Everything is files with history.** The board, specs, notes and
   uploads are files under git on the runner. You can see who changed what
   and revert anything.
 - **Your machines, your storage.** Register your own runners and keep files
@@ -55,7 +55,7 @@ and ends with pull requests for someone to review.
   and your first workspace.
 - **Install:** [the `yard` CLI](install/cli.md) and [connecting a
   runner](install/runner.md).
-- **Features:** [the canvas](features/canvas.md), [notes](features/notes.md),
+- **Features:** [the board](features/canvas.md), [notes](features/notes.md),
   [files](features/files.md), [link blocks](features/link-blocks.md),
   [repositories and git](features/repositories-and-git.md), [projects and
   specs](features/projects-and-specs.md), [agents](features/agents.md),
@@ -64,7 +64,7 @@ and ends with pull requests for someone to review.
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),
   [storage](features/storage.md) and [feedback](features/feedback.md).
-- **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first
+- **Tutorials:** [board basics](tutorials/canvas-basics.md), [your first
   project](tutorials/first-project.md) and [pointing an agent at
   blocks](tutorials/pointing-agents.md), each with a demo you can try on the
   page.

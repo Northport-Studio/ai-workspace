@@ -129,7 +129,7 @@ export interface CanvasHost {
 	createSpec(blocks: Block[], flow?: "spec" | "direct"): void;
 	/** A project was opened ("Open chat" on its chat log). */
 	openContainer(containerId: string, slug: string): void;
-	/** "Ask AI" on a block: start a chat message about it. */
+	/** "Ask the agent" on a block: start a chat message about it. */
 	askAbout(blockIds: string[]): void;
 	/** Repositories that can be added to this canvas (for the repository menu). */
 	loadRepos(): Promise<RepoOption[]>;

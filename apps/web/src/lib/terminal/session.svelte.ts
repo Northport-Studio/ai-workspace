@@ -4,10 +4,37 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
 import { directFailed, directTicket } from "#lib/realtime/direct.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { appearance, themeVar } from "#lib/state/appearance.svelte.ts";
 import { TerminalClient } from "./client.ts";
 
-/** Reads a design token, e.g. `--color-bg-deep`, as the browser resolved it. */
-const token = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+/** The terminal's colours from the theme variables, light or dark, whichever is shown. */
+function terminalTheme() {
+	const background = themeVar("--surface", "#ffffff");
+	return {
+		background,
+		foreground: themeVar("--text", "#1a1a19"),
+		cursor: themeVar("--accent", "#c2410c"),
+		cursorAccent: background,
+		selectionBackground: themeVar("--surface-active", "#e8e8e6"),
+		selectionForeground: themeVar("--text", "#1a1a19"),
+		black: themeVar("--gray-12"),
+		red: themeVar("--danger-text"),
+		green: themeVar("--ok-text"),
+		yellow: themeVar("--warn-text"),
+		blue: themeVar("--info-text"),
+		magenta: themeVar("--code-tag"),
+		cyan: themeVar("--info-text"),
+		white: themeVar("--gray-11"),
+		brightBlack: themeVar("--gray-11"),
+		brightRed: themeVar("--danger-text"),
+		brightGreen: themeVar("--ok-text"),
+		brightYellow: themeVar("--warn-text"),
+		brightBlue: themeVar("--info-text"),
+		brightMagenta: themeVar("--code-tag"),
+		brightCyan: themeVar("--info-text"),
+		brightWhite: themeVar("--gray-12"),
+	};
+}
 
 /** On a Mac the clipboard keys are ⌘C / ⌘V, and Ctrl+C / Ctrl+V stay the shell's. */
 export const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -61,6 +88,7 @@ export class TerminalSession {
 	#observer: ResizeObserver | null = null;
 	#host: HTMLElement | null = null;
 	#disposed = false;
+	#unsubscribeTheme: (() => void) | null = null;
 	#noticeTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The browser lets this page read the clipboard without asking. Otherwise the paste keys are left to the browser's own paste. */
 	#mayRead = false;
@@ -78,21 +106,17 @@ export class TerminalSession {
 		try {
 			const [{ Terminal }, { FitAddon }] = await Promise.all([import("@xterm/xterm"), import("@xterm/addon-fit"), import("@xterm/xterm/css/xterm.css")]);
 			if (this.#disposed) return;
-			const background = token("--color-bg-deep", "#0b0a0f");
 			const term = new Terminal({
-				fontFamily: token("--font-mono", "monospace"),
-				fontSize: 12,
-				lineHeight: 1.6,
-				cursorBlink: true,
+				fontFamily: themeVar("--font-mono", "monospace"),
+				fontSize: 14,
+				lineHeight: 1.4,
+				cursorBlink: !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
 				scrollback: 5000,
 				allowProposedApi: false,
-				theme: {
-					background,
-					foreground: token("--color-fg-2", "#c4c2cd"),
-					cursor: token("--color-accent", "#9d7cff"),
-					cursorAccent: background,
-					selectionBackground: "rgba(157, 124, 255, 0.3)",
-				},
+				theme: terminalTheme(),
+			});
+			this.#unsubscribeTheme = appearance.subscribe(() => {
+				term.options.theme = terminalTheme();
 			});
 			const fit = new FitAddon();
 			term.loadAddon(fit);
@@ -275,6 +299,7 @@ export class TerminalSession {
 
 	dispose(): void {
 		this.#disposed = true;
+		this.#unsubscribeTheme?.();
 		if (this.#noticeTimer) clearTimeout(this.#noticeTimer);
 		this.#observer?.disconnect();
 		this.#client?.dispose();

@@ -17,7 +17,7 @@
 
 <SettingsHeading id="agent-tools" title="Agent tools" {description}>
 	{#snippet aside()}
-		{#if servers.canEdit && !servers.adding}<Button variant="outline" size="sm" onclick={() => servers.startAdding()}>Add MCP server</Button>{/if}
+		{#if servers.canEdit && !servers.adding}<Button variant="secondary" size="sm" onclick={() => servers.startAdding()}>Add MCP server</Button>{/if}
 	{/snippet}
 </SettingsHeading>
 {#if servers.error}<Banner tone="red">{servers.error}</Banner>{/if}
@@ -52,14 +52,14 @@
 				onremove={() => void servers.remove(server)}
 			/>
 		{:else}
-			{#if !servers.adding}<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4">None yet. Connected services such as Luma reach agents as their own server by themselves.</p>{/if}
+			{#if !servers.adding}<p class="m-0 text-small text-fg-muted">None yet. Connected services such as Luma reach agents as their own server by themselves.</p>{/if}
 		{/each}
 		{#if servers.servers.length && servers.workspaces.length > 1}
-			<div class="flex items-center gap-[8px] text-[12px] text-fg-4">
+			<div class="flex items-center gap-[8px] text-small text-fg-muted">
 				Test in
 				<Select size="sm" label="Workspace to test in" hideLabel value={servers.workspaceId ?? ""} options={servers.workspaces.map((ws) => ({ value: ws.id, label: ws.name }))} onchange={(value) => (servers.workspaceId = value)} />
 			</div>
 		{/if}
 	</div>
-	{#if unsupported}<p class="m-0 mt-[12px] text-[12px] leading-[1.5] text-fg-4">{unsupported} turns run without MCP servers: {servers.unsupported.length === 1 ? "its" : "their"} CLI reads them only from the project or the home directory.</p>{/if}
+	{#if unsupported}<p class="m-0 mt-[12px] text-small text-fg-muted">{unsupported} turns run without MCP servers: {servers.unsupported.length === 1 ? "its" : "their"} CLI reads them only from the project or the home directory.</p>{/if}
 {/if}

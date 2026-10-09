@@ -1,10 +1,11 @@
 ---
 title: Projects and specs
 slug: features/projects-and-specs
-description: Turn a selection on the canvas into a spec, let an agent build it in its own container, and finish with pull requests.
-section: Features
+description: Turn a selection on the board into a spec, let an agent build it in its own container, and finish with pull requests.
+section: How-to
+group: Run a project
 order: 6
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/ContainersSidebar.svelte
@@ -21,17 +22,18 @@ covers:
 
 A **project** is one piece of work handed to an agent. It starts from a
 spec, runs in a container of its own, and ends with pull requests. Projects
-are listed in the left sidebar under **Projects**.
+are listed in the projects sidebar, and in the **Projects** menu in the top
+bar. The sidebar collapses to a rail of status icons (`⌘B`, or `Ctrl+B`).
 
 ## Create a spec
 
-Select the blocks that describe the task on the canvas and choose
-**Create spec →** in the selection bar. With nothing selected, only the
-pinned blocks are used: the dialog lists them under **ALWAYS INCLUDED ·
-PINNED**, and pinned blocks go into every new project anyway. You can also
-start one from **+ New** beside Projects in the sidebar.
+Select the blocks that describe the task on the board and choose
+**Write spec** in the selection bar. With nothing selected, only the
+pinned blocks are used: the dialog lists them under **Always included
+(pinned)**, and pinned blocks go into every new project anyway. You can also
+start one with **New project** in the projects sidebar.
 
-The **Create spec** dialog has:
+The **Write spec** dialog has:
 
 - an instructions field for what the project should do, where you can
   attach files, point at blocks, type `@` to attach a workspace file, use
@@ -49,7 +51,7 @@ Choose **Create project**. You need a connected agent; see
 [agents](agents.md).
 
 The instructions may stay empty when the project has context: at least one
-block or repository. Then tick **No instructions — the agent will work from
+block or repository. Then tick **No instructions: the agent will work from
 the context only**; **Create project** stays off until you do. The agent works
 out the task from the context, and its first reply names the blocks and
 repositories it used.
@@ -68,9 +70,9 @@ yourself is kept.
 ## Start without a spec
 
 When the task is clear and you just want it done, choose
-**Work →** in the selection bar instead. It opens the same dialog
-set to **Start right away** (the switch under the instructions changes it
-either way; the button then reads **Work**). The project is set up
+**Start work without a spec** in the selection bar instead. It opens the
+same dialog set to **Start right away** (the switch under the instructions
+changes it either way; the button then reads **Start work**). The project is set up
 the same way, shows **Setting up** meanwhile, and the agent starts working
 in the worktrees as soon as it is ready, from your instructions and the
 blocks you picked. There is no spec to review; the Spec tab shows the
@@ -83,27 +85,23 @@ Each project gets its own directory, its own container on the runner and,
 for every repository you chose as a worktree, a worktree on a branch of its
 own (`ctr/<slug>`, or the suggested `ctr/<type>-<slug>`; a project started from
 a pull request works on that pull request's branch); read-only ones are checked out without a branch. A repository
-the context points at is always checked out, read-only if nobody chose it. On
-the project's canvas a repo block says how that project has it. The
-blocks you selected are copied onto the project's own canvas and stay on
-the workspace canvas as well.
+the context points at is always checked out, read-only if nobody chose it.
+The project's **Context** tab says how that project has each repository. The
+blocks you selected are copied into the project's context and stay on the
+workspace board as well.
 
-The project page has the view tabs **Canvas · Spec · Files · Git · Apps**
-at the top left, next to the cursor picker (keys `1`–`4` for the first
-four; [Apps](apps.md) runs the project's apps); the project's title,
-stage, changed lines and `⋯` menu sit in the same row. The canvas always
-keeps its full size: **Spec** shows `spec.md` on its own, and the page
-button beside the title lays `spec.md` over the right of the canvas (a spec
-project opens with it there on a wide window).
+The project page has the tabs **Context**, **Spec**, **Progress**,
+**Files**, **Git** and **Apps** (keys `1` to `4` for the first four;
+[Apps](apps.md) runs the project's apps), under the project's title,
+status, changed lines and **More** menu.
 **Terminal** in the footer opens a shell in the project
-([terminals](terminals.md)). To go back to the workspace canvas, click the
-workspace at the top of the left sidebar; while the sidebar is hidden or
-floating the project row has a **←** button instead.
+([terminals](terminals.md)). To go back to the workspace board, choose
+**Board** in the top bar.
 
 ### Rename a project
 
-Choose **Rename** in the project's menu (the `⋯` on its sidebar row, or the
-`⋯` beside the project's title over the canvas), or click that title. Enter
+Choose **Rename** in the project's menu (the `⋯` on its sidebar row, or
+**More** beside the project's title), or click that title. Enter
 saves, Escape leaves the title as it was. Everyone in the workspace sees the
 new title at once: in the sidebar, the toolbar and the browser tab.
 
@@ -124,29 +122,29 @@ together in real time, and you can ask the project agent in the
 [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
 The bar under the spec offers **Discard** (deletes the project) and
-**Work →**.
+**Start work**.
 
-## The project canvas
+## The project's context
 
-Blocks on a project's canvas are copies. Editing one marks it `LOCAL EDIT`
+Blocks in a project's context are copies. Editing one marks it **Local edit**
 and shows a bar, "N block(s) edited only in this project", with **Discard**
 and **Sync to workspace** to write the changes back. A block made inside the
 project can be copied out with **Take into workspace**, in its action bar.
 
 To add more context later, use **Link to project** on a workspace block, or
 drag the block onto the project's row in the sidebar. Linked blocks carry an
-`IN N PROJECTS` badge. Pressing it lists the projects with their status;
+**In N projects** badge. Pressing it lists the projects with their status;
 choose one to open it. Editors also find **Unlink from …** there.
 
 Once every project that links a block is done (closed, or all its pull
 requests merged or closed), the badge turns green and reads
-`DONE IN "<project>"` (or `DONE IN N PROJECTS`). Its menu links each pull
+**Done in "<project>"** (or **Done in N projects**). Its menu links each pull
 request on GitHub and offers **Archive note**, which puts the block away. See
 [archived blocks](canvas.md#archived-blocks).
 
 ## Work
 
-**Work →** hands the spec to the agent. While it works:
+**Start work** hands the spec to the agent. While it works:
 
 - the agent keeps its steps in a progress file, `.yard/progress.md` in the
   project: each step is pending, in progress, done or blocked, with notes
@@ -154,7 +152,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   is committed on its own. The file is kept across turns, so Stop and Start
   (or Retry, or a follow-up in the chat) continue where the work stopped,
   and another agent can pick it up;
-- the **Progress** card shows those steps grouped by phase, with each
+- the **Progress** tab shows those steps grouped by phase, with each
   phase's count and the commit that finished it (without a progress file,
   the **Agent plan** card shows the agent's own task list);
 - a progress bar counts the acceptance criteria ticked in `spec.md`. The
@@ -165,15 +163,15 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   is ticked by Yard once the base is fixed
   ([test baselines](test-baselines.md#blocked));
 - the sidebar row shows how far it is: while the agent works, the steps
-  done across all phases (`4/9 steps · 44%`), with **Phase 2/4 · <the step
+  done across all phases (`4/9 steps, 44%`), with **Phase 2/4: <the step
   it is on>** under it; without a progress file, the agent's task list
   (`4/6 tasks`). Once the project is done it counts the criteria
   (`9/10 criteria`). A blocked step turns the bar and caption amber. The
-  row also says what the agent is doing: **WORKING**
-  while the agent runs, **STOPPED** if it stopped before finishing, and
-  **ERROR** in red if it stopped with an error (for example when the runner
+  row also says what the agent is doing: **Working**
+  while the agent runs, **Stopped** if it stopped before finishing, and
+  **Failed** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
-  not be set up reads **SETUP FAILED**. The row names the step, not the
+  not be set up reads **Setup failed**. The row names the step, not the
   commands the agent runs: those are in the chat and on the spec page.
   Without a progress file or task list it says what the agent is doing
   now, without the `cd <folder> &&` in front of a command.
@@ -187,49 +185,50 @@ ticks them, or leaves them open with a reason for a person to accept as is.
 
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
-**Back to draft**, **Mark done** or **Resume →**.
+**Back to draft**, **Mark done** or **Resume**.
 
 ## When the agent needs input
 
 When the agent cannot go on without a decision, it asks in the chat. The
-bar says **Needs your input**, the sidebar row turns amber and the person
+bar says **Needs input**, the sidebar row turns amber and the person
 who started the work is notified. Answer the questions in the chat and the
 agent carries on. The field under the questions takes anything else the agent
 should know, a correction or a constraint, and goes with your answers in the
 same message.
 
 To hear about it by email too, turn on **Agent needs my input** (and **Agent
-finished or failed**, for a finished spec or an error) in **Account → Email**.
+finished or failed**, for a finished spec or an error) under **Account
+settings**, **Email**.
 Both are off until you do.
 
 ## Done: push, pull requests, merge
 
 When the work is done, the bar under the spec always names the next step:
 
-1. **Push changes** sends the branches to GitHub.
-2. **Open PRs →** opens a pull request per repository.
+1. **Push branch** sends the branches to GitHub.
+2. **Open PRs** opens a pull request per repository.
 3. **Merge PRs & close project** merges them once they are approved, then
    archives the project. To merge and keep the project open, choose
-   **Merge PRs only** from the arrow beside it.
+   **Merge PRs only** from the menu beside it.
 4. **Close project** archives it.
 
-Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the arrow
+Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the menu
 beside the main button, puts the project in the workspace's
 [merge queue](#merge-queue).
 
 These act with the GitHub account of the person who presses them
-(**Account → GitHub**). A button that cannot be used yet says why. With no
+(under **Account settings**, **GitHub**). A button that cannot be used yet says why. With no
 repository or nothing committed, the bar offers **Take files into the
 workspace…** instead.
 
 Anything in the way comes first, whatever the state of the pull requests:
 
 - **Finish or abort…** when a merge was left half done in a worktree.
-- **Review and commit →** when a worktree has uncommitted files. The bar
+- **Review changes** when a worktree has uncommitted files. The bar
   names the repository and the number of files and opens its Git tab. This
   comes before **Merge PRs** even when a pull request is open: files that
   are not committed are not part of it.
-- **Push changes** when there are commits GitHub does not have yet.
+- **Push branch** when there are commits GitHub does not have yet.
 - **Resolve conflicts** when a pull request conflicts with its base. A card
   above the bar lists the files, and **Resolve with the agent** has the
   agent merge the base in, settle each file and commit. You push; GitHub
@@ -243,10 +242,10 @@ conflicts, nothing is merged and the message names it.
 ### Done with criteria still open
 
 When the agent finished its work but left acceptance criteria unticked, the
-project never reads plain **DONE**: it reads **N/M · K OPEN** in amber (for
-example **10/11 · 1 OPEN**) in the sidebar, the toolbar, on the canvas and in
-Settings → Projects, and the bar under the spec is headed the same way
-(`10/11 · 1 open`). The notification says it "finished" rather than "is
+project never reads plain **Done**: it reads **K criteria open** in amber
+(for example **1 criterion open**) in the sidebar, the toolbar, on the board
+and in the **Projects** tab of the workspace settings, and the bar under the
+spec is headed the same way. The notification says it "finished" rather than "is
 done", and a line in the chat names the open criteria with the agent's
 reasons. A card above the bar lists each open criterion and offers two ways
 on:
@@ -256,9 +255,9 @@ on:
   A later change to the criteria takes the acceptance back.
 
 Until one of them is chosen, **Merge PRs** and **Queue for merge** wait and
-say why. **Push changes** and **Open PRs →** stay available, but pull requests
+say why. **Push branch** and **Open PRs** stay available, but pull requests
 opened while criteria are open are **drafts**, and their description starts
-with an **Open criteria** checklist. **Open PRs →** asks you to confirm first.
+with an **Open criteria** checklist. **Open PRs** asks you to confirm first.
 Push and pull request lines in the chat end by naming the open criteria. Once
 the last criterion is ticked, or the project is accepted as is, Yard takes
 the section out and marks the drafts ready for review.
@@ -279,9 +278,9 @@ collapsed: each keeps its headline and its buttons, and **Show criteria** or
 than half the pane and scrolls on its own, so the spec stays readable.
 
 If you send the agent a message in a finished project, the project reads
-**WORKING** (in the sidebar, the toolbar and on the canvas) with what the
+**Working** (in the sidebar, the toolbar and on the board) with what the
 agent is doing right now, and the bar under the spec offers **Stop** instead
-of merge and close. When the turn ends it reads **DONE** again.
+of merge and close. When the turn ends it reads **Done** again.
 
 A pull request opened from Yard says which project it comes from, carries
 the agent's own summary of the change, the commits and the spec, and, when
@@ -290,12 +289,12 @@ requests under **Related pull requests** so a reviewer finds the rest of
 the change.
 
 From a finished project you can also choose **Continue working** or
-**Start a new project…**, which opens Create spec with the same blocks.
+**Start a new project…**, which opens Write spec with the same blocks.
 
 A message in the chat of a finished project sets the agent to work again.
-While that turn runs the project reads **WORKING** (the sidebar adds "was
+While that turn runs the project reads **Working** (the sidebar adds "was
 done"), the bar shows what the agent is doing with a **Stop** button, and
-merging and closing wait. When the turn ends the project is **DONE** again,
+merging and closing wait. When the turn ends the project is **Done** again,
 and the bar names the next step for whatever the agent left behind.
 
 The workspace setting **Delete project worktrees when done** removes
@@ -303,12 +302,12 @@ worktrees once the pull requests are merged, never unpushed work.
 
 ## Automation
 
-A workspace owner can let Yard take these steps by itself, under
-**Settings → General → Automation**. All three are off at first.
+A workspace owner can let Yard take these steps by itself, in the workspace
+settings under **General**, **Automation**. All three are off at first.
 
 - **Approve specs automatically.** When the agent has written a project's
   spec and has no questions, work starts at once, as if the project's author
-  had pressed **Work**. A spec that ended with a question or an error waits
+  had pressed **Start work**. A spec that ended with a question or an error waits
   as usual.
 - **Push automatically.** Each time the agent finishes a turn that changed
   code, in any stage but setup (a Draft project worked on through chat
@@ -340,7 +339,7 @@ were queued, on the server: it carries on with every page closed.
   merge**. Only **Done** projects are queued; the bar says how many of the
   selection are not.
 - **Queue one.** **Queue for merge** in a Done project's row menu (⋯), or
-  in the arrow beside the main button of the bar under its spec.
+  in the menu beside the main button of the bar under its spec.
 
 The confirm lists the projects in order and lets you pick the merge method
 (squash by default) and whether each project is **closed after merging**
@@ -369,13 +368,13 @@ For each project, in turn, the queue:
 
 Each step is a line in the project's chat (a conflict is said once per
 pull request and head commit, not again by the queue), and each row in the sidebar
-shows where its project is (**queued #2**, **merging**, **resolving
-conflicts**, **waiting for CI**, **merge failed**) for everyone in the
+shows where its project is (**Queued #2**, **Resolving conflicts**,
+**Waiting for CI**, **Merge failed**) for everyone in the
 workspace. The bar under the spec says the same, with **Remove from
 queue**.
 
 A project the queue cannot merge (conflicts still there after two tries,
-a failing CI check, GitHub refusing the merge) is marked **merge failed**
+a failing CI check, GitHub refusing the merge) is marked **Merge failed**
 with the reason, and the queue goes on with the next one. **Retry** puts it
 back at the end of the queue; **Remove from queue** takes it out.
 
@@ -387,7 +386,7 @@ queue.
 ### Pause the queue
 
 While projects are in the queue, a line above the projects in the sidebar
-says **Merge queue · 3** with **Pause**. Pausing stops the whole queue for
+says **Merge queue (3)** with **Pause**. Pausing stops the whole queue for
 the workspace until someone presses **Resume** (there, in a queued
 project's row menu, or in the bar under its spec, which says **Merge queue
 paused**). A step already under way finishes (a merge already sent to
@@ -407,11 +406,11 @@ finished by the agent, not refused.
 
 ### Wait for CI checks
 
-**Settings → General → Merge queue: wait for CI checks before merging** is
-off at first: the queue merges as soon as GitHub allows it (branch
+**Merge queue: wait for CI checks before merging**, in the workspace
+settings under **General**, is off at first: the queue merges as soon as GitHub allows it (branch
 protection still applies). Turned on, every check run and commit status on
 a pull request's latest commit must pass first. A failing check marks the
-project **merge failed** with the names of the failing checks; checks still
+project **Merge failed** with the names of the failing checks; checks still
 running after 60 minutes do the same. Either way the queue goes on with the
 next project. Reading checks needs the GitHub App's **Checks** and **Commit
 statuses** read permissions.
@@ -427,7 +426,7 @@ reached; it carries on at 14:05 UTC.**), and makes no GitHub calls with that
 token meanwhile. It also pauses when fewer than 100 requests are left in
 the hour, so opening projects and merging by hand keep working. After
 GitHub's shorter "secondary" limit five times in a row, the project is
-marked **merge failed**; **Retry** a few minutes later.
+marked **Merge failed**; **Retry** a few minutes later.
 
 The queue only looks again when GitHub reports something about the queued
 pull request (a push to its branch, its own CI finishing). Pushes to the
@@ -451,9 +450,9 @@ again before losing unpushed work. A closed project can be removed with
 **Delete forever…**. Files of deleted projects stay in storage for the
 organization's [retention period](storage.md#retention).
 
-## Chat log on the canvas
+## Chat log on the board
 
-To keep the conversation with the work, choose **Add chat log to canvas**
+To keep the conversation with the work, choose **Add chat log to board**
 in the chat's header, the project's menu or its sidebar row. It becomes a
-block on the workspace canvas and stays there even if the project is
-deleted. After that, the same item reads **Show chat log on canvas**.
+block on the workspace board and stays there even if the project is
+deleted. After that, the same item reads **Show chat log on board**.

@@ -3,8 +3,21 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="color-scheme" content="dark" />
-		<meta name="theme-color" content="#0b0a0f" />
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)" />
+		<script>
+			// Theme and text size before the first paint, so a reload never flashes the other theme
+			// (lib/state/appearance.svelte.ts keeps them in step afterwards).
+			try {
+				var theme = localStorage.getItem("yard:theme");
+				if (theme === "light" || theme === "dark") {
+					document.documentElement.dataset.theme = theme;
+					document.querySelector('meta[name="color-scheme"]').content = theme;
+				}
+				if (localStorage.getItem("yard:text-size") === "large") document.documentElement.dataset.textSize = "large";
+			} catch (e) {}
+		</script>
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,7 +26,17 @@
 			html,
 			body {
 				margin: 0;
-				background: #0b0a0f;
+				background: #ffffff;
+			}
+			@media (prefers-color-scheme: dark) {
+				html:not([data-theme="light"]),
+				html:not([data-theme="light"]) body {
+					background: #141414;
+				}
+			}
+			html[data-theme="dark"],
+			html[data-theme="dark"] body {
+				background: #141414;
 			}
 		</style>
 		<script src="/config.js"></script>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 
 	interface Props {
 		/** 1 = 100%. */
@@ -14,14 +15,14 @@
 
 	let { zoom, onzoomin, onzoomout, onreset, onfit, class: klass = "" }: Props = $props();
 
-	const BUTTON = "rounded-[7px] border-none bg-transparent px-[10px] py-[6px] text-[12px] text-fg-3 hover:bg-hover-3 hover:text-fg";
+	const BUTTON = "inline-flex h-8 min-w-8 items-center justify-center rounded-control border-none bg-transparent px-2 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg";
 </script>
 
-<div role="group" aria-label="Zoom" class={cx("flex items-center gap-[2px] rounded-[10px] border border-line-soft bg-surface-3 p-[3px] leading-[normal]", klass)}>
-	<button type="button" aria-label="Zoom out" class={BUTTON} onclick={() => onzoomout()}>−</button>
-	<button type="button" title="Reset to 100%" class={cx(BUTTON, "min-w-[52px] px-[6px]! text-center font-mono text-[11.5px]!")} onclick={() => onreset()}>
+<div role="group" aria-label="Zoom" class={cx("flex items-center gap-0.5 rounded-panel border border-line bg-surface p-1", klass)}>
+	<button type="button" aria-label="Zoom out" class={BUTTON} onclick={() => onzoomout()}><Icon name="minus" size={16} /></button>
+	<button type="button" title="Reset to 100%" class={cx(BUTTON, "min-w-[52px] text-center tabular-nums")} onclick={() => onreset()}>
 		{Math.round(zoom * 100)}%
 	</button>
-	<button type="button" aria-label="Zoom in" class={BUTTON} onclick={() => onzoomin()}>+</button>
+	<button type="button" aria-label="Zoom in" class={BUTTON} onclick={() => onzoomin()}><Icon name="plus" size={16} /></button>
 	<button type="button" class={cx(BUTTON, "text-fg!")} onclick={() => onfit()}>Fit</button>
 </div>

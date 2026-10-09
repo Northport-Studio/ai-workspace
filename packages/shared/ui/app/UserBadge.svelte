@@ -16,13 +16,13 @@
 {#snippet body()}
 	<Avatar {name} {seed} size={26} />
 	<span class="flex min-w-0 flex-col">
-		<span class="truncate text-[13px] text-fg">{name}</span>
-		<span class="truncate text-[11.5px] text-fg-4">{role}</span>
+		<span class="truncate text-body text-fg">{name}</span>
+		<span class="truncate text-small text-fg-muted">{role}</span>
 	</span>
 {/snippet}
 
 {#if onclick}
-	<button type="button" {onclick} class="flex w-full items-center gap-[10px] rounded-[9px] border-none bg-transparent p-[8px] text-left transition-colors duration-100 hover:bg-white/4">
+	<button type="button" {onclick} class="flex w-full items-center gap-[10px] rounded-panel border-none bg-transparent p-[8px] text-left transition-colors duration-100 hover:bg-surface-hover">
 		{@render body()}
 	</button>
 {:else}

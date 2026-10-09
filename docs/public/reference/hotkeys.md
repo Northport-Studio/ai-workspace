@@ -1,10 +1,10 @@
 ---
 title: Hotkeys
 slug: reference/hotkeys
-description: Every keyboard shortcut in Yard, in a workspace, on the canvas, in notes and specs, in chat, in files and in terminals.
+description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-07
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -24,33 +24,33 @@ otherwise.
 
 ## Workspace
 
-These work anywhere in a workspace: on the canvas, in a note, in the chat
-and on the Files and Git views. Inside a terminal or the code editor,
+These work anywhere in a workspace: on the board, in a note, in the chat
+and on the Files view. Inside a terminal or the code editor,
 `Ctrl+K` stays theirs.
 
 | Keys | What they do |
 | --- | --- |
-| `⌘K` (Mac) or `Ctrl+K` | Command palette: open it, or close it again. Type part of a project's title, a block's title, a settings page or an action (New note, Connect repository, Create spec, New workspace, Share workspace, Open terminal, Sign out). |
+| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a block's title, a settings page or an action (New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
+| `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to a bar, or open it again. |
+| `⌘B` (Mac) or `Ctrl+B` | Collapse the projects sidebar to a rail, or expand it. |
 
-The workspace settings open from **Settings** at the bottom of the left
-sidebar, and from the account menu (your avatar, top right), which also
-leads to your account, the organization's settings, its runners and
-hosters, and **Sign out**.
+The account menu (your avatar, top right) leads to **Account settings**,
+**Appearance**, **Organisation settings** (for admins) and **Sign out**.
 
 ## Views
 
 Anywhere in a workspace, while you are not typing, the number keys switch
-the view tabs at the top left.
+between the views of the page.
 
 | Keys | What they do |
 | --- | --- |
-| `1` `2` `3` | Workspace: Canvas, Files, Git. |
-| `1` `2` `3` `4` | Project: Canvas, Spec, Files, Git. |
+| `1` `2` | Workspace: Board, Files. |
+| `1` `2` `3` `4` | Project: the first four tabs, Context, Spec, Progress and Files. |
 
-## On the canvas
+## On the board
 
-The canvas takes these keys while focus is on it (or on nothing in
+The board takes these keys while focus is on it (or on nothing in
 particular). They do nothing while you are typing in a note, a field or the
 chat.
 
@@ -61,7 +61,7 @@ chat.
 | hold `Space` | Pan while held, in either mode. |
 | `⌘/Ctrl+A` | Select every block. |
 | `Esc` | Clear the selection, or close an expanded block. |
-| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands in a panel over the canvas. |
+| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands in a panel over the board. |
 | `Delete` or `Backspace` | Delete the selected blocks (Yard asks first). |
 | arrow keys | Nudge the selection by 1 pixel. |
 | `Shift` + arrow keys | Nudge by 10 pixels. |
@@ -70,12 +70,12 @@ chat.
 | `⌘/Ctrl+Z` | Undo. |
 | `⌘/Ctrl+Shift+Z` or `Ctrl+Y` | Redo. |
 | `Shift` + click | Add a block to the selection, or take it out. |
-| `Shift+W` | Show who made what on a canvas several people made blocks on, or hide it. |
+| `Shift+W` | Show who made what on a board several people made blocks on, or hide it. |
 | hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
 | `⌘/Ctrl` + wheel, or pinch | Zoom. |
 | wheel | Pan; over a selected block that scrolls, scroll it. |
 
-Try the selection and group keys in the [canvas basics
+Try the selection and group keys in the [board basics
 tutorial](../tutorials/canvas-basics.md).
 
 ## In notes and specs
@@ -91,7 +91,7 @@ Notes and specs use the same editor. Besides the usual text keys:
 | `⌘/Ctrl+Shift+↑` / `↓` | Move the block the caret is in up or down. |
 | `⌘/Ctrl+B`, `⌘/Ctrl+I` | Bold, italic. |
 | `⌘/Ctrl+Z`, `⌘/Ctrl+Shift+Z` | Undo and redo your own changes (other people's edits stay). |
-| `Esc` | Close a note that is open in the panel over the canvas; while dragging a block of the note, cancel the drag. |
+| `Esc` | Close a note that is open in the panel over the board; while dragging a block of the note, cancel the drag. |
 
 Markdown shortcuts work as you type: `# ` to `### ` for headings, `- ` or
 `* ` for a list, `1. ` for a numbered list, `[ ] ` for a checklist, `> ` for
@@ -104,7 +104,7 @@ a quote and ` ``` ` for code.
 | `Enter` | Send the message. While the agent is working it waits in the queue and goes next. |
 | `⌘/Ctrl+Enter` | While the agent is working: steer the message into the running turn instead of queueing it (Claude Code). |
 | `Shift+Enter` | A new line in the message. |
-| `⌘/Ctrl+Enter` | In **Create spec**: create the project. |
+| `⌘/Ctrl+Enter` | In **Write spec**: create the project. |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
 
 ## In files

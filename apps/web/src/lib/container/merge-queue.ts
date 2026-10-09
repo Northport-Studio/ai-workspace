@@ -37,21 +37,21 @@ export function conflictedRepos(container: ContainerDto): string[] {
 export function queueCaption(container: ContainerDto): { label: string; tone: MergeQueueTone } | null {
 	const place = container.mergeQueue;
 	if (!place) return null;
-	if (place.paused && place.state !== "failed" && place.state !== "merged" && place.state !== "removed") return { label: "queue paused", tone: "amber" };
+	if (place.paused && place.state !== "failed" && place.state !== "merged" && place.state !== "removed") return { label: "Queue paused", tone: "amber" };
 	switch (place.state) {
 		case "queued":
-			return { label: `queued #${place.position}`, tone: "accent" };
+			return { label: `Queued #${place.position}`, tone: "accent" };
 		case "resolving":
-			return { label: "resolving conflicts", tone: "amber" };
+			return { label: "Resolving conflicts", tone: "amber" };
 		case "checks":
-			return { label: "waiting for CI", tone: "accent" };
+			return { label: "Waiting for CI", tone: "accent" };
 		case "failed":
-			return { label: "merge failed", tone: "red" };
+			return { label: "Merge failed", tone: "red" };
 		case "merged":
 		case "removed":
 			return null;
 		default:
-			return { label: "merging", tone: "accent" };
+			return { label: "Merging", tone: "accent" };
 	}
 }
 
@@ -62,12 +62,12 @@ export function queueStatus(container: ContainerDto): { head: string; text: stri
 	const repos = conflictedRepos(container);
 	const where = repos.length ? ` in ${repos.join(", ")}` : "";
 	if (place.paused && place.state !== "failed") {
-		return { head: `Merge queue paused · ${ordinal(place.position)}`, text: "The workspace's merge queue is paused: nothing is pushed or merged until someone resumes it. Merging by hand still works.", button: "Resume queue" };
+		return { head: `Merge queue paused, ${ordinal(place.position)}`, text: "The workspace's merge queue is paused: nothing is pushed or merged until someone resumes it. Merging by hand still works.", button: "Resume queue" };
 	}
 	switch (place.state) {
 		case "queued":
 			return {
-				head: `Queued for merge · ${ordinal(place.position)}`,
+				head: `Queued for merge, ${ordinal(place.position)}`,
 				text: place.position === 1 ? "Next in the merge queue. Yard pushes, opens pull requests and merges them by itself." : `${place.position - 1} ${place.position === 2 ? "project is" : "projects are"} ahead of it in the merge queue. Yard merges them one at a time.`,
 				button: "Queued…",
 			};

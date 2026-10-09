@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, FeatureCard } from "@yard/shared/ui";
-	import { CANVAS, FAQ, FEATURES, HERO, SITE, TEAMS } from "#lib/marketing/content.ts";
-	import ProductScene from "#lib/marketing/ProductScene.svelte";
+	import { Button, Icon } from "@yard/shared/ui";
+	import { ACCESS_CTA, CLOSING, FAQ, FAQ_HEADING, HERO, HOW, SITE, TRUST } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
+	import Shot from "#lib/marketing/Shot.svelte";
 	import SiteHeader from "#lib/marketing/SiteHeader.svelte";
 	import SiteFooter from "#lib/marketing/SiteFooter.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -20,7 +20,7 @@
 			operatingSystem: "Web",
 			description: SITE.description,
 			url: SITE.url,
-			featureList: [...CANVAS.items.map((item) => item.title), ...FEATURES.map((feature) => feature.title)],
+			featureList: [...HOW.steps.map((step) => step.title), ...TRUST.items.map((item) => item.title)],
 		},
 		{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: FAQ.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })) },
 	];
@@ -35,77 +35,77 @@
 
 <Seo title={SITE.title} description={SITE.description} path="/" {schema} />
 
-<!-- The violet glow is the gradient from yard-home.dc.html, which has no token. -->
-<div
-	class="min-h-screen overflow-x-clip bg-bg-deep text-fg"
-	style="background-image: radial-gradient(1200px 600px at 70% -10%, rgba(124, 92, 240, 0.22), transparent 60%); background-repeat: no-repeat"
->
+<!-- One column, plain words and the real product: no gradients, no fake cursor, no step numbers. -->
+<div class="min-h-screen bg-bg text-fg">
 	<SiteHeader {signedIn} />
-	<div class="mx-auto box-content max-w-[1180px] px-[20px] min-[480px]:px-[28px]">
+	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
+		<main class="text-reading">
+			<section class="flex flex-col gap-6 pb-10 pt-12 md:pt-20" aria-labelledby="hero">
+				<h1 id="hero" class="m-0 max-w-[22ch] text-h1 font-bold md:text-display">{HERO.headline}</h1>
+				<p class="m-0 max-w-[60ch] text-reading text-fg-muted">{HERO.lead}</p>
+				<div class="flex flex-wrap gap-3">
+					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
+					<Button variant="secondary" size="lg" href={HERO.secondary.href}>{HERO.secondary.label}</Button>
+				</div>
+				<p class="m-0 text-body text-fg-muted">{HERO.note}</p>
+			</section>
 
-		<main>
-		<section class="flex max-w-[860px] flex-col items-start gap-[22px] pb-[44px] pt-[56px] md:gap-[26px] md:pb-[64px] md:pt-[96px]">
-			<h1 class="m-0 text-balance text-[clamp(40px,4.2vw+23.6px,72px)] font-semibold leading-[1.02] tracking-[-.04em]">{HERO.headline}</h1>
-			<p class="m-0 max-w-[640px] text-pretty text-[16.5px] leading-[1.55] text-fg-3 md:text-[19px]">{HERO.lead}</p>
-			<div class="flex flex-wrap gap-[10px]">
-				<Button variant="light" size="lg" href="/signup">Start a workspace →</Button>
-				<Button variant="outline" size="lg" href="/signin">Sign in</Button>
-			</div>
-		</section>
+			<figure class="m-0 pb-16" data-bid="scene-container">
+				<Shot name={HERO.shot.name} alt={HERO.shot.alt} eager />
+			</figure>
 
-		<section id="product" aria-label="A Yard workspace: a shared canvas with notes, an image, a file, a link, a repository and a project, with teammates' cursors" class="scroll-mt-[92px] rounded-[16px] border border-line-soft bg-surface p-[6px] shadow-hero md:p-[10px]">
-			<ProductScene />
-		</section>
-
-		<section id="canvas" class="flex scroll-mt-[92px] flex-col gap-[28px] pb-[40px] pt-[72px] md:gap-[40px] md:pt-[110px]">
-			<div class="flex max-w-[640px] flex-col gap-[10px]">
-				<span class="font-mono text-[11px] font-medium tracking-[.08em] text-accent">{CANVAS.eyebrow}</span>
-				<h2 class="m-0 text-[clamp(28px,2vw+20.2px,40px)] font-semibold leading-[1.1] tracking-[-.03em]">{CANVAS.heading}</h2>
-			</div>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-[14px]">
-				{#each CANVAS.items as item (item.eyebrow)}
-					<FeatureCard eyebrow={item.eyebrow} title={item.title} body={item.body} />
-				{/each}
-			</div>
-		</section>
-
-		<section id="teams" class="mt-[40px] flex scroll-mt-[92px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
-			<h2 class="m-0 text-[clamp(24px,1.4vw+18.5px,32px)] font-semibold leading-[1.15] tracking-[-.02em]">{TEAMS.heading}</h2>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[34px]">
-				{#each TEAMS.groups as group (group.title)}
-					<div class="flex flex-col gap-[8px]">
-						<h3 class="m-0 text-[15px] font-semibold">{group.title}</h3>
-						<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">{group.body}</p>
+			<section id="how" class="flex scroll-mt-6 flex-col gap-14 border-t border-line py-16" aria-labelledby="how-heading">
+				<h2 id="how-heading" class="m-0 text-h2 font-bold">{HOW.heading}</h2>
+				{#each HOW.steps as step, i (step.title)}
+					<div class="grid items-center gap-6 md:grid-cols-2 md:gap-12">
+						<div class={["flex flex-col gap-3", i % 2 === 1 && "md:order-2"]}>
+							<h3 class="m-0 text-h3 font-bold">{step.title}</h3>
+							<p class="m-0 text-reading text-fg-muted">{step.body}</p>
+						</div>
+						<Shot name={step.shot.name} alt={step.shot.alt} />
 					</div>
 				{/each}
-			</div>
-		</section>
+			</section>
 
-		<section class="flex flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
-			<span class="font-mono text-[11px] font-medium tracking-[.08em] text-accent">UNDER THE HOOD</span>
-			<div class="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[34px]">
-				{#each FEATURES as feature (feature.title)}
-					<div class="flex flex-col gap-[8px]">
-						<h3 class="m-0 text-[15px] font-semibold">{feature.title}</h3>
-						<p class="m-0 text-[13.5px] leading-[1.55] text-fg-3">{feature.body}</p>
-					</div>
-				{/each}
-			</div>
-		</section>
+			<section id="security" class="flex scroll-mt-6 flex-col gap-6 border-t border-line py-16" aria-labelledby="security-heading">
+				<div class="flex flex-col gap-2">
+					<h2 id="security-heading" class="m-0 text-h2 font-bold">{TRUST.heading}</h2>
+					<p class="m-0 text-reading text-fg-muted">{TRUST.lead}</p>
+				</div>
+				<dl class="m-0 grid gap-x-12 gap-y-8 md:grid-cols-2">
+					{#each TRUST.items as item (item.title)}
+						<div class="flex flex-col gap-2">
+							<dt class="text-h3 font-bold">{item.title}</dt>
+							<dd class="m-0 text-reading text-fg-muted">
+								{item.body}
+								{#if item.link}<a href={item.link.href} class="mt-1 block text-accent-text underline underline-offset-4">{item.link.label}</a>{/if}
+							</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
 
-		<section id="faq" class="flex scroll-mt-[92px] flex-col gap-[24px] border-t border-line-faint pb-[64px] pt-[48px] md:pb-[100px] md:pt-[60px]">
-			<h2 class="m-0 text-[clamp(24px,1.4vw+18.5px,32px)] font-semibold leading-[1.15] tracking-[-.02em]">Questions</h2>
-			<dl class="m-0 grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-x-[34px] gap-y-[26px]">
-				{#each FAQ as item (item.q)}
-					<div class="flex flex-col gap-[8px]">
-						<dt class="text-[15px] font-semibold">{item.q}</dt>
-						<dd class="m-0 text-[13.5px] leading-[1.6] text-fg-3">{item.a}</dd>
-					</div>
-				{/each}
-			</dl>
-		</section>
+			<section id="faq" class="flex scroll-mt-6 flex-col gap-6 border-t border-line py-16" aria-labelledby="faq-heading">
+				<h2 id="faq-heading" class="m-0 text-h2 font-bold">{FAQ_HEADING}</h2>
+				<div class="flex flex-col border-t border-line">
+					{#each FAQ as item (item.q)}
+						<details class="group border-b border-line">
+							<summary class="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3 text-reading font-bold [&::-webkit-details-marker]:hidden">
+								<span class="flex-1">{item.q}</span>
+								<Icon name="chevron-down" size={20} class="flex-none text-fg-muted transition-transform duration-150 group-open:rotate-180" />
+							</summary>
+							<p class="m-0 max-w-[68ch] pb-5 text-reading text-fg-muted">{item.a}</p>
+						</details>
+					{/each}
+				</div>
+			</section>
+
+			<section class="flex flex-col items-start gap-4 border-t border-line py-16" aria-labelledby="closing">
+				<h2 id="closing" class="m-0 max-w-[30ch] text-h2 font-bold">{CLOSING.heading}</h2>
+				<p class="m-0 text-reading text-fg-muted">{CLOSING.lead}</p>
+				{#if !signedIn}<Button variant="secondary" size="lg" href={ACCESS_CTA.href}>{ACCESS_CTA.label}</Button>{/if}
+			</section>
 		</main>
-
 		<SiteFooter />
 	</div>
 </div>

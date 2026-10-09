@@ -2,9 +2,10 @@
 title: Storage
 slug: features/storage
 description: Where workspace files are kept in your R2, S3 or GCS buckets, which bucket new workspaces use, and how long deleted work is kept.
-section: Features
+section: How-to
+group: Connect and configure
 order: 15
-updated: 2026-10-04
+updated: 2026-10-08
 covers:
   - apps/web/src/routes/(app)/*/settings/storage/**
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -21,8 +22,7 @@ A workspace's files live on its runner. Yard also keeps a copy of them in
 an object storage bucket, so they survive a runner going away, can be read
 while the runner is offline, and can move to another runner.
 
-Storage settings are for organization admins, under **Settings → Storage
-& git**.
+Storage settings are for organization admins, under **Settings**, **Storage & git**.
 
 ## Supported providers
 
@@ -37,7 +37,7 @@ instance's default bucket.
 
 ## Your organization's bucket
 
-At the top of **Settings → Storage & git**, under **Persistent storage**,
+At the top of **Settings**, **Storage & git**, under **Persistent storage**,
 pick a provider and fill in the bucket, region, endpoint, access key id and
 secret access key. Choose **Save**, then **Test connection**: Yard writes a
 test object, reads it back and deletes it, and says which step failed if one
@@ -76,7 +76,8 @@ buckets take new workspaces, the **New workspace** dialog lets you choose.
 A workspace then stays in that bucket: changing the default later does not
 move it.
 
-To move a workspace, open **Workspace settings → General → Storage**, which
+To move a workspace, open **Storage** in the workspace settings under
+**General**, which
 names its bucket, and choose a bucket under **Move them to**. Yard copies
 the files, then switches over and keeps the old copy. A move takes a while,
 and uploads pause for about two minutes at the end. The progress shows in
@@ -91,12 +92,12 @@ files are kept.
 
 Archived workspaces are listed under **Archived** on the organization's
 workspaces page. While they are kept, **View** opens a read-only copy of the
-canvas from storage, and workspace owners can **Recover** the workspace onto
+board from storage, and workspace owners can **Recover** the workspace onto
 a runner or **Delete** it. Deleted projects are
 covered in [projects and specs](projects-and-specs.md#close-reopen-or-delete).
 
 ## Workspace history
 
 Pushing a workspace's history to a GitHub repository is not a storage
-setting. The repository is chosen per workspace under **Workspace settings →
-General → History remote**. See [history](history.md).
+setting. The repository is chosen per workspace in the workspace settings under
+**General**, **History remote**. See [history](history.md).

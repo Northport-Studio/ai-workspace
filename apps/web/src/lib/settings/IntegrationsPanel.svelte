@@ -36,7 +36,7 @@
 	<div class="flex flex-col gap-[22px]" data-integrations>
 		{#each integrations.groups as group (group.category)}
 			<section class="flex flex-col gap-[10px]" data-integration-group={group.category}>
-				<h3 class="m-0 text-[12px] font-semibold tracking-[0.04em] text-fg-3 uppercase">{group.title}</h3>
+				<h3 class="m-0 text-small font-semibold text-fg-muted">{group.title}</h3>
 				{#each group.entries as { info, state } (info.id)}
 					<IntegrationCard
 						id={info.id}
@@ -67,5 +67,5 @@
 			</section>
 		{/each}
 	</div>
-	<p class="m-0 mt-[14px] text-[12px] leading-[1.5] text-fg-4">Keys are sealed on the server and used only by the API; agents and browsers never see them. Agents reach a connected service as its own tool server.</p>
+	<p class="m-0 mt-[14px] text-small text-fg-muted">Keys are sealed on the server and used only by the API; agents and browsers never see them. Agents reach a connected service as its own tool server.</p>
 {/if}

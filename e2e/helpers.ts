@@ -134,3 +134,14 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 		}
 	};
 }
+
+/**
+ * Opens the projects panel where it is a rail (on the board and the workspace files it starts collapsed). The
+ * choice is kept per browser, so it stays open on later visits to the same kind of page.
+ */
+export async function showProjects(page: Page): Promise<void> {
+	const panel = page.locator("[data-projects-panel]").first();
+	await panel.waitFor({ timeout: 20_000 });
+	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show projects" }).click();
+	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
+}

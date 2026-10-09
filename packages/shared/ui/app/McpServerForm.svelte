@@ -32,7 +32,7 @@
 	const ready = $derived(!!name.trim() && (transport === "http" ? /^https?:\/\//.test(url.trim()) : !!command.trim()));
 </script>
 
-<div class="flex flex-col gap-[12px] rounded-[12px] border border-line bg-surface-2 px-[15px] py-[13px]" data-mcp-form>
+<div class="flex flex-col gap-[12px] rounded-panel border border-line bg-surface px-[15px] py-[13px]" data-mcp-form>
 	<div class="flex flex-wrap items-end gap-[10px]">
 		<div class="min-w-[180px] flex-1">
 			<TextField label="Name" name="mcp-name" value={name} mono size="sm" placeholder="docs" hint="Agents see it as this server: lower case, no spaces." oninput={(value) => onchange({ name: value.toLowerCase() })} />
@@ -48,7 +48,7 @@
 		</div>
 	{/if}
 	<div class="flex flex-col gap-[8px]">
-		<span class="text-[12px] text-fg-3">{transport === "http" ? "Secret headers" : "Secret environment variables"}</span>
+		<span class="text-small text-fg-muted">{transport === "http" ? "Secret headers" : "Secret environment variables"}</span>
 		{#each secrets as secret, i (i)}
 			<div class="flex flex-wrap items-center gap-[8px]" data-mcp-secret>
 				<div class="w-[180px]"><TextField value={secret.name} mono size="sm" inset placeholder={transport === "http" ? "Authorization" : "API_KEY"} oninput={(value) => row(i, { name: value })} /></div>
@@ -58,9 +58,9 @@
 		{/each}
 		<div><Button variant="ghost" size="sm" onclick={() => onchange({ secrets: [...secrets, { name: "", value: "" }] })}>Add {transport === "http" ? "header" : "variable"}</Button></div>
 	</div>
-	{#if error}<span class="text-[12px] leading-[1.45] text-red-text">{error}</span>{/if}
+	{#if error}<span class="text-small text-danger-text">{error}</span>{/if}
 	<div class="flex flex-wrap justify-end gap-[8px]">
 		<Button variant="ghost" size="sm" disabled={busy} onclick={oncancel}>Cancel</Button>
-		<Button size="sm" loading={busy} disabled={!ready} onclick={onsubmit}>Add server</Button>
+		<Button variant="primary" size="sm" loading={busy} disabled={!ready} onclick={onsubmit}>Add server</Button>
 	</div>
 </div>

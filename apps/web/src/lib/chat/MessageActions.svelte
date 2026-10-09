@@ -44,22 +44,22 @@
 	/** A spec card's text: the start of the instructions, then what the project gets. */
 	function specText(action: SpecAction): string {
 		const brief = action.instructions.trim();
-		const what = [action.blocks.length ? plural(action.blocks.length, "block") : "", ...action.repos, action.files.length ? plural(action.files.length, "file") : ""].filter(Boolean).join(" · ");
+		const what = [action.blocks.length ? plural(action.blocks.length, "block") : "", ...action.repos, action.files.length ? plural(action.files.length, "file") : ""].filter(Boolean).join(", ");
 		return [brief.length > 160 ? `${brief.slice(0, 159).trimEnd()}…` : brief, what].filter(Boolean).join("\n");
 	}
 
 	type Project = NonNullable<ReturnType<ChatActionsState["project"]>>;
 
 	function specButtons(created: string[], latest: Project | null | undefined): ChatActionButton[] {
-		const open: ChatActionButton[] = latest ? [{ id: "open", label: "Open project →", primary: true }] : [];
+		const open: ChatActionButton[] = latest ? [{ id: "open", label: "Open project", primary: true }] : [];
 		if (!canAct || state.inProject) return open;
-		return created.length ? [...open, { id: "create", label: "Create again…" }] : [{ id: "create", label: "Create spec…", primary: true }];
+		return created.length ? [...open, { id: "create", label: "Create again…" }] : [{ id: "create", label: "Write spec…", primary: true }];
 	}
 
 	/** What a card that made projects says: the latest one by name, and how many there are. */
 	function createdText(created: string[], latest: Project | null | undefined): string {
 		const what = latest === null ? "The project created from this card was deleted" : latest ? `Project "${latest.title}" ${latest.closed ? "was closed" : "created"}` : "Project created";
-		return created.length > 1 ? `${what} · ${created.length} projects created` : what;
+		return created.length > 1 ? `${what}, ${created.length} projects created` : what;
 	}
 
 	function specAction(message: ChatMessageDto, index: number, action: SpecAction, id: string, latest: Project | null | undefined) {
@@ -97,7 +97,7 @@
 				{@const latest = created.length ? state.project(created[created.length - 1]!) : undefined}
 				<ChatActionCard
 					state={created.length ? "created" : "offer"}
-					eyebrow={created.length ? "SPEC CREATED" : "CREATE SPEC"}
+					eyebrow={created.length ? "Spec created" : "Write spec"}
 					title={action.title}
 					text={specText(action)}
 					items={state.specBlocks(action)}
@@ -110,10 +110,10 @@
 			{:else if action.kind === "configure"}
 				<ChatActionCard
 					state="offer"
-					eyebrow="CHANGE A SETTING"
+					eyebrow="Change a setting"
 					title={action.label}
 					text={state.canManage ? action.text : `${action.text}\nA workspace owner or admin can change this.`}
-					actions={canAct && state.canManage ? [{ id: "open", label: "Open settings →", primary: true }] : []}
+					actions={canAct && state.canManage ? [{ id: "open", label: "Open settings", primary: true }] : []}
 					onaction={() => state.configure(action)}
 				/>
 			{:else if asSuggestion}
@@ -123,7 +123,7 @@
 				{@const sent = state.isSent(message, index, nth)}
 				<ChatActionCard
 					state={sent ? "sent" : canAct ? "form" : "offer"}
-					eyebrow={environment ? "MISSING IN THE ENVIRONMENT" : sent ? "SUGGESTED TO THE YARD TEAM" : "FEEDBACK"}
+					eyebrow={environment ? "Missing in the environment" : sent ? "Suggested to the Yard team" : "Feedback"}
 					title={sent ? draft.title : environment ? "Tell the Yard team what is missing" : "Suggest this to the Yard team"}
 					text={!canAct ? "Someone who can write in this chat can send it." : environment ? "It goes to the people who build Yard, with your name, your email and the details of this workspace's runner, so they can add it. Add anything that helps." : "It goes to the people who build Yard, with your name and email. Add anything that helps."}
 					formTitle={draft.title}
@@ -139,7 +139,7 @@
 				{@const name = integrationName(action.integration)}
 				<ChatActionCard
 					state="offer"
-					eyebrow="NOT AVAILABLE YET"
+					eyebrow="Not available yet"
 					title={`${name} cannot be connected yet`}
 					text={`Yard has no ${name} integration so far. Suggest it, and the Yard team hears that you need it.`}
 					actions={canAct ? [{ id: "suggest", label: "Suggest it", primary: true }] : []}
@@ -149,10 +149,10 @@
 				{@const connected = state.connected(action.target, action.integration)}
 				<ChatActionCard
 					state={connected ? "connected" : "offer"}
-					eyebrow="CONNECT"
+					eyebrow="Connect"
 					title={connectLabel(action)}
 					text={connected ? undefined : TEXT[action.target]}
-					actions={connected || !canAct ? [] : action.target === "agent" ? agentButtons() : [{ id: "go", label: `${connectLabel(action)} →`, primary: true }]}
+					actions={connected || !canAct ? [] : action.target === "agent" ? agentButtons() : [{ id: "go", label: connectLabel(action), primary: true }]}
 					busy={action.target === "agent" && state.accounts.busy ? `agent:${state.connecting}` : null}
 					onaction={(id, anchor) => connectAction(action, id, anchor)}
 				/>

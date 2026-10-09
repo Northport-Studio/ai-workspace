@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -48,8 +48,8 @@ code from repositories never run directly on the machine.
 
 Organization admins register runners:
 
-1. Open **Runners** in the organization's sidebar and choose **+ Register
-   runner**.
+1. Open the Runners page (**All runners** in the **Runners** menu of the
+   top bar) and choose **Register runner**.
 2. Give it a name.
 3. Pick how to install it: **macOS / Linux**, **Windows**, **Compose**, or
    **Installed** (for a machine that already has the `yard` CLI).
@@ -402,13 +402,15 @@ it when a runner does not behave as expected.
 
 With Sysbox installed on a Linux runner, `yard runner setup` also builds the
 Docker sidecar image, and each workspace on the runner can turn on
-**Settings → Runner → Docker inside containers** (workspace owners). Agents
+**Docker inside containers** in its settings, under **Runner** (workspace
+owners). Agents
 and terminals in that workspace's containers can then use `docker` and
 `docker compose`. They talk to a Docker daemon of the workspace's own, run in
 a sandboxed container next to them, never to the machine's Docker, and no
 container is ever privileged. A port a container publishes is reached at
 `docker:<port>`. Without Sysbox the switch is not shown. See the runner
-guide in the repository (`docs/runner.md` → Docker inside containers) for
+guide in the repository (the "Docker inside containers" section of
+`docs/runner.md`) for
 what the sandbox can touch.
 
 Both print JSON.
@@ -497,7 +499,7 @@ To fix a runner deployed this way:
 One server can run several compose runners, for example one per
 organization, or two for the same one. Each further runner needs:
 
-- **Its own token.** Register it in Yard (**Runners → Register runner**).
+- **Its own token.** Register it in Yard (**Register runner** on the Runners page).
 - **Its own deployment.** A separate Coolify or Portainer resource, or with
   plain compose its own project name. Without `-p`, `docker compose up` in
   the same folder replaces the first runner's container.

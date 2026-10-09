@@ -6,7 +6,7 @@ export function personHue(seed: string): number {
 }
 
 /** CSS value of a person's colour, for carets, cursors and selection outlines. */
-export const personColor = (seed: string): string => `var(--color-avatar-${personHue(seed)})`;
+export const personColor = (seed: string): string => `var(--avatar-${personHue(seed)})`;
 
 /** Only our own token references are accepted from other clients' awareness state. */
-export const isPersonColor = (value: unknown): value is string => typeof value === "string" && /^var\(--color-avatar-[1-6]\)$/.test(value);
+export const isPersonColor = (value: unknown): value is string => typeof value === "string" && /^var\(--avatar-[1-6]\)$/.test(value);

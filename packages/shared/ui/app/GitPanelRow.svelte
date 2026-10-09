@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cx } from "../cx.ts";
+	import Button from "../Button.svelte";
 
 	interface Props {
 		/** Repository, e.g. `northport/atlas`. */
@@ -18,20 +18,13 @@
 	let { repo, container, branch, additions, deletions, actionLabel, actionDisabled = false, onaction }: Props = $props();
 </script>
 
-<div class="flex items-center gap-[10px] rounded-[7px] bg-surface-2 px-[10px] py-[7px] font-mono text-[12px]">
-	<span class="min-w-0 flex-1 truncate text-fg-2" title="{repo} · {container}">{repo} · {container}</span>
-	<span class="min-w-0 truncate text-fg-4">{branch}</span>
-	<span class="flex-none text-green">+{additions}</span>
-	<span class="flex-none text-red">−{deletions}</span>
-	<button
-		type="button"
-		disabled={actionDisabled}
-		onclick={onaction}
-		class={cx(
-			"flex-none rounded-[5px] border border-line-3 bg-transparent px-[9px] py-[3px] font-sans text-[11px] text-fg transition-colors duration-100 hover:bg-white/4",
-			actionDisabled && "opacity-50",
-		)}
-	>
-		{actionLabel}
-	</button>
+<div class="flex items-center gap-2.5 rounded-control bg-surface px-2.5 py-1.5 text-small">
+	<span class="flex min-w-0 flex-1 items-baseline gap-2" title="{repo}, {container}">
+		<span class="min-w-0 truncate font-mono text-fg">{repo}</span>
+		<span class="min-w-0 truncate text-fg-muted">{container}</span>
+	</span>
+	<span class="min-w-0 truncate font-mono text-fg-muted">{branch}</span>
+	<span class="flex-none font-mono text-ok-text" aria-label="{additions} lines added">+{additions}</span>
+	<span class="flex-none font-mono text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
+	<Button variant="secondary" size="sm" disabled={actionDisabled} onclick={() => onaction()}>{actionLabel}</Button>
 </div>

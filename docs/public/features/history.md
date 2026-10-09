@@ -2,9 +2,10 @@
 title: History
 slug: features/history
 description: How a workspace saves every change to git, and how to save by hand, look back and revert.
-section: Features
+section: How-to
+group: Run a project
 order: 11
-updated: 2026-10-05
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/workspace/WorkspaceFooter.svelte
   - apps/web/src/lib/workspace/CommitDiffOverlay.svelte
@@ -19,12 +20,12 @@ covers:
 ---
 
 Everything in a workspace is plain files in a git repository on its runner:
-notes as Markdown, uploads as they are, and the layout of the canvas. Every
+notes as Markdown, uploads as they are, and the layout of the board. Every
 change is saved there, so you can always look back and go back.
 
 ## Everything is git
 
-The workspace's history covers its canvas, its notes, its uploaded files and
+The workspace's history covers its board, its notes, its uploaded files and
 its groups. Changes made by people and by agents end up in the same history,
 each entry with an author and a message.
 
@@ -33,7 +34,7 @@ own branch; see [repositories and git](repositories-and-git.md).
 
 ## Saving happens by itself
 
-You never have to save the canvas. Yard collects your changes and saves them
+You never have to save the board. Yard collects your changes and saves them
 as one history entry 20 seconds after you stop editing. While changes are
 waiting, the footer shows an amber **● N unsaved** chip.
 
@@ -49,14 +50,14 @@ changes are kept and can be saved once it is back.
 ## Looking back
 
 The footer's left end shows the current entry, for example
-`a1b2c3d · main ▾`. Click it to open **Workspace history**: the latest
+"a1b2c3d on main". Click it to open **Workspace history**: the latest
 entries, each with its short id, message and age. Click an entry to see what
 it changed, file by file.
 
 ## Reverting
 
 Every entry except the current one has **Revert**. Yard asks first, then
-puts the canvas back to how it was at that entry. The revert is saved as a
+puts the board back to how it was at that entry. The revert is saved as a
 new entry, so nothing in the history is lost, and you can revert the revert.
 
 Viewers cannot revert, and history is not available while the runner is
@@ -64,7 +65,7 @@ offline.
 
 ## Undo reaches into history
 
-**Undo** on the canvas (`⌘/Ctrl+Z`) first takes back your own steps in this
+**Undo** on the board (`⌘/Ctrl+Z`) first takes back your own steps in this
 session. Keep going and it reaches saved entries made by others or by
 agents, undoing each as a new entry. A message names what was undone, and
 **Redo** puts it back. Typing inside a note has the note's own Undo while the
@@ -88,8 +89,8 @@ versions and keep one, the other, or both.
 ## Keeping a copy elsewhere
 
 A workspace owner can push every history entry to a GitHub repository, as a
-backup or to read it elsewhere. Open **Workspace settings → General**, and
-under **History remote** click **Choose repository**. The list shows the
+backup or to read it elsewhere. Open **Workspace settings**, choose
+**General**, and under **History remote** click **Choose repository**. The list shows the
 repositories of your organization's GitHub connection that your own GitHub
 account can see; search it, pick one, and click **Save**. Entries go to the
 branch `yard/` followed by the workspace's name. Click **Remove** and save

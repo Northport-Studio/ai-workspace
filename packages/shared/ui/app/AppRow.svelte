@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { StatusTone } from "../Status.svelte";
+
 	export type AppRowState = "pending" | "fetching" | "building" | "starting" | "running" | "sleeping" | "stopped" | "error";
 	export type AppRowLayer = "org" | "workspace" | "project";
 	export type AppRowBusy = "start" | "stop" | "restart" | "reset" | "promote" | null;
@@ -12,40 +14,39 @@
 		href?: string;
 	}
 
-	/** Pill tone and words for an instance state; null is an app that was never started. */
-	export function appStateInfo(state: AppRowState | null): { label: string; tone: "green" | "amber" | "red" | "muted" | "accent"; working: boolean } {
+	/** Status tone and words for an instance state; null is an app that was never started. */
+	export function appStateInfo(state: AppRowState | null): { label: string; tone: StatusTone; working: boolean } {
 		switch (state) {
 			case "running":
-				return { label: "running", tone: "green", working: false };
+				return { label: "Running", tone: "ok", working: false };
 			case "pending":
 			case "fetching":
 			case "building":
 			case "starting":
-				return { label: state, tone: "amber", working: true };
+				return { label: state.charAt(0).toUpperCase() + state.slice(1), tone: "info", working: true };
 			case "sleeping":
-				return { label: "sleeping", tone: "accent", working: false };
+				return { label: "Sleeping", tone: "neutral", working: false };
 			case "error":
-				return { label: "failed", tone: "red", working: false };
+				return { label: "Failed", tone: "danger", working: false };
 			case "stopped":
-				return { label: "stopped", tone: "muted", working: false };
+				return { label: "Stopped", tone: "neutral", working: false };
 			default:
-				return { label: "not started", tone: "muted", working: false };
+				return { label: "Not started", tone: "neutral", working: false };
 		}
 	}
 </script>
 
 <script lang="ts">
-	import { cx } from "../cx.ts";
 	import Button from "../Button.svelte";
-	import Pill from "../Pill.svelte";
-	import Spinner from "../Spinner.svelte";
+	import Status from "../Status.svelte";
+	import Tag from "../Tag.svelte";
 
 	interface Props {
 		name: string;
 		repo: string;
 		/** `service`, `static`, `dockerfile` or `database`. */
 		kind: string;
-		/** `postgres 16`, `bun run start · :3000`: what it runs, in a few words. */
+		/** `postgres 16`, `bun run start :3000`: what it runs, in a few words. */
 		detail?: string;
 		state: AppRowState | null;
 		error?: string | null;
@@ -87,72 +88,66 @@
 	/** A database needs no source, so a missing checkout does not stop it. */
 	const cannotStart = $derived(blocked || notOnBranch || (noWorktree && !database));
 	const startTitle = $derived(notOnBranch ? `This branch lacks ${missing.join(", ")}. Merge the branch that adds it first.` : noWorktree && !database ? "The project has no writable checkout of this repository." : blocked ? "Apps cannot start right now." : undefined);
-	const LAYER_TONES: Record<AppRowLayer, string> = {
-		org: "bg-paper-fill text-ink-3",
-		workspace: "bg-paper-fill text-ink-2",
-		project: "bg-accent/15 text-paper-accent",
-	};
+	const LAYERS: Record<AppRowLayer, string> = { org: "Organization", workspace: "Workspace", project: "Project" };
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 </script>
 
 <!-- One app of a project: its state, its hosted URLs and what can be done with it. -->
-<div class="flex flex-col gap-[8px] rounded-[11px] border border-paper-line-2 bg-paper-white px-[12px] py-[10px] text-ink" data-app-row="{repo}/{name}" data-app-state={state ?? "none"} data-app-source={source}>
-	<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px]">
-		<span class="flex min-w-0 flex-[1_1_160px] items-baseline gap-[8px]">
-			<span class="min-w-0 truncate font-mono text-[13px] font-semibold">{name}</span>
-			<span class="flex-none font-mono text-[11px] text-ink-5">{kind}</span>
+<div class="flex flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" data-app-row="{repo}/{name}" data-app-state={state ?? "none"} data-app-source={source}>
+	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+		<span class="flex min-w-0 flex-[1_1_160px] items-center gap-2">
+			<span class="min-w-0 truncate text-body font-semibold">{name}</span>
+			<Tag>{kind.charAt(0).toUpperCase() + kind.slice(1)}</Tag>
 		</span>
-		<span class={cx("flex-none rounded-[4px] px-[6px] py-[2px] font-mono text-[10px] tracking-[.04em] uppercase", LAYER_TONES[source])} title={overrides ? `Replaces the ${overrides} app of the same name` : `Set up in the ${source} layer`} data-app-layer={source}>
-			{source}{overrides ? ` · over ${overrides}` : ""}
+		<span class="inline-flex" title={overrides ? `Replaces the ${overrides} app of the same name` : `Set up in the ${source} layer`} data-app-layer={source}>
+			<Tag>{LAYERS[source]}{overrides ? `, replaces ${LAYERS[overrides].toLowerCase()}` : ""}</Tag>
 		</span>
 		{#if notOnBranch}
-			<span title={`Missing on this branch: ${missing.join(", ")}`} data-app-missing><Pill tone="amber" round>Not on this branch</Pill></span>
+			<span title={`Missing on this branch: ${missing.join(", ")}`} data-app-missing><Status tone="warn" label="Not on this branch" /></span>
 		{:else}
-			<Pill tone={info.tone} round class="inline-flex items-center gap-[5px]">
-				{#if info.working}<Spinner size={7} tone="current" />{/if}{info.label}
-			</Pill>
+			<Status tone={info.tone} label={info.label} />
 		{/if}
 	</div>
 
 	{#if detail}
-		<span class="truncate font-mono text-[11.5px] text-ink-4">{detail}</span>
+		<span class="truncate font-mono text-small text-fg-muted">{detail}</span>
 	{/if}
 
 	{#if urls.length && state === "running"}
-		<div class="flex flex-col gap-[3px]" data-app-urls>
+		<div class="flex flex-col gap-1" data-app-urls>
 			{#each urls as link (link.port)}
-				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-[8px] text-[12px] text-paper-accent no-underline hover:underline">
-					{#if urls.length > 1}<span class="flex-none font-mono text-[10.5px] text-ink-5">{link.port}</span>{/if}
+				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-2 text-small text-accent-text no-underline hover:underline">
+					{#if urls.length > 1}<span class="flex-none font-mono text-small text-fg-muted">{link.port}</span>{/if}
 					<span class="min-w-0 truncate font-mono">{shortUrl(link.url)}</span>
-					{#if link.visibility === "team"}<span class="flex-none text-[10.5px] text-ink-5">team</span>{/if}
+					{#if link.visibility === "team"}<span class="flex-none text-small text-fg-muted">Team only</span>{/if}
 				</a>
 			{/each}
 		</div>
 	{/if}
 
 	{#if state === "error" && error}
-		<p class="m-0 line-clamp-3 font-mono text-[11.5px] leading-[1.45] text-paper-red" data-app-error>{error}</p>
+		<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
 	{/if}
 
 	{#if !readOnly}
-		<div class="flex flex-wrap items-center gap-[6px]">
+		<div class="flex flex-wrap items-center gap-1.5">
 			{#if live}
-				<Button variant="outline" size="xs" loading={busy === "stop"} disabled={!!busy} onclick={() => onstop?.()}>Stop</Button>
+				<Button variant="secondary" size="sm" loading={busy === "stop"} disabled={!!busy} onclick={() => onstop?.()}>Stop</Button>
 			{:else}
 				<span title={startTitle} class="inline-flex">
-					<Button variant="primary" size="xs" loading={busy === "start"} disabled={cannotStart || !!busy} onclick={() => onstart?.()}>Start</Button>
+					<Button variant="primary" size="sm" loading={busy === "start"} disabled={cannotStart || !!busy} onclick={() => onstart?.()}>Start</Button>
 				</span>
 			{/if}
-			<Button variant="outline" size="xs" loading={busy === "restart"} disabled={!!busy || cannotStart || !(state === "running" || state === "error" || state === "sleeping")} onclick={() => onrestart?.()}>Restart</Button>
-			<Button variant={active === "logs" ? "soft" : "ghost"} size="xs" onclick={() => onlogs?.()}>Logs</Button>
+			<Button variant="secondary" size="sm" loading={busy === "restart"} disabled={!!busy || cannotStart || !(state === "running" || state === "error" || state === "sleeping")} onclick={() => onrestart?.()}>Restart</Button>
+			<Button variant={active === "logs" ? "secondary" : "ghost"} size="sm" onclick={() => onlogs?.()}>Logs</Button>
 			{#if database && onbrowse}
-				<Button variant={active === "data" ? "soft" : "ghost"} size="xs" disabled={state !== "running"} title={state === "running" ? undefined : "Start the database to browse it."} onclick={() => onbrowse()}>Browse data</Button>
+				<Button variant={active === "data" ? "secondary" : "ghost"} size="sm" disabled={state !== "running"} title={state === "running" ? undefined : "Start the database to browse it."} onclick={() => onbrowse()}>Browse data</Button>
 			{/if}
 			<span class="flex-1"></span>
-			{#if onreset && state}<Button variant="ghost" size="xs" disabled={!!busy} onclick={() => onreset()}>Reset…</Button>{/if}
-			{#if onedit}<Button variant="ghost" size="xs" onclick={() => onedit()}>Edit</Button>{/if}
+			{#if onreset && state}<Button variant="ghost" size="sm" disabled={!!busy} onclick={() => onreset()}>Reset…</Button>{/if}
+			{#if onedit}<Button variant="ghost" size="sm" onclick={() => onedit()}>Edit</Button>{/if}
 			{#if source === "project" && onpromote}
-				<Button variant="ghost" size="xs" loading={busy === "promote"} disabled={!!busy} onclick={() => onpromote()}>Promote to workspace</Button>
+				<Button variant="ghost" size="sm" loading={busy === "promote"} disabled={!!busy} onclick={() => onpromote()}>Promote to workspace</Button>
 			{/if}
 		</div>
 	{/if}

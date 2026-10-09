@@ -18,7 +18,7 @@
 <SettingsSection title="Running processes" description="Everything running inside a container of this workspace. Killing a process stops it at once; an agent that was using it sees it end.">
 	{#snippet aside()}
 		{#if processes.allowed && processes.live}
-			<Button variant="ghost" size="xs" loading={processes.loading} onclick={() => processes.load()}>Refresh</Button>
+			<Button variant="ghost" size="sm" loading={processes.loading} onclick={() => processes.load()}>Refresh</Button>
 		{/if}
 	{/snippet}
 
@@ -50,10 +50,10 @@
 
 <SettingsSection title="Stop all containers" description="Stops the workspace's container and every project's, with the agents, terminals and processes in them. Nothing on disk is touched, and each container starts again the next time it is used.">
 	{#snippet aside()}
-		<Button variant="outline" size="xs" disabled={!processes.canStopAll} loading={processes.stoppingAll} onclick={() => (processes.stopAllAsked = true)}><span data-stop-all>Stop all</span></Button>
+		<Button variant="secondary" size="sm" disabled={!processes.canStopAll} loading={processes.stoppingAll} onclick={() => (processes.stopAllAsked = true)}><span data-stop-all>Stop all</span></Button>
 	{/snippet}
 	{#if !processes.canStopAll}
-		<p class="m-0 text-[11.5px] leading-[1.5] text-fg-5">{processes.live ? "Workspace owners can do this." : "The runner is offline."}</p>
+		<p class="m-0 text-small text-fg-muted">{processes.live ? "Workspace owners can do this." : "The runner is offline."}</p>
 	{/if}
 </SettingsSection>
 

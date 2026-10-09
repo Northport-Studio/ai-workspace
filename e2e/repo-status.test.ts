@@ -10,9 +10,12 @@ import { journey, openCanvas, TOP } from "./helpers.ts";
  */
 let e2e: E2E;
 let page: Page;
+/** When the canvas opened: its repository block asked for a fetch then. */
+let openedAt = 0;
 
 beforeAll(async () => {
 	e2e = await startE2E();
+	openedAt = Date.now();
 	page = await openCanvas(e2e, "alex");
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -23,11 +26,13 @@ describe("the repository block", () => {
 	test(
 		"a fetch cut off by the runner going away shows the runner offline, and clears by itself when the runner is back",
 		journey("repo-status", () => [page], async () => {
-			const block = page.locator(TOP).filter({ has: page.getByText("REPO", { exact: true }) }).filter({ hasText: "northport/atlas" }).first();
+			const block = page.locator(TOP).filter({ has: page.getByText("Repository", { exact: true }) }).filter({ hasText: "northport/atlas" }).first();
 			await block.waitFor({ timeout: 15_000 });
 			expect(await block.locator("[data-repo-error]").count()).toBe(0);
 			const atlas = async () => (await e2e.api<{ repos: (Mounted & { repo: { slug: string } })[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/repos`)).repos.find((r) => r.repo.slug === "atlas")!;
 
+			// The block on screen fetched when the canvas opened, and the API skips another fetch for 30 s after one: wait that out.
+			await new Promise((resolve) => setTimeout(resolve, Math.max(0, openedAt + 31_000 - Date.now())));
 			// A fetch is under way when the runner goes: it stops answering, then its connection drops.
 			e2e.stack.runner.freeze();
 			const fetching = e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/repos/${e2e.seeded.repos!.atlas!.id}/fetch`, { method: "POST" }).catch(() => null);

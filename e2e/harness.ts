@@ -200,8 +200,12 @@ async function boot(): Promise<E2E> {
 			context.on("page", (page) => {
 				page.on("console", (msg) => {
 					if (msg.type() === "error") errors.push(`${who ?? "anon"}: ${msg.text()}`);
+					if (msg.type() === "error" && process.env.E2E_TRACE) console.log("E2E_TRACE console", page.url(), JSON.stringify(msg.location()), msg.text(), msg.args().length);
 				});
-				page.on("pageerror", (err) => errors.push(`${who ?? "anon"}: ${String(err)}`));
+				page.on("pageerror", (err) => {
+					errors.push(`${who ?? "anon"}: ${String(err)}`);
+					if (process.env.E2E_TRACE) console.log("E2E_TRACE pageerror", page.url(), err.stack);
+				});
 			});
 			contexts.push(context);
 			return context;
@@ -339,8 +343,8 @@ export async function blockActionNames(bar: Locator): Promise<string[]> {
 	return names;
 }
 
-/** "Add ▾" in a canvas toolbar, then what to add: Note, Link, Repository or Group. */
+/** "More ▾" (the Add menu) in a canvas toolbar, then what to add: Note, Link, Repository or Group. */
 export async function addOnCanvas(tools: Locator, what: "Note" | "Link" | "Repository" | "Group"): Promise<void> {
-	await tools.getByRole("button", { name: "Add", exact: true }).click();
+	await tools.locator("[data-tool='add']").click();
 	await tools.page().getByRole("menu", { name: "Add" }).getByRole("menuitem", { name: what, exact: true }).click();
 }

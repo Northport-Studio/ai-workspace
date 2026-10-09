@@ -8,11 +8,11 @@ export interface SampleBlock {
 
 /** Sample blocks to point the agent at; nothing is sent anywhere. */
 export const BLOCKS: SampleBlock[] = [
-	{ id: "ds", label: "Design system", kind: "GROUP" },
-	{ id: "spec", label: "Bulk select spec", kind: "NOTE" },
-	{ id: "repo", label: "northport/atlas", kind: "REPO" },
-	{ id: "grid", label: "src/assets/Grid.tsx", kind: "FILE" },
-	{ id: "sketch", label: "selection-sketch.png", kind: "IMAGE" },
+	{ id: "ds", label: "Design system", kind: "Group" },
+	{ id: "spec", label: "Bulk select spec", kind: "Note" },
+	{ id: "repo", label: "northport/atlas", kind: "Repository" },
+	{ id: "grid", label: "src/assets/Grid.tsx", kind: "File" },
+	{ id: "sketch", label: "selection-sketch.png", kind: "Image" },
 ];
 
 /**

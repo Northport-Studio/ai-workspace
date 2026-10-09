@@ -7,7 +7,7 @@ import { goto } from "$app/navigation";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
 
@@ -21,6 +21,8 @@ export interface PaletteContext {
 	newWorkspace: () => void;
 	share: () => void;
 	signOut: () => void;
+	/** On organisation pages (no session): the organisation's workspaces, to open one. */
+	workspaces?: () => WorkspaceDto[];
 }
 
 /** How many projects are suggested before anything is typed. */
@@ -78,7 +80,7 @@ export class CommandPalette {
 		const session = this.context.session();
 		const orgSlug = this.context.orgSlug();
 		const workspace = session?.workspace;
-		if (!session || !workspace) return [];
+		if (!session || !workspace) return this.#orgCommands(orgSlug);
 		const base = `/${orgSlug}/w/${workspace.slug}`;
 		const commands: PaletteCommand[] = [];
 
@@ -98,15 +100,15 @@ export class CommandPalette {
 
 		// ── Settings ───────────────────────────────────────────────────
 		for (const tab of SETTINGS_TABS) {
-			commands.push({ id: `settings:${tab.value}`, section: "Settings", title: `Workspace settings · ${tab.label}`, keywords: "workspace settings", run: () => void openSettings(tab.value) });
+			commands.push({ id: `settings:${tab.value}`, section: "Settings", title: `Workspace settings: ${tab.label}`, keywords: "workspace settings", run: () => void openSettings(tab.value) });
 		}
 		if (this.context.orgAdmin()) {
 			for (const page of SETTINGS_SECTIONS) {
-				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organization settings · ${page.label}`, keywords: "organization org settings", run: () => void goto(`/${orgSlug}/settings/${page.id}`) });
+				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organization settings: ${page.label}`, keywords: "organization org settings", run: () => void goto(`/${orgSlug}/settings/${page.id}`) });
 			}
 		}
 		for (const page of ACCOUNT_SECTIONS) {
-			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings · ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
+			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
 		}
 		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines", run: () => void goto(`/${orgSlug}/runners`) });
 		commands.push({ id: "hosters", section: "Settings", title: "Hosters", keywords: "organization apps hosting", run: () => void goto(`/${orgSlug}/hosters`) });
@@ -116,22 +118,44 @@ export class CommandPalette {
 		if (session.canEdit) {
 			action("new-note", "New note", () => session.addNote(), { keywords: "add block canvas" });
 			action("new-tree", "New tree", () => void session.addTree(), { keywords: "add block canvas outline hierarchy mind map", suggested: false });
-			action("create-spec", "Create spec", () => this.#createSpec(session), { keywords: "new project" });
+			action("create-spec", "Write spec", () => this.#createSpec(session), { keywords: "create new project" });
 		}
 		action("connect-repo", "Connect repository", () => void openConnectRepos(), { keywords: "github git repo" });
-		action("new-workspace", "New workspace", () => this.context.newWorkspace());
+		action("new-workspace", "Create workspace", () => this.context.newWorkspace());
 		action("share", "Share workspace", () => this.context.share(), { keywords: "invite people access" });
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
 		action("sidebar", layout.leftOpen ? "Hide sidebar" : "Show sidebar", () => layout.toggleLeft(), { keywords: "projects panel left", suggested: false });
-		action("chat", layout.rightOpen ? "Hide chat" : "Show chat", () => layout.setRightOpen(!layout.rightOpen), { keywords: "agent panel right", suggested: false });
-		action("canvas", "Go to the workspace canvas", () => void goto(base), { keywords: "home", suggested: false });
+		action("chat", layout.chat === "open" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
+		action("canvas", "Go to the board", () => void goto(base), { keywords: "home", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });
 		return commands;
 	}
 
-	/** "Create spec": from the selected blocks, or from the pinned ones when nothing is selected. */
+	/** Organisation pages: open a workspace, go to a settings page, create a workspace, sign out. */
+	#orgCommands(orgSlug: string): PaletteCommand[] {
+		const commands: PaletteCommand[] = [];
+		(this.context.workspaces?.() ?? []).forEach((ws, i) => {
+			commands.push({ id: `workspace:${ws.id}`, section: "Workspaces", title: ws.name, hint: ws.runner?.name, keywords: "workspace open", suggested: i < RECENT_PROJECTS, run: () => void goto(`/${orgSlug}/w/${ws.slug}`) });
+		});
+		if (this.context.orgAdmin()) {
+			for (const page of SETTINGS_SECTIONS) {
+				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organisation settings: ${page.label}`, keywords: "organization org settings", run: () => void goto(`/${orgSlug}/settings/${page.id}`) });
+			}
+		}
+		for (const page of ACCOUNT_SECTIONS) {
+			commands.push({ id: `account:${page.id}`, section: "Settings", title: `Account settings: ${page.label}`, keywords: "account profile", run: () => void goto(page.path) });
+		}
+		commands.push({ id: "runners", section: "Settings", title: "Runners", keywords: "organization machines", run: () => void goto(`/${orgSlug}/runners`) });
+		commands.push({ id: "hosters", section: "Settings", title: "Hosters", keywords: "organization apps hosting", run: () => void goto(`/${orgSlug}/hosters`) });
+		commands.push({ id: "action:new-workspace", section: "Actions", title: "Create workspace", suggested: true, run: () => this.context.newWorkspace() });
+		commands.push({ id: "action:shortcuts", section: "Actions", title: "Keyboard shortcuts", keywords: "hotkeys keys help", run: () => void goto(HOTKEYS_DOCS) });
+		commands.push({ id: "action:signout", section: "Actions", title: "Sign out", keywords: "log out logout", run: () => this.context.signOut() });
+		return commands;
+	}
+
+	/** "Write spec": from the selected blocks, or from the pinned ones when nothing is selected. */
 	#createSpec(session: WorkspaceSession): void {
 		const selected = session.contextBlocks;
 		if (selected.length > 0) return session.createSpec(selected, session.openContainerDto?.slug ?? null);

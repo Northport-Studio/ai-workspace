@@ -3,26 +3,32 @@
 
 	interface Props {
 		name: IconName;
+		/** 20px is the set's size; 16px inline in small text. */
 		size?: number;
 		class?: string;
-		/** Filled glyphs (e.g. the GitHub mark) instead of strokes. */
-		filled?: boolean;
+		/** Accessible name for an icon that carries meaning on its own (a status icon without a word next to it). */
+		label?: string;
 	}
 
-	let { name, size = 16, class: klass = "", filled = name === "github" }: Props = $props();
+	let { name, size = 20, class: klass = "", label }: Props = $props();
+	// The set is drawn on a 24-unit grid; the stroke stays 1.5px whatever size the icon is drawn at.
+	const stroke = $derived((1.5 * 24) / size);
 </script>
 
 <svg
 	class={klass}
 	width={size}
 	height={size}
-	viewBox="0 0 16 16"
-	fill={filled ? "currentColor" : "none"}
-	stroke={filled ? "none" : "currentColor"}
-	stroke-width="1.5"
+	viewBox="0 0 24 24"
+	fill="none"
+	stroke="currentColor"
+	stroke-width={stroke}
 	stroke-linecap="round"
 	stroke-linejoin="round"
-	aria-hidden="true"
+	role={label ? "img" : undefined}
+	aria-label={label}
+	aria-hidden={label ? undefined : "true"}
+	focusable="false"
 >
-	<path d={ICONS[name]} />
+	{@html ICONS[name]}
 </svg>

@@ -22,12 +22,12 @@
 <div
 	data-drop-ghost
 	class={cx(
-		"pointer-events-none absolute z-[9] flex flex-col gap-[4px] overflow-hidden rounded-[12px] border-[1.5px] border-dashed px-[12px] py-[10px] leading-[normal] shadow-toolbar transition-colors duration-100",
-		tone === "drop" ? "border-accent bg-[color-mix(in_srgb,var(--color-accent)_16%,var(--color-surface-3))]" : "border-line-strong bg-surface-3 opacity-80",
+		"pointer-events-none absolute z-[9] flex flex-col gap-1 overflow-hidden rounded-panel border-2 border-dashed px-3 py-2.5 transition-colors duration-150",
+		tone === "drop" ? "border-focus bg-accent-subtle" : "border-line-strong bg-surface",
 	)}
 	style="left:{x}px;top:{y}px;width:{width}px;height:{height}px"
 	role="status"
 >
-	<span class="truncate text-[12.5px] font-semibold text-fg">{title}</span>
-	<span class={cx("text-[11px]", tone === "drop" ? "text-accent-text" : "text-fg-4")}>{hint}</span>
+	<span class="truncate text-body font-semibold text-fg">{title}</span>
+	<span class={cx("text-small", tone === "drop" ? "text-fg" : "text-fg-muted")}>{hint}</span>
 </div>

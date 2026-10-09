@@ -679,7 +679,7 @@ export class WorkspaceSession {
 	}
 
 	/**
-	 * "Create spec…" on an agent's spec card: the dialog, filled in with what the agent proposed. Blocks are looked up on the
+	 * "Write spec…" on an agent's spec card: the dialog, filled in with what the agent proposed. Blocks are looked up on the
 	 * workspace canvas; returns how many it does not have (gone, or the canvas is not the page shown). The canvas
 	 * selection is left as it is. `source` names the card, so it can say once the project is created.
 	 */
@@ -866,7 +866,7 @@ export class WorkspaceSession {
 		return true;
 	}
 
-	/** "Ask AI" on blocks: the chat opens with the question started. */
+	/** "Ask the agent" on blocks: the chat opens with the question started. */
 	askAbout(blockIds: string[]): void {
 		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
 		this.layout.setRightOpen(true);
@@ -887,8 +887,8 @@ export class WorkspaceSession {
 	 * being written, so it stays closed there and "Show chat" shows that the agent is working instead.
 	 */
 	showAgentWork(): void {
-		if (this.layout.rightOpen || window.innerWidth < OVERLAY_BELOW) return;
-		this.layout.setRightOpen(true);
+		if (this.layout.chat === "open" || window.innerWidth < OVERLAY_BELOW) return;
+		this.layout.setChat("open");
 	}
 
 	/** Everyone's chats where the sidebar is: the workspace's, or the open container's. */
@@ -1003,7 +1003,7 @@ export class WorkspaceSession {
 			return new Map([...(session.conflicts?.blocksOf(container) ?? new Map()).entries()].map(([blockId, conflict]) => [blockId, { id: conflict.id, path: conflict.path }]));
 		},
 		openConflict: (id) => session.openConflict(id),
-		// The projects, open and closed, and what each links: the workspace canvas draws its "IN N PROJECTS" and "DONE IN" badges from these.
+		// The projects, open and closed, and what each links: the workspace canvas draws its "In N projects" and "Done in" labels from these.
 		get projects() {
 			const state = session.containerState;
 			return [...(state?.items ?? []), ...(state?.closed ?? [])].map((item) => {

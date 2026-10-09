@@ -190,7 +190,7 @@ describe("the yard command in a box", () => {
 			return { code: await proc.exited, out, err };
 		};
 		const read = JSON.parse((await yard("spec", "status", "--json")).out);
-		expect(read).toMatchObject({ ok: true, data: { status: "draft", label: "DRAFT", criteria: { done: 0, open: expect.any(Number) }, pending: null } });
+		expect(read).toMatchObject({ ok: true, data: { status: "draft", label: "Draft", criteria: { done: 0, open: expect.any(Number) }, pending: null } });
 		const total = read.data.criteria.total as number;
 		expect(total).toBeGreaterThan(0);
 		expect((await yard("spec", "status")).out.trim()).toBe(`Draft · 0/${total} criteria ticked`);

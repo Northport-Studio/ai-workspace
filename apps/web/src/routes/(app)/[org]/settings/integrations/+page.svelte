@@ -19,10 +19,10 @@
 <svelte:head><title>Integrations · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
-	<div class="contents" data-page="settings-integrations">
+	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-integrations">
 		<IntegrationsPanel
 			{integrations}
-			description="Services connected for everyone in {org.name}. A member who has connected their own key under Account → Integrations uses theirs instead."
+			description="Services connected for everyone in {org.name}. A member who has connected their own key under Integrations in their account uses theirs instead."
 			readOnlyText="Only org admins can connect or change it."
 		/>
 		<McpServersPanel {servers} description="MCP servers every member's agent turns get. Only org admins add or change them; a member's own server of the same name wins." />

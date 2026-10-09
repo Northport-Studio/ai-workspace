@@ -37,23 +37,24 @@
 	const numberWidth = $derived(`max(24px, ${String(lines[lines.length - 1]?.n ?? 1).length}ch)`);
 </script>
 
-<div class="hljs-host overflow-auto py-[8px] font-mono text-[12.5px] leading-[1.85] text-fg-3">
+<div class="hljs-host overflow-auto py-2 font-mono text-small text-fg-muted">
 	<div class={wrap ? "" : "w-max min-w-full"}>
 		{#each lines as line (line.n)}
 			{@const selected = selection !== null && within(line.n, selection)}
 			{@const marked = !selected && highlighted.some((range) => within(line.n, range))}
 			<div
 				class={cx(
-					"flex gap-[14px] px-[14px]",
-					selected && "bg-accent/14 shadow-[inset_3px_0_0_var(--color-accent)]",
-					marked && "bg-accent/8 shadow-[inset_2px_0_0_color-mix(in_srgb,var(--color-accent-text)_50%,transparent)]",
+					// 24px lines: each line number is a button, and a target is at least 24px tall.
+					"flex gap-[14px] px-[14px] leading-6",
+					selected && "bg-accent-subtle",
+					marked && "bg-surface-active",
 				)}
 			>
 				<button
 					type="button"
 					aria-label="Line {line.n}"
 					aria-pressed={selected}
-					class={cx("flex-none border-none bg-transparent p-0 text-right font-mono text-[12px]", selected ? "text-accent-text" : "text-fg-8 hover:text-fg-4")}
+					class={cx("min-h-6 flex-none border-none bg-transparent p-0 text-right font-mono text-small leading-6", selected ? "text-accent-text" : "text-fg-muted hover:text-fg")}
 					style="width:{numberWidth}"
 					onclick={(event) => onlineclick(line.n, event)}
 				>

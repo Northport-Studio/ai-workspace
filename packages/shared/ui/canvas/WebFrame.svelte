@@ -15,7 +15,7 @@
 		interactive?: boolean;
 		/** Changing it loads the page again. */
 		reload?: number;
-		/** "Open ↗" on the notice: the address in a tab of its own. */
+		/** "Open" on the notice: the address in a tab of its own. */
 		onopen?: () => void;
 	}
 
@@ -33,7 +33,7 @@
 	const SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
 </script>
 
-<div class="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-input" data-web-frame={src && !notice ? "page" : "notice"}>
+<div class="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-bg" data-web-frame={src && !notice ? "page" : "notice"}>
 	{#if src && !notice}
 		{#key `${src}#${reload}`}
 			<iframe
@@ -43,7 +43,7 @@
 				referrerpolicy="no-referrer"
 				loading="lazy"
 				inert={!interactive}
-				class="h-full w-full flex-1 border-0 bg-surface-3"
+				class="h-full w-full flex-1 border-0 bg-surface"
 				style:pointer-events={interactive ? "auto" : "none"}
 			></iframe>
 		{/key}
@@ -52,11 +52,11 @@
 			<div class="absolute inset-0" data-web-cover aria-hidden="true"></div>
 		{/if}
 	{:else}
-		<div class="flex flex-1 flex-col items-center justify-center gap-[10px] p-[16px] text-center" data-web-notice>
-			<Icon name="lock" size={16} class="text-fg-5" />
-			<span class="max-w-[320px] text-[12.5px] leading-[1.45] text-fg-3">{notice ?? "There is no page to show."}</span>
+		<div class="flex flex-1 flex-col items-center justify-center gap-2.5 p-4 text-center" data-web-notice>
+			<Icon name="lock" size={20} class="text-fg-muted" />
+			<span class="max-w-[320px] text-small text-fg-muted">{notice ?? "There is no page to show."}</span>
 			{#if onopen}
-				<button type="button" class="rounded-[7px] border border-line-3 bg-transparent px-[10px] py-[5px] text-[12px] text-fg-2 hover:bg-hover-3 hover:text-fg" onclick={() => onopen()}>Open ↗</button>
+				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" onclick={() => onopen()}>Open<Icon name="external" size={16} class="text-fg-muted" /></button>
 			{/if}
 		</div>
 	{/if}

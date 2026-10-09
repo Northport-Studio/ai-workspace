@@ -20,7 +20,7 @@
 		name: string;
 		/** Where it is, as a terminal shows it: `~/atlas/web/src/components`. */
 		location: string;
-		/** Language, lines and size: `TypeScript · 182 lines · 5.4 KB`. */
+		/** Language, lines and size: `TypeScript, 182 lines, 5.4 KB`. */
 		meta?: string;
 		status: "loading" | "ready" | "binary" | "error";
 		lines?: FilePeekLine[];
@@ -38,16 +38,16 @@
 
 	let { anchor, name, location, meta, status, lines = [], mark, image, error, inline = false, onenter, onleave }: Props = $props();
 
-	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-[8px] border border-line-2 bg-surface-3 text-fg shadow-popover";
+	const CARD = "w-[360px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay";
 </script>
 
 {#snippet body()}
 	<div class="flex min-w-0 items-start gap-[8px] border-b border-line px-[10px] py-[8px]">
-		<Icon name="file" size={13} class="mt-[2px] flex-none text-fg-4" />
+		<Icon name="file" size={16} class="mt-0.5 flex-none text-fg-muted" />
 		<div class="flex min-w-0 flex-1 flex-col gap-[1px]">
-			<span class="truncate font-mono text-[12px] text-fg">{name}</span>
-			<span class="truncate text-[11px] text-fg-4" title={location}>{location}</span>
-			{#if meta}<span class="truncate text-[10.5px] text-fg-5">{meta}</span>{/if}
+			<span class="truncate font-mono text-small text-fg">{name}</span>
+			<span class="truncate font-mono text-small text-fg-muted" title={location}>{location}</span>
+			{#if meta}<span class="truncate text-small text-fg-muted">{meta}</span>{/if}
 		</div>
 	</div>
 	{#if status === "loading"}
@@ -58,20 +58,20 @@
 		</div>
 	{:else if status === "ready"}
 		{#if lines.length}
-			<pre class="hljs-host m-0 max-h-[180px] overflow-hidden py-[6px] font-mono text-[11px] leading-[16px]"><code class="flex flex-col">{#each lines as line (line.n)}<span class={cx("flex min-w-0 gap-[10px] px-[10px]", line.n === mark && "bg-accent/12")}><span class="w-[28px] flex-none select-none text-right text-fg-5">{line.n}</span><span class="min-w-0 whitespace-pre text-fg-2"><!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped or highlighted by the caller -->{@html line.html}</span></span>{/each}</code></pre>
+			<pre class="hljs-host m-0 max-h-[180px] overflow-hidden py-[6px] font-mono text-small"><code class="flex flex-col">{#each lines as line (line.n)}<span class={cx("flex min-w-0 gap-[10px] px-[10px]", line.n === mark && "bg-accent-subtle")}><span class="w-[28px] flex-none select-none text-right text-fg-muted">{line.n}</span><span class="min-w-0 whitespace-pre text-fg"><!-- eslint-disable-next-line svelte/no-at-html-tags -- escaped or highlighted by the caller -->{@html line.html}</span></span>{/each}</code></pre>
 		{:else}
-			<p class="m-0 px-[10px] py-[10px] text-[11.5px] text-fg-4">Empty file</p>
+			<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">Empty file</p>
 		{/if}
 	{:else if status === "binary"}
 		{#if image}
-			<div class="grid place-items-center bg-bg px-[10px] py-[10px]"><img src={image} alt={name} class="max-h-[160px] max-w-full rounded-[4px] object-contain" /></div>
+			<div class="grid place-items-center bg-bg px-[10px] py-[10px]"><img src={image} alt={name} class="max-h-[160px] max-w-full rounded-control object-contain" /></div>
 		{:else}
-			<p class="m-0 px-[10px] py-[10px] text-[11.5px] text-fg-4">Binary file</p>
+			<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">Binary file</p>
 		{/if}
 	{:else}
-		<p class="m-0 px-[10px] py-[10px] text-[11.5px] text-fg-4">{error || "Could not read the file."}</p>
+		<p class="m-0 px-[10px] py-[10px] text-small text-fg-muted">{error || "Could not read the file."}</p>
 	{/if}
-	<div class="border-t border-line px-[10px] py-[5px] text-[10.5px] text-fg-5">Click to open{mark ? ` · line ${mark}` : ""}</div>
+	<div class="border-t border-line px-[10px] py-[5px] text-small text-fg-muted">Click to open{mark ? ` at line ${mark}` : ""}</div>
 {/snippet}
 
 {#if inline}

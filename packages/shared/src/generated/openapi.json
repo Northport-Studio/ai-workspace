@@ -55,6 +55,9 @@
 					"isAdmin": {
 						"type": "boolean"
 					},
+					"pendingApproval": {
+						"type": "boolean"
+					},
 					"twoFactor": {
 						"type": "object",
 						"properties": {
@@ -101,6 +104,7 @@
 					"name",
 					"emailVerified",
 					"isAdmin",
+					"pendingApproval",
 					"twoFactor",
 					"createdAt"
 				]
@@ -4876,10 +4880,14 @@
 				"properties": {
 					"github": {
 						"type": "boolean"
+					},
+					"earlyAccess": {
+						"type": "boolean"
 					}
 				},
 				"required": [
-					"github"
+					"github",
+					"earlyAccess"
 				]
 			},
 			"GithubSigninBody": {
@@ -11811,6 +11819,9 @@
 					"disabled": {
 						"type": "boolean"
 					},
+					"approved": {
+						"type": "boolean"
+					},
 					"sessions": {
 						"type": "integer"
 					},
@@ -11828,6 +11839,7 @@
 					"isAdmin",
 					"isOwner",
 					"disabled",
+					"approved",
 					"sessions",
 					"orgs",
 					"createdAt"
@@ -11841,6 +11853,12 @@
 					},
 					"disabled": {
 						"type": "boolean"
+					},
+					"approved": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
 					}
 				}
 			},
@@ -12243,6 +12261,9 @@
 					},
 					"directTickets": {
 						"type": "boolean"
+					},
+					"signupRequiresApproval": {
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -12252,7 +12273,19 @@
 					"storage",
 					"githubApp",
 					"masterKey",
-					"directTickets"
+					"directTickets",
+					"signupRequiresApproval"
+				]
+			},
+			"UpdateAdminSignupBody": {
+				"type": "object",
+				"properties": {
+					"requiresApproval": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"requiresApproval"
 				]
 			}
 		},
@@ -28291,7 +28324,7 @@
 				"tags": [
 					"auth"
 				],
-				"summary": "Ways to sign in besides a password",
+				"summary": "Ways to sign in besides a password, and whether sign-up asks for early access",
 				"responses": {
 					"200": {
 						"description": "OK",
@@ -45924,7 +45957,7 @@
 				"tags": [
 					"admin"
 				],
-				"summary": "People on this instance (instance admins)",
+				"summary": "People on this instance; `status=waiting` lists who waits for early access (instance admins)",
 				"parameters": [
 					{
 						"schema": {
@@ -45933,6 +45966,17 @@
 						},
 						"required": false,
 						"name": "q",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"waiting"
+							]
+						},
+						"required": false,
+						"name": "status",
 						"in": "query"
 					}
 				],
@@ -46026,7 +46070,7 @@
 				"tags": [
 					"admin"
 				],
-				"summary": "Make someone an admin or not (the owner), disable or enable them (instance admins)",
+				"summary": "Make someone an admin or not (the owner), disable or enable them, let them in to early access (instance admins)",
 				"parameters": [
 					{
 						"schema": {
@@ -46761,6 +46805,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/AdminSystem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/settings/signup": {
+			"put": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Turn early access on or off: whether new accounts wait for an admin (instance admins)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateAdminSignupBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/UpdateAdminSignupBody"
 								}
 							}
 						}

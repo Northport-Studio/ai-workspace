@@ -1,16 +1,11 @@
 <script lang="ts" module>
-	export type ButtonVariant =
-		| "primary"
-		| "light"
-		| "outline"
-		| "ghost"
-		| "soft"
-		| "danger"
-		| "danger-outline"
-		| "ink"
-		| "amber"
-		| "on-done";
-	export type ButtonSize = "xs" | "sm" | "md" | "lg";
+	/**
+	 * `primary` is the one accent-filled action of a view: never more than one per view. `secondary` is bordered,
+	 * `ghost` has no border until hovered, `danger` is for actions that destroy something.
+	 */
+	export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+	/** `lg` 44px (every primary action is), `md` 36px, `sm` 32px for toolbars and dense rows. */
+	export type ButtonSize = "sm" | "md" | "lg";
 </script>
 
 <script lang="ts">
@@ -30,13 +25,15 @@
 		/** Stretch to the container width. */
 		full?: boolean;
 		title?: string;
+		/** When the visible text is not the whole name (a count, a shortcut). */
+		label?: string;
 		class?: string;
 		onclick?: (event: MouseEvent) => void;
 		children: Snippet;
 	}
 
 	let {
-		variant = "primary",
+		variant = "secondary",
 		size = "md",
 		href,
 		external = false,
@@ -45,49 +42,44 @@
 		loading = false,
 		full = false,
 		title,
+		label,
 		class: klass = "",
 		onclick,
 		children,
 	}: Props = $props();
 
 	const VARIANTS: Record<ButtonVariant, string> = {
-		primary: "bg-accent text-white font-semibold hover:brightness-110",
-		light: "bg-fg text-on-light font-semibold hover:brightness-95",
-		outline: "border border-line-strong text-fg hover:bg-white/4",
-		ghost: "text-fg-3 hover:text-fg hover:bg-white/4",
-		soft: "bg-hover-3 text-fg hover:brightness-115",
-		danger: "bg-red-solid text-white font-semibold hover:brightness-110",
-		"danger-outline": "border border-red-tint/40 text-red-text hover:bg-red-tint/10",
-		ink: "bg-accent-strong text-white font-semibold hover:brightness-110",
-		amber: "bg-amber-solid text-on-light font-semibold hover:brightness-105",
-		"on-done": "border border-white/30 text-white hover:bg-white/10",
+		primary: "border border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover",
+		secondary: "border border-line-strong bg-surface text-fg hover:bg-surface-hover",
+		ghost: "border border-transparent text-fg hover:bg-surface-hover",
+		danger: "border border-danger bg-danger text-accent-contrast hover:opacity-90",
 	};
 
 	const SIZES: Record<ButtonSize, string> = {
-		xs: "px-[9px] py-[4px] rounded-[6px] text-[11.5px]",
-		sm: "px-[13px] py-[8px] rounded-[8px] text-[12.5px]",
-		md: "px-[16px] py-[10px] rounded-[9px] text-[13.5px]",
-		lg: "px-[20px] py-[13px] rounded-[10px] text-[14.5px]",
+		sm: "h-8 px-3 text-small",
+		md: "h-9 px-3.5 text-body",
+		lg: "h-11 px-[18px] text-body",
 	};
 
 	const classes = $derived(
 		cx(
-			"inline-flex items-center justify-center gap-[7px] whitespace-nowrap transition-[filter,background-color,color] duration-100 select-none",
+			"inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium no-underline transition-colors duration-150 select-none",
 			VARIANTS[variant],
-			SIZES[size],
+			// A primary action is always 44px tall, whatever row it sits in.
+			variant === "primary" ? SIZES.lg : SIZES[size],
 			full && "w-full",
-			(disabled || loading) && "opacity-55 pointer-events-none",
+			(disabled || loading) && "opacity-60 pointer-events-none",
 			klass,
 		),
 	);
 </script>
 
 {#if href}
-	<a {href} {title} class={classes} aria-disabled={disabled || undefined} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} {onclick}>
-		{#if loading}<Spinner size={10} tone="current" />{/if}{@render children()}
+	<a {href} {title} aria-label={label} class={classes} aria-disabled={disabled || undefined} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} {onclick}>
+		{#if loading}<Spinner size={14} tone="current" />{/if}{@render children()}
 	</a>
 {:else}
-	<button {type} {title} class={classes} disabled={disabled || loading} {onclick}>
-		{#if loading}<Spinner size={10} tone="current" />{/if}{@render children()}
+	<button {type} {title} aria-label={label} class={classes} disabled={disabled || loading} aria-busy={loading || undefined} {onclick}>
+		{#if loading}<Spinner size={14} tone="current" />{/if}{@render children()}
 	</button>
 {/if}

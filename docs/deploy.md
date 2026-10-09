@@ -147,6 +147,29 @@ is the admin, and the API warns at boot while that is possible.
 `IGNORE_INITIAL_ADMIN=force` allows it anywhere; use it only on a trusted
 network.
 
+## Early access
+
+With early access on, the sign-up form says **Join early access** (except
+for someone coming from an organization invite), and a new account (email or
+GitHub sign-up) is created and verified as usual, but waits: it reaches only
+its own account settings and a "You're on the early access list" screen
+(`/early-access`), and every other API call (organizations,
+workspaces, API keys, the CLI, runners) answers `403 pending_approval`. An
+instance admin lets people in under **People → Waiting** on `/admin/users`
+(**Approve**): the change is in the audit log, the person gets a "You're in"
+email, and their open session works at once.
+
+- Someone who accepts an organization invite is let in by accepting it.
+- Instance admins and the owner are always in, so the first person can still
+  claim a fresh instance.
+- Everyone who had an account before early access existed was approved by the
+  migration that added it.
+
+The setting is `signup.requiresApproval`, toggled under **Early access** on
+`/admin/system`; it is stored in the database, not in the environment, and a
+new instance starts with it off. Turning it off lets new sign-ups straight in; people
+already waiting stay waiting until approved.
+
 ## Email
 
 Verification codes, invite links and notifications go through one of four

@@ -3,14 +3,14 @@
 	import { cx } from "../cx.ts";
 
 	interface Props {
-		/** Mono path bar on top, e.g. "/containers/bulk-select/spec.md". */
+		/** Path bar on top (mono), e.g. "/containers/bulk-select/spec.md". */
 		path?: string;
 		/** Children fill the pane without padding or scrolling (Files and Git tabs lay themselves out). */
 		flush?: boolean;
 		class?: string;
 		children: Snippet;
 		/**
-		 * Bottom area below the scrolling body, with a fade into the paper (the spec action bar).
+		 * Bottom area below the scrolling body, divided from it by a line (the spec action bar).
 		 * It takes at most half the pane and scrolls on its own, so the body always stays readable.
 		 */
 		footer?: Snippet;
@@ -19,20 +19,21 @@
 	let { path, flush = false, class: klass = "", children, footer }: Props = $props();
 </script>
 
-<div class={cx("paper flex min-h-0 min-w-0 flex-col bg-paper text-ink", klass)}>
+<div class={cx("paper flex min-h-0 min-w-0 flex-col bg-surface text-fg", klass)}>
 	{#if path}
-		<div class="flex-none truncate border-b border-paper-line px-[14px] py-[8px] font-mono text-[11px] text-ink-5">{path}</div>
+		<div class="flex-none truncate border-b border-line px-3.5 py-2 font-mono text-small text-fg-muted">{path}</div>
 	{/if}
 	{#if flush}
 		<div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
 	{:else}
-		<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-paper-body>
-			<div class="flex flex-1 flex-col gap-[8px] px-[26px] py-[22px]">{@render children()}</div>
+		<!-- Focusable so the keyboard can scroll it, also when it holds nothing else that takes focus. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="flex min-h-0 flex-1 flex-col overflow-auto" role="region" aria-label={path ?? "Content"} tabindex="0" data-paper-body>
+			<div class="flex flex-1 flex-col gap-2 px-6 py-5">{@render children()}</div>
 		</div>
 		{#if footer}
-			<div class="relative flex max-h-[50%] min-h-0 flex-none flex-col" data-paper-footer>
-				<div class="pointer-events-none absolute inset-x-0 -top-[18px] h-[18px] bg-gradient-to-b from-paper/0 to-paper" aria-hidden="true"></div>
-				<div class="min-h-0 overflow-auto bg-paper px-[16px] pt-[4px] pb-[14px]">{@render footer()}</div>
+			<div class="relative flex max-h-[50%] min-h-0 flex-none flex-col border-t border-line" data-paper-footer>
+				<div class="min-h-0 overflow-auto bg-surface px-4 pt-2 pb-3.5">{@render footer()}</div>
 			</div>
 		{/if}
 	{/if}

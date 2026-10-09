@@ -22,7 +22,7 @@
 </script>
 
 <script lang="ts">
-	import { cx, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
+	import { cx, Icon, Menu, MenuDivider, MenuItem } from "@yard/shared/ui";
 
 	interface Props {
 		/** The block handle the menu hangs off. */
@@ -63,7 +63,7 @@
 
 {#snippet glyph(text: string)}
 	<!-- Letters in the mono face; the marks (bullet, box, quote) larger, as they are drawn in a note. -->
-	<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-[5px] bg-hover-3 text-fg-3", /^[\w.<>/]+$/.test(text) ? "font-mono text-[10.5px]" : "text-[14px] leading-none")} aria-hidden="true">{text}</span>
+	<span class={cx("grid h-[20px] w-[24px] flex-none place-items-center rounded-control bg-surface-active text-fg-muted", /^[\w.<>/]+$/.test(text) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{text}</span>
 {/snippet}
 
 <Menu {anchor} placement="bottom-start" width={216} label="Block options" {onclose}>
@@ -73,8 +73,8 @@
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div class="contents" onclick={(event) => event.stopPropagation()}>
 				<MenuItem onselect={() => (turning = false)}>
-					{#snippet leading()}<span class="w-[24px] flex-none text-center text-fg-4" aria-hidden="true">‹</span>{/snippet}
-					<span class="text-fg-3">Turn into</span>
+					{#snippet leading()}<span class="grid w-[24px] flex-none place-items-center text-fg-muted" aria-hidden="true"><Icon name="chevron-left" size={16} /></span>{/snippet}
+					<span class="text-fg-muted">Turn into</span>
 				</MenuItem>
 			</div>
 			<MenuDivider />
@@ -91,8 +91,8 @@
 					<MenuItem onselect={() => (turning = true)}>
 						<span class="flex items-center gap-[8px]">
 							<span class="min-w-0 flex-1">Turn into</span>
-							<span class="truncate text-[11.5px] text-fg-4">{KIND_LABEL[target.kind]}</span>
-							<span class="text-fg-4" aria-hidden="true">›</span>
+							<span class="truncate text-small text-fg-muted">{KIND_LABEL[target.kind]}</span>
+							<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
 						</span>
 					</MenuItem>
 				</div>

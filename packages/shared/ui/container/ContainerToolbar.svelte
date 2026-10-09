@@ -3,28 +3,29 @@
 </script>
 
 <script lang="ts">
-	import StatusDot from "../StatusDot.svelte";
-	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria, type ContainerStatusInfo } from "../app/container-status.ts";
+	import Icon from "../Icon.svelte";
+	import Status from "../Status.svelte";
+	import { containerStatusInfo, type ContainerAgentState, type ContainerStatusCriteria } from "../app/container-status.ts";
 	import { cx } from "../cx.ts";
 
 	interface Props {
 		title: string;
 		status: ContainerToolbarStatus;
-		/** The project skips the spec ("Work →"): it reads SETTING UP while it is created. */
+		/** The project skips the spec: it reads "Setting up" while it is created. */
 		direct?: boolean;
-		/** What the agent is doing: with the status it decides the pill (WORKING only while it runs, a done project's agent at it again included; NEEDS INPUT, ERROR, STOPPED otherwise). */
+		/** What the agent is doing: with the status it decides the status (Working only while it runs, a done project's agent at it again included; Needs input, Failed, Stopped otherwise). */
 		agentState: ContainerAgentState;
-		/** The spec's criteria: a done project with some still open (and not accepted) reads N/M · K OPEN. */
+		/** The spec's criteria: a done project with some still open (and not accepted) says how many are open. */
 		criteria?: ContainerStatusCriteria | null;
-		/** Tooltip on the status pill: why the agent stopped. */
+		/** Tooltip on the status: why the agent stopped. */
 		statusTitle?: string;
-		/** Agent line, e.g. "agent running · step 3/6". Hidden when empty. */
+		/** Agent line, e.g. "Agent running, step 3 of 6". Hidden when empty. */
 		agentText?: string;
 		additions: number;
 		deletions: number;
 		/** Worktrees, e.g. "atlas @ ctr/bulk-select": in the tooltip of the line counts. */
 		worktrees: string[];
-		/** Shows a "←" back to the workspace. Leave it out while the sidebar, whose workspace row goes there too, is on screen. */
+		/** Shows a back button to the workspace. Leave it out while the sidebar, whose workspace row goes there too, is on screen. */
 		onback?: () => void;
 		/** Makes the title editable: called with the new title on Enter or blur. */
 		ontitle?: (title: string) => void;
@@ -36,7 +37,7 @@
 		renameHint?: string;
 		/** Positioning from the page (it sits in the row of the view tabs). */
 		class?: string;
-		/** Shows a "⋯" button at the right end; the parent hangs the project's menu (chat log, close, delete…) off the anchor. */
+		/** Shows a "Project menu" button at the right end; the parent hangs the project's menu (chat log, close, delete…) off the anchor. */
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
@@ -71,33 +72,26 @@
 	}
 
 	const info = $derived(containerStatusInfo(status, { direct, agentState, criteria }));
-	const TONES: Record<ContainerStatusInfo["tone"], string> = {
-		accent: "bg-accent/18 text-accent-text",
-		amber: "bg-amber-tint/16 text-amber",
-		green: "bg-green-tint/14 text-green",
-		red: "bg-red-tint/14 text-red",
-		muted: "bg-hover text-fg-3",
-	};
 
-	const BUTTON = "inline-grid h-[28px] flex-none place-items-center rounded-[7px] border-none bg-transparent px-[8px] text-[12px] text-fg-3 transition-colors duration-100 hover:bg-hover-2 hover:text-fg";
+	const BUTTON = "inline-grid h-8 min-w-8 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg";
 	const lines = $derived([`+${additions} −${deletions}`, ...worktrees].join("\n"));
 </script>
 
 <!-- The open project in one compact row, beside the view tabs: back, title, stage, what the agent does, changed lines and the menu. -->
-<div class={cx("flex h-[36px] min-w-0 max-w-full flex-none items-center gap-[8px] rounded-[10px] border border-line-soft bg-surface-3 p-[3px] text-fg", !onback && "pl-[10px]", klass)} data-project-bar>
+<div class={cx("flex h-10 min-w-0 max-w-full flex-none items-center gap-2 rounded-panel border border-line bg-surface p-1 text-fg", !onback && "pl-3", klass)} data-project-bar>
 	{#if onback}
-		<button type="button" class={cx(BUTTON, "px-[7px] font-mono")} title="Back to the workspace" aria-label="Back to the workspace" onclick={() => onback()}>←</button>
+		<button type="button" class={BUTTON} aria-label="Back to the workspace" data-tip="Back to the workspace" onclick={() => onback()}><Icon name="arrow-left" size={16} /></button>
 	{/if}
 	{#if ontitle}
 		<!-- Sized by its text (the hidden twin), up to a limit. -->
-		<span class="relative inline-grid min-w-[40px] max-w-[240px] text-[13px] font-semibold">
+		<span class="relative inline-grid min-w-10 max-w-[240px] text-body font-semibold">
 			<span class="invisible col-start-1 row-start-1 truncate whitespace-pre" aria-hidden="true">{(draft ?? title) || " "}</span>
 			<input
 				value={draft ?? title}
 				aria-label="Project title"
 				maxlength="80"
 				size="1"
-				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-[4px] border-none bg-transparent p-0 font-semibold text-fg outline-none hover:bg-white/4 focus:bg-input"
+				class="col-start-1 row-start-1 w-full min-w-0 truncate rounded-control border-none bg-transparent p-0 font-semibold text-fg hover:bg-surface-hover focus:bg-bg"
 				bind:this={titleInput}
 				oninput={(e) => (draft = e.currentTarget.value)}
 				onfocus={() => (editing = true)}
@@ -105,25 +99,25 @@
 				onkeydown={titleKey}
 			/>
 			{#if editing && renameHint}
-				<span class="absolute left-0 top-full z-20 mt-[9px] whitespace-nowrap rounded-[6px] border border-line-2 bg-surface-3 px-[8px] py-[4px] text-[11px] font-normal text-fg-3 shadow-lg" data-rename-hint>{renameHint}</span>
+				<span class="absolute left-0 top-full z-20 mt-2 whitespace-nowrap rounded-panel border border-line bg-surface px-3 py-1.5 text-small font-normal text-fg-muted shadow-overlay" data-rename-hint>{renameHint}</span>
 			{/if}
 		</span>
 	{:else}
-		<span class="min-w-0 max-w-[240px] truncate text-[13px] font-semibold">{title}</span>
+		<span class="min-w-0 max-w-[240px] truncate text-body font-semibold">{title}</span>
 	{/if}
-	<span class={cx("flex-none whitespace-nowrap rounded-full px-[7px] py-[2px] font-mono text-[10.5px]", TONES[info.tone], (info.kind === "working" || info.kind === "background") && "bg-accent/20")} title={statusTitle} data-status-pill={info.kind}>{info.label}</span>
+	<span class="flex flex-none" data-status-pill={info.kind}><Status tone={info.tone} label={info.label} title={statusTitle} /></span>
 	{#if agentText}
-		<span class="flex min-w-0 max-w-[220px] items-center gap-[6px] whitespace-nowrap font-mono text-[10.5px] text-accent-text" title={agentText}>
-			<StatusDot tone="accent" size={7} halo /><span class="min-w-0 truncate">{agentText}</span>
+		<span class="flex min-w-0 max-w-[220px] items-center gap-1.5 whitespace-nowrap text-small text-info-text" title={agentText}>
+			<Icon name="loader" size={14} class="flex-none" /><span class="min-w-0 truncate">{agentText}</span>
 		</span>
 	{/if}
-	<span class="flex-none whitespace-nowrap font-mono text-[10.5px]" title={lines} data-project-lines>
-		<span class="text-green">+{additions}</span>
-		<span class="text-red">−{deletions}</span>
+	<span class="flex-none whitespace-nowrap text-small tabular-nums" title={lines} data-project-lines>
+		<span class="text-ok-text">+{additions}</span>
+		<span class="text-danger-text">−{deletions}</span>
 	</span>
 	{#if onmenu}
-		<button type="button" aria-label="Project menu" aria-haspopup="menu" title="Project menu" class={cx(BUTTON, "font-mono")} onclick={(event) => onmenu(event.currentTarget)}>⋯</button>
+		<button type="button" aria-label="Project menu" aria-haspopup="menu" data-tip="Project menu" class={BUTTON} onclick={(event) => onmenu(event.currentTarget)}><Icon name="dots" size={16} /></button>
 	{:else}
-		<span class="w-[4px] flex-none"></span>
+		<span class="w-1 flex-none"></span>
 	{/if}
 </div>

@@ -15204,7 +15204,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ways to sign in besides a password */
+        /** Ways to sign in besides a password, and whether sign-up asks for early access */
         get: {
             parameters: {
                 query?: never;
@@ -31175,11 +31175,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** People on this instance (instance admins) */
+        /** People on this instance; `status=waiting` lists who waits for early access (instance admins) */
         get: {
             parameters: {
                 query?: {
                     q?: string;
+                    status?: "waiting";
                 };
                 header?: never;
                 path?: never;
@@ -31275,7 +31276,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Make someone an admin or not (the owner), disable or enable them (instance admins) */
+        /** Make someone an admin or not (the owner), disable or enable them, let them in to early access (instance admins) */
         patch: {
             parameters: {
                 query?: never;
@@ -32016,6 +32017,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/settings/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turn early access on or off: whether new accounts wait for an admin (instance admins) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAdminSignupBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UpdateAdminSignupBody"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -32035,6 +32130,7 @@ export interface components {
             name: string;
             emailVerified: boolean;
             isAdmin: boolean;
+            pendingApproval: boolean;
             twoFactor: {
                 totp: boolean;
                 email: boolean;
@@ -33127,6 +33223,7 @@ export interface components {
         };
         AuthProviders: {
             github: boolean;
+            earlyAccess: boolean;
         };
         GithubSigninBody: {
             next?: string;
@@ -34742,6 +34839,7 @@ export interface components {
             isAdmin: boolean;
             isOwner: boolean;
             disabled: boolean;
+            approved: boolean;
             sessions: number;
             orgs: number;
             createdAt: string;
@@ -34749,6 +34847,8 @@ export interface components {
         UpdateAdminUserBody: {
             isAdmin?: boolean;
             disabled?: boolean;
+            /** @enum {boolean} */
+            approved?: true;
         };
         AdminRunner: {
             id: string;
@@ -34842,6 +34942,10 @@ export interface components {
             /** @enum {string} */
             masterKey: "env" | "file";
             directTickets: boolean;
+            signupRequiresApproval: boolean;
+        };
+        UpdateAdminSignupBody: {
+            requiresApproval: boolean;
         };
     };
     responses: never;

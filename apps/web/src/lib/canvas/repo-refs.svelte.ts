@@ -22,18 +22,18 @@ function ago(iso: string, now = Date.now()): string {
 
 function pullRow(pull: RepoPullInfo): RepoRefRow {
 	const tags: RepoRefRow["tags"] = [];
-	if (pull.draft) tags.push({ label: "draft", tone: "muted" });
-	if (pull.mergeable === "conflicting") tags.push({ label: "conflicts", tone: "amber" });
-	if (pull.checks === "failure") tags.push({ label: "checks failing", tone: "red" });
-	else if (pull.checks === "pending") tags.push({ label: "checks running", tone: "muted" });
-	else if (pull.checks === "success") tags.push({ label: "checks passed", tone: "green" });
+	if (pull.draft) tags.push({ label: "Draft", tone: "neutral" });
+	if (pull.mergeable === "conflicting") tags.push({ label: "Conflicts", tone: "danger" });
+	if (pull.checks === "failure") tags.push({ label: "Checks failing", tone: "danger" });
+	else if (pull.checks === "pending") tags.push({ label: "Checks running", tone: "info" });
+	else if (pull.checks === "success") tags.push({ label: "Checks passed", tone: "ok" });
 	return {
 		id: `pr:${pull.number}`,
 		number: pull.number,
 		title: pull.title,
 		branch: pull.branch,
 		url: pull.url,
-		meta: [pull.author, `into ${pull.base}`, ago(pull.updatedAt)].filter(Boolean).join(" · "),
+		meta: [pull.author, `into ${pull.base}`, ago(pull.updatedAt)].filter(Boolean).join(", "),
 		tags,
 		...(pull.fork ? { blocked: "From a fork: its branch is not in this repository, so no project can push to it." } : {}),
 	};

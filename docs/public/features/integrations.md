@@ -2,7 +2,8 @@
 title: Integrations
 slug: features/integrations
 description: Connect outside services such as Mistral and Luma with your own key or your organization's, generate images and video on the canvas, and give agents tools through MCP servers.
-section: Features
+section: How-to
+group: Connect and configure
 order: 18
 updated: 2026-10-08
 covers:
@@ -32,9 +33,9 @@ covers:
 Integrations connect Yard to outside services with a key, and give agents
 more tools. There are two places to add them:
 
-- **Account → Integrations**: your own keys and MCP servers. Only you use
-  them.
-- **Settings → Integrations** in an organization: keys and MCP servers for
+- **Integrations** in your account settings: your own keys and MCP servers.
+  Only you use them.
+- **Integrations** in an organization's settings: keys and MCP servers for
   everyone in it. Org admins connect and remove them; members see what is
   connected.
 
@@ -46,7 +47,7 @@ lists services Yard may connect later as **Coming soon**.
 
 [Mistral](https://console.mistral.ai/api-keys)'s Voxtral turns speech into
 text. With a Mistral key, the microphone button in the chat composer and in
-**Create spec** records what you say and, when you press it again, writes
+the **Write spec** dialog records what you say and, when you press it again, writes
 the text into the field. It works in any browser that can record audio.
 Without a key, dictation falls back to the browser's own speech recognition
 where there is one.
@@ -91,7 +92,7 @@ after it: with Luma connected, an agent turn gets a `luma` server with
 (`mcp__luma__generate_image` in Claude Code). What they make is placed on the
 canvas of the agent's project, or of the workspace. With nothing connected
 there is no such server; asked for an image, the agent offers a **Connect
-Luma** card that opens Account → Integrations.
+Luma** card that opens Integrations in your account settings.
 
 The server is `yard-mcp <service>` in the box, a bridge that knows no service:
 it hands each call to Yard over the runner, and Yard answers for the services

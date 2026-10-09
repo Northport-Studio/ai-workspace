@@ -67,6 +67,9 @@ beforeAll(async () => {
 	home = dirname(project);
 	mkdirSync(shots, { recursive: true });
 	page = await openCanvas(e2e, "alex");
+	// The chat floats over the right of every page, open at first; the review page wants its whole width, so it is minimised, as a person would.
+	await page.locator("[data-chat-window='open']").getByRole("button", { name: "Minimise chat" }).click();
+	await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 5000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -88,7 +91,7 @@ describe("a note two people saved from the same starting point", () => {
 			await page.locator(`[data-bid="${e2e.seeded.blocks!.brief}"]`).filter({ hasText: "(v2)" }).waitFor(T);
 
 			const badge = byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]");
-			await badge.filter({ hasText: "CONFLICT" }).waitFor(T);
+			await badge.filter({ hasText: "Conflict" }).waitFor(T);
 			await page.locator("[data-footer-conflicts]").filter({ hasText: "1 conflict" }).waitFor(T);
 			await badge.click();
 
@@ -124,7 +127,7 @@ describe("a note two people saved from the same starting point", () => {
 			// Back on the canvas the note has the result and no badge.
 			await page.locator("[data-view='conflicts'] a", { hasText: "Back to canvas" }).click();
 			await byId(page, e2e.seeded.blocks!.brief).filter({ hasText: "for big libraries" }).waitFor(T);
-			await expect(byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]").filter({ hasText: "CONFLICT" }).count()).resolves.toBe(0);
+			await expect(byId(page, e2e.seeded.blocks!.brief).locator("[data-block-badge]").filter({ hasText: "Conflict" }).count()).resolves.toBe(0);
 			await expect(page.locator("[data-footer-conflicts]").count()).resolves.toBe(0);
 		}),
 		90_000,
@@ -172,7 +175,7 @@ describe("a picture changed in a project and in the workspace", () => {
 			await phone.screenshot({ path: join(shots, "image-mobile.png"), fullPage: true });
 			await phone.close();
 
-			await view.getByRole("button", { name: "Keep incoming" }).click();
+			await view.getByRole("button", { name: "Keep theirs" }).click();
 			await page.locator("[data-conflicts-empty]").waitFor(T);
 			expect(await conflictsOpen()).toEqual([]);
 			expect(readFileSync(join(home, "uploads", "hero.png")).equals(projectVersion)).toBe(true);

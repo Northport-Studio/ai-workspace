@@ -1,10 +1,11 @@
 ---
 title: Notes
 slug: features/notes
-description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the canvas.
-section: Features
+description: Write notes made of blocks, attach images, files and links, and move pieces between notes and the board.
+section: How-to
+group: Plan on the board
 order: 2
-updated: 2026-10-06
+updated: 2026-10-08
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,19 +16,20 @@ covers:
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
 
-A note is a page of text on the [canvas](canvas.md). It is made of blocks in
+A note is a page of text on the [board](canvas.md). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and
 attachments such as an image, a file or a link card. Each note is saved as a
 Markdown file in the workspace, so agents can read and write it too.
 
 ## Writing a note
 
-Choose **Add → Note** in the canvas toolbar, or paste text onto the canvas.
-On the canvas a note shows its text, but you do not type there: a click
+Choose **Add** in the board toolbar, then **Note**, or paste text onto the
+board.
+On the board a note shows its text, but you do not type there: a click
 selects it. Double-click it, press `Enter`, or choose **Edit** in its action
-bar, and the note opens in a large panel over the canvas. **Close**, `Esc`
+bar, and the note opens in a large panel over the board. **Close**, `Esc`
 or a click outside the panel puts it away.
-On a narrow screen the note takes the whole canvas.
+On a narrow screen the note takes the whole board.
 
 Under the text, **+ Text**, **+ Heading**, **+ List**, **+ To-do** and
 **+ Image or file** add a block at the end. **Close** or `Esc` puts the note
@@ -75,22 +77,22 @@ below…** in a block's options. You can also paste an image or drop files
 straight onto the note. Uploaded files are stored in the workspace's
 `uploads/` folder.
 
-## Moving blocks between notes and the canvas
+## Moving blocks between notes and the board
 
 Blocks travel both ways:
 
-- Drag a block out of a note by its handle and let go on the canvas. Text
+- Drag a block out of a note by its handle and let go on the board. Text
   becomes a new note; an attachment becomes an image, file or link block.
 - Let go over another note and the block moves into that note.
-- Drag an image, file, link or note block from the canvas over a note and
+- Drag an image, file, link or note block from the board over a note and
   hold **Alt** (**Option** on a Mac). Hold it within a few pixels of the
   note's text for a moment and a line shows where it will go; let go and it
   becomes part of the note (a whole note's text is merged in) and leaves the
-  canvas. Without Alt the block is only moved, even when you let go on top of
+  board. Without Alt the block is only moved, even when you let go on top of
   a note; a label by the pointer says which will happen. **Merge into a
-  note** in the canvas settings sets how close it has to be.
+  note** in the board settings sets how close it has to be.
 
-Each move is a single step, so one Undo on the canvas takes it all back.
+Each move is a single step, so one Undo on the board takes it all back.
 
 ## Mentions
 
@@ -110,7 +112,7 @@ have is shown as missing.
 Several people can write in the same note at once. Everyone's changes appear
 as they type, and nothing is overwritten. If an agent changes a note's file
 while someone is typing in it, Yard merges the two. Changes are saved to the
-workspace's [history](history.md) like everything else on the canvas.
+workspace's [history](history.md) like everything else on the board.
 
 Viewers, and everyone while the runner is offline, can read notes but not
 change them.

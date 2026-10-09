@@ -25,24 +25,27 @@
 	let { lines, numbers = false, maxHeight, wrap = false }: Props = $props();
 
 	const ROWS = {
-		add: "bg-green-tint/10 text-fg",
-		del: "bg-red-tint/10 text-fg",
-		ctx: "text-fg-4",
-		hunk: "text-fg-5",
+		add: "bg-ok-bg text-fg",
+		del: "bg-danger-bg text-fg",
+		ctx: "text-fg-muted",
+		hunk: "text-fg-muted",
 	};
-	const SIGNS = { add: "+", del: "-", ctx: " ", hunk: " " };
-	const GUTTER = "w-[32px] flex-none select-none text-right text-fg-7";
+	const SIGNS = { add: "+", del: "−", ctx: " ", hunk: " " };
+	const SIGN_TONES = { add: "text-ok-text", del: "text-danger-text", ctx: "", hunk: "" };
+	const GUTTER = "w-8 flex-none select-none text-right text-fg-muted";
 </script>
 
-<div class="hljs-host overflow-auto bg-paper-panel py-[8px] font-mono text-[12px] leading-[1.75]" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
+<!-- Focusable so the keyboard can scroll it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div role="region" aria-label="Changes" tabindex="0" class="hljs-host overflow-auto bg-bg-subtle py-2 font-mono text-small" style={maxHeight ? `max-height:${maxHeight}px` : undefined}>
 	<div class={wrap ? "min-w-0" : "min-w-max"}>
 		{#each lines as line, i (i)}
-			<div class={cx("flex gap-[10px] px-[12px]", ROWS[line.type])}>
+			<div class={cx("flex gap-2.5 px-3", ROWS[line.type])}>
 				{#if numbers}
 					<span class={GUTTER}>{line.oldNo ?? ""}</span>
 					<span class={GUTTER}>{line.newNo ?? ""}</span>
 				{/if}
-				<span class="w-[10px] flex-none select-none">{SIGNS[line.type]}</span>
+				<span class={cx("w-2.5 flex-none select-none", SIGN_TONES[line.type])}>{SIGNS[line.type]}</span>
 				<span class={wrap ? "min-w-0 whitespace-pre-wrap break-words" : "whitespace-pre"}>{#if line.html !== undefined}{@html line.html}{:else}{line.text ?? ""}{/if}</span>
 			</div>
 		{/each}

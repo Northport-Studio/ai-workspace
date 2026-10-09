@@ -18,8 +18,8 @@
 	let { value, label, placeholder, rows = 3, disabled = false, bare = false, class: klass = "", oninput, onkeydown, onpaste }: Props = $props();
 </script>
 
-<label class="flex flex-col gap-[7px] text-[12.5px] text-fg-3">
-	{#if label}<span>{label}</span>{/if}
+<label class="flex flex-col gap-1.5 text-small text-fg">
+	{#if label}<span class="font-medium">{label}</span>{/if}
 	<textarea
 		{rows}
 		{placeholder}
@@ -29,8 +29,11 @@
 		{onkeydown}
 		{onpaste}
 		class={cx(
-			"w-full resize-none text-fg outline-none",
-			bare ? "border-none bg-transparent p-0" : "rounded-[9px] border border-line-3 bg-input p-[11px] text-[13.5px] leading-[1.6] focus:border-accent/70",
+			"w-full resize-none text-fg placeholder:text-fg-muted",
+			bare
+				? "border-none bg-transparent p-0 outline-none"
+				: "rounded-control border border-gray-9 bg-surface px-3 py-2 text-body transition-colors duration-150 focus:border-focus",
+			disabled && "opacity-60",
 			klass,
 		)}
 	></textarea>

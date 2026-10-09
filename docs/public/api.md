@@ -4,7 +4,7 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-10-05
+updated: 2026-10-08
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts
@@ -32,10 +32,10 @@ curl -H "Authorization: Bearer $YARD_API_KEY" https://api.useyard.app/v1/orgs
 ```
 
 - **Personal keys** (`yard_pk_…`) act as you, with the role you have now in
-  each organization. Create them in **Account → API keys**.
+  each organization. Create them under **Account settings**, **API keys**.
 - **Organization keys** (`yard_ok_…`) act for one organization only, with
   at most the role they were created with. Organization admins create them
-  in **Settings → API keys**.
+  under **Settings**, **API keys**.
 
 A key is shown once when it is created; only a hash is stored. Keys can
 expire, be rotated (the old secret keeps working for a grace period) and be

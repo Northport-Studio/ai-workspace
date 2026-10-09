@@ -1,6 +1,6 @@
 {
-  "id": "8441be1a-527f-4c8b-9f6a-093a1c7a9b90",
-  "prevId": "c4bf155b-29f7-41ee-9e31-65e0f300825f",
+  "id": "3c20bc91-5c90-4d23-80fe-9b87ff2a5732",
+  "prevId": "151298bd-a4d9-4827-9967-d49ebfd0141c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -475,6 +475,12 @@
         },
         "disabled_at": {
           "name": "disabled_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "approved_at": {
+          "name": "approved_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, setRole, toast } from "./helpers.ts";
+import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast } from "./helpers.ts";
 
 /**
  * The workspace settings dialog: its tabs and their addresses, the settings the old dialog had, limits,
@@ -180,7 +180,7 @@ describe("workspace settings", () => {
 			const runner = await show(alex, "runner", "Runner");
 			expect(await runner.locator("[data-runner-card]").getAttribute("data-online")).toBe("true");
 			expect(await runner.locator("[data-runner-card]").innerText()).toContain("northport-gpu-01");
-			expect(await runner.locator("[data-runner-card]").innerText()).toContain("online");
+			expect(await runner.locator("[data-runner-card]").innerText()).toContain("Connected");
 			await runner.locator("[data-runner-version]").waitFor(T);
 			expect(await runner.locator("[data-runner-version]").innerText()).toMatch(/^v\d+\.\d+/);
 			expect(await runner.locator("[data-runner-spec]").innerText()).toContain("direct · not containerized");
@@ -249,13 +249,13 @@ describe("workspace settings", () => {
 			try {
 				const resources = await openAt(alex, "resources");
 				await resources.locator("[data-usage='supported']").waitFor(T);
-				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "Memory kills (24 h)", "GPU · RTX 4090"]);
+				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "Memory kills (24 h)", "GPU (RTX 4090)"]);
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("5.4 GB");
 				// The peak of the container that went highest, and the day's memory kills with the newest command.
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("peak 4 GB");
 				const kills = resources.locator("[data-stat='Memory kills (24 h)']");
 				expect(await kills.innerText()).toContain("2");
-				expect(await kills.innerText()).toContain("last: bun run check · Bulk select for assets · 4m ago");
+				expect(await kills.innerText()).toContain("Last: bun run check in Bulk select for assets, 4m ago");
 				await kills.locator("[data-kills-limit]").click();
 				await until("the memory limit is in view", () => resources.locator("[data-limit-memory]").isVisible(), Boolean);
 				expect(await resources.locator("[data-stat='Network']").innerText()).toContain("↓ 4 GB");
@@ -278,13 +278,13 @@ describe("workspace settings", () => {
 				expect(await rows.nth(0).locator("[data-usage-kills]").count()).toBe(0);
 				// Nearly out of memory: the meter says so in words, not by colour alone.
 				expect(await theirs.locator("[data-meter='RAM']").getAttribute("data-level")).toBe("critical");
-				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("near limit");
+				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("Near limit");
 				expect(await rows.nth(0).locator("[data-meter='RAM']").getAttribute("data-level")).toBe("ok");
 
 				// It is read again by itself, and the trend grows a point each time.
 				const seen = reads;
 				await until("another reading", () => reads, (n) => n > seen, 12_000);
-				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("live · every 5 s");
+				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live, every 5 s");
 				await until("the CPU trend has a line", () => resources.locator("[data-stat='CPU'] [data-sparkline] path").count(), (n) => n === 2);
 			} finally {
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/usage`);
@@ -428,8 +428,9 @@ describe("workspace settings", () => {
 			const second = await closedProject("Pricing survey");
 			const third = await closedProject("Onboarding copy");
 
-			// From the sidebar: Closed → Manage… opens the Projects tab.
-			await alex.locator("[data-closed-section] button").click();
+			// From the projects panel: Closed projects → Manage closed projects opens the Projects tab.
+			await showProjects(alex);
+			await alex.locator("button[data-closed-section]").click();
 			await alex.locator("[data-closed-manage]").click();
 			const projects = panel(alex, "projects");
 			await projects.waitFor(T);
@@ -439,18 +440,19 @@ describe("workspace settings", () => {
 			const open = projects.locator("[data-open-project]");
 			expect(await open.evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
 			expect(await open.first().innerText()).toContain("Bulk select for assets");
-			expect(await open.first().innerText()).toContain("DRAFT");
+			expect(await open.first().innerText()).toContain("Draft");
 			// Its size comes with the disk numbers.
 			await until("the open project's size", () => open.first().innerText(), (text) => /\d (B|KB|MB|GB)/.test(text));
 			const row = (ctr: Ctr) => projects.locator(`[data-closed-project='${ctr.slug}']`);
 			expect(await row(first).innerText()).toContain("Launch checklist");
-			expect(await row(first).innerText()).toMatch(/closed (just now|\dm ago)/);
+			expect(await row(first).innerText()).toMatch(/Closed (just now|\dm ago)/);
 
 			// Reopen: it is an open project again, for everyone.
 			await row(first).getByRole("button", { name: "Reopen" }).click();
 			await toast(alex, 'Reopened "Launch checklist"').waitFor(T);
 			await projects.locator(`[data-open-project='${first.slug}']`).waitFor(T);
 			expect(await row(first).count()).toBe(0);
+			await showProjects(hannah);
 			await hannah.locator(`[data-container-row='${first.slug}']`).waitFor(T);
 
 			// Close, from the same tab: the usual confirm, and it is back among the closed ones.
@@ -582,6 +584,51 @@ describe("workspace settings", () => {
 		120_000,
 	);
 });
+
+test("the theme follows the system by default; Light or Dark in Appearance is kept in this browser and set before the first paint", async () => {
+	const context = await e2e.context("alex");
+	const page = await context.newPage();
+	try {
+		await page.emulateMedia({ colorScheme: "dark" });
+		await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+		const system = page.getByRole("radio", { name: /^System/ });
+		await system.waitFor(T);
+		/** How light the page's background is, 0 to 255. */
+		const background = () => page.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0));
+		const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? null);
+		// Nothing chosen: the system's dark.
+		expect(await system.isChecked()).toBe(true);
+		expect(await theme()).toBe(null);
+		expect(await background()).toBeLessThan(60);
+
+		// Light, chosen here, wins over the system and is kept in this browser.
+		await page.getByRole("radio", { name: /^Light/ }).check();
+		await until("the page is light", background, (v) => v > 200);
+		expect(await theme()).toBe("light");
+		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe("light");
+
+		// Before any of the app's code runs, the page already has it: no dark flash on load. The same browser storage in a
+		// context of its own, with the app's code held back (its failing bootstrap is expected, so it is not watched).
+		const bare = await e2e.browser.newContext({ storageState: await context.storageState(), colorScheme: "dark" });
+		try {
+			const first = await bare.newPage();
+			await first.route(/\/_app\//, (route) => route.abort());
+			await first.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+			expect(await first.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("light");
+			expect(await first.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0))).toBeGreaterThan(200);
+		} finally {
+			await bare.close();
+		}
+
+		// System again: the choice is forgotten and the device decides.
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await page.getByRole("radio", { name: /^System/ }).check();
+		await until("the page follows the system again", background, (v) => v < 60);
+		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe(null);
+	} finally {
+		await context.close();
+	}
+}, 60_000);
 
 test("the settings logged no errors", () => {
 	// Requests refused on purpose (a member changing limits) are logged by the browser as failed resources.

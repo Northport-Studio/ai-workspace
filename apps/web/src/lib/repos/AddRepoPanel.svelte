@@ -3,7 +3,7 @@
 	 * "Add a repository": what the caller's GitHub account can see, to connect, and a new repository to create.
 	 * Settings → Repositories and the canvas's "Connect a repository" dialog both show it.
 	 */
-	import { Banner, Button, EmptyState, RepoRow, SettingsPanel, Skeleton, Spinner, TextField, Toggle } from "@yard/shared/ui";
+	import { Banner, Button, EmptyState, RepoRow, SettingsPanel, Skeleton, Spinner, Status, TextField, Toggle } from "@yard/shared/ui";
 	import type { GithubState } from "#lib/state/github.svelte.ts";
 	import type { ReposState } from "#lib/state/repos.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -46,7 +46,7 @@
 {#if !repos.availableLoaded}
 	<SettingsPanel variant="list" aria-busy="true" aria-label="Loading">
 		{#each { length: 2 }, i (i)}
-			<div class={["flex flex-col gap-[8px] px-[2px] py-[12px]", i > 0 && "border-t border-line-dim"]}>
+			<div class={["flex flex-col gap-[8px] px-[2px] py-[12px]", i > 0 && "border-t border-line"]}>
 				<Skeleton width={i % 2 ? 150 : 190} />
 				<Skeleton width={i % 2 ? 230 : 170} />
 			</div>
@@ -57,7 +57,7 @@
 		<EmptyState size="page" title="Your GitHub connection needs to be renewed">
 			Yard can no longer use the GitHub connection{github.me?.login ? ` of @${github.me.login}` : ""}, so it cannot list your repositories. {github.configured && github.me?.kind !== "pat" ? "Reconnect, and they show up here again." : "Save a new token above, and they show up here again."}
 			{#snippet action()}
-				{#if github.configured && github.me?.kind !== "pat"}<Button size="sm" loading={github.busy === "connect"} onclick={onreconnect}>Reconnect</Button>{/if}
+				{#if github.configured && github.me?.kind !== "pat"}<Button variant="secondary" size="sm" loading={github.busy === "connect"} onclick={onreconnect}>Reconnect</Button>{/if}
 			{/snippet}
 		</EmptyState>
 	</div>
@@ -74,7 +74,7 @@
 		{#if repos.availableError}
 			<Banner tone="red">{repos.availableError}</Banner>
 		{:else if repos.available.length === 0}
-			<p class="m-0 text-[12.5px] leading-[1.5] text-fg-4">
+			<p class="m-0 text-small text-fg-muted">
 				{#if repos.query.trim()}
 					No repository matches “{repos.query.trim()}”.
 				{:else if github.me?.kind === "pat"}
@@ -86,13 +86,13 @@
 		{:else}
 			<ul class="m-0 -my-[4px] flex max-h-[340px] list-none flex-col overflow-y-auto p-0">
 				{#each repos.available as repo, i (repo.fullName)}
-					<li class={i > 0 ? "border-t border-line-dim" : ""}>
+					<li class={i > 0 ? "border-t border-line" : ""}>
 						<RepoRow fullName={repo.fullName} description={repo.description} private={repo.private} defaultBranch={repo.defaultBranch}>
 							{#snippet trailing()}
 								{#if repo.connected}
-									<span class="px-[9px] text-[12px] text-fg-4">Connected</span>
+									<Status variant="plain" label="Connected" tone="ok" class="px-[9px]" />
 								{:else}
-									<Button variant="soft" size="xs" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => connect(repo.fullName)}>Connect</Button>
+									<Button variant="secondary" size="sm" loading={repos.busy === repo.fullName} disabled={repos.busy !== null} onclick={() => connect(repo.fullName)}>Connect</Button>
 								{/if}
 							{/snippet}
 						</RepoRow>
@@ -103,18 +103,18 @@
 
 		<form class="flex flex-col gap-[10px] border-t border-line pt-[14px]" onsubmit={create}>
 			<div class="flex flex-col gap-[3px]">
-				<span class="text-[14px] font-medium">Create a new repository</span>
-				<span class="text-[12px] text-fg-4">
+				<span class="text-small font-medium">Create a new repository</span>
+				<span class="text-small text-fg-muted">
 					Created on GitHub{github.installations[0] ? ` under ${github.installations[0].accountLogin}` : ""} with an empty first commit, then connected.
 				</span>
 			</div>
 			<div class="flex flex-wrap items-start gap-x-[12px] gap-y-[10px]">
 				<TextField class="min-w-[180px] flex-1" size="sm" mono name="repo-name" autocomplete="off" placeholder="new-repository" error={createError} value={newName} oninput={(v) => ((newName = v), (createError = null))} />
-				<span class="flex h-[38px] flex-none items-center gap-[8px] text-[12.5px] text-fg-3">
+				<span class="flex h-[38px] flex-none items-center gap-[8px] text-small text-fg-muted">
 					<Toggle checked={newPrivate} label="Private repository" onchange={(v) => (newPrivate = v)} />
 					<span aria-hidden="true">{newPrivate ? "Private" : "Public"}</span>
 				</span>
-				<Button type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!newName.trim() || repos.busy !== null}>Create</Button>
+				<Button variant="secondary" type="submit" size="sm" class="h-[38px]" loading={repos.busy === "create"} disabled={!newName.trim() || repos.busy !== null}>Create</Button>
 			</div>
 		</form>
 	</SettingsPanel>

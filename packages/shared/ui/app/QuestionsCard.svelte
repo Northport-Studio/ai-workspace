@@ -14,6 +14,7 @@
 	import Button from "../Button.svelte";
 	import Checkbox from "../Checkbox.svelte";
 	import { cx } from "../cx.ts";
+	import Icon from "../Icon.svelte";
 	import TextArea from "../TextArea.svelte";
 	import TextField from "../TextField.svelte";
 
@@ -70,29 +71,29 @@
 </script>
 
 {#if answered}
-	<div class="flex flex-col gap-[8px] rounded-[12px] border border-line bg-surface-3 p-[12px]">
-		<span class="flex items-center gap-[7px] text-[12px] font-semibold text-fg-2"><span class="text-green">✓</span>Input sent to the agent</span>
+	<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface p-[12px]">
+		<span class="flex items-center gap-2 text-body font-semibold text-fg"><Icon name="check-circle" size={16} class="flex-none text-ok-text" />Input sent to the agent</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[1px]">
-				<span class="text-[11.5px] leading-[1.45] text-fg-4">{q.question}</span>
-				<span class="break-words text-[12.5px] leading-[1.45] text-fg-2">{text(q.id) || "—"}</span>
+				<span class="text-small text-fg-muted">{q.question}</span>
+				<span class="break-words text-body text-fg">{text(q.id) || "None"}</span>
 			</div>
 		{/each}
 		{#if note.trim()}
 			<div class="flex flex-col gap-[1px]" data-questions-note>
-				<span class="text-[11.5px] leading-[1.45] text-fg-4">Anything else</span>
-				<span class="whitespace-pre-wrap break-words text-[12.5px] leading-[1.45] text-fg-2">{note.trim()}</span>
+				<span class="text-small text-fg-muted">Anything else</span>
+				<span class="whitespace-pre-wrap break-words text-body text-fg">{note.trim()}</span>
 			</div>
 		{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-[12px] rounded-[12px] border border-accent/35 bg-surface-3 p-[12px]">
-		<span class="flex items-center gap-[8px] text-[12.5px] font-semibold text-fg">
-			<span class="h-[7px] w-[7px] flex-none rounded-full bg-amber"></span>The agent needs input
+	<div class="flex flex-col gap-3 rounded-panel border border-line-strong bg-surface p-3">
+		<span class="flex items-center gap-2 text-body font-semibold text-fg">
+			<Icon name="alert" size={16} class="flex-none text-warn-text" />The agent needs input
 		</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">
-				<span id="{uid}-{q.id}" class="text-[12.5px] leading-[1.5] text-fg">{q.question}</span>
+				<span id="{uid}-{q.id}" class="text-body text-fg">{q.question}</span>
 				{#if q.type === "choice"}
 					<div role="radiogroup" tabindex="-1" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]" onkeydown={(e) => choiceKeydown(e, q)}>
 						{#each q.options ?? [] as option, i (option)}
@@ -104,9 +105,9 @@
 								tabindex={on || (!text(q.id) && i === 0) ? 0 : -1}
 								disabled={busy}
 								onclick={() => onanswer(q.id, option)}
-								class="flex items-center gap-[8px] rounded-[7px] border-none bg-transparent px-[6px] py-[5px] text-left text-[12.5px] text-fg-2 transition-colors duration-100 hover:bg-white/4"
+								class="flex min-h-8 items-center gap-2 rounded-control border-none bg-transparent px-1.5 py-1 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover"
 							>
-								<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent" : "border-line-check")}>
+								<span class={cx("grid h-[14px] w-[14px] flex-none place-items-center rounded-full border-[1.5px]", on ? "border-accent" : "border-line-strong")}>
 									{#if on}<span class="h-[6px] w-[6px] rounded-full bg-accent"></span>{/if}
 								</span>
 								<span class="min-w-0 flex-1">{option}</span>
@@ -116,7 +117,7 @@
 				{:else if q.type === "multi"}
 					<div role="group" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]">
 						{#each q.options ?? [] as option (option)}
-							<label class="flex cursor-pointer items-center gap-[8px] rounded-[7px] px-[6px] py-[5px] text-[12.5px] text-fg-2 transition-colors duration-100 hover:bg-white/4">
+							<label class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-1.5 py-1 text-body text-fg transition-colors duration-150 hover:bg-surface-hover">
 								<Checkbox checked={picked(q.id).includes(option)} size={14} label={option} disabled={busy} onchange={() => toggle(q.id, option)} />
 								<span class="min-w-0 flex-1">{option}</span>
 							</label>
@@ -128,10 +129,11 @@
 			</div>
 		{/each}
 		<div data-questions-note>
-			<TextArea value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} class="!p-[8px] !text-[12.5px] !leading-[1.5]" oninput={(v) => onnote?.(v)} onkeydown={noteKeydown} />
+			<TextArea value={note} rows={2} placeholder="Anything else the agent should know? (optional)" disabled={busy} oninput={(v) => onnote?.(v)} onkeydown={noteKeydown} />
 		</div>
 		<div class="flex justify-end">
-			<Button size="sm" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
+			<!-- In the chat, which floats over pages with their own orange button: bordered, 44px. -->
+			<Button variant="secondary" size="lg" loading={busy} disabled={!anyAnswered} onclick={onsubmit}>Submit</Button>
 		</div>
 	</div>
 {/if}

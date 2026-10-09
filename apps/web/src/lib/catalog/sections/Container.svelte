@@ -45,7 +45,7 @@
 
 	// Toolbar
 	let tab = $state("canvas");
-	let lastAction = $state("—");
+	let lastAction = $state("None");
 	let operationOpen = $state(false);
 	const TABS: ViewTab[] = [
 		{ id: "canvas", label: "Canvas", key: "1" },
@@ -64,7 +64,7 @@
 	/** The agent's progress file, by phase: one committed, one under way with a note, one waiting. */
 	const planPhases: PlanPhase[] = [
 		{ id: "p1", title: "Parser and contract", commit: "3f2a1c9", steps: [{ id: "a", text: "1. Parser in packages/shared", state: "done" }, { id: "b", text: "2. Contract field on Container", state: "done" }] },
-		{ id: "p2", title: "Runner and API", current: true, steps: [{ id: "c", text: "3. Runner reads .yard/progress.md", state: "running", note: "Event emitted; still missing on runner reconnect." }, { id: "d", text: "4. API column and broadcast", state: "pending" }, { id: "e", text: "5. Migration — needs a decision on the column type", state: "blocked" }] },
+		{ id: "p2", title: "Runner and API", current: true, steps: [{ id: "c", text: "3. Runner reads .yard/progress.md", state: "running", note: "Event emitted; still missing on runner reconnect." }, { id: "d", text: "4. API column and broadcast", state: "pending" }, { id: "e", text: "5. Migration: needs a decision on the column type", state: "blocked" }] },
 		{ id: "p3", title: "Sidebar", steps: [{ id: "f", text: "6. Row shows the phase", state: "pending" }] },
 	];
 	const planLong: PlanStep[] = [
@@ -79,22 +79,22 @@
 		push: {
 			head: "Done",
 			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
-			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE],
+			actions: [{ id: "push", label: "Push branch", primary: true }, { id: "prs", label: "Open PRs", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, CLOSE],
 		},
 		"push-open": {
-			head: "9/10 · 1 open",
+			head: "9/10, 1 open",
 			text: "atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
-			actions: [{ id: "push", label: "Push changes" }, { id: "prs", label: "Open PRs →", primary: true }, CLOSE],
+			actions: [{ id: "push", label: "Push branch" }, { id: "prs", label: "Open PRs", primary: true }, CLOSE],
 		},
 		"open-prs": {
 			head: "Done",
 			text: "The branches are on GitHub. Open pull requests to get them reviewed.",
-			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "prs", label: "Open PRs →", primary: true }, CLOSE],
+			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "prs", label: "Open PRs", primary: true }, CLOSE],
 		},
 		review: {
 			head: "PRs open",
-			text: "atlas #823 · waiting for review. Merge when it is approved.",
-			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE],
+			text: "atlas #823 is waiting for review. Merge when it is approved.",
+			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE],
 		},
 		operation: {
 			head: "A merge is half done",
@@ -103,8 +103,8 @@
 		},
 		uncommitted: {
 			head: "Uncommitted changes",
-			text: "atlas · 3 files. They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging.",
-			actions: [{ id: "git", label: "Review and commit →", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: commit or discard the changed files first." }, CLOSE],
+			text: "atlas has 3 changed files. They are not part of what was pushed: commit them (or discard them) in the Git tab before pushing or merging.",
+			actions: [{ id: "git", label: "Review and commit", primary: true }, { id: "merge", label: "Merge PRs", reason: "Merge PRs: commit or discard the changed files first." }, CLOSE],
 		},
 		conflict: {
 			head: "PR conflicts",
@@ -119,7 +119,7 @@
 		"criteria-open": {
 			head: "Criteria open",
 			text: "atlas #823 can be merged, but 1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before merging.",
-			actions: [{ id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
+			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
 		},
 		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 	};
@@ -255,41 +255,41 @@
 	</div>
 {/snippet}
 
-<Demo name="ContainerToolbar" note="the open project in the row of the view tabs, top left of the canvas: creating · draft · working · in background · needs input · stopped with an error · stopped short · setup failed · done and working again · done with the project menu and, as beside the open sidebar, no ←; worktrees are in the tooltip of the line counts; last action: {lastAction}" surface="canvas" column>
+<Demo name="ContainerToolbar" note="the open project in the row of the view tabs, top left of the canvas: creating, draft, working, in background, needs input, stopped with an error, stopped short, setup failed, done and working again, done with the project menu and, as beside the open sidebar, no ←; worktrees are in the tooltip of the line counts; last action: {lastAction}" surface="canvas" column>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="creating" agentState="running" agentText="agent writing spec.md" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" /></div>
-	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="agent running · step 3/6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
-	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e · 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="Agent running, step 3 of 6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e, 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} /></div>
 
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Thumbnail cache" status="ready" agentState="idle" additions={12} deletions={3} worktrees={["atlas @ ctr/thumbnail-cache"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the footer links" status="creating" direct agentState="error" statusTitle="The repository could not be checked out." additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-footer-links"]} onback={() => (lastAction = "back")} /></div>
-	<ContainerToolbar title="Bulk select" status="done" agentState="running" agentText="Editing done-bar.ts · was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
+	<ContainerToolbar title="Bulk select" status="done" agentState="running" agentText="Editing done-bar.ts, was done" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} />
 	<ContainerToolbar title="Bulk select" status="done" agentState="idle" additions={212} deletions={38} worktrees={["atlas @ ctr/bulk-select"]} onmenu={() => (lastAction = "menu")} />
 	<ContainerToolbar title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={["atlas @ ctr/share-links"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
 <Demo name="PaperPane" note="spec pane composed in the draft, working and done states; done with a criterion open; done with a merge conflict and criteria open (the cards start collapsed, the footer takes at most half the pane); plus creating" surface="canvas">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-[14px]">
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			{@render specDoc()}
 			{#snippet footer()}
 				<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={2} total={3} />
-			<PlanCard meta="CLAUDE OPUS · HIGH" steps={planWorking} />
+			<PlanCard meta="Claude Opus, high" steps={planWorking} />
 			{@render specDoc()}
 			{#snippet footer()}
-				<SpecActionBar state="working" stepText="step 3/6 · Selection state + shift-range" onstop={() => (lastAction = "stop")} />
+				<SpecActionBar state="working" stepText="Step 3 of 6: selection state and shift-range" onstop={() => (lastAction = "stop")} />
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={3} total={3} />
-			<PlanCard meta="CLAUDE OPUS · HIGH" steps={planDone} />
+			<PlanCard meta="Claude Opus, high" steps={planDone} />
 			{@render specDoc()}
 			{#snippet footer()}
 				<SpecActionBar
@@ -306,7 +306,7 @@
 				/>
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/share-links/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/share-links/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={9} total={10} />
 			{@render specDoc()}
 			{#snippet footer()}
@@ -316,7 +316,7 @@
 				</div>
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/asset-grid/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/asset-grid/spec.md" class="h-[520px] rounded-panel">
 			<CriteriaProgress done={7} total={13} />
 			{@render specDoc()}
 			{#snippet footer()}
@@ -327,13 +327,13 @@
 				</div>
 			{/snippet}
 		</PaperPane>
-		<PaperPane path="~/billing-banner-copy/spec.md" class="h-[520px] rounded-[10px]">
+		<PaperPane path="~/billing-banner-copy/spec.md" class="h-[520px] rounded-panel">
 			<SpecSkeleton />
 		</PaperPane>
 	</div>
 </Demo>
 
-<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md · with the live line: what it is doing now and the steps it finished" surface="paper" column>
+<Demo name="SpecSkeleton" note="creating: the agent is writing spec.md, with the live line: what it is doing now and the steps it finished" surface="paper" column>
 	<SpecSkeleton />
 	<SpecSkeleton title="Reading the repositories…" line="Reading apps/web/src/lib/container/SpecPane.svelte" steps={["Read AGENTS.md", "Searched doneBar"]} />
 	<SpecSkeleton line="Writing spec.md" steps={["Read done-bar.ts", "Searched agentLine", "Read containers.svelte.ts"]} />
@@ -349,17 +349,17 @@
 </Demo>
 
 <Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>
-	<PlanCard meta="CLAUDE OPUS · HIGH" steps={planWorking} />
-	<PlanCard meta="CLAUDE OPUS · HIGH" label="PROGRESS" steps={[]} phases={planPhases} />
-	<PlanCard meta="CLAUDE OPUS · HIGH" steps={planDone} />
-	<PlanCard meta="CLAUDE SONNET · MEDIUM" steps={planLong} />
+	<PlanCard meta="Claude Opus, high" steps={planWorking} />
+	<PlanCard meta="Claude Opus, high" label="Progress" steps={[]} phases={planPhases} />
+	<PlanCard meta="Claude Opus, high" steps={planDone} />
+	<PlanCard meta="Claude Sonnet, medium" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft · working · needs input · done (no repository / push / push with a criterion open, headed 9/10 · 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged) · busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft, working, needs input, done (no repository / push / push with a criterion open, headed 9/10, 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged), busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
-	<SpecActionBar state="working" stepText="step 3/6 · Selection state" onstop={() => (lastAction = "stop")} />
+	<SpecActionBar state="working" stepText="Step 3 of 6: selection state" onstop={() => (lastAction = "stop")} />
 	<SpecActionBar state="needs-input" onstop={() => (lastAction = "stop")} />
 	{#each Object.entries(DONE_BARS) as [kind, bar] (kind)}
 		<SpecActionBar state="done" doneHead={bar.head} doneText={bar.text} actions={bar.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
@@ -368,52 +368,52 @@
 </Demo>
 
 <Demo name="PaperFileTree" note="A / M / D badges, collapsible worktree, selected file" surface="paper">
-	<div class="flex h-[240px] w-full overflow-hidden rounded-[8px] border border-paper-line bg-paper-white">
+	<div class="flex h-[240px] w-full overflow-hidden rounded-panel border border-line bg-surface">
 		<PaperFileTree nodes={tree} selected={file} onselect={(p) => (file = p)} ontoggle={(p) => p === "atlas/" && (treeOpen = !treeOpen)} />
 		<div class="flex min-w-0 flex-1 flex-col">
-			<FilePathBar path="~/bulk-select/{file}" note={file === "spec.md" ? "edits sync to spec view" : "worktree file · saved on edit"} />
+			<FilePathBar path="~/bulk-select/{file}" note={file === "spec.md" ? "Edits sync to the spec view" : "Worktree file, saved on edit"} />
 		</div>
 	</div>
 </Demo>
 
 <Demo name="FilePathBar" note="note, dirty dot, actions, long path" surface="paper" column>
 	<FilePathBar path="~/bulk-select/spec.md" note="edits sync to spec view" />
-	<FilePathBar path="~/bulk-select/atlas/apps/web/src/assets/AssetGrid.tsx" note="worktree file · saved on edit" />
+	<FilePathBar path="~/bulk-select/atlas/apps/web/src/assets/AssetGrid.tsx" note="Worktree file, saved on edit" />
 	<FilePathBar path="~/bulk-select/atlas/apps/web/src/assets/useAssetSelection.ts" note="unsaved" dirty>
 		{#snippet actions()}
-			<button type="button" class="rounded-[6px] border-none bg-accent-strong px-[10px] py-[3px] font-sans text-[11px] font-semibold text-white" onclick={() => (lastAction = "save")}>Save</button>
+			<button type="button" class="rounded-control border-none bg-accent-hover px-[10px] py-[3px] font-sans text-small font-semibold text-accent-contrast" onclick={() => (lastAction = "save")}>Save</button>
 		{/snippet}
 	</FilePathBar>
 </Demo>
 
-<Demo name="GitCard" note="with commits and PR chip · read-only · empty · without its own commit list · collapsible (chevron before the name)" surface="paper" column>
+<Demo name="GitCard" note="with commits and PR chip, read-only, empty, without its own commit list, collapsible (chevron before the name)" surface="paper" column>
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Push branch" secondaryLabel="Pull" commits={gitCommits} onaction={() => (lastAction = "push branch")} onsecondary={() => (lastAction = "pull")} oncommit={(sha) => (lastAction = `commit ${sha}`)}>
 		<DiffLines lines={diff} />
 	</GitCard>
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={212} deletions={38} actionLabel="Open PR" actionDisabled commits={gitCommits} pr={{ number: 823, state: "open", url: "https://github.com/northport/atlas/pull/823" }} onaction={() => {}} />
-	<GitCard repo="northport/design-system" branch="main · read-only" additions={0} deletions={0} readonly actionLabel="Read-only" commits={[]} onaction={() => {}} />
+	<GitCard repo="northport/design-system" branch="main, read-only" additions={0} deletions={0} readonly actionLabel="Read-only" commits={[]} onaction={() => {}} />
 	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")}>
 		<DiffLines lines={diff} />
 	</GitCard>
-	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")} collapsed={gitCollapsed} oncollapse={() => (gitCollapsed = !gitCollapsed)} summary="3 changed files · 2 commits">
+	<GitCard repo="northport/atlas" branch="ctr/bulk-select" additions={84} deletions={12} actionLabel="Commit" onaction={() => (lastAction = "commit")} collapsed={gitCollapsed} oncollapse={() => (gitCollapsed = !gitCollapsed)} summary="3 changed files, 2 commits">
 		<DiffLines lines={diff} />
 	</GitCard>
 </Demo>
 
-<Demo name="GitActionBar" note="per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base; with a primary step · conflicting · checking · resolving · a merge half done · read-only; last action: {lastAction}" surface="paper" column>
-	<div class="overflow-hidden rounded-[11px] border border-paper-line-2">
+<Demo name="GitActionBar" note="per worktree: ahead / behind the base, changed files, the PR and whether it merges; Fetch always, Pull when the upstream is ahead, Update when behind the base; with a primary step, conflicting, checking, resolving, a merge half done, read-only; last action: {lastAction}" surface="paper" column>
+	<div class="overflow-hidden rounded-panel border border-line">
 		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "mergeable" }} primary={{ label: "Merge" }} onprimary={() => (lastAction = "merge")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} />
 		<GitActionBar base="main" ahead={3} behind={4} changed={2} upstreamBehind={1} primary={{ label: "Commit" }} onprimary={() => (lastAction = "commit")} onfetch={() => (lastAction = "fetch")} onpull={() => (lastAction = "pull")} onupdate={() => (lastAction = "update")} onpush={() => (lastAction = "push")} />
 		<GitActionBar base="main" ahead={3} behind={2} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "conflicting" }} primary={{ label: "Resolve conflicts" }} onprimary={() => (lastAction = "resolve")} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
 		<GitActionBar base="main" ahead={3} behind={0} changed={0} pr={{ number: 823, url: "https://github.com/northport/atlas/pull/823", state: "open", mergeable: "unknown" }} primary={{ label: "Checking…", disabled: true }} onfetch={() => (lastAction = "fetch")} />
 		<GitActionBar base="main" ahead={3} behind={2} changed={0} status="Resolving conflicts…" busy="primary" primary={{ label: "Resolve conflicts" }} onfetch={() => (lastAction = "fetch")} onupdate={() => (lastAction = "update")} />
-		<GitActionBar base="main" ahead={3} behind={2} changed={2} status="A merge is half done · 2 in conflict" statusTone="amber" primary={{ label: "Finish or abort the merge…" }} onprimary={() => (lastAction = "finish")} onfetch={() => (lastAction = "fetch")} />
+		<GitActionBar base="main" ahead={3} behind={2} changed={2} status="A merge is half done, 2 in conflict" statusTone="amber" primary={{ label: "Finish or abort the merge…" }} onprimary={() => (lastAction = "finish")} onfetch={() => (lastAction = "fetch")} />
 		<GitActionBar base="main" ahead={1} behind={0} changed={0} busy="fetch" onfetch={() => {}} />
 		<GitActionBar base="main" ahead={3} behind={4} changed={2} readonly />
 	</div>
 </Demo>
 
-<Demo name="ConflictCard" note="the files that conflict and the way out · working them out · the agent is resolving · read-only · collapsed beside another card (Show files opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="ConflictCard" note="the files that conflict and the way out, working them out, the agent is resolving, read-only, collapsed beside another card (Show files opens it), collapsed, read-only; last action: {lastAction}" surface="paper" column>
 	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => (lastAction = "resolve with the agent")} />
 	<ConflictCard title="atlas #823 conflicts with main" files={[]} loading onresolve={() => {}} />
 	<ConflictCard title="atlas #823 conflicts with main" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} resolving onresolve={() => {}} />
@@ -422,13 +422,13 @@
 	<ConflictCard title="atlas #823 conflicts with main" files={CONFLICT_FILES} readonly expanded={!!cardsOpen["conflict-ro"]} ontoggle={cardToggle("conflict-ro")} onresolve={() => {}} />
 </Demo>
 
-<Demo name="CriterionNote" note="beside an unticked criterion in the spec pane: the agent's Open: reason · blocked by base branch, open and closed · after the base moved with a conflict" surface="paper" column>
-	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> The e2e covers a run with one open criterion<CriterionNote reason="the browser tests cannot run in this container" /></p>
-	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> bun run check passes<CriterionNote reason="blocked by base branch" blocked={BLOCKED} expanded={noteOpen} ontoggle={() => (noteOpen = !noteOpen)} /></p>
-	<p class="m-0 text-[14px] text-ink"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
+<Demo name="CriterionNote" note="beside an unticked criterion in the spec pane: the agent's Open: reason, blocked by base branch, open and closed, after the base moved with a conflict" surface="paper" column>
+	<p class="m-0 text-small text-fg"><span aria-hidden="true">☐</span> The e2e covers a run with one open criterion<CriterionNote reason="the browser tests cannot run in this container" /></p>
+	<p class="m-0 text-small text-fg"><span aria-hidden="true">☐</span> bun run check passes<CriterionNote reason="blocked by base branch" blocked={BLOCKED} expanded={noteOpen} ontoggle={() => (noteOpen = !noteOpen)} /></p>
+	<p class="m-0 text-small text-fg"><span aria-hidden="true">☐</span> Typecheck is clean<CriterionNote reason="blocked by base branch" blocked={{ ...BLOCKED, count: 1, failures: BLOCKED.failures.slice(1), conflict: true }} /></p>
 </Demo>
 
-<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one, saying pull requests stay drafts (or that its draft is marked ready once they are ticked or accepted) · continuing · read-only · collapsed beside another card (Show criteria opens it) · collapsed, read-only; last action: {lastAction}" surface="paper" column>
+<Demo name="OpenCriteriaCard" note="a done project with criteria unticked: each with the agent's Open: reason when it gave one, saying pull requests stay drafts (or that its draft is marked ready once they are ticked or accepted), continuing, read-only, collapsed beside another card (Show criteria opens it), collapsed, read-only; last action: {lastAction}" surface="paper" column>
 	<OpenCriteriaCard open={3} total={10} items={OPEN_ITEMS} oncontinue={() => (lastAction = "continue working")} onaccept={() => (lastAction = "accept as is")} />
 	<OpenCriteriaCard open={1} total={10} items={OPEN_ITEMS.slice(0, 1)} continuing busy oncontinue={() => {}} onaccept={() => {}} />
 	<OpenCriteriaCard open={9} total={12} items={Array.from({ length: 9 }, (_, i) => ({ text: `Criterion ${i + 1}`, reason: null }))} readonly oncontinue={() => {}} onaccept={() => {}} />
@@ -437,18 +437,19 @@
 </Demo>
 
 <Demo name="GitOperationDialog" note="a merge or rebase left half done: resolve with the agent, or abort; last action: {lastAction}">
-	<Button variant="outline" size="sm" onclick={() => (operationOpen = true)}>Open the dialog</Button>
-	{#if operationOpen}
-		<GitOperationDialog repo="atlas" operation="merge" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => { lastAction = "resolve with the agent"; operationOpen = false; }} onabort={() => { lastAction = "abort the merge"; operationOpen = false; }} onclose={() => (operationOpen = false)} />
-	{/if}
+	<Button variant="secondary" size="sm" onclick={() => (operationOpen = true)}>Open the dialog</Button>
 </Demo>
+
+{#if operationOpen}
+	<GitOperationDialog repo="atlas" operation="merge" files={["apps/web/src/assets/AssetGrid.tsx", "bun.lock"]} onresolve={() => { lastAction = "resolve with the agent"; operationOpen = false; }} onabort={() => { lastAction = "abort the merge"; operationOpen = false; }} onclose={() => (operationOpen = false)} />
+{/if}
 
 <Demo name="DiffLines" note="plain; with line numbers, hunks, highlighted html and a max height" column>
 	<DiffLines lines={diff} />
 	<DiffLines lines={numbered} numbers maxHeight={150} />
 </Demo>
 
-<Demo name="DiffFileCard" note="open with truncated diff · collapsed · loading · each status" column>
+<Demo name="DiffFileCard" note="open with truncated diff, collapsed, loading, each status" column>
 	<DiffFileCard path="apps/web/src/assets/AssetGrid.tsx" status="M" additions={18} deletions={4} open={fileOpen} {truncated} loading={fullLoading} ontoggle={() => (fileOpen = !fileOpen)} ondiscard={() => (lastAction = "discard file")} onloadfull={() => { fullLoading = true; setTimeout(() => { fullLoading = false; truncated = false; }, 900); }}>
 		<DiffLines lines={numbered} numbers />
 	</DiffFileCard>
@@ -458,10 +459,10 @@
 </Demo>
 
 <Demo name="CommitList" note="uncommitted row, all changes, commits; empty">
-	<div class="w-[280px] rounded-[10px] bg-surface p-[6px]">
+	<div class="w-[280px] rounded-panel bg-surface p-[6px]">
 		<CommitList {commits} selected={commitSel} dirtyCount={3} onselect={(v) => (commitSel = v)} />
 	</div>
-	<div class="w-[280px] self-start rounded-[10px] bg-surface p-[6px]">
+	<div class="w-[280px] self-start rounded-panel bg-surface p-[6px]">
 		<CommitList commits={[]} selected="all" dirtyCount={0} onselect={() => {}} />
 	</div>
 </Demo>
@@ -479,12 +480,12 @@
 </Demo>
 
 <Demo name="CodeView" note="plain text; highlighted html with line numbers" column>
-	<div class="flex max-h-[220px] rounded-[10px] border border-line bg-surface-2"><CodeView text={code} /></div>
-	<div class="flex max-h-[220px] rounded-[10px] border border-line bg-surface-2"><CodeView html={codeHtml} numbers /></div>
+	<div class="flex max-h-[220px] rounded-panel border border-line bg-surface"><CodeView text={code} /></div>
+	<div class="flex max-h-[220px] rounded-panel border border-line bg-surface"><CodeView html={codeHtml} numbers /></div>
 </Demo>
 
 <Demo name="ImageViewer" note="placeholder when there is no src; scaled by zoom">
-	<div class="flex h-[300px] w-full overflow-hidden rounded-[10px] border border-line">
+	<div class="flex h-[300px] w-full overflow-hidden rounded-panel border border-line">
 		<ImageViewer name="bulk-select-sketch.png" {zoom} />
 	</div>
 </Demo>
@@ -527,7 +528,7 @@
 <Demo name="ShareAccessRow" column>
 	<div class="max-w-[480px]">
 		<ShareAccessRow label="Anyone in Northport">
-			<select value={access} onchange={(e) => (access = e.currentTarget.value)} aria-label="Access for anyone in Northport" class="rounded-[6px] border border-line-2 bg-surface-2 px-[8px] py-[5px] text-[12px] text-fg-2">
+			<select value={access} onchange={(e) => (access = e.currentTarget.value)} aria-label="Access for anyone in Northport" class="rounded-control border border-line-strong bg-surface px-[8px] py-[5px] text-small text-fg">
 				<option value="view">Can view</option>
 				<option value="edit">Can edit</option>
 				<option value="none">No access</option>
@@ -552,17 +553,17 @@
 
 <Demo name="TerminalFrame" note="body; starting; offline with Reconnect; a short notice after copying; attached straight to the runner (direct)" surface="deep">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[12px]">
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim">
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line">
 			<TerminalFrame>
-				<div class="whitespace-pre-wrap text-fg-4">~/bulk-select $ git status</div>
+				<div class="whitespace-pre-wrap text-fg-muted">~/bulk-select $ git status</div>
 				<div class="whitespace-pre-wrap">On branch ctr/bulk-select</div>
 				<div class="whitespace-pre-wrap">nothing to commit, working tree clean</div>
-				<div><span class="text-accent">~/bulk-select $</span></div>
+				<div><span class="text-accent-text">~/bulk-select $</span></div>
 			</TerminalFrame>
 		</div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame message="Starting shell…" /></div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame notice="Copied"><span class="text-fg-4">$ bun test</span></TerminalFrame></div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame message="Runner offline" onreconnect={() => (lastAction = "reconnect")} /></div>
-		<div class="flex h-[130px] overflow-hidden rounded-[8px] border border-line-dim"><TerminalFrame direct><span class="text-fg-4">~ $ tail -f build.log</span></TerminalFrame></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame message="Starting shell…" /></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame notice="Copied"><span class="text-fg-muted">$ bun test</span></TerminalFrame></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame message="Runner offline" onreconnect={() => (lastAction = "reconnect")} /></div>
+		<div class="flex h-[130px] overflow-hidden rounded-panel border border-line"><TerminalFrame direct><span class="text-fg-muted">~ $ tail -f build.log</span></TerminalFrame></div>
 	</div>
 </Demo>

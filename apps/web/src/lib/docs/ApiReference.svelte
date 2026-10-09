@@ -15,7 +15,6 @@
 	const pieces = (type: string, refs: string[]): { text: string; ref?: string }[] =>
 		type.split(/([A-Za-z_][A-Za-z0-9_]*)/).filter(Boolean).map((text) => (refs.includes(text) && known.has(text) ? { text, ref: text } : { text }));
 
-	const TONE: Record<string, string> = { GET: "get", POST: "post", PUT: "patch", PATCH: "patch", DELETE: "delete" };
 </script>
 
 {#snippet type(text: string, refs: string[])}
@@ -24,7 +23,8 @@
 
 {#snippet fields(title: string, list: ApiField[])}
 	<p class="label">{title}</p>
-	<table>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<table tabindex="0" aria-label={title}>
 		<thead><tr><th>Name</th><th>Type</th><th>Description</th></tr></thead>
 		<tbody>
 			{#each list as field (field.name)}
@@ -53,7 +53,7 @@
 		{#each group.operations as op (op.id)}
 			<section class="op" id={op.id} aria-labelledby="{op.id}-title">
 				<h3 id="{op.id}-title" class="op-head">
-					<span class="method {TONE[op.method] ?? 'get'}">{op.method}</span>
+					<span class="method">{op.method}</span>
 					<code class="path">{op.path}</code>
 				</h3>
 				{#if op.summary}<p>{op.summary}</p>{/if}
@@ -95,9 +95,9 @@
 <style>
 	.op {
 		margin: 0 0 18px;
-		border: 1px solid var(--color-line);
-		border-radius: 12px;
-		background: var(--color-surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-panel);
+		background: var(--surface);
 		padding: 14px 16px 4px;
 		scroll-margin-top: 92px;
 	}
@@ -113,46 +113,33 @@
 	}
 	.path {
 		overflow-wrap: anywhere;
-		font-size: 13.5px;
+		font-size: 0.875rem;
 	}
+	/* The method is a word tag: the same neutral look for every method, legible in both themes. */
 	.method {
 		flex: none;
-		border-radius: 5px;
-		padding: 2px 7px;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-control);
+		background: var(--bg-subtle);
+		padding: 1px 8px;
 		font-family: var(--font-mono);
-		font-size: 11px;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-	}
-	.method.get {
-		background: var(--color-green-tint);
-		color: var(--color-green);
-	}
-	.method.post {
-		background: var(--color-surface-3);
-		color: var(--color-accent-text);
-	}
-	.method.patch {
-		background: var(--color-amber-tint);
-		color: var(--color-amber);
-	}
-	.method.delete {
-		background: var(--color-red-tint);
-		color: var(--color-red-text);
+		font-size: 0.875rem;
+		font-weight: 700;
+		color: var(--text);
 	}
 	.label {
 		margin: 10px 0 4px !important;
-		font-size: 12.5px !important;
-		font-weight: 600;
-		color: var(--color-fg) !important;
+		font-size: 0.875rem !important;
+		font-weight: 700;
+		color: var(--text) !important;
 	}
 	.errors {
-		font-size: 12.5px !important;
-		color: var(--color-fg-4) !important;
+		font-size: 0.875rem !important;
+		color: var(--text-muted) !important;
 	}
 	.optional {
-		font-size: 11.5px;
-		color: var(--color-fg-5);
+		font-size: 0.875rem;
+		color: var(--text-muted);
 	}
 	.api :global(table td:first-child) {
 		white-space: nowrap;

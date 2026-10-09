@@ -12,9 +12,11 @@
 		onleave?: () => void;
 		/** Leaving failed: the browser is still here. */
 		onstay?: () => void;
+		/** Connect is the view's primary action. Off where another step comes first (setup, before the GitHub App is installed). */
+		primary?: boolean;
 	}
 
-	let { github, next, onleave, onstay }: Props = $props();
+	let { github, next, onleave, onstay, primary = true }: Props = $props();
 
 	const me = $derived(github.me);
 	let tokenOpen = $state(false);
@@ -33,7 +35,7 @@
 			const workspaces = new Set(removable.flatMap((r) => r.workspaces.map((w) => `${r.orgSlug}/${w.slug}`))).size;
 			parts.push(
 				`You connected these with your GitHub token. Without it Yard cannot read them, so they are removed from your organizations${workspaces ? ` and from the ${plural(workspaces, "workspace", "workspaces")} they are mounted in, with the files cloned there` : ""}:`,
-				...removable.map((r) => `• ${r.fullName} — ${r.orgName}${r.workspaces.length ? ` · in ${r.workspaces.map((w) => w.name).join(", ")}` : ""}`),
+				...removable.map((r) => `• ${r.fullName} (${r.orgName})${r.workspaces.length ? `: in ${r.workspaces.map((w) => w.name).join(", ")}` : ""}`),
 			);
 		}
 		if (blocked.length) {
@@ -78,7 +80,7 @@
 			step = "closed";
 			const done = github.lastDisconnect;
 			const extra = [done?.removed ? `${plural(done.removed, "repository", "repositories")} removed` : "", done?.kept.length ? `${done.kept.length} kept` : ""].filter(Boolean);
-			toasts.show(["GitHub disconnected", ...extra].join(" · "));
+			toasts.show(["GitHub disconnected", ...extra].join(", "));
 		} else toasts.show(github.error ?? "Could not disconnect GitHub", "error");
 	}
 </script>
@@ -96,16 +98,16 @@
 	{#snippet actions()}
 		{#if renew}
 			{#if github.configured && me?.kind !== "pat"}
-				<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Reconnect</Button>
+				<Button variant="primary" size="sm" loading={github.busy === "connect"} onclick={connect}>Reconnect</Button>
 			{:else if !tokenOpen}
-				<Button size="sm" onclick={() => (tokenOpen = true)}>Reconnect</Button>
+				<Button variant="primary" size="sm" onclick={() => (tokenOpen = true)}>Reconnect</Button>
 			{/if}
 			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if me?.connected}
 			<Button variant="ghost" size="sm" onclick={() => (step = "confirm")}>Disconnect</Button>
 		{:else if github.configured}
-			<Button size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
-			{#if !tokenOpen}<Button variant="outline" size="sm" onclick={() => (tokenOpen = true)}>Use a token instead</Button>{/if}
+			<Button variant={primary ? "primary" : "secondary"} size="sm" loading={github.busy === "connect"} onclick={connect}>Connect GitHub</Button>
+			{#if !tokenOpen}<Button variant="secondary" size="sm" onclick={() => (tokenOpen = true)}>Use a token instead</Button>{/if}
 		{/if}
 	{/snippet}
 	{#if showToken}
@@ -124,10 +126,10 @@
 					oninput={(v) => ((token = v), (tokenError = null))}
 					onenter={saveToken}
 				/>
-				<Button size="sm" class="h-[38px]" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
+				<Button variant="primary" size="lg" loading={github.busy === "token"} disabled={!token.trim()} onclick={saveToken}>Save token</Button>
 				{#if github.configured || renew}<Button variant="ghost" size="sm" class="h-[38px]" onclick={() => ((tokenOpen = false), (token = ""), (tokenError = null))}>Cancel</Button>{/if}
 			</div>
-			<span class="text-[12px] leading-[1.5] text-fg-5">A fine-grained or classic token that can read and write the repositories' contents and pull requests. It is stored encrypted and used only for your own actions.</span>
+			<span class="text-small text-fg-muted">A fine-grained or classic token that can read and write the repositories' contents and pull requests. It is stored encrypted and used only for your own actions.</span>
 		</div>
 	{/if}
 </ConnectionCard>

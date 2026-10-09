@@ -1,38 +1,20 @@
 /*
- * Token colours for highlight.js markup (see `highlight.ts`), mapped to the
- * design tokens. `.hljs-host` is the class the code components put on their
- * code area. On dark surfaces that is all it takes; a host on paper adds
- * `hljs-paper` (dark diff blocks inside a paper pane stay dark).
+ * Token colours for highlight.js markup (see `highlight.ts`), from the `--code-*` theme variables, so code
+ * reads in light and dark alike. `.hljs-host` is the class the code components put on their code area.
  */
 .hljs-host {
-	--hl-comment: var(--color-fg-6);
-	--hl-keyword: var(--color-accent-text);
-	--hl-string: var(--color-green);
-	--hl-number: var(--color-amber);
-	--hl-title: var(--color-fg);
-	--hl-type: var(--color-accent-link);
-	--hl-tag: var(--color-red-text);
-	--hl-attr: var(--color-amber);
-	--hl-meta: var(--color-fg-4);
-	--hl-punctuation: var(--color-fg-4);
-	--hl-added: var(--color-green);
-	--hl-removed: var(--color-red-text);
-}
-
-.hljs-host.hljs-paper,
-.hljs-paper .hljs-host {
-	--hl-comment: var(--color-ink-5);
-	--hl-keyword: var(--color-paper-accent);
-	--hl-string: var(--color-paper-green);
-	--hl-number: var(--color-paper-amber);
-	--hl-title: var(--color-ink);
-	--hl-type: var(--color-paper-accent);
-	--hl-tag: var(--color-paper-red);
-	--hl-attr: var(--color-paper-amber);
-	--hl-meta: var(--color-ink-4);
-	--hl-punctuation: var(--color-ink-4);
-	--hl-added: var(--color-paper-green);
-	--hl-removed: var(--color-paper-red);
+	--hl-comment: var(--code-comment);
+	--hl-keyword: var(--code-keyword);
+	--hl-string: var(--code-string);
+	--hl-number: var(--code-number);
+	--hl-title: var(--code-title);
+	--hl-type: var(--code-title);
+	--hl-tag: var(--code-tag);
+	--hl-attr: var(--code-number);
+	--hl-meta: var(--text-muted);
+	--hl-punctuation: var(--text-muted);
+	--hl-added: var(--ok-text);
+	--hl-removed: var(--danger-text);
 }
 
 .hljs-host .hljs-comment,

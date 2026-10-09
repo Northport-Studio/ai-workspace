@@ -15,6 +15,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { clientIp, requireAuth } from "../middleware/auth.ts";
 import { factorCounts, startSecondStep } from "./two-factor.ts";
+import { approvalForNewAccount } from "../lib/early-access.ts";
 
 const CODE_TTL_MS = 15 * 60_000;
 const MAX_CODE_ATTEMPTS = 5;
@@ -69,7 +70,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		if (existing) throw new RequestError(409, "email_taken", "An account with this email already exists.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps) })
 			.returning();
 		await issueVerificationCode(deps, created!);
 		await startSession(c, db, env, created!.id);

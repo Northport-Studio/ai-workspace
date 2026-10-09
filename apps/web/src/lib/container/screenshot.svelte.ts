@@ -2,8 +2,8 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/state/nav.ts";
 
 export const VIEWPORTS = [
-	{ value: "desktop", label: "Desktop · 1440 × 900", width: 1440, height: 900 },
-	{ value: "phone", label: "Phone · 390 × 844", width: 390, height: 844 },
+	{ value: "desktop", label: "Desktop, 1440 × 900", width: 1440, height: 900 },
+	{ value: "phone", label: "Phone, 390 × 844", width: 390, height: 844 },
 ] as const;
 export type ViewportId = (typeof VIEWPORTS)[number]["value"];
 

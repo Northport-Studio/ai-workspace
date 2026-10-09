@@ -33,13 +33,13 @@ export class SpecFlowDemo {
 	done = $derived.by((): { head: string; text: string; actions: SpecDoneAction[] } => {
 		const close: SpecDoneAction = { id: "close", label: "Close project" };
 		const pushed: SpecDoneAction = { id: "push", label: "Push changes", reason: "Push changes: everything committed is already on GitHub." };
-		if (this.road === "pushed") return { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [pushed, { id: "prs", label: "Open PRs →", primary: true }, close] };
+		if (this.road === "pushed") return { head: "Done", text: "The branches are on GitHub. Open pull requests to get them reviewed.", actions: [pushed, { id: "prs", label: "Open pull requests", primary: true }, close] };
 		if (this.road === "prs") return { head: "PRs open", text: "northport/atlas #128 · waiting for review. Merge when it is approved.", actions: [pushed, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, close] };
 		if (this.road === "merged") return { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ ...close, primary: true }] };
 		return {
 			head: "Done",
 			text: "northport/atlas has commits that are not on GitHub yet. Push them, then open pull requests.",
-			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open PRs →", reason: "Open PRs: push first, a pull request is opened from the branch on GitHub." }, close],
+			actions: [{ id: "push", label: "Push changes", primary: true }, { id: "prs", label: "Open pull requests", reason: "Open pull requests: push first, a pull request is opened from the branch on GitHub." }, close],
 		};
 	});
 

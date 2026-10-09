@@ -47,6 +47,10 @@ class AuthState {
 	challenge = $state.raw<TwoFactorChallenge | null>(null);
 	/** The instance has a GitHub App, so "Continue with GitHub" can be offered. */
 	githubSignIn = $state(false);
+	/** New accounts wait for an admin, so sign-up asks for early access. */
+	earlyAccess = $state(false);
+	/** `/v1/auth/providers` has answered (or failed), so `earlyAccess` can be trusted. */
+	providersLoaded = $state(false);
 
 	#pending: Promise<void> | null = null;
 
@@ -157,7 +161,7 @@ class AuthState {
 			try {
 				await unwrap(api.POST("/v1/auth/passkeys/login/verify", { body: { ticket, response, ...(challengeId ? { challengeId } : {}) } }));
 			} catch (err) {
-				if (err instanceof ApiRequestError && err.status === 401 && !challengeId) throw new ApiRequestError(401, err.code, "That passkey is not known here. Sign in with your password, then add it under Account → Security.");
+				if (err instanceof ApiRequestError && err.status === 401 && !challengeId) throw new ApiRequestError(401, err.code, "That passkey is not known here. Sign in with your password, then add it in Account settings, under Security.");
 				throw this.#challengeError(err);
 			}
 			this.challenge = null;
@@ -165,12 +169,16 @@ class AuthState {
 		});
 	}
 
-	/** Whether signing in with GitHub is offered. A failure just leaves the button out. */
+	/** Whether signing in with GitHub is offered, and whether sign-up is for early access. A failure just leaves the button out. */
 	async loadProviders(): Promise<void> {
 		try {
-			this.githubSignIn = (await unwrap(api.GET("/v1/auth/providers"))).github;
+			const providers = await unwrap(api.GET("/v1/auth/providers"));
+			this.githubSignIn = providers.github;
+			this.earlyAccess = providers.earlyAccess;
 		} catch {
 			this.githubSignIn = false;
+		} finally {
+			this.providersLoaded = true;
 		}
 	}
 

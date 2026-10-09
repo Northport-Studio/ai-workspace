@@ -5,8 +5,8 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { CANVAS_READY, journey, openCanvas, TOP } from "./helpers.ts";
 
 /**
- * The code views: the repository explorer on the canvas, the file workbench
- * and the git page. One person, one journey.
+ * The code views: the repository explorer on the board, the file workbench
+ * and a project's Git tab. One person, one journey.
  */
 let e2e: E2E;
 let page: Page;
@@ -16,6 +16,9 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	wsUrl = `${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`;
 	page = await openCanvas(e2e, "alex");
+	// These journeys are about the code views: the floating chat is minimised (the choice holds in this browser).
+	await page.locator("[data-chat-window='open']").getByRole("button", { name: "Minimise chat" }).click();
+	await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 15_000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -29,7 +32,7 @@ const editorReady = (scope: string) => page.waitForSelector(`[data-file-workbenc
 const highlightNotes = () => page.locator("[data-explorer-highlights] input").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
 /** The name of the file open in the workbench (the tree row also carries its git status letter). */
 const openFile = async () => (await page.locator("[role=treeitem][aria-selected='true']").innerText()).split("\n")[0]!.trim();
-const codeBlocks = () => page.locator(TOP, { hasText: "FILE · RO" });
+const codeBlocks = () => page.locator(`${TOP}[data-kind="code"]`);
 /** What the runner has on disk, by glob under its data directory. */
 const runnerFiles = (pattern: string) => Promise.all([...new Glob(pattern).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].map((f) => Bun.file(f).text().catch(() => "")));
 async function openExplorer() {
@@ -65,18 +68,18 @@ describe("the repository explorer", () => {
 			await page.click("[data-explorer-code] >> text=Highlight lines");
 			await until("three highlights in the list", () => page.locator("[data-explorer-highlights] input").count(), (n) => n === 3);
 			const list = await page.locator("[data-explorer-highlights]").innerText();
-			expect(list).toContain("HIGHLIGHTS · 3");
+			expect(list).toContain("Highlights (3)");
 			expect(list).toContain("users/BulkActionBar.tsx:3–9");
 			expect(await highlightNotes()).toContain("Keep these props");
-			await page.waitForSelector("[data-bid] >> text=3 highlight(s)", T);
+			await page.waitForSelector("[data-bid] >> text=3 highlights", T);
 
 			// A note can be edited in the list.
 			await page.locator("[data-explorer-highlights] input").nth(1).fill("Grid lives here");
 			// A star in the tree highlights a whole file, and takes it away again.
 			await page.click("[data-explorer-tree] [aria-label='Highlight UserTable.tsx']");
-			await page.waitForSelector("[data-bid] >> text=4 highlight(s)", T);
+			await page.waitForSelector("[data-bid] >> text=4 highlights", T);
 			await page.click("[data-explorer-tree] [aria-label='Remove highlight from UserTable.tsx']");
-			await page.waitForSelector("[data-bid] >> text=3 highlight(s)", T);
+			await page.waitForSelector("[data-bid] >> text=3 highlights", T);
 			// A highlight in the list jumps to its file and lines.
 			await page.click("[data-explorer-tree] >> text=UserTable.tsx");
 			await page.click("[data-explorer-highlights] button:has-text('BulkActionBar.tsx:3–9')");
@@ -100,7 +103,7 @@ describe("the repository explorer", () => {
 			expect(text).toContain("interface Props");
 			expect(text).toContain("onClear(): void;");
 			expect(text).not.toContain("import { Button }");
-			expect(text).toContain("from northport/atlas");
+			expect(text).toContain("From northport/atlas");
 			// It was put where it can be seen.
 			await until(
 				"the extracted block is inside the canvas",
@@ -115,7 +118,7 @@ describe("the repository explorer", () => {
 			// The runner has the highlights (the edited note included) before everyone leaves.
 			await until("the runner has the highlights", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.some((f) => f.includes("Grid lives here") && f.includes("Keep these props")), 15_000);
 			await page.reload({ waitUntil: "domcontentloaded" });
-			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlight(s)`, { timeout: 20_000 });
+			await page.waitForSelector(`${CANVAS_READY} >> text=3 highlights`, { timeout: 20_000 });
 			await page.locator(TOP, { hasText: ":3–9" }).dblclick({ position: { x: 150, y: 14 } });
 			await picked("3-9");
 			const notes = await highlightNotes();
@@ -135,7 +138,7 @@ describe("the repository explorer", () => {
 				await page.click(`[data-explorer-tree] button:text-is('${file}')`);
 				await page.locator("[data-explorer-code]").getByRole("button", { name: "Extract this file" }).click();
 				await page.waitForSelector("[data-repo-explorer]", { state: "detached", ...T });
-				const block = page.locator(TOP, { hasText: "FILE · RO" }).filter({ hasText: file });
+				const block = page.locator(`${TOP}[data-kind="code"]`).filter({ hasText: file });
 				await block.locator("[data-file-view='preview']").waitFor(T);
 				return block;
 			};
@@ -164,7 +167,6 @@ describe("the repository explorer", () => {
 			await until("the runner has the views", () => runnerFiles("**/.yard/canvas/*.json"), (files) => files.filter((f) => f.includes('"view":"raw"') || f.includes('"view": "raw"')).length >= 2, 15_000);
 			await page.reload({ waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			await new Promise((r) => setTimeout(r, 3000)); // DEBUG
 			await page.locator(TOP, { hasText: "package.json" }).locator("[data-file-view='raw']").waitFor(T);
 		}),
 		60_000,
@@ -218,65 +220,18 @@ describe("the file workbench", () => {
 	);
 
 	test(
-		"a repository on the workspace is read-only: no Save, typing is refused, and so is the API",
-		journey("code-files-readonly", pages, async () => {
-			await page.click("[data-view='files'] [role='combobox']");
-			await page.click("[role='option']:has-text('northport/atlas')");
-			await editorReady("repo");
-			await page.waitForSelector("[data-workbench-readonly]", T);
-			expect(await page.locator("[data-file-workbench] button:text-is('Save')").count()).toBe(0);
-			const before = await editorText();
-			expect(before.trim().length).toBeGreaterThan(0);
-			await page.click(".monaco-editor .view-lines");
-			await page.keyboard.type("nope");
-			// The editor says why nothing happened; by then the keys have been handled.
-			await page.locator(".monaco-editor-overlaymessage").filter({ hasText: /read-only/i }).waitFor(T);
-			expect(await editorText()).toBe(before);
-			expect(await page.locator("[data-file-workbench]").getAttribute("data-dirty")).toBe("false");
+		"the workspace's Files page shows only the workspace folder and says where repository files are; the repository's clone refuses writes",
+		journey("code-files-workspace-only", pages, async () => {
+			await editorReady("workspace");
+			expect(await page.locator("[data-view='files'] [role='combobox']").count()).toBe(0);
+			await page.getByText("Repository files are in each project's Files tab, on its branch.").waitFor(T);
+			expect(await page.locator("[role=treeitem]:text-is('apps')").count()).toBe(0);
 			const res = await fetch(`${e2e.apiUrl}/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=repo&repo=atlas&path=README.md`, {
 				method: "PUT",
 				headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, "content-type": "application/json" },
 				body: JSON.stringify({ content: "x" }),
 			});
 			expect(res.status).toBe(403);
-		}),
-		60_000,
-	);
-
-	test(
-		"in a read-only repository, ⌘/Ctrl+P opens a file by name, ⌘/Ctrl+click on a relative import opens its file, and ⌘/Ctrl+Shift+F finds text across the files",
-		journey("code-files-navigate", pages, async () => {
-			// Still on the repository from the test before.
-			await editorReady("repo");
-			const tab = (name: string) => page.locator(`[data-editor-tabs] [role='tab'][aria-selected='true']:text-is('${name}')`);
-			await page.click(".monaco-editor .view-lines");
-			await page.keyboard.press("Control+p");
-			await page.waitForSelector("[data-quick-open]", T);
-			await page.keyboard.type("usertab");
-			await page.keyboard.press("Enter");
-			await page.waitForSelector("[data-quick-open]", { state: "detached", ...T });
-			await editorShows("export function UserTable()");
-			await tab("UserTable.tsx").waitFor(T);
-
-			await page.locator(".monaco-editor .view-line span[class*='mtk']", { hasText: "./BulkActionBar" }).first().click({ modifiers: ["Control"] });
-			await editorShows("export function BulkActionBar");
-			await tab("BulkActionBar.tsx").waitFor(T);
-			// The file opened before is still a tab.
-			expect(await page.locator("[data-editor-tabs] [role='tab']:text-is('UserTable.tsx')").count()).toBe(1);
-
-			await page.click(".monaco-editor .view-lines");
-			await page.keyboard.press("Control+Shift+f");
-			const search = page.locator("[data-workbench-search] input[aria-label='Search in files']");
-			await search.waitFor(T);
-			await search.fill("onClear");
-			await page.keyboard.press("Enter");
-			const hit = page.locator("[data-search-hit^='apps/web/src/users/UserTable.tsx:']");
-			await hit.waitFor(T);
-			expect(await page.locator("[data-search-file='apps/web/src/users/BulkActionBar.tsx']").count()).toBe(1);
-			await hit.click();
-			await editorShows("export function UserTable()");
-			await tab("UserTable.tsx").waitFor(T);
-			await page.locator(".monaco-editor .yard-code-found").first().waitFor(T);
 		}),
 		60_000,
 	);
@@ -311,6 +266,8 @@ describe("the file workbench", () => {
 				await page.locator(".monaco-editor .view-line span[class*='mtk']", { hasText: place.importText }).first().click({ modifiers: ["Control"] });
 				await editorShows(place.openedText);
 				await tab(place.opened).waitFor(T);
+				// The file opened before is still a tab.
+				expect(await page.locator(`[data-file-workbench='${place.scope}'] [data-editor-tabs] [role='tab']`).count()).toBeGreaterThanOrEqual(2);
 
 				// Ctrl+P: back to the first by name.
 				await page.click(".monaco-editor .view-lines");
@@ -345,7 +302,7 @@ describe("git", () => {
 	test(
 		"a change written in a container's worktree shows under Uncommitted with its diff, and can be committed",
 		journey("code-git-commit", pages, async () => {
-			await page.goto(`${wsUrl}/files?root=${encodeURIComponent(`worktree:${e2e.seeded.container!.slug}:atlas`)}`, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=files&root=atlas`, { waitUntil: "domcontentloaded" });
 			await editorReady("worktree");
 			await page.click("[role=treeitem]:has-text('README.md')");
 			await editorShows("The Northport web app");
@@ -357,7 +314,7 @@ describe("git", () => {
 			// The tree marks the file as modified.
 			await page.waitForSelector("[role=treeitem]:has-text('README.md') >> text=M", T);
 
-			await page.goto(`${wsUrl}/git`, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector("[data-worktree='atlas'] [role='option']:has-text('Uncommitted changes')", T);
 			await page.waitForSelector("[data-worktree='atlas'][data-git-selected='uncommitted']", T);
 			await until("the diff shows the new line", async () => plain(await page.locator("[data-git-diff]").innerText().catch(() => "")), (t) => t.includes(LINE));
@@ -385,7 +342,7 @@ describe("git", () => {
 	test(
 		"a worktree collapses from the chevron before its name, stays collapsed after a reload and reads no git until expanded",
 		journey("code-git-collapse", pages, async () => {
-			await page.goto(`${wsUrl}/git`, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}/c/${e2e.seeded.container!.slug}?tab=git`, { waitUntil: "domcontentloaded" });
 			const toggle = worktree().locator("button[aria-expanded]").first();
 			await page.waitForSelector("[data-worktree='atlas'] [data-git-diff]", T);
 			expect(await toggle.innerText()).toContain("atlas");
@@ -422,12 +379,13 @@ describe("git", () => {
 			await page.click("[data-worktree='atlas'] button:has-text('Push')");
 			await page.waitForSelector("[data-worktree='atlas'] button:has-text('Open PR')", T);
 			await page.click("[data-worktree='atlas'] button:has-text('Open PR')");
-			await page.waitForSelector("[data-worktree='atlas'] a:has-text('· open')", T);
-			expect(await worktree().locator("a:has-text('· open')").getAttribute("href")).toContain("/pull/");
+			// The pull request is a link, its state a word beside it.
+			await until("the pull request is open", () => worktree().innerText(), (t) => /PR #\d+\s*Open/.test(t), 15_000);
+			expect(await worktree().locator("a:has-text('PR #')").first().getAttribute("href")).toContain("/pull/");
 			await page.click("[data-worktree='atlas'] button:has-text('Merge')");
 			await page.click("[role='dialog'] >> text=Merge pull request >> nth=-1");
-			await page.waitForSelector("[data-worktree='atlas'] a:has-text('· merged')", T);
-			expect(await worktree().locator("a:has-text('· merged')").getAttribute("href")).toContain("/pull/");
+			await until("the pull request is merged", () => worktree().innerText(), (t) => /PR #\d+\s*Merged/.test(t), 15_000);
+			expect(await worktree().locator("a:has-text('PR #')").first().getAttribute("href")).toContain("/pull/");
 			// Nothing is left to do on the card.
 			for (const label of ["Merge", "Open PR", "Push", "Commit"]) expect(await worktree().getByRole("button", { name: label, exact: true }).count()).toBe(0);
 			expect(await worktree().getByRole("button", { name: "Merged", exact: true }).isDisabled()).toBe(true);

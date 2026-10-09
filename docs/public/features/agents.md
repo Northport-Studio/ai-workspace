@@ -2,7 +2,8 @@
 title: Agents
 slug: features/agents
 description: Connect Claude Code, Codex or Cursor with your own account, pick a model, and know what an agent sees and where it runs.
-section: Features
+section: How-to
+group: Run a project
 order: 7
 updated: 2026-10-08
 covers:
@@ -39,7 +40,7 @@ message until you are connected.
 
 ## Connect an agent
 
-Go to **Account → Agents** and choose **Add agent**. For each agent you can
+Under **Account settings**, **Agents**, choose **Add agent**. For each agent you can
 **Sign in** with your account or **Use an API key**.
 
 Signing in runs the agent's own sign-in on one of your organization's
@@ -65,7 +66,7 @@ attention. **Remove** forgets it.
 ## Models and effort
 
 Pick the agent and model from the model button in the chat's composer or
-in the Create spec dialog:
+in the Write spec dialog:
 
 | Agent | Models | Effort |
 | --- | --- | --- |
@@ -74,8 +75,8 @@ in the Create spec dialog:
 | Cursor | **Auto** | none |
 
 When a person has not picked one, the workspace's default applies
-(**Workspace settings → General → Agents**), then the organization's
-(**Settings → Models**, set by admins). When none of
+(in the workspace settings under **General**, **Agents**), then the
+organization's (under **Settings**, **Models**, set by admins). When none of
 those names a model, the agent's default model (in bold) is used. The
 model button always names the model a message runs with.
 
@@ -89,7 +90,7 @@ There are two kinds of agent:
 
 - The **workspace agent** answers the workspace chat. It works in the
   workspace's own container, in the workspace's files: it can write notes
-  that appear on the canvas, look at uploads, and read the repositories,
+  that appear on the board, look at uploads, and read the repositories,
   which are read-only reference copies there. It does not change code;
   code changes happen in a project.
 - A **project agent** belongs to one project and works in that project's
@@ -103,9 +104,9 @@ There are two kinds of agent:
   [repositories and git](repositories-and-git.md).
 
 Agents can take screenshots of what they build with a headless browser;
-pictures they save land on the canvas.
+pictures they save land on the board.
 
-Both kinds put things on their canvas in a tidy way: a repository file goes
+Both kinds put things on the board in a tidy way: a repository file goes
 on as a linked, read-only code block rather than a copy, a note opens sized
 for what it holds (wide when it has pictures or tables), and an agent can
 gather what belongs together into a titled group, one per topic.
@@ -113,7 +114,8 @@ gather what belongs together into a titled group, one per topic.
 ## How big an agent's container is
 
 Each container gets the CPU cores, memory and `/dev/shm` (shared memory, which
-browsers and parallel test runners use) set in **Settings → Resources**. The
+browsers and parallel test runners use) set in the workspace settings under
+**Resources**. The
 workspace's limits apply to every container; under **Projects**, an owner can
 give one project's container more (or less) of each, and that container
 restarts to apply it. `/dev/shm` defaults to 1 GB, at most half the memory
@@ -132,7 +134,7 @@ is said again only after the limits change.
 ## When a command runs out of memory
 
 A workspace can cap how much memory each of its containers may use
-(**Settings → Resources → Limits**). When a command an agent runs (a type
+(in the workspace settings under **Resources**, **Limits**). When a command an agent runs (a type
 check, a test suite) pushes its container over that limit, the kernel ends
 it. Yard says so by name instead of leaving a bare `Killed`:
 
@@ -162,7 +164,8 @@ latest. It is raised only when the runner has the extra memory free, plus
 limit and says why. The command always runs, and `yard run` ends with its
 exit code.
 
-**Settings → Resources** shows each container's peak memory and how many
+The **Resources** tab of the workspace settings shows each container's peak
+memory and how many
 processes were ended for memory in the last 24 hours, with the most recent
 command.
 
@@ -210,8 +213,8 @@ with another person's account, another agent, or on another runner.
 An agent can start a long command and end its turn without waiting for it:
 "the full test run is going in the background, I'll pick up when it
 finishes". Yard notices every process the turn left running in the
-project's container, and the project reads **WORKING · IN BACKGROUND**
-instead of DONE. The sidebar, the toolbar and the canvas card name the
+project's container, and the project reads **Working in background**
+instead of **Done**. The sidebar, the toolbar and the board card name the
 command and how long it has run; the chat lists each one under the agent's
 last reply, with a **Stop** button for each.
 

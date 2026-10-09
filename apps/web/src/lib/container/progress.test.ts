@@ -82,13 +82,13 @@ describe("backgroundCaption", () => {
 
 	test("names the oldest command still running and how long it has run, and counts the others", () => {
 		const background = [running("bun run e2e", "2026-10-05T10:00:00Z"), running("bunx vite dev", "2026-10-05T10:05:00Z")];
-		expect(backgroundCaption(project({ agentState: "background", background }), at)).toBe("In background: bun run e2e · 12 min · +1 more");
-		expect(backgroundCaption(project({ agentState: "background", background: background.slice(0, 1) }), at)).toBe("In background: bun run e2e · 12 min");
+		expect(backgroundCaption(project({ agentState: "background", background }), at)).toBe("In background: bun run e2e, 12 min, +1 more");
+		expect(backgroundCaption(project({ agentState: "background", background: background.slice(0, 1) }), at)).toBe("In background: bun run e2e, 12 min");
 	});
 
 	test("only while the project is in the background; the toolbar and the card say the same", () => {
 		const background = [running("bun run e2e", "2026-10-05T10:00:00Z")];
 		expect(backgroundCaption(project({ agentState: "running", background }), at)).toBeNull();
-		expect(agentLine(project({ agentState: "background", background }))).toStartWith("In background: bun run e2e · ");
+		expect(agentLine(project({ agentState: "background", background }))).toStartWith("In background: bun run e2e, ");
 	});
 });

@@ -1,0 +1,104 @@
+/**
+ * Theme and text size, per browser (Settings → Account → Appearance).
+ *
+ * They live in `localStorage` only, not on the account: the preferences schema is closed and the API does
+ * not change for them. app.html reads the same keys before the first paint, so a reload never flashes the
+ * other theme; this module keeps `<html data-theme data-text-size>` in step afterwards.
+ */
+
+export type Theme = "system" | "light" | "dark";
+export type TextSize = "default" | "large";
+
+export const THEME_KEY = "yard:theme";
+export const TEXT_SIZE_KEY = "yard:text-size";
+
+function read<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+	try {
+		const value = localStorage.getItem(key);
+		return value && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+function write(key: string, value: string, fallback: string): void {
+	try {
+		if (value === fallback) localStorage.removeItem(key);
+		else localStorage.setItem(key, value);
+	} catch {
+		// Storage is blocked (a private window): the choice holds for this page only.
+	}
+}
+
+const darkQuery = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null);
+
+export class Appearance {
+	theme = $state<Theme>("system");
+	textSize = $state<TextSize>("default");
+	/** What the system asks for, kept live so "System" follows a change while the page is open. */
+	systemDark = $state(false);
+
+	/** The theme actually shown. */
+	resolved = $derived<"light" | "dark">(this.theme === "system" ? (this.systemDark ? "dark" : "light") : this.theme);
+
+	#listeners = new Set<(theme: "light" | "dark") => void>();
+
+	constructor() {
+		if (typeof window === "undefined") return;
+		this.theme = read<Theme>(THEME_KEY, ["system", "light", "dark"], "system");
+		this.textSize = read<TextSize>(TEXT_SIZE_KEY, ["default", "large"], "default");
+		const query = darkQuery();
+		this.systemDark = query?.matches ?? false;
+		query?.addEventListener("change", (event) => {
+			this.systemDark = event.matches;
+			this.#notify();
+		});
+		// Another tab changed it.
+		window.addEventListener("storage", (event) => {
+			if (event.key === THEME_KEY) this.theme = read<Theme>(THEME_KEY, ["system", "light", "dark"], "system");
+			if (event.key === TEXT_SIZE_KEY) this.textSize = read<TextSize>(TEXT_SIZE_KEY, ["default", "large"], "default");
+			this.#apply();
+		});
+	}
+
+	setTheme(theme: Theme): void {
+		this.theme = theme;
+		write(THEME_KEY, theme, "system");
+		this.#apply();
+	}
+
+	setTextSize(size: TextSize): void {
+		this.textSize = size;
+		write(TEXT_SIZE_KEY, size, "default");
+		this.#apply();
+	}
+
+	/** Calls `fn` with the shown theme whenever it changes (the terminal and code editor recolour themselves). */
+	subscribe(fn: (theme: "light" | "dark") => void): () => void {
+		this.#listeners.add(fn);
+		return () => this.#listeners.delete(fn);
+	}
+
+	#apply(): void {
+		const root = document.documentElement;
+		if (this.theme === "system") root.removeAttribute("data-theme");
+		else root.dataset.theme = this.theme;
+		if (this.textSize === "large") root.dataset.textSize = "large";
+		else root.removeAttribute("data-text-size");
+		const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+		if (meta) meta.content = this.theme === "system" ? "light dark" : this.theme;
+		this.#notify();
+	}
+
+	#notify(): void {
+		for (const fn of this.#listeners) fn(this.resolved);
+	}
+}
+
+export const appearance = new Appearance();
+
+/** Reads a theme variable (`--bg`, `--text`, `--code-keyword`, …) as the browser resolved it now. */
+export function themeVar(name: string, fallback = ""): string {
+	if (typeof document === "undefined") return fallback;
+	return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}

@@ -43,6 +43,8 @@ export class AdminState {
 	orgs = $state.raw<S["AdminOrg"][] | null>(null);
 	users = $state.raw<AdminUser[] | null>(null);
 	query = $state("");
+	/** Which people are listed: everyone, or only those waiting for early access. */
+	usersView = $state<"all" | "waiting">("all");
 	runners = $state.raw<AdminRunner[] | null>(null);
 	/** The newest runner build this instance serves, to tell which runners are behind. */
 	latestRunner = $state<string | null>(null);
@@ -78,7 +80,21 @@ export class AdminState {
 
 	loadOverview = () => this.#try(async () => void (this.overview = await unwrap(api.GET("/v1/admin/overview"))));
 	loadOrgs = () => this.#try(async () => void (this.orgs = (await unwrap(api.GET("/v1/admin/orgs"))).orgs));
-	loadUsers = () => this.#try(async () => void (this.users = (await unwrap(api.GET("/v1/admin/users", { params: { query: this.query.trim() ? { q: this.query.trim() } : {} } }))).users));
+	loadUsers = () =>
+		this.#try(async () => {
+			const view = this.usersView;
+			const q = this.query.trim();
+			const { users } = await unwrap(api.GET("/v1/admin/users", { params: { query: { ...(q ? { q } : {}), ...(view === "waiting" ? { status: "waiting" as const } : {}) } } }));
+			// Switched again while this was out: the newer answer wins.
+			if (view === this.usersView) this.users = users;
+		});
+
+	showUsers(view: "all" | "waiting"): void {
+		if (view === this.usersView) return;
+		this.usersView = view;
+		this.users = null;
+		void this.loadUsers();
+	}
 	loadRunners = () => this.#try(async () => void (this.runners = (await unwrap(api.GET("/v1/admin/runners"))).runners));
 	loadRunnerRelease = () => this.#try(async () => void (this.latestRunner = (await unwrap(api.GET("/v1/runner/releases"))).latest?.version ?? null));
 	loadHosters = () => this.#try(async () => void (this.hosters = (await unwrap(api.GET("/v1/admin/hosters"))).hosters as AdminHoster[]));
@@ -94,10 +110,18 @@ export class AdminState {
 	loadAudit = () => this.#try(async () => void (this.audit = (await unwrap(api.GET("/v1/admin/audit"))).events));
 	loadSystem = () => this.#try(async () => void (this.system = await unwrap(api.GET("/v1/admin/system"))));
 
-	async updateUser(id: string, body: { isAdmin?: boolean; disabled?: boolean }): Promise<boolean> {
+	async updateUser(id: string, body: { isAdmin?: boolean; disabled?: boolean; approved?: true }): Promise<boolean> {
 		return this.#run(`user:${id}`, async () => {
 			const updated = await unwrap(api.PATCH("/v1/admin/users/{id}", { params: { path: { id } }, body }));
-			this.users = this.users?.map((u) => (u.id === id ? updated : u)) ?? null;
+			// Let in to early access view: they leave it.
+			this.users = (this.usersView === "waiting" && updated.approved ? this.users?.filter((u) => u.id !== id) : this.users?.map((u) => (u.id === id ? updated : u))) ?? null;
+		});
+	}
+
+	async setSignupRequiresApproval(requiresApproval: boolean): Promise<boolean> {
+		return this.#run("signup", async () => {
+			await unwrap(api.PUT("/v1/admin/settings/signup", { body: { requiresApproval } }));
+			if (this.system) this.system = { ...this.system, signupRequiresApproval: requiresApproval };
 		});
 	}
 

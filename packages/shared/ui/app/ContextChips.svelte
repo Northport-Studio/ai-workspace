@@ -6,9 +6,12 @@
 </script>
 
 <script lang="ts">
+	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
+
 	interface Props {
 		chips: ContextChip[];
-		/** Shown when nothing is selected, e.g. `nothing selected · select blocks to give context`. */
+		/** Shown when nothing is selected, e.g. `Nothing selected. Select blocks to give context.`. */
 		emptyText: string;
 		/** Pinned blocks, always in the context besides the selection: said after the chips. (With no chips, `emptyText` says it.) */
 		pinned?: number;
@@ -19,16 +22,16 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-[5px]">
-	<span class="text-[11px] text-fg-4">Context:</span>
+	<span class="text-small text-fg-muted">Context:</span>
 	{#each chips as chip (chip.id)}
-		<span class="flex max-w-full items-center gap-[6px] rounded-[5px] bg-accent/16 py-[3px] pl-[7px] pr-[4px] font-mono text-[10.5px] text-accent-text">
+		<span class="flex h-7 max-w-full items-center gap-1 rounded-control border border-line bg-surface pl-2 pr-0.5 text-small text-fg">
 			<span class="min-w-0 truncate">{chip.label}</span>
-			<button type="button" aria-label="Remove {chip.label} from context" onclick={() => onremove(chip.id)} class="flex-none border-none bg-transparent px-[2px] py-0 font-sans text-[13.33px] text-inherit hover:text-fg">×</button>
+			<IconButton label="Remove {chip.label} from context" size={24} onclick={() => onremove(chip.id)}><Icon name="close" size={14} /></IconButton>
 		</span>
 	{:else}
-		<span class="rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" data-context-empty>{emptyText}</span>
+		<span class="text-small text-fg-muted" data-context-empty>{emptyText}</span>
 	{/each}
 	{#if chips.length > 0 && pinned > 0}
-		<span class="rounded-[5px] bg-hover px-[7px] py-[3px] font-mono text-[10.5px] text-fg-3" data-context-pinned title="Pinned blocks are always part of the context">+ {pinned} pinned</span>
+		<span class="text-small text-fg-muted" data-context-pinned title="Pinned blocks are always part of the context">and {pinned} pinned</span>
 	{/if}
 </div>

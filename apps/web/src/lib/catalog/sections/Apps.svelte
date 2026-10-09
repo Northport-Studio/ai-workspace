@@ -14,26 +14,26 @@
 	const envDirty = $derived(JSON.stringify(env) !== JSON.stringify(DEMO_ENV.entries));
 </script>
 
-{#if event}<p class="m-0 font-mono text-[11.5px] text-fg-4" data-catalog-event>last: {event}</p>{/if}
+{#if event}<p class="m-0 font-mono text-small text-fg-muted" data-catalog-event>last: {event}</p>{/if}
 
 <Demo name="AppRow" note="running with a team URL and a public one; building; a database; failed; not on this branch; a project app; a viewer's row" surface="paper" column>
 	<div class="flex max-w-[720px] flex-col gap-[10px]">
-		<AppRow name="api" repo="atlas" kind="service" detail="apps/api/ · bun run start · :8787 :8788" state="running" source="workspace" overrides="org" urls={[{ port: "api", url: "https://api-api-bulk-select-atlas.preview.northport.dev", visibility: "team" }, { port: "docs", url: "https://api-docs-bulk-select-atlas.preview.northport.dev", visibility: "public" }]} onstop={say("stop api")} onrestart={say("restart api")} onlogs={say("logs api")} onreset={say("reset api")} onedit={say("edit api")} active="logs" />
-		<AppRow name="web" repo="atlas" kind="service" detail="apps/web/ · bun run preview --port 3000 · :3000" state="building" source="workspace" onstop={say("stop web")} onlogs={say("logs web")} onedit={say("edit web")} />
-		<AppRow name="db" repo="atlas" kind="database" detail="postgres 16 · :5432" state="running" source="org" onstop={say("stop db")} onrestart={say("restart db")} onlogs={say("logs db")} onbrowse={say("browse db")} onreset={say("reset db")} onedit={say("edit db")} />
-		<AppRow name="worker" repo="atlas" kind="service" detail="apps/worker/ · bun run worker" state="error" error={"error: Cannot find module './jobs/index.ts' from '/app/apps/worker/src/main.ts'\n  exited with code 1 after 2s"} source="project" busy="restart" onstart={say("start worker")} onrestart={say("restart worker")} onlogs={say("logs worker")} onedit={say("edit worker")} onpromote={say("promote worker")} />
-		<AppRow name="emails" repo="atlas" kind="service" detail="apps/emails/ · bun run dev · :3030" state={null} missing={["apps/emails"]} source="workspace" onstart={say("start emails")} onlogs={say("logs emails")} onedit={say("edit emails")} />
+		<AppRow name="api" repo="atlas" kind="service" detail="apps/api/, bun run start, :8787 :8788" state="running" source="workspace" overrides="org" urls={[{ port: "api", url: "https://api-api-bulk-select-atlas.preview.northport.dev", visibility: "team" }, { port: "docs", url: "https://api-docs-bulk-select-atlas.preview.northport.dev", visibility: "public" }]} onstop={say("stop api")} onrestart={say("restart api")} onlogs={say("logs api")} onreset={say("reset api")} onedit={say("edit api")} active="logs" />
+		<AppRow name="web" repo="atlas" kind="service" detail="apps/web/, bun run preview --port 3000, :3000" state="building" source="workspace" onstop={say("stop web")} onlogs={say("logs web")} onedit={say("edit web")} />
+		<AppRow name="db" repo="atlas" kind="database" detail="postgres 16, :5432" state="running" source="org" onstop={say("stop db")} onrestart={say("restart db")} onlogs={say("logs db")} onbrowse={say("browse db")} onreset={say("reset db")} onedit={say("edit db")} />
+		<AppRow name="worker" repo="atlas" kind="service" detail="apps/worker/, bun run worker" state="error" error={"error: Cannot find module './jobs/index.ts' from '/app/apps/worker/src/main.ts'\n  exited with code 1 after 2s"} source="project" busy="restart" onstart={say("start worker")} onrestart={say("restart worker")} onlogs={say("logs worker")} onedit={say("edit worker")} onpromote={say("promote worker")} />
+		<AppRow name="emails" repo="atlas" kind="service" detail="apps/emails/, bun run dev, :3030" state={null} missing={["apps/emails"]} source="workspace" onstart={say("start emails")} onlogs={say("logs emails")} onedit={say("edit emails")} />
 		<AppRow name="docs" repo="atlas" kind="static" detail="publishes site/dist" state="stopped" source="project" busy="promote" onstart={say("start docs")} onlogs={say("logs docs")} onedit={say("edit docs")} onpromote={say("promote docs")} />
-		<AppRow name="web" repo="design-system" kind="dockerfile" detail="Dockerfile · :8080" state="running" source="workspace" readOnly urls={[{ port: "web", url: "https://web-bulk-select-design-system.preview.northport.dev", visibility: "team" }]} />
+		<AppRow name="web" repo="design-system" kind="dockerfile" detail="Dockerfile, :8080" state="running" source="workspace" readOnly urls={[{ port: "web", url: "https://web-bulk-select-design-system.preview.northport.dev", visibility: "team" }]} />
 	</div>
 </Demo>
 
 <Demo name="LogView" note="a build and the first requests, live; reading the backlog; failed to read" surface="paper" column>
 	<div class="grid gap-[12px] lg:grid-cols-[2fr_1fr]">
-		<LogView class="h-[300px] rounded-[10px]" title="atlas/web" lines={logLines} live oncopy={say("copy logs")} onclear={() => (logLines = [])} onclose={say("close logs")} />
+		<LogView class="h-[300px] rounded-panel" title="atlas/web" lines={logLines} live oncopy={say("copy logs")} onclear={() => (logLines = [])} onclose={say("close logs")} />
 		<div class="flex flex-col gap-[12px]">
-			<LogView class="h-[144px] rounded-[10px]" title="atlas/api" lines={[]} loading />
-			<LogView class="h-[144px] rounded-[10px]" title="atlas/db" lines={[]} error="The hoster is offline." />
+			<LogView class="h-[144px] rounded-panel" title="atlas/api" lines={[]} loading />
+			<LogView class="h-[144px] rounded-panel" title="atlas/db" lines={[]} error="The hoster is offline." />
 		</div>
 	</div>
 </Demo>
@@ -41,7 +41,7 @@
 <Demo name="DbTableView" note="tables, a page of rows (with NULLs), the read-only query box; a refused query" surface="paper" column>
 	<div class="flex flex-col gap-[12px]">
 		<DbTableView
-			class="h-[380px] overflow-hidden rounded-[10px] border border-paper-line-2"
+			class="h-[380px] overflow-hidden rounded-panel border border-line"
 			tables={DEMO_TABLES.tables}
 			selected={table}
 			rows={table ? DEMO_ROWS : { columns: ["count"], rows: [["128"]], truncated: false }}
@@ -53,7 +53,7 @@
 			onquerychange={(sql) => (query = sql)}
 			onrun={() => (table = null)}
 		/>
-		<DbTableView class="h-[240px] overflow-hidden rounded-[10px] border border-paper-line-2" tables={DEMO_TABLES.tables} selected={null} rows={null} error="Refused: the query writes (drop). Queries are read only." query="drop table users" onselect={() => {}} onpage={() => {}} onquerychange={() => {}} onrun={() => {}} />
+		<DbTableView class="h-[240px] overflow-hidden rounded-panel border border-line" tables={DEMO_TABLES.tables} selected={null} rows={null} error="Refused: the query writes (drop). Queries are read only." query="drop table users" onselect={() => {}} onpage={() => {}} onquerychange={() => {}} onrun={() => {}} />
 	</div>
 </Demo>
 
