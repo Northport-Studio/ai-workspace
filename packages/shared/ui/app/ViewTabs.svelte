@@ -28,6 +28,17 @@
 
 	let { tabs, value, label = "Views", onselect, class: klass = "" }: Props = $props();
 
+	/** The tab on screen scrolls into view when the strip is narrower than its tabs (a phone). */
+	const reveal = (el: HTMLElement) => {
+		// The strip only, never the page around it.
+		const strip = el.parentElement;
+		if (!strip) return;
+		const a = el.getBoundingClientRect();
+		const b = strip.getBoundingClientRect();
+		if (a.left < b.left) strip.scrollLeft += a.left - b.left - 16;
+		else if (a.right > b.right) strip.scrollLeft += a.right - b.right + 16;
+	};
+
 	const ITEM = "relative flex h-11 flex-none items-center gap-2 border-none bg-transparent px-3 text-body font-medium no-underline transition-colors duration-150";
 </script>
 
@@ -38,9 +49,9 @@
 		{@const title = tab.key ? `${tab.label} (${tab.key})` : undefined}
 		{@const cls = cx(ITEM, current ? "text-fg after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg-muted hover:text-fg")}
 		{#if tab.href}
-			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</a>
+			<a href={tab.href} {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} {@attach current ? reveal : undefined} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</a>
 		{:else}
-			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</button>
+			<button type="button" {title} aria-current={current ? "page" : undefined} data-view-tab={tab.id} class={cls} {@attach current ? reveal : undefined} onclick={() => onselect?.(tab.id)}>{tab.label}{#if tab.count}<span class="text-small font-normal text-fg-muted">{tab.count}</span>{/if}</button>
 		{/if}
 	{/each}
 </nav>

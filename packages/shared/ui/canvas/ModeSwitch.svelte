@@ -16,9 +16,11 @@
 		onchange: (mode: CanvasMode) => void;
 		/** Positioning classes from the canvas (it sits top-left). */
 		class?: string;
+		/** Icons only, 44px (a phone): the names are the buttons' labels. */
+		compact?: boolean;
 	}
 
-	let { mode, onchange, class: klass = "" }: Props = $props();
+	let { mode, onchange, class: klass = "", compact = false }: Props = $props();
 
 	let group = $state<HTMLDivElement>();
 
@@ -47,13 +49,15 @@
 			tabindex={mode === item.id ? 0 : -1}
 			data-mode={item.id}
 			title="{item.label} ({item.key})"
+			aria-label={compact ? item.label : undefined}
 			class={cx(
-				"flex h-8 items-center gap-1.5 rounded-control border-none px-2.5 text-small font-medium transition-colors duration-150",
+				"flex items-center gap-1.5 rounded-control border-none text-small font-medium transition-colors duration-150",
+				compact ? "size-11 justify-center" : "h-8 px-2.5",
 				mode === item.id ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 			)}
 			onclick={() => onchange(item.id)}
 		>
-			<Icon name={item.icon} size={16} class="flex-none" />{item.label}<kbd class="font-sans text-small font-normal text-fg-muted">{item.key}</kbd>
+			<Icon name={item.icon} size={compact ? 20 : 16} class="flex-none" />{#if !compact}{item.label}<kbd class="font-sans text-small font-normal text-fg-muted">{item.key}</kbd>{/if}
 		</button>
 	{/each}
 </div>

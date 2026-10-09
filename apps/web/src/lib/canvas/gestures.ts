@@ -24,6 +24,10 @@ export const EXPAND_PANE = "[data-expand-pane]";
 
 /** Pointer travel before a press becomes a drag. */
 const DRAG_THRESHOLD = 4;
+/** A finger wobbles more than a mouse: its travel before a touch becomes a pan or a drag (and stops being a long press). */
+const TOUCH_THRESHOLD = 8;
+/** Holding a finger still this long is a long press: a marquee on empty canvas, a block's menu on a block. */
+export const LONG_PRESS_MS = 500;
 /** A press here belongs to what is under it (a field, text being edited, a floating bar) and never moves the block. */
 const NO_DRAG = "[data-nodrag], input, textarea, select, [contenteditable='true'], [contenteditable='']";
 /** Controls a block can still be grabbed by: a press that travels moves the block, and the control is not pressed. */
@@ -37,7 +41,10 @@ const PROJECT_DROP = "data-project-drop";
 const PROJECT_DROP_OVER = "data-project-drop-over";
 
 type Gesture =
-	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean }
+	/** A finger on a block's scrolling body (`data-scroll`): up and down scroll it; across, it becomes a pan (or a drag of the selected block). */
+	| { kind: "scroll"; pointerId: number; start: Point; el: HTMLElement; top: number; blockId: string; moved: boolean; vertical: boolean | null }
+	/** `tap`: a finger's pan, which is a tap on that block (or on empty canvas, null) when it does not travel. */
+	| { kind: "pan"; pointerId: number; start: Point; origin: Point; moved: boolean; tap?: { blockId: string | null } }
 	| { kind: "marquee"; pointerId: number; start: Point; base: ReadonlySet<string>; moved: boolean }
 	| { kind: "drag"; pointerId: number; start: Point; blockId: string; ids: string[]; shift: boolean; fromControl: boolean; moved: boolean }
 	/** A tile is being pulled out of a group. */
@@ -136,6 +143,40 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		root.focus({ preventScroll: true });
 	};
 
+	/** The long press waiting to fire, while a finger holds still. */
+	let hold = 0;
+	const stopHold = () => {
+		clearTimeout(hold);
+		hold = 0;
+	};
+	/** The last press came from a finger: Android's own long press then sends a `contextmenu`, which is not ours. */
+	let lastTouch = false;
+
+	/** Starts the long-press clock for a finger's press: empty canvas starts a marquee, a block opens its menu. */
+	function holdFor(event: PointerEvent, blockId: string | null) {
+		stopHold();
+		const pointerId = event.pointerId;
+		const frameEl = blockId ? (event.target as Element).closest<HTMLElement>("[data-bid]") : null;
+		hold = window.setTimeout(() => {
+			hold = 0;
+			const g = gesture;
+			if (!g || g.kind === "pinch" || g.pointerId !== pointerId || g.moved) return;
+			navigator.vibrate?.(10);
+			if (!blockId) {
+				// Empty canvas: what the finger draws from here on is a marquee.
+				canvas.select([]);
+				gesture = { kind: "marquee", pointerId, start: g.start, base: canvas.selection, moved: false };
+				return;
+			}
+			// A block: its menu, as a right-click (iOS sends no contextmenu).
+			abort();
+			canvas.select([blockId]);
+			if (frameEl) canvas.runAction(blockId, "more", frameEl);
+			// The finger lifting is not a click on what is under it.
+			window.addEventListener("pointerup", () => swallowClick(), { capture: true, once: true });
+		}, LONG_PRESS_MS);
+	}
+
 	function begin(next: Gesture) {
 		gesture = next;
 		// Until the press ends, pages shown in link blocks stay covered: the pointer must keep reaching the canvas.
@@ -146,6 +187,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	}
 
 	function end() {
+		stopHold();
 		if (gesture && gesture.kind !== "pinch") release(gesture.pointerId);
 		gesture = null;
 		canvas.pressing = false;
@@ -212,6 +254,24 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		const noDrag = !!target?.closest(NO_DRAG) || onScrollbar(event);
 		const control = !!target?.closest(PRESSABLE);
 		const start = local(event);
+		lastTouch = event.pointerType === "touch";
+
+		// A finger on text longer than its block: it scrolls the text, as on any page.
+		const scroller = event.pointerType === "touch" && blockId && !noDrag ? target?.closest<HTMLElement>("[data-scroll]") : null;
+		if (scroller && scroller.scrollHeight > scroller.clientHeight + 1 && event.button === 0 && canvas.mode !== "hand") {
+			begin({ kind: "scroll", pointerId: event.pointerId, start, el: scroller, top: scroller.scrollTop, blockId: blockId!, moved: false, vertical: null });
+			holdFor(event, blockId);
+			return;
+		}
+
+		// A finger in Select mode: one finger pans (a drag on a selected block moves it), a tap selects, a long press
+		// starts a marquee on empty canvas or opens a block's menu. A mouse and a pen keep the marquee on a drag.
+		if (event.pointerType === "touch" && event.button === 0 && canvas.mode !== "hand" && !noDrag && !(blockId && canvas.selection.has(blockId))) {
+			if (!blockId) focusCanvas();
+			begin({ kind: "pan", pointerId: event.pointerId, start, origin: { x: canvas.viewport.x, y: canvas.viewport.y }, moved: false, tap: { blockId } });
+			holdFor(event, blockId);
+			return;
+		}
 
 		if (event.button === 1 || canvas.mode === "hand" || canvas.spaceHeld) {
 			// Middle button would otherwise start the browser's autoscroll.
@@ -247,6 +307,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		}
 		const ids = canvas.selection.has(blockId) ? [...canvas.selection].filter((id) => !canvas.byId.get(id)?.parent) : [blockId];
 		begin({ kind: "drag", pointerId: event.pointerId, start, blockId, ids, shift: event.shiftKey, fromControl: control, moved: false });
+		// A finger held still on a selected block opens its menu.
+		if (event.pointerType === "touch") holdFor(event, blockId);
 	}
 
 	/**
@@ -254,6 +316,8 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 	 * keep the browser's. The point is kept in canvas px too, for what the menu adds there.
 	 */
 	function onContextMenu(event: MouseEvent) {
+		// A finger's long press is handled by the press itself (`holdFor`); Android's contextmenu for it is not.
+		if (lastTouch) return void event.preventDefault();
 		const target = event.target instanceof Element ? event.target : null;
 		if (target?.closest("input, textarea, a[href], [contenteditable='true']")) return;
 		event.preventDefault();
@@ -290,9 +354,29 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		const at = local(event);
 		const dx = at.x - g.start.x;
 		const dy = at.y - g.start.y;
+		if (g.kind === "scroll") {
+			if (g.vertical === null) {
+				if (Math.abs(dx) + Math.abs(dy) < TOUCH_THRESHOLD) return;
+				stopHold();
+				g.vertical = Math.abs(dy) >= Math.abs(dx);
+				if (!g.vertical) {
+					// Across: what a finger does elsewhere on the block, from where it went down.
+					const selected = canvas.selection.has(g.blockId);
+					gesture = selected
+						? { kind: "drag", pointerId: g.pointerId, start: g.start, blockId: g.blockId, ids: [...canvas.selection].filter((id) => !canvas.byId.get(id)?.parent), shift: false, fromControl: false, moved: false }
+						: { kind: "pan", pointerId: g.pointerId, start: g.start, origin: { x: canvas.viewport.x, y: canvas.viewport.y }, moved: false, tap: { blockId: g.blockId } };
+					return onMove(event);
+				}
+				g.moved = true;
+				capture(g.pointerId);
+			}
+			g.el.scrollTop = g.top - dy;
+			return;
+		}
 		if (!g.moved) {
-			if (Math.abs(dx) + Math.abs(dy) < DRAG_THRESHOLD) return;
+			if (Math.abs(dx) + Math.abs(dy) < (event.pointerType === "touch" ? TOUCH_THRESHOLD : DRAG_THRESHOLD)) return;
 			g.moved = true;
+			stopHold();
 			capture(g.pointerId);
 			if (g.kind === "drag") {
 				if (canvas.readOnly) {
@@ -351,7 +435,17 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		if (g.kind === "pinch") return end();
 		if (event.pointerId !== g.pointerId) return;
 		flushFrame();
-		if (g.kind === "marquee") {
+		if (g.kind === "scroll") {
+			// A tap on the text selects its block; a scroll is not a click on what is under it.
+			if (!g.moved) canvas.select([g.blockId]);
+			else swallowClick();
+		} else if (g.kind === "pan" && g.tap && !g.moved) {
+			// A tap: on a block it selects it, on empty canvas it clears the selection.
+			canvas.select(g.tap.blockId ? [g.tap.blockId] : []);
+		} else if (g.kind === "pan" && g.tap) {
+			// A finger that panned from a button on a block did not press it.
+			swallowClick();
+		} else if (g.kind === "marquee") {
 			canvas.marquee = null;
 		} else if (g.kind === "extract") {
 			if (g.moved) {

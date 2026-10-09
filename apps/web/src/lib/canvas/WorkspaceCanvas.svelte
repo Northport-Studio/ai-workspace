@@ -63,6 +63,8 @@
 	/** A narrow window (a phone, a narrow tablet): an opened block takes the whole canvas instead of a panel over it. */
 	/** A canvas narrower than this (a project's, beside its spec) has no room for a panel with margins either. */
 	const OVERLAY_MIN = 480;
+	/** The workspace's selection bar on a narrow board: docked as a strip under the board instead of floating over it. */
+	const docked = $derived(viewport.narrow && !canvas.host.container);
 	const overlay = $derived(!viewport.narrow && (width === 0 || width >= OVERLAY_MIN));
 
 	/** Said wherever a group is about to go inside a group. */
@@ -294,13 +296,14 @@
 	class="relative flex h-full w-full flex-col overflow-hidden bg-bg text-fg outline-none"
 >
 	<!-- One toolbar row above the board: the pointer mode, the tools, a project's heading, what the board says about itself, zoom. -->
-	<div class="flex h-12 flex-none items-center gap-1 overflow-x-auto border-b border-line bg-bg px-2" data-canvas-topbar>
+	<!-- On a phone: Select and Hand as icons, Note, and "…" for the rest; zoom is out and in (and a pinch). It never clips. -->
+	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-no-clip={viewport.phone ? "" : undefined}>
 		<div class="flex flex-none" data-canvas-mode-switch>
-			<ModeSwitch mode={canvas.mode} onchange={(mode) => canvas.setMode(mode)} />
+			<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
 		</div>
 		<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		<div class="flex flex-none" data-canvas-toolbar>
-			<CanvasToolbar tools={toolbar.tools} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
+			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
 		{#if heading}<div class="flex min-w-0">{@render heading()}</div>{/if}
 		<span class="min-w-2 flex-1"></span>
@@ -310,13 +313,13 @@
 			</div>
 		{/if}
 		<div class="flex flex-none" data-canvas-zoom>
-			<ZoomControl zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
+			<ZoomControl zoom={canvas.viewport.zoom} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent" : ""} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
 		</div>
 	</div>
 	<!-- The canvas itself. An opened block lies over it; the canvas keeps its width. -->
 	<div class="relative flex min-h-0 flex-1">
 	<div bind:this={area} class="relative h-full min-w-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height} data-canvas-area>
-		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block's text drags the block instead of being taken by the browser. -->
+		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block drags (or pans) instead of being taken by the browser. Up and down on a block's scrolling body (`data-scroll`), gestures.ts scrolls its text. -->
 		<div
 			data-canvas-surface
 			class={[settings.grid && "canvas-dots", "absolute inset-0 touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
@@ -379,7 +382,7 @@
 			{#if ids.length > 0 && !canvas.pressing && (side === "top" || side === "bottom" || canvas.size.h >= 480)}
 				<button
 					type="button"
-					class="absolute z-[15] flex h-9 items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
+					class="absolute z-[15] flex h-9 touch-none items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
 					style={side === "right" ? "right:calc(12px + var(--board-inset-right, 0px))" : side === "left" ? `left:max(${12 + canvas.coverLeft}px, calc(12px + var(--board-inset-left, 0px)))` : undefined}
 					aria-label="{ids.length} more {ids.length === 1 ? 'block' : 'blocks'} to the {side}: show the nearest"
 					data-off-edge={side}
@@ -397,7 +400,7 @@
 		{/if}
 
 		<!-- The selection bar. Always centred: between the tools and zoom where there is room, floating above them where there is not. A project's page shows only its unsynced edits there. -->
-		{#if bar || !canvas.host.container}
+		{#if bar || (!canvas.host.container && !docked)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:calc({barBottom}px + var(--board-inset-bottom, 0px));left:calc(14px + var(--board-inset-left, 0px));right:calc(14px + var(--board-inset-right, 0px))" data-canvas-selection-bar="beside">
 				<div class="flex w-max max-w-full flex-col items-center gap-[8px]" bind:clientWidth={barWidth}>
 					{#if bar}
@@ -442,6 +445,23 @@
 	</div>
 	</div>
 
+	{#if docked}
+		<!-- A narrow board: the selection bar is a strip across the bottom, right above the chat bar, never a card over the board. -->
+		<div class="relative z-20 flex flex-none" style="margin-bottom:var(--board-inset-bottom, 0px)" data-canvas-selection-bar="docked">
+			<SelectionBar
+				docked
+				count={selected.length}
+				pinned={pinnedCount}
+				{summary}
+				disabled={canvas.readOnly}
+				actions={sheetActions}
+				onaction={(id, anchor) => id === "show-on-sheet" && canvas.openSheetMenu([...canvas.selection], anchor)}
+				oncreate={() => canvas.host.createSpec(selected)}
+				onstart={() => canvas.host.createSpec(selected, "direct")}
+			/>
+		</div>
+	{/if}
+
 	{#if canvas.expanded}
 		<!-- Over the canvas, not beside it: a window, or the whole canvas where that would be too narrow. The frame's corner buttons stay clear of it. The window is moved to the end of <body> and carries `data-expand-pane` itself. -->
 		<div class="contents" data-expand-pane={overlay ? undefined : "full"} style="--expand-edge-left:var(--edge-left,0px);--expand-edge-right:var(--edge-right,0px)">
@@ -451,6 +471,17 @@
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
+
+{#if toolbar.overflowOpen && toolbar.anchor}
+	<Menu anchor={toolbar.anchor} placement="bottom-start" width={260} label="More tools" onclose={() => (toolbar.overflowOpen = false)}>
+		{#each toolbar.overflow as tool (tool.id)}
+			<MenuItem disabled={tool.disabled} onselect={() => toolbar.tool(tool.id)}>{tool.label}</MenuItem>
+		{/each}
+		<MenuDivider />
+		<MenuItem onselect={() => ((toolbar.overflowOpen = false), canvas.fit())}>Fit to screen</MenuItem>
+		<MenuItem onselect={() => ((toolbar.overflowOpen = false), canvas.resetZoom())}>Zoom to 100% ({Math.round(canvas.viewport.zoom * 100)}% now)</MenuItem>
+	</Menu>
+{/if}
 
 {#if toolbar.addOpen && toolbar.anchor}
 	<Menu anchor={toolbar.anchor} placement="bottom-start" width={220} label="Add" onclose={() => (toolbar.addOpen = false)}>

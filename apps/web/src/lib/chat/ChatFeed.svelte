@@ -300,7 +300,7 @@
 						<div class="group/reply relative" data-chat-message="agent">
 							<AgentReply text={message.text} {fileHref} {fileSrc} {githubPill} {referencePill} />
 							{#if used}
-								<span class="pointer-events-none absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100" data-chat-turn-usage>{used}</span>
+								<span class="pointer-events-none absolute -bottom-[11px] right-0 text-small text-fg-muted opacity-0 transition-opacity duration-100 group-hover/reply:opacity-100 [@media(hover:none)]:opacity-100" data-chat-turn-usage>{used}</span>
 							{/if}
 						</div>
 					{/if}

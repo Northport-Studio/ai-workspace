@@ -133,10 +133,10 @@ export interface E2E {
 	browser: Browser;
 	/** Console errors and uncaught exceptions seen on any page, most recent last. */
 	errors: string[];
-	/** A fresh browser context, signed in as a seeded person (or signed out). */
-	context(who?: Who, viewport?: { width: number; height: number }): Promise<BrowserContext>;
+	/** A fresh browser context, signed in as a seeded person (or signed out). `touch`: a phone's (a touch screen, `isMobile`). */
+	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean }): Promise<BrowserContext>;
 	/** A page signed in as `who`, already at `path`. `:org`, `:workspace` and `:container` are filled from the seed. */
-	open(who: Who | null, path: string, viewport?: { width: number; height: number }): Promise<Page>;
+	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean }): Promise<Page>;
 	/** Resolves `:org` etc. in a path. */
 	path(path: string): string;
 	/** Calls the API as a seeded person. */
@@ -191,8 +191,8 @@ async function boot(): Promise<E2E> {
 		browser,
 		errors,
 		path: fill,
-		async context(who, viewport = { width: 1440, height: 900 }) {
-			const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+		async context(who, viewport = { width: 1440, height: 900 }, options = {}) {
+			const context = await browser.newContext({ viewport, deviceScaleFactor: 1, ...(options.touch ? { hasTouch: true, isMobile: true } : {}) });
 			if (who) {
 				const [name, value] = seeded.cookies[who].split("=");
 				await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
@@ -210,8 +210,8 @@ async function boot(): Promise<E2E> {
 			contexts.push(context);
 			return context;
 		},
-		async open(who, path, viewport) {
-			const context = await e2e.context(who ?? undefined, viewport);
+		async open(who, path, viewport, options) {
+			const context = await e2e.context(who ?? undefined, viewport, options);
 			const page = await context.newPage();
 			await page.goto(`${baseUrl}${fill(path)}`, { waitUntil: "domcontentloaded" });
 			return page;

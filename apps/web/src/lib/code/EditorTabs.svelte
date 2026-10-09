@@ -69,7 +69,7 @@
 					aria-hidden="true"
 					tabindex="-1"
 					title={on && dirty ? "Unsaved changes. Close" : "Close"}
-					class={cx("mr-[4px] grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", !on && "opacity-0 group-hover:opacity-100", on && dirty && "opacity-100")}
+					class={cx("mr-[4px] grid h-6 w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", !on && "opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100", on && dirty && "opacity-100")}
 					onclick={() => onclose(path)}
 				>
 					{#if on && dirty}

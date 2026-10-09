@@ -237,13 +237,17 @@
 				data-nodrag="1"
 				data-resize={edge.id}
 				aria-label="Resize from the {edge.label} edge"
-				class={cx("absolute z-[7] touch-none border-none bg-transparent p-0", edge.pos)}
+				class={cx("absolute z-[7] touch-none border-none bg-transparent p-0", edge.pos, !selected && "pointer-coarse:pointer-events-none")}
 				onpointerdown={(event) => press(edge.id, event)}
 				ondblclick={(event) => reset(edge.id, event)}
 			></button>
 		{/each}
 		{#each CORNERS as corner (corner.id)}
-			<!-- The grip is 10px; its hit area reaches 6px further so a finger finds it. -->
+			<!--
+				The grip is 10px; its hit area reaches 6px further so a finger finds it (7px, 24px across, for a finger: `pointer: coarse`).
+				Nothing hovers on a touch screen: there the grips show on the selected block (a tap selects), and an unselected block's
+				take no touch, or a swipe that starts near a corner would resize the block instead of panning the board.
+			-->
 			<button
 				type="button"
 				tabindex="-1"
@@ -251,9 +255,9 @@
 				data-resize={corner.id}
 				aria-label="Resize from the {corner.label} corner"
 				class={cx(
-					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-focus bg-surface p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-['']",
+					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-focus bg-surface p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-[''] pointer-coarse:before:-inset-[7px]",
 					corner.pos,
-					selected ? "opacity-100" : "opacity-0 hover:opacity-100",
+					selected ? "opacity-100" : "opacity-0 hover:opacity-100 pointer-coarse:pointer-events-none",
 				)}
 				onpointerdown={(event) => press(corner.id, event)}
 				ondblclick={(event) => reset(corner.id, event)}

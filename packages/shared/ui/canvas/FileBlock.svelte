@@ -54,7 +54,7 @@
 	{:else}
 		<!-- Focusable so the keyboard can scroll it. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Code of {path}" tabindex="0" class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-3 py-2 font-mono text-small text-fg-muted">
+		<div role="region" aria-label="Code of {path}" tabindex="0" data-scroll class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-3 py-2 font-mono text-small text-fg-muted">
 			{#if html !== undefined}{@html html}{:else}{lines.join("\n")}{/if}
 		</div>
 	{/if}

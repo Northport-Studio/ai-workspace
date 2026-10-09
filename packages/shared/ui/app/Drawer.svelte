@@ -23,6 +23,7 @@
 	let z = $state(50);
 	/** How far a swipe to the left has pulled the drawer (px, ≤ 0). */
 	let pull = $state(0);
+	// Every part of it says `pan-y` again (a scrolling list resets it): across is ours, a swipe to close; along is the list scrolling.
 	let swipe: { id: number; x: number; y: number; horizontal: boolean | null } | null = null;
 
 	onMount(() => {
@@ -79,8 +80,8 @@
 		aria-modal="true"
 		aria-label={label}
 		tabindex="-1"
-		class={["absolute bottom-0 left-0 top-0 flex w-[min(320px,85vw)] flex-col overflow-hidden bg-surface pb-[var(--safe-bottom)] pl-[var(--safe-left)] pt-[var(--safe-top)] text-fg shadow-overlay outline-none", pull === 0 && "transition-transform duration-150"]}
-		style="transform:translateX({pull}px);touch-action:pan-y"
+		class={["absolute bottom-0 left-0 top-0 flex w-[min(320px,85vw)] flex-col overflow-hidden bg-surface pb-[var(--safe-bottom)] pl-[var(--safe-left)] pt-[var(--safe-top)] text-fg shadow-overlay outline-none touch-pan-y [&_*]:touch-pan-y", pull === 0 && "transition-transform duration-150"]}
+		style="transform:translateX({pull}px)"
 		data-drawer
 		{...data}
 		onclick={(event) => event.stopPropagation()}

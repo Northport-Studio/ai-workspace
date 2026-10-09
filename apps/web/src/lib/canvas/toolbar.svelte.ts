@@ -30,6 +30,8 @@ export class CanvasToolbarState {
 	archivedOpen = $state(false);
 	/** The button the open menu or popover hangs from. */
 	anchor = $state<HTMLElement | null>(null);
+	/** A phone's "…" menu: the tools that do not fit in its toolbar row. */
+	overflowOpen = $state(false);
 
 	constructor(
 		private readonly canvas: CanvasState,
@@ -68,13 +70,25 @@ export class CanvasToolbarState {
 		];
 	}
 
+	/** A phone's row: Note and "…"; the rest of `tools` is in the "…" menu (`overflow`). */
+	get phoneTools(): CanvasTool[] {
+		const note = this.tools.find((tool) => tool.id === "note")!;
+		return [note, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.settingsOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
+	}
+
+	/** What the "…" menu lists on a phone: every tool but Note, by name. */
+	get overflow(): CanvasTool[] {
+		return this.tools.filter((tool) => tool.id !== "note").map((tool) => (tool.id === "add" ? { ...tool, label: "Repository, group or tree…" } : tool));
+	}
+
 	/** How many blocks the "Archived" list holds: only the workspace canvas archives. */
 	get archivedCount(): number {
 		return this.canvas.host.container ? 0 : this.canvas.archived.length;
 	}
 
 	#button(id: string): HTMLElement | null {
-		return this.page.root()?.querySelector<HTMLElement>(`[data-tool='${id}']`) ?? null;
+		// On a phone the tool is in the "…" menu: what it opens hangs from "…".
+		return this.page.root()?.querySelector<HTMLElement>(`[data-tool='${id}']`) ?? this.page.root()?.querySelector<HTMLElement>("[data-tool='overflow']") ?? null;
 	}
 
 	/** A toolbar button was pressed. */
@@ -82,6 +96,8 @@ export class CanvasToolbarState {
 		const canvas = this.canvas;
 		// The toolbar's blocks go to a free place in view, not where a canvas menu was last opened.
 		canvas.addAt = null;
+		if (id === "overflow") return this.toggleOverflow();
+		this.overflowOpen = false;
 		if (id === "add") return this.toggleAdd();
 		if (id === "settings") return this.toggleSettings();
 		if (id === "archived") return this.toggleArchived();
@@ -93,6 +109,15 @@ export class CanvasToolbarState {
 		else if (id === "redo") canvas.redo();
 		else if (id === "hidden") canvas.host.setShowHidden?.(!canvas.host.showHidden);
 		else if (id === "owners") canvas.toggleOwners();
+	}
+
+	toggleOverflow(): void {
+		this.addOpen = false;
+		this.settingsOpen = false;
+		this.archivedOpen = false;
+		if (this.repoMenu.open) this.repoMenu.close();
+		this.anchor = this.#button("overflow");
+		this.overflowOpen = !this.overflowOpen;
 	}
 
 	toggleAdd(): void {

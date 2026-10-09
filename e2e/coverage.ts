@@ -29,9 +29,9 @@ export interface Rule {
 }
 
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
-const WORKSPACE = ["canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace", "keyboard"] as const;
+const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace", "keyboard"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard"] as const;
 /** The agent answering, in a chat or a project. */
@@ -144,6 +144,11 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/posix/**",
 		],
 		run: "all",
+	},
+	{
+		why: "the layout at phone and narrow widths: the reactive viewport, the breakpoints, the frame's drawer and sheets",
+		paths: ["apps/web/src/lib/state/viewport.svelte.ts", "apps/web/src/lib/state/layout.svelte.ts", "packages/shared/ui/breakpoints.ts", "packages/shared/ui/app/Drawer.svelte", "packages/shared/ui/app/Sheet.svelte"],
+		run: ["mobile", "workspace", "canvas-tools", "frame", "smoke"],
 	},
 	{
 		why: "the web app's shell: root layouts, API client, sign-in state, navigation, realtime",

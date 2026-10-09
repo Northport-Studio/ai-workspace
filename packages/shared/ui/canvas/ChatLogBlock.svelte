@@ -39,7 +39,7 @@
 	</div>
 	<!-- Focusable so the keyboard can scroll it. -->
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div role="region" aria-label="Messages in {title}" tabindex="0" class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
+	<div role="region" aria-label="Messages in {title}" tabindex="0" data-scroll class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-2">
 		{#each lines as line, i (i)}
 			<span class={cx("flex-none text-small", wrap ? "whitespace-pre-wrap break-words" : "truncate", TONES[line.tone])}>{line.text}</span>
 		{:else}
