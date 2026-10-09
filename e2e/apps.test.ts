@@ -7,7 +7,10 @@ import { journey } from "./helpers.ts";
  * A project's Apps tab (docs/hoster.md) without a hoster: the empty state, an
  * app added to the workspace from elsewhere showing up live in two open tabs,
  * a project-only app and its promotion, and the team-app sign-in page
- * refusing a host that is not an app of yours. Starting apps needs a hoster;
+ * refusing a host that is not an app of yours. "Set up apps" goes to the
+ * workspace chat: the scripted agent proposes two apps as cards, one is edited
+ * and saved to the workspace, the other to the project, which then says it has
+ * an app of its own until it is promoted. Starting apps needs a hoster;
  * that is covered by apps/runner/src/apps.test.ts.
  */
 let e2e: E2E;
@@ -35,8 +38,90 @@ beforeAll(async () => {
 afterAll(() => e2e?.stop());
 
 const web = { kind: "service", workdir: "apps/web", start: "bun run preview", ports: [{ port: 3000 }] };
+/** The latest setup's cards, web then db (by place: a card's name can be edited). */
+const proposals = (page: Page) => page.locator("[data-chat-action-kind='app']");
+const webCard = (page: Page) => proposals(page).nth(-2);
+const dbCard = (page: Page) => proposals(page).nth(-1);
+const inState = (locator: ReturnType<Page["locator"]>, state: string, timeout = 15_000) => locator.locator(`[data-app-proposal-state='${state}']`).waitFor({ timeout });
+const configs = async () => (await e2e.api<{ configs: { name: string; spec: { ports: { port: number }[] } }[] }>("alex", `/v1/workspaces/${workspaceId}/apps`)).configs;
+const projectCount = async () => (await e2e.api<{ containers: unknown[] }>("alex", `/v1/workspaces/${workspaceId}/containers`)).containers.length;
+/** The chat window back to its bar, so it leaves the app rows' buttons free. */
+async function minimiseChat(page: Page): Promise<void> {
+	const open = page.locator("[data-chat-window='open'] [data-chat-header]");
+	if (await open.count()) await open.getByRole("button", { name: "Minimise chat" }).click();
+	await page.locator("[data-chat-window='minimised']").waitFor({ timeout: 20_000 });
+}
 
 describe("apps", () => {
+	test(
+		"Set up apps from a project asks in the workspace chat; cards are edited and confirmed to the workspace and the project",
+		journey("apps-setup-project", () => [alex, hannah], async () => {
+			await alex.locator("[data-apps-empty]").waitFor(T);
+			const before = await projectCount();
+			await alex.locator("[data-apps-empty]").getByRole("button", { name: "Set up apps" }).click();
+			// The workspace's chat, on the workspace canvas: the project's chat gets nothing.
+			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
+			await alex.locator("[data-app-proposal='atlas/db']").waitFor({ timeout: 60_000 });
+			const web = webCard(alex);
+			const db = dbCard(alex);
+			expect(await web.locator("[data-app-proposal]").getAttribute("data-app-proposal")).toBe("atlas/web");
+			expect(await projectCount()).toBe(before);
+			expect(await web.innerText()).toContain("This project");
+			// Nothing is saved before Confirm.
+			expect((await configs()).map((c) => c.name)).toEqual([]);
+
+			// A bad name is refused on the card, and nothing is sent.
+			const name = web.getByLabel("Name", { exact: true }).first();
+			await name.fill("Bad Name");
+			await web.getByRole("button", { name: "Confirm", exact: true }).click();
+			await web.locator("[data-app-proposal-error]").waitFor(T);
+			expect((await configs()).length).toBe(0);
+			await name.fill("web");
+
+			// Edit the port, save to the whole workspace: the edit is what is saved.
+			await web.locator("[data-app-proposal-port='0']").getByLabel("Port", { exact: true }).fill("3100");
+			await web.getByRole("tab", { name: "Whole workspace" }).click();
+			await web.getByRole("button", { name: "Confirm", exact: true }).click();
+			await inState(web, "saved");
+			const saved = (await configs()).find((c) => c.name === "web");
+			expect(saved?.spec.ports[0]?.port).toBe(3100);
+
+			// The database to this project only.
+			await db.getByRole("button", { name: "Confirm", exact: true }).click();
+			await inState(db, "saved");
+			expect(await db.innerText()).toContain("Saved to project");
+
+			// After a reload, the cards still say what was saved.
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await inState(dbCard(alex), "saved", 30_000);
+			await inState(webCard(alex), "saved");
+			await minimiseChat(alex);
+		}),
+		120_000,
+	);
+
+	test(
+		"a project with apps of its own says so on its Apps tab, until they are promoted",
+		journey("apps-only-here", () => [alex, hannah], async () => {
+			await alex.goto(`${e2e.baseUrl}${appsUrl()}`, { waitUntil: "domcontentloaded" });
+			await minimiseChat(alex);
+			const banner = alex.locator("[data-apps-project-only]");
+			await banner.waitFor(T);
+			expect(await banner.innerText()).toContain("1 app only in this project");
+			await alex.locator("[data-view-tab='apps']", { hasText: "Only here" }).waitFor(T);
+			expect(await row(alex, "atlas/db").innerText()).toContain("Only in this project");
+			await banner.getByRole("button", { name: "Promote to workspace" }).click();
+			await banner.waitFor({ state: "detached", ...T });
+			await alex.locator("[data-view-tab='apps']", { hasText: "Only here" }).waitFor({ state: "detached", ...T });
+			// Promoted: every project of the workspace sees it.
+			expect((await configs()).map((c) => c.name).sort()).toEqual(["db", "web"]);
+			// Back to an empty Apps tab for the journeys below.
+			for (const name of ["web", "db"]) await e2e.api("alex", `/v1/workspaces/${workspaceId}/apps/atlas/${name}`, { method: "DELETE" });
+			await alex.locator("[data-apps-empty]").waitFor(T);
+		}),
+		60_000,
+	);
+
 	test(
 		"the Apps tab: empty, then a workspace app arrives live in every open tab, and nothing can start without a hoster",
 		journey("apps-live", () => [alex, hannah], async () => {
@@ -76,5 +161,28 @@ describe("apps", () => {
 			await alex.locator("[data-page='open-app'][data-open-app-state='error']").waitFor(T);
 		}),
 		30_000,
+	);
+
+	test(
+		"Set up with the agent in the workspace settings asks in the workspace chat; a skipped card says so after a reload",
+		journey("apps-setup-settings", () => [alex], async () => {
+			const before = await projectCount();
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?settings=apps")}`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-apps-setup]").getByRole("button", { name: "Set up with the agent" }).click();
+			await alex.waitForURL((url) => !url.searchParams.has("settings"), T);
+			// The same chat as before: this setup's cards come after the first one's.
+			await alex.waitForFunction(() => document.querySelectorAll("[data-chat-action-kind='app']").length >= 4, undefined, { timeout: 60_000 });
+			const db = dbCard(alex);
+			// No project named: only the whole workspace is offered.
+			expect(await db.innerText()).toContain("Saves to the whole workspace");
+			expect(await projectCount()).toBe(before);
+			await db.getByRole("button", { name: "Skip", exact: true }).click();
+			await inState(db, "skipped");
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await inState(dbCard(alex), "skipped", 30_000);
+			// Skipped is not saved (web and worker are the journeys' above).
+			expect((await configs()).map((c) => c.name)).not.toContain("db");
+		}),
+		120_000,
 	);
 });
