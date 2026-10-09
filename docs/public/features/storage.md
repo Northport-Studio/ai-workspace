@@ -5,7 +5,7 @@ description: Where workspace files are kept in your R2, S3 or GCS buckets, which
 section: How-to
 group: Connect and configure
 order: 15
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/routes/(app)/*/settings/storage/**
   - apps/web/src/lib/settings/BucketsPanel.svelte
@@ -47,10 +47,11 @@ The secret key is stored encrypted and never shown again; leave the field
 empty to keep the stored one. Use a key that can only read and write that
 one bucket.
 
-The bucket also carries a project's source to a hoster when you start its
-[apps](/docs/features/apps): a packed copy of the worktree, under
-`orgs/<org>/hosted/`, replaced at each start. Without a bucket, apps cannot
-start yet.
+The bucket also carries a project's source when you start its
+[apps](/docs/features/apps) on another runner than the workspace's own: a
+packed copy of the worktree, under `orgs/<org>/hosted/`, replaced at each
+start. Apps on the workspace's own runner need no bucket; without one, apps
+on another runner cannot start yet.
 
 ## Buckets
 

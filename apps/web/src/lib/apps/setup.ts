@@ -9,7 +9,7 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 /** What the workspace chat is asked. Naming a project lets each card also offer to save to that project only. */
 export function setUpAppsMessage(project?: { slug: string; title: string }): string {
 	return [
-		"Set up apps for this workspace so they can run on the hoster.",
+		"Set up apps for this workspace so they can run on the runner that hosts them.",
 		project ? `I started from the project "${project.title}" (slug \`${project.slug}\`): put \`"project": "${project.slug}"\` on each app.` : "",
 		"Look at each repository and propose one app per web front end, API, worker or database it needs, as app cards I can check and confirm.",
 	]

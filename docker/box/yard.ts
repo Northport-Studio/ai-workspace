@@ -398,7 +398,7 @@ if (group === "app" || group === "apps") {
 		// Packing and building can take a while: Yard answers `pending` and the states are read until they settle.
 		const result = await ask(request, 10 * 60_000);
 		if (result.ok && result.data?.pending) {
-			console.log("Working on it (packing the source and handing it to the hoster)…");
+			console.log("Working on it (packing the source and handing it to the runner that hosts the apps)…");
 			const until = Date.now() + 10 * 60_000;
 			for (;;) {
 				await Bun.sleep(3000);

@@ -1,6 +1,6 @@
 /**
- * The Apps tab of one project (docs/hoster.md): its apps after the config
- * layers are merged, their instances on the hoster, live logs, the data
+ * The Apps tab of one project (docs/hosting.md): its apps after the config
+ * layers are merged, their instances on the runner that hosts them, live logs, the data
  * browser and the env of the project and the workspace.
  *
  * Realtime: `app.status` and `app.log` arrive on the project's channel

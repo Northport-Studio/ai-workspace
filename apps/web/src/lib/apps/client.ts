@@ -1,9 +1,10 @@
 /**
- * The apps routes (docs/hoster.md), one function per route over the typed
+ * The apps routes (docs/hosting.md), one function per route over the typed
  * client, so the views do not depend on the client's call shape.
  */
 import type { PutAppEnvBody } from "@yard/shared/contract";
 import { AppSpec, type AppSpecInput } from "@yard/shared/protocol";
+import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 
 export type AppAction = "start" | "stop" | "restart" | "reset";
@@ -48,7 +49,7 @@ export const appsApi = {
 	workspaceEnv: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } } })),
 	putWorkspaceEnv: (ws: string, entries: EnvEntryInput[]) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } }, body: { entries } })),
 	settings: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } } })),
-	putSettings: (ws: string, hosterId: string | null) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: { hosterId } })),
+	putSettings: (ws: string, runnerId: string | null) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: { runnerId } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────
 	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput }) =>
@@ -64,8 +65,5 @@ export const appsApi = {
 	ticket: (url: string) => unwrap(api.POST("/v1/hosted/auth/ticket", { body: { url } })),
 };
 
-export interface WorkspaceAppsSettingsDto {
-	hosterId: string | null;
-	hosters: { id: string; name: string; domain: string | null; online: boolean; kind: "official" | "org" }[];
-}
+export type WorkspaceAppsSettingsDto = components["schemas"]["WorkspaceAppsSettings"];
 

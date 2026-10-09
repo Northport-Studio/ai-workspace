@@ -265,7 +265,8 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 			memBytes: boxes.reduce((sum, b) => sum + (b.memBytes ?? 0), 0),
 			diskBytes: measured.reduce((sum, m) => sum + (m.usage?.disk.totalBytes ?? 0), 0),
 		};
-		return c.json({ measuredAt: new Date().toISOString(), totals, workspaces: measured }, 200);
+		const publicHosting = (await deps.hosting.edgeRow()) ? await deps.hosting.usageOf(scope.org.id) : null;
+		return c.json({ measuredAt: new Date().toISOString(), totals, workspaces: measured, publicHosting }, 200);
 	});
 
 	v1.openapi(processes, async (c) => {

@@ -1,5 +1,5 @@
 /**
- * Saving app configs to a layer (docs/hoster.md, Where settings live): the
+ * Saving app configs to a layer (docs/hosting.md, Where settings live): the
  * one implementation the settings routes, the box CLI (`yard app config set`)
  * and the chat's app cards share.
  */

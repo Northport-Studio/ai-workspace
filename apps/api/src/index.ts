@@ -4,7 +4,6 @@ import { createDeps, type AppDeps } from "./deps.ts";
 import { loadEnv, type Env } from "./env.ts";
 import { hubRoute } from "./ws/hub.ts";
 import { runnerLinkRoute } from "./ws/runner-link.ts";
-import { hosterLinkRoute } from "./ws/hoster-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 
@@ -40,8 +39,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	await deps.storageMoves.resume();
 	if (env.NODE_ENV !== "test") deps.retention.start((name, job) => deps.cluster.leader(name, job));
 	if (env.NODE_ENV !== "test") deps.direct.startChecks();
+	if (env.NODE_ENV !== "test") deps.hosting.start();
 	deps.links.handle("api.time", () => ({ time: new Date().toISOString() }));
-	deps.wsRoutes.push(runnerLinkRoute(deps), hosterLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
+	deps.wsRoutes.push(runnerLinkRoute(deps), terminalRoute(deps), hubRoute(deps));
 	const app = createApp(deps);
 
 	/** Requests that wait on a runner's git or a file transfer, which can take minutes. */
@@ -84,6 +84,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
+			deps.hosting.stop();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);

@@ -53,7 +53,7 @@ One column, at most 1080px wide, 18px text.
 - Left: the logo, then two switchers, organisation / workspace. On
   organisation pages the second reads "All workspaces" with a count of the
   projects that need you.
-- Middle: the level's menus. Organisation pages: Runners, Hosters, Settings.
+- Middle: the level's menus. Organisation pages: Runners, Settings.
   Workspace pages: Board, Projects, Files. The one you are in has an orange
   underline and `aria-current`.
 - Right: Search (⌘K, the command palette), Notifications, the account menu
@@ -78,9 +78,9 @@ One column up to 880px, no sidebar.
   projects written out, one `Status`, last edited.
 - Empty: two sentences on what a workspace is, and "Create workspace" (or
   "Connect a runner" when none is online).
-- "Archived" in a disclosure; the runners and hosters online at the foot.
+- "Archived" in a disclosure; the runners online at the foot.
 
-## Settings, account, admin, runners, hosters
+## Settings, account, admin, runners
 
 `PageHeader` (title, one sentence, actions on the right), single-column forms
 up to 640px, tables with 14px cells, 44px rows and sentence-case headers.

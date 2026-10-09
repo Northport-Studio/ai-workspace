@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts

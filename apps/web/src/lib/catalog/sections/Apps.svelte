@@ -70,7 +70,7 @@
 		<LogView class="h-[300px] rounded-panel" title="atlas/web" lines={logLines} live oncopy={say("copy logs")} onclear={() => (logLines = [])} onclose={say("close logs")} />
 		<div class="flex flex-col gap-[12px]">
 			<LogView class="h-[144px] rounded-panel" title="atlas/api" lines={[]} loading />
-			<LogView class="h-[144px] rounded-panel" title="atlas/db" lines={[]} error="The hoster is offline." />
+			<LogView class="h-[144px] rounded-panel" title="atlas/db" lines={[]} error="The runner these apps run on is offline." />
 		</div>
 	</div>
 </Demo>

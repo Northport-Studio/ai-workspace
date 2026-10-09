@@ -753,7 +753,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	test(
 		"on a project's own canvas a block made there is taken into the workspace, a group with what is inside it; a block linked from the workspace is not offered",
 		journey("groups-project-take", both, async () => {
-			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
+			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}?tab=context`, WIDE);
 			try {
 				const canvas = "[data-container-canvas] [data-canvas-layer] > [data-bid]";
 				const onProject = (id: string) => project.locator(`${canvas}[data-bid="${id}"]`);
@@ -1307,7 +1307,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect(await cursorOf(hannah.locator("[data-canvas-surface]"))).toBe("not-allowed");
 
 			// A project's own canvas says it too, and is as read-only.
-			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
+			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}?tab=context`, WIDE);
 			await project.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
 			await pill(project).waitFor({ timeout: 20_000 });
 			expect((await pill(project).innerText()).trim()).toBe("Runner offline, read-only");

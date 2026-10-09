@@ -65,6 +65,16 @@
 		toasts.show(ok ? (on ? "Agents can send feedback to Yard" : "Agents offer feedback cards") : (orgState.error ?? "Could not save"));
 	}
 
+	let savingNames = $state(false);
+	/** Free names on the public edge: `<app>-<repo>-<org>` instead of `<app>-<random id>`, for apps that get one from now on. */
+	async function setReadableNames(on: boolean) {
+		if (!org || savingNames) return;
+		savingNames = true;
+		const ok = await orgState.update({ publicReadableNames: on });
+		savingNames = false;
+		toasts.show(ok ? (on ? "New free subdomains name the app, repository and organization" : "New free subdomains get a random id") : (orgState.error ?? "Could not save"));
+	}
+
 	function openDelete() {
 		deleteText = "";
 		deleteError = null;
@@ -147,6 +157,13 @@
 		<SettingRow label="Let agents send feedback about the environment to Yard" description="When a tool, a library or a limit is missing in their container, agents tell the Yard team themselves, with the runner's details, instead of offering a feedback card. At most 5 per turn." value={orgState.isAdmin ? undefined : org.agentFeedback ? "On" : "Off"}>
 			{#if orgState.isAdmin}
 				<span data-setting-agent-feedback><Toggle checked={org.agentFeedback} label="Let agents send feedback about the environment to Yard" disabled={savingFeedback} onchange={setAgentFeedback} /></span>
+			{/if}
+		</SettingRow>
+
+		<SettingsHeading title="Apps" />
+		<SettingRow label="Readable free subdomains" description="Apps on a runner with Free subdomain on get <app>-<random id>.yrd.sh. On: <app>-<repo>-<organization>.yrd.sh instead, easier to read and to guess. Names already given out stay as they are." value={orgState.isAdmin ? undefined : org.publicReadableNames ? "On" : "Off"}>
+			{#if orgState.isAdmin}
+				<span data-setting-readable-names><Toggle checked={org.publicReadableNames} label="Readable free subdomains" disabled={savingNames} onchange={setReadableNames} /></span>
 			{/if}
 		</SettingRow>
 

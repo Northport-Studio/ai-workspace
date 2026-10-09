@@ -9,8 +9,10 @@ import { z } from "zod";
  * 2: the hello names the runner's device, and the API checks it with a
  * challenge before `welcome` (runner device pinning). The API still accepts
  * 1 for one release, unpinned.
+ * 3: hosting on the runner link (`hosting.ts`): the app methods, `hosting.configure` and its events. A runner that
+ * says 2 has no hosting.
  */
-export const LINK_PROTOCOL_VERSION = 2;
+export const LINK_PROTOCOL_VERSION = 3;
 /** The oldest protocol the API still accepts. */
 export const LINK_PROTOCOL_MIN = 1;
 
@@ -64,6 +66,8 @@ export const RunnerCapabilities = z.object({
 	sandboxedDocker: z.boolean().optional(),
 	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
 	dataDirProblem: z.string().max(1000).nullable().optional(),
+	/** Hosting (protocol 3): whether Docker is there for apps, and how many app instances this machine offers. */
+	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0) }).optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

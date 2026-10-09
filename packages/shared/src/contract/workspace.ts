@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EdgeOrgUsage } from "./public-hosting.ts";
 import { OrgRole, WorkspaceOrgAccess, WorkspaceRole } from "../roles.ts";
 import { Email } from "./auth.ts";
 import { RunnerKind } from "./runner.ts";
@@ -243,6 +244,8 @@ export const OrgUsage = z
 				error: z.string().nullable(),
 			}),
 		),
+		/** Free names on the public edge and the traffic through it this month; null while there is no edge. */
+		publicHosting: EdgeOrgUsage.nullable(),
 	})
 	.meta({ id: "OrgUsage" });
 

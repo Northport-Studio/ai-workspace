@@ -205,7 +205,7 @@ When something needs a change to a repository (or any work that belongs in a pro
 /** Workspace turns only: setting up apps is proposals the person confirms (`app` chat actions), never files or saves. */
 const APPS_ACTION = `# Setting up apps
 
-When asked to set up apps (a web front end, an API, a worker, a database that run on the hoster), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
+When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
 
 1. Read the repositories under \`~/workspace/repos/<repo>\`, read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
 2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
@@ -280,7 +280,7 @@ const WORKTREES = `# Repositories in this project
 
 # Running apps
 
-This project's apps (a web front end, an API, a database) run on a hoster, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
+This project's apps (a web front end, an API, a database) run on a runner with hosting on, from this worktree's current state, uncommitted changes included. Their setup lives in Yard, never in a file in the repository.
 
 - \`yard app list\` shows them: state, hosted URLs, and "not on this branch" when this branch lacks an app's folder.
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).

@@ -4,14 +4,16 @@ import { type E2E, startE2E } from "./harness.ts";
 import { journey } from "./helpers.ts";
 
 /**
- * A project's Apps tab (docs/hoster.md) without a hoster: the empty state, an
- * app added to the workspace from elsewhere showing up live in two open tabs,
- * a project-only app and its promotion, and the team-app sign-in page
- * refusing a host that is not an app of yours. "Set up apps" goes to the
- * workspace chat: the scripted agent proposes two apps as cards, one is edited
- * and saved to the workspace, the other to the project, which then says it has
- * an app of its own until it is promoted. Starting apps needs a hoster;
- * that is covered by apps/runner/src/apps.test.ts.
+ * A project's Apps tab (docs/hosting.md) without a runner that hosts: the
+ * empty state and why nothing can start, an app added to the workspace from
+ * elsewhere showing up live in two open tabs, a project-only app and its
+ * promotion, the team-app sign-in page refusing a host that is not an app of
+ * yours, and a runner's Hosting settings with the DNS records of its domain.
+ * "Set up apps" goes to the workspace chat: the scripted agent proposes two
+ * apps as cards, one is edited and saved to the workspace, the other to the
+ * project, which then says it has an app of its own until it is promoted.
+ * Starting apps needs Docker on a runner; that is covered by
+ * apps/runner/src/apps.test.ts and apps/runner/src/hosting-edge.test.ts.
  */
 let e2e: E2E;
 let alex: Page;
@@ -123,13 +125,13 @@ describe("apps", () => {
 	);
 
 	test(
-		"the Apps tab: empty, then a workspace app arrives live in every open tab, and nothing can start without a hoster",
+		"the Apps tab: empty, then a workspace app arrives live in every open tab, and nothing can start without a runner that hosts",
 		journey("apps-live", () => [alex, hannah], async () => {
 			for (const page of [alex, hannah]) {
 				await page.locator("[data-apps-view][data-apps-loaded='true']").waitFor(T);
 				await page.locator("[data-apps-empty]").waitFor(T);
 			}
-			await alex.locator("[data-apps-blocked]").waitFor(T);
+			await alex.locator("[data-apps-blocked] >> text=Turn on hosting on one of your runners").waitFor(T);
 			// Added from elsewhere (another project, the settings, an agent): no reload needed.
 			await e2e.api("alex", `/v1/workspaces/${workspaceId}/apps/atlas/web`, { method: "PUT", json: { spec: web } });
 			for (const page of [alex, hannah]) await row(page, "atlas/web").waitFor(T);
@@ -150,6 +152,32 @@ describe("apps", () => {
 			await alex.locator('[data-app-row="atlas/worker"][data-app-source="workspace"]').waitFor(T);
 			const configs = await e2e.api<{ configs: { name: string }[] }>("alex", `/v1/workspaces/${workspaceId}/apps`);
 			expect(configs.configs.map((c) => c.name).sort()).toEqual(["web", "worker"]);
+		}),
+		60_000,
+	);
+
+	test(
+		"a runner's Hosting settings: on with a domain, they show its TXT and A records, and it stays pending until Verify sees the record",
+		journey("apps-hosting-settings", () => [alex], async () => {
+			await e2e.api("alex", "/v1/orgs/:org/runners", { json: { name: "hosting-box" } });
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/runners")}`, { waitUntil: "domcontentloaded" });
+			await alex.click("[data-runner='hosting-box'] >> text=Settings", T);
+			const section = alex.locator("[data-runner-hosting-settings]");
+			await section.waitFor(T);
+			await section.getByRole("switch", { name: "Turn hosting on" }).click();
+			await section.locator("[data-hosting-domain] input").fill("apps.northport.example");
+			await section.getByRole("button", { name: "Save hosting" }).click();
+			await section.locator("[data-domain-status='pending']").waitFor(T);
+			await section.locator("[data-dns-record='TXT'] >> text=_yard-verify.apps.northport.example").waitFor(T);
+			expect(await section.locator("[data-dns-record='A']").count()).toBe(2);
+			const txt = await section.locator("[data-dns-record='TXT'] code").innerText();
+			expect(txt).toMatch(/^yard-verify=[0-9a-f]{32}$/);
+			// No such record in DNS: still pending, and it says what it found.
+			await section.getByRole("button", { name: "Verify" }).click();
+			await section.locator("[data-domain-error]").waitFor(T);
+			expect(await section.locator("[data-domain-status]").getAttribute("data-domain-status")).toBe("pending");
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-runner='hosting-box'] [data-runner-hosting]").waitFor(T);
 		}),
 		60_000,
 	);

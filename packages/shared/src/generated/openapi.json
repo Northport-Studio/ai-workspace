@@ -595,6 +595,9 @@
 					"agentFeedback": {
 						"type": "boolean"
 					},
+					"publicReadableNames": {
+						"type": "boolean"
+					},
 					"role": {
 						"type": "string",
 						"enum": [
@@ -621,6 +624,7 @@
 					"defaultEffort",
 					"allowedEmailDomains",
 					"agentFeedback",
+					"publicReadableNames",
 					"role",
 					"memberCount",
 					"createdAt"
@@ -730,6 +734,9 @@
 						"maxItems": 20
 					},
 					"agentFeedback": {
+						"type": "boolean"
+					},
+					"publicReadableNames": {
 						"type": "boolean"
 					}
 				}
@@ -1336,6 +1343,22 @@
 									"null"
 								],
 								"maxLength": 1000
+							},
+							"hosting": {
+								"type": "object",
+								"properties": {
+									"docker": {
+										"type": "boolean"
+									},
+									"maxApps": {
+										"type": "integer",
+										"minimum": 0
+									}
+								},
+								"required": [
+									"docker",
+									"maxApps"
+								]
 							}
 						},
 						"required": [
@@ -1407,6 +1430,49 @@
 					},
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
+					},
+					"hosting": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean"
+							},
+							"domain": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"domainStatus": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"pending",
+									"verified",
+									"failed",
+									null
+								]
+							},
+							"publicSubdomains": {
+								"type": "boolean"
+							},
+							"edge": {
+								"type": "boolean"
+							},
+							"acceptsWorkspaces": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"enabled",
+							"domain",
+							"domainStatus",
+							"publicSubdomains",
+							"edge",
+							"acceptsWorkspaces"
+						]
 					}
 				},
 				"required": [
@@ -1425,7 +1491,8 @@
 					"mine",
 					"othersCanEdit",
 					"agentConcurrency",
-					"load"
+					"load",
+					"hosting"
 				]
 			},
 			"RunnerDevice": {
@@ -2028,6 +2095,739 @@
 					"restart"
 				]
 			},
+			"RunnerHosting": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"supported": {
+						"type": [
+							"boolean",
+							"null"
+						]
+					},
+					"domain": {
+						"$ref": "#/components/schemas/HostingDomainStatus"
+					},
+					"tls": {
+						"type": "string",
+						"enum": [
+							"off",
+							"manual",
+							"http01",
+							"dns01"
+						]
+					},
+					"maxApps": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"publicSubdomains": {
+						"type": "boolean"
+					},
+					"publicMode": {
+						"type": "string",
+						"enum": [
+							"proxy",
+							"tunnel"
+						]
+					},
+					"publicOrigin": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"publicOriginStatus": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"unverified",
+							"ok",
+							"unreachable",
+							null
+						]
+					},
+					"publicOriginError": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"acceptsWorkspaces": {
+						"type": "boolean"
+					},
+					"edge": {
+						"type": "boolean"
+					},
+					"edgeDomain": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"state": {
+						"$ref": "#/components/schemas/HostingState"
+					}
+				},
+				"required": [
+					"enabled",
+					"supported",
+					"domain",
+					"tls",
+					"maxApps",
+					"publicSubdomains",
+					"publicMode",
+					"publicOrigin",
+					"publicOriginStatus",
+					"publicOriginError",
+					"acceptsWorkspaces",
+					"edge",
+					"edgeDomain",
+					"state"
+				]
+			},
+			"HostingDomainStatus": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"domain": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"pending",
+							"verified",
+							"failed"
+						]
+					},
+					"method": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"txt",
+							"admin",
+							"migrated",
+							null
+						]
+					},
+					"verifiedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastCheckedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastError": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"graceUntil": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"records": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/DnsRecord"
+						}
+					}
+				},
+				"required": [
+					"domain",
+					"status",
+					"method",
+					"verifiedAt",
+					"lastCheckedAt",
+					"lastError",
+					"graceUntil",
+					"records"
+				]
+			},
+			"DnsRecord": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"TXT",
+							"A",
+							"CNAME"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"value": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"purpose": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"type",
+					"name",
+					"value",
+					"purpose"
+				]
+			},
+			"HostingState": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"docker": {
+						"type": "boolean"
+					},
+					"proxy": {
+						"type": "string",
+						"enum": [
+							"off",
+							"starting",
+							"up",
+							"down"
+						]
+					},
+					"ports": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 60
+						},
+						"maxItems": 8
+					},
+					"certificate": {
+						"type": "string",
+						"enum": [
+							"none",
+							"manual",
+							"acme",
+							"self-signed"
+						]
+					},
+					"originCertificate": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 16000
+					},
+					"fingerprint": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 100
+					},
+					"tunnel": {
+						"type": "string",
+						"enum": [
+							"off",
+							"connecting",
+							"connected",
+							"error"
+						]
+					},
+					"tunnels": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 0
+					},
+					"maxApps": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"lastError": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 1000
+					}
+				},
+				"required": [
+					"enabled",
+					"docker",
+					"proxy",
+					"ports",
+					"certificate",
+					"originCertificate",
+					"fingerprint",
+					"tunnel",
+					"tunnels",
+					"maxApps",
+					"lastError"
+				]
+			},
+			"RunnerHostingBody": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"domain": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 253
+					},
+					"tls": {
+						"type": "string",
+						"enum": [
+							"off",
+							"manual",
+							"http01",
+							"dns01"
+						],
+						"default": "off"
+					},
+					"maxApps": {
+						"type": [
+							"integer",
+							"null"
+						],
+						"minimum": 1,
+						"maximum": 1000
+					},
+					"publicSubdomains": {
+						"type": "boolean",
+						"default": false
+					},
+					"publicMode": {
+						"type": "string",
+						"enum": [
+							"proxy",
+							"tunnel"
+						],
+						"default": "tunnel"
+					},
+					"publicOrigin": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 300
+					},
+					"acceptsWorkspaces": {
+						"type": "boolean",
+						"default": true
+					}
+				},
+				"required": [
+					"enabled"
+				]
+			},
+			"RunnerEdgeBody": {
+				"type": "object",
+				"properties": {
+					"edge": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"edge"
+				]
+			},
+			"PublicHostingOverview": {
+				"type": "object",
+				"properties": {
+					"edge": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"online": {
+								"type": "boolean"
+							},
+							"domain": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"tunnels": {
+								"type": [
+									"integer",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"online",
+							"domain",
+							"tunnels"
+						]
+					},
+					"limits": {
+						"$ref": "#/components/schemas/EdgeLimits"
+					},
+					"labels": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicLabel"
+						}
+					},
+					"orgs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicHostingOrg"
+						}
+					}
+				},
+				"required": [
+					"edge",
+					"limits",
+					"labels",
+					"orgs"
+				]
+			},
+			"EdgeLimits": {
+				"type": "object",
+				"properties": {
+					"ipPerMinute": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1000000,
+						"default": 300
+					},
+					"labelPerMinute": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 10000000,
+						"default": 1200
+					},
+					"streamsPerTunnel": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 256,
+						"default": 256
+					},
+					"tunnelsPerMinute": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1000,
+						"default": 10
+					},
+					"orgMonthlyBytes": {
+						"type": "integer",
+						"minimum": 0,
+						"default": 10737418240
+					},
+					"orgLabels": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000,
+						"default": 10
+					},
+					"maxBodyBytes": {
+						"type": "integer",
+						"minimum": 1024,
+						"maximum": 1073741824,
+						"default": 52428800
+					}
+				}
+			},
+			"PublicLabel": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"org": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"slug"
+						]
+					},
+					"project": {
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"slug": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"slug",
+							"title"
+						]
+					},
+					"repo": {
+						"type": "string"
+					},
+					"app": {
+						"type": "string"
+					},
+					"port": {
+						"type": "string"
+					},
+					"state": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"pending",
+							"fetching",
+							"building",
+							"starting",
+							"running",
+							"sleeping",
+							"stopped",
+							"error",
+							null
+						]
+					},
+					"visibility": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"team",
+							"public",
+							null
+						]
+					},
+					"runner": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							},
+							"mode": {
+								"type": "string",
+								"enum": [
+									"proxy",
+									"tunnel"
+								]
+							}
+						},
+						"required": [
+							"id",
+							"name",
+							"mode"
+						]
+					},
+					"suspendedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"suspendedReason": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"label",
+					"url",
+					"org",
+					"project",
+					"repo",
+					"app",
+					"port",
+					"state",
+					"visibility",
+					"runner",
+					"suspendedAt",
+					"suspendedReason",
+					"createdAt"
+				]
+			},
+			"PublicHostingOrg": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"suspendedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"suspendedReason": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"usage": {
+						"$ref": "#/components/schemas/EdgeOrgUsage"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"slug",
+					"suspendedAt",
+					"suspendedReason",
+					"usage"
+				]
+			},
+			"EdgeOrgUsage": {
+				"type": "object",
+				"properties": {
+					"month": {
+						"type": "string"
+					},
+					"bytes": {
+						"type": "number"
+					},
+					"requests": {
+						"type": "number"
+					},
+					"limitBytes": {
+						"type": "number"
+					},
+					"labels": {
+						"type": "integer"
+					},
+					"labelLimit": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"month",
+					"bytes",
+					"requests",
+					"limitBytes",
+					"labels",
+					"labelLimit"
+				]
+			},
+			"PutEdgeLimitsBody": {
+				"type": "object",
+				"properties": {
+					"ipPerMinute": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1000000
+					},
+					"labelPerMinute": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 10000000
+					},
+					"streamsPerTunnel": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 256
+					},
+					"tunnelsPerMinute": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 1000
+					},
+					"orgMonthlyBytes": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"orgLabels": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000
+					},
+					"maxBodyBytes": {
+						"type": "integer",
+						"minimum": 1024,
+						"maximum": 1073741824
+					}
+				}
+			},
+			"SuspendBody": {
+				"type": "object",
+				"properties": {
+					"reason": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"reason"
+				]
+			},
 			"RunnerReleases": {
 				"type": "object",
 				"properties": {
@@ -2119,117 +2919,6 @@
 					"size",
 					"sha256",
 					"url"
-				]
-			},
-			"Hoster": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string"
-					},
-					"name": {
-						"type": "string"
-					},
-					"kind": {
-						"type": "string",
-						"enum": [
-							"official",
-							"org"
-						]
-					},
-					"online": {
-						"type": "boolean"
-					},
-					"domain": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"tls": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"version": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"hostname": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"lastSeenAt": {
-						"type": [
-							"string",
-							"null"
-						]
-					},
-					"device": {
-						"type": "string",
-						"enum": [
-							"pinned",
-							"unpinned"
-						]
-					},
-					"createdAt": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"id",
-					"name",
-					"kind",
-					"online",
-					"domain",
-					"tls",
-					"version",
-					"hostname",
-					"lastSeenAt",
-					"device",
-					"createdAt"
-				]
-			},
-			"CreatedHoster": {
-				"type": "object",
-				"properties": {
-					"hoster": {
-						"$ref": "#/components/schemas/Hoster"
-					},
-					"token": {
-						"type": "string"
-					},
-					"command": {
-						"type": "string"
-					}
-				},
-				"required": [
-					"hoster",
-					"token",
-					"command"
-				]
-			},
-			"CreateOfficialHosterBody": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string",
-						"pattern": "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$"
-					},
-					"domain": {
-						"type": "string",
-						"minLength": 3,
-						"maxLength": 253
-					}
-				},
-				"required": [
-					"name",
-					"domain"
 				]
 			},
 			"OrgStorage": {
@@ -3793,12 +4482,26 @@
 								"error"
 							]
 						}
+					},
+					"publicHosting": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/EdgeOrgUsage"
+							},
+							{
+								"type": [
+									"object",
+									"null"
+								]
+							}
+						]
 					}
 				},
 				"required": [
 					"measuredAt",
 					"totals",
-					"workspaces"
+					"workspaces",
+					"publicHosting"
 				]
 			},
 			"ProcessList": {
@@ -9515,59 +10218,50 @@
 			"WorkspaceAppsSettings": {
 				"type": "object",
 				"properties": {
-					"hosterId": {
+					"runnerId": {
 						"type": [
 							"string",
 							"null"
 						]
 					},
-					"hosters": {
+					"runners": {
 						"type": "array",
 						"items": {
-							"type": "object",
-							"properties": {
-								"id": {
-									"type": "string"
-								},
-								"name": {
-									"type": "string"
-								},
-								"domain": {
-									"type": [
-										"string",
-										"null"
-									]
-								},
-								"online": {
-									"type": "boolean"
-								},
-								"kind": {
-									"type": "string",
-									"enum": [
-										"official",
-										"org"
-									]
-								}
-							},
-							"required": [
-								"id",
-								"name",
-								"domain",
-								"online",
-								"kind"
-							]
+							"$ref": "#/components/schemas/HostingRunnerChoice"
 						}
 					}
 				},
 				"required": [
-					"hosterId",
-					"hosters"
+					"runnerId",
+					"runners"
 				]
 			},
-			"PutWorkspaceAppsSettingsBody": {
+			"HostingRunnerChoice": {
 				"type": "object",
 				"properties": {
-					"hosterId": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"org",
+							"personal"
+						]
+					},
+					"online": {
+						"type": "boolean"
+					},
+					"domain": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"edgeDomain": {
 						"type": [
 							"string",
 							"null"
@@ -9575,7 +10269,26 @@
 					}
 				},
 				"required": [
-					"hosterId"
+					"id",
+					"name",
+					"kind",
+					"online",
+					"domain",
+					"edgeDomain"
+				]
+			},
+			"PutWorkspaceAppsSettingsBody": {
+				"type": "object",
+				"properties": {
+					"runnerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"runnerId"
 				]
 			},
 			"ConfirmAppProposalBody": {
@@ -9876,41 +10589,17 @@
 							]
 						}
 					},
-					"hoster": {
-						"type": [
-							"object",
-							"null"
-						],
-						"properties": {
-							"id": {
-								"type": "string"
+					"runsOn": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/HostingRunnerChoice"
 							},
-							"name": {
-								"type": "string"
-							},
-							"domain": {
+							{
 								"type": [
-									"string",
+									"object",
 									"null"
 								]
-							},
-							"online": {
-								"type": "boolean"
-							},
-							"kind": {
-								"type": "string",
-								"enum": [
-									"official",
-									"org"
-								]
 							}
-						},
-						"required": [
-							"id",
-							"name",
-							"domain",
-							"online",
-							"kind"
 						]
 					},
 					"blocked": {
@@ -9923,7 +10612,7 @@
 				"required": [
 					"apps",
 					"hidden",
-					"hoster",
+					"runsOn",
 					"blocked"
 				]
 			},
@@ -10257,7 +10946,7 @@
 							"null"
 						]
 					},
-					"hosterId": {
+					"runnerId": {
 						"type": "string"
 					},
 					"startedBy": {
@@ -10281,7 +10970,7 @@
 					"state",
 					"urls",
 					"sourceSha",
-					"hosterId",
+					"runnerId",
 					"startedBy",
 					"error",
 					"updatedAt"
@@ -10302,12 +10991,20 @@
 							"team",
 							"public"
 						]
+					},
+					"kind": {
+						"type": "string",
+						"enum": [
+							"domain",
+							"edge"
+						]
 					}
 				},
 				"required": [
 					"port",
 					"url",
-					"visibility"
+					"visibility",
+					"kind"
 				]
 			},
 			"AppActionBody": {
@@ -12025,6 +12722,22 @@
 									"null"
 								],
 								"maxLength": 1000
+							},
+							"hosting": {
+								"type": "object",
+								"properties": {
+									"docker": {
+										"type": "boolean"
+									},
+									"maxApps": {
+										"type": "integer",
+										"minimum": 0
+									}
+								},
+								"required": [
+									"docker",
+									"maxApps"
+								]
 							}
 						},
 						"required": [
@@ -12097,6 +12810,49 @@
 					"load": {
 						"$ref": "#/components/schemas/RunnerLoadSettings"
 					},
+					"hosting": {
+						"type": "object",
+						"properties": {
+							"enabled": {
+								"type": "boolean"
+							},
+							"domain": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"domainStatus": {
+								"type": [
+									"string",
+									"null"
+								],
+								"enum": [
+									"pending",
+									"verified",
+									"failed",
+									null
+								]
+							},
+							"publicSubdomains": {
+								"type": "boolean"
+							},
+							"edge": {
+								"type": "boolean"
+							},
+							"acceptsWorkspaces": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"enabled",
+							"domain",
+							"domainStatus",
+							"publicSubdomains",
+							"edge",
+							"acceptsWorkspaces"
+						]
+					},
 					"org": {
 						"type": [
 							"object",
@@ -12133,6 +12889,7 @@
 					"othersCanEdit",
 					"agentConcurrency",
 					"load",
+					"hosting",
 					"org"
 				]
 			},
@@ -19557,6 +20314,1054 @@
 				}
 			}
 		},
+		"/v1/orgs/{org}/runners/{id}/hosting": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "A runner's hosting: settings, its domain's status and DNS records, and its live state (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Turn hosting on or off and configure it: domain, TLS, max apps, free subdomains, hosting-only (org admins). A new domain starts pending until its TXT record is seen",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerHostingBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/runners/{id}/hosting/verify": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Check the runner's hosting domain (its TXT record) and proxy address now (org admins)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/hosting": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "A runner's hosting: settings, its domain's status and DNS records, and its live state (its owner)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Turn hosting on or off and configure it: domain, TLS, max apps, free subdomains, hosting-only (its owner). A new domain starts pending until its TXT record is seen",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerHostingBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/me/runners/{id}/hosting/verify": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Check the runner's hosting domain (its TXT record) and proxy address now (its owner)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting": {
+			"get": {
+				"tags": [
+					"runners"
+				],
+				"summary": "A runner's hosting: settings, its domain's status and DNS records, and its live state (instance admins, official runners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Turn hosting on or off and configure it: domain, TLS, max apps, free subdomains, hosting-only (instance admins, official runners). A new domain starts pending until its TXT record is seen",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerHostingBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/verify": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Check the runner's hosting domain (its TXT record) and proxy address now (instance admins, official runners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/domain/vouch": {
+			"post": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Mark an official runner's hosting domain verified without DNS (instance admins; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/runners/{id}/hosting/edge": {
+			"put": {
+				"tags": [
+					"runners"
+				],
+				"summary": "Make an official runner the public edge, or stop (instance admins). The edge forwards free subdomains to customer runners and runs no apps",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunnerEdgeBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RunnerHosting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/admin/runners": {
 			"post": {
 				"tags": [
@@ -19753,6 +21558,558 @@
 				}
 			}
 		},
+		"/v1/admin/public-hosting": {
+			"get": {
+				"tags": [
+					"admin"
+				],
+				"summary": "The public edge: every free name with its org, app and state, each org's traffic, and the limits (instance admins)",
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicHostingOverview"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/public-hosting/limits": {
+			"put": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Change the edge's rate limits and caps (instance admins; audited)",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutEdgeLimitsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EdgeLimits"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/public-hosting/labels/{label}/suspend": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Suspend a free name: the edge answers not found for it within seconds (instance admins; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 63
+						},
+						"required": true,
+						"name": "label",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SuspendBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/public-hosting/labels/{label}/unsuspend": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Lift a free name's suspension (instance admins; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 63
+						},
+						"required": true,
+						"name": "label",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/public-hosting/orgs/{org}/suspend": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Suspend every free name of an organization, and new ones (instance admins; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SuspendBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/admin/public-hosting/orgs/{org}/unsuspend": {
+			"post": {
+				"tags": [
+					"admin"
+				],
+				"summary": "Lift an organization's suspension on the edge (instance admins; audited)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/runner/releases": {
 			"get": {
 				"tags": [
@@ -19766,1038 +22123,6 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/RunnerReleases"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/orgs/{org}/hosters": {
-			"get": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Hosters this organization can use: its own and the official ones",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "org",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "object",
-									"properties": {
-										"hosters": {
-											"type": "array",
-											"items": {
-												"$ref": "#/components/schemas/Hoster"
-											}
-										}
-									},
-									"required": [
-										"hosters"
-									]
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			},
-			"post": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Register a hoster for this organization (org admins); the token is shown once",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "org",
-						"in": "path"
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/CreateRunnerBody"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/CreatedHoster"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/orgs/{org}/hosters/{id}": {
-			"delete": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Remove an organization's hoster (org admins)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "org",
-						"in": "path"
-					},
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Ok"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/orgs/{org}/hosters/{id}/rotate-token": {
-			"post": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Give a hoster a new token; the old one stops working (org admins)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "org",
-						"in": "path"
-					},
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/CreatedHoster"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/orgs/{org}/hosters/{id}/reset-device": {
-			"post": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Forget the hoster's machine; the next one to connect is pinned (org admins)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "org",
-						"in": "path"
-					},
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Hoster"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/admin/hosters": {
-			"get": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Every hoster, official and organizations' (instance admins)",
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"type": "object",
-									"properties": {
-										"hosters": {
-											"type": "array",
-											"items": {
-												"type": "object",
-												"properties": {
-													"id": {
-														"type": "string"
-													},
-													"name": {
-														"type": "string"
-													},
-													"kind": {
-														"type": "string",
-														"enum": [
-															"official",
-															"org"
-														]
-													},
-													"online": {
-														"type": "boolean"
-													},
-													"domain": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"tls": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"version": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"hostname": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"lastSeenAt": {
-														"type": [
-															"string",
-															"null"
-														]
-													},
-													"device": {
-														"type": "string",
-														"enum": [
-															"pinned",
-															"unpinned"
-														]
-													},
-													"createdAt": {
-														"type": "string"
-													},
-													"org": {
-														"type": [
-															"object",
-															"null"
-														],
-														"properties": {
-															"id": {
-																"type": "string"
-															},
-															"name": {
-																"type": "string"
-															}
-														},
-														"required": [
-															"id",
-															"name"
-														]
-													}
-												},
-												"required": [
-													"id",
-													"name",
-													"kind",
-													"online",
-													"domain",
-													"tls",
-													"version",
-													"hostname",
-													"lastSeenAt",
-													"device",
-													"createdAt",
-													"org"
-												]
-											}
-										}
-									},
-									"required": [
-										"hosters"
-									]
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			},
-			"post": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Register an official hoster for a domain every organization can use (instance admins); the token is shown once",
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/CreateOfficialHosterBody"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/CreatedHoster"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/admin/hosters/{id}/rotate-token": {
-			"post": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Give an official hoster a new token; the old one stops working (instance admins)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/CreatedHoster"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/admin/hosters/{id}/reset-device": {
-			"post": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Forget an official hoster's machine; the next one to connect is pinned (instance admins)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Hoster"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid request",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "Not allowed",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"404": {
-						"description": "Not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Conflict",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many attempts",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorBody"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/v1/admin/hosters/{id}": {
-			"delete": {
-				"tags": [
-					"hosters"
-				],
-				"summary": "Remove an official hoster (instance admins)",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string"
-						},
-						"required": true,
-						"name": "id",
-						"in": "path"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "OK",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Ok"
 								}
 							}
 						}
@@ -38541,7 +39866,7 @@
 				"tags": [
 					"apps"
 				],
-				"summary": "Which hoster the workspace's apps run on",
+				"summary": "Which runner the workspace's apps run on",
 				"parameters": [
 					{
 						"schema": {
@@ -38629,7 +39954,7 @@
 				"tags": [
 					"apps"
 				],
-				"summary": "Choose the hoster the workspace's apps run on (null: the org's, else an official one)",
+				"summary": "Choose the runner the workspace's apps run on (null: its own runner if it hosts, else one of the org's)",
 				"parameters": [
 					{
 						"schema": {
@@ -39709,7 +41034,7 @@
 				"tags": [
 					"apps"
 				],
-				"summary": "A project's apps: their config after the layers are merged, and their instances on the hoster",
+				"summary": "A project's apps: their config after the layers are merged, and their instances on the runner that hosts them",
 				"parameters": [
 					{
 						"schema": {

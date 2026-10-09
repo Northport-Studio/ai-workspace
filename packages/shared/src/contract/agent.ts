@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
-import { AppName, AppSpec } from "../protocol/hoster.ts";
+import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */

@@ -21,7 +21,7 @@ export const keys = {
 	workspace: (orgId: string, workspaceId: string, path: string) => `orgs/${orgId}/workspaces/${workspaceId}/${path}`,
 	upload: (orgId: string, uploadId: string, name: string) => `orgs/${orgId}/uploads/${uploadId}/${name}`,
 	workspacePrefix: (orgId: string, workspaceId: string) => `orgs/${orgId}/workspaces/${workspaceId}/`,
-	/** A project's worktree packed for a hoster (docs/hoster.md, Source and builds). */
+	/** A project's worktree packed for the runner that hosts its apps, when that is another runner (docs/hosting.md, Source and builds). */
 	hosted: (orgId: string, containerId: string, repo: string) => `orgs/${orgId}/hosted/${containerId}/${repo}.tar.gz`,
 	account: (kind: "users" | "orgs", ownerId: string, name: string) => `account/${kind}/${ownerId}/${name}`,
 };

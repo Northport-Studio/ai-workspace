@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * The Apps tab of a project: the apps of its repositories on the workspace's hoster, with Start / Stop / Reset for
+	 * The Apps tab of a project: the apps of its repositories on the runner that hosts them, with Start / Stop / Reset for
 	 * all of them, a row per app, and a drawer at the bottom for one app's logs, a database's data, or the env.
 	 */
 	import type { ResolvedApp } from "@yard/shared/contract";
@@ -30,7 +30,7 @@
 	});
 
 	const data = $derived(view.data);
-	const hoster = $derived(data?.hoster ?? null);
+	const runsOn = $derived(data?.runsOn ?? null);
 	const drawer = $derived(view.drawer);
 	const drawerApp = $derived(drawer && drawer.kind !== "env" ? view.find(drawer) : undefined);
 	const appRefs = $derived(view.apps.map((app) => ({ repo: app.repo, name: app.name })));
@@ -43,24 +43,32 @@
 		return [spec.workdir ? `${spec.workdir}/` : null, what, ports].filter(Boolean).join(", ");
 	}
 
-	/** A team app is opened through Yard, which signs the visitor in to its host first. */
+	/** A team app is opened through Yard, which signs the visitor in to its host first. Each address says which it is. */
 	function urls(app: ResolvedApp): AppRowUrl[] {
-		return (app.instance?.urls ?? []).map((link) => ({ ...link, href: link.visibility === "team" ? `/open-app?url=${encodeURIComponent(link.url)}` : link.url }));
+		const list = app.instance?.urls ?? [];
+		const several = new Set(list.map((link) => link.kind)).size > 1 || list.some((link) => link.kind === "edge");
+		return list.map((link) => ({
+			...link,
+			href: link.visibility === "team" ? `/open-app?url=${encodeURIComponent(link.url)}` : link.url,
+			where: several ? (link.kind === "edge" ? (runsOn?.edgeDomain ?? new URL(link.url).hostname.split(".").slice(1).join(".")) : "own domain") : undefined,
+		}));
 	}
 </script>
 
 <PaperPane flush class="flex-1">
 	<div class="flex min-h-0 flex-1 flex-col" data-apps-view data-apps-count={view.apps.length} data-apps-loaded={view.loaded}>
-		<!-- Header: the hoster, and what applies to every app. -->
+		<!-- Header: the runner the apps run on, and what applies to every app. -->
 		<div class="flex flex-none flex-wrap items-center gap-x-[12px] gap-y-[8px] border-b border-line px-[16px] py-[10px]">
-			<div class="flex min-w-0 flex-[1_1_220px] items-center gap-[8px]" data-apps-hoster={hoster?.name ?? ""}>
-				{#if hoster}
-					<span class="flex-none text-small font-semibold text-fg">{hoster.name}</span>
-					{#if hoster.domain}<span class="min-w-0 truncate font-mono text-small text-fg-muted">*.{hoster.domain}</span>{/if}
-					{#if hoster.kind === "official"}<Tag>Official</Tag>{/if}
-					<Status variant="plain" label={hoster.online ? "Online" : "Offline"} tone={hoster.online ? "ok" : "danger"} title={hoster.online ? "Hoster online" : "Hoster offline"} />
+			<div class="flex min-w-0 flex-[1_1_220px] flex-wrap items-center gap-[8px]" data-apps-runs-on={runsOn?.name ?? ""}>
+				{#if runsOn}
+					<span class="flex-none text-small text-fg-muted">Runs on</span>
+					<span class="flex-none text-small font-semibold text-fg">{runsOn.name}</span>
+					{#if runsOn.domain}<span class="min-w-0 truncate font-mono text-small text-fg-muted">*.{runsOn.domain}</span>{/if}
+					{#if runsOn.edgeDomain}<Tag>{runsOn.edgeDomain}</Tag>{/if}
+					{#if runsOn.kind === "personal"}<Tag>Personal</Tag>{/if}
+					<Status variant="plain" label={runsOn.online ? "Online" : "Offline"} tone={runsOn.online ? "ok" : "danger"} title={runsOn.online ? "Runner online" : "Runner offline"} />
 				{:else if view.loaded}
-					<span class="text-small text-fg-muted">No hoster</span>
+					<span class="text-small text-fg-muted">No runner with hosting</span>
 				{/if}
 			</div>
 			{#if !readOnly && view.apps.length}
@@ -103,7 +111,7 @@
 			{:else if view.apps.length === 0}
 				<div class="flex flex-1 items-start justify-center pt-[24px]" data-apps-empty>
 					<EmptyState size="page" title="No apps yet" class="max-w-[440px]">
-						Apps run this project's repositories on a hoster: a web front end, an API, a worker, a database. The agent looks at the code in the workspace chat and proposes each app as a card; you check it and save it to this project or the whole workspace.
+						Apps run this project's repositories on a runner with Hosting on: a web front end, an API, a worker, a database. The agent looks at the code in the workspace chat and proposes each app as a card; you check it and save it to this project or the whole workspace.
 						{#snippet action()}
 							{#if !readOnly}
 								<div class="flex flex-wrap gap-[8px]">
@@ -232,7 +240,7 @@
 	<Modal width={460} label="Reset apps" onclose={() => !view.allBusy && (view.resetting = null)}>
 		<div class="flex flex-col gap-[10px] p-[20px]" data-dialog="apps-reset">
 			<h2 class="m-0 text-body font-semibold">{target === "all" ? "Reset all apps?" : `Reset ${target.name}?`}</h2>
-			<p class="m-0 text-body text-fg">Removes the containers, images and logs on the hoster. Databases lose their data and credentials, unless you keep them. The config stays.</p>
+			<p class="m-0 text-body text-fg">Removes the containers, images and logs on the runner. Databases lose their data and credentials, unless you keep them, and free subdomains are given up. The config stays.</p>
 			<div class="flex items-center gap-[9px] text-body text-fg" data-keep-data>
 				<Checkbox checked={view.keepData} label="Keep data" onchange={(checked) => (view.keepData = checked)} />
 				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-left text-inherit" onclick={() => (view.keepData = !view.keepData)}>Keep data (database volumes and credentials)</button>
