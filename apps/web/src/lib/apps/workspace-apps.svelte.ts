@@ -1,6 +1,6 @@
 /**
- * The Apps tab of the workspace settings: which hoster the workspace's apps
- * run on, the workspace layer of app configs per repository (with the org
+ * The Apps tab of the workspace settings: which runner the workspace's apps
+ * run on (one with hosting on), the workspace layer of app configs per repository (with the org
  * defaults it inherits, which it can hide), workspace env, and "Save as org
  * default".
  */
@@ -27,7 +27,7 @@ export class WorkspaceAppsState {
 	orgDefaults = $state.raw<AppConfig[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
-	/** What is in flight: "hoster", a repository (save as default) or a config id. */
+	/** What is in flight: "runner", a repository (save as default) or a config id. */
 	busy = $state<string | null>(null);
 	/** Per repository: what "Save as org default" answered. */
 	notices = $state.raw<Record<string, { tone: "info" | "red"; text: string }>>({});
@@ -74,10 +74,10 @@ export class WorkspaceAppsState {
 		this.env.ensure();
 	}
 
-	async setHoster(hosterId: string | null): Promise<void> {
-		this.busy = "hoster";
+	async setRunner(runnerId: string | null): Promise<void> {
+		this.busy = "runner";
 		try {
-			this.settings = await appsApi.putSettings(this.#ws, hosterId);
+			this.settings = await appsApi.putSettings(this.#ws, runnerId);
 		} catch (err) {
 			this.session.toast(errorText(err), "error");
 		} finally {

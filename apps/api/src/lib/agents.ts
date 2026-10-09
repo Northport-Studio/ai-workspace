@@ -401,14 +401,20 @@ export class Agents {
 
 	// ---- sign-in -----------------------------------------------------------------------
 
-	/** Runners this person may run a sign-in on: their orgs' own, their personal ones, and official ones. Online ones only. */
+	/** Runners this person may run a sign-in on: their orgs' own, their personal ones, and official ones, unless hosting-only. Online ones only. */
 	private async runnersOf(userId: string): Promise<{ id: string; name: string; scope: "official" | "org" | "personal" }[]> {
 		const { db } = this.deps;
 		const orgIds = (await db.select({ orgId: orgMember.orgId }).from(orgMember).where(eq(orgMember.userId, userId))).map((r) => r.orgId);
 		return db
 			.select({ id: runner.id, name: runner.name, scope: runner.scope })
 			.from(runner)
-			.where(or(eq(runner.scope, "official"), orgIds.length ? and(eq(runner.scope, "org"), inArray(runner.orgId, orgIds)) : undefined, and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))));
+			.where(
+				and(
+					// A hosting-only runner runs no boxes, so no sign-ins either.
+					eq(runner.acceptsWorkspaces, true),
+					or(eq(runner.scope, "official"), orgIds.length ? and(eq(runner.scope, "org"), inArray(runner.orgId, orgIds)) : undefined, and(eq(runner.scope, "personal"), eq(runner.ownerId, userId))),
+				),
+			);
 	}
 
 	/** The runner a sign-in runs on (`preferred`, else personal before org before official), and every online one it could run on instead. */

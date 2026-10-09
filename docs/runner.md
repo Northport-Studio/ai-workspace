@@ -19,7 +19,7 @@ old commands (`yard-runner start`, …) mean the same as `yard runner start`.
 Every command talks to the hosted Yard, `https://api.useyard.app`, unless
 told otherwise: `--api <url>` (or `YARD_API_URL`) is only needed for a
 self-hosted instance. A token is only ever needed to enrol a machine
-(`yard runner up|enroll`, `yard hoster up`); people sign in with
+(`yard runner up|enroll`); people sign in with
 `yard login`. A runner enrolled with a self-hosted API stays there, but
 `yard runner up --token …` without `--api` enrols it with the hosted Yard.
 
@@ -978,6 +978,7 @@ their own workspace's part of it under Settings → Resources.
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle-sleeping while the runner runs |
 | `RUNNER_AUTO_UPDATE` | off | install newer builds without being asked, between jobs |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | — | the enrolment, for a runner configured only by its environment (the compose install); they override a saved one |
+| `RUNNER_HOSTING_*` | see [Hosting](#hosting) | the machine-local hosting settings |
 
 `yard runner up` flags and the settings they save: `--data-dir` (which
 runner), `--token`/`--api` (`config.json`: `token`, `apiUrl`, and
@@ -1068,7 +1069,9 @@ What runs where:
   used to read or write outside the workspace.
 - **Inbound:** none, unless the runner is given its own address (see "A
   runner's own address"): then it answers browsers that bring an API-signed
-  ticket, and nothing else.
+  ticket, and nothing else. With [hosting](#hosting) on, its proxy faces the
+  internet on 443 (and 80 for http-01) and serves app containers; in tunnel
+  mode for a free subdomain it needs no inbound port at all.
 - **Which machine:** a runner is pinned to the machine it first connects
   from (see "The runner's machine" below), so a leaked token alone does not
   let another machine receive workspace files or agent turns.
@@ -1161,6 +1164,75 @@ The runner has an inbound port while this is on. It serves nothing without
 a ticket except the well-known check, and limits each address to 120
 requests a minute. Uploads, screenshots and the live view still go through
 the API.
+
+## Hosting
+
+A runner can also run a project's apps behind a proxy of its own and give
+each a URL. It is turned on and configured in the runner's settings in Yard
+(**Hosting**: on/off, domain, TLS mode, max apps, free subdomain on yrd.sh,
+**Use for workspaces**); the design, domains, the edge and limits are in
+[hosting.md](hosting.md). Runners from link protocol 3 can host; an older
+one shows no hosting until it is updated.
+
+**Needs Docker.** Apps run in containers, behind Traefik (`traefik:v3.4`,
+container `yard-proxy`), which the runner pulls and starts itself. Without
+Docker, hosting reports "Docker is not available" and runs nothing.
+
+**What turning it on does:** the runner starts `yard-proxy` on `listen`
+(and `:80` for http-01), writes its routes, serves its own pages on the
+`yard-proxy` network's gateway only, and reports `hosting.state` (proxy,
+ports, certificate, Docker, tunnel, last error). Its domain serves apps only
+after **Verify** found `_yard-verify.<domain> TXT "yard-verify=<token>"`.
+Turning it off stops the app containers and removes the proxy; volumes stay
+until the apps are reset. **Use for workspaces** off makes it a hosting-only
+runner that never gets workspaces.
+
+**Settings that stay on the machine** (`config.json` → `hosting`, or the
+environment; `yard runner hosting set` changes them, then restart the
+runner):
+
+| Variable | `set` flag | Default | Meaning |
+| --- | --- | --- | --- |
+| `RUNNER_HOSTING_LISTEN` | `--listen <host:port>` | `0.0.0.0:443` | where the proxy listens |
+| `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY` | `--cert <file> --key <file>` | — | the certificate for TLS `manual` |
+| `RUNNER_HOSTING_ACME_EMAIL` | `--acme-email <email>` | — | the Let's Encrypt account for `http01` / `dns01` |
+| `RUNNER_HOSTING_DNS_TOKEN_FILE` | `--dns-token-file <file>` | — | a 0600 file with a Cloudflare API token that may edit the zone's DNS, for `dns01`; mounted read-only into the proxy |
+| `RUNNER_HOSTING_WEB_URL` | `--web <url>` | the web app's, from the API | where visitors of `team` apps sign in |
+| `RUNNER_HOSTING_TUNNEL_PORT` | `--tunnel-port <port>` | `7481` | the proxy's `tunnel` entrypoint on 127.0.0.1, for the edge tunnel |
+
+The runner writes `<data>/hosting/hosting.json` (the last settings minus the
+edge key, and the state) for the CLI:
+
+```sh
+yard runner hosting status    # what the runner last reported, and the local settings (JSON)
+yard runner hosting doctor    # DNS, the TXT record, Docker, the proxy image, ports, the clash, the tunnel
+yard runner hosting set --listen 0.0.0.0:443 --acme-email ops@example.com
+```
+
+The doctor checks that `<domain>` and a random `*.<domain>` resolve to the
+same place, that the `_yard-verify` TXT record is there, Docker, the proxy
+image, that 443 (and 80 for http-01) are free or the proxy's, the clash with
+a direct address, that `dns01` has its token file, the edge tunnel's state
+(or, in proxy mode, the certificate the edge pins), and the last error.
+`yard runner doctor` includes `hosting: { listen, clash, doctor }`.
+
+**Ports.** The proxy needs `listen` (443 by default) open to the internet
+for a domain of its own, and 80 for http-01. A **direct address** and hosting
+cannot share a port: with both on 443, `yard runner doctor` and
+`yard runner hosting doctor` report the clash; move one
+(`yard runner direct set --listen …` or `yard runner hosting set --listen …`).
+Putting the direct address behind the same Traefik is not built.
+
+**Tunnel.** With a free subdomain on yrd.sh in tunnel mode (the default) the
+runner opens an outbound WebSocket to the edge and serves its apps' edge
+names through it: no inbound port and no domain are needed. In proxy mode the
+edge connects to the runner's public address instead, and the proxy refuses
+edge names without the edge's signature. See [hosting.md](hosting.md#the-public-edge).
+
+**From a hoster.** A machine that ran `yard hoster` moves `hoster.json` into
+the runner config on its first start (see
+[hosting.md](hosting.md#migration-from-hosters)); `yard hoster …` is an alias
+for one release.
 
 ## Staying connected
 

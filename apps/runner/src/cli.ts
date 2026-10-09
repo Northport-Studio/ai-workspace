@@ -14,7 +14,8 @@ import { hostCwd, hostExec, resolveProgram, spawnError, unrunnableOnPath } from 
 import { acquireInstanceLock, clearRuntimeStatus, heartbeatInstanceLock, heldByOtherRunner, readRuntimeStatus, otherInstance, releaseInstanceLock, type RuntimeStatus, runningInstance, writeRuntimeStatus } from "./instance-lock.ts";
 import { loginCommand, logoutCommand, whoamiCommand } from "./cli/login.ts";
 import { orgCommand, workspaceCommand } from "./cli/workspace.ts";
-import { hosterCommand } from "./cli/hoster.ts";
+import { hosterAlias } from "./cli/hoster.ts";
+import { hostingClash, hostingCommand } from "./cli/hosting.ts";
 import { DEFAULT_API_URL } from "./cli/util.ts";
 import { checkDataDirShared, setDataDirProblem } from "./data-dir-mount.ts";
 import { readOwner, releaseOwner } from "./data-dir-owner.ts";
@@ -77,6 +78,10 @@ Usage:
   yard runner direct set --listen <host:port> [--cert <file> --key <file>]
                                                   Serve browsers on this runner's own address (an org admin sets the URL on the Runners page)
   yard runner direct off                          Stop serving browsers directly
+  yard runner hosting status | doctor             This runner's hosting (turned on in its settings in Yard): what it reports,
+                                                  and DNS, the TXT record, Docker, ports and the edge tunnel checked
+  yard runner hosting set [--listen <host:port>] [--cert <file> --key <file>] [--acme-email <email>] [--dns-token-file <file>]
+                                                  Hosting's settings that stay on this machine
   yard runner doctor                              Check this machine can host workspaces
   yard runner status                              Show the saved configuration
   yard runner adopt-data-dir --yes                Let the next runner to connect claim this data directory (it belonged to another runner)
@@ -99,8 +104,7 @@ Working with Yard:
   yard workspace pull <ws> [path] [--to dir]      Copy files from the workspace
   yard workspace push <ws> <local> [path]         Copy text files into the workspace (changes there are merged)
 
-Hosting previews (a separate machine with a domain):
-  yard hoster up | start | status | doctor        See: yard hoster --help
+Hosting apps: turn on Hosting in a runner's settings in Yard; see yard runner hosting --help.
 
 Runner modes:
   docker   (default, recommended) every workspace runs in its own container.
@@ -1699,9 +1703,15 @@ async function configCommand(): Promise<number> {
 }
 
 /** Commands that belong to `yard runner`. Given on their own they still work: that is how `yard-runner` was used. */
-const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct", "adopt-data-dir"]);
+const RUNNER_COMMANDS = new Set(["up", "setup", "enroll", "start", "service", "doctor", "status", "direct", "hosting", "adopt-data-dir"]);
 
 async function main(): Promise<number> {
+	// `yard hoster …` from before hosting was part of the runner: says where it went, and runs that.
+	if (process.argv[2] === "hoster") {
+		const moved = hosterAlias();
+		if ("code" in moved) return moved.code;
+		process.argv.splice(2, process.argv.length - 2, ...moved.argv);
+	}
 	const top = process.argv[2];
 	// Working with an instance from a terminal: src/cli/.
 	if (top === "login") return loginCommand();
@@ -1709,7 +1719,6 @@ async function main(): Promise<number> {
 	if (top === "whoami") return whoamiCommand();
 	if (top === "org") return orgCommand();
 	if (top === "workspace" || top === "ws") return workspaceCommand();
-	if (top === "hoster") return hosterCommand();
 	if (top === "runner" && (!process.argv[3] || process.argv[3] === "--help" || process.argv[3] === "help")) {
 		say(USAGE);
 		return 0;
@@ -1770,6 +1779,7 @@ async function main(): Promise<number> {
 						enrolled: !!(config.apiUrl && config.token),
 						service: serviceFile(currentTarget(), findInstance(config.dataDir)),
 						direct: config.directListen ? { listen: config.directListen, tls: !!(config.directCert && config.directKey) ? "certificate files" : "none here (a proxy or tunnel in front must terminate https)" } : null,
+						hosting: { listen: config.hosting.listen, clash: hostingClash(config), doctor: "yard runner hosting doctor" },
 						capabilities: await detectCapabilities(config),
 					},
 					null,
@@ -1834,6 +1844,8 @@ async function main(): Promise<number> {
 			return (await setup(loadConfig(), has("rebuild"))) ? 0 : 1;
 		case "direct":
 			return directCommand(loadConfig());
+		case "hosting":
+			return hostingCommand(loadConfig());
 		case "enroll": {
 			const token = arg("token");
 			const apiUrl = (arg("api") ?? DEFAULT_API_URL).replace(/\/$/, "");

@@ -1,14 +1,15 @@
 ---
 title: CLI reference
 slug: reference/cli
-description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting previews.
+description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
-  - apps/runner/src/hoster/daemon.ts
+  - apps/runner/src/hosting/index.ts
+  - apps/runner/src/hosting/migrate.ts
   - docker/box/yard.ts
   - docker/box/yard-shot.ts
 ---
@@ -116,7 +117,7 @@ without `runner` (`yard up`, `yard start`, …) and under the older name
 | `yard runner enroll --token <token>` | Connect this machine to Yard with a runner token, without starting it. |
 | `yard runner start` | Run the runner in this terminal, with the saved settings. |
 | `yard runner status` | The saved settings, whether the runner is running and connected, and whether a newer build exists (JSON). |
-| `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities (JSON). |
+| `yard runner doctor` | What this machine offers for hosting workspaces: mode, Docker image, GPU and other capabilities, and hosting's listen address and any clash with a direct address (JSON). |
 | `yard runner help` | Print the command summary. Also `yard runner` and `yard runner --help`. |
 
 Only one runner runs per machine. `up` and `start` say so, and do nothing,
@@ -194,39 +195,50 @@ Flags of `direct set`:
 | `--cert <file>` | A certificate file. Given together with `--key`. |
 | `--key <file>` | The certificate's private key file. Given together with `--cert`. |
 
-## Hoster
+### yard runner hosting {#hosting}
 
-A hoster serves previews of workspaces under a domain of your own. It runs
-on a separate machine with that domain. `yard hoster`, `yard hoster help`
-and `yard hoster --help` print a summary.
+Hosting runs a project's apps on this runner, behind a proxy on this
+machine. It is turned on and configured in the runner's settings in Yard
+(domain, TLS mode, max apps, free subdomain on yrd.sh); these commands cover
+only the parts that stay on the machine. See [Apps](../features/apps.md).
+`yard runner hosting`, `yard runner hosting help` and
+`yard runner hosting --help` print a summary.
 
 | Command | What it does |
 | --- | --- |
-| `yard hoster up` | Save the hoster's settings and start serving, in this terminal. |
-| `yard hoster start` | Serve with the saved settings, in this terminal. |
-| `yard hoster status` | Show the saved settings (JSON). |
-| `yard hoster doctor` | Check DNS for `yard.<domain>` and `*.<domain>`, the TLS setting, Docker and the proxy image, and whether a runner runs on the same machine. |
+| `yard runner hosting status` | What the runner last reported (domain, TLS, proxy, ports, tunnel) and the settings on this machine (JSON). |
+| `yard runner hosting doctor` | Check that `<domain>` and a random `*.<domain>` name resolve to the same place, the `_yard-verify.<domain>` TXT record, Docker, the proxy image, that ports 443 and 80 (for http-01) are free or the proxy's, a clash with a direct address, the Cloudflare token file for dns-01, the tunnel to the edge (or, in proxy mode, the certificate the edge pins), and the last error. Exits non-zero when something is wrong. |
+| `yard runner hosting set …` | Save the settings that stay on this machine. Restart the runner (`yard runner service restart`) to apply them. |
 
-`yard hoster up` flags:
+Flags of `hosting set`:
 
 | Flag | What it does |
 | --- | --- |
-| `--api <url>` | The API to connect to (https unless it is this machine). Default: `https://api.useyard.app`. |
-| `--token <token>` | The hoster's token (required). |
-| `--domain <domain>` | The domain previews are served under (required). |
-| `--web <url>` | Where visitors of team apps sign in. Default: the API URL without a leading `api.`. |
-| `--listen <host:port>` | Where to listen. Default: `0.0.0.0:443`. |
-| `--tls off` or `--tls manual` | `off` (default): an https proxy in front serves TLS. `manual`: use `--cert` and `--key`. |
-| `--cert <file>` | Certificate file, with `--tls manual`. |
-| `--key <file>` | Private key file, with `--tls manual`. |
+| `--listen <host:port>` | Where the proxy listens. Default: `0.0.0.0:443`. |
+| `--cert <file>` | A certificate file, for TLS `manual`. Given together with `--key`. |
+| `--key <file>` | The certificate's private key file. Given together with `--cert`. |
+| `--acme-email <email>` | The Let's Encrypt account for TLS `http01` and `dns01`. |
+| `--dns-token-file <file>` | For TLS `dns01`: a file (mode 0600) with a Cloudflare API token that may edit the zone's DNS. |
+| `--web <url>` | Where visitors of team apps sign in. Default: Yard's web app. |
+| `--tunnel-port <port>` | The local port the tunnel to yrd.sh is served on (127.0.0.1). Default: `7481`. |
 
-DNS: point `yard.<domain>` at the hoster's machine and `*.<domain>` at
-`yard.<domain>`.
+DNS: `<domain>` and `*.<domain>` point at this machine, and
+`_yard-verify.<domain>` has the TXT record shown in the runner's Hosting
+settings. With a free subdomain on yrd.sh in tunnel mode, no DNS and no open
+port are needed. A direct address and hosting cannot both listen on 443:
+move one.
 
-Apps need Docker on the hoster's machine. With Docker, the hoster runs
-Traefik in a container on the `--listen` address and each app in a container
-of its own; without it, the hoster only serves its own pages. See
-[Apps](/docs/features/apps).
+Apps need Docker on the machine. The runner runs Traefik in a container on
+the `--listen` address and each app in a container of its own.
+
+### yard hoster
+
+`yard hoster` was the command of a separate hoster daemon. Hosting is now
+part of the runner, and `yard hoster` stays for one release as an alias that
+prints the new command: `status` and `doctor` run `yard runner hosting
+status|doctor`, `start` runs `yard runner start`, and `up` says to set up a
+runner and turn on Hosting in its settings. A hoster's settings
+(`hoster.json`) move into the runner's settings on its first start.
 
 ## Inside a Yard box
 
@@ -292,7 +304,8 @@ worked on through chat does not stay a Draft.
 | `YARD_CONFIG_DIR` | sign-in, org, workspace | Where the CLI keeps its settings. |
 | `YARD_CREDENTIAL_STORE` | `yard login` | `file`: keep the key in a file even where there is a keychain. |
 | `RUNNER_API_URL`, `RUNNER_TOKEN` | runner | Connect the runner from its environment instead of saved settings. |
-| `RUNNER_DATA_DIR` | runner, hoster | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
+| `RUNNER_DATA_DIR` | runner | Where the runner keeps its data. With the compose file: unset, or a folder inside `/var/lib/yard` ([Several runners on one server](../install/runner.md#several-compose-runners)). |
+| `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | runner | The same as the flags of `yard runner hosting set`; they win over the saved ones. |
 
 The runner reads more settings from its environment; see
 [Connect a runner](../install/runner.md#settings).

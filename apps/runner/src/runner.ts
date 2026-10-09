@@ -35,6 +35,9 @@ import { gitToolingEnv } from "./git/tooling-env.ts";
 import { loadDevice } from "./device.ts";
 import { RUNNER_VERSION } from "./version.ts";
 import { startDirectServer } from "./direct/server.ts";
+import { Hosting, type HostingOptions } from "./hosting/index.ts";
+import { hostingDir } from "./hosting/migrate.ts";
+import { storeSource } from "./hosting/preflight.ts";
 import { Link, nullChannel } from "./link.ts";
 import { log, redact } from "./log.ts";
 import { saveRotatedToken } from "./persist.ts";
@@ -109,6 +112,8 @@ export interface RunnerOptions {
 	docTimings?: { materializeMs?: number; autosaveMs?: number; pollMs?: number };
 	/** Multiplies the sign-in drivers' waits; tests use a small value. */
 	loginTimeScale?: number;
+	/** Hosting's stand-ins in tests: Docker, the proxy, the health probe, ports. */
+	hosting?: Partial<Pick<HostingOptions, "docker" | "proxy" | "probe" | "fetcher" | "pollMs" | "internalPort" | "edgePort" | "tunnelBackoffMs" | "edgeUsageMs">>;
 }
 
 /** Everything a runner is, assembled once. Later features register more RPC handlers on `registry`. */
@@ -147,6 +152,8 @@ export class Runner {
 	link: Link | null = null;
 	/** The direct endpoint, when this runner has its own address. */
 	direct: ReturnType<typeof startDirectServer> | null = null;
+	/** Hosting: apps behind this machine's proxy, and the public edge (docs/hosting.md). Off until the API configures it. */
+	readonly hosting: Hosting;
 	/** Tests: pretend to be another machine. */
 	deviceOverride: { machineId?: string | null; hostname?: string } | undefined;
 	/** How handlers reach the API. A no-op until the link is up. */
@@ -325,6 +332,16 @@ export class Runner {
 			this.api.emit("box.status", { boxId: spec.id, workspaceId: spec.workspaceId, container: spec.container, running, ...info });
 		};
 
+		this.hosting = new Hosting({
+			dataDir: hostingDir(config.dataDir),
+			local: config.hosting,
+			api: () => this.api,
+			runnerId: () => this.link?.runnerId ?? null,
+			device: () => this.link?.deviceIdentity ?? null,
+			keys: () => this.link?.directKeys ?? [],
+			...options.hosting,
+		});
+		this.hosting.register(this.registry);
 		this.registerHandlers();
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
@@ -1105,8 +1122,9 @@ export class Runner {
 		r.method("container.status", (p) => containerStatus(this.containerDeps(), this.account(p.workspaceId), p.slug, p.repos));
 		r.method("container.sourceArchive", async (p) => {
 			const { root, spec } = await this.rooted({ workspaceId: p.workspaceId, scope: "worktree", container: p.slug, repo: p.repo });
-			const url = new URL(p.url);
-			if (url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
+			// No URL: the app runs on this runner, so the archive goes straight into hosting's own directory, with no bucket.
+			const url = p.url === null ? null : new URL(p.url);
+			if (url && url.protocol !== "https:" && url.protocol !== "http:") throw new RpcError("invalid_url", "invalid url");
 			// The worktree's state as a tree, without touching its index: a copy of the index takes every file git does
 			// not ignore, changed or new, and `write-tree` names the result. The same files give the same sha.
 			const indexPath = (await this.git.run(spec, root, ["rev-parse", "--path-format=absolute", "--git-path", "index"])).stdout.trim();
@@ -1130,6 +1148,10 @@ export class Runner {
 				}
 				const err = await new Response(handle.stderr).text();
 				if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
+				if (!url) {
+					storeSource(hostingDir(this.config.dataDir), sha, Buffer.concat(chunks));
+					return { sha, size };
+				}
 				const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
 				if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
 				return { sha, size };
@@ -1471,7 +1493,7 @@ export class Runner {
 		const found = await detectCapabilities(this.config);
 		this.boxes.gpuAvailable = found.gpu.length > 0;
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
-		return found;
+		return { ...found, hosting: await this.hosting.capabilities() };
 	}
 
 	/** Connects to the API and serves until stopped. */
@@ -1517,6 +1539,7 @@ export class Runner {
 
 	async stop(): Promise<void> {
 		this.link?.stop();
+		this.hosting.stop();
 		this.direct?.stop(true);
 		this.direct = null;
 		this.boxes.stopSweeper();

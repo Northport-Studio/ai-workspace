@@ -1,5 +1,5 @@
 /**
- * App instances on this hoster: one container per instance
+ * App instances on this runner's hosting: one container per instance
  * (`hostedNames.container`), on the project's network with the alias
  * `<app>-<repo>`, so siblings reach each other by name and two repositories
  * may both have an app called `web`.
@@ -21,7 +21,7 @@
  * hash of what shapes the build), so a restart with the same source does
  * not build again. The route goes live only after the health check.
  */
-import { DB_ENGINES, DEFAULT_BASE_IMAGE, type HosterAppRequest, type HosterInstanceState, type HosterInstanceStatus, hostedNames } from "@yard/shared/protocol";
+import { DB_ENGINES, DEFAULT_BASE_IMAGE, type HostedAppRequest, type HostedInstanceState, type HostedInstanceStatus, hostedNames } from "@yard/shared/protocol";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -31,7 +31,7 @@ import { RpcError } from "../rpc.ts";
 import { type Docker, type DockerStream, ensureNetwork, envArgs, imageExists, inspectContainer, removeContainer } from "./docker.ts";
 import type { AppLogs } from "./logs.ts";
 import { extractTar, fetchSource, missingPaths, readTar, requiredPaths } from "./preflight.ts";
-import { appRoutes, type Proxy } from "./proxy.ts";
+import { appRoutes, type HostingProxy } from "./proxy.ts";
 
 /** Serves a static app's files. */
 export const STATIC_IMAGE = "busybox:1.36";
@@ -99,22 +99,22 @@ interface Persisted {
 }
 
 interface Live {
-	state: HosterInstanceState;
+	state: HostedInstanceState;
 	error: string | null;
 	sourceSha: string | null;
 	/** Bumped by every start, stop and reset: work for an older one stops at its next step. */
 	gen: number;
 	streams: Set<DockerStream>;
-	request: HosterAppRequest | null;
+	request: HostedAppRequest | null;
 }
 
 export interface AppsOptions {
 	docker: Docker;
-	/** `<runner data>/hoster`. */
+	/** `<runner data>/hosting`. */
 	dir: string;
 	logs: AppLogs;
-	proxy: Proxy | null;
-	emitStatus: (status: HosterInstanceStatus) => void;
+	proxy: HostingProxy | null;
+	emitStatus: (status: HostedInstanceStatus) => void;
 	probe?: Probe;
 	fetcher?: typeof fetch;
 	/** Health check poll interval floor, for tests. */
@@ -156,7 +156,7 @@ export class Apps {
 		return l;
 	}
 
-	private set(id: string, state: HosterInstanceState, error: string | null = null): void {
+	private set(id: string, state: HostedInstanceState, error: string | null = null): void {
 		const l = this.entry(id);
 		l.state = state;
 		l.error = error;
@@ -200,7 +200,7 @@ export class Apps {
 		if (code !== 0) throw new Error(`the build failed (exit ${code})`);
 	}
 
-	private buildKey(req: HosterAppRequest): string {
+	private buildKey(req: HostedAppRequest): string {
 		const a = req.app;
 		return createHash("sha256")
 			.update(JSON.stringify([req.source?.sha ?? null, a.kind, a.workdir, a.setup, a.build, a.baseImage, a.publishDir, a.file, a.ports, Object.entries(req.env).sort()]))
@@ -209,11 +209,13 @@ export class Apps {
 	}
 
 	/** `app.start` / `app.restart`. Answers once the work is under way; preflight failures answer `not_on_branch`. */
-	async start(req: HosterAppRequest): Promise<HosterInstanceStatus & { rebuilt: boolean }> {
+	async start(req: HostedAppRequest): Promise<HostedInstanceStatus & { rebuilt: boolean }> {
 		const id = req.instanceId;
 		if (!SAFE_ID.test(id)) throw new RpcError("invalid_params", "an instance id of letters, digits, _ and -");
 		if (req.app.kind === "database" && !req.app.engine) throw new RpcError("invalid_params", "a database app needs an engine");
 		if (req.app.kind !== "database" && !req.source) throw new RpcError("invalid_params", "this app needs a source");
+		// Apps live on their project's network only: never on a box's, never on the host's.
+		if (!req.network.startsWith("yard-net-")) throw new RpcError("invalid_params", "an app runs on its project's network (yard-net-…)");
 		if (!["service", "static", "dockerfile", "database"].includes(req.app.kind)) throw new RpcError("unsupported", `apps of kind ${req.app.kind} are not supported`);
 
 		const key = this.buildKey(req);
@@ -249,7 +251,7 @@ export class Apps {
 			} catch (err) {
 				if (err instanceof Superseded) return;
 				const message = err instanceof Error ? err.message : String(err);
-				log.warn("hoster_app_failed", { instanceId: id, error: message });
+				log.warn("hosting_app_failed", { instanceId: id, error: message });
 				this.o.proxy?.unpublish(id);
 				this.set(id, "error", message);
 			}
@@ -257,13 +259,13 @@ export class Apps {
 		return { instanceId: id, state: l.state, error: null, sourceSha: l.sourceSha, rebuilt: !reuse };
 	}
 
-	private secrets(req: HosterAppRequest): string[] {
+	private secrets(req: HostedAppRequest): string[] {
 		const values = req.secretNames.map((n) => req.env[n]).filter((v): v is string => typeof v === "string");
 		if (req.db?.password) values.push(req.db.password);
 		return values;
 	}
 
-	private async run(req: HosterAppRequest, gen: number, entries: ReturnType<typeof readTar> | null, key: string): Promise<void> {
+	private async run(req: HostedAppRequest, gen: number, entries: ReturnType<typeof readTar> | null, key: string): Promise<void> {
 		const id = req.instanceId;
 		const container = hostedNames.container(id);
 		const app = req.app;
@@ -302,7 +304,7 @@ export class Apps {
 			"run", "-d", "--name", container,
 			"--network", req.network, "--network-alias", appAlias(app.name, app.repo),
 			"--restart", RESTART_POLICY,
-			"--label", "yard.hoster=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`,
+			"--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "--label", `yard.app=${app.name}`, "--label", `yard.repo=${app.repo}`, "--label", `yard.container=${app.containerId}`,
 			"--security-opt", "no-new-privileges",
 			...volumes,
 			...envFlags,
@@ -325,12 +327,12 @@ export class Apps {
 		return workdir ? `/app/${workdir.replace(/^\/+|\/+$/g, "")}` : "/app";
 	}
 
-	private firstPort(req: HosterAppRequest): number | null {
+	private firstPort(req: HostedAppRequest): number | null {
 		return (req.app.ports.find((p) => p.public) ?? req.app.ports[0])?.port ?? null;
 	}
 
 	/** The env the app runs with, plus a database's own variables from its credentials. */
-	private containerEnv(req: HosterAppRequest): Record<string, string> {
+	private containerEnv(req: HostedAppRequest): Record<string, string> {
 		const env = { ...req.env };
 		if (req.app.kind === "database" && req.db) {
 			if (req.app.engine === "postgres") Object.assign(env, { POSTGRES_USER: req.db.user, POSTGRES_PASSWORD: req.db.password, POSTGRES_DB: req.db.database });
@@ -349,7 +351,7 @@ export class Apps {
 		for (const f of readdirSync(dir)) if (f !== keep) rmSync(join(dir, f), { recursive: true, force: true });
 	}
 
-	private async build(req: HosterAppRequest, gen: number, entries: ReturnType<typeof readTar>): Promise<string> {
+	private async build(req: HostedAppRequest, gen: number, entries: ReturnType<typeof readTar>): Promise<string> {
 		const id = req.instanceId;
 		const app = req.app;
 		const sha = req.source!.sha;
@@ -365,7 +367,7 @@ export class Apps {
 			// The CLI reads these on this machine: neither may be a link out of the source.
 			for (const p of [context, file]) if (!existsSync(p) || lstatSync(p).isSymbolicLink()) throw new RpcError("not_on_branch", "the Dockerfile or its directory is missing");
 			this.o.logs.push(id, "system", `docker build ${app.file ?? "Dockerfile"}`);
-			await this.streamed(id, gen, ["build", "--progress=plain", "-f", file, "-t", tag, "--label", "yard.hoster=1", "--label", `yard.instance=${id}`, context]);
+			await this.streamed(id, gen, ["build", "--progress=plain", "-f", file, "-t", tag, "--label", "yard.hosting=1", "--label", `yard.instance=${id}`, context]);
 			return tag;
 		}
 
@@ -377,7 +379,7 @@ export class Apps {
 			this.o.logs.push(id, "system", `pulling ${baseImage}`);
 			await this.streamed(id, gen, ["pull", baseImage]);
 		}
-		await this.docker(id, gen, ["create", "--name", builder, "--label", "yard.hoster=1", "--security-opt", "no-new-privileges", "-w", this.appDir(app.workdir), ...envFlags, baseImage, "sh", "-c", commands.length ? commands.join(" && ") : "true"], { env });
+		await this.docker(id, gen, ["create", "--name", builder, "--label", "yard.hosting=1", "--security-opt", "no-new-privileges", "-w", this.appDir(app.workdir), ...envFlags, baseImage, "sh", "-c", commands.length ? commands.join(" && ") : "true"], { env });
 		try {
 			await this.docker(id, gen, ["cp", `${src}/.`, `${builder}:/app`], { timeoutMs: 600_000 });
 			if (commands.length) this.o.logs.push(id, "system", commands.join(" && "));
@@ -389,7 +391,7 @@ export class Apps {
 			const publish = [app.workdir, app.publishDir].filter(Boolean).join("/") || ".";
 			const dockerfile = `FROM ${committed} AS build\nFROM ${STATIC_IMAGE}\nCOPY --from=build ${JSON.stringify([`/app/${publish}/`, "/srv/"])}\n`;
 			this.o.logs.push(id, "system", `serving ${publish}`);
-			await this.docker(id, gen, ["build", "--progress=plain", "-t", tag, "--label", "yard.hoster=1", "--label", `yard.instance=${id}`, "-"], { stdin: dockerfile, timeoutMs: 600_000 });
+			await this.docker(id, gen, ["build", "--progress=plain", "-t", tag, "--label", "yard.hosting=1", "--label", `yard.instance=${id}`, "-"], { stdin: dockerfile, timeoutMs: 600_000 });
 			await this.o.docker.run(["image", "rm", committed]);
 			return tag;
 		} finally {
@@ -424,11 +426,11 @@ export class Apps {
 				return;
 			}
 		};
-		void loop().catch((err) => log.warn("hoster_log_follow_failed", { instanceId: id, error: String(err) }));
+		void loop().catch((err) => log.warn("hosting_log_follow_failed", { instanceId: id, error: String(err) }));
 	}
 
 	/** Waits for the app to answer: HTTP on its health path, else TCP on its first public port; databases by their own client. */
-	private async healthy(req: HosterAppRequest, gen: number, container: string): Promise<void> {
+	private async healthy(req: HostedAppRequest, gen: number, container: string): Promise<void> {
 		const app = req.app;
 		const hc = app.healthcheck;
 		const graceMs = (hc?.graceS ?? 120) * 1000;
@@ -459,7 +461,7 @@ export class Apps {
 		}
 	}
 
-	private async dbReady(req: HosterAppRequest, container: string): Promise<boolean> {
+	private async dbReady(req: HostedAppRequest, container: string): Promise<boolean> {
 		const db = req.db;
 		const engine = req.app.engine;
 		const argv =
@@ -514,24 +516,29 @@ export class Apps {
 	}
 
 	/** `app.status`: what this process knows, else what Docker says. */
-	async status(ids: string[]): Promise<HosterInstanceStatus[]> {
+	async status(ids: string[]): Promise<HostedInstanceStatus[]> {
 		return Promise.all(
 			ids.map(async (id) => {
 				const l = this.live.get(id);
 				if (l && (l.gen > 0 || l.state !== "stopped")) return { instanceId: id, state: l.state, error: l.error, sourceSha: l.sourceSha };
 				const info = SAFE_ID.test(id) ? await inspectContainer(this.o.docker, hostedNames.container(id)) : null;
 				const sha = this.persisted.instances[id]?.built?.sha ?? null;
-				return { instanceId: id, state: info?.running ? "running" : "stopped", error: null, sourceSha: sha } satisfies HosterInstanceStatus;
+				return { instanceId: id, state: info?.running ? "running" : "stopped", error: null, sourceSha: sha } satisfies HostedInstanceStatus;
 			}),
 		);
 	}
 
-	/** What kind of app an instance is, as far as this hoster knows. */
+	/** Every instance this runner keeps state for. */
+	known(): string[] {
+		return Object.keys(this.persisted.instances);
+	}
+
+	/** What kind of app an instance is, as far as this runner knows. */
 	kindOf(id: string): { kind?: string; engine?: string | null } {
 		return this.persisted.instances[id] ?? {};
 	}
 
-	/** After a hoster restart: routes whose container is not running are taken down, running ones followed again. */
+	/** After a runner restart: routes whose container is not running are taken down, running ones followed again. */
 	async reconcile(): Promise<void> {
 		if (!this.o.proxy) return;
 		for (const fileId of this.o.proxy.published()) {

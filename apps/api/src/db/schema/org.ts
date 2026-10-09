@@ -19,6 +19,11 @@ export const org = pgTable("org", {
 	allowedEmailDomains: jsonb("allowed_email_domains").$type<string[]>().notNull().default([]),
 	/** Agents may send feedback about their environment to Yard themselves (`yard feedback` in a box). Off: they offer a card. */
 	agentFeedback: boolean("agent_feedback").notNull().default(false),
+	/** Free names on the public edge read `<app>-<repo>-<org>` instead of `<app>-<random id>` (docs/hosting.md). */
+	publicReadableNames: boolean("public_readable_names").notNull().default(false),
+	/** An instance admin suspended every public name of this org on the edge. */
+	publicSuspendedAt: ts("public_suspended_at"),
+	publicSuspendedReason: text("public_suspended_reason"),
 	createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 	createdAt: createdAt(),
 });

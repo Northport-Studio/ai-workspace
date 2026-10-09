@@ -45,7 +45,7 @@
 				></textarea>
 			</label>
 			<p class="m-0 text-small text-fg-muted">
-				<code class="font-mono">kind</code>: service, static, dockerfile or database. Commands run on the hoster. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
+				<code class="font-mono">kind</code>: service, static, dockerfile or database. Commands run on the runner that hosts the apps. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
 			</p>
 			{#if editor.error}<Banner tone="red">{editor.error}</Banner>{/if}
 		</div>

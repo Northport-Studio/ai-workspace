@@ -1,5 +1,5 @@
 /**
- * App configs in three layers (docs/hoster.md, Where settings live): an org
+ * App configs in three layers (docs/hosting.md, Where settings live): an org
  * default per repository, the workspace's, and a project's. A lower layer
  * replaces an app of a higher one as a whole, so what runs is easy to read;
  * a `disabled` row hides an inherited app.
@@ -133,15 +133,40 @@ export interface PlannedHost {
 	host: string;
 	url: string;
 	visibility: "team" | "public";
+	/** Under the runner's own verified domain, or a free name on the public edge. */
+	kind: "domain" | "edge";
 }
 
-/** The hosted URLs of an app: one host per public http/ws port; a single public port has no port name in its host. */
-export function plannedHosts(spec: AppSpec, names: { app: string; project: string; repo: string; domain: string; https: boolean }): PlannedHost[] {
-	const ports = spec.kind === "database" ? [] : spec.ports.filter((p) => p.public && p.protocol !== "tcp");
-	return ports.map((p) => {
-		const host = `${hostLabel(names.app, ports.length > 1 ? p.name : null, names.project, names.repo)}.${names.domain}`;
-		return { port: p.name, portNumber: p.port, host, url: `${names.https ? "https" : "http"}://${host}`, visibility: p.visibility ?? spec.visibility };
-	});
+/** The public http/ws ports of an app: the ones that get URLs. */
+export const publicPorts = (spec: AppSpec) => (spec.kind === "database" ? [] : spec.ports.filter((p) => p.public && p.protocol !== "tcp"));
+
+/**
+ * The hosted URLs of an app: per public http/ws port, one under the runner's verified domain (a single public port has
+ * no port name in its host) and one on the public edge (`<label>.<edge domain>`) when the port has a label. Own-domain
+ * hosts come first: `PUBLIC_URL` is the first.
+ */
+export function plannedHosts(
+	spec: AppSpec,
+	names: { app: string; project: string; repo: string; domain: string | null; https: boolean; edge?: { domain: string; https: boolean; label: (port: string) => string | null } | null },
+): PlannedHost[] {
+	const ports = publicPorts(spec);
+	const out: PlannedHost[] = [];
+	if (names.domain) {
+		for (const p of ports) {
+			const host = `${hostLabel(names.app, ports.length > 1 ? p.name : null, names.project, names.repo)}.${names.domain}`;
+			out.push({ port: p.name, portNumber: p.port, host, url: `${names.https ? "https" : "http"}://${host}`, visibility: p.visibility ?? spec.visibility, kind: "domain" });
+		}
+	}
+	const edge = names.edge;
+	if (edge) {
+		for (const p of ports) {
+			const label = edge.label(p.name);
+			if (!label) continue;
+			const host = `${label}.${edge.domain}`;
+			out.push({ port: p.name, portNumber: p.port, host, url: `${edge.https ? "https" : "http"}://${host}`, visibility: p.visibility ?? spec.visibility, kind: "edge" });
+		}
+	}
+	return out;
 }
 
 export interface EnvLayers {
@@ -180,12 +205,12 @@ export function databaseUrl(sibling: Pick<SiblingInfo, "alias" | "engine" | "por
 const envKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]/g, "_");
 
 /**
- * The env one instance runs with, in this order (later wins): what the
- * hoster setup injects (`PORT`, `HOST`, `PUBLIC_URL`, sibling and database
+ * The env one instance runs with, in this order (later wins): what hosting
+ * injects (`PORT`, `HOST`, `PUBLIC_URL`, sibling and database
  * URLs), the app's own defaults, the workspace's values, the project's. It
  * depends on nobody's identity: whoever starts the app gets the same env.
  * Then `{{app.<name>.url}}` and `{{secret:NAME}}` are filled in. Returns
- * the names whose values are secret, so the hoster can keep them out of logs.
+ * the names whose values are secret, so the runner can keep them out of logs.
  */
 export function renderEnv(input: {
 	spec: AppSpec;
@@ -206,7 +231,7 @@ export function renderEnv(input: {
 		env.HOST = "0.0.0.0";
 	}
 	if (input.hosts[0]) env.PUBLIC_URL = input.hosts[0].url;
-	for (const h of input.hosts) env[`PUBLIC_URL_${envKey(h.port)}`] = h.url;
+	for (const h of input.hosts) env[`PUBLIC_URL_${envKey(h.port)}`] ??= h.url;
 	for (const s of input.siblings) {
 		if (s.name === input.app) continue;
 		if (s.url) env[`YARD_APP_${envKey(s.name)}_URL`] = s.url;

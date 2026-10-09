@@ -1,5 +1,8 @@
 import { boolean, index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core";
 import type { RunnerCapabilities } from "@yard/shared/protocol";
+
+/** What a runner's hosting reported about its machine (docs/hosting.md). */
+export type HostingCapabilities = { docker: boolean; maxApps: number; lastError: string | null };
 import { createdAt, id, ts } from "./_columns.ts";
 import { org } from "./org.ts";
 import { user } from "./auth.ts";
@@ -53,6 +56,28 @@ export const runner = pgTable(
 		autoPauseIdleBoxes: boolean("auto_pause_idle_boxes").notNull().default(true),
 		/** While more turns wait than may run, a box whose turn ended is stopped after this many minutes. */
 		busyIdleMinutes: integer("busy_idle_minutes").notNull().default(5),
+		/**
+		 * Hosting (docs/hosting.md): this runner runs apps behind its own proxy. The domain only serves once a
+		 * `hosting_domain` row for it is verified; `tls` is how the proxy gets certificates.
+		 */
+		hostingEnabled: boolean("hosting_enabled").notNull().default(false),
+		hostingDomain: text("hosting_domain"),
+		hostingTls: text("hosting_tls", { enum: ["off", "manual", "http01", "dns01"] }).notNull().default("off"),
+		/** How many app instances it runs at most; null: what the machine offers. */
+		hostingMaxApps: integer("hosting_max_apps"),
+		/** Free names on the public edge (`<app>-<id>.<edge domain>`), reached through a tunnel or by proxying to `hostingPublicOrigin`. */
+		hostingPublicSubdomains: boolean("hosting_public_subdomains").notNull().default(false),
+		hostingPublicMode: text("hosting_public_mode", { enum: ["proxy", "tunnel"] }).notNull().default("tunnel"),
+		hostingPublicOrigin: text("hosting_public_origin"),
+		/** Proxy mode: whether the origin answered as this runner (checked like a direct address). */
+		hostingPublicStatus: text("hosting_public_status", { enum: ["unverified", "ok", "unreachable"] }),
+		hostingPublicCheckedAt: ts("hosting_public_checked_at"),
+		hostingPublicError: text("hosting_public_error"),
+		/** Official runners only: this runner is the public edge. It forwards traffic and runs no apps. */
+		hostingEdge: boolean("hosting_edge").notNull().default(false),
+		/** False: a hosting-only runner that never takes workspaces (what one carried over from before hosting was part of runners is). */
+		acceptsWorkspaces: boolean("accepts_workspaces").notNull().default(true),
+		hostingCapabilities: jsonb("hosting_capabilities").$type<HostingCapabilities>(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},

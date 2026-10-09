@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HostingState, HostingTls } from "../protocol/hosting.ts";
 import { RunnerCapabilities } from "../protocol/link.ts";
 import { RUNNER_NAME_PATTERN } from "../slug.ts";
 
@@ -71,6 +72,17 @@ export const Runner = z
 		agentConcurrency: z.number().int().nullable(),
 		/** When new turns wait for the machine's load to come down. */
 		load: RunnerLoadSettings,
+		/** Hosting at a glance (the badge on the runner's row); the settings themselves are `…/hosting`. */
+		hosting: z.object({
+			enabled: z.boolean(),
+			/** The domain apps get URLs under, once verified; null: none. */
+			domain: z.string().nullable(),
+			domainStatus: z.enum(["pending", "verified", "failed"]).nullable(),
+			publicSubdomains: z.boolean(),
+			edge: z.boolean(),
+			/** False: a hosting-only runner that takes no workspaces. */
+			acceptsWorkspaces: z.boolean(),
+		}),
 	})
 	.meta({ id: "Runner" });
 export type Runner = z.infer<typeof Runner>;
@@ -217,27 +229,69 @@ export const UpdateOrgStorageBody = z
 
 export const StorageTestResult = z.object({ ok: z.boolean(), step: z.string().nullable(), detail: z.string().nullable() }).meta({ id: "StorageTestResult" });
 
-/** A hoster: serves builds and preview environments under its own domain (docs/hoster.md). */
-export const Hoster = z
+/** A DNS record to create for a hosting domain. `value` null: this server's own address (an A/AAAA or a CNAME to it). */
+export const DnsRecord = z
+	.object({ type: z.enum(["TXT", "A", "CNAME"]), name: z.string(), value: z.string().nullable(), purpose: z.string() })
+	.meta({ id: "DnsRecord" });
+export type DnsRecord = z.infer<typeof DnsRecord>;
+
+/** A runner's hosting domain and whether Yard has seen its TXT record (docs/hosting.md, Domains). */
+export const HostingDomainStatus = z
 	.object({
-		id: z.string(),
-		name: z.string(),
-		kind: z.enum(["official", "org"]),
-		online: z.boolean(),
-		domain: z.string().nullable(),
-		tls: z.string().nullable(),
-		version: z.string().nullable(),
-		hostname: z.string().nullable(),
-		lastSeenAt: z.string().nullable(),
-		/** `pinned` to a machine, or `unpinned` until its first connection (and after Reset device). */
-		device: z.enum(["pinned", "unpinned"]),
-		createdAt: z.string(),
+		domain: z.string(),
+		status: z.enum(["pending", "verified", "failed"]),
+		method: z.enum(["txt", "admin", "migrated"]).nullable(),
+		verifiedAt: z.string().nullable(),
+		lastCheckedAt: z.string().nullable(),
+		lastError: z.string().nullable(),
+		/** A verified domain whose record went away serves until then. */
+		graceUntil: z.string().nullable(),
+		/** What to create at the DNS provider: the TXT record with this runner's token, and the names that point at the server. */
+		records: z.array(DnsRecord),
 	})
-	.meta({ id: "Hoster" });
-export type Hoster = z.infer<typeof Hoster>;
+	.meta({ id: "HostingDomainStatus" });
+export type HostingDomainStatus = z.infer<typeof HostingDomainStatus>;
 
-export const CreatedHoster = z
-	.object({ hoster: Hoster, token: z.string(), command: z.string() })
-	.meta({ id: "CreatedHoster" });
+/** A runner's hosting settings, its domain's status and its live state. */
+export const RunnerHosting = z
+	.object({
+		enabled: z.boolean(),
+		/** The runner speaks hosting (protocol 3); an older one must be updated first. Null while it has never connected. */
+		supported: z.boolean().nullable(),
+		domain: HostingDomainStatus.nullable(),
+		tls: HostingTls,
+		maxApps: z.number().int().nullable(),
+		publicSubdomains: z.boolean(),
+		publicMode: z.enum(["proxy", "tunnel"]),
+		publicOrigin: z.string().nullable(),
+		/** Proxy mode: whether the origin answered as this runner. */
+		publicOriginStatus: z.enum(["unverified", "ok", "unreachable"]).nullable(),
+		publicOriginError: z.string().nullable(),
+		acceptsWorkspaces: z.boolean(),
+		/** This runner is the public edge (official runners only). */
+		edge: z.boolean(),
+		/** The public edge's domain while an edge is online, else null: free subdomains are offered only then. */
+		edgeDomain: z.string().nullable(),
+		/** What the runner reported last (`hosting.state`); null while it is offline or has not said. */
+		state: HostingState.nullable(),
+	})
+	.meta({ id: "RunnerHosting" });
+export type RunnerHosting = z.infer<typeof RunnerHosting>;
 
-export const CreateOfficialHosterBody = CreateRunnerBody.extend({ domain: z.string().trim().toLowerCase().min(3).max(253) }).meta({ id: "CreateOfficialHosterBody" });
+export const RunnerHostingBody = z
+	.object({
+		enabled: z.boolean(),
+		/** Null clears it. A new domain starts pending until its TXT record is seen. */
+		domain: z.string().trim().toLowerCase().max(253).nullable().optional(),
+		tls: HostingTls.default("off"),
+		maxApps: z.number().int().min(1).max(1000).nullable().optional(),
+		publicSubdomains: z.boolean().default(false),
+		publicMode: z.enum(["proxy", "tunnel"]).default("tunnel"),
+		/** Proxy mode: where the edge reaches this runner, `host:port` or `https://host:port`. */
+		publicOrigin: z.string().trim().max(300).nullable().optional(),
+		acceptsWorkspaces: z.boolean().default(true),
+	})
+	.meta({ id: "RunnerHostingBody" });
+export type RunnerHostingBody = z.infer<typeof RunnerHostingBody>;
+
+export const RunnerEdgeBody = z.object({ edge: z.boolean() }).meta({ id: "RunnerEdgeBody" });
