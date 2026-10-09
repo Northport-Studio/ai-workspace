@@ -19,7 +19,7 @@
 	import { homePath } from "#lib/code/roots.ts";
 	import { isWorkspacePath } from "@yard/shared/doc";
 	import { auth } from "#lib/state/auth.svelte.ts";
-	import { OVERLAY_BELOW } from "#lib/state/layout.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
@@ -269,7 +269,7 @@
 
 	/** On a small window the chat would cover the file that was just opened: it minimises. */
 	function fileOpened() {
-		if (window.innerWidth < OVERLAY_BELOW) onminimise();
+		if (viewport.narrow) onminimise();
 	}
 
 	// The first time someone writes in another person's chat, a line says what that means; once they have, it goes.

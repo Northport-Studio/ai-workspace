@@ -180,7 +180,7 @@
 		role="dialog"
 		aria-label={label}
 		tabindex="-1"
-		class="z-[70] flex max-h-[min(560px,calc(100vh-80px))] w-[min(720px,calc(100vw-16px))] overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay max-sm:flex-col"
+		class="z-[70] flex max-h-[min(560px,calc(100dvh-80px))] w-[min(720px,calc(100vw-16px))] overflow-hidden rounded-panel border border-line bg-surface text-fg shadow-overlay max-sm:flex-col"
 		data-nav-panel={id}
 		onkeydown={keydown}
 	>

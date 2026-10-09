@@ -18,7 +18,7 @@
 </script>
 
 <div
-	class={cx("flex flex-col bg-bg text-fg", embedded ? "min-h-[460px] w-full" : "min-h-screen")}
+	class={cx("flex flex-col bg-bg text-fg", embedded ? "min-h-[460px] w-full" : "min-h-dvh")}
 >
 	<div class="flex h-[64px] flex-none items-center gap-[10px] px-[28px]">
 		<Logo href={homeHref} />

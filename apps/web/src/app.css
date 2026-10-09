@@ -4,3 +4,8 @@
 
 /* Shared components live outside this app; tell Tailwind to scan them. */
 @source "../../../packages/shared/ui";
+
+/* A page clear of a phone's notch, rounded corners and home indicator (the --safe-* tokens). */
+@utility pad-safe {
+	padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}

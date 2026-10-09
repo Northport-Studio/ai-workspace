@@ -41,6 +41,7 @@
 	import { CanvasToolbarState } from "./toolbar.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -59,12 +60,10 @@
 	/** The canvas area. */
 	let width = $state(0);
 	let height = $state(0);
-	/** The window: below `OVERLAY_FROM` (a phone, a narrow tablet) an opened block takes the whole canvas instead of a panel over it. */
-	let windowWidth = $state(0);
-	const OVERLAY_FROM = 900;
+	/** A narrow window (a phone, a narrow tablet): an opened block takes the whole canvas instead of a panel over it. */
 	/** A canvas narrower than this (a project's, beside its spec) has no room for a panel with margins either. */
 	const OVERLAY_MIN = 480;
-	const overlay = $derived((windowWidth === 0 || windowWidth >= OVERLAY_FROM) && (width === 0 || width >= OVERLAY_MIN));
+	const overlay = $derived(!viewport.narrow && (width === 0 || width >= OVERLAY_MIN));
 
 	/** Said wherever a group is about to go inside a group. */
 	const NESTING = "Groups inside groups are harder to follow: what is in the inner group no longer shows on the canvas, only its name. It works, and you can take it out again.";
@@ -278,7 +277,6 @@
 	$effect(() => () => observer?.disconnect());
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} />
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div

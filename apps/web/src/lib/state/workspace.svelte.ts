@@ -20,7 +20,8 @@ import { ContainersState } from "./containers.svelte.ts";
 import { SheetsState } from "./sheets.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { announceOfflineApplied } from "./offline-edits.ts";
-import { OVERLAY_BELOW, WorkspaceLayout } from "./layout.svelte.ts";
+import { WorkspaceLayout } from "./layout.svelte.ts";
+import { viewport } from "./viewport.svelte.ts";
 import { errorText } from "./nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";
@@ -461,6 +462,7 @@ export class WorkspaceSession {
 		this.containerState?.dispose();
 		this.chats.dispose();
 		this.files.dispose();
+		this.layout.dispose();
 	}
 
 	#start(ws: WorkspaceDto): void {
@@ -883,7 +885,7 @@ export class WorkspaceSession {
 	 * being written, so it stays closed there and "Show chat" shows that the agent is working instead.
 	 */
 	showAgentWork(): void {
-		if (this.layout.chat === "open" || window.innerWidth < OVERLAY_BELOW) return;
+		if (this.layout.chat === "open" || viewport.narrow) return;
 		this.layout.setChat("open");
 	}
 

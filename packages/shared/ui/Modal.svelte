@@ -9,6 +9,7 @@
 	import { portal } from "./anchor.ts";
 	import { dialogZ, focusables, isTopmost, onDialogsChange, raiseDialog, registerDialog, trapTab } from "./dialog-stack.ts";
 	import { centered, clampRect, EDGES, moveRect, resizeRect, type Edge, type Rect } from "./window-geometry.ts";
+	import { PHONE_BELOW } from "./breakpoints.ts";
 
 	interface Props {
 		/** Maximum width of the content in pixels (the 1px border sits outside it, as in the design): 460 confirm, 520 share/settings, 560 new workspace, 600 create spec. A window opens at this width. */
@@ -46,7 +47,7 @@
 	/** Where a window is; null for a plain dialog and until a window has been measured. Never remembered: each open starts centred. */
 	let rect = $state<Rect | null>(null);
 	const windowed = $derived(draggable || resizable);
-	/** Below 640px a sheet fills the screen, so it neither moves nor resizes. */
+	/** On a phone (below `PHONE_BELOW`) a sheet fills the screen, so it neither moves nor resizes. */
 	let narrow = $state(false);
 	const free = $derived(windowed && !(sheet && narrow));
 
@@ -56,7 +57,7 @@
 		z = dialogZ(entry.id);
 		const unsubscribe = onDialogsChange(() => (z = dialogZ(entry.id)));
 		const previous = document.activeElement as HTMLElement | null;
-		const measure = () => (narrow = window.innerWidth < 640);
+		const measure = () => (narrow = window.innerWidth < PHONE_BELOW);
 		measure();
 		if (windowed && panel) {
 			const natural = height ?? panel.offsetHeight;

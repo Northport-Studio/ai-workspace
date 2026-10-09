@@ -13,6 +13,7 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import type { ProjectsPlace } from "#lib/state/layout.svelte.ts";
+	import { OVERLAY_BELOW, viewport } from "#lib/state/viewport.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
@@ -131,14 +132,14 @@
 	let contentWidth = $state(0);
 	let contentHeight = $state(0);
 	/** The board centres its selection bar in what the panel (or its 56px rail, 12px in) and the chat leave free. */
-	const insetLeft = $derived(!floatsOver ? 0 : projectsOpen && contentWidth > 900 ? 300 + 24 : 56 + 12);
+	const insetLeft = $derived(!floatsOver ? 0 : projectsOpen && contentWidth >= OVERLAY_BELOW ? 300 + 24 : 56 + 12);
 	let chatHeight = $state(0);
 	/** A narrow view has no room beside the chat: the selection bar goes above it. */
-	const insetBottom = $derived(contentWidth > 0 && contentWidth <= 900 && layout ? chatHeight + layout.chatRect.bottom + 4 : 0);
+	const insetBottom = $derived(contentWidth > 0 && contentWidth < OVERLAY_BELOW && layout ? chatHeight + layout.chatRect.bottom + 4 : 0);
 	// Open or minimised to its bar, the chat sits at the bottom right: what floats at the bottom keeps clear of it.
 	/** On a narrow view the chat's bar lies across the bottom: a page (not the board, which keeps its selection bar clear itself) ends above it, so nothing is hidden under it. */
-	const reserveBottom = $derived(!floatsOver && layout && layout.chat === "minimised" && contentWidth > 0 && contentWidth <= 900 ? chatHeight + layout.chatRect.bottom + 4 : 0);
-	const insetRight = $derived(layout && contentWidth > 900 ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
+	const reserveBottom = $derived(!floatsOver && layout && layout.chat === "minimised" && contentWidth > 0 && contentWidth < OVERLAY_BELOW ? chatHeight + layout.chatRect.bottom + 4 : 0);
+	const insetRight = $derived(layout && contentWidth >= OVERLAY_BELOW ? Math.min(layout.chatRect.width, contentWidth - 16) + layout.chatRect.right + 12 : 0);
 	$effect(() =>
 		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => layout?.toggleProjects(place) }]),
 	);
@@ -201,7 +202,7 @@
 <svelte:head><title>{workspace?.name ?? "Workspace"} · Yard</title></svelte:head>
 
 <!-- Covers the org layout: the workspace is a full-window surface. -->
-<div class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg text-fg" data-page="workspace">
+<div class="fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg pl-[var(--safe-left)] pr-[var(--safe-right)] pt-[var(--safe-top)] text-fg" data-page="workspace">
 	{#key session}
 		{#if !session || session.loading}
 			<div class="grid h-full place-items-center"><Spinner size={18} /></div>

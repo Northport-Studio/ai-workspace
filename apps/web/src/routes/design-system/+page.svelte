@@ -10,8 +10,8 @@
 
 <svelte:head><title>Design system, Yard</title></svelte:head>
 
-<div class="flex min-h-screen bg-bg text-fg">
-	<nav class="sticky top-0 hidden h-screen w-[230px] flex-none flex-col gap-[4px] overflow-auto border-r border-line bg-bg p-[14px] md:flex">
+<div class="flex min-h-dvh bg-bg text-fg">
+	<nav class="sticky top-0 hidden h-dvh w-[230px] flex-none flex-col gap-[4px] overflow-auto border-r border-line bg-bg p-[14px] md:flex">
 		<div class="px-[8px] pb-[14px] pt-[4px]"><Logo href="/" /></div>
 		<span class="px-2 pb-1.5 text-small font-medium text-fg-muted">Design system</span>
 		{#each CATALOG as section (section.id)}

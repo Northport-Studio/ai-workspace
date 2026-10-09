@@ -6,7 +6,7 @@
 </script>
 
 <!-- The legal pages read like a docs article: the same type, measure and headings (lib/docs/prose.css). -->
-<div class="min-h-screen bg-bg text-fg">
+<div class="min-h-dvh bg-bg text-fg">
 	<SiteHeader />
 	<div class="mx-auto box-content max-w-[1080px] px-4 md:px-8">
 		<main class="legal mx-auto max-w-[72ch] pb-20 pt-10 md:pt-16">
