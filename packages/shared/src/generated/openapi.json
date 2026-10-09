@@ -6485,6 +6485,9 @@
 					"resources": {
 						"$ref": "#/components/schemas/ChatResourcesNotice"
 					},
+					"followUp": {
+						"$ref": "#/components/schemas/ChatFollowUp"
+					},
 					"turnUsage": {
 						"$ref": "#/components/schemas/ChatTurnUsage"
 					},
@@ -6800,6 +6803,29 @@
 					"cpus",
 					"memoryMb",
 					"shmMb"
+				]
+			},
+			"ChatFollowUp": {
+				"type": "object",
+				"properties": {
+					"containerId": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"href": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"containerId",
+					"slug",
+					"title",
+					"href"
 				]
 			},
 			"ChatTurnUsage": {

@@ -30,6 +30,28 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
 	z.object({ op: z.literal("repos.list") }),
 	z.object({ op: z.literal("projects.list") }),
+	/**
+	 * `yard project create`: a follow-up project, set up but not started, with its spec draft seeded from
+	 * `instructions`. Each repository gets a fresh `ctr/<slug>` branch from `base` (default: the repository's default
+	 * branch, fetched first). `repos` and `blockIds` default to those of `followUpOf`, the calling project (always the
+	 * box's own in a project's box). `attachments` are files under the workspace home it should get.
+	 */
+	z.object({
+		op: z.literal("projects.create"),
+		title: z.string().trim().min(1).max(80),
+		instructions: z.string().trim().min(1).max(20_000),
+		repos: z.array(RepoSlug).max(20).optional(),
+		base: z
+			.string()
+			.trim()
+			.min(1)
+			.max(200)
+			.regex(/^(?!-)[A-Za-z0-9._/-]+$/, "Not a branch name.")
+			.optional(),
+		blockIds: z.array(z.string().max(100)).max(100).optional(),
+		attachments: z.array(z.string().min(1).max(500)).max(20).optional(),
+		followUpOf: Slug.optional(),
+	}),
 	/** In a project's box the project is always that one; in the workspace's box it must be named. */
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
 	z.object({ op: z.literal("worktrees.add"), project: Slug.optional(), repo: RepoSlug, readonly: z.boolean().optional() }),

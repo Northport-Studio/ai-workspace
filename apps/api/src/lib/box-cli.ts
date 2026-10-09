@@ -1,9 +1,11 @@
 import { canEditWorkspace, compareVersions, memorySize, RequestError } from "@yard/shared";
+import { CreateContainerBody } from "@yard/shared/contract";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, isNull } from "drizzle-orm";
 import { appConfig, container, containerRepo, org, repo, user, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { storeFeedback } from "./feedback.ts";
+import { LIMITS } from "./rate-limit.ts";
 import { repoState } from "./repos.ts";
 import { checkSpec } from "./apps/resolve.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
@@ -13,6 +15,9 @@ export const MIN_BOX_MEMORY_VERSION = "0.16.0";
 
 /** How many feedback items one agent turn (or terminal) may send with `yard feedback`. */
 export const FEEDBACK_PER_TURN = 5;
+
+/** How many projects one agent turn (or terminal) may create with `yard project create`. */
+export const PROJECTS_PER_TURN = 3;
 
 /** How long `box.call` waits for a slow operation before telling the box it goes on (the link gives a call 30 s). */
 const ANSWER_WITHIN_MS = 20_000;
@@ -88,6 +93,44 @@ export class BoxCli {
 			case "projects.list": {
 				const rows = await db.select().from(container).where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt), isNull(container.closedAt))).orderBy(container.createdAt);
 				return { projects: rows.map((r) => ({ project: r.slug, title: r.title, status: r.status })) };
+			}
+			case "projects.create": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot create a project.");
+				// The project it follows up: always the box's own in a project's box; named, or none, in the workspace's.
+				const caller = params.container || request.followUpOf ? await projectOf(request.followUpOf) : null;
+				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const capKey = `box-project:${claims.ref}`;
+				await this.deps.limiter.check(capKey, { max: PROJECTS_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, "project_limit", `This ${claims.kind} has created ${PROJECTS_PER_TURN} projects already; offer a spec card for anything else.`);
+				});
+				await this.deps.limiter.hit(`container:${claims.userId}`, LIMITS.containerCreate);
+				const callerRepos = caller ? (await containers.toDto(caller)).repos.filter((r) => !r.worktreeRemoved) : [];
+				const slugs = [...new Set(request.repos ?? callerRepos.map((r) => r.slug))];
+				const repos = [];
+				for (const slug of slugs) {
+					const found = await this.mounted(ws.id, slug);
+					// A fresh branch from the repository's default branch (fetched before the branch is made), not from the
+					// calling project's branch or the one the workspace reads it at: a follow-up starts after the merge.
+					repos.push({ repoId: found.id, mode: callerRepos.find((r) => r.slug === slug)?.mode ?? ("worktree" as const), base: request.base ?? found.defaultBranch });
+				}
+				const choice = caller ? { ...(caller.provider ? { provider: caller.provider } : {}), ...(caller.model ? { model: caller.model } : {}), ...(caller.effort ? { effort: caller.effort } : {}) } : {};
+				const body = CreateContainerBody.parse({ title: request.title, instructions: request.instructions, start: false, flow: "spec", repos, blockIds: request.blockIds ?? caller?.links ?? [], attachments: request.attachments ?? [], ...choice });
+				const made = await containers.create(ws, me, body);
+				await this.deps.limiter.record(capKey);
+				const dto = await containers.toDto(made);
+				const href = await containers.href(made);
+				const url = `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
+				// A line in the chat it was asked from (the turn's own, else the calling project's first) that links to it.
+				const { chats } = this.deps;
+				const turnChat = claims.kind === "turn" ? chats.chatOfTurn(claims.ref) : null;
+				const chatRow = turnChat ? await chats.byId(turnChat) : caller ? await chats.primary(ws.id, caller.id, caller.createdBy) : null;
+				if (chatRow && !chatRow.closedAt)
+					await chats
+						.post(chatRow, { role: "system", text: `Follow-up project created: ${made.title}.`, meta: { followUp: { containerId: made.id, slug: made.slug, title: made.title, href } } })
+						.catch((err) => console.error(JSON.stringify({ tag: "follow_up_post_failed", containerId: made.id, error: String(err) })));
+				console.log(JSON.stringify({ tag: "box_project_created", containerId: made.id, followUpOf: caller?.id ?? null, by: claims.kind }));
+				return { project: made.slug, title: made.title, url, followUpOf: caller?.slug ?? null, worktrees: dto.repos.map((r) => ({ repo: r.slug, mode: r.mode, branch: r.branch, base: r.base })) };
 			}
 			case "worktrees.list": {
 				const dto = await containers.toDto(await projectOf(request.project));

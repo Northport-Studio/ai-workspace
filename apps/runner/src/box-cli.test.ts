@@ -23,6 +23,7 @@ let wsB: string;
 let runner: { runnerId: string; test: TestRunner };
 let project: Container;
 let other: Container;
+let atlasId: string;
 const releases: (() => void)[] = [];
 
 const sessions = () => stack.api.deps.boxSessions;
@@ -65,7 +66,7 @@ beforeAll(async () => {
 	wsA = await made("Asset library");
 	wsB = await made("Billing");
 	await alex.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_alexkim-personal-token" } });
-	const atlasId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } })).id;
+	atlasId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/repos`, { json: { fullName: "northport/atlas" } })).id;
 	await alex.json(`/v1/workspaces/${wsA}/repos`, { json: { repoId: atlasId } });
 	await until(async () => (await alex.json<{ repos: { status: string }[] }>(`/v1/workspaces/${wsA}/repos`)).repos[0]?.status === "ready", 15_000, "clone");
 	await alex.json(`/v1/workspaces/${wsA}/share/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
@@ -219,6 +220,66 @@ describe("the yard command in a box", () => {
 		expect((await yard("spec", "status", "done")).out.trim()).toBe("The project is already done.");
 		await alex.json(`/v1/containers/${made.id}?force=true`, { method: "DELETE" });
 	}, 60_000);
+
+	test("yard project create: from a merged project, a follow-up on a new ctr/ branch from the default branch, its spec draft the instructions", async () => {
+		const done = await alex.json<Container>(`/v1/workspaces/${wsA}/containers`, { json: { instructions: "Bulk export", repos: [{ repoId: atlasId }] } });
+		await until(async () => (await container(done.id)).status === "draft", 30_000, "the draft");
+		const home = runner.test.runner.account(wsA).home;
+		// Work on the project's branch that the follow-up must not start from.
+		writeFileSync(join(home, done.slug, "atlas", "WIP.md"), "only on the project's branch\n");
+		await git(join(home, done.slug, "atlas"), "add", "-A");
+		await git(join(home, done.slug, "atlas"), "-c", "user.name=Alex", "-c", "user.email=alex@example.com", "commit", "-q", "-m", "WIP");
+		// Its pull request was merged: main moved on GitHub, and Yard knows it as merged.
+		const seed = mkdtempSync(join(tmpdir(), "yard-box-follow-up-"));
+		await git(seed, "clone", "-q", await gh.git("northport/atlas", "rev-parse", "--absolute-git-dir"), "atlas");
+		writeFileSync(join(seed, "atlas", "EXPORT.md"), "merged\n");
+		await git(join(seed, "atlas"), "add", "-A");
+		await git(join(seed, "atlas"), "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "commit", "-q", "-m", "Bulk export (#1)");
+		await git(join(seed, "atlas"), "push", "-q", "origin", "HEAD:main");
+		const main = await git(join(seed, "atlas"), "rev-parse", "HEAD");
+		const { containerRepo } = await import("../../api/src/db/schema/index.ts");
+		const { eq } = await import("../../api/node_modules/drizzle-orm/index.js");
+		await stack.api.deps.db.update(containerRepo).set({ prNumber: 1, prState: "merged" }).where(eq(containerRepo.containerId, done.id));
+
+		const box = boxOf(wsA, done.slug);
+		const proc = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "docker", "box", "yard.ts"), "project", "create", "--title", "Bulk export, round two", "--instructions", "-"], {
+			env: { ...process.env, YARD_BOX_SESSION: session(alex.id, wsA, done.slug), YARD_RUN_DIR: box.runDir, YARD_CONTAINER: done.slug },
+			cwd: join(home, done.slug),
+			stdin: new Blob(["Export the selection as CSV too.\n\n- [ ] CSV download\n"]),
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+		expect({ code: await proc.exited, err }).toMatchObject({ code: 0 });
+		const slug = out.match(/^Created ([a-z0-9-]+): Bulk export, round two$/m)?.[1];
+		expect(slug).toBeTruthy();
+		expect(out).toContain(`/w/`);
+		expect(out).toContain(`/c/${slug}\n`);
+
+		// Set up, not started: its spec draft is the instructions, on a new branch from main as merged, not from the project's.
+		const listed = await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsA}/containers`);
+		const made = listed.containers.find((c) => c.slug === slug)!;
+		expect(made).toMatchObject({ title: "Bulk export, round two", instructions: "Export the selection as CSV too.\n\n- [ ] CSV download", flow: "spec", unstarted: true });
+		await until(async () => (await container(made.id)).status === "draft", 30_000, "the follow-up set up");
+		const after = await container(made.id);
+		expect(after.repos).toEqual([expect.objectContaining({ slug: "atlas", mode: "worktree", base: "origin/main" })]);
+		expect(after.repos[0]!.branch).toStartWith("ctr/");
+		expect(after.repos[0]!.branch).not.toBe(`ctr/${done.slug}`);
+		expect(after.agentState).toBe("idle");
+		const checkout = join(home, slug!, "atlas");
+		expect(await git(checkout, "rev-parse", "HEAD")).toBe(main);
+		expect(await git(checkout, "branch", "--show-current")).toBe(after.repos[0]!.branch);
+		expect(existsSync(join(checkout, "EXPORT.md"))).toBe(true);
+		expect(existsSync(join(checkout, "WIP.md"))).toBe(false);
+
+		// The calling project's chat links to it.
+		const chat = await alex.json<{ messages: { role: string; text: string; followUp?: { slug: string; href: string } }[] }>(`/v1/chats/${done.chatId}`);
+		expect(chat.messages.find((m) => m.followUp)).toMatchObject({ role: "system", followUp: { slug, href: expect.stringContaining(`/c/${slug}`) } });
+
+		// A viewer cannot; an unknown repository is named.
+		expect(await ask(box, { session: session(hannah.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No" } })).toMatchObject({ ok: false, code: "forbidden" });
+		expect(await ask(box, { session: session(alex.id, wsA, done.slug), request: { op: "projects.create", title: "No", instructions: "No", repos: ["nope"] } })).toMatchObject({ ok: false, code: "repo_not_found" });
+	}, 120_000);
 
 	test("a session only works in the workspace and project it was handed out for", async () => {
 		// Workspace A's project session, dropped into workspace B's box: B is not A.

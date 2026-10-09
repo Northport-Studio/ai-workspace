@@ -5,7 +5,7 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-08
+updated: 2026-10-09
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
@@ -292,6 +292,9 @@ agent or a terminal pushing, or someone merging on GitHub. Each change is
 recorded once. The line goes into every open chat of the project that has
 messages, and the agent reads these lines too, so it knows a pull request
 was already merged.
+
+When the agent creates a follow-up project (`yard project create`), a line
+in the chat it was asked in says so, with **Open project** to go to it.
 
 ## Memory kills in the chat
 

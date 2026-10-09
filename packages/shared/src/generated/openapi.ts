@@ -32520,6 +32520,7 @@ export interface components {
             resume?: boolean;
             memory: components["schemas"]["ChatMemoryNotice"];
             resources?: components["schemas"]["ChatResourcesNotice"];
+            followUp?: components["schemas"]["ChatFollowUp"];
             turnUsage: components["schemas"]["ChatTurnUsage"];
             createdAt: string;
         };
@@ -32589,6 +32590,12 @@ export interface components {
             memoryMb: number | null;
             shmMb: number;
         } | null;
+        ChatFollowUp: {
+            containerId: string;
+            slug: string;
+            title: string;
+            href: string;
+        };
         ChatTurnUsage: {
             inputTokens: number;
             outputTokens: number;
