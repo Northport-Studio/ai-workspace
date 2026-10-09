@@ -7,12 +7,14 @@
  *   (`hosting`), where `yard runner hosting set` changes them;
  * - the API URL and token too, when this machine had no runner of its own:
  *   the hoster's token is a runner token since the API's migration, so the
- *   same machine reconnects as the same (hosting-only) runner;
+ *   same machine reconnects as the same (hosting-only) runner; and its device
+ *   key (`<data>/hoster/device.key`), so it proves the machine it is pinned
+ *   to instead of waiting for an admin to approve a "new" one;
  * - the directory's apps, sources, logs and proxy files to `<data>/hosting`.
  *
  * The file is then renamed `hoster.json.migrated`, so this runs once.
  */
-import { existsSync, readFileSync, renameSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { log } from "../log.ts";
@@ -66,6 +68,13 @@ export function migrateOldHostingConfig(dataDir: string): Migrated | null {
 		},
 	});
 	renameSync(file, `${file}.migrated`);
+	// The hoster proved its machine with its own key: the runner that takes its token takes its key too.
+	const oldKey = join(oldDir, "device.key");
+	const key = join(dataDir, "device.key");
+	if (tookToken && existsSync(oldKey) && !existsSync(key)) {
+		copyFileSync(oldKey, key);
+		chmodSync(key, 0o600);
+	}
 	// Apps, sources, logs and the proxy's files go along, unless hosting already has a directory of its own.
 	const target = hostingDir(dataDir);
 	if (!existsSync(target)) renameSync(oldDir, target);

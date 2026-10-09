@@ -406,7 +406,10 @@ describe("a hoster's settings from before", () => {
 		mkdirSync(join(data, "hoster"), { recursive: true });
 		writeFileSync(join(data, "hoster", "hoster.json"), JSON.stringify({ apiUrl: "https://api.example.dev/", token: "yhs_old", domain: "preview.example.dev", listen: "0.0.0.0:8443", tls: "manual", cert: "/etc/c.pem", key: "/etc/k.pem", webUrl: "https://example.dev" }));
 		writeFileSync(join(data, "hoster", "state.json"), "{}");
+		writeFileSync(join(data, "hoster", "device.key"), "the hoster's device key");
 		expect(migrateOldHostingConfig(data)).toEqual({ tookToken: true, domain: "preview.example.dev" });
+		// The runner proves the same machine the hoster was pinned to.
+		expect(readFileSync(join(data, "device.key"), "utf8")).toBe("the hoster's device key");
 		const saved = loadPersistedConfig(data)!;
 		expect(saved).toMatchObject({ apiUrl: "https://api.example.dev", token: "yhs_old", hosting: { listen: "0.0.0.0:8443", cert: "/etc/c.pem", key: "/etc/k.pem", webUrl: "https://example.dev" } });
 		// The directory moved along: apps, sources and the renamed file.
@@ -420,9 +423,12 @@ describe("a hoster's settings from before", () => {
 		const both = mkdtempSync(join(tmpdir(), "yard-data-"));
 		savePersistedConfig(both, { apiUrl: "https://api.example.dev", token: "yrn_runner" });
 		mkdirSync(join(both, "hoster"), { recursive: true });
+		writeFileSync(join(both, "device.key"), "the runner's own key");
+		writeFileSync(join(both, "hoster", "device.key"), "the hoster's device key");
 		writeFileSync(join(both, "hoster", "hoster.json"), JSON.stringify({ apiUrl: "https://api.example.dev", token: "yhs_old", domain: "p.example.dev", listen: "0.0.0.0:443" }));
 		expect(migrateOldHostingConfig(both)?.tookToken).toBe(false);
 		expect(loadPersistedConfig(both)).toMatchObject({ token: "yrn_runner", hosting: { listen: "0.0.0.0:443" } });
+		expect(readFileSync(join(both, "device.key"), "utf8")).toBe("the runner's own key");
 	});
 });
 
