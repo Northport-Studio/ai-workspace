@@ -5,7 +5,7 @@
 	import { relativeTime } from "#lib/code/roots.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { clock } from "../repo-status.svelte.ts";
-	import { noteDnd, noteFiles } from "../note-dnd.ts";
+	import { NOTE_PLACEHOLDERS, noteDnd, noteFiles } from "../note-dnd.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -30,7 +30,7 @@
 		Being written in the pane beside the canvas (or at the side of its group's window): shown here as its lines, still live. One editor per note on a page:
 		two editors of one note share its undo history, and each spoils the other's Redo.
 	-->
-	<NoteBlock author={block.by ?? "You"} {time} preview={canvas.noteLines(block.id)} />
+	<NoteBlock author={block.by ?? "You"} {time} preview={canvas.noteLines(block.id)} placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS} />
 {:else}
 	<NoteBlock author={block.by ?? "You"} {time}>
 		<RichEditor
@@ -44,7 +44,7 @@
 			files={noteFiles(canvas)}
 			dnd={noteDnd(canvas)}
 			compact
-			placeholder={canvas.readOnly ? undefined : "Empty note. Double-click to write."}
+			placeholders={canvas.readOnly ? null : NOTE_PLACEHOLDERS}
 			onfilesover={() => (canvas.filesOver = false)}
 		/>
 	</NoteBlock>

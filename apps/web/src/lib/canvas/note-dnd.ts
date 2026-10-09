@@ -31,6 +31,9 @@ import { canvasSettings } from "./aids.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import { toScreen, type Point } from "./geometry.ts";
 
+/** What a note's empty title and the empty line under it say, in its editor and on its block. */
+export const NOTE_PLACEHOLDERS = { title: "Title", body: "Write something…" } as const;
+
 /** What `CanvasState` asks while a canvas block is dragged, so the drag can end inside a note. */
 export interface NoteDropHook {
 	/**

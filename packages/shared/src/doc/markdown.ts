@@ -532,12 +532,20 @@ export function applyMarkdownToFragment(fragment: Y.XmlFragment, markdown: strin
 	applyNodeToFragment(fragment, markdownToNode(markdown), origin);
 }
 
-/** First heading or line of text, for block titles. */
+/** A new note before anything is written in it: an empty title (`# `) and an empty line under it, where the placeholders show. */
+export function emptyNoteNode(): PmNode {
+	return docSchema.nodeFromJSON({ type: "doc", content: [{ type: "heading", attrs: { level: 1 } }, { type: "paragraph" }] });
+}
+
+/** Nothing is written in a note: no text at all, or only an empty title. */
+export const isEmptyNote = (markdown: string): boolean => markdown.replace(/^#{1,6}[ \t]*$/gm, "").trim() === "";
+
+/** First heading or line of text, for block titles. An empty heading (`# `) is no title. */
 export function titleFromMarkdown(markdown: string, fallback = "Note"): string {
 	for (const line of markdown.split("\n")) {
 		// A reference is called by its label.
 		const text = referencesAsText(line)
-			.replace(/^#{1,6}\s+/, "")
+			.replace(/^#{1,6}(?:\s+|$)/, "")
 			.replace(/^(?:[-*]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
 			// An attachment on its own line is called by its title.
 			.replace(/^!?\[([^\]]*)\]\([^)]*\)$/, "$1")

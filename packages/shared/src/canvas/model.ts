@@ -232,7 +232,7 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	image: 230,
 	file: 240,
 	link: 240,
-	repo: 280,
+	repo: 360,
 	code: 290,
 	context: 300,
 	container: 440,
@@ -242,6 +242,11 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	tree: 360,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
+/**
+ * The height a new block is given, for kinds that otherwise size themselves: a repository starts with room for its
+ * projects and the top of its files. Unlike `DEFAULT_HEIGHT`, a block stored without a height keeps sizing itself.
+ */
+export const NEW_HEIGHT: Partial<Record<BlockType, number>> = { repo: 320 };
 
 /** A link block showing its page: the size it opens at, and the height it is held at when none was set. */
 export const WEB_VIEW_SIZE = { w: 420, h: 300 };

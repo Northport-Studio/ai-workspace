@@ -128,6 +128,9 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 			type: "repo",
 			x: 660,
 			y: 60,
+			// The size of one made before new repository blocks were given room for their files: it sizes itself.
+			w: 280,
+			h: undefined,
 			title: "northport/atlas",
 			repoId: atlas.id,
 			slug: atlas.slug,
@@ -137,7 +140,7 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 				{ id: "hl_2", kind: "dir", path: "apps/web/src/assets", note: "" },
 			],
 		});
-		// Below the repository block (about 216px tall with its "New projects get" choice), clear of its Explore button.
+		// Below the repository block (about 230px tall with its project worktree), clear of its Explore button.
 		addBlock(doc, { type: "code", x: 660, y: 310, repoBlockId: repo.id, repoId: atlas.id, path: "apps/web/src/users/BulkActionBar.tsx", from: 1, to: 14, by: "Alex" });
 	}
 

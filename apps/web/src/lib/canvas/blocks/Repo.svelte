@@ -1,13 +1,15 @@
 <script lang="ts">
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { untrack } from "svelte";
-	import { BranchPicker, Icon, IconButton, Modal, Popover, RepoBlock, RepoRefList, type RepoBlockRow } from "@yard/shared/ui";
+	import { BranchPicker, Icon, IconButton, Modal, Popover, RepoBlock, RepoRefList, type RepoBlockProject, type RepoBlockRow } from "@yard/shared/ui";
+	import { relativeTime } from "#lib/code/roots.ts";
 	import { repoTrees } from "#lib/code/repo-tree.svelte.ts";
 	import { repoUpdates } from "#lib/code/repo-updates.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { baselineLine, testBaselines } from "#lib/code/test-baselines.svelte.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 	import { RepoBranchState } from "../repo-branch.svelte.ts";
+	import { openPullCounts } from "../repo-pulls.svelte.ts";
 	import { RepoRefsState } from "../repo-refs.svelte.ts";
 	import { clock, repoStatus } from "../repo-status.svelte.ts";
 
@@ -113,25 +115,49 @@
 	const rows = $derived<RepoBlockRow[] | undefined>(tall ? (top?.rows ?? []).map((row) => ({ ...row, highlighted: starred.has(row.path) })) : undefined);
 	const rowsNote = $derived(cloning ? "The files show once the clone is done." : failed ? "No files: the clone failed." : top?.status === "error" ? (top.error ?? "Could not list the files.") : top?.status === "ready" ? "This repository is empty." : "Loading files…");
 
-	/** "New projects get": the workspace repository's read-only setting. */
-	let modeBusy = $state(false);
-	async function setMode(mode: "worktree" | "readonly") {
-		modeBusy = true;
-		try {
-			await canvas.host.setRepoReadOnly?.(block.repoId, mode === "readonly");
-		} catch {
-			canvas.host.toast?.("The setting could not be changed.", "error");
-		} finally {
-			modeBusy = false;
-		}
+	// ── What the block shows of the repository ──────────────────────────
+	/** The commit the workspace has checked out, short. */
+	const head = $derived(mounted?.head ? mounted.head.slice(0, 7) : null);
+	/** How fresh the copy is, while nothing is wrong and nothing is running. */
+	const synced = $derived(mounted?.checkedAt && status.state === "ready" ? `fetched ${relativeTime(mounted.checkedAt, clock.now)}` : null);
+	$effect(() => (synced ? clock.use() : undefined));
+
+	/** The projects working in a worktree of it, each linked to its project. */
+	const projects = $derived<RepoBlockProject[]>(
+		sources.containers.flatMap((container) =>
+			container.closedAt
+				? []
+				: container.repos
+						.filter((repo) => repo.repoId === block.repoId && repo.mode === "worktree" && !repo.worktreeRemoved)
+						.map((repo) => ({ id: container.id, title: container.title, branch: repo.branch, additions: repo.additions, deletions: repo.deletions, pr: repo.pr })),
+		),
+	);
+	function openProject(id: string) {
+		const project = sources.containers.find((container) => container.id === id);
+		if (project) canvas.host.openContainer(project.id, project.slug);
 	}
+
+	/** The open pull requests, counted once someone here selects the block (see `openPullCounts`). */
+	const selected = $derived(canvas.selection.size === 1 && canvas.selection.has(block.id));
+	$effect(() => {
+		const load = canvas.host.loadPulls?.bind(canvas.host);
+		if (!selected || canvas.host.snapshot || !ready || !load) return;
+		void openPullCounts.read(canvas.host.workspaceId, block.repoId, load);
+	});
+	const pulls = $derived(openPullCounts.get(canvas.host.workspaceId, block.repoId));
+
 </script>
 
 <RepoBlock
 	name={block.title}
 	branch={block.branch}
 	highlights={block.highlights.length}
-	worktrees={sources.worktreesOf(block.repoId)}
+	{head}
+	{synced}
+	{pulls}
+	onpulls={canvas.host.projectFrom && canvas.host.loadPulls ? () => canvas.runAction(block.id, "pulls") : undefined}
+	{projects}
+	onproject={openProject}
 	syncing={status.busy !== null}
 	syncLabel={status.busy ?? undefined}
 	error={status.error}
@@ -151,8 +177,6 @@
 	locked={!!mounted?.readOnly}
 	{baseline}
 	onexplore={() => canvas.openRepo(block.id)}
-	onmode={canvas.readOnly || !canvas.host.setRepoReadOnly ? undefined : (mode) => void setMode(mode)}
-	{modeBusy}
 />
 
 {#if branches.open}

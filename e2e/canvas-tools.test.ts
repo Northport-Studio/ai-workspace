@@ -594,6 +594,8 @@ describe("canvas tools", () => {
 		"Undo and Redo, by the toolbar's buttons and by the keys: a move, an add, a delete and an upload",
 		journey("tools-undo-redo", both, async () => {
 			await alex.keyboard.press("Escape");
+			// The repository the last test added (and took away) brought another part of the board into view: everything in view again.
+			await alex.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			// A move: the buttons name it.
 			const start = await posOf(alex, thread);
 			const handle = await grip(byId(alex, thread));
@@ -620,6 +622,10 @@ describe("canvas tools", () => {
 			await until("a new note", () => topCount(hannah), (n) => n === count + 1);
 			const added = (await selectionOf(alex))[0]!;
 			expect(await titleOf(alex, "undo")).toStartWith("Undo add note");
+			// A new note opens to be written in: Escape closes it, and leaves it selected.
+			await pane(alex).waitFor({ timeout: 5000 });
+			await alex.keyboard.press("Escape");
+			await until("the pane closed", () => pane(alex).count(), (n) => n === 0);
 			await alex.keyboard.press("Delete");
 			await alex.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
 			await until("deleted", () => topCount(hannah), (n) => n === count);

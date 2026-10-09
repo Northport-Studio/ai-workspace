@@ -55,7 +55,7 @@
 						{:else if block.kind === "link"}
 							<LinkBlock title={block.title} url="https://docs.example.com/asset-library" site="Docs" description="Interviews with five teams." />
 						{:else}
-							<RepoBlock name={block.title} branch="main" highlights={2} worktrees={0} onexplore={() => {}} />
+							<RepoBlock name={block.title} branch="main" highlights={2} onexplore={() => {}} />
 						{/if}
 					</BlockFrame>
 				{/each}

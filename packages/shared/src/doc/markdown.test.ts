@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { soleMention, toggleReferenceCard } from "./blocks.ts";
-import { applyMarkdownToFragment, applyNodeToFragment, fragmentToMarkdown, fragmentToNode, markdownToNode, nodeToMarkdown, readReference, referencesAsText, titleFromMarkdown, writeReference } from "./markdown.ts";
+import { applyMarkdownToFragment, applyNodeToFragment, emptyNoteNode, fragmentToMarkdown, isEmptyNote, fragmentToNode, markdownToNode, nodeToMarkdown, readReference, referencesAsText, titleFromMarkdown, writeReference } from "./markdown.ts";
 import { docSchema, isReferenceTarget, isWorkspacePath, referenceOf } from "./schema.ts";
 
 const SPEC = `# Bulk select in the asset grid
@@ -74,6 +74,16 @@ describe("markdown ⇄ document", () => {
 		expect(titleFromMarkdown("1. first step\n2. second\n")).toBe("first step");
 		expect(titleFromMarkdown("4) fourth\n")).toBe("fourth");
 		expect(titleFromMarkdown("\n\n")).toBe("Note");
+		// A new note's empty title is no title.
+		expect(titleFromMarkdown("#\n")).toBe("Note");
+		expect(titleFromMarkdown("# \n\nBody\n")).toBe("Body");
+		expect(isEmptyNote("#\n")).toBe(true);
+		expect(isEmptyNote("# \n\n\n")).toBe(true);
+		expect(isEmptyNote("# Title\n")).toBe(false);
+		const fragment = new Y.Doc().getXmlFragment("note");
+		applyNodeToFragment(fragment, emptyNoteNode());
+		expect(fragmentToMarkdown(fragment)).toBe("#\n");
+		expect(isEmptyNote(fragmentToMarkdown(fragment))).toBe(true);
 	});
 });
 

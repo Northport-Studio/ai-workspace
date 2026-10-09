@@ -2,6 +2,7 @@ import type { BlockOf } from "@yard/shared/canvas";
 import type { RepoRefRow } from "@yard/shared/ui";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { RepoPullInfo } from "./host.ts";
+import { openPullCounts } from "./repo-pulls.svelte.ts";
 import { intentsFor, type ProjectIntent, type ProjectSource } from "./repo-refs.ts";
 
 /** From this many rows on the list gets a search field. */
@@ -90,6 +91,7 @@ export class RepoRefsState {
 			if (this.kind === "pulls") {
 				if (!host.loadPulls) return;
 				this.#pulls = await host.loadPulls(block.repoId);
+				openPullCounts.set(host.workspaceId, block.repoId, this.#pulls.length);
 			} else {
 				if (!host.loadBranches) return;
 				const result = await host.loadBranches(block.repoId);

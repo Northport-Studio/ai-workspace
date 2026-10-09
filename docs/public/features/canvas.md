@@ -39,7 +39,8 @@ You can also skip the toolbar:
   repository, a group or a tree, or to upload files, right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,
   Select all and Fit to screen. On a read-only board the add entries are
-  greyed out.
+  greyed out. Right-clicking a block selects it and opens its own menu
+  instead (see The block's actions below).
 
 ## Select and Hand
 
@@ -112,6 +113,9 @@ work.
 
 Select one block and a bar of icons appears above it, such as **Expand** (or
 **Edit** on a note) and **Ask the agent**, with a **…** menu for the rest.
+The **…** menu lists everything the block offers, the bar's actions first and
+**Delete…** last; right-clicking the block opens the same menu where you
+clicked.
 
 **Expand** opens the block in a large panel over the board: a note to
 write in, a file's full preview, a link's page, a group's contents or a

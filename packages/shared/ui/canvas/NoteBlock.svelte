@@ -57,6 +57,8 @@
 		time?: string;
 		/** Static content, rendered when no children are given. */
 		preview?: NotePreviewLine[];
+		/** Said, faint, in place of an empty `preview`: a new note's empty title and the line under it. */
+		placeholders?: { title: string; body: string } | null;
 		/** Clamp the body to this many text lines and fade the cut. */
 		maxLines?: number;
 		/** Rich-text editor content; replaces `preview`. */
@@ -65,7 +67,7 @@
 		ondblclick?: (event: MouseEvent) => void;
 	}
 
-	let { author, time, preview = [], maxLines, children, onpointerdown, ondblclick }: Props = $props();
+	let { author, time, preview = [], placeholders = null, maxLines, children, onpointerdown, ondblclick }: Props = $props();
 
 	let body = $state<HTMLDivElement>();
 	let bodyWidth = $state(0);
@@ -112,6 +114,11 @@
 	>
 		{#if children}
 			<div class="paper-doc compact">{@render children()}</div>
+		{:else if preview.length === 0 && placeholders}
+			<div class="flex flex-col gap-[5px] text-fg-muted" data-note-placeholders>
+				<span class="text-body font-semibold">{placeholders.title}</span>
+				<span class="text-small">{placeholders.body}</span>
+			</div>
 		{:else}
 			<div class="flex flex-col gap-[5px]">
 				{#each grouped(preview) as group, g (g)}
