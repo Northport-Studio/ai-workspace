@@ -21,8 +21,8 @@
 		session: WorkspaceSession;
 		/** Open (the list), or collapsed to the rail. */
 		open: boolean;
-		/** `float` over the board (an overlay with a shadow), `beside` the page. */
-		place: "float" | "beside";
+		/** `float` over the board (an overlay with a shadow), `beside` the page, or a phone's `drawer` (always open). */
+		place: "float" | "beside" | "drawer";
 		ontoggle: (open: boolean) => void;
 	}
 
@@ -100,6 +100,8 @@
 		else {
 			selection.clear();
 			session.openContainer(container.id, container.slug);
+			// Picking a project in the drawer is going there: the drawer closes.
+			if (place === "drawer") ontoggle(false);
 		}
 	}
 
@@ -181,11 +183,15 @@
 		{/if}
 	</nav>
 {:else}
-<aside aria-label="Projects" class={["box-border flex min-h-0 w-[300px] max-w-[calc(100vw-24px)] flex-none flex-col overflow-hidden bg-surface", place === "float" ? "rounded-panel border border-line shadow-overlay" : "border-r border-line"]} data-sidebar="left" data-projects-panel="open">
+<aside aria-label="Projects" class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", place === "drawer" ? "h-full w-full" : "w-[300px] max-w-[calc(100vw-24px)]", place === "float" ? "rounded-panel border border-line shadow-overlay" : place === "beside" && "border-r border-line"]} data-sidebar="left" data-projects-panel={place === "drawer" ? "drawer" : "open"}>
 	<div class="flex flex-none items-center gap-1 px-3 pb-2 pt-3">
 		<h2 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-h3 font-bold">Projects <span class="text-body font-normal text-fg-muted">{containers.length}</span></h2>
-		{#if canEdit}<span data-new-project><IconButton label="New project" onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
-		<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
+		{#if canEdit}<span data-new-project><IconButton label="New project" size={place === "drawer" ? 44 : 32} onclick={newProject}><Icon name="plus" size={20} /></IconButton></span>{/if}
+		{#if place === "drawer"}
+			<IconButton label="Close projects" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
+		{:else}
+			<IconButton label="Collapse" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={20} /></IconButton>
+		{/if}
 	</div>
 	{#if containers.length > 3}
 		<label class="mx-3 mb-2 flex h-10 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-3 focus-within:border-focus">

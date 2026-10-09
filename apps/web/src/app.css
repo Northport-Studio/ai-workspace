@@ -9,3 +9,6 @@
 @utility pad-safe {
 	padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
+
+/* Nothing hovers (a phone, a tablet): what shows on hover elsewhere shows by itself. */
+@custom-variant touch (@media (hover: none));

@@ -150,7 +150,7 @@
 	bind:this={trigger}
 	type="button"
 	class={cx(
-		"relative inline-flex h-10 min-w-0 items-center gap-2 rounded-control px-2.5 text-body transition-colors duration-150",
+		"relative inline-flex h-10 min-w-0 items-center gap-2 rounded-control px-2.5 text-body transition-colors duration-150 max-sm:h-11",
 		open ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover",
 		// A switcher's name truncates where the bar is narrow, rather than running over what follows.
 		kind === "switcher" ? "flex-initial font-medium" : "flex-none",
@@ -260,11 +260,11 @@
 			<div class="flex w-full flex-none flex-col gap-1 bg-bg-subtle p-3 sm:w-[220px]">
 				{#each actions as action (action.id)}
 					{#if action.href}
-						<a href={action.href} class="flex h-10 items-center gap-2 rounded-control px-2.5 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
+						<a href={action.href} class="flex h-10 items-center gap-2 rounded-control px-2.5 text-body text-fg no-underline transition-colors duration-150 hover:bg-surface-hover max-sm:h-11" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
 							{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}{action.label}
 						</a>
 					{:else}
-						<button type="button" class="flex h-10 items-center gap-2 rounded-control border-none bg-transparent px-2.5 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
+						<button type="button" class="flex h-10 items-center gap-2 rounded-control border-none bg-transparent px-2.5 text-left text-body text-fg transition-colors duration-150 hover:bg-surface-hover max-sm:h-11" data-nav-stop data-nav-action={action.id} onclick={() => act(action)}>
 							{#if action.icon}<Icon name={action.icon} size={16} class="flex-none text-fg-muted" />{/if}{action.label}
 						</button>
 					{/if}

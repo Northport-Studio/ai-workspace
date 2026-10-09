@@ -22,6 +22,8 @@ export { default as FilePeek, type FilePeekLine } from "./app/FilePeek.svelte";
 export { default as GithubPill } from "./app/GithubPill.svelte";
 export { default as GithubPeek } from "./app/GithubPeek.svelte";
 export { githubPillHtml, githubPillIcon, GITHUB_PILL_ICONS, type GithubPillKind, type GithubPillProps, type GithubPillState } from "./github-pill.ts";
+export { default as Drawer } from "./app/Drawer.svelte";
+export { default as Sheet } from "./app/Sheet.svelte";
 export { default as FeatureCard } from "./app/FeatureCard.svelte";
 export { default as FooterBar } from "./app/FooterBar.svelte";
 export { default as FooterButton } from "./app/FooterButton.svelte";

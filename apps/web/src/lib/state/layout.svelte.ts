@@ -88,6 +88,8 @@ export class WorkspaceLayout {
 	/** The chat starts open; minimised to its bar when asked. */
 	chat = $state<ChatMode>("open");
 	chatRect = $state<ChatRect>({ ...CHAT_DEFAULT });
+	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
+	drawer = $state(false);
 
 	#saveFrame(): void {
 		try {
@@ -178,6 +180,7 @@ export class WorkspaceLayout {
 
 	/** The window became wide again: the saved layout comes back. */
 	#widened(): void {
+		this.drawer = false;
 		const frame = readFrame();
 		this.projects = { ...PROJECTS_DEFAULT, ...frame.projects, ...this.#wide?.projects };
 		this.chat = this.#wide?.chat ?? (frame.chat === "minimised" ? "minimised" : "open");

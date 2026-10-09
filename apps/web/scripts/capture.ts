@@ -137,6 +137,7 @@ for (const target of targets) {
 			for (const step of target.steps ?? []) {
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
 				if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
+				if (step.clickIfVisible && (await page.locator(step.clickIfVisible).first().isVisible())) await page.click(step.clickIfVisible);
 				if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", shot), { modifiers: ["Shift"] });
 				if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", shot), { modifiers: ["Control"] });
 				if (step.rightClick) await page.click(step.rightClick, { button: "right" });

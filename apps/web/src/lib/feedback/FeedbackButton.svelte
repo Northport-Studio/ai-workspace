@@ -4,16 +4,22 @@
 
 	interface Props {
 		where: FeedbackWhere;
-		/** `icon` in a header bar; `row` (icon and the word) in a sidebar. */
-		variant?: "icon" | "row";
+		/** `icon` in a header bar; `row` (icon and the word) in a sidebar; `menu`, a row of the phone's Menu panel. */
+		variant?: "icon" | "row" | "menu";
+		/** Called as the dialog opens (the Menu panel closes then). */
+		onopen?: () => void;
 	}
 
-	let { where, variant = "icon" }: Props = $props();
+	let { where, variant = "icon", onopen }: Props = $props();
 </script>
 
 <!-- The header's Feedback button and its dialog. -->
-<span class="flex flex-none" data-feedback-button>
-	{#if variant === "row"}
+<span class="flex flex-none" data-feedback-button={variant}>
+	{#if variant === "menu"}
+		<button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" onclick={() => (onopen?.(), feedback.show(where))}>
+			<Icon name="feedback" size={16} class="text-fg-muted" />Send feedback
+		</button>
+	{:else if variant === "row"}
 		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-muted" onclick={() => feedback.show(where)}><Icon name="feedback" size={16} />Send feedback</Button>
 	{:else}
 		<IconButton label="Send feedback" active={feedback.open} onclick={() => feedback.show(where)}>

@@ -27,6 +27,8 @@
 		session: WorkspaceSession;
 		/** The minimise button (or ⇧⌘J): the window shrinks to its bar. */
 		onminimise: () => void;
+		/** Shown as a phone's full-screen sheet: no dragging, and a close button in place of Minimise. */
+		sheet?: boolean;
 		/** A press on the head, outside its buttons: the window that holds the chat starts a move. */
 		ondragstart?: (event: PointerEvent) => void;
 		/** The shortcut that minimises it, as this machine writes it. */
@@ -37,7 +39,7 @@
 		onexpand?: () => void;
 	}
 
-	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand }: Props = $props();
+	let { session, onminimise, ondragstart, shortcut, minimised = false, onexpand, sheet = false }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -398,7 +400,7 @@
 	{@const doing = !chat ? "" : chat.openQuestions ? "is waiting for your answer" : chat.running ? "is working" : "is ready"}
 	<div class="flex w-full flex-col gap-2 bg-surface p-3" data-chat-bar data-chat-status={chat?.status} data-chat-id={chat?.id}>
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="flex cursor-grab items-center gap-2" onpointerdown={(event) => !(event.target as Element).closest("button") && ondragstart?.(event)}>
+		<div class="flex cursor-grab touch-none items-center gap-2" onpointerdown={(event) => !(event.target as Element).closest("button") && ondragstart?.(event)}>
 			{#if chat?.openQuestions}<Status variant="icon" tone="warn" label="Needs input" />{:else if chat?.running}<Status variant="icon" tone="info" label="Working" />{/if}
 			<p class="m-0 min-w-0 flex-1 truncate text-small text-fg-muted" role="status"><b class="font-bold text-fg">{agentName}</b> {doing}</p>
 			<IconButton label="Open chat" {shortcut} onclick={() => onexpand?.()}><Icon name="expand" size={20} /></IconButton>
@@ -423,10 +425,10 @@
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class="flex flex-none cursor-grab items-center gap-1 border-b border-line py-1.5 pl-4 pr-2 active:cursor-grabbing"
+		class={["flex flex-none items-center gap-1 border-b border-line py-1.5 pl-4 pr-2", sheet ? "min-h-14" : "cursor-grab touch-none active:cursor-grabbing"]}
 		data-chat-header
 		onpointerdown={(event) => {
-			if (!(event.target as Element).closest("button, a, input, [role='button']")) ondragstart?.(event);
+			if (!sheet && !(event.target as Element).closest("button, a, input, [role='button']")) ondragstart?.(event);
 		}}
 	>
 		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope>{scope ? "Project agent" : "Workspace agent"}</h2>
@@ -454,7 +456,11 @@
 				</IconButton>
 			</span>
 		{/if}
-		<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
+		{#if sheet}
+			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
+		{:else}
+			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
+		{/if}
 	</div>
 
 	{#if tabList.length > 1 || (canAct && tabList.length > 0)}

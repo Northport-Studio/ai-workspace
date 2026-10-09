@@ -23,8 +23,8 @@ export interface CaptureTarget {
 	/** `shiftClick` clicks with Shift held (adds a block to the canvas selection); `press` presses a key or a chord (`Control+g`). */
 	/** `ctrlClick` clicks with Control held (adds a project to the sidebar selection). */
 	/** `rightClick` presses the secondary button (a context menu). */
-	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already). */
-	steps?: { click?: string; clickIfPresent?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already); `clickIfVisible` only when it shows (a control only one size has, such as a phone's "…"). */
+	steps?: { click?: string; clickIfPresent?: string; clickIfVisible?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
@@ -504,7 +504,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: ".xterm",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "footer >> text=Terminal" }, { waitFor: "[data-panel='terminal'] .xterm-rows" }],
+		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-footer-more] button" }, { click: "footer button:has-text('Terminal'), [role='menuitem']:has-text('Terminal')" }, { waitFor: "[data-panel='terminal'] .xterm-rows" }],
 	},
 	{
 		id: "workspace-share",
@@ -591,7 +591,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-conflicts-empty", path: "/:org/w/:workspace/conflicts", waitFor: "[data-view='conflicts'] [data-conflicts-empty]", needsStack: true, as: "alex" },
 
 	// The projects panel opens from its rail; the chat minimises to its bar and opens again.
-	{ id: "workspace-projects-open", path: "/:org/w/:workspace", waitFor: "[data-projects-panel='open']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Show projects']" }] },
+	{ id: "workspace-projects-open", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-projects-panel='open']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Show projects']" }] },
 	{ id: "workspace-chat-minimised", path: "/:org/w/:workspace", waitFor: "[data-chat-window='minimised']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { clickIfPresent: "[data-chat-window='open'] [aria-label='Minimise chat']" }] },
 	{ id: "workspace-menu-projects", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-nav-panel='projects']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-menu='projects']" }] },
 	{ id: "workspace-menu-board", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-nav-panel='board']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-menu='board']" }] },
@@ -612,7 +612,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@say Here is a summary.\n@@write canvas/summary.md\n# Summary\n\nDone.\n@@end"] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 		],
@@ -626,7 +626,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@say Three notes mention Undo."] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-message='agent']" },
 			{ click: "[data-sidebar='right'] [data-chat-new-tab]", waitFor: "[data-sidebar='right'] [data-chat-tab][data-chat-tab-mine] >> nth=1" },
@@ -641,7 +641,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@write release-notes.md\n# Release notes\n\nBulk select shipped.\n@@end\n@@say `release-notes.md` now exists at the root of the workspace, laid out as asked. `npm test` was not needed."] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 			// The finished turn's steps, opened: the one that wrote the file links to it too.
@@ -658,7 +658,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@ask Which table holds assets?|assets|files"] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 		],
@@ -669,7 +669,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[role='dialog'][aria-label='Notifications']",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "[data-notifications] button" }],
+		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-top-nav-menu]" }, { click: "[data-notifications] button:visible, button[data-notifications='menu']:visible" }],
 	},
 
 	// ── Parity sweep: states the design shows that had no shot of their own ──
@@ -779,7 +779,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-panel='git'] [data-git-panel]",
 		needsStack: true,
 		as: "alex",
-		steps: [{ waitFor: "[data-bid]" }, { click: "footer >> text=Git" }],
+		steps: [{ waitFor: "[data-bid]" }, { clickIfVisible: "[data-footer-more] button" }, { click: "footer button:has-text('Git'), [role='menuitem']:has-text('Git')" }],
 	},
 	{
 		id: "workspace-toast",
@@ -797,7 +797,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@say Looking at the canvas.\n@@fail The agent stopped: the model returned an error."] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 		],
@@ -811,7 +811,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right']:not([data-chat-status='running']) textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right']:not([data-chat-status='running']) textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea", "@@say Reading the brief and the open questions, then I will summarise them.\n@@run ls canvas\n@@sleep 6000\n@@say Done."] },
 			{ click: "[data-sidebar='right'] button:text-is('Send')" },
 		],
@@ -928,7 +928,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-sidebar='right'] [data-chat-tabs] [aria-selected='true']:not([data-chat-tab-mine])",
 		needsStack: true,
 		as: "hannah",
-		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" }],
+		steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }, { click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" }],
 	},
 	// Writing into it asks first: the message starts a chat of Hannah's own that quotes Alex's.
 	{
@@ -939,7 +939,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "hannah",
 		steps: [
 			{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] [data-chat-tabs]" },
 			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", "Can tags be added in bulk too?"] },
 			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1" },
 		],
@@ -1047,7 +1047,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{
 				fill: [
 					"[data-sidebar='right'] textarea >> nth=-1",
@@ -1076,7 +1076,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-closed-section='open'] ~ * [data-closed-row]",
 		needsStack: true,
 		as: "alex",
-		steps: [...closedWithoutRepo("Launch checklist"), { click: "[aria-label='Show projects']" }, { click: "[data-closed-section] button" }],
+		steps: [...closedWithoutRepo("Launch checklist"), { click: "[aria-label='Show projects']:visible, [data-projects-button]:visible" }, { click: "[data-closed-section] button" }],
 	},
 	// The address of a closed project: a calm state with Reopen, not "does not exist".
 	{
@@ -1095,7 +1095,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		waitFor: "[data-container-state='closed'] button:has-text('Reopen project')",
 		needsStack: true,
 		as: "alex",
-		steps: [...closedWithoutRepo("Onboarding copy"), { click: "[aria-label='Show projects']" }, { click: "[data-closed-section] button" }, { click: "[data-closed-row] button >> nth=0" }],
+		steps: [...closedWithoutRepo("Onboarding copy"), { click: "[aria-label='Show projects']:visible, [data-projects-button]:visible" }, { click: "[data-closed-section] button" }, { click: "[data-closed-row] button >> nth=0" }],
 	},
 
 	// The header's switchers: the workspace crumb and the organization crumb are menu buttons.
@@ -1144,7 +1144,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", '@@say That needs a project: the clone under repos/ is read-only.\n@@say ```json chat-actions\n@@say [{"kind":"spec","title":"Add the Yard logo to assets/","instructions":"Create assets/ at the root of atlas and add the logo files from the attachments.","repos":["atlas"],"files":["uploads/yard-logo.png","uploads/yard-mark.svg"]}]\n@@say ```'] },
 			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 			{ waitFor: "[data-sidebar='right'] [data-chat-action-kind='spec']" },
@@ -1159,7 +1159,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [
 			{ waitFor: "[data-bid]" },
-			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
+			{ click: "[data-chat-window] [aria-label='Open chat'], [data-chat-header], [data-chat-bar-phone] [data-chat-bar]", waitFor: "[data-sidebar='right'] textarea:not([disabled])" },
 			{ fill: ["[data-sidebar='right'] textarea >> nth=-1", '@@say That needs a project: the clone under repos/ is read-only.\n@@say ```json chat-actions\n@@say [{"kind":"spec","title":"Add the Yard logo to assets/","instructions":"Create assets/ at the root of atlas and add the logo files from the attachments.","repos":["atlas"],"files":["uploads/yard-logo.png","uploads/yard-mark.svg"]}]\n@@say ```'] },
 			{ click: "[data-sidebar='right'] button:text-is('Send') >> nth=-1", waitFor: "[data-sidebar='right'][data-chat-status='running']" },
 			{ waitFor: "[data-sidebar='right'][data-chat-status='idle'] [data-chat-action-kind='spec'] [data-chat-action='create']" },
@@ -1229,16 +1229,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-usage-meter", path: "/design-system?section=app#UsageMeter", waitFor: "[data-component='UsageMeter'] [data-usage-meter='high']", steps: [{ click: "[data-component='UsageMeter'] [data-usage-meter='high']", waitFor: "[data-usage-details]" }] },
 	// The merge queue: Done projects queued in the sidebar, at each state (stand-in container list: the stack seeds one draft).
 	{ id: "workspace-merge-queue", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS },
-	{ id: "workspace-merge-queue", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show projects']" }] },
+	{ id: "workspace-merge-queue", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[data-projects-button]" }] },
 	// Paused: the strip over the projects offers Resume, and every queued row says the queue is paused.
 	{ id: "workspace-merge-queue-paused", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS },
-	{ id: "workspace-merge-queue-paused", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ click: "[aria-label='Show projects']" }] },
+	{ id: "workspace-merge-queue-paused", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-merge-queue-strip='paused']", needsStack: true, as: "alex", mocks: QUEUE_PAUSED_MOCKS, steps: [{ click: "[data-projects-button]" }] },
 	// ⌘/Ctrl-click picks rows: the bar under the projects queues the Done ones and says how many are left out.
 	{ id: "workspace-merge-queue-selection", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: QUEUE_PICK },
-	{ id: "workspace-merge-queue-selection", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show projects']" }, ...QUEUE_PICK] },
+	{ id: "workspace-merge-queue-selection", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-selection-bar]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[data-projects-button]" }, ...QUEUE_PICK] },
 	// "Queue for merge": the order, the merge method, "Close projects after merging", and whether the queue waits for CI.
 	{ id: "workspace-merge-queue-confirm", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [...QUEUE_PICK, { click: "[data-queue-selected]" }] },
-	{ id: "workspace-merge-queue-confirm", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[aria-label='Show projects']" }, ...QUEUE_PICK, { click: "[data-queue-selected]" }] },
+	{ id: "workspace-merge-queue-confirm", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-queue-dialog]", needsStack: true, as: "alex", mocks: QUEUE_MOCKS, steps: [{ click: "[data-projects-button]" }, ...QUEUE_PICK, { click: "[data-queue-selected]" }] },
 	// A project's own limits, as a chat's Resources button opens them: /dev/shm beside CPU and memory, and the Projects list with the override open.
 	{ id: "workspace-settings-resources-project", path: "/:org/w/:workspace?settings=resources&project=:container", waitFor: "[data-dialog='workspace-settings'] [data-project-limits-form]", needsStack: true, as: "alex" },
 ];
