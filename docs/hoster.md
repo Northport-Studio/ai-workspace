@@ -169,7 +169,7 @@ merge, so what runs is easy to read):
 | --- | --- | --- | --- |
 | Org default | org + repository | org admins | "Save as org default": every workspace that has the repository inherits these apps |
 | Workspace | workspace + repository | workspace members | **The source of truth.** Every project in the workspace sees the same apps |
-| Project | project + repository | project members, the agent (`yard app config set`) | Try a new app, or change one, on one branch. **Promote to workspace** when it is ready |
+| Project | project + repository | project members (the agent proposes apps as chat cards a person confirms; `yard app config set` when asked) | Try a new app, or change one, on one branch. **Promote to workspace** when it is ready |
 
 All projects read the workspace layer, so an app added from project A shows
 up in project B at once (an `app.config` event on the workspace channel makes
