@@ -24,6 +24,7 @@
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
+	import { feedback } from "#lib/feedback/feedback.svelte.ts";
 	import SettingsDialog from "#lib/workspace/SettingsDialog.svelte";
 	import ShareDialog from "#lib/workspace/ShareDialog.svelte";
 	import { provideShell } from "#lib/workspace/shell.ts";
@@ -230,6 +231,7 @@
 			<AppTopBar
 				{nav}
 				onshare={() => (shareOpen = true)}
+				onfeedback={() => feedback.show({ orgId: session?.workspace?.orgId, workspaceId: session?.workspace?.id })}
 				{orgSlug}
 				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
 				{workspace}

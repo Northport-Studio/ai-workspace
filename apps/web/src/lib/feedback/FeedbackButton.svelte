@@ -12,7 +12,8 @@
 </script>
 
 <!-- The Send feedback button and its dialog. -->
-<span class={variant === "footer" ? "contents" : "flex flex-none"} data-feedback-button>
+<!-- In the footer it gives way on a phone, where the bar has no room: the top bar's Menu offers it there. -->
+<span class={variant === "footer" ? "contents max-sm:hidden" : "flex flex-none"} data-feedback-button>
 	{#if variant === "row"}
 		<Button variant="ghost" size="sm" class="w-full justify-start gap-[8px] text-fg-muted" onclick={() => feedback.show(where)}><Icon name="megaphone" size={16} />Send feedback</Button>
 	{:else if variant === "footer"}

@@ -29,11 +29,13 @@
 		onsearch: () => void;
 		/** Share, offered in the phone's "Menu" panel (workspace pages). */
 		onshare?: () => void;
+		/** Send feedback, offered in the phone's "Menu" panel (workspace pages). */
+		onfeedback?: () => void;
 		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
 		home?: boolean;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, home = false }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false }: Props = $props();
 
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
@@ -44,7 +46,7 @@
 	}
 </script>
 
-<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare}>
+<TopNav homeHref="/{orgSlug}" {links} menuOpen={nav.mobileOpen} onmenu={(open) => (nav.mobileOpen = open)} {menus} {onsearch} {onshare} {onfeedback}>
 	{#snippet switchers()}
 		<NavMenu
 			id="org"
