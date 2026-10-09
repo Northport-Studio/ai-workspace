@@ -316,6 +316,10 @@ export interface ChatMessageMeta {
 	feedbackSent?: string[];
 	/** Projects created from this message's spec actions, oldest first. */
 	specsCreated?: { index: number; containerId: string }[];
+	/** Apps saved from this message's app actions, oldest first (saving a card again appends another entry). */
+	appsSaved?: { index: number; layer: "workspace" | "project"; containerId: string | null; name: string; savedBy: string; at: string }[];
+	/** Indexes of app actions the person skipped. */
+	appsSkipped?: number[];
 	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
 	error?: { message: string; auth: boolean; interrupted?: boolean };
 	cancelled?: boolean;

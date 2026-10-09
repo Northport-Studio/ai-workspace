@@ -90,7 +90,7 @@
 	/** A database needs no source, so a missing checkout does not stop it. */
 	const cannotStart = $derived(blocked || notOnBranch || (noWorktree && !database));
 	const startTitle = $derived(notOnBranch ? `This branch lacks ${missing.join(", ")}. Merge the branch that adds it first.` : noWorktree && !database ? "The project has no writable checkout of this repository." : blocked ? "Apps cannot start right now." : undefined);
-	const LAYERS: Record<AppRowLayer, string> = { org: "Organization", workspace: "Workspace", project: "Project" };
+	const LAYERS: Record<AppRowLayer, string> = { org: "Organization", workspace: "Workspace", project: "Only in this project" };
 	const shortUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 </script>
 

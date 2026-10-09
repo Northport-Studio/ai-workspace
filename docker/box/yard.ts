@@ -55,7 +55,7 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard app db tables <repo>/<app>
   yard app db rows <repo>/<app> <table> [--limit 50] [--offset 0]
   yard app db query <repo>/<app> "<select …>"    read only; writes are refused
-  yard app config show [<repo>]                  the resolved config, with the layer each app comes from
+  yard app config show [<repo>]                  the resolved config, with the layer each app comes from (in the workspace box: the workspace's apps)
   yard app config set <repo> <file.json>         write a project-layer app ({ "name", "spec" } or { "apps": [...] }); people promote it
   yard app ticket <url>                          a short-lived header for curl / yard-shot to open a team app
 
@@ -488,7 +488,7 @@ if (group === "app" || group === "apps") {
 					console.log(`# ${a.repo}/${a.name} — from the ${a.source} layer${a.overrides ? ` (replaces the ${a.overrides} one)` : ""}${a.missing.length ? ` — not on this branch: ${a.missing.join(", ")} missing` : ""}`);
 					console.log(JSON.stringify(a.spec, null, 2));
 				}
-				if (!d.apps.length) console.log("No apps.");
+				if (!d.apps.length) console.log(d.workspace ? "The workspace has no apps yet." : "No apps.");
 			});
 		}
 		if (sub === "set") {

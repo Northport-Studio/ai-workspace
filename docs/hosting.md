@@ -330,7 +330,7 @@ to read):
 | --- | --- | --- | --- |
 | Org default | org + repository | org admins | "Save as org default": every workspace that has the repository inherits these apps |
 | Workspace | workspace + repository | workspace members | **The source of truth.** Every project in the workspace sees the same apps |
-| Project | project + repository | project members, the agent (`yard app config set`) | Try a new app, or change one, on one branch. **Promote to workspace** when it is ready |
+| Project | project + repository | project members (the agent proposes apps as chat cards a person confirms; `yard app config set` when asked) | Try a new app, or change one, on one branch. **Promote to workspace** when it is ready |
 
 All projects read the workspace layer, so an app added from project A shows
 up in project B at once (an `app.config` event on the workspace channel makes
@@ -414,9 +414,11 @@ reaches an app domain. `public` is per port (`ports[].visibility`).
 
 ## Generated with AI
 
-**Set up apps** in an empty Apps tab asks the agent to read the repositories
-and propose apps; it saves them with `yard app config set` for that project
-only, and a person promotes them. Drafting several repositories at once with
+**Set up apps** (workspace settings → Apps, or a project's empty Apps tab)
+opens the workspace chat: the agent reads the repositories and proposes each
+app as an editable chat card. A person confirms each card and picks **This
+project** or **Whole workspace**; apps kept in a project show an "Only in this
+project · Promote to workspace" badge until promoted. Drafting several repositories at once with
 prompt templates is open work in the [roadmap](roadmap.md).
 
 ## Data model and names

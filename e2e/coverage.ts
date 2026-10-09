@@ -236,6 +236,11 @@ export const RULES: readonly Rule[] = [
 		run: ["apps", "settings"],
 	},
 	{
+		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",
+		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
+		run: ["apps", "chat"],
+	},
+	{
 		why: "GitHub, repositories and pull requests",
 		paths: [
 			"apps/web/src/routes/(app)/account/github/**",

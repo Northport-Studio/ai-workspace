@@ -1,13 +1,14 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { isOrgAdmin, RequestError } from "@yard/shared";
 import { AppConfig, AppConfigList, Ok, PutAppConfigBody, PutWorkspaceAppsSettingsBody, WorkspaceAppsSettings } from "@yard/shared/contract";
-import { AppName, type AppSpec } from "@yard/shared/protocol";
+import type { AppSpec } from "@yard/shared/protocol";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { appConfig, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { checkSpec, layerOf } from "../lib/apps/resolve.ts";
+import { configsChanged, type ConfigOwner, configToDto, findConfig, ownerWhere, saveConfig } from "../lib/apps/configs.ts";
+import type { AppConfigRow } from "../lib/apps/resolve.ts";
 import { projectRepoBySlug, requireProject, workspaceRepoBySlug } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
@@ -33,41 +34,16 @@ const orgList = createRoute({ method: "get", path: "/orgs/{org}/repos/{repo}/app
 const orgPut = createRoute({ method: "put", path: "/orgs/{org}/repos/{repo}/apps/{name}", tags, summary: "Create or replace an org default app (org admins)", request: { params: OrgRepo.extend({ name: z.string() }), body: jsonBody(PutAppConfigBody) }, responses: { 200: jsonRes(AppConfig), ...errorResponses } });
 const orgDelete = createRoute({ method: "delete", path: "/orgs/{org}/repos/{repo}/apps/{name}", tags, summary: "Remove an org default app (org admins)", request: { params: OrgRepo.extend({ name: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
-type Row = typeof appConfig.$inferSelect;
-type Owner = { scope: "org"; orgId: string } | { scope: "workspace"; orgId: string; workspaceId: string } | { scope: "container"; orgId: string; workspaceId: string; containerId: string };
-
-const ownerWhere = (o: Owner) =>
-	o.scope === "org" ? and(eq(appConfig.scope, "org"), eq(appConfig.orgId, o.orgId)) : o.scope === "workspace" ? and(eq(appConfig.scope, "workspace"), eq(appConfig.workspaceId, o.workspaceId)) : and(eq(appConfig.scope, "container"), eq(appConfig.containerId, o.containerId));
+type Owner = ConfigOwner;
 
 /** Config layers: org defaults per repository, the workspace's (the source of truth), and a project's. */
 export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 	const { db, apps } = deps;
 
-	const toDto = async (row: Row): Promise<z.infer<typeof AppConfig>> => {
-		const [r] = await db.select({ slug: repo.slug }).from(repo).where(eq(repo.id, row.repoId));
-		return { id: row.id, layer: layerOf(row.scope), repo: r?.slug ?? "", repoId: row.repoId, name: row.name, spec: row.spec, disabled: row.disabled, updatedBy: row.updatedBy, updatedAt: row.updatedAt.toISOString() };
-	};
-
-	const find = async (o: Owner, repoId: string, name: string) => (await db.select().from(appConfig).where(and(ownerWhere(o), eq(appConfig.repoId, repoId), eq(appConfig.name, name))))[0] ?? null;
-
-	const save = async (o: Owner, repoId: string, name: string, spec: AppSpec, userId: string): Promise<Row> => {
-		if (!AppName.safeParse(name).success) throw new RequestError(400, "invalid_app", "An app name is lower-case letters, digits and dashes.");
-		checkSpec(spec);
-		const values = { spec, disabled: spec.disabled, updatedBy: userId, updatedAt: new Date() };
-		const existing = await find(o, repoId, name);
-		const [row] = existing
-			? await db.update(appConfig).set(values).where(eq(appConfig.id, existing.id)).returning()
-			: await db
-					.insert(appConfig)
-					.values({ scope: o.scope, orgId: o.orgId, workspaceId: "workspaceId" in o ? o.workspaceId : null, containerId: "containerId" in o ? o.containerId : null, repoId, name, ...values })
-					.returning();
-		return row!;
-	};
-
-	const changed = (o: Owner) => {
-		if (o.scope === "workspace") apps.configChanged(o.workspaceId, null);
-		else if (o.scope === "container") apps.configChanged(o.workspaceId, o.containerId);
-	};
+	const toDto = (row: AppConfigRow) => configToDto(db, row);
+	const find = (o: Owner, repoId: string, name: string) => findConfig(db, o, repoId, name);
+	const save = (o: Owner, repoId: string, name: string, spec: AppSpec, userId: string) => saveConfig(db, o, repoId, name, spec, userId);
+	const changed = (o: Owner) => configsChanged(apps, o);
 
 	/** Every workspace that has this repository: they inherit the org default. */
 	const orgChanged = async (orgId: string, repoId: string) => {
@@ -187,6 +163,8 @@ export function registerAppConfigRoutes(v1: App, deps: AppDeps): void {
 		const row = await save(wsOwner, r.id, name, { ...mine.spec, disabled: mine.disabled }, scope.auth.user.id);
 		await db.delete(appConfig).where(eq(appConfig.id, mine.id));
 		changed(wsOwner);
+		// The project lost an app of its own: its "Only in this project" count changes.
+		changed(owner);
 		return c.json(await toDto(row), 200);
 	});
 

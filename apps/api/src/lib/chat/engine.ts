@@ -1,7 +1,7 @@
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
 import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
-import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
+import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
@@ -668,6 +668,8 @@ export class ChatEngine {
 			actions: meta.actions ?? [],
 			feedbackSent: meta.feedbackSent ?? [],
 			specsCreated: meta.specsCreated ?? [],
+			appsSaved: meta.appsSaved ?? [],
+			appsSkipped: meta.appsSkipped ?? [],
 			error: meta.error ?? null,
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
@@ -762,6 +764,31 @@ export class ChatEngine {
 			.where(eq(chatMessage.id, from.messageId))
 			.returning();
 		if (updated) this.publish(row, "chat.message", this.toMessage(updated, await this.names([updated.userId])));
+	}
+
+	/** The app action at `index` of a message of this chat; 404 `action_not_found` when there is none. */
+	async appAction(row: ChatRow, messageId: string, index: number): Promise<Extract<ChatAction, { kind: "app" }>> {
+		const [found] = await this.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.id, messageId), eq(chatMessage.chatId, row.id)));
+		const action = found?.meta?.actions?.[index];
+		if (action?.kind !== "app") throw new RequestError(404, "action_not_found", "This message has no app proposal there.");
+		return action;
+	}
+
+	/**
+	 * Records what was done from an app card: appended to `appsSaved` or `appsSkipped` in one statement, so two
+	 * people at once both stay on the list; then every open chat is told.
+	 */
+	async appRecorded(row: ChatRow, messageId: string, record: { saved: NonNullable<ChatMessageMeta["appsSaved"]>[number] } | { skipped: number }): Promise<ChatMessage | null> {
+		const [key, entry] = "saved" in record ? ["appsSaved", JSON.stringify([record.saved])] : ["appsSkipped", JSON.stringify([record.skipped])];
+		const [updated] = await this.deps.db
+			.update(chatMessage)
+			.set({ meta: sql`jsonb_set(coalesce(${chatMessage.meta}, '{}'::jsonb), ${`{${key}}`}::text[], coalesce(${chatMessage.meta}->${key}, '[]'::jsonb) || ${entry}::jsonb)` })
+			.where(and(eq(chatMessage.id, messageId), eq(chatMessage.chatId, row.id)))
+			.returning();
+		if (!updated) return null;
+		const message = this.toMessage(updated, await this.names([updated.userId]));
+		this.publish(row, "chat.message", message);
+		return message;
 	}
 
 	private async setStatus(row: ChatRow, status: ChatStatus): Promise<void> {

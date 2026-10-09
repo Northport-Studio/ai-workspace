@@ -25542,6 +25542,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chats/{id}/messages/{messageId}/apps/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save an app the agent proposed in a chat (the card at `index` of the message), as the person edited it, to the workspace or to a project; saving it again replaces the config. 404 `action_not_found` when there is no app proposal there. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageId: string;
+                    index: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConfirmAppProposalBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppConfig"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chats/{id}/messages/{messageId}/apps/{index}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Skip an app the agent proposed in a chat: nothing is saved, the card says so */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageId: string;
+                    index: number | null;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatMessage"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/containers/{id}/apps": {
         parameters: {
             query?: never;
@@ -33276,12 +33468,94 @@ export interface components {
                 repos: string[];
                 /** @default [] */
                 files: string[];
+            } | {
+                /** @enum {string} */
+                kind: "app";
+                repo: string;
+                name: string;
+                spec: {
+                    /** @enum {string} */
+                    kind: "service" | "static" | "dockerfile" | "database";
+                    /** @default null */
+                    workdir: string | null;
+                    /** @default null */
+                    setup: string | null;
+                    /** @default null */
+                    build: string | null;
+                    /** @default null */
+                    start: string | null;
+                    /** @default null */
+                    baseImage: string | null;
+                    /** @default null */
+                    publishDir: string | null;
+                    /** @default null */
+                    file: string | null;
+                    /**
+                     * @default null
+                     * @enum {string|null}
+                     */
+                    engine: "postgres" | "mysql" | "redis" | null;
+                    /** @default null */
+                    version: string | null;
+                    /** @default [] */
+                    ports: {
+                        /** @default web */
+                        name: string;
+                        port: number;
+                        /**
+                         * @default http
+                         * @enum {string}
+                         */
+                        protocol: "http" | "ws" | "tcp";
+                        /** @default true */
+                        public: boolean;
+                        /** @enum {string} */
+                        visibility?: "team" | "public";
+                    }[];
+                    /** @default {} */
+                    env: {
+                        [key: string]: string;
+                    };
+                    /** @default [] */
+                    dependsOn: string[];
+                    /** @default [] */
+                    databases: {
+                        app: string;
+                        env: string;
+                    }[];
+                    /** @default null */
+                    healthcheck: {
+                        path?: string;
+                        /** @default 5 */
+                        intervalS: number;
+                        /** @default 120 */
+                        graceS: number;
+                    } | null;
+                    /** @default [] */
+                    volumes: {
+                        name: string;
+                        path: string;
+                    }[];
+                    /**
+                     * @default team
+                     * @enum {string}
+                     */
+                    visibility: "team" | "public";
+                    /** @default false */
+                    disabled: boolean;
+                };
+                why?: string;
+                project?: string;
             })[];
             feedbackSent: string[];
             specsCreated: {
                 index: number;
                 containerId: string;
             }[];
+            /** @default [] */
+            appsSaved: components["schemas"]["ChatAppSaved"][];
+            /** @default [] */
+            appsSkipped: number[];
             error: {
                 message: string;
                 auth: boolean;
@@ -33334,6 +33608,15 @@ export interface components {
             endedAt?: string;
             text?: string;
             canStop: boolean;
+        };
+        ChatAppSaved: {
+            index: number;
+            /** @enum {string} */
+            layer: "workspace" | "project";
+            containerId: string | null;
+            name: string;
+            savedBy: string;
+            at: string;
         };
         ChatGitEvent: {
             /** @enum {string} */
@@ -33533,6 +33816,8 @@ export interface components {
             } | null;
             additions: number;
             deletions: number;
+            /** @default 0 */
+            projectApps: number;
             createdBy: {
                 id: string;
                 name: string;
@@ -33962,6 +34247,83 @@ export interface components {
         };
         PutWorkspaceAppsSettingsBody: {
             runnerId: string | null;
+        };
+        ConfirmAppProposalBody: {
+            /** @enum {string} */
+            layer: "workspace" | "project";
+            projectId?: string;
+            name: string;
+            spec: {
+                /** @enum {string} */
+                kind: "service" | "static" | "dockerfile" | "database";
+                /** @default null */
+                workdir: string | null;
+                /** @default null */
+                setup: string | null;
+                /** @default null */
+                build: string | null;
+                /** @default null */
+                start: string | null;
+                /** @default null */
+                baseImage: string | null;
+                /** @default null */
+                publishDir: string | null;
+                /** @default null */
+                file: string | null;
+                /**
+                 * @default null
+                 * @enum {string|null}
+                 */
+                engine: "postgres" | "mysql" | "redis" | null;
+                /** @default null */
+                version: string | null;
+                /** @default [] */
+                ports: {
+                    /** @default web */
+                    name: string;
+                    port: number;
+                    /**
+                     * @default http
+                     * @enum {string}
+                     */
+                    protocol: "http" | "ws" | "tcp";
+                    /** @default true */
+                    public: boolean;
+                    /** @enum {string} */
+                    visibility?: "team" | "public";
+                }[];
+                /** @default {} */
+                env: {
+                    [key: string]: string;
+                };
+                /** @default [] */
+                dependsOn: string[];
+                /** @default [] */
+                databases: {
+                    app: string;
+                    env: string;
+                }[];
+                /** @default null */
+                healthcheck: {
+                    path?: string;
+                    /** @default 5 */
+                    intervalS: number;
+                    /** @default 120 */
+                    graceS: number;
+                } | null;
+                /** @default [] */
+                volumes: {
+                    name: string;
+                    path: string;
+                }[];
+                /**
+                 * @default team
+                 * @enum {string}
+                 */
+                visibility: "team" | "public";
+                /** @default false */
+                disabled: boolean;
+            };
         };
         ProjectApps: {
             apps: components["schemas"]["ResolvedApp"][];

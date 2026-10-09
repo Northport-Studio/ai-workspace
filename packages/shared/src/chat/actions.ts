@@ -17,7 +17,13 @@ import { ChatAction } from "../contract/agent.ts";
  *   [{ "kind": "configure", "target": "workspace-runner", "label": "Turn on the GPU", "text": "…" },
  *    { "kind": "feedback", "area": "environment", "title": "ffmpeg is missing", "summary": "…" }]
  *   ```
+ *
+ * Setting up apps, the agent proposes each app as an editable card the person
+ * confirms (`{ "kind": "app", "repo": "web", "name": "web", "spec": {…} }`).
  */
+const MAX_OTHER_ACTIONS = 4;
+const MAX_APP_ACTIONS = 12;
+
 const FENCE_RE = /```json\s+chat-actions\s*\n([\s\S]*?)\n```/i;
 
 /** The actions in a reply, or an empty list. Anything that does not fit the schema is dropped, never thrown on. */
@@ -32,11 +38,15 @@ export function parseChatActions(text: string): ChatAction[] {
 		return [];
 	}
 	const list = Array.isArray(parsed) ? parsed : Array.isArray((parsed as { actions?: unknown })?.actions) ? (parsed as { actions: unknown[] }).actions : [];
+	// App proposals come one per app, so they have a cap of their own beside the other offers.
 	const out: ChatAction[] = [];
+	let apps = 0;
+	let others = 0;
 	for (const raw of list) {
 		const action = ChatAction.safeParse(raw);
-		if (action.success) out.push(action.data);
-		if (out.length === 4) break;
+		if (!action.success) continue;
+		if (action.data.kind === "app" ? apps++ >= MAX_APP_ACTIONS : others++ >= MAX_OTHER_ACTIONS) continue;
+		out.push(action.data);
 	}
 	return out;
 }

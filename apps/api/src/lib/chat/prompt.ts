@@ -202,6 +202,26 @@ When something needs a change to a repository (or any work that belongs in a pro
 - "blocks" are the ids shown as [block …] in the context list (or the file names in .yard/canvas/); "repos" the directory names under repos/ to work in; "files" files under the workspace home the project should get, such as uploads that are not on the canvas.
 - People see a card with "Select on canvas" and "Create spec…", which opens the dialog filled in; they review it and create the project.`;
 
+/** Workspace turns only: setting up apps is proposals the person confirms (`app` chat actions), never files or saves. */
+const APPS_ACTION = `# Setting up apps
+
+When asked to set up apps (a web front end, an API, a worker, a database that run on a runner with hosting on), propose them; do not save them. The person checks each one on a card and saves it to a project or the whole workspace.
+
+1. Read the repositories under \`~/workspace/repos/<repo>\`, read only: package.json scripts, Dockerfiles, compose files, \`.env.example\`, framework configs.
+2. Run \`yard app config show [<repo>]\` to see the apps the workspace already has (with the layer each comes from), and do not propose those again unless one needs changing.
+3. End the reply with one \`app\` action per app, in one chat-actions block:
+
+\`\`\`json chat-actions
+[{ "kind": "app", "repo": "<slug under repos/>", "name": "web", "why": "apps/web/package.json runs vite dev", "project": "<project slug, when the message names one>",
+   "spec": { "kind": "service", "workdir": "apps/web", "setup": "bun install", "start": "bun run dev --host 0.0.0.0 --port 5173", "ports": [{ "name": "web", "port": 5173, "visibility": "team" }], "healthcheck": { "path": "/" }, "dependsOn": ["db"], "databases": [{ "app": "db", "env": "DATABASE_URL" }] } },
+ { "kind": "app", "repo": "<slug>", "name": "db", "why": "docker-compose.yml runs postgres:16", "spec": { "kind": "database", "engine": "postgres", "version": "16" } }]
+\`\`\`
+
+- "spec" is complete for its kind: \`service\` needs \`start\` and an http port; \`static\` needs \`build\` and \`publishDir\`; \`dockerfile\` needs \`file\` and a port; \`database\` needs \`engine\` (postgres, mysql or redis) and \`version\`. Names are lower-case letters, digits and dashes. A port's \`visibility\` is \`team\` (a Yard sign-in) unless the app is meant to be public.
+- "why" is one line on what you saw. Put "project" on each app when the message names a project, so the card can also save it to that project only.
+- Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
+- In the reply, say which env values and secrets the person still has to set (in the Env panel of the workspace settings' Apps tab).`;
+
 /** `auto`: the workspace pushes (and opens pull requests) by itself, so what the agent leaves uncommitted matters. */
 const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
 - ${
@@ -279,7 +299,7 @@ This project's apps (a web front end, an API, a database) run on a runner with h
 - \`yard app start|stop|restart [<repo>/<app>|--all]\`, and \`yard app reset [<repo>/<app>|--all] [--keep-data]\` (without \`--keep-data\` a database starts empty again).
 - \`yard app logs <repo>/<app> [--tail 200] [--follow]\` reads the build and run log.
 - \`yard app db tables|rows|query <repo>/<app> …\` reads a database app's data. Queries are read only.
-- \`yard app config show\` prints the resolved config. To set up an app, write \`{ "name": "web", "spec": { "kind": "service", … } }\` to a file and run \`yard app config set <repo> <file.json>\`: it is saved for this project only, and people promote it to the workspace.
+- \`yard app config show\` prints the resolved config. To set up or change an app, propose it as an \`app\` chat action at the end of your reply (\`{ "kind": "app", "repo": "<repo>", "name": "web", "spec": { "kind": "service", … }, "why": "…" }\` in a \`json chat-actions\` block): the person checks it on a card and saves it to this project or the whole workspace. Use \`yard app config set <repo> <file.json>\` (project layer only) only when the person asks you to save it directly.
 - \`yard-shot url <app url>\` signs in to a team app by itself; for curl, \`yard app ticket <url>\` prints the header to send.
 
 # Merging the base branch and conflicts
@@ -425,7 +445,7 @@ export function buildPrompt(input: PromptInput): string {
 	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION, APPS_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

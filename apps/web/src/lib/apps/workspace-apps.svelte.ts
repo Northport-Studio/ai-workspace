@@ -11,6 +11,8 @@ import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { appsApi, type WorkspaceAppsSettingsDto } from "./client.ts";
 import { ConfigEditor } from "./config-editor.svelte.ts";
 import { EnvLayer } from "./env.svelte.ts";
+import { closeSettings } from "#lib/settings/tabs.ts";
+import { askToSetUpApps } from "./setup.ts";
 
 export interface RepoApps {
 	repo: string;
@@ -32,6 +34,8 @@ export class WorkspaceAppsState {
 	/** Per repository: what "Save as org default" answered. */
 	notices = $state.raw<Record<string, { tone: "info" | "red"; text: string }>>({});
 	editor = $state.raw<ConfigEditor | null>(null);
+	/** "Set up with the agent" is on its way to the workspace chat. */
+	asking = $state(false);
 	readonly env: EnvLayer;
 
 	constructor(private readonly session: WorkspaceSession) {
@@ -72,6 +76,18 @@ export class WorkspaceAppsState {
 		}
 		this.loaded = true;
 		this.env.ensure();
+	}
+
+	/** Closes the settings and asks the agent in this person's workspace chat to propose the apps, as cards. */
+	async setUpWithAgent(): Promise<void> {
+		if (this.asking) return;
+		this.asking = true;
+		try {
+			await closeSettings();
+			if (await askToSetUpApps(this.session)) this.session.toast("Asked the agent in the workspace chat to propose apps");
+		} finally {
+			this.asking = false;
+		}
 	}
 
 	async setRunner(runnerId: string | null): Promise<void> {

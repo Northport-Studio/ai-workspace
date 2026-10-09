@@ -262,8 +262,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard app reset [<repo>/<app>\|--all] [--keep-data]` | Remove an app's container, image and logs; its data too, unless `--keep-data`. |
 | `yard app logs <repo>/<app> [--tail 200] [--follow]` | The build and run log. |
 | `yard app db tables\|rows\|query <repo>/<app> …` | A database app's tables, a page of rows (`<table> [--limit] [--offset]`), or a read-only query. |
-| `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. |
-| `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. |
+| `yard app config show [<repo>]` | The resolved app configs, with the layer each comes from. In the workspace's box (no project): the workspace's apps over the org defaults, which is what every project sees. |
+| `yard app config set <repo> <file.json>` | Save an app for this project only (`{ "name", "spec" }`, or `{ "apps": [...] }`); people promote it. Agents propose apps as chat cards instead, and use this only when asked. |
 | `yard app ticket <url>` | A short-lived `x-yard-ticket` header that opens one of the project's team apps (`yard-shot` uses it by itself). |
 | `yard criteria [--project <name>]` | The spec's acceptance criteria, numbered, with a tick on the ticked ones and the commits each stored tick was verified on; the `Open:` reason under an open one; the count; and the last `yard check`. |
 | `yard criteria tick <n> [--note "<how>"]` | Tick criterion `n` in spec.md. Yard keeps the tick with the `HEAD` of each worktree in the project's directory (and the note), so it survives the runner losing its copy of spec.md, and the project's counts change at once. |
