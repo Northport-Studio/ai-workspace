@@ -40,9 +40,8 @@ describe("background work", () => {
 			await pill.waitFor(T);
 			expect(await pill.innerText()).toBe("Working in background");
 
-			// Its spec says the same: the agent is still at work, with Stop, and nothing offers to resume or give up.
-			await alex.locator("[data-view-tab='spec']").click();
-			const pane = alex.locator("[data-spec-pane]");
+			// The footer of its Spec section says the same: the agent is still at work, with Stop, and nothing offers to resume or give up.
+			const pane = alex.locator("[data-project-section='spec']");
 			const bar = pane.locator("[data-working-bar='ready'][data-working-agent='background']");
 			await bar.waitFor(T);
 			expect(await bar.innerText()).toMatch(/In background: .*sleep 6\.5/);
@@ -79,15 +78,13 @@ describe("background work", () => {
 			await row.and(alex.locator("[data-agent='background']")).waitFor(T);
 			await row.locator("button").first().click();
 			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
-			// The header has no step to offer while the work runs.
-			expect(await alex.locator("[data-project-next]").count()).toBe(0);
-			await alex.locator("[data-view-tab='spec']").click();
-			const pane = alex.locator("[data-spec-pane]");
+			// The header never has a step of its own: what can be done is in the Spec section's footer.
+			expect(await alex.locator("[data-project-header]").getByRole("button", { name: /Resume|Start work|Review changes/ }).count()).toBe(0);
+			const pane = alex.locator("[data-project-section='spec']");
 			const bar = pane.locator("[data-working-bar='ready'][data-working-agent='background']");
 			await bar.waitFor(T);
-			// No turn of the agent runs: no step of its plan spins.
-			await pane.locator("[data-plan-step]").first().waitFor(T);
-			expect(await pane.locator("[data-plan-step='running']").count()).toBe(0);
+			// No turn of the agent runs: the footer names the work left running, not a step of the plan.
+			expect(await bar.innerText()).toMatch(/In background: .*sleep 90\.5/);
 
 			await bar.getByRole("button", { name: "Stop" }).click();
 			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
@@ -113,9 +110,7 @@ describe("background work", () => {
 			await alex.locator(`[data-sidebar='left'] [data-container-row='${made.slug}'] button`).first().click();
 			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
 			// Nothing is closed, pushed or reviewed while files change.
-			expect(await alex.locator("[data-project-next]").count()).toBe(0);
-			await alex.locator("[data-view-tab='spec']").click();
-			const pane = alex.locator("[data-spec-pane]");
+			const pane = alex.locator("[data-project-section='spec']");
 			const bar = pane.locator("[data-working-bar='done'][data-working-agent='background']");
 			await bar.waitFor(T);
 			expect(await bar.innerText()).toMatch(/In background: .*sleep 90\.5, <1 min/);
@@ -129,13 +124,13 @@ describe("background work", () => {
 
 			// A viewer has nothing to press, and reads the same line.
 			await setRole(e2e, "hannah", "viewer");
-			const hannah = await e2e.open("hannah", `/:org/w/:workspace/c/${made.slug}?tab=spec`);
+			const hannah = await e2e.open("hannah", `/:org/w/:workspace/c/${made.slug}`);
 			try {
-				const line = hannah.locator("[data-spec-pane] [data-working-line='background']");
+				const line = hannah.locator("[data-project-section='spec'] [data-working-line='background']");
 				await line.waitFor(T);
 				expect(await line.innerText()).toMatch(/Agent working: In background: .*sleep 90\.5/);
-				expect(await hannah.locator("[data-spec-pane]").getByRole("button", { name: "Stop" }).count()).toBe(0);
-				expect(await hannah.locator("[data-spec-pane] [data-done-bar]").count()).toBe(0);
+				expect(await hannah.locator("[data-project-section='spec']").getByRole("button", { name: "Stop" }).count()).toBe(0);
+				expect(await hannah.locator("[data-project-section='spec'] [data-done-bar]").count()).toBe(0);
 			} finally {
 				await hannah.close();
 				await setRole(e2e, "hannah", "editor");

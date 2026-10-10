@@ -89,7 +89,7 @@ const projectRow = (page: Page, slug: string) => page.locator(`[data-sidebar='le
 /** Opens the projects panel from its rail (it floats over the board's left edge), or collapses it to the rail again. */
 async function projectsPanel(page: Page, open: boolean) {
 	const other = page.locator(`[data-projects-panel='${open ? "rail" : "open"}']`);
-	if (await other.count()) await other.getByRole("button", { name: open ? "Show projects" : "Collapse" }).click();
+	if (await other.count()) await other.getByRole("button", { name: open ? "Show the sidebar" : "Collapse the sidebar" }).click();
 	await page.locator(`[data-projects-panel='${open ? "open" : "rail"}']`).waitFor({ timeout: 5000 });
 }
 /** Pans the canvas sideways by `dx` screen px with the wheel, over a point of it with nothing on it. */
@@ -204,7 +204,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			seededProject = e2e.seeded.container!;
 			// The Add menu calls it a frame.
 			await tools(alex).locator("[data-tool='add']").click();
-			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Flow…", "Cron monitor…", "Insight…", "Environment…"]);
+			expect((await alex.locator("[data-add-menu] [data-add='group']").innerText()).trim()).toBe("Frame");
 			await alex.keyboard.press("Escape");
 			// The seeded group, from before frames, is a frame: its name and count above it, no tiles, and its two blocks drawn
 			// on the canvas inside it at their own size.
@@ -220,8 +220,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await pick(alex, ids.brief);
 			await pick(alex, ids.questions, true);
 			expect(await selectionOf(alex)).toEqual([ids.brief, ids.questions].sort());
-			// The selection bar offers it too.
-			expect(await alex.locator("[data-canvas-selection-bar]").getByRole("button", { name: "Frame" }).count()).toBe(1);
+			// The selection bar offers it too, in its "More" menu.
+			await alex.locator("[data-canvas-selection-bar] [data-selection-more]").click();
+			expect(await alex.getByRole("menu", { name: "More for the selection" }).locator("[data-selection-action='frame']").count()).toBe(1);
+			await alex.keyboard.press("Escape");
 
 			await alex.keyboard.press("Control+g");
 			// The frame is there with its name being typed.
@@ -730,96 +732,58 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		"on a project's own canvas a block made there is taken into the workspace, a group with what is inside it; a block linked from the workspace is not offered",
+		// A project has no board of its own any more, and with it "Take into workspace" (an action on that board) has no place
+		// to be pressed. What is left to check is how what the project holds is listed on its page.
+		"a project's Context section lists a block made in the project and a group made there as rows, a group once and not its members; a block linked from a board can be unlinked there, and nothing offers to take a block into the workspace",
 		journey("groups-project-take", both, async () => {
-			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}?tab=context`, WIDE);
+			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
 			try {
-				const canvas = "[data-container-canvas] [data-canvas-layer] > [data-bid]";
-				const onProject = (id: string) => project.locator(`${canvas}[data-bid="${id}"]`);
-				// The project's own board is behind "Arrange on a board" on its Context tab. The chat, minimised, leaves all of it in view.
-				await project.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
-				const chatOpen = project.locator("[data-chat-window='open']");
-				if (await chatOpen.count()) await chatOpen.getByRole("button", { name: "Minimise chat" }).click();
-				await project.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 30_000 });
-				// Made inside the project (as its agent would), clear of what is linked there.
+				const context = project.locator("[data-project-section='context']");
+				const row = (id: string) => context.locator(`[data-context-block="${id}"]`);
+				// A block linked from the board is a row, with the way to unlink it.
+				await row(ids.thread).waitFor({ timeout: 30_000 });
+				expect(await row(ids.thread).locator("[data-context-unlink]").getByRole("button").count()).toBe(1);
+				expect(await row(ids.thread).locator("[data-project-row-meta]").innerText()).not.toContain("Made in this project");
+				const before = await topCount(alex);
+				const rows = await context.locator("[data-context-block]").count();
+				// Made inside the project (as its agent would).
 				const found = projectDoc.add({ type: "note", x: 1000, y: 40, title: "", by: "Agent" }, "## Agent findings\n\nShift-range needs a visible anchor.\n");
 				const reviewed = projectDoc.add({ type: "context", x: 1000, y: 420, title: "Review notes", by: "Agent" });
 				const focus = projectDoc.add({ type: "note", x: 0, y: 0, title: "", parent: reviewed, by: "Agent" }, "**Check the focus ring**\n\nOn the last selected row.\n");
-				await project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
-				await onProject(found).waitFor({ timeout: 15_000 });
-				await onProject(reviewed).waitFor({ timeout: 15_000 });
-				await project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
+				await row(found).waitFor({ timeout: 15_000 });
+				await row(reviewed).waitFor({ timeout: 15_000 });
+
+				// The note: its kind, its title, and where it is from. It is not linked, so there is nothing to unlink.
+				expect(await row(found).locator("[data-project-row-kind]").innerText()).toBe("Note");
+				expect(await row(found).locator("[data-project-row-title]").innerText()).toBe("Agent findings");
+				expect(await row(found).locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+				expect(await row(found).locator("[data-context-unlink]").count()).toBe(0);
+				// The group is one row; the block inside it has none of its own.
+				expect(await row(reviewed).locator("[data-project-row-kind]").innerText()).toBe("Group");
+				expect(await row(reviewed).locator("[data-project-row-title]").innerText()).toBe("Review notes");
+				expect(await row(reviewed).locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+				expect(await row(focus).count()).toBe(0);
+				expect(await context.locator("[data-context-block]").count()).toBe(rows + 2);
+
+				// Nothing on the page takes a block into the workspace, and the board has neither of them.
+				expect(await project.getByRole("button", { name: /Take into workspace/ }).count()).toBe(0);
+				expect(await project.locator("[data-view='container'] [data-canvas], [data-container-canvas]").count()).toBe(0);
 				expect(await byId(alex, found).count()).toBe(0);
-				const pickOn = async (id: string) => {
-					const at = (await onProject(id).locator("[data-group-title]").count()) ? await frameGrip(onProject(id)) : await grip(onProject(id));
-					await project.mouse.click(at.x, at.y);
-				};
-				const actions = (id: string) => project.locator(`[data-container-canvas] [data-canvas-layer] > :is([data-bid="${id}"], [data-frame-bar="${id}"])`).getByRole("toolbar", { name: "Block actions" });
-
-				// A block linked from the workspace is there already: it can be unlinked, not taken.
-				await pickOn(ids.thread);
-				const linked = await blockActionNames(actions(ids.thread));
-				expect(linked).toContain("Unlink");
-				expect(linked).not.toContain("Take into workspace");
-
-				// The note made here: it asks, and Cancel leaves the workspace alone.
-				const before = await topCount(alex);
-				await pickOn(found);
-				expect(await blockActionNames(actions(found))).toEqual(["Edit", "Ask the agent", "Comment", "Take into workspace", "Delete…"]);
-				await blockAction(actions(found), "Take into workspace");
-				const take = dialog(project, 'Take "Agent findings" into the workspace?');
-				await take.waitFor({ timeout: 5000 });
-				expect(await take.innerText()).toContain("It is copied onto the workspace canvas, files included, into a free place. This project keeps its own copy.");
-				await take.getByRole("button", { name: "Cancel" }).click();
-				await take.waitFor({ state: "detached", timeout: 5000 });
+				expect(await byId(alex, reviewed).count()).toBe(0);
 				expect(await topCount(alex)).toBe(before);
-				expect(await byId(alex, found).count()).toBe(0);
 
-				await blockAction(actions(found), "Take into workspace");
-				await take.waitFor({ timeout: 5000 });
-				await take.getByRole("button", { name: "Take into workspace" }).click();
-				await take.waitFor({ state: "detached", timeout: 15_000 });
-				await toast(project, '"Agent findings" is on the workspace canvas now. This project keeps its own copy.').waitFor({ timeout: 15_000 });
-				for (const page of both()) {
-					await until("the block is on the workspace canvas", () => byId(page, found).count(), (n) => n === 1, 15_000);
-					await until("with its text", () => byId(page, found).innerText(), (t) => t.includes("Agent findings") && t.includes("Shift-range needs a visible anchor."));
-					expect(await topCount(page)).toBe(before + 1);
-				}
-				// In a free place: it lies on no other block of the workspace canvas.
-				const mine = await alex.locator(`${TOP_BLOCKS}[data-bid="${found}"]`).evaluate((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top), w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight }));
-				const others = await alex.locator(TOP_BLOCKS).evaluateAll((els, id) => els.filter((el) => el.getAttribute("data-bid") !== id).map((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top), w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight })), found);
-				expect(others.filter((o) => mine.x < o.x + o.w && mine.x + mine.w > o.x && mine.y < o.y + o.h && mine.y + mine.h > o.y)).toEqual([]);
-				// It is still on the project's canvas, and the runner holds it in both places.
-				expect(await onProject(found).count()).toBe(1);
-				await until("the runner has the note in the workspace and in the project", () => runnerFiles("**/canvas/*.md"), (all) => all.filter((c) => c.includes("Agent findings")).length === 2, 15_000);
-
-				// A group, from its action bar: it comes with what is inside it, still grouped.
-				await pickOn(reviewed);
-				await blockAction(actions(reviewed), "Take into workspace");
-				const takeGroup = dialog(project, 'Take "Review notes" into the workspace?');
-				await takeGroup.waitFor({ timeout: 5000 });
-				expect(await takeGroup.innerText()).toContain("The group and the 1 block inside it are copied onto the workspace canvas");
-				await takeGroup.getByRole("button", { name: "Take into workspace" }).click();
-				for (const page of both()) {
-					await until("the group is on the workspace canvas", () => byId(page, reviewed).count(), (n) => n === 1, 15_000);
-					await until("with its block inside it, drawn in it", () => members(page, reviewed).allInnerTexts(), (t) => t.length === 1 && t[0]!.includes("Check the focus ring"), 15_000);
-					expect(await byId(page, focus).getAttribute("data-frame-member")).toBe(reviewed);
-					expect(await topCount(page)).toBe(before + 2);
-				}
-
-				// Taken again after it changed here: the workspace's block is updated where it is, not added a second time.
-				const at = await posOf(alex, reviewed);
-				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
-				await until("the project shows the new name", () => onProject(reviewed).locator("[data-group-title]").getAttribute("data-group-title"), (t) => t === "Review notes · round 2");
+				// The note opens over the page, with its text.
+				await row(found).locator("[data-project-row-open]").click();
+				const pane = project.locator("[data-expand-pane]");
+				await pane.waitFor({ timeout: 15_000 });
+				await until("the note's text", () => pane.innerText(), (t) => t.includes("Shift-range needs a visible anchor."), 15_000);
 				await project.keyboard.press("Escape");
-				await pickOn(reviewed);
-				await blockAction(actions(reviewed), "Take into workspace");
-				const again = dialog(project, 'Take "Review notes · round 2" into the workspace?');
-				await again.waitFor({ timeout: 5000 });
-				await again.getByRole("button", { name: "Take into workspace" }).click();
-				for (const page of both()) await until("the workspace's frame has the new name", () => titleOfFrame(page, reviewed), (t) => t === "Review notes · round 2", 15_000);
-				expect(await posOf(alex, reviewed)).toEqual(at);
-				expect(await topCount(alex)).toBe(before + 2);
+				await pane.waitFor({ state: "detached", timeout: 15_000 });
+
+				// Renamed in the project: the row says the new name.
+				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
+				await until("the row shows the new name", () => row(reviewed).locator("[data-project-row-title]").innerText(), (t) => t === "Review notes · round 2", 15_000);
+				expect(await topCount(alex)).toBe(before);
 			} catch (err) {
 				await snapshotFailure("groups-project-take-project", [project]);
 				throw err;
@@ -1172,8 +1136,13 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			await alex.unroute("**/v1/workspaces/*/repos");
 
 			// A second placeholder for a repository that is on the canvas already: it goes, and that block is shown.
+			// The chat column is put away meanwhile: by now the board has no free place this size beside it.
+			const chatHead = alex.locator("[data-chat-window='open'][data-chat-docked] [data-chat-header]");
+			const hadChat = (await chatHead.count()) > 0;
+			if (hadChat) await chatHead.getByRole("button", { name: "Minimise chat" }).click();
 			const second = workspaceDoc.add({ type: "setup", kind: "repo", ...(await freePlace(alex)) });
 			await byId(alex, second).waitFor({ timeout: 10_000 });
+			if (hadChat) await alex.locator("[data-canvas-dock] [data-chat-bar]").getByRole("button", { name: /^Open chat/ }).click();
 			await until("its list loaded", () => byId(alex, second).getByRole("button", { name: /northport\// }).count(), (n) => n === 2);
 			await byId(alex, second).getByRole("button", { name: /northport\/design-system/ }).click();
 			for (const page of both()) await until("the second placeholder is gone", () => byId(page, second).count(), (n) => n === 0, 15_000);
@@ -1298,18 +1267,12 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			expect((await pill(hannah).innerText()).trim()).toBe("Runner offline, read-only");
 			expect(await cursorOf(hannah.locator("[data-canvas-surface]"))).toBe("not-allowed");
 
-			// A project's own canvas says it too, and is as read-only.
-			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}?tab=context`, WIDE);
-			await project.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
-			await pill(project).waitFor({ timeout: 20_000 });
-			expect((await pill(project).innerText()).trim()).toBe("Runner offline, read-only");
-			expect(await cursorOf(project.locator("[data-container-canvas] [data-canvas-surface]"))).toBe("not-allowed");
-			const projectCanvas = await boxOf(project.locator("[data-container-canvas] [data-canvas-area]"));
-			const projectPill = await boxOf(pill(project));
-			expect(Math.abs(projectPill.x + projectPill.width / 2 - (projectCanvas.x + projectCanvas.width / 2))).toBeLessThanOrEqual(1);
-			// Beside or under the controls, never on them.
-			const zoomBox = await boxOf(project.locator("[data-container-canvas]").getByRole("group", { name: "Zoom" }));
-			expect(projectPill.x + projectPill.width <= zoomBox.x || projectPill.y >= zoomBox.y + zoomBox.height).toBe(true);
+			// A project has no board: its page says the runner is offline in a banner over its sections, and nothing can be added to it.
+			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
+			await project.locator("[data-project-page]").waitFor({ timeout: 20_000 });
+			await project.locator("[data-project-page]").getByText("The runner is offline. This is the project as it was last known; nothing can be started or changed until the runner is back.").waitFor({ timeout: 20_000 });
+			expect(await pill(project).count()).toBe(0);
+			expect(await project.locator("[data-view='container'] [data-canvas]").count()).toBe(0);
 			await project.context().close();
 
 			await e2e.stack.runner.start();

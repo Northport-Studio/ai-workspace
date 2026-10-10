@@ -96,7 +96,7 @@ describe("the workspace chat", () => {
 			// Optimistic: the composer empties at once.
 			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
 			await alex.waitForSelector("[data-chat-message='user'] >> text=Part one", T);
-			expect(await alex.locator(`${SIDEBAR} >> text=/^Context: /`).last().innerText()).toContain("Bulk select");
+			expect(await alex.locator(`${SIDEBAR} [data-chat-composer-area]`).innerText()).toContain("Bulk select");
 
 			await alex.waitForSelector("[data-chat-streaming]", T);
 			const lengths = await sample(alex, 15_000);

@@ -98,7 +98,9 @@ describe("the merge queue", () => {
 			await showProjects(other);
 			const otherRow = other.locator(`[data-sidebar='left'] [data-container-row='${project.slug}']`);
 			await otherRow.waitFor(T);
-			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}?tab=spec`), { waitUntil: "domcontentloaded" });
+			// The project's page: the Done bar is the footer of its Spec section.
+			await alex.goto(e2e.baseUrl + e2e.path(`/:org/w/:workspace/c/${project.slug}`), { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-project-section='spec'] [data-spec-actions] [data-done-bar]").waitFor(T);
 			await row(project.slug).waitFor(T);
 			expect(await row(project.slug).getAttribute("data-merge-queue-state")).toBeNull();
 
