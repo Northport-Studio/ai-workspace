@@ -5,7 +5,7 @@ description: Put web pages on the board as preview cards, or show the live page 
 section: How-to
 group: Plan on the board
 order: 4
-updated: 2026-10-08
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/canvas/LinkDialog.svelte
   - apps/web/src/lib/canvas/blocks/Link.svelte
@@ -46,7 +46,8 @@ the card does the same.
 
 Choose **Show page** from the block's **…** menu to show the page itself,
 live, inside the block. The block grows to a useful size and you can resize
-it like any other. A slim bar above the page shows the site, its address and
+it like any other. Where the larger block would lie over its neighbours, it
+moves to the nearest free place instead. A slim bar above the page shows the site, its address and
 **Open**. **Show card** turns it back into a card.
 
 Which one a block shows is saved with the block, so everyone in the

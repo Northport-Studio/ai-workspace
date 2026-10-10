@@ -1863,10 +1863,14 @@ export class CanvasState {
 		if (this.readOnly || block?.type !== "link" || (block.view ?? "card") === view) return;
 		const patch: Partial<BlockOf<"link">> =
 			view === "web" ? { view, w: Math.max(block.w, WEB_VIEW_SIZE.w), h: Math.max(block.h ?? 0, WEB_VIEW_SIZE.h) } : { view: undefined, h: undefined };
+		// The page takes more room than its card did. Where that would lie over its neighbours (which could then not be
+		// pressed), the block goes to the free place nearest to where it is; with room around it, it stays.
+		const spot = view === "web" && !block.parent ? this.#spot(patch.w ?? block.w, patch.h ?? WEB_VIEW_SIZE.h, undefined, { x: block.x, y: block.y }, new Set([blockId])) : null;
+		if (spot && (spot.x !== block.x || spot.y !== block.y)) Object.assign(patch, spot);
 		if (!this.#edit((doc) => void updateBlock(doc, blockId, patch as Partial<Block>, this.#origin), view === "web" ? "show page" : "show card")) return;
 		if (view !== "web") return;
-		// The page takes more room than its card did: what it took is brought into view.
-		if (!block.parent) this.#reveal({ x: block.x, y: block.y, w: patch.w ?? block.w, h: patch.h ?? WEB_VIEW_SIZE.h });
+		// What it took is brought into view.
+		if (!block.parent) this.#reveal({ x: spot?.x ?? block.x, y: spot?.y ?? block.y, w: patch.w ?? block.w, h: patch.h ?? WEB_VIEW_SIZE.h });
 		if (block.frameable === undefined) void this.previewLink(blockId);
 	}
 
@@ -2160,6 +2164,9 @@ export class CanvasState {
 		}, label);
 		if (!ok || !block) return null;
 		this.select([(block as Block).id]);
+		// The nearest free place can be past the edge of a crowded view: a block that was not put at a point is brought
+		// into view, with the room its action bar takes above it.
+		if (!at && !(block as Block).parent && this.size.w > 0) this.#reveal(this.rectOf(block));
 		return block;
 	}
 

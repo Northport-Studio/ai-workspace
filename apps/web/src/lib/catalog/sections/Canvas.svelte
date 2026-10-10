@@ -1127,11 +1127,12 @@
 	</div>
 </Demo>
 
-<Demo name="SelectionBar" note="a selection on a board: Pin, Prototype, Create spec and the one primary, Start work; without Prototype; everything selected is pinned (Unpin); with a More menu (Frame, Show on sheet); with Group; disabled; where nothing starts work, Create spec is the primary; docked across a narrow board" surface="canvas">
+<Demo name="SelectionBar" note="a selection on a board: Pin, Prototype, Create spec and the one primary, Start work; without Prototype; everything selected is pinned (Unpin); with a More menu (Frame, Show on sheet); with Group; disabled; where nothing starts work, Create spec is the primary; docked across a narrow board; on a phone, one row with the other buttons in More" surface="canvas">
 	<SelectionBar count={2} summary="Folder sharing requests, Support thread #4502" onpin={() => (lastAction = "pin")} onprototype={() => (lastAction = "prototype")} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
 	<SelectionBar count={1} summary="northport/atlas" onpin={() => (lastAction = "unpin")} pinLabel="Unpin" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
 	<SelectionBar count={3} summary="Header typo, UI rules, hannah-sketch.png" onpin={() => (lastAction = "pin")} actions={[{ id: "frame", label: "Frame" }, { id: "show-on-sheet", label: "Show on sheet", menu: true }]} onaction={(id) => (lastAction = `selection: ${id}`)} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
 	<SelectionBar docked count={2} summary="Header typo, UI rules" onpin={() => (lastAction = "pin")} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
+	<div class="w-[358px] max-w-full"><SelectionBar docked compact count={2} summary="Header typo, UI rules" onpin={() => (lastAction = "pin")} onprototype={() => (lastAction = "prototype")} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} /></div>
 	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar
 		count={4}

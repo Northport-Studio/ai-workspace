@@ -228,7 +228,7 @@
 							value={newName}
 							placeholder="new-repo-name"
 							disabled={createBusy}
-							class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-2.5 font-mono text-small text-fg placeholder:text-fg-muted"
+							class="h-11 min-w-0 flex-1 rounded-control border border-line-strong bg-bg px-2.5 font-mono text-small text-fg placeholder:text-fg-muted"
 							oninput={(event) => onnewname?.(event.currentTarget.value)}
 							onkeydown={(event) => {
 								if (event.key !== "Enter") return;
@@ -239,7 +239,7 @@
 						<button
 							type="button"
 							disabled={createBusy || !newName.trim()}
-							class="inline-flex h-9 flex-none items-center gap-2 whitespace-nowrap rounded-control border border-accent bg-accent px-3.5 text-body font-medium text-accent-contrast transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover disabled:opacity-60"
+							class="inline-flex h-11 flex-none items-center gap-2 whitespace-nowrap rounded-control border border-accent bg-accent px-3.5 text-body font-medium text-accent-contrast transition-colors duration-150 hover:border-accent-hover hover:bg-accent-hover disabled:opacity-60"
 							onclick={() => oncreate?.()}
 						>
 							{#if createBusy}<Spinner size={14} tone="current" />Creating…{:else}Create{/if}

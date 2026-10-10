@@ -597,9 +597,10 @@
 				{#if specOpen && status}
 					{@const side = specBeside}
 					<!-- The opened spec: along the right of the page, beside the sections (the whole page where that would be too narrow). -->
+					<!-- A block referenced in it opens in a window over the page: the spec stays opened, and the sections beside it go to Context. -->
 					<div class={["absolute inset-y-0 right-0 z-30 flex", !side && "left-0"]} style={side ? `width:${SPEC_WIDTH}px` : undefined} data-spec-opened={specOpen}>
 						<SpecPanel variant={side ? "side" : "full"} project={{ label: status.label, tone: status.tone }} where={`~/${container.slug}/spec.md`} class="min-w-0 flex-1" onclose={closeSpec}>
-							<div class="pl-5"><SpecPane {session} {view} {container} oncanvas={() => void goto(projectPageHref(base, slug, { section: "context" }))} onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)} /></div>
+							<div class="pl-5"><SpecPane {session} {view} {container} oncanvas={() => void goto(projectPageHref(base, slug, { open: specOpen ?? "spec", section: "context" }), { reset: false })} onfile={(path, repo) => goto(`${hrefFor("files", repo)}${path ? `&path=${encodeURIComponent(path)}` : ""}`)} /></div>
 							{#snippet extra()}
 								<ProjectProgress {container} onanswer={() => session.layout?.setChat("open")} />
 							{/snippet}

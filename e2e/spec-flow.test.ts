@@ -1557,6 +1557,10 @@ describe("the spec is a block editor that points at the project's blocks and fil
 			await doc(alex).locator(`:scope > [data-reference='block'][data-target='${briefId}'] [data-reference-card]`).click();
 			await alex.locator("[data-expand-pane] [data-expand-close]").first().waitFor(T);
 			await alex.keyboard.press("Escape");
+			// Esc closes the note alone: the spec it was opened from is still there, with the caret given back to it.
+			await alex.locator("[data-expand-pane]").waitFor({ state: "detached", ...T });
+			await alex.waitForURL(/[?&]open=spec/, T);
+			expect(await alex.locator("[data-spec-opened='spec'] [data-spec-pane]").count()).toBe(1);
 		}),
 		120_000,
 	);

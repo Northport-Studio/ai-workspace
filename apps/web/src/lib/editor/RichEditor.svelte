@@ -646,7 +646,9 @@
 		marks = { bold: instance.isActive("bold"), italic: instance.isActive("italic"), code: instance.isActive("code"), link: instance.isActive("link") };
 		if (linkOpen) return;
 		const { from, to, empty: collapsed } = instance.state.selection;
-		if (collapsed || !instance.isFocused) {
+		// Bold, italic, code and link are for text: a selected card or picture (a reference, an image) has none to format,
+		// and the menu would lie over the line above it.
+		if (collapsed || !instance.isFocused || instance.state.selection instanceof NodeSelection) {
 			bubble = null;
 			return;
 		}

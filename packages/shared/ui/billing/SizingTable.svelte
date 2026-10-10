@@ -23,7 +23,9 @@
 	let { rows, label = "What your server needs" }: Props = $props();
 </script>
 
-<div class="overflow-x-auto" data-sizing-table>
+<!-- On a phone the table is wider than the page and scrolls sideways: a region the keyboard reaches too. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="overflow-x-auto" role="region" aria-label={label} tabindex="0" data-sizing-table>
 	<table class="w-full min-w-[320px] border-collapse text-left" aria-label={label}>
 		<thead>
 			<tr class="border-b border-line text-small text-fg-muted">

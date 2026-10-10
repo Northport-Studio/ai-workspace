@@ -536,6 +536,7 @@
 		<div class="relative z-20 flex flex-none" data-canvas-selection-bar="docked">
 			<SelectionBar
 				docked
+				compact={viewport.phone}
 				count={selected.length}
 				pinned={pinnedCount}
 				{summary}

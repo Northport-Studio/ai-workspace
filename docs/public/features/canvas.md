@@ -175,7 +175,9 @@ While blocks are selected, a bar at the bottom says how many ("3 blocks
 selected"). It is centred on the board, or on the room left of the chat
 while the chat lies over the board. With nothing selected there is no bar.
 On a window narrower than 900px it is a strip across the bottom of the
-board, above the chat.
+board, above the chat. On a phone the strip is one row: the count, **…**
+and **Start work**. Pin, Prototype, Frame and Create spec are at the top of
+the **…** menu there.
 
 - **Pin** makes the selection part of every chat message and every new
   project of the workspace. It reads **Unpin** when everything selected is

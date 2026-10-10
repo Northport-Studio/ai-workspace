@@ -181,6 +181,8 @@ describe("the Files view of the workspace", () => {
 			await page.locator("[data-canvas]").focus();
 			await page.keyboard.press("Control+z");
 			await until("the block is undone", () => topCount(page), (n) => n === before);
+			// The board shows the older state before the runner has answered; Redo is offered once it has (it does nothing until then).
+			await page.locator("[data-tool='redo']:not([disabled])").waitFor(T);
 			await page.keyboard.press("Control+Shift+z");
 			await until("the block is back", () => topCount(page), (n) => n === before + 1);
 

@@ -30,9 +30,13 @@
 	const FIRST = "first";
 	const KIND = { flow: "Flow", cron: "Cron", environment: "Environment" } as const;
 	let outputsState = $state.raw<OutputsState | null>(null);
+	// By value: the workspace and the project are read again whenever anything about them changes (a sync, the agent's
+	// state), and a list made anew for that would go back to "Loading" and forget what was unticked.
+	const workspaceId = $derived(session.workspace?.id);
+	const projectId = $derived(containerId);
 	$effect(() => {
-		const ws = session.workspace?.id;
-		const id = containerId;
+		const ws = workspaceId;
+		const id = projectId;
 		if (!ws) return;
 		const next = untrack(() => new OutputsState(ws, id));
 		outputsState = next;

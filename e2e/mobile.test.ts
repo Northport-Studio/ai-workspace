@@ -114,6 +114,22 @@ test(
 		await until("the row's block is selected", () => selectionOf(p), (ids) => ids.join() === brief);
 		await until("the selection bar says so", () => p.locator("[data-canvas-selection-bar='docked']").innerText().catch(() => ""), (t) => t.includes("1 block selected"));
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
+		// On a phone the bar is one row: the count, "More" and the one primary. Pin, Prototype and Create spec are in "More".
+		const bar = p.locator("[data-canvas-selection-bar='docked']");
+		expect((await bar.locator("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? el.textContent?.trim()))).join()).toBe("More for the selection,Start work");
+		const [more, start] = [await boxOf(bar.locator("[data-selection-more]")), await boxOf(bar.getByRole("button", { name: "Start work" }))];
+		expect(Math.abs(more.y + more.height / 2 - (start.y + start.height / 2))).toBeLessThan(2);
+		expect((await boxOf(bar)).height).toBeLessThanOrEqual(64);
+		await bar.locator("[data-selection-more]").tap();
+		const moreMenu = p.getByRole("menu", { name: "More for the selection" });
+		await moreMenu.waitFor({ timeout: 10_000 });
+		expect((await moreMenu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).slice(0, 3)).toEqual(["Pin", "Prototype", "Create spec"]);
+		// "Pin" from there pins the block, and the menu then offers "Unpin"; that puts it back as it was.
+		await moreMenu.locator("[data-selection-pin]").tap();
+		await bar.locator("[data-selection-more]").tap();
+		await until("the menu offers Unpin", () => moreMenu.locator("[data-selection-pin]").innerText().catch(() => ""), (t) => t.trim() === "Unpin");
+		await moreMenu.locator("[data-selection-pin]").tap();
+		await moreMenu.waitFor({ state: "detached", timeout: 10_000 });
 		// A section folds from its heading.
 		const firstSection = list.locator("section[data-list-section]").first();
 		await firstSection.locator("[data-list-section-toggle]").tap();

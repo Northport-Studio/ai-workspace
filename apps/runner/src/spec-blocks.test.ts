@@ -132,6 +132,8 @@ describe("spec blocks", () => {
 		await until(() => existsSync(join(requests, "spec1.result.json")), 20_000, "the runner's answer");
 		const result = JSON.parse(readFileSync(join(requests, "spec1.result.json"), "utf8")) as { ok: boolean; blockId: string; connected: number };
 		expect(result).toMatchObject({ ok: true, connected: 1 });
+		// The runner answers once its own copy of the board has the block; the API's copy follows over the link.
+		await until(() => rooms().read(board(), runner.runnerId, (doc) => getBlock(doc, result.blockId)?.type === "spec" && readEdges(doc).some((e) => e.from === result.blockId)), 20_000, "the block and its line to reach the API's copy of the board");
 		const seen = await rooms().read(board(), runner.runnerId, (doc) => ({ block: getBlock(doc, result.blockId), text: fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(result.blockId))), edges: readEdges(doc), files: readBlocks(doc).filter((b) => (b as { file?: string }).file === "canvas/export-spec.md").length }));
 		expect(seen.block).toMatchObject({ type: "spec", title: "Export as CSV", file: "canvas/export-spec.md" });
 		expect(seen.text).toContain("- [ ] A CSV downloads");
