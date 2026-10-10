@@ -86,6 +86,18 @@ below (the number in brackets is how those checks refer to it).
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Monitors, the rest
+
+Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
+
+- One-shot questions (insights "ask", incident drafts) need a Claude Code account: Codex and Cursor CLIs cannot run with every tool off yet, so `askOnce` refuses them with `agent_unsupported`. Capture a no-tools run of each (`__fixtures__/`) to add them.
+- An existing workspace box gets `yard-check` only once its image is rebuilt from the new box context (runner 0.22.0); until then a run fails with "the check ended without a result". The runner could restart idle workspace boxes after an image update.
+- File bodies (`bodyType: file`) and multipart uploads in steps; Internalize stored them in R2.
+- Runner-provided environments (values that live only on the runner, `runner_provided` in Internalize), multi-region runs, SLOs and burn rates, OpenAPI contract drift, escalation policies and on-call: out of scope for the first round.
+- Insight sources other than PostgreSQL, time-range pickers on time-series cards, and a card refined by a follow-up question (Internalize's refinement prompt).
+- A monitor of a workspace whose runner moved keeps its history; runs recorded while the runner was offline are inconclusive, never retried later.
+- The rate limiter for pings and webhooks records each one in `auth_attempt`: fine for a few hundred pings a minute, a sliding window in memory (per process) would scale further.
+
 ### Test baselines, the rest
 
 - Baselines run in the workspace's own box, which shares its memory limit with everything else there; a box of their own, with more memory, would keep a large suite from being killed (and from slowing the workspace's terminals).
