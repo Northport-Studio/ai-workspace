@@ -5,7 +5,7 @@ import { journey, openCanvas, showProjects } from "./helpers.ts";
 
 /**
  * Background work: the agent ends its turn with commands still running in the project's container. The project
- * reads "Working in background" (its row and its header, with the command), the chat lists each command with a
+ * reads "Working in background" (its row, its header and its spec's working bar, with the command), the chat lists each command with a
  * Stop button, and once the last one ends the agent resumes by itself and the project moves on to Done.
  */
 let e2e: E2E;
@@ -40,6 +40,16 @@ describe("background work", () => {
 			await pill.waitFor(T);
 			expect(await pill.innerText()).toBe("Working in background");
 
+			// Its spec says the same: the agent is still at work, with Stop, and nothing offers to resume or give up.
+			await alex.locator("[data-view-tab='spec']").click();
+			const pane = alex.locator("[data-spec-pane]");
+			const bar = pane.locator("[data-working-bar='ready'][data-working-agent='background']");
+			await bar.waitFor(T);
+			expect(await bar.innerText()).toMatch(/In background: .*sleep 6\.5/);
+			await bar.getByRole("button", { name: "Stop" }).waitFor(T);
+			expect(await pane.locator("[data-spec-stopped]").count()).toBe(0);
+			for (const name of ["Resume", "Back to draft", "Mark done"]) expect(await pane.getByRole("button", { name }).count()).toBe(0);
+
 			// The chat lists both commands with how long they run; Stop ends only the one it is on.
 			const list = alex.locator("[data-sidebar='right'] [data-chat-background='running']");
 			await list.locator("[data-background-process]").nth(1).waitFor(T);
@@ -53,7 +63,37 @@ describe("background work", () => {
 			await until("the row says Done", () => row.locator("[data-status-label]").innerText(), (text) => text === "Done", 60_000);
 			await alex.locator("[data-sidebar='right'] [data-chat-message='system']").filter({ hasText: "The background work ended" }).waitFor(T);
 			expect(await alex.locator("[data-sidebar='right'] [data-chat-background]").count()).toBe(0);
+			await pane.locator("[data-done-bar]").waitFor(T);
+			expect(await pane.locator("[data-working-bar]").count()).toBe(0);
 		}),
 		180_000,
+	);
+
+	test(
+		"Stop in the spec ends the work left running, and the project is back to draft",
+		journey("background", () => [alex], async () => {
+			const made = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, {
+				json: { title: "Long suite", flow: "direct", instructions: "Long suite\n@@todo Start the suite\n@@todo Read the result\n@@step 1\n@@bg sleep 90.5\n@@say The suite runs in the background.", blockIds: [], repos: [] },
+			});
+			const row = alex.locator(`[data-sidebar='left'] [data-container-row='${made.slug}']`);
+			await row.and(alex.locator("[data-agent='background']")).waitFor(T);
+			await row.locator("button").first().click();
+			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
+			// The header has no step to offer while the work runs.
+			expect(await alex.locator("[data-project-next]").count()).toBe(0);
+			await alex.locator("[data-view-tab='spec']").click();
+			const pane = alex.locator("[data-spec-pane]");
+			const bar = pane.locator("[data-working-bar='ready'][data-working-agent='background']");
+			await bar.waitFor(T);
+			// No turn of the agent runs: no step of its plan spins.
+			await pane.locator("[data-plan-step]").first().waitFor(T);
+			expect(await pane.locator("[data-plan-step='running']").count()).toBe(0);
+
+			await bar.getByRole("button", { name: "Stop" }).click();
+			await alex.waitForSelector("[data-view='container'][data-container-status='draft']", T);
+			await until("nothing is left running", () => e2e.api<{ agentState: string; background: { state: string }[] }>("alex", `/v1/containers/${made.id}`), (c) => c.agentState === "idle" && c.background.every((p) => p.state !== "running"));
+			expect(await pane.locator("[data-working-bar]").count()).toBe(0);
+		}),
+		90_000,
 	);
 });
