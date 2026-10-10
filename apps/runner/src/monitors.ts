@@ -2,6 +2,7 @@ import type { FlowRunResult, StepResult } from "@yard/shared/contract";
 import type { MethodResult, runnerMethods } from "@yard/shared/protocol";
 import type { z } from "zod";
 import type { BoxDriver, BoxSpec } from "./box/driver.ts";
+import { boxToolFile } from "./box/context.ts";
 import { redact, unredact } from "./log.ts";
 import { RpcError } from "./rpc.ts";
 
@@ -44,9 +45,26 @@ type Line =
 	| { type: "tables"; tables: unknown }
 	| { type: "error"; message: string };
 
-/** Runs `yard-check <mode>` with `job` on stdin, handing each output line to `onLine` as it arrives. */
+/**
+ * Runs `yard-check <mode>` with `job` on stdin, handing each output line to `onLine` as it arrives. A box started
+ * from an image built before `yard-check` existed does not have it: the runner then hands it the bundle inline
+ * (`bun -e`), from its own embedded copy, until the box is started again from a current image.
+ */
 async function runCheck(driver: BoxDriver, spec: BoxSpec, mode: "flow" | "sql", job: unknown, timeoutMs: number, onLine: (line: Line) => void): Promise<number> {
-	const handle = driver.exec(spec, ["bun", `${driver.toolsDir}/yard-check.js`, mode], { stdin: JSON.stringify(job) });
+	let heard = false;
+	const listen = (line: Line) => {
+		heard = true;
+		onLine(line);
+	};
+	const first = await runOnce(driver, spec, ["bun", `${driver.toolsDir}/yard-check.js`, mode], job, timeoutMs, listen);
+	if (heard || first.code === 0 || !/not found|no such file|cannot find/i.test(first.stderr)) return first.code;
+	const bundled = boxToolFile("yard-check.js");
+	if (!bundled) return first.code;
+	return (await runOnce(driver, spec, ["bun", "-e", await Bun.file(bundled).text(), mode], job, timeoutMs, listen)).code;
+}
+
+async function runOnce(driver: BoxDriver, spec: BoxSpec, argv: string[], job: unknown, timeoutMs: number, onLine: (line: Line) => void): Promise<{ code: number; stderr: string }> {
+	const handle = driver.exec(spec, argv, { stdin: JSON.stringify(job) });
 	let timedOut = false;
 	const timer = setTimeout(() => {
 		timedOut = true;
@@ -80,9 +98,9 @@ async function runCheck(driver: BoxDriver, spec: BoxSpec, mode: "flow" | "sql", 
 			}
 		}
 		const code = await handle.exited;
-		await stderr;
+		const errText = await stderr;
 		if (timedOut) throw new RpcError("monitor_timeout", `the check ran longer than ${Math.round(timeoutMs / 1000)} s`);
-		return code;
+		return { code, stderr: errText.slice(-2000) };
 	} finally {
 		clearTimeout(timer);
 	}

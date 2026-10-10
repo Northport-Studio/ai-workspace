@@ -173,7 +173,8 @@ async function sql(job: SqlJob): Promise<void> {
 	}
 }
 
-const mode = process.argv[2];
+// `bun yard-check.js flow` or, from a box built before it existed, `bun -e <bundle> flow` (the argument moves up one).
+const mode = process.argv.slice(1).find((a) => a === "flow" || a === "sql");
 let secrets: string[] = [];
 try {
 	const job = JSON.parse(await readStdin());

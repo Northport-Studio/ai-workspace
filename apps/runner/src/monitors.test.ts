@@ -93,3 +93,16 @@ describe("monitor.run", () => {
 		expect(result.steps[0]!.index).toBe(1);
 	});
 });
+
+describe("a box built before yard-check", () => {
+	test("gets the check inline from the runner's own copy", async () => {
+		const old = new ProcessDriver(true, { toolsDir: join(base, "no-tools-here") });
+		const result = await runMonitor(
+			old,
+			spec,
+			{ workspaceId: "ws_t", runId: "frn_old", steps: [step("a", "/ok")], env: { HOST: `http://127.0.0.1:${target.port}`, KEY: "k" }, secretNames: [], allowPrivate: true, timeoutMs: 30_000 },
+			() => {},
+		);
+		expect(result.status).toBe("passed");
+	});
+});

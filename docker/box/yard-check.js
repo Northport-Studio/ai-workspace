@@ -1728,7 +1728,7 @@ async function sql2(job) {
     await client.close({ timeout: 1 }).catch(() => {});
   }
 }
-var mode = process.argv[2];
+var mode = process.argv.slice(1).find((a) => a === "flow" || a === "sql");
 var secrets = [];
 try {
   const job = JSON.parse(await readStdin());

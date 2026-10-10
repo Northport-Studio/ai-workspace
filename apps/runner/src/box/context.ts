@@ -41,6 +41,9 @@ const BOX_FILES: Record<string, string> = {
 	"yard-check.js": checkTool as string,
 };
 
+/** The runner's own copy of a box tool (a path to read it from), e.g. `yard-check.js` for boxes built before it. */
+export const boxToolFile = (name: string): string | null => BOX_FILES[name] ?? null;
+
 /**
  * Writes the box build context to `dir` (replacing what was there) and
  * returns it. Mode 0644 so Docker's build context can read the files

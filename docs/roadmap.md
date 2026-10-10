@@ -91,7 +91,7 @@ below (the number in brackets is how those checks refer to it).
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
 
 - One-shot questions (insights "ask", incident drafts) need a Claude Code account: Codex and Cursor CLIs cannot run with every tool off yet, so `askOnce` refuses them with `agent_unsupported`. Capture a no-tools run of each (`__fixtures__/`) to add them.
-- An existing workspace box gets `yard-check` only once its image is rebuilt from the new box context (runner 0.22.0); until then a run fails with "the check ended without a result". The runner could restart idle workspace boxes after an image update.
+- A workspace box started from an image older than runner 0.22.0 has no `/opt/yard/yard-check.js`: the runner then passes its own copy inline (`bun -e`, about 57 KB on the command line) until the box starts again from a current image.
 - File bodies (`bodyType: file`) and multipart uploads in steps; Internalize stored them in R2.
 - Runner-provided environments (values that live only on the runner, `runner_provided` in Internalize), multi-region runs, SLOs and burn rates, OpenAPI contract drift, escalation policies and on-call: out of scope for the first round.
 - Insight sources other than PostgreSQL, time-range pickers on time-series cards, and a card refined by a follow-up question (Internalize's refinement prompt).
