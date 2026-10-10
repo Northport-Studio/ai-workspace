@@ -45,3 +45,7 @@ export { default as UploadDropzone } from "./canvas/UploadDropzone.svelte";
 export { default as ZoomControl } from "./canvas/ZoomControl.svelte";
 export { default as CanvasSettings, type CanvasSettingsValue } from "./canvas/CanvasSettings.svelte";
 export { default as ShortcutSheet, type ShortcutGroup } from "./canvas/ShortcutSheet.svelte";
+export { default as FlowBlock, type FlowBlockStep } from "./canvas/FlowBlock.svelte";
+export { default as CronBlock } from "./canvas/CronBlock.svelte";
+export { default as InsightBlock } from "./canvas/InsightBlock.svelte";
+export { default as EnvironmentBlock } from "./canvas/EnvironmentBlock.svelte";

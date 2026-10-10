@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export type NotificationKind = "needs_input" | "done" | "error";
+	export type NotificationKind = "needs_input" | "done" | "error" | "monitor";
 </script>
 
 <script lang="ts">
@@ -17,8 +17,8 @@
 
 	let { text, when, kind, unread, onselect }: Props = $props();
 
-	const TONES: Record<NotificationKind, StatusTone> = { needs_input: "warn", done: "ok", error: "danger" };
-	const LABELS: Record<NotificationKind, string> = { needs_input: "Needs input", done: "Done", error: "Error" };
+	const TONES: Record<NotificationKind, StatusTone> = { needs_input: "warn", done: "ok", error: "danger", monitor: "info" };
+	const LABELS: Record<NotificationKind, string> = { needs_input: "Needs input", done: "Done", error: "Error", monitor: "Monitor" };
 </script>
 
 <button

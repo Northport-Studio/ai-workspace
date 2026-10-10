@@ -380,7 +380,7 @@ describe("canvas tools", () => {
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
 			// The same Add entries as the toolbar's Add menu, in the same order.
-			expect(await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => (item.querySelector("[data-canvas-command]")?.firstChild?.textContent ?? item.textContent ?? "").trim()))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
+			expect(await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => (item.querySelector("[data-canvas-command]")?.firstChild?.textContent ?? item.textContent ?? "").trim()))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Flow…", "Cron monitor…", "Insight…", "Environment…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
 			await menu.getByRole("menuitem", { name: "Organize…" }).click();
 			const dialog = alex.locator("[data-dialog='organize']");
 			await dialog.getByRole("radio", { name: /By proximity/ }).click();
@@ -754,6 +754,11 @@ describe("canvas tools", () => {
 				{ kind: "repo", label: "Repository…", keys: "Shift R" },
 				{ kind: "group", label: "Frame", keys: expect.stringMatching(/^(⌘|Ctrl )G$/) },
 				{ kind: "tree", label: "Tree", keys: null },
+				// The workspace's monitors, set apart.
+				{ kind: "flow", label: "Flow…", keys: null },
+				{ kind: "cron", label: "Cron monitor…", keys: null },
+				{ kind: "insight", label: "Insight…", keys: null },
+				{ kind: "environment", label: "Environment…", keys: null },
 			]);
 			// Upload files… opens the file chooser; Link… the link dialog.
 			const chooser = alex.waitForEvent("filechooser", { timeout: 5000 });

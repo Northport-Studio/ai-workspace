@@ -5,7 +5,7 @@ description: Add, select, move and arrange blocks on a workspace's board, and wh
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -21,13 +21,15 @@ the same board, live, with each other's pointers and selections.
 ## Adding blocks
 
 The toolbar is one row above the board. It starts with the view tabs,
-**Board** and **Files**, then **Select** and **Hand**, then the tools, and
+**Board**, **Files** and **Monitors** (keys `1` to `3`), then **Select** and **Hand**, then the tools, and
 the zoom at its right end. On a phone the view tabs are icons and the row
 keeps **Select**, **Hand**, **Add** and **…**; the other tools, zooming,
 **Fit** and 100% are under **…**, and a pinch zooms.
 
 - **Add** opens a menu: **Note** (`N`), **Upload files…** (`U`), **Link…**,
-  **Repository…** (`Shift+R`), **Frame** (`⌘/Ctrl+G`) and **Tree**.
+  **Repository…** (`Shift+R`), **Frame** (`⌘/Ctrl+G`) and **Tree**, then,
+  set apart, the workspace's monitors: **Flow…**, **Cron monitor…**,
+  **Insight…** and **Environment…** (see Monitors on the board below).
   `Shift+A` opens it. **Upload files…** picks files from your computer.
   Images become image blocks, everything else becomes a file block. A file
   can be at most 200 MB.
@@ -81,6 +83,36 @@ unfolds it; that is stored on the block, so everyone sees the same outline. A
 node with a link opens what it links to: a block of the board (selected and
 shown), a file (in Files) or another board. Agents make trees from a Markdown
 outline with `yard-canvas tree`, and update them by running it again.
+
+A workspace's [monitors](monitors.md) can sit on the board too: a **flow**, a **cron
+monitor**, an **insight board** or an **environment**, each a block showing
+that monitor. An agent puts one there with `yard-canvas monitor <id>` (the
+monitor's id, such as `flw_…`, `cmon_…`, `ibrd_…` or `menv_…`); asked again
+for the same monitor, it answers the block already there. A connector from an
+environment block to a flow block (`yard-canvas connect`) sets that flow's
+environment. A block whose monitor no longer exists shows as missing.
+
+## Monitors on the board
+
+**Add** → **Flow…** (or **Cron monitor…**, **Insight…**, **Environment…**)
+asks which of the workspace's monitors to show, or for the name of a new one,
+which it creates. An insight board needs a connected database first.
+
+- A **flow** block shows its steps as a pipeline with how each went in the
+  last run, what failed in a sentence, the last runs as bars, **Run now** and
+  **Runs in**, the environment switcher. While a run is under way its steps
+  turn as they finish, for everyone looking. **Open editor** (or a
+  double-click) opens the flow in the Monitors view.
+- An **environment** block edits that environment's variables in place;
+  a secret shows as set, with a button to replace it, never its value.
+- A **cron monitor** block shows its status, schedule, last ping and recent
+  executions; an **insight** block shows the board's first card.
+
+A flow's environment is set by its switcher or by a connector from an
+environment block to the flow block: drawing one (an agent's `yard-canvas
+connect`) sets it, and the switcher redraws the connector to match.
+Deleting a monitor block asks whether to delete the monitor too; by default
+only the block goes and the monitor keeps running.
 
 Lines between blocks are **connectors**. An excerpt is always tied to its
 repository's block; agents also connect blocks (`yard-canvas connect`), with

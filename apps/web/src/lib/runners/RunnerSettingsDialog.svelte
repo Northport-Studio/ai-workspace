@@ -4,6 +4,7 @@
 	 * on screen, opened by `?runner=<id>` (the Runners menu, the Runners page, the chat's "Change limit" link).
 	 * Someone who does not manage the runner sees its status only.
 	 */
+	import { agentsAtOnceNote } from "@yard/shared";
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Icon, Modal, SettingRow, TextField, Toggle } from "@yard/shared/ui";
 	import { DEFAULT_AGENT_CONCURRENCY, parseAgentConcurrency, type RotatedRunnerToken, type Runner, runnerSpec, type RunnersState } from "#lib/state/runners.svelte.ts";
 	import { copyText } from "#lib/state/nav.ts";
@@ -44,6 +45,8 @@
 	let limitText = $state(runner.agentConcurrency === null ? "" : String(runner.agentConcurrency));
 	let limitBusy = $state(false);
 	const limitValue = $derived(parseAgentConcurrency(limitText));
+	/** More agents at once than the machine's memory fits (packages/shared/src/sizing.ts): said, never blocked. */
+	const limitNote = $derived(agentsAtOnceNote(limitValue ?? DEFAULT_AGENT_CONCURRENCY, runner.capabilities?.memBytes));
 	// svelte-ignore state_referenced_locally
 	let directUrl = $state(runner.direct?.url ?? "");
 	let directBusy = $state(false);
@@ -192,6 +195,7 @@
 						<div class="flex flex-wrap items-center gap-[6px]" data-runner-limit>
 							<TextField size="sm" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} />
 							<Button variant="secondary" size="sm" loading={limitBusy} disabled={limitValue === undefined || limitValue === runner.agentConcurrency} onclick={saveLimit}>Save</Button>
+							{#if limitNote}<span class="basis-full text-small text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
 						</div>
 					</SettingRow>
 					<SettingRow label="Load" description="Above either threshold, new agent turns wait in this runner's queue (the chat says why and where they are) and start one at a time once the load is down. Turns already running finish." />

@@ -26,6 +26,7 @@ import {
 	getBlock,
 	isContextual,
 	isGroupable,
+	isMonitorBlock,
 	isOnCanvas,
 	moveBlocks,
 	noteFragmentName,
@@ -63,6 +64,7 @@ import { Smoother } from "./smooth.svelte.ts";
 import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewInfo, MountOptions, MountedRepoInfo, RepoOption } from "./host.ts";
 import { projectBadge, truncate } from "./project-badge.ts";
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
+import { MonitorBlocks } from "./monitor-blocks.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
@@ -92,6 +94,8 @@ export interface PendingDelete {
 	title: string;
 	/** Blocks inside the chosen groups, however deep: they go too. */
 	inside: number;
+	/** The monitors the chosen monitor blocks stand for: the dialog asks whether they go too, or only their blocks. */
+	monitors: { type: "flow" | "cron" | "insight" | "environment"; id: string; title: string }[];
 }
 
 /** The projects menu of the workspace canvas ("Link to project ▾", or a block's `IN N PROJECTS` badge). */
@@ -416,6 +420,8 @@ export class CanvasState {
 	#stopComments: () => void;
 	/** The documents the mirrors on this canvas show blocks of. */
 	readonly mirrors: MirrorSources;
+	/** The flow, cron, insight and environment blocks: adding them, what they show, their connectors. */
+	readonly monitors: MonitorBlocks = new MonitorBlocks(this);
 	/** "Show on sheet…": the sheets menu, for these blocks, hanging from `anchor`. */
 	sheetMenu = $state.raw<{ ids: string[]; anchor: HTMLElement } | null>(null);
 
@@ -748,6 +754,7 @@ export class CanvasState {
 			return { ...block, x: box.x, y: box.y, ...(block.type === "context" ? { w: box.w, h: box.h } : {}) } as Block;
 		});
 		this.connectors = readEdges(this.doc);
+		this.monitors.connectorsChanged(this.#shown?.docId ?? this.host.docId, this.connectors, this.#stored);
 		this.layout = readSettings(this.doc).layout;
 		const ids = new Set<string>();
 		for (const block of blocks) ids.add(block.id);
@@ -1116,6 +1123,7 @@ export class CanvasState {
 		// The note's own first line; the title stored on the block is only what it was when the note was created.
 		if (block.type === "note") return this.notePreview(block.id).title || plainLine(block.title) || "Note";
 		if (block.type === "mirror") return this.mirrors.titleOf(block);
+		if (isMonitorBlock(block)) return this.monitors.titleOf(block) ?? blockTitle(block);
 		return blockTitle(block);
 	}
 
@@ -1497,6 +1505,18 @@ export class CanvasState {
 			}
 			case "chatlog":
 				return [{ id: "chat", label: "Open chat" }];
+			case "flow":
+			case "cron":
+			case "insight":
+			case "environment":
+				// What the block stands for is edited in the Monitors view; a flow also runs from here.
+				return [
+					{ id: "open-monitor", label: block.type === "flow" ? "Open editor" : block.type === "environment" ? "Open environments" : "Open", icon: "expand" },
+					...(block.type === "flow" && edit ? [{ id: "run-flow", label: "Run now", icon: "play" } satisfies BlockAction] : []),
+					ask,
+					...more,
+					...del,
+				];
 			case "setup":
 				return [];
 			case "repo": {
@@ -1716,6 +1736,12 @@ export class CanvasState {
 				);
 			case "chat":
 				return this.#openContainerOf(block);
+			case "open-monitor":
+				if (isMonitorBlock(block)) this.monitors.open(block);
+				return;
+			case "run-flow":
+				if (block.type === "flow") void this.monitors.run(block);
+				return;
 		}
 	}
 
@@ -1749,6 +1775,11 @@ export class CanvasState {
 				return this.startRenaming(blockId);
 			case "chatlog":
 				return this.#openContainerOf(block);
+			case "flow":
+			case "cron":
+			case "insight":
+			case "environment":
+				return this.monitors.open(block);
 		}
 	}
 
@@ -2142,6 +2173,18 @@ export class CanvasState {
 		return tree;
 	}
 
+	/** A block for one of the workspace's monitors (see `MonitorBlocks`), selected and brought into view. One undo step. */
+	addMonitorBlock(input: NewBlock, at?: Point): Block | null {
+		const block = this.#add(input, at, `add ${input.type === "cron" ? "cron monitor" : input.type}`);
+		if (block) this.#reveal(this.rectOf(block));
+		return block;
+	}
+
+	/** A change to the connectors (or anything else in the document) as this person's own step. */
+	editEdges(change: (doc: Y.Doc, origin: unknown) => void, label: string): boolean {
+		return this.#edit((doc) => change(doc, this.#origin), label);
+	}
+
 	addGroup(at?: Point): Block | null {
 		const group = this.#add({ type: "context", x: 0, y: 0, title: this.#groupName() }, at, "add group");
 		if (!group) return null;
@@ -2346,13 +2389,16 @@ export class CanvasState {
 		let inside = 0;
 		const queue = blocks.filter((block) => block.type === "context").map((block) => block.id);
 		while (queue.length) for (const child of this.childrenOf(queue.shift()!)) inside++, child.type === "context" && queue.push(child.id);
-		this.pendingDelete = { ids: blocks.map((block) => block.id), title: blocks.length === 1 ? this.titleOf(blocks[0]!) : "", inside };
+		this.pendingDelete = { ids: blocks.map((block) => block.id), title: blocks.length === 1 ? this.titleOf(blocks[0]!) : "", inside, monitors: this.monitors.monitorsOf(blocks) };
 	}
 
-	confirmDelete(): void {
+	/** `withMonitors`: the monitors the blocks stand for are deleted too, not only their blocks. */
+	confirmDelete(withMonitors = false): void {
 		const pending = this.pendingDelete;
 		this.pendingDelete = null;
-		if (pending) this.deleteBlocks(pending.ids);
+		if (!pending) return;
+		this.deleteBlocks(pending.ids);
+		if (withMonitors && pending.monitors.length) void this.monitors.deleteMonitors(pending.monitors);
 	}
 
 	cancelDelete(): void {

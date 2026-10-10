@@ -138,6 +138,8 @@
 					return found ? { id: found.id, slug: found.slug, title: found.title } : null;
 				},
 				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void openSettings("apps")),
+				monitorsBase: () => `/${session.orgSlug}/w/${session.workspace?.slug ?? ""}/monitors`,
+				navigate: (href) => void goto(href),
 			}),
 	);
 	// A project made from a spec card in this tab: the card says so before the chat hears it from the API.

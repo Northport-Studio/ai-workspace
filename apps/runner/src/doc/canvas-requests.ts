@@ -71,7 +71,18 @@ const Tree = z.object({
 	title: z.string().trim().min(1).max(200).optional(),
 });
 
-export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree]);
+/**
+ * Puts one of the workspace's monitors on the canvas: a flow (`flw_…`), a cron monitor (`cmon_…`), an insight board
+ * (`ibrd_…`) or an environment (`menv_…`), or answers the block that already shows it. Only the id's shape is checked:
+ * the runner cannot ask the API, and a block whose monitor is gone shows as missing.
+ */
+const Monitor = z.object({
+	op: z.literal("monitor"),
+	id: z.string().regex(/^(flw|cmon|ibrd|menv)_[0-9a-z]{6,40}$/, "not a monitor id"),
+	title: z.string().trim().min(1).max(200).optional(),
+});
+
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */

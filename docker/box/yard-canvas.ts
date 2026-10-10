@@ -13,6 +13,7 @@
  *   yard-canvas connect <a> <b> [--label "<text>"]
  *   yard-canvas layout <free|grid|column|radial|tree> [--root <target>]
  *   yard-canvas tree <outline.md|file.json> [--title "<title>"]
+ *   yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"]
  *   yard-canvas list
  *
  * Adds a read-only code block for a file (or some of its lines) of a
@@ -40,7 +41,13 @@
  * goes back to placing each new block in the nearest free place. `tree`
  * makes a tree block (a collapsible outline) from a Markdown outline (headings
  * and nested lists; `[[block:<id>]](label)` and paths in items become links)
- * or from JSON; run again on the same file, it updates that block. `list` prints
+ * or from JSON; run again on the same file, it updates that block. `monitor`
+ * puts one of the workspace's monitors on the canvas: a flow (`flw_…`), a cron
+ * monitor (`cmon_…`), an insight board (`ibrd_…`) or an environment
+ * (`menv_…`); asked again for the same id, it answers the block already there.
+ * Only the id's shape is checked: a block whose monitor does not exist shows
+ * as missing. `yard-canvas connect <environment block> <flow block>` sets that
+ * flow's environment. `list` prints
  * the blocks of this canvas, one JSON line each with its position and size,
  * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
  * request is made.
@@ -50,7 +57,7 @@ import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE =
-	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | list';
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
@@ -201,6 +208,16 @@ async function tree(): Promise<never> {
 	return send({ op: "tree", source: rel, title: flag("--title") });
 }
 
+const MONITOR_ID = /^(flw|cmon|ibrd|menv)_[0-9a-z]{6,40}$/;
+async function monitor(): Promise<never> {
+	const [, id] = positional;
+	if (!id) fail('usage: yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"]   (a flow, cron monitor, insight board or environment of this workspace; `yard-canvas connect <environment block> <flow block>` sets the flow\'s environment)');
+	if (!MONITOR_ID.test(id)) fail(`${id} is not a monitor id: it starts with flw_ (a flow), cmon_ (a cron monitor), ibrd_ (an insight board) or menv_ (an environment), then 6 to 40 lowercase letters and digits`);
+	const title = flag("--title");
+	if (title !== undefined && (title.trim() === "" || title.trim().length > 200)) fail("--title must be 1 to 200 characters");
+	return send({ op: "monitor", id, title: title?.trim() });
+}
+
 /**
  * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
  * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
@@ -210,7 +227,7 @@ function estimatedHeight(block): number {
 		const lines = block.from === undefined ? 8 : Math.min(8, Math.max(1, (block.to ?? block.from) - block.from + 1));
 		return 90 + lines * 16;
 	}
-	if (block.type !== "note") return { image: 200, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220 }[block.type] ?? 160;
+	if (block.type !== "note") return { image: 200, repo: 140, link: 90, file: 90, chatlog: 110, setup: 220, flow: 300, cron: 200, insight: 220, environment: 220 }[block.type] ?? 160;
 	let text = "";
 	try {
 		text = readFileSync(join(root.dir, block.file ?? `canvas/${block.id}.md`), "utf8");
@@ -246,7 +263,7 @@ function list(): never {
 			continue;
 		}
 		if (!block || typeof block.id !== "string" || block.type === "container") continue;
-		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : { title: block.title };
+		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : block.monitorId || block.environmentId ? { title: block.title, monitorId: block.monitorId ?? block.environmentId } : { title: block.title };
 		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
 		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
 	}
@@ -281,6 +298,9 @@ switch (positional[0]) {
 		break;
 	case "tree":
 		await tree();
+		break;
+	case "monitor":
+		await monitor();
 		break;
 	case "list":
 		list();

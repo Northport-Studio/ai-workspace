@@ -135,11 +135,11 @@ export const UpdatePreferencesBody = Preferences.meta({ id: "UpdatePreferencesBo
 export const PreferencesResponse = z.object({ preferences: Preferences }).meta({ id: "PreferencesResponse" });
 
 /** Optional email a person can turn off. Codes, invites and other required mail are always sent. */
-export const EmailCategory = z.enum(["security", "comments", "agent_input", "agent_result", "conflicts"]).meta({ id: "EmailCategory" });
+export const EmailCategory = z.enum(["security", "comments", "agent_input", "agent_result", "conflicts", "monitors"]).meta({ id: "EmailCategory" });
 export type EmailCategory = z.infer<typeof EmailCategory>;
 /** One switch per category: true means the person gets that email. */
 export const EmailPreferences = z
-	.object({ security: z.boolean(), comments: z.boolean(), agent_input: z.boolean(), agent_result: z.boolean(), conflicts: z.boolean() })
+	.object({ security: z.boolean(), comments: z.boolean(), agent_input: z.boolean(), agent_result: z.boolean(), conflicts: z.boolean(), monitors: z.boolean() })
 	.meta({ id: "EmailPreferences" });
 export type EmailPreferences = z.infer<typeof EmailPreferences>;
 export const UpdateEmailPreferencesBody = EmailPreferences.partial().meta({ id: "UpdateEmailPreferencesBody" });

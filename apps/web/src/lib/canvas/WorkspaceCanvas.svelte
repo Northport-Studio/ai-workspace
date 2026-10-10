@@ -4,6 +4,14 @@
 	import { organizeSummary } from "@yard/shared/canvas";
 	import {
 		ArchivedList,
+		Button,
+		Checkbox,
+		DialogBody,
+		DialogFooter,
+		DialogHeader,
+		Modal,
+		Select,
+		TextField,
 		CanvasOfflinePill,
 		CanvasSettings,
 		CanvasToolbar,
@@ -41,6 +49,7 @@
 	import { CanvasToolbarState, type AddKind } from "./toolbar.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import { RepoMenuState } from "./repo-menu.svelte.ts";
+	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 
 	interface Props {
@@ -54,6 +63,12 @@
 	}
 
 	let { canvas, bar, heading, tabs }: Props = $props();
+
+	/** The delete dialog's "Delete the monitor too": off each time it opens. */
+	let deleteMonitors = $state(false);
+	$effect(() => {
+		if (canvas.pendingDelete) deleteMonitors = false;
+	});
 
 	let root = $state<HTMLDivElement>();
 	let layer = $state<HTMLDivElement>();
@@ -96,7 +111,7 @@
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
 	/** The toolbar's "Archived (N)" list. */
-	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree" };
+	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment" };
 	const archivedItems = $derived<ArchivedItem[]>(
 		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
 	);
@@ -112,6 +127,11 @@
 		{ kind: "repo", label: "Repository…", command: "add-repo", keys: KEYS.connectRepo, divider: true },
 		{ kind: "group", label: "Frame", command: "add-group", keys: KEYS.group },
 		{ kind: "tree", label: "Tree", command: "add-tree" },
+		// The workspace's monitors, behind a divider: each asks which one (or a name for a new one) before its block goes on.
+		{ kind: "flow", label: "Flow…", command: "add-flow", divider: true },
+		{ kind: "cron", label: "Cron monitor…", command: "add-cron" },
+		{ kind: "insight", label: "Insight…", command: "add-insight" },
+		{ kind: "environment", label: "Environment…", command: "add-environment" },
 	];
 
 	/** The file chooser is open for the canvas menu's "Upload files…". */
@@ -126,6 +146,7 @@
 		if (kind === "note") canvas.addNote(at);
 		else if (kind === "group") canvas.addGroup(at);
 		else if (kind === "tree") canvas.addTree(at);
+		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind, at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "repo") {
 			toolbar.anchor = addPoint ?? null;
@@ -139,7 +160,7 @@
 	/** The canvas menu closed: unless what was chosen still needs the point, it goes. */
 	function canvasMenuClosed() {
 		canvas.canvasMenu = null;
-		if (!canvas.linkDialogOpen && !repoMenu.open && !choosing) canvas.addAt = null;
+		if (!canvas.linkDialogOpen && !repoMenu.open && !choosing && !canvas.monitors.pending) canvas.addAt = null;
 	}
 
 	/** The point on screen the canvas menu's Add entries are for, while one of them waits for an answer. */
@@ -721,11 +742,44 @@
 	<ConfirmDialog
 		title={doomed.title ? `Delete "${doomed.title}"?` : `Delete ${doomed.ids.length} blocks?`}
 		body={`${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.`}
-		confirmLabel="Delete"
+		confirmLabel={deleteMonitors && doomed.monitors.length ? (doomed.monitors.length === 1 ? `Delete block and ${MONITOR_KINDS[doomed.monitors[0]!.type].noun}` : "Delete blocks and monitors") : "Delete"}
 		tone="danger"
-		onconfirm={() => canvas.confirmDelete()}
+		onconfirm={() => canvas.confirmDelete(deleteMonitors)}
 		oncancel={() => canvas.cancelDelete()}
-	/>
+	>
+		{#if doomed.monitors.length}
+			<!-- A monitor block stands for a monitor of the workspace: by default only the block goes, the monitor keeps running. -->
+			<div class="flex flex-col gap-1.5" data-delete-monitors>
+				<label class="flex items-center gap-2 text-body text-fg">
+					<Checkbox checked={deleteMonitors} label="Delete the monitor too" onchange={(on) => (deleteMonitors = on)} />
+					{doomed.monitors.length === 1 ? `Also delete the ${MONITOR_KINDS[doomed.monitors[0]!.type].noun} "${doomed.monitors[0]!.title}"` : `Also delete the ${doomed.monitors.length} monitors: ${doomed.monitors.map((m) => m.title).join(", ")}`}
+				</label>
+				<span class="pl-8 text-small text-fg-muted">{deleteMonitors ? "It stops running and its history goes. Undo brings back the block only." : "Otherwise it keeps running and stays under Monitors."}</span>
+			</div>
+		{/if}
+	</ConfirmDialog>
+{/if}
+
+{#if canvas.monitors.pending}
+	{@const adding = canvas.monitors.pending}
+	{@const kind = MONITOR_KINDS[adding.kind]}
+	{@const choices = canvas.monitors.choices(adding.kind)}
+	<Modal width={460} label="Add {kind.noun}" sheet onclose={() => canvas.monitors.cancel()} data-add-monitor={adding.kind}>
+		<DialogHeader title="Add {kind.noun === 'environment' ? 'an' : 'a'} {kind.noun}" description={choices.length ? `Put one of the workspace's on the board, or name a new one.` : `Name it; it is created in the workspace's monitors and shown here.`} />
+		<DialogBody>
+			{#if choices.length}
+				<Select label="Which" value={adding.existing} options={[{ value: "", label: `A new ${kind.noun}` }, ...choices]} full onchange={(v) => canvas.monitors.pending && (canvas.monitors.pending = { ...canvas.monitors.pending, existing: v })} />
+			{/if}
+			{#if !adding.existing}
+				<TextField label="Name" value={adding.name} placeholder={kind.fresh} mono={adding.kind === "environment"} autofocus oninput={(v) => canvas.monitors.pending && (canvas.monitors.pending = { ...canvas.monitors.pending, name: v })} onenter={() => void canvas.monitors.confirm()} />
+			{/if}
+			{#if adding.error}<span class="text-small text-danger-text" role="alert">{adding.error}</span>{/if}
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => canvas.monitors.cancel()}>Cancel</Button>
+			<Button variant="primary" loading={adding.busy} onclick={() => void canvas.monitors.confirm()}>{adding.existing ? "Add to board" : `Create ${kind.noun}`}</Button>
+		</DialogFooter>
+	</Modal>
 {/if}
 
 {#if canvas.pendingTake}

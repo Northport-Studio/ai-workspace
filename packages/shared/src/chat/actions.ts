@@ -19,7 +19,8 @@ import { ChatAction } from "../contract/agent.ts";
  *   ```
  *
  * Setting up apps, the agent proposes each app as an editable card the person
- * confirms (`{ "kind": "app", "repo": "web", "name": "web", "spec": {…} }`).
+ * confirms (`{ "kind": "app", "repo": "web", "name": "web", "spec": {…} }`), and
+ * a monitor the same way (`{ "kind": "monitor", "monitor": "flow", "name": …, "steps": […] }`).
  */
 const MAX_OTHER_ACTIONS = 4;
 const MAX_APP_ACTIONS = 12;
@@ -45,7 +46,8 @@ export function parseChatActions(text: string): ChatAction[] {
 	for (const raw of list) {
 		const action = ChatAction.safeParse(raw);
 		if (!action.success) continue;
-		if (action.data.kind === "app" ? apps++ >= MAX_APP_ACTIONS : others++ >= MAX_OTHER_ACTIONS) continue;
+		// Monitor proposals come one per monitor too, and share the apps' cap.
+		if (action.data.kind === "app" || action.data.kind === "monitor" ? apps++ >= MAX_APP_ACTIONS : others++ >= MAX_OTHER_ACTIONS) continue;
 		out.push(action.data);
 	}
 	return out;

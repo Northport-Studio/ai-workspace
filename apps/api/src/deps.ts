@@ -36,6 +36,9 @@ import { type TerminalRecord, Terminals } from "./lib/terminals.ts";
 import { BoxCli } from "./lib/box-cli.ts";
 import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
+import { Monitors } from "./lib/monitors/index.ts";
+import { Status } from "./lib/status/index.ts";
+import { Billing } from "./lib/billing.ts";
 
 /** Everything a request handler or background job may need. Built once in `bootApi`. */
 export interface AppDeps {
@@ -87,6 +90,12 @@ export interface AppDeps {
 	apps: Apps;
 	/** What fails on each repository's base branch, and projects' runs compared with it. */
 	testBaselines: TestBaselines;
+	/** Flows, environments, cron monitors, insights and their alerts (docs/monitors.md). */
+	monitors: Monitors;
+	/** Status pages, incidents, maintenance, subscribers and AI drafts (docs/public/features/status-pages.md). */
+	status: Status;
+	/** Plans, seats and Stripe (docs/public/features/billing.md). */
+	billing: Billing;
 	/** Called before a project is closed, and before it is deleted (best effort: they must not throw). */
 	containerClosing: ((row: typeof container.$inferSelect) => Promise<void>)[];
 	containerRemoving: ((row: typeof container.$inferSelect) => Promise<void>)[];
@@ -148,6 +157,9 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		repoUnmountGuards: [],
 		apps: null as never,
 		testBaselines: null as never,
+		monitors: null as never,
+		status: null as never,
+		billing: null as never,
 		containerClosing: [],
 		containerRemoving: [],
 		terminals: new Terminals(),
@@ -203,9 +215,14 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.apps.install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
+	deps.monitors = new Monitors(deps);
+	deps.monitors.install();
+	deps.status = new Status(deps);
+	deps.status.install();
 	new BoxCli(deps).install();
 	deps.conflicts = new Conflicts(deps);
 	deps.conflicts.install();
 	deps.retention = new Retention(deps);
+	deps.billing = new Billing(deps);
 	return deps;
 }

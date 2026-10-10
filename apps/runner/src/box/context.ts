@@ -21,6 +21,8 @@ import shot from "../../../../docker/box/yard-shot.ts" with { type: "file" };
 import canvasTool from "../../../../docker/box/yard-canvas.ts" with { type: "file" };
 // @ts-expect-error As above.
 import yardTool from "../../../../docker/box/yard.ts" with { type: "file" };
+// @ts-expect-error The bundle is generated JavaScript (scripts/build-yard-check.ts); Bun embeds it as a file.
+import checkTool from "../../../../docker/box/yard-check.js" with { type: "file" };
 
 const BOX_FILES: Record<string, string> = {
 	Dockerfile: dockerfile,
@@ -36,7 +38,11 @@ const BOX_FILES: Record<string, string> = {
 	"yard-shot.ts": shot as string,
 	"yard-canvas.ts": canvasTool as string,
 	"yard.ts": yardTool as string,
+	"yard-check.js": checkTool as string,
 };
+
+/** The runner's own copy of a box tool (a path to read it from), e.g. `yard-check.js` for boxes built before it. */
+export const boxToolFile = (name: string): string | null => BOX_FILES[name] ?? null;
 
 /**
  * Writes the box build context to `dir` (replacing what was there) and

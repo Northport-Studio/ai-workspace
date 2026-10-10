@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -39,12 +39,30 @@ port, no public IP address and no certificate.
 | System | macOS, Linux (Ubuntu or Debian recommended) or Windows (experimental) |
 | Docker | Docker Desktop (macOS, Windows) or Docker Engine 24 or newer (Linux), running. On Linux the installer offers to install it. |
 | Account | Your own user account is enough. As root on Linux, each workspace also gets its own system user. |
+| CPU and memory | Depends on how many agents work at the same time: see [Sizing](#sizing) |
 | Disk | Room for your repositories and their checkouts, plus about 4 GB for the workspace image |
 | GPU (optional) | An NVIDIA GPU with its driver and `nvidia-container-toolkit` (Linux) |
 | Sysbox (optional) | The [Sysbox](https://github.com/nestybox/sysbox) runtime (Linux), for **Docker inside containers** |
 
 Every workspace runs in its own Docker container, so agents, terminals and
 code from repositories never run directly on the machine.
+
+## Sizing
+
+[//]: # "sizing:start"
+
+**CPU and memory:** at least 2 CPUs and 4 GB of memory, for one agent at a time; 4 CPUs and 8 GB recommended. The runner, an idle workspace and monitors take about 1 CPU and 2 GB; each agent working at the same time needs about 1 CPU and 2 GB more, and the sizes below leave room for its builds and tests.
+
+| Size | Agents at once | CPUs | Memory | Disk | Hetzner | DigitalOcean | Vultr |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Minimum | 1 | 2 | 4 GB | 20 GB | CX22 or CPX21 | Basic 2 vCPU / 4 GB | Regular 2 vCPU / 4 GB |
+| Recommended for Solo | 2 | 4 | 8 GB | 40 GB | CX32 or CPX31 | Basic 4 vCPU / 8 GB | Regular 4 vCPU / 8 GB |
+| Team of 5 | 4 | 8 | 16 GB | 80 GB | CX42 or CPX41 | Basic 8 vCPU / 16 GB | Regular 8 vCPU / 16 GB |
+| Team of 10 | 8 | 16 | 32 GB | 160 GB | CX52 or CPX51 | CPU-Optimized 16 vCPU / 32 GB | Regular 16 vCPU / 32 GB |
+
+Plus what your own builds and browser tests need. Monitors, cron checks and insights add little: one short process per run. Disk: about 4 GB for the workspace image plus your repositories. The example servers are named by size only; take the nearest your provider has.
+
+[//]: # "sizing:end"
 
 ## Register a runner
 
@@ -55,9 +73,16 @@ Organization admins register runners:
 2. Give it a name.
 3. Pick how to install it: **macOS / Linux**, **Windows**, **Compose**, or
    **Installed** (for a machine that already has the `yard` CLI).
-4. Follow the numbered steps the dialog shows for that platform (Docker,
-   the command, and for Compose the file and its variables), each with its
+4. Follow the numbered steps the dialog shows for that platform. The
+   first says what the machine needs (see [Sizing](#sizing)); then Docker,
+   the command, and for Compose the file and its variables, each with its
    own copy button.
+
+A runner online on a machine below the minimum gets a warning on its row in
+the Runners page and in the workspace's health card ("This runner has 2 GB
+of memory; agents need at least 4 GB"). With **Agents at once** set higher
+than its memory fits, the setting says how many it fits. Nothing is
+blocked; the runner's load gate still protects the machine.
 
 The command carries the runner's token. It is shown only once, so run it
 now or keep it somewhere safe. The last step follows the machine: it says

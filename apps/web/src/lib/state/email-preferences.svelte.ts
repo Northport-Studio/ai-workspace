@@ -13,6 +13,11 @@ export const EMAIL_GROUPS: { title: string; description: string; categories: { i
 		categories: [{ id: "security", label: "Security notices", description: "A runner you manage connects from another machine." }],
 	},
 	{
+		title: "Monitors",
+		description: "Outages in workspaces you can see. On unless you turn it off, so an outage reaches you.",
+		categories: [{ id: "monitors", label: "Monitor alerts", description: "A flow keeps failing, a cron job is late, failed or stuck, a runner goes offline, and when they recover." }],
+	},
+	{
 		title: "Activity",
 		description: "What happens in your workspaces while you are away. Off until you turn it on; each event sends one email.",
 		categories: [

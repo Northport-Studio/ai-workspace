@@ -320,6 +320,9 @@ export interface ChatMessageMeta {
 	appsSaved?: { index: number; layer: "workspace" | "project"; containerId: string | null; name: string; savedBy: string; at: string }[];
 	/** Indexes of app actions the person skipped. */
 	appsSkipped?: number[];
+	/** Monitors created from this message's monitor actions, and the indexes skipped. */
+	monitorsCreated?: { index: number; monitor: "flow" | "cron" | "environment"; id: string; createdBy: string; at: string }[];
+	monitorsSkipped?: number[];
 	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
 	error?: { message: string; auth: boolean; interrupted?: boolean };
 	cancelled?: boolean;
@@ -448,7 +451,7 @@ export const notification = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
-		kind: text("kind", { enum: ["needs_input", "done", "error"] }).notNull(),
+		kind: text("kind", { enum: ["needs_input", "done", "error", "monitor"] }).notNull(),
 		title: text("title").notNull(),
 		body: text("body").notNull(),
 		href: text("href").notNull(),

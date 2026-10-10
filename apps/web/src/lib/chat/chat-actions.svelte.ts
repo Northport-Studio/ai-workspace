@@ -12,6 +12,7 @@ import { errorText } from "#lib/state/nav.ts";
 import { openProjectResources, openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import { AppProposals } from "./app-proposals.svelte.ts";
+import { MonitorProposals } from "./monitor-proposals.svelte.ts";
 import type { AgentChoice, ChatController, ChatMessageDto } from "./chat.svelte.ts";
 
 export type ChatAction = ChatMessageDto["actions"][number];
@@ -21,6 +22,7 @@ export type SpecAction = Extract<ChatAction, { kind: "spec" }>;
 export type ConfigureAction = Extract<ChatAction, { kind: "configure" }>;
 export type FeedbackAction = Extract<ChatAction, { kind: "feedback" }>;
 export type AppAction = Extract<ChatAction, { kind: "app" }>;
+export type MonitorAction = Extract<ChatAction, { kind: "monitor" }>;
 type OrgStorage = components["schemas"]["OrgStorage"];
 
 /** What the chat's cards need from the workspace they are in. Functions: the workspace loads after the sidebar is made. */
@@ -55,6 +57,9 @@ export interface ChatActionsHost {
 	chatProject(): { id: string; slug: string; title: string } | null;
 	/** Shows where a saved app lives: the workspace settings' Apps tab, or a project's Apps tab. */
 	openApps(project: { id: string; slug: string } | null): void;
+	/** The workspace's Monitors view (`/<org>/w/<workspace>/monitors`), where a created monitor opens. */
+	monitorsBase(): string;
+	navigate(href: string): void;
 }
 
 /** A suggestion as the person is editing it. */
@@ -142,6 +147,8 @@ export class ChatActionsState {
 
 	/** The app cards (`app` actions). */
 	readonly apps: AppProposals;
+	/** The monitor cards (`monitor` actions). */
+	readonly monitors: MonitorProposals;
 
 	constructor(private readonly host: ChatActionsHost) {
 		this.apps = new AppProposals({
@@ -150,6 +157,7 @@ export class ChatActionsState {
 			chatProject: () => host.chatProject(),
 			openApps: (project) => host.openApps(project),
 		});
+		this.monitors = new MonitorProposals({ monitorsBase: () => host.monitorsBase(), open: (href) => host.navigate(href) });
 	}
 
 	get accounts(): AgentAccountsState {

@@ -61,6 +61,9 @@ export class Retention {
 		// Memory kills are kept a week: Settings → Resources counts the last day's.
 		await db.delete(boxOomKill).where(lt(boxOomKill.at, new Date(now.getTime() - 7 * DAY)));
 		await limiter.prune();
+		// Monitor run history past each workspace's own retention (30 days unless set).
+		await this.deps.monitors.flows.sweep(now);
+		await this.deps.monitors.cron.sweep(now);
 		if ((result.workspaces || result.containers) && this.deps.env.NODE_ENV !== "test") console.log(JSON.stringify({ tag: "retention_sweep", ...result }));
 		return result;
 	}

@@ -86,6 +86,43 @@ below (the number in brackets is how those checks refer to it).
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
 
+### Monitors, the rest
+
+Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
+
+- One-shot questions (insights "ask", incident drafts) need a Claude Code account: Codex and Cursor CLIs cannot run with every tool off yet, so `askOnce` refuses them with `agent_unsupported`. Capture a no-tools run of each (`__fixtures__/`) to add them.
+- A workspace box started from an image older than runner 0.22.0 has no `/opt/yard/yard-check.js`: the runner then passes its own copy inline (`bun -e`, about 57 KB on the command line) until the box starts again from a current image.
+- File bodies (`bodyType: file`) and multipart uploads in steps; Internalize stored them in R2.
+- Runner-provided environments (values that live only on the runner, `runner_provided` in Internalize), multi-region runs, SLOs and burn rates, OpenAPI contract drift, escalation policies and on-call: out of scope for the first round.
+- Insight sources other than PostgreSQL, time-range pickers on time-series cards, and a card refined by a follow-up question (Internalize's refinement prompt).
+- A monitor of a workspace whose runner moved keeps its history; runs recorded while the runner was offline are inconclusive, never retried later.
+- The rate limiter for pings and webhooks records each one in `auth_attempt`: fine for a few hundred pings a minute, a sliding window in memory (per process) would scale further.
+- **Canvas connectors set a flow's environment from the browser:** a new connector from an environment block to a flow block is turned into `PATCH environmentId` by a browser that has the board open (`apps/web/src/lib/canvas/monitor-blocks.svelte.ts`). An agent's `yard-canvas connect` while nobody has the board open changes nothing until someone opens it and the connector is new to them; the runner cannot call the API. Applying it on the API side (the runner reporting edge changes over the link) would make it independent of browsers.
+- Monitor blocks are not copied between workspaces (copy/paste leaves them out) and have no "Show on sheet" mirror view of their own; a project's board can hold them but they are not taken into the workspace with "Take into workspace".
+- No insight block demo data in the screenshots: an insight board needs a reachable Postgres, which the e2e stack does not start.
+
+### Status pages, the rest
+
+Public status pages, incidents, maintenance, subscribers and AI drafts (`apps/api/src/lib/status/`, docs/public/features/status-pages.md). Still open:
+
+- **Schema:** `incident.startedAt` and `incident.createdAt` both map to the column `created_at` (migration 0049 has no `started_at`), so a drizzle insert names the column twice and fails. `lib/status/service.ts` inserts incidents with explicit SQL (`insertIncident`) until `startedAt` gets its own `started_at` column in a migration.
+- `yard incident list|show|update|postmortem` in the CLI is not built yet. The Monitors view's Status pages and Incidents sections reload on finished monitor runs and poll pending drafts: the status and incident routes publish no live events of their own yet.
+- An AI draft runs in the background: the client polls `GET /v1/incident-drafts/{id}`; a ws event when it is ready would save the polling. A full-stack test with the scripted agent (`apps/runner/src/status-stack.test.ts`) is not written yet; validation, evidence and masking are unit-tested.
+- Public answers are read from the database on every request (rate limited per address, `Cache-Control: max-age=30`); a short in-process cache would help a page that is linked from somewhere busy. `summary.json` and the badge send no CORS header, so a third-party site's browser code cannot fetch `summary.json`.
+- Subscriber emails are sent from the API in one leader process, up to 500 a tick; a page with many thousands of subscribers takes several ticks. A subscriber cannot choose components; every update goes to everyone confirmed.
+- Unsubscribing by GET (the link in the email) is immediate, so a mail scanner that opens links could unsubscribe someone; the `List-Unsubscribe-Post` one-click POST is the header's target.
+
+### Plans, billing and server sizes, the rest
+
+Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, docs/public/features/billing.md) and runner sizes (`packages/shared/src/sizing.ts`) are built. Still open:
+
+- **Server setup:** connect a DigitalOcean, Hetzner or Vultr API key, create a server of the right size and install Yard on it. Its default size comes from `sizing.ts` and the org's plan (`SIZES`: Solo → `solo`, Team 5 → `team5`, Team 10 and Business → `team10`); `/pricing` and the register dialog only mention it as coming.
+- **Measure the sizes before release:** run 1, 2 and 4 agent turns on a test repository on 2/4/8-CPU machines, read peak usage from the runner's usage samples (`apps/runner/src/usage.ts`) and adjust `sizing.ts`, then `bun run scripts/sizing-docs.ts`. The Vultr and DigitalOcean examples for the larger sizes are the nearest the providers list, not exact matches.
+- **Next charge** in Settings → Billing is the list price of the plan; a subscription bought at an older price keeps it in Stripe, so read the upcoming invoice from Stripe instead once prices change.
+- Stripe products, prices (tax behaviour inclusive) and the webhook endpoint are set up by hand for each instance; the over-seats email goes out the first time the API runs with `BILLING=1`, so turn it on in the morning.
+- The register dialog shows the minimum and recommended sizes as a step; the concept's "how many agents at once" slider with the size it needs is not built.
+- Two editor invites accepted at the same moment can both take the last seat (the check and the insert are not one transaction); the org is then over seats and says so.
+
 ### Test baselines, the rest
 
 - Baselines run in the workspace's own box, which shares its memory limit with everything else there; a box of their own, with more memory, would keep a large suite from being killed (and from slowing the workspace's terminals).

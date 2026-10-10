@@ -69,8 +69,31 @@ the workspace meanwhile; binary files are uploaded on the canvas for now.
 | OS | macOS, Linux (Ubuntu/Debian recommended) or Windows (experimental) |
 | Docker | Docker Desktop (macOS, Windows) or Docker Engine 24+ (Linux), running |
 | Access | your own account is enough; root on Linux gives one POSIX user per workspace (`host` mode) |
+| CPU and memory | depends on how many agents run at once: see [Sizing](#sizing) |
 | Disk | room for your repositories and their worktrees, plus ~4 GB for the box image |
 | GPU (optional) | NVIDIA driver + `nvidia-container-toolkit` (Linux) |
+
+### Sizing
+
+[//]: # "sizing:start"
+
+**CPU and memory:** at least 2 CPUs and 4 GB of memory, for one agent at a time; 4 CPUs and 8 GB recommended. The runner, an idle workspace and monitors take about 1 CPU and 2 GB; each agent working at the same time needs about 1 CPU and 2 GB more, and the sizes below leave room for its builds and tests.
+
+| Size | Agents at once | CPUs | Memory | Disk | Hetzner | DigitalOcean | Vultr |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Minimum | 1 | 2 | 4 GB | 20 GB | CX22 or CPX21 | Basic 2 vCPU / 4 GB | Regular 2 vCPU / 4 GB |
+| Recommended for Solo | 2 | 4 | 8 GB | 40 GB | CX32 or CPX31 | Basic 4 vCPU / 8 GB | Regular 4 vCPU / 8 GB |
+| Team of 5 | 4 | 8 | 16 GB | 80 GB | CX42 or CPX41 | Basic 8 vCPU / 16 GB | Regular 8 vCPU / 16 GB |
+| Team of 10 | 8 | 16 | 32 GB | 160 GB | CX52 or CPX51 | CPU-Optimized 16 vCPU / 32 GB | Regular 16 vCPU / 32 GB |
+
+Plus what your own builds and browser tests need. Monitors, cron checks and insights add little: one short process per run. Disk: about 4 GB for the workspace image plus your repositories. The example servers are named by size only; take the nearest your provider has.
+
+[//]: # "sizing:end"
+
+The figures live in `packages/shared/src/sizing.ts` (also read by `/pricing`,
+the "Register runner" dialog and the runner warnings); this table is written
+from it by `bun run scripts/sizing-docs.ts`, and `bun run check:docs` fails
+while it differs.
 
 ## Install
 
@@ -826,6 +849,16 @@ nested list items become branches, `[[block:<id>]](label)`,
 its `source`; running the command on the same file again updates that block,
 and node ids follow their place in the outline, so folded branches stay
 folded.
+
+`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title …]` puts one of
+the workspace's monitors on the canvas: a `flow`, `cron`, `insight` or
+`environment` block (the kind follows the id's prefix,
+`monitorBlockTypeOf`), titled with `--title` or left untitled. Asked again for
+an id a block of this canvas already shows, it answers that block
+(`existing: true`). Only the id's shape is checked (in the request schema and
+by the tool); the runner cannot ask the API whether the monitor exists, so a
+block whose monitor is gone shows as missing in the app. `yard-canvas connect
+<environment block> <flow block>` sets that flow's environment.
 
 ## The `yard` command inside a box
 

@@ -128,6 +128,8 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/admin/users" },
 	{ writes: true, path: "/v1/admin/settings" },
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
+	// Payment sessions and plan changes are an owner's, in the app.
+	{ writes: true, path: "/v1/orgs/*/billing" },
 ];
 
 /** A person's own things: an org key, which acts for an organization, does not reach them. */
@@ -158,7 +160,7 @@ export function keyRefusal(key: ApiKeyAuth, isAdmin: boolean, method: string, pa
 	return method === "GET" || method === "HEAD" ? need("read") : need("write");
 }
 
-const RANK: Record<OrgRole, number> = { member: 0, admin: 1, owner: 2 };
+const RANK: Record<OrgRole, number> = { viewer: -1, member: 0, admin: 1, owner: 2 };
 
 /**
  * The org role a request acts with. For an org key: 404 outside its own

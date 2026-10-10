@@ -995,7 +995,7 @@
 	</div>
 </Demo>
 
-<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine whose new agent turns wait, a workspace at its own CPU limit (with its used / limit meters and the link to Settings → Resources)">
+<Demo name="HealthCard" note="what the footer's health status opens: Connection (round trips, last reply, recent round trips), Runner (with the machine's CPU, memory and disk when it reports them), Storage. Healthy (tabs switch), lagging with a stale last reply, runner offline, not synced yet, a busy machine whose new agent turns wait, a workspace at its own CPU limit (with its used / limit meters and the link to Settings → Resources), a machine below the minimum size">
 	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab={healthTab} ontab={(tab) => (healthTab = tab)} apiMs={24} runnerMs={61} lastReply="2 s ago" trips={[22, 31, 24, 28, 90, 26, 23, 41, 25, 24, 27, 24]} runner="online" host={{ cpuPercent: 12.4, load1: 0.82, memUsedBytes: 5.1 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 212 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3 }} persisted lastSync="3m ago" />
 	</div>
@@ -1007,6 +1007,9 @@
 	</div>
 	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab="storage" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" persisted={false} />
+	</div>
+	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay" data-demo-size-warning>
+		<HealthCard tab="runner" ontab={() => {}} apiMs={24} runnerMs={40} lastReply="1 s ago" runner="online" host={{ cpuPercent: 31, load1: 0.9, memUsedBytes: 1.4 * 1024 ** 3, memTotalBytes: 2 * 1024 ** 3, diskUsedBytes: 12 * 1024 ** 3, diskTotalBytes: 40 * 1024 ** 3 }} sizeWarning="This runner has 2 GB of memory; agents need at least 4 GB." persisted lastSync="1m ago" />
 	</div>
 	<div class="w-[300px] rounded-panel border border-line-strong bg-surface shadow-overlay">
 		<HealthCard tab="runner" ontab={() => {}} apiMs={31} runnerMs={58} lastReply="1 s ago" runner="online" host={{ cpuPercent: 94, load1: 7.4, memUsedBytes: 14.9 * 1024 ** 3, memTotalBytes: 16 * 1024 ** 3, diskUsedBytes: 96 * 1024 ** 3, diskTotalBytes: 500 * 1024 ** 3, load: "pressured", queueLength: 12, runningTurns: 4 }} load={{ level: "high", reasons: ["cpu", "memory"] }} persisted lastSync="1m ago" />
@@ -1155,9 +1158,10 @@
 	</div>
 </Demo>
 
-<Demo name="RunnerRow" note="official, pro, org, personal; offline; a data directory problem; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
+<Demo name="RunnerRow" note="official, pro, org, personal; below the minimum size; offline; a data directory problem; trailing actions; hosting on a domain, hosting-only, a free subdomain, the public edge" column>
 	<RunnerRow name="yard-standard" kind="official" spec="4 vCPU, 16 GB, included in plan" workspaces={1} online />
 	<RunnerRow name="yard-gpu" kind="official-pro" spec="16 vCPU, 64 GB, A10G GPU, metered" workspaces={1} online />
+	<RunnerRow name="old-nuc" kind="org" spec="Linux, 2 CPU, 2 GB, v0.22.0" workspaces={1} online warning="This runner has 2 GB of memory; agents need at least 4 GB." />
 	<RunnerRow name="northport-mac-02" kind="org" spec="macOS, 10 CPU, 32 GB, v0.1.0" workspaces={3} online notice="Update available: 0.2.0 (you have 0.1.0)">
 		{#snippet trailing()}<Button variant="primary" size="sm">Update</Button><Button variant="ghost" size="sm">Settings</Button>{/snippet}
 	</RunnerRow>

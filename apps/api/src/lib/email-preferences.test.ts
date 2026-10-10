@@ -16,7 +16,7 @@ let hannah: TestUser;
 let orgId: string;
 let wsId: string;
 
-const ALL_OFF = { security: false, comments: false, agent_input: false, agent_result: false, conflicts: false };
+const ALL_OFF = { security: false, comments: false, agent_input: false, agent_result: false, conflicts: false, monitors: false };
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -76,8 +76,8 @@ const conflict = (who: TestUser) =>
 	});
 
 describe("email preferences", () => {
-	test("security notices are on and activity is off by default; a change persists", async () => {
-		expect(await prefs(hannah)).toEqual({ security: true, comments: false, agent_input: false, agent_result: false, conflicts: false });
+	test("security notices and monitor alerts are on and activity is off by default; a change persists", async () => {
+		expect(await prefs(hannah)).toEqual({ security: true, comments: false, agent_input: false, agent_result: false, conflicts: false, monitors: true });
 		const saved = await hannah.put("/v1/auth/email-preferences", { comments: true });
 		expect(await saved.json()).toMatchObject({ security: true, comments: true });
 		expect(await prefs(hannah)).toMatchObject({ comments: true, agent_input: false });

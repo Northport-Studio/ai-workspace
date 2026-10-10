@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { agentsAtOnceNote, belowMinimum } from "@yard/shared";
 	import { onMount } from "svelte";
 	import { Banner, Button, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, RunnerDeviceChange, RunnerRow, Segmented, SettingsHeading, Skeleton, TextField } from "@yard/shared/ui";
 	import { admin, type AdminRunner } from "#lib/admin/admin.svelte.ts";
@@ -38,6 +39,8 @@
 	let limitText = $state("");
 	const limitRunner = $derived(limitId ? (admin.runners?.find((r) => r.id === limitId) ?? null) : null);
 	const limitValue = $derived(parseAgentConcurrency(limitText));
+	/** More agents at once than the machine's memory fits (packages/shared/src/sizing.ts): said, never blocked. */
+	const limitNote = $derived(limitRunner ? agentsAtOnceNote(limitValue ?? DEFAULT_AGENT_CONCURRENCY, limitRunner.capabilities?.memBytes) : null);
 
 	let loadForm = $state<LoadForm | null>(null);
 	let queue = $state<RunnerQueueState | null>(null);
@@ -133,6 +136,7 @@
 				lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt) || undefined}
 				notice={runnerUpdateNotice(runner, admin.latestRunner) ?? undefined}
 				problem={runner.capabilities?.dataDirProblem ?? undefined}
+					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
 				hosting={hostingBadge(runner)}
 				hostingOnly={!runner.hosting.acceptsWorkspaces}
 				edge={runner.hosting.edge}
@@ -170,6 +174,7 @@
 			<div class="flex flex-col gap-[14px]">
 				<div class="flex flex-col gap-[8px]" data-runner-limit>
 					<TextField label="Agents at once" placeholder={String(DEFAULT_AGENT_CONCURRENCY)} value={limitText} oninput={(v) => (limitText = v)} error={limitValue === undefined ? "A number from 1 to 64" : undefined} hint="Empty: the runner's own setting, {DEFAULT_AGENT_CONCURRENCY} unless the machine sets RUNNER_AGENT_CONCURRENCY. More agents need more memory and CPU." />
+					{#if limitNote}<span class="text-small text-warn-text" data-runner-limit-note>{limitNote}</span>{/if}
 				</div>
 				{#if loadForm}
 					<RunnerLoadSettings form={loadForm} busy={admin.busy === `load:${limitRunner.id}`} onsave={(value) => limitRunner && saveLoad(limitRunner, value)} />

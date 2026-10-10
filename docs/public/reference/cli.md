@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a runner and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -279,6 +279,20 @@ everything it can do needs edit access to the workspace anyway.
 | `yard tests compare <repo> [--cached] [--for "<criterion>"]` | Run the checkout's tests and sort the failures into new, also failing on main, and fixed; waits up to 30 minutes. Exits non-zero on new failures or a command with no result. `--for` marks that spec criterion blocked by the base branch when only the base's failures remain. |
 | `yard run [--memory [<size>]] -- <command…>` | Run a command, with its container's memory limit raised to `<size>` (`8g`, `6144m`; by default the workspace's **Check runs may use up to**) while it runs, when the workspace allows it and the runner has room. The command always runs; `yard run` ends with its exit code. See [agents](../features/agents.md#when-a-command-runs-out-of-memory). |
 | `yard feedback "<title>" --details "<text>" [--area environment]` | Tell the people who build Yard what this environment lacks, with the runner's details, as sent by an agent on behalf of the person whose turn it is. Only when the organization turned on **Let agents send feedback about the environment to Yard**; at most five per turn. See [feedback](../features/feedback.md#agents-sending-it-themselves). |
+| `yard flow list` | The workspace's [flows](../features/monitors.md): health, schedule, step count and last run. |
+| `yard flow show <flw_…>` | A flow's steps and its last run, step by step, with why a failing step failed. |
+| `yard flow create <file.json>` | Create a flow from `{ "name", "steps": […], "schedule", "active", "environmentId" }` (the environment by name or id). Prints its id and the commands to run it and put it on the canvas. Needs edit access. |
+| `yard flow update <flw_…> <file.json>` | Change the fields the file holds. Needs edit access. |
+| `yard flow run <flw_…> [--env <name>]` | Run it now on the workspace's runner and print each step: status, response code and time, and for a failing step its error, failed assertions and the start of the body. Exits non-zero unless it passed. Recorded as an `agent` run from an agent's turn. Needs edit access. |
+| `yard flow runs <flw_…>` | Its recent runs. |
+| `yard cron list\|show <cmon_…>\|create <file.json>` | [Cron monitors](../features/monitors.md#cron-monitors): their status, one with its ping URL and executions, or a new one from `{ "name", "schedule", "graceSeconds", "maxRuntimeSeconds" }`. |
+| `yard env list` | Monitor environments and their variables; a secret shows only that it is set. |
+| `yard env set <environment> <NAME> <value>\|- [--secret] [--create]` | Set a variable (`-` reads the value from stdin, so a secret never appears in the command line); `--create` makes the environment. A secret's value is never shown again. Needs edit access. |
+| `yard insight list` | Insight boards and their sources. |
+| `yard insight ask <board> "<question>"` | Ask a question: your own agent account writes one read-only SELECT, it runs in the workspace's box, and becomes a card on the board. Needs edit access. |
+| `yard incident list\|show <inc_…>` | Incidents of the workspace's [status pages](../features/status-pages.md), or one with its updates and postmortem. |
+| `yard incident update <inc_…> <status> "<text>"` | Post an update (`investigating`, `identified`, `monitoring`, `resolved`); a published incident's subscribers are emailed. Needs edit access. |
+| `yard incident postmortem <inc_…> [--brief]` | Draft a postmortem (or a brief) from the incident's evidence with your own agent account. Claims that cite no evidence are dropped; a person reviews and applies the draft in the app, and it is never published by this. Needs edit access. |
 | `yard pg start\|url\|reset\|stop` | A PostgreSQL server of this box's own, as your user, on 127.0.0.1 only: `start` prints its `DATABASE_URL` (`postgres://yard@127.0.0.1:<port>/yard`), `url` prints it again, `reset` empties the database, `stop` stops it. Its data is kept in `~/.cache/yard/pg/<box>`; it stops with the box. |
 
 `--project` is only needed in the workspace's own terminal. In a project it is

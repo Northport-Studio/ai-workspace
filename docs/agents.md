@@ -167,8 +167,9 @@ Built in `apps/api/src/lib/chat/prompt.ts`:
   `yard-canvas group` (one titled group per topic), `yard-canvas move`,
   `yard-canvas connect` (a connector with a label), `yard-canvas layout`
   (grid, column, radial or a tree from connectors or groups),
-  `yard-canvas tree` (a tree block from a Markdown outline) and
-  `yard-canvas list`;
+  `yard-canvas tree` (a tree block from a Markdown outline),
+  `yard-canvas monitor` (a flow, cron monitor, insight board or environment
+  as a live block) and `yard-canvas list`;
 - the selected blocks (with note text inlined) or, with nothing selected,
   the pinned ones; repository highlights as "pay particular attention to".
   A workspace message takes its context from the sheet that was open

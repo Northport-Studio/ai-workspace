@@ -12,6 +12,10 @@
 	import Repo from "./blocks/Repo.svelte";
 	import Setup from "./blocks/Setup.svelte";
 	import Tree from "./blocks/Tree.svelte";
+	import Flow from "./blocks/Flow.svelte";
+	import Cron from "./blocks/Cron.svelte";
+	import Insight from "./blocks/Insight.svelte";
+	import Environment from "./blocks/Environment.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { startResize } from "./gestures.ts";
 
@@ -113,6 +117,14 @@
 		<Mirror {canvas} {block} {selected} />
 	{:else if block.type === "tree"}
 		<Tree {canvas} {block} depth={far ? 2 : undefined} />
+	{:else if block.type === "flow"}
+		<Flow {canvas} {block} />
+	{:else if block.type === "cron"}
+		<Cron {canvas} {block} />
+	{:else if block.type === "insight"}
+		<Insight {canvas} {block} />
+	{:else if block.type === "environment"}
+		<Environment {canvas} {block} />
 	{/if}
 </BlockFrame>
 

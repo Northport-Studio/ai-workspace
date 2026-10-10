@@ -22,7 +22,8 @@
     "./realtime": "./src/realtime/index.ts",
     "./chat": "./src/chat/index.ts",
     "./merge": "./src/merge/index.ts",
-    "./tests": "./src/tests/index.ts"
+    "./tests": "./src/tests/index.ts",
+    "./status": "./src/status/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

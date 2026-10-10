@@ -303,6 +303,19 @@ if (/<!-- yard:mode=name -->/.test(prompt)) {
 	await finish(answer);
 }
 
+// One-shot questions (insights, incident drafts): `@@answer <json>` anywhere in the prompt is the reply, as a
+// model would give it; without one, a harmless default of the right shape.
+if (/<!-- yard:mode=(insight|incident-draft) -->/.test(prompt)) {
+	if (/@@answerfail\b/.test(prompt)) await finish("fake-agent: no answer", true);
+	const scripted = prompt.match(/@@answer (.+)/)?.[1]?.trim();
+	const fallback = /yard:mode=insight/.test(prompt)
+		? JSON.stringify({ sql: "select 1 as value", title: "Answer", viz: "stat", mapping: { value: "value" } })
+		: JSON.stringify({ summary: { text: "Something happened.", evidence: [] }, observations: [], hypotheses: [] });
+	const answer = scripted ?? fallback;
+	await say(answer);
+	await finish(answer);
+}
+
 // --- explicit directives ---------------------------------------------------------
 // When the prompt carries a new message, only that message is the script: instructions and
 // history repeated around it were already acted on in an earlier turn.

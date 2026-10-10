@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
+	import { belowMinimum, RUNNER_NAME_PATTERN, runnerName } from "@yard/shared";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Icon, Modal, PageHeader, RunnerDeviceChange, RunnerRow, Segmented, TextField } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -197,6 +197,7 @@
 					lastSeen={runner.online ? undefined : relativeTime(runner.lastSeenAt, now) || undefined}
 					notice={manages(runner) ? (runnerUpdateNotice(runner, latest?.version, runners.updating[runner.id]?.to) ?? undefined) : undefined}
 					problem={runner.capabilities?.dataDirProblem ?? undefined}
+					warning={runner.online && runner.capabilities ? (belowMinimum(runner.capabilities) ?? undefined) : undefined}
 					hosting={hostingBadge(runner)}
 					hostingOnly={!runner.hosting.acceptsWorkspaces}
 					edge={runner.hosting.edge}

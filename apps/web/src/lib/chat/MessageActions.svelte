@@ -12,7 +12,7 @@
 	import { AppProposalCard, Button, ChatActionCard, type ChatActionButton } from "@yard/shared/ui";
 	import type { AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 	import type { ChatMessageDto } from "./chat.svelte.ts";
-	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type SpecAction } from "./chat-actions.svelte.ts";
+	import { actionKey, connectLabel, integrationName, type ChatAction, type AppAction, type ChatActionsState, type ConfigureAction, type ConnectAction, type MonitorAction, type SpecAction } from "./chat-actions.svelte.ts";
 
 	interface Props {
 		message: ChatMessageDto;
@@ -34,7 +34,7 @@
 	};
 
 	/** A suggestion's title and details as the agent wrote them; an integration's is a request for it. */
-	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction>): { title: string; summary: string; area?: "environment" } =>
+	const suggestion = (action: Exclude<ChatAction, SpecAction | ConfigureAction | AppAction | MonitorAction>): { title: string; summary: string; area?: "environment" } =>
 		action.kind === "feedback"
 			? action
 			: { title: `Connect ${integrationName(action.integration)} to Yard`, summary: `${action.label ? `${action.label}. ` : ""}I asked the agent for something that needs ${integrationName(action.integration)}, and Yard cannot connect it yet.` };
@@ -125,6 +125,22 @@
 					onskip={() => void apps.skip(message, index, action)}
 					onopen={() => apps.openApps(message, index)}
 					onreopen={() => apps.reopen(message, index, action)}
+				/>
+			{:else if action.kind === "monitor"}
+				{@const monitors = state.monitors}
+				{@const created = monitors.created(message, index)}
+				{@const skipped = monitors.skipped(message, index)}
+				<ChatActionCard
+					state={created ? "created" : "offer"}
+					eyebrow={monitors.eyebrow(action, created, skipped)}
+					title={action.name}
+					text={monitors.text(action)}
+					items={monitors.items(action)}
+					createdText={created ? "Created. It shows in Monitors and can go on the canvas." : undefined}
+					error={monitors.error(message, index)}
+					actions={monitors.buttons(message, index, canAct)}
+					busy={monitors.busy === `${message.id}:${index}` ? "create" : null}
+					onaction={(id) => void monitors.act(message, index, id)}
 				/>
 			{:else if action.kind === "spec"}
 				{@const missing = state.missing[key] ?? 0}

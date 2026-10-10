@@ -73,6 +73,10 @@ export const ServerEventName = z.enum([
 	"app.config",
 	/** On a workspace's channel: a repository's test baseline started, finished or failed, `{ workspaceId, repo }` (the slug); reload it. */
 	"tests.baseline",
+	/** On a workspace's channel: a flow run started, finished a step or finished (`MonitorRunEvent`). */
+	"monitor.run",
+	/** On a workspace's channel: a monitor (flow, cron monitor, environment, insight board, alert channel) was created, changed or deleted, `{ workspaceId, kind, id }`; reload it. */
+	"monitor.changed",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

@@ -4,7 +4,7 @@ slug: api
 description: Yard's HTTP API, generated from its OpenAPI document; authenticating with API keys, scopes, limits and errors.
 section: Reference
 order: 1
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/api/src/app.ts
   - apps/api/src/lib/api-keys.ts
@@ -67,6 +67,10 @@ human-readable `error` and a stable `code`, for example
 `{"error": "This API key needs the \`write\` scope for this.", "code": "key_scope"}`.
 
 - `401`: not signed in, or the key is unknown, revoked or expired.
+- `402`: `plan_required`, the organization's plan has no room for this: a
+  new editor, or a change by someone who is read-only while the organization
+  is over its seats. The body names the plan that fits in `plan`
+  ([Plans and billing](features/billing.md)).
 - `403`: signed in, but not allowed (a missing scope, a role too low).
 - `404`: not found, also when something exists in an organization you
   cannot see.

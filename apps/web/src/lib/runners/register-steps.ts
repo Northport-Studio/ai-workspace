@@ -1,3 +1,4 @@
+import { BASE, MINIMUM, PER_AGENT, RECOMMENDED, SIZING_DOCS, SIZING_NOTE, sizeText } from "@yard/shared";
 import type { CreatedRunner, Runner } from "#lib/state/runners.svelte.ts";
 
 /**
@@ -9,7 +10,7 @@ export type Platform = "unix" | "windows" | "compose" | "installed";
 
 export interface RegisterStep {
 	/** `data-runner-step`. */
-	id: "docker" | "install" | "compose-file" | "compose-env" | "second-runner" | "command" | "wait";
+	id: "needs" | "docker" | "install" | "compose-file" | "compose-env" | "second-runner" | "command" | "wait";
 	title: string;
 	body?: string;
 	/** A list under the body, one point each. */
@@ -25,7 +26,21 @@ export const DOCKER_DOCS = "https://docs.docker.com/get-docker/";
 /** "Several runners on one server" in the runner docs. */
 export const SEVERAL_RUNNERS_DOCS = "/docs/install/runner#several-compose-runners";
 
+/** The first step on every platform: what the machine needs (packages/shared/src/sizing.ts). */
+export const NEEDS_STEP: RegisterStep = {
+	id: "needs",
+	title: "What this machine needs",
+	body: `Yard runs on your hardware. The runner itself takes about ${BASE.cpus} CPU and ${BASE.memoryGb} GB of memory; each agent working at the same time needs about ${PER_AGENT.cpus} CPU and ${PER_AGENT.memoryGb} GB more.`,
+	items: [`Minimum, one agent at a time: ${sizeText(MINIMUM)}.`, `Recommended, ${RECOMMENDED.agentsAtOnce} agents with builds and tests: ${sizeText(RECOMMENDED)}.`],
+	note: SIZING_NOTE,
+	link: { href: SIZING_DOCS, label: "Sizes and example servers" },
+};
+
 export function registerSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
+	return [NEEDS_STEP, ...platformSteps(platform, result)];
+}
+
+function platformSteps(platform: Platform, result: CreatedRunner): RegisterStep[] {
 	const wait: RegisterStep = { id: "wait", title: "Waiting for the runner" };
 	if (platform === "unix")
 		return [

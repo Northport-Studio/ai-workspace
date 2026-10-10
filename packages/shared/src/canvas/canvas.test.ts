@@ -245,3 +245,23 @@ describe("archived blocks", () => {
 		expect(isContextual(getBlock(doc, note.id)!)).toBe(true);
 	});
 });
+
+describe("monitor blocks", () => {
+	test("a monitor id is checked by its shape, and framing an environment with its flow keeps their connector", async () => {
+		const { Block, connectBlocks, monitorBlockTypeOf, readEdges } = await import("./index.ts");
+		expect(Block.safeParse({ id: "b1", type: "flow", x: 0, y: 0, w: 460, monitorId: "flw_0123456789abcdefghjkmnpqrs" }).success).toBe(true);
+		expect(Block.safeParse({ id: "b1", type: "flow", x: 0, y: 0, w: 460, monitorId: "../../etc" }).success).toBe(false);
+		expect(Block.safeParse({ id: "b1", type: "environment", x: 0, y: 0, w: 330, environmentId: "flw_0123456789abcdefghjkmnpqrs" }).success).toBe(false);
+		expect(monitorBlockTypeOf("cmon_abcdef123")).toBe("cron");
+		expect(monitorBlockTypeOf("blk_abcdef123")).toBeNull();
+
+		const doc = new Y.Doc();
+		const env = addBlock(doc, { type: "environment", x: 0, y: 0, w: 330, environmentId: "menv_0123456789abcdefghjkmnpq", title: "production" });
+		const flow = addBlock(doc, { type: "flow", x: 400, y: 0, w: 460, monitorId: "flw_0123456789abcdefghjkmnpqrs", title: "Checkout" });
+		connectBlocks(doc, env.id, flow.id);
+		const frame = groupBlocks(doc, [env.id, flow.id], { title: "Production checks" });
+		expect(frame).not.toBeNull();
+		expect(readBlocks(doc).filter((b) => b.parent === frame!.id).map((b) => b.id).sort()).toEqual([env.id, flow.id].sort());
+		expect(readEdges(doc).map((e) => [e.from, e.to])).toEqual([[env.id, flow.id]]);
+	});
+});

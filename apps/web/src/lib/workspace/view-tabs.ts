@@ -11,13 +11,14 @@ const LABEL: Record<ProjectViewId, string> = { spec: "Spec", context: "Context",
 const ICON: Record<ProjectViewId, NonNullable<ViewTab["icon"]>> = { spec: "file-text", context: "layers", progress: "list", files: "folder", git: "branch", apps: "server" };
 
 /** The views of the workspace, at the top left of its toolbar row. */
-export type WorkspaceViewId = "board" | "files";
+export type WorkspaceViewId = "board" | "files" | "monitors";
 
-/** Board · Files of the workspace at `base`; Board opens the sheet `sheet` (null for the first). */
+/** Board · Files · Monitors of the workspace at `base`; Board opens the sheet `sheet` (null for the first). */
 export function workspaceTabs(base: string, sheet: string | null = null): ViewTab[] {
 	return [
 		{ id: "board", label: "Board", icon: "board", href: sheet ? `${base}?sheet=${encodeURIComponent(sheet)}` : base, key: key(0) },
 		{ id: "files", label: "Files", icon: "folder", href: `${base}/files`, key: key(1) },
+		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, key: key(2) },
 	];
 }
 

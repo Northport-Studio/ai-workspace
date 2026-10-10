@@ -15,7 +15,7 @@
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -222,7 +222,37 @@ export const TreeBlock = z.object({
 	source: BlockPath.optional().catch(undefined),
 });
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock]);
+/**
+ * The id of one of the workspace's monitors, as a block stores it: `flw_…` (a flow), `cmon_…` (a cron monitor),
+ * `ibrd_…` (an insight board) or `menv_…` (an environment). Written by browsers and agents: only the shape is checked
+ * here; a block whose monitor is gone (or never was) shows as missing.
+ */
+const monitorRef = (prefix: string) => z.string().regex(new RegExp(`^${prefix}_[0-9a-z]{6,40}$`));
+/** What the block was last known to be called, for chips, tiles and the agent's context; the monitor's own name wins where it is known. */
+const monitorTitle = z.string().max(200).default("").catch("");
+
+/** A flow of the workspace's monitors (a multi-step HTTP check): its steps as a pipeline, the last run and Run. What it shows comes from the API. */
+export const FlowMonitorBlock = z.object({ ...base, type: z.literal("flow"), monitorId: monitorRef("flw"), title: monitorTitle });
+/** A cron monitor: its status, last ping and recent executions. */
+export const CronMonitorBlock = z.object({ ...base, type: z.literal("cron"), monitorId: monitorRef("cmon"), title: monitorTitle });
+/** An insight board: its first card. `monitorId` is the board's id. */
+export const InsightMonitorBlock = z.object({ ...base, type: z.literal("insight"), monitorId: monitorRef("ibrd"), title: monitorTitle });
+/** An environment of the monitors: its variables, edited in place. A connector from it to a flow block sets that flow's environment. */
+export const EnvironmentBlock = z.object({ ...base, type: z.literal("environment"), environmentId: monitorRef("menv"), title: monitorTitle });
+
+/** The block kinds that stand for a monitor of the workspace. */
+export const MONITOR_BLOCK_TYPES = ["flow", "cron", "insight", "environment"] as const;
+export type MonitorBlockType = (typeof MONITOR_BLOCK_TYPES)[number];
+export const isMonitorBlock = (block: { type: string }): block is BlockOf<MonitorBlockType> => (MONITOR_BLOCK_TYPES as readonly string[]).includes(block.type);
+/** The id a monitor block points at. */
+export const monitorIdOf = (block: BlockOf<MonitorBlockType>): string => (block.type === "environment" ? block.environmentId : block.monitorId);
+/** Which kind of block an id makes (by its prefix), or null for anything else. */
+export function monitorBlockTypeOf(id: string): MonitorBlockType | null {
+	const prefix = id.split("_")[0];
+	return prefix === "flw" ? "flow" : prefix === "cmon" ? "cron" : prefix === "ibrd" ? "insight" : prefix === "menv" ? "environment" : null;
+}
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -240,6 +270,10 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	setup: 300,
 	mirror: 280,
 	tree: 360,
+	flow: 460,
+	cron: 300,
+	insight: 300,
+	environment: 330,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
 /**
@@ -267,6 +301,10 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	setup: { w: 260, h: 160 },
 	mirror: { w: 120, h: 80 },
 	tree: { w: 200, h: 100 },
+	flow: { w: 300, h: 140 },
+	cron: { w: 220, h: 110 },
+	insight: { w: 220, h: 110 },
+	environment: { w: 240, h: 110 },
 };
 
 /**
@@ -361,6 +399,14 @@ export function blockTitle(block: Block): string {
 			return "Shown from another sheet";
 		case "tree":
 			return block.title || block.nodes[0]?.title || "Tree";
+		case "flow":
+			return block.title || "Flow";
+		case "cron":
+			return block.title || "Cron monitor";
+		case "insight":
+			return block.title || "Insight";
+		case "environment":
+			return block.title || "Environment";
 		default:
 			return block.title;
 	}

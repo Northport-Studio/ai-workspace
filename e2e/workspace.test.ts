@@ -218,7 +218,7 @@ describe("the workspace frame", () => {
 				const zoom = await boxOf(page.locator("[data-view='canvas'] [data-canvas-zoom]"));
 				expect(row.x + row.width - (zoom.x + zoom.width)).toBeLessThan(24);
 				// The view tabs, Board and Files, are the first item of the row.
-				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["board", "files"]);
+				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["board", "files", "monitors"]);
 
 				// A project: its header (title, status, the next step), then the row with its tabs.
 				const project = e2e.seeded.container!;

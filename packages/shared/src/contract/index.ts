@@ -15,3 +15,6 @@ export * from "./apps.ts";
 export * from "./sheet.ts";
 export * from "./tests.ts";
 export * from "./public-hosting.ts";
+export * from "./monitors.ts";
+export * from "./status.ts";
+export * from "./billing.ts";

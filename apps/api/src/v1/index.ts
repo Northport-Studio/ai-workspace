@@ -37,6 +37,16 @@ import { registerStorageRoutes } from "./storage.ts";
 import { registerTestSupportRoutes } from "./test-support.ts";
 import { registerWorkspaceContentRoutes } from "./workspace-content.ts";
 import { registerWorkspaceRoutes } from "./workspaces.ts";
+import { registerMonitorEnvironmentRoutes } from "./monitors-environments.ts";
+import { registerMonitorFlowRoutes } from "./monitors-flows.ts";
+import { registerMonitorAlertRoutes } from "./monitors-alerts.ts";
+import { registerMonitorCronRoutes } from "./monitors-cron.ts";
+import { registerStatusPageRoutes } from "./status-pages.ts";
+import { registerIncidentRoutes } from "./incidents.ts";
+import { registerStatusPublicRoutes } from "./status-public.ts";
+import { registerBillingRoutes } from "./billing.ts";
+import { registerInsightRoutes } from "./insights.ts";
+import { registerMonitorProposalRoutes } from "./monitor-proposals.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
@@ -46,6 +56,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerApiKeyRoutes(v1, deps);
 	registerCliLoginRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
+	registerBillingRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
 	registerPublicHostingRoutes(v1, deps);
 	registerRunnerReleaseRoutes(v1, deps);
@@ -69,6 +80,15 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerAppProposalRoutes(v1, deps);
 	registerAppRoutes(v1, deps);
 	registerTestRoutes(v1, deps);
+	registerMonitorEnvironmentRoutes(v1, deps);
+	registerMonitorFlowRoutes(v1, deps);
+	registerMonitorAlertRoutes(v1, deps);
+	registerMonitorCronRoutes(v1, deps);
+	registerStatusPageRoutes(v1, deps);
+	registerIncidentRoutes(v1, deps);
+	registerStatusPublicRoutes(v1, deps);
+	registerInsightRoutes(v1, deps);
+	registerMonitorProposalRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);

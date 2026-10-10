@@ -14,6 +14,7 @@ import { redact } from "../redact.ts";
 import { sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
+import { describeMonitors } from "../monitors/context.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
 import { buildPrompt, type PromptEnvironment, type PromptRepo, steerMessage } from "./prompt.ts";
 
@@ -681,6 +682,8 @@ export class ChatEngine {
 			specsCreated: meta.specsCreated ?? [],
 			appsSaved: meta.appsSaved ?? [],
 			appsSkipped: meta.appsSkipped ?? [],
+			monitorsCreated: meta.monitorsCreated ?? [],
+			monitorsSkipped: meta.monitorsSkipped ?? [],
 			error: meta.error ?? null,
 			load: meta.load ?? null,
 			usage: meta.usage ?? null,
@@ -780,6 +783,13 @@ export class ChatEngine {
 	}
 
 	/** The app action at `index` of a message of this chat; 404 `action_not_found` when there is none. */
+	async monitorAction(row: ChatRow, messageId: string, index: number): Promise<{ action: Extract<ChatAction, { kind: "monitor" }>; created: boolean }> {
+		const [found] = await this.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.id, messageId), eq(chatMessage.chatId, row.id)));
+		const action = found?.meta?.actions?.[index];
+		if (action?.kind !== "monitor") throw new RequestError(404, "action_not_found", "This message has no monitor proposal there.");
+		return { action, created: !!found?.meta?.monitorsCreated?.some((m) => m.index === index) };
+	}
+
 	async appAction(row: ChatRow, messageId: string, index: number): Promise<Extract<ChatAction, { kind: "app" }>> {
 		const [found] = await this.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.id, messageId), eq(chatMessage.chatId, row.id)));
 		const action = found?.meta?.actions?.[index];
@@ -791,8 +801,15 @@ export class ChatEngine {
 	 * Records what was done from an app card: appended to `appsSaved` or `appsSkipped` in one statement, so two
 	 * people at once both stay on the list; then every open chat is told.
 	 */
-	async appRecorded(row: ChatRow, messageId: string, record: { saved: NonNullable<ChatMessageMeta["appsSaved"]>[number] } | { skipped: number }): Promise<ChatMessage | null> {
-		const [key, entry] = "saved" in record ? ["appsSaved", JSON.stringify([record.saved])] : ["appsSkipped", JSON.stringify([record.skipped])];
+	async appRecorded(row: ChatRow, messageId: string, record: { saved: NonNullable<ChatMessageMeta["appsSaved"]>[number] } | { skipped: number } | { created: NonNullable<ChatMessageMeta["monitorsCreated"]>[number] } | { monitorSkipped: number }): Promise<ChatMessage | null> {
+		const [key, entry] =
+			"saved" in record
+				? ["appsSaved", JSON.stringify([record.saved])]
+				: "created" in record
+					? ["monitorsCreated", JSON.stringify([record.created])]
+					: "monitorSkipped" in record
+						? ["monitorsSkipped", JSON.stringify([record.monitorSkipped])]
+						: ["appsSkipped", JSON.stringify([record.skipped])];
 		const [updated] = await this.deps.db
 			.update(chatMessage)
 			.set({ meta: sql`jsonb_set(coalesce(${chatMessage.meta}, '{}'::jsonb), ${`{${key}}`}::text[], coalesce(${chatMessage.meta}->${key}, '[]'::jsonb) || ${entry}::jsonb)` })
@@ -1062,6 +1079,8 @@ export class ChatEngine {
 				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr, { prefix: place?.prefix ?? "", mirrors }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 			}));
+			// A selected monitor block brings its definition and its last failure, from the database.
+			if (context.monitors?.length) context.notes.push(...(await describeMonitors(this.deps, ws.id, context.monitors)));
 			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
 			const earlier = await this.historyOf(row, handover ? HANDOVER_MESSAGES : HISTORY_MESSAGES);
 			const names = await this.names(earlier.map((m) => m.userId));

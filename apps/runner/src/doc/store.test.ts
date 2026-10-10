@@ -584,6 +584,34 @@ describe("yard-canvas move, connect and layout", () => {
 		}
 	}, 30_000);
 
+	test("yard-canvas monitor puts a flow, cron monitor, insight board or environment on the canvas once; malformed ids are refused", async () => {
+		const c = await canvas("ws_monitorblock00000000000000");
+		try {
+			const [flow] = await c.tool("monitor", "flw_abc123", "--title", "Checkout");
+			expect(flow).toMatchObject({ ok: true, existing: false });
+			expect(getBlock(c.entry.doc, flow.blockId)).toMatchObject({ type: "flow", monitorId: "flw_abc123", title: "Checkout", by: "Agent", w: 460 });
+			const env = await c.ask({ op: "monitor", id: "menv_staging01" });
+			expect(env).toMatchObject({ ok: true, existing: false });
+			expect(getBlock(c.entry.doc, env.blockId)).toMatchObject({ type: "environment", environmentId: "menv_staging01", title: "" });
+			expect(getBlock(c.entry.doc, (await c.ask({ op: "monitor", id: "cmon_nightly1" })).blockId)).toMatchObject({ type: "cron", monitorId: "cmon_nightly1" });
+			expect(getBlock(c.entry.doc, (await c.ask({ op: "monitor", id: "ibrd_board01" })).blockId)).toMatchObject({ type: "insight", monitorId: "ibrd_board01" });
+			expect(overlapping(c.boxes())).toEqual([]);
+
+			// Asked again for the same id: the block already there.
+			const block = getBlock(c.entry.doc, flow.blockId)!;
+			expect(await c.ask({ op: "monitor", id: "flw_abc123" })).toMatchObject({ ok: true, existing: true, blockId: flow.blockId, x: block.x, y: block.y });
+			expect(readBlocks(c.entry.doc).filter((b) => b.type === "flow")).toHaveLength(1);
+
+			const before = readBlocks(c.entry.doc).length;
+			for (const id of ["flw_../x", "abc_123456", "flw_ABC123", "flw_12", "menv_", "../../flw_abc123"]) expect((await c.ask({ op: "monitor", id })).ok).toBe(false);
+			expect((await c.ask({ op: "monitor", id: "flw_abc123", title: "" })).ok).toBe(false);
+			expect((await c.tool("monitor", "flw_../x"))[0]).toMatchObject({ ok: false, error: expect.stringContaining("not a monitor id") });
+			expect(readBlocks(c.entry.doc)).toHaveLength(before);
+		} finally {
+			await c.t.stop();
+		}
+	}, 30_000);
+
 	test("the box's yard-canvas runs move, connect, layout and list against the runner", async () => {
 		const c = await canvas("ws_layouttool0000000000000000");
 		try {

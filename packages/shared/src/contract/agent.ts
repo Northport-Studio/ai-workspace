@@ -3,6 +3,7 @@ import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../prog
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
 import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
+import { EnvVarName, FlowStep } from "./monitors.ts";
 
 /** The agent CLIs Yard can run, and what each lets you choose. `defaultModel` is what a turn runs with when nobody picked one. */
 export const AGENT_CATALOG: { provider: AgentProvider; name: string; login: "code" | "device"; models: { id: string; name: string }[]; defaultModel: string; efforts: string[] }[] = [
@@ -152,6 +153,31 @@ export const ChatAction = z.discriminatedUnion("kind", [
 		/** Slug of the project the setup was started from: the card then also offers to save to that project. */
 		project: z.string().max(100).optional(),
 	}),
+	/**
+	 * A monitor the agent proposes (docs/monitors.md): a flow, a cron monitor or an environment, shown as a card the
+	 * person confirms; nothing exists until they do. An environment carries plain values only: secrets are named in
+	 * `secrets` and the person fills them in.
+	 */
+	z.object({
+		kind: z.literal("monitor"),
+		monitor: z.enum(["flow", "cron", "environment"]),
+		name: z.string().trim().min(1).max(200),
+		/** One line on why, e.g. "checks the checkout API after each deploy". */
+		why: z.string().max(500).optional(),
+		/** flow: its steps, and a schedule (`5m`, cron) or none. */
+		steps: z.array(FlowStep).max(50).optional(),
+		schedule: z.string().max(100).optional(),
+		timezone: z.string().max(64).optional(),
+		/** flow: the environment it runs with, by name. */
+		environment: z.string().max(64).optional(),
+		/** cron: minutes of grace and the longest a run may take. */
+		graceSeconds: z.number().int().min(0).max(86_400).optional(),
+		maxRuntimeSeconds: z.number().int().min(1).max(604_800).optional(),
+		/** environment: plain variables. */
+		variables: z.array(z.object({ name: EnvVarName, value: z.string().max(10_000) })).max(100).optional(),
+		/** environment: secret variables by name only; the person sets their values. */
+		secrets: z.array(EnvVarName).max(50).optional(),
+	}),
 ]);
 export type ChatAction = z.infer<typeof ChatAction>;
 
@@ -229,6 +255,16 @@ export const ChatAppSaved = z
 	.object({ index: z.number().int(), layer: z.enum(["workspace", "project"]), containerId: z.string().nullable(), name: z.string(), savedBy: z.string(), at: z.string() })
 	.meta({ id: "ChatAppSaved" });
 export type ChatAppSaved = z.infer<typeof ChatAppSaved>;
+
+export const ChatMonitorCreated = z
+	.object({ index: z.number().int(), monitor: z.enum(["flow", "cron", "environment"]), id: z.string(), createdBy: z.string(), at: z.string() })
+	.meta({ id: "ChatMonitorCreated" });
+export type ChatMonitorCreated = z.infer<typeof ChatMonitorCreated>;
+
+/** Confirming a monitor card, as the person edited it (the name, and for a flow its schedule). */
+export const ConfirmMonitorProposalBody = z
+	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional() })
+	.meta({ id: "ConfirmMonitorProposalBody" });
 
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
 export type ChatContextRef = z.infer<typeof ChatContextRef>;
@@ -336,6 +372,10 @@ export const ChatMessage = z
 		appsSaved: z.array(ChatAppSaved).default([]),
 		/** Indexes of app actions the person skipped. */
 		appsSkipped: z.array(z.number().int()).default([]),
+		/** Monitors created from this message's monitor actions. */
+		monitorsCreated: z.array(ChatMonitorCreated).default([]),
+		/** Indexes of monitor actions the person skipped. */
+		monitorsSkipped: z.array(z.number().int()).default([]),
 		/**
 		 * Set on a failed turn. `auth` means the sender's agent account needs signing in again. `interrupted`: the turn
 		 * was cut off by its runner going away and was not carried on by itself; Resume continues it.
@@ -803,7 +843,7 @@ export interface ContainerStatusEvent {
 export const Notification = z
 	.object({
 		id: z.string(),
-		kind: z.enum(["needs_input", "done", "error"]),
+		kind: z.enum(["needs_input", "done", "error", "monitor"]),
 		title: z.string(),
 		body: z.string(),
 		/** Path in the web app to open. */

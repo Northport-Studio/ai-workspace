@@ -9,8 +9,10 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/runner/package.json apps/runner/
 COPY packages/shared/package.json packages/shared/
+COPY packages/monitors/package.json packages/monitors/
 RUN bun install --frozen-lockfile
 COPY packages/shared packages/shared
+COPY packages/monitors packages/monitors
 COPY apps/web apps/web
 # The legal pages are rendered from these at build time.
 COPY docs/legal docs/legal

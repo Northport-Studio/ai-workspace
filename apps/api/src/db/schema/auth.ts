@@ -29,6 +29,8 @@ export const user = pgTable("user", {
 	emailAgentInput: boolean("email_agent_input").notNull().default(false),
 	emailAgentResult: boolean("email_agent_result").notNull().default(false),
 	emailConflicts: boolean("email_conflicts").notNull().default(false),
+	/** Monitor alerts (a flow failing, a cron job late, a runner offline): on unless turned off, an outage should reach people. */
+	emailMonitors: boolean("email_monitors").notNull().default(true),
 	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */
 	disabledAt: ts("disabled_at"),
 	/**

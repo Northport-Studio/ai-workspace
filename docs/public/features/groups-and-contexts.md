@@ -5,7 +5,7 @@ description: Gather blocks into named frames on the board, nest them, and decide
 section: How-to
 group: Plan on the board
 order: 10
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/canvas/frames.ts
   - apps/web/src/lib/canvas/blocks/Context.svelte
@@ -69,6 +69,14 @@ that linked a block keep the link when it moves in or out of a frame.
 
 Deleting a frame deletes what is inside it. Yard says how many blocks go
 before you confirm.
+
+Monitor blocks (flows, cron monitors, insights and environments, see
+[the board](canvas.md#monitors-on-the-board)) are blocks like any other: they
+join, leave and move with frames, so you can frame "Production checks"
+yourself. A frame means nothing to a monitor: a flow's environment is set only
+by its switcher or a connector, and framing an environment with its flows
+(`⌘/Ctrl+G`) keeps the connectors between them. Deleting a frame with monitor
+blocks in it removes the blocks, not the monitors, unless you choose so.
 
 ## Frames inside frames
 

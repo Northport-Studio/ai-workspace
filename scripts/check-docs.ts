@@ -6,6 +6,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { staleSizingDocs } from "./sizing-docs.ts";
 
 const root = join(import.meta.dir, "..");
 const problems: string[] = [];
@@ -13,6 +14,9 @@ const problems: string[] = [];
 for (const doc of ["architecture.md", "development.md", "roadmap.md", "design/README.md", "design/tokens.md", "design/screens.md", "design/coding-notes.md"]) {
 	if (!existsSync(join(root, "docs", doc))) problems.push(`docs/${doc} is missing`);
 }
+
+// The runner sizing tables come from packages/shared/src/sizing.ts, the one place its figures are written.
+for (const page of staleSizingDocs()) problems.push(`${page}: the sizing table differs from packages/shared/src/sizing.ts: run bun run scripts/sizing-docs.ts`);
 
 // --- docs/public: front matter, and pages older than the code they describe ---------------------------------
 const publicDir = join(root, "docs", "public");
