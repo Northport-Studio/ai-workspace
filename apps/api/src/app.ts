@@ -8,6 +8,7 @@ import { securityHeaders } from "./middleware/headers.ts";
 import { originGuard } from "./middleware/origin-guard.ts";
 import { installPs1, installSh, runnerCompose } from "./lib/install-scripts.ts";
 import { installV1Routes } from "./v1/index.ts";
+import { registerStatusHtmlRoutes } from "./v1/status-public.ts";
 import { API_VERSION } from "./version.ts";
 
 export interface AppEnv {
@@ -88,13 +89,15 @@ export function createApp(deps: AppDeps): App {
 	const v1 = newRouter();
 	installV1Routes(v1, deps);
 	app.route("/v1", v1);
+	// Public status pages as plain HTML, readable without JavaScript (docs/public/features/status-pages.md).
+	registerStatusHtmlRoutes(app, deps);
 
 	app.doc31("/v1/openapi.json", OPENAPI_INFO);
 
 	app.notFound((c) => c.json({ error: "not found", code: "not_found" }, 404));
 	app.onError((err, c) => {
 		if (err instanceof RequestError) {
-			return c.json({ error: err.message, code: err.code }, err.status as 400);
+			return c.json({ error: err.message, code: err.code, ...err.extra }, err.status as 400);
 		}
 		console.error(JSON.stringify({ tag: "unhandled", path: new URL(c.req.url).pathname, error: String(err), stack: (err as Error).stack }));
 		return c.json({ error: "internal error", code: "internal" }, 500);

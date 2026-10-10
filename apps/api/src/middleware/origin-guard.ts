@@ -5,7 +5,8 @@ import type { Env } from "../env.ts";
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /** Routes called by other servers with their own authentication (signatures, bearer tokens). */
-const EXEMPT_PREFIXES = ["/v1/github/webhook"];
+/** `/status/` is the public status pages' subscribe form (no session is read there; double opt-in by email). */
+const EXEMPT_PREFIXES = ["/v1/github/webhook", "/status/"];
 
 /**
  * Cookie sessions are sent cross-origin, so a mutating request must come

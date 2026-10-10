@@ -80,7 +80,7 @@ export const incident = pgTable(
 		resolveProposedAt: ts("resolve_proposed_at"),
 		humanEdited: boolean("human_edited").notNull().default(false),
 		internalNote: text("internal_note"),
-		startedAt: createdAt(),
+		startedAt: ts("started_at").notNull().defaultNow(),
 		resolvedAt: ts("resolved_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),

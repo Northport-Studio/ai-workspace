@@ -351,6 +351,13 @@
       "when": 1791589093677,
       "tag": "0049_chief_wong",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1791591687336,
+      "tag": "0050_even_forgotten_one",
+      "breakpoints": true
     }
   ]
 }
