@@ -1,9 +1,8 @@
 <script lang="ts">
 	/*
-	 * The chat, docked on the bottom bar like a messenger's chats: minimised it is only its tab in the bar
-	 * (`CanvasDock`); open it is a 340px panel standing on the bar's bottom edge at the right, 480px tall (or the room
-	 * there is), its head in place of its tab; expanded it is 560px wide, from just under the toolbar row to the
-	 * bottom edge. It is never moved or resized by hand. ⇧⌘J minimises and opens it.
+	 * The chat, docked on the bottom bar: minimised it is only the chat button in the bar (`CanvasDock`); open it is
+	 * a panel standing on the bar's bottom edge at the right; expanded it is wider, from just under the toolbar row
+	 * to the bottom edge. Its chats are tabs inside it. ⇧⌘J minimises and opens it.
 	 * It never covers the focused element: when focus lands under it, it minimises (WCAG 2.2 Focus Not Obscured).
 	 * On a phone an open chat is a full-height sheet.
 	 */
@@ -61,7 +60,7 @@
 		const onFocus = (event: FocusEvent) => {
 			const target = event.target as HTMLElement | null;
 			if (viewport.phone || !windowEl || !target || windowEl.contains(target) || layout.chat === "minimised" || !(target instanceof HTMLElement)) return;
-			// The bottom bar's own tabs sit beside the panel, never under it.
+			// The bottom bar's board tabs sit beside the panel, never under it.
 			if (target.closest("[data-canvas-dock]")) return;
 			const a = target.getBoundingClientRect();
 			const b = windowEl.getBoundingClientRect();
@@ -78,7 +77,7 @@
 
 {#if viewport.phone}
 	{#if minimised}
-		<!-- Its tab is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
+		<!-- The chat button is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
 		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 	{:else}
 		{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
@@ -87,7 +86,7 @@
 		</Sheet>
 	{/if}
 {:else if minimised}
-	<!-- Only its tab, in the bottom bar. The chat keeps loading and following its agent behind it. -->
+	<!-- Only the chat button, in the bottom bar. The chat keeps loading and following its agent behind it. -->
 	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 {:else}
 	<section

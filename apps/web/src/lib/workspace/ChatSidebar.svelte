@@ -29,7 +29,7 @@
 		onminimise: () => void;
 		/** Shown as a phone's full-screen sheet: a larger close button, and the chat tabs above the feed. */
 		sheet?: boolean;
-		/** Nothing on screen: the chat keeps loading and following its agent behind its tab in the bottom bar. */
+		/** Nothing on screen: the chat keeps loading and following its agent behind the chat button in the bottom bar. */
 		headless?: boolean;
 		/** The shortcut that minimises it, as this machine writes it. */
 		shortcut?: string;
@@ -416,10 +416,10 @@
 </script>
 
 {#if headless}
-	<!-- A phone's chat bar is drawn by ChatWindow; this keeps the chat loaded behind it. -->
+	<!-- The chat button is drawn by the bottom bar (CanvasDock); this keeps the chat loaded behind it. -->
 {:else}
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
-	<!-- The head stands where the chat's tab was in the bottom bar. It does not move the panel. -->
+	<!-- The head names the agent and holds the panel's buttons. It does not move the panel. -->
 	<div class={["flex flex-none items-center gap-1 border-b border-line py-1.5 pl-4 pr-2", sheet && "min-h-14"]} bind:clientHeight={headHeight} data-chat-header>
 		{#if chat?.running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true" data-chat-live></span>{/if}
 		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope>{scope ? "Project agent" : "Workspace agent"}</h2>

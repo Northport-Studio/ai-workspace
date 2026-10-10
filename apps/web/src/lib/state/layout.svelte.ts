@@ -15,7 +15,7 @@ export type PanelKind = "terminal" | "git";
 
 /**
  * The chat, docked on the bottom bar: a panel standing on the bottom edge, the same panel from just under the
- * toolbar row to the bottom edge, or only its tab in the bar.
+ * toolbar row to the bottom edge, or put away, with only the chat button in the bar.
  */
 export type ChatMode = "open" | "expanded" | "minimised";
 
@@ -89,7 +89,7 @@ export class WorkspaceLayout {
 	 * A new browser starts with the rail, so the board keeps its room.
 	 */
 	sidebarOpen = $state(false);
-	/** The chat starts open; minimised to its tab in the bottom bar when asked. */
+	/** The chat starts open; minimised to the chat button in the bottom bar when asked. */
 	chat = $state<ChatMode>("open");
 	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
 	drawer = $state(false);
@@ -263,7 +263,7 @@ export class WorkspaceLayout {
 		this.setRightOpen(this.floats("right") ? !this.rightPeek : !this.rightOpen);
 	}
 
-	/** Opens the chat panel, or minimises it to its tab (what "show the chat" means since the chat is docked). */
+	/** Opens the chat panel, or minimises it to the bar's chat button (what "show the chat" means since the chat is docked). */
 	setRightOpen(open: boolean): void {
 		this.setChat(open ? "open" : "minimised");
 	}
