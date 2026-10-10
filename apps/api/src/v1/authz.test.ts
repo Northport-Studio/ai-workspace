@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -455,6 +455,9 @@ const ROUTES: Record<string, Route> = {
 	// The sample sheet is open to the whole workspace: renaming it takes edit rights; access, members and deleting take an owner (or its creator).
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
 	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
+	"POST /v1/workspaces/{ws}/boards": { policy: "ws.edit", body: { name: "Stats" } },
+	"PATCH /v1/boards/{id}": { policy: "ws.edit", body: { name: "Stats" } },
+	"DELETE /v1/boards/{id}": { policy: "ws.own" },
 	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
 	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
 	"DELETE /v1/sheets/{id}/members/{user}": { policy: "ws.own" },
@@ -608,7 +611,8 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
+	const [board] = await db.insert(canvasBoard).values({ workspaceId: ws!.id, name: "Creative", position: 1, createdBy: owner.id }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, boardId: board!.id, name: "Creative", createdBy: owner.id }).returning();
 	const [menv] = await db.insert(monitorEnvironment).values({ orgId: org.id, workspaceId: ws!.id, name: "production", isDefault: true }).returning();
 	await db.insert(monitorEnvVar).values({ environmentId: menv!.id, name: "HOST", value: "https://api.northport.dev" });
 	const [flw] = await db.insert(flow).values({ orgId: org.id, workspaceId: ws!.id, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
@@ -653,6 +657,7 @@ beforeAll(async () => {
 		"id@comment-threads": thread!.id,
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
+		"id@boards": board!.id,
 		"id@environments": menv!.id,
 		"name@vars": "HOST",
 		"id@flows": flw!.id,
@@ -660,7 +665,7 @@ beforeAll(async () => {
 		"id@alert-channels": mach!.id,
 		"id@cron": cmon!.id,
 		"id@sources": isrc!.id,
-		"id@boards": ibrd!.id,
+		"id@insights-boards": ibrd!.id,
 		"id@cards": icrd!.id,
 		user: spare.id,
 		"id@feedback": "fbk_none",
@@ -695,7 +700,7 @@ function fill(path: string): string {
 			const name = part.match(/^\{(\w+)\}$/)?.[1];
 			if (!name) return part;
 			// `/v1/me/runners/{id}` is a personal runner, not an organization's.
-			const value = (parts[2] === "me" ? ids[`${name}@me-${parts[i - 1]}`] : undefined) ?? ids[`${name}@${parts[i - 1]}`] ?? ids[name];
+			const value = (parts[2] === "me" ? ids[`${name}@me-${parts[i - 1]}`] : undefined) ?? ids[`${name}@${parts[i - 2]}-${parts[i - 1]}`] ?? ids[`${name}@${parts[i - 1]}`] ?? ids[name];
 			if (!value) throw new Error(`no value for {${name}} in ${path}`);
 			return value;
 		})

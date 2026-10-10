@@ -1,12 +1,43 @@
 import { type Block, docIds, getBlock, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
+import { canvasBoard, canvasSheet } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import type { ResolvedMirror } from "./chat/context.ts";
 import { sheetAccess, workspaceAccess } from "./workspace-scope.ts";
 
 /** What the first sheet (the workspace canvas itself) is called. */
 export const FIRST_SHEET_NAME = "Canvas";
+
+/** What the first board is called until someone renames it. */
+export const FIRST_BOARD_NAME = "Board";
+
+export type BoardRow = typeof canvasBoard.$inferSelect;
+
+/**
+ * The boards of a workspace in sidebar order, the first one made on the way when it is not there yet. A sheet from
+ * before boards (no `boardId`) gets a board of its own, named after it, so it stays where people left it.
+ */
+export async function ensureBoards(db: Db, workspaceId: string): Promise<BoardRow[]> {
+	let boards = await db.select().from(canvasBoard).where(eq(canvasBoard.workspaceId, workspaceId)).orderBy(canvasBoard.position, canvasBoard.createdAt);
+	const orphans = await db.select().from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), isNull(canvasSheet.boardId))).orderBy(canvasSheet.position, canvasSheet.createdAt);
+	if (boards.some((board) => board.first) && orphans.length === 0) return boards;
+	if (!boards.some((board) => board.first)) {
+		// Before every other board: it is where the workspace canvas has always been. The partial unique index settles a race.
+		await db.update(canvasBoard).set({ position: sql`${canvasBoard.position} + 1` }).where(eq(canvasBoard.workspaceId, workspaceId));
+		await db.insert(canvasBoard).values({ workspaceId, name: FIRST_BOARD_NAME, position: 0, first: true }).onConflictDoNothing();
+	}
+	let next = boards.reduce((max, board) => Math.max(max, board.position + 1), 0) + 1;
+	for (const sheet of orphans) {
+		const [board] = await db.insert(canvasBoard).values({ workspaceId, name: sheet.name, position: next++, createdBy: sheet.createdBy }).returning();
+		const claimed = await db.update(canvasSheet).set({ boardId: board!.id }).where(and(eq(canvasSheet.id, sheet.id), isNull(canvasSheet.boardId))).returning({ id: canvasSheet.id });
+		// Another request gave it a board meanwhile.
+		if (claimed.length === 0) await db.delete(canvasBoard).where(eq(canvasBoard.id, board!.id));
+	}
+	boards = await db.select().from(canvasBoard).where(eq(canvasBoard.workspaceId, workspaceId)).orderBy(canvasBoard.position, canvasBoard.createdAt);
+	return boards;
+}
 
 /** One sheet as the chat and new projects use it: its document, its name, and where its files are from the workspace home. */
 export interface SheetPlace {

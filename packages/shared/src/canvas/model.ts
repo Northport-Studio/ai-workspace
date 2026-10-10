@@ -4,7 +4,7 @@
  *   doc.getMap("blocks")           blockId → block (a plain JSON-able object)
  *   doc.getMap("edges")            edgeId → connector between two blocks
  *   doc.getMap("settings")         per-canvas settings (`layout`)
- *   doc.getXmlFragment("note:<id>")  rich text of note <id>
+ *   doc.getXmlFragment("note:<id>")  rich text of note or spec block <id>
  *   doc.getXmlFragment("spec")     a container's spec.md (container canvases only)
  *
  * On the runner each block is a hidden metadata file
@@ -15,7 +15,7 @@
  */
 import { z } from "zod";
 
-export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment"]);
+export const BlockType = z.enum(["note", "image", "file", "link", "repo", "code", "context", "container", "chatlog", "setup", "mirror", "tree", "flow", "cron", "insight", "environment", "spec", "prototype", "stat"]);
 export type BlockType = z.infer<typeof BlockType>;
 
 export const Highlight = z.object({
@@ -252,7 +252,96 @@ export function monitorBlockTypeOf(id: string): MonitorBlockType | null {
 	return prefix === "flw" ? "flow" : prefix === "cmon" ? "cron" : prefix === "ibrd" ? "insight" : prefix === "menv" ? "environment" : null;
 }
 
-export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock]);
+/**
+ * A spec on a board: a document (headings, images, checklists) kept as a Markdown file like a note's
+ * (`canvas/<id>.md`, fragment `note:<id>`). The blocks it is about are connectors that start at it. Once a project
+ * was made from it ("Write spec"), `containerId` and `slug` name that project: the spec then lives in the project
+ * and the block mirrors it.
+ */
+export const SpecBlock = z.object({
+	...base,
+	type: z.literal("spec"),
+	title: z.string().max(200).default(""),
+	file: NoteFile.optional().catch(undefined),
+	containerId: z.string().max(64).optional().catch(undefined),
+	/** The project's slug, for its address. */
+	slug: z.string().max(80).optional().catch(undefined),
+});
+
+/** One screen of a prototype round: a static page and the picture of it. */
+export const PrototypeScreen = z.object({
+	id: BlockId,
+	name: z.string().max(120),
+	/** The page, e.g. `prototypes/bulk-select/round-2/library.html`. */
+	page: BlockPath,
+	/** Its picture, e.g. `prototypes/bulk-select/round-2/shots/library.png`. */
+	image: BlockPath,
+	/** A picture at phone size, when one was rendered. */
+	phone: BlockPath.optional().catch(undefined),
+	/** The capture of the page as it is today, not a mock. */
+	capture: z.boolean().optional(),
+});
+export type PrototypeScreen = z.infer<typeof PrototypeScreen>;
+
+/** A comment on one screen. Open until a round was made from it (`usedInRound`), history after that. */
+export const PrototypeComment = z.object({
+	id: BlockId,
+	/** The screen's id; screens keep their ids from round to round. */
+	screen: BlockId,
+	text: z.string().max(4000),
+	author: z.string().max(120).default(""),
+	authorId: z.string().max(64).optional().catch(undefined),
+	at: z.string(),
+	/** The round this comment was sent to make. Unset while it is open. */
+	usedInRound: z.number().int().min(2).optional().catch(undefined),
+	/** Set by "Refine": the round being made will use it. Cleared (with `usedInRound` set) when that round is in. */
+	sentForRound: z.number().int().min(2).optional().catch(undefined),
+});
+export type PrototypeComment = z.infer<typeof PrototypeComment>;
+
+/**
+ * A prototype: a gallery of screens the workspace agent mocked, kept as files under `dir`
+ * (`prototypes/<slug>/round-<n>/…`, with `prototype.json` as its manifest). `rounds` holds every round's screens so
+ * earlier ones can be looked at; `round` is the current one. Before the first round is in, `screens` is empty and
+ * `request` says what was asked for.
+ */
+export const PrototypeBlock = z.object({
+	...base,
+	type: z.literal("prototype"),
+	title: z.string().max(200).default(""),
+	/** `prototypes/<slug>`; empty until the agent has made the folder. */
+	dir: BlockPath.default(""),
+	round: z.number().int().min(0).default(0),
+	screens: z.array(PrototypeScreen).max(60).default([]),
+	/** Earlier rounds, by number, each with the screens it had. */
+	rounds: z.array(z.object({ round: z.number().int().min(1), screens: z.array(PrototypeScreen).max(60) })).max(50).default([]),
+	comments: z.array(PrototypeComment).max(500).default([]),
+	/** What was asked for, and the page it starts from (an address or a path in a repository). */
+	request: z.object({ what: z.string().max(2000), from: z.string().max(500).optional() }).optional().catch(undefined),
+	/** Repository files, addresses and blocks the pages were made from (the manifest's `sources`). */
+	sources: z.array(z.string().max(500)).max(100).default([]),
+});
+
+/** How a stat is drawn. */
+export const StatViz = z.enum(["stat", "line", "bar", "table"]);
+export type StatViz = z.infer<typeof StatViz>;
+
+/**
+ * A stat: one question to a database, shown as a number, a graph or a table. `cardId` is the insight card that
+ * holds the query and its last result (`icrd_…`), unset until the agent has written one; `question` and `sourceId`
+ * are what was asked meanwhile. `viz` forces how it is drawn; unset lets the result decide.
+ */
+export const StatBlock = z.object({
+	...base,
+	type: z.literal("stat"),
+	title: monitorTitle,
+	cardId: monitorRef("icrd").optional().catch(undefined),
+	sourceId: monitorRef("isrc").optional().catch(undefined),
+	question: z.string().max(2000).default(""),
+	viz: StatViz.optional().catch(undefined),
+});
+
+export const Block = z.discriminatedUnion("type", [NoteBlock, ImageBlock, FileBlock, LinkBlock, RepoBlock, CodeBlock, ContextBlock, ContainerBlock, ChatLogBlock, SetupBlock, MirrorBlock, TreeBlock, FlowMonitorBlock, CronMonitorBlock, InsightMonitorBlock, EnvironmentBlock, SpecBlock, PrototypeBlock, StatBlock]);
 export type Block = z.infer<typeof Block>;
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
 
@@ -274,6 +363,9 @@ export const DEFAULT_WIDTH: Record<BlockType, number> = {
 	cron: 300,
 	insight: 300,
 	environment: 330,
+	spec: 340,
+	prototype: 520,
+	stat: 300,
 };
 export const DEFAULT_HEIGHT: Partial<Record<BlockType, number>> = { context: 220, container: 270 };
 /**
@@ -305,6 +397,9 @@ export const MIN_SIZE: Record<BlockType, { w: number; h: number }> = {
 	cron: { w: 220, h: 110 },
 	insight: { w: 220, h: 110 },
 	environment: { w: 240, h: 110 },
+	spec: { w: 240, h: 140 },
+	prototype: { w: 320, h: 200 },
+	stat: { w: 200, h: 110 },
 };
 
 /**
@@ -322,6 +417,8 @@ export const Edge = z.object({
 	byId: z.string().max(64).optional().catch(undefined),
 	createdAt: z.string().optional(),
 });
+/** A connector that starts at a spec or a prototype says "this is about that": drawn thinner, without a label. */
+export const isThinEdge = (from: { type: string } | undefined): boolean => from?.type === "spec" || from?.type === "prototype";
 export type Edge = z.infer<typeof Edge>;
 
 /**
@@ -344,6 +441,8 @@ export function clampSize(type: BlockType, w: number, h: number): { w: number; h
 export const zIndexOf = (type: BlockType): number => (type === "container" || type === "context" ? 1 : 3);
 
 export const noteFragmentName = (blockId: string) => `note:${blockId}`;
+/** The blocks whose text is a Markdown file in `canvas/` with a `note:<id>` fragment: notes and specs. */
+export const hasNoteText = (block: { type: string }): block is BlockOf<"note" | "spec"> => block.type === "note" || block.type === "spec";
 export const noteFilePath = (block: { id: string; file?: string }) => block.file ?? `canvas/${block.id}.md`;
 
 /** What the runner writes for read-only viewing when it is offline. */
@@ -407,6 +506,12 @@ export function blockTitle(block: Block): string {
 			return block.title || "Insight";
 		case "environment":
 			return block.title || "Environment";
+		case "spec":
+			return block.title || "Spec";
+		case "prototype":
+			return block.title || "Prototype";
+		case "stat":
+			return block.title || block.question || "Stat";
 		default:
 			return block.title;
 	}
