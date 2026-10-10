@@ -1985,6 +1985,17 @@ export class ChatEngine {
 		return !!item;
 	}
 
+	/** A continuation of a cut-off turn waits in one of the project's open chats: its work carries on by itself. */
+	async resumingIn(containerId: string): Promise<boolean> {
+		const [item] = await this.deps.db
+			.select({ id: chatQueue.id })
+			.from(chatQueue)
+			.innerJoin(chat, eq(chat.id, chatQueue.chatId))
+			.where(and(eq(chat.containerId, containerId), isNull(chat.closedAt), isNotNull(chatQueue.resumesTurnId)))
+			.limit(1);
+		return !!item;
+	}
+
 	/** Posts the chat's attempt line, or rewrites the one already there. */
 	private async noteAttempt(row: ChatRow, text: string): Promise<void> {
 		const id = this.attemptLines.get(row.id);

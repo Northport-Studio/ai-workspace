@@ -29,7 +29,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 
 	const deps = createDeps(env, dbHandle.db);
 	await deps.cluster.start(env.DATABASE_URL);
-	// Nothing survives a restart mid-turn: clear what the rows still claim is running.
+	// No turn survives a restart as such: cut-off turns are queued to carry on once their runner is connected, and work
+	// left running in the box is still followed. The projects then read as their chats do, in this order.
 	await deps.chats.recover();
 	await deps.containers.recover();
 	// After the recovery above: an item left resolving by the restart is looked at again.
