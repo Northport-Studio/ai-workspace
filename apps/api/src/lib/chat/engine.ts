@@ -5,7 +5,7 @@ import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWin
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
@@ -14,7 +14,7 @@ import { redact } from "../redact.ts";
 import { pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
-import { describeMonitors } from "../monitors/context.ts";
+import { describeMonitors, monitorLine, monitorRefs } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
 import { readQuickStart } from "../quick-start.ts";
@@ -251,6 +251,10 @@ export interface SendInput extends AgentChoice {
 	fromContainerId?: string;
 	/** The page the message was written on, when the agent is told about it. */
 	place?: "quick-start";
+	/** Sent from the "Draft monitors" dialog: the turn's prompt carries the drafting instructions for this choice. */
+	draftMonitors?: DraftMonitorsChoice | null;
+	/** Monitors named as context without a board block (the caller checked they are the workspace's). */
+	monitorIds?: string[];
 }
 
 /**
@@ -905,7 +909,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : row.blockId ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId ? null : (input.place ?? null) })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : row.blockId ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId ? null : (input.place ?? null), draftMonitors: row.containerId || row.blockId ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []) })
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		// Its block shows Working from now, also while the turn still waits for the runner.
@@ -1112,7 +1116,7 @@ export class ChatEngine {
 			if (handover) await this.post(row, { role: "system", text: handoverText(sender.name), meta: { mode: item.mode, handover: { userId: sender.id } } });
 			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}) } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -1159,6 +1163,13 @@ export class ChatEngine {
 			const stat = row.blockId ? await this.deps.monitors.insights.promptFor(ws.id, row.sheetId, row.blockId) : null;
 			const block: PromptInput["block"] = row.blockId ? { id: row.blockId, type: ownBlock?.type ?? (stat ? "stat" : "block"), title: (ownBlock ? blockTitle(ownBlock) : "") || row.blockTitle || "", sheetId: row.sheetId, ...(stat ? { stat } : {}), ...(ownBlock?.type === "prototype" ? { prototype: { dir: ownBlock.dir, round: ownBlock.round, phone: !!ownBlock.request?.phone } } : {}) } : undefined;
 			const quickStart = !ctr && !row.blockId && item.place === "quick-start" ? (await readQuickStart(this.deps, ws)).steps : undefined;
+			// Monitors named with the message ("Ask the agent to check") are context like a selected monitor block, without one.
+			if (!ctr && !row.blockId && item.monitorIds.length) {
+				const named = await monitorRefs(this.deps, ws.id, item.monitorIds);
+				context.refs.push(...named.map((ref) => ({ id: ref.id, type: ref.type, title: ref.title })));
+				context.lines.push(...named.map(monitorLine));
+				context.monitors = [...named, ...(context.monitors ?? []).filter((ref) => !named.some((n) => n.id === ref.id))];
+			}
 			// A selected monitor block brings its definition and its last failure, from the database.
 			if (context.monitors?.length) context.notes.push(...(await describeMonitors(this.deps, ws.id, context.monitors)));
 			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
@@ -1197,6 +1208,7 @@ export class ChatEngine {
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
 				block,
 				quickStart,
+				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null } } : {}),
 				context,
 				attachments: item.attachments,
 				history,
@@ -2167,11 +2179,12 @@ export class ChatEngine {
 		}
 		const text = asked?.role === "user" ? asked.text : "";
 		if (!text && mode === "chat") throw new RequestError(409, "nothing_to_retry", "There is no message to send again.");
-		const contextBlockIds = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).map((c) => c.id);
+		const monitorIds = asked?.role === "user" ? (asked.meta?.monitorIds ?? []) : [];
+		const contextBlockIds = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).map((c) => c.id).filter((id) => !monitorIds.includes(id));
 		const choice = failed.meta?.agent ? { provider: failed.meta.agent.provider, ...(failed.meta.agent.model ? { model: failed.meta.agent.model } : {}) } : {};
 		// The chat is no longer one that failed: it waits for its turn (set first: the turn may start at once).
 		await this.setStatus(row, "idle");
-		return this.send(row, sender, { text, contextBlockIds, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
+		return this.send(row, sender, { text, contextBlockIds, monitorIds, draftMonitors: asked?.role === "user" ? asked.meta?.draftMonitors : undefined, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
 	}
 
 	/** Chats on these workspaces whose last turn failed, for "Retry all failed". */

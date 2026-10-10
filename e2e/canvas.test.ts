@@ -1066,8 +1066,15 @@ describe("the workspace canvas, shared by two people", () => {
 			const from = await grip(byId(alex, ids.brief));
 			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
 			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
-			expect(await layout(alex)).toEqual(placed);
-			expect(await layout(hannah)).toEqual(placed);
+			// Blocks far off screen are not mounted, and the pan moved what is in view: compare each block both
+			// layouts have. The block the drag started on is in all of them.
+			const brief = placed.find((entry) => entry.startsWith(`${ids.brief}@`))!;
+			for (const page of [alex, hannah]) {
+				const after = await layout(page);
+				expect(after).toContain(brief);
+				const mounted = new Set(after.map((entry) => entry.split("@")[0]));
+				expect(after.filter((entry) => placed.some((was) => was.startsWith(`${entry.split("@")[0]}@`)))).toEqual(placed.filter((entry) => mounted.has(entry.split("@")[0])));
+			}
 			// No action bar with the hand.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
 			await alex.keyboard.press("v");

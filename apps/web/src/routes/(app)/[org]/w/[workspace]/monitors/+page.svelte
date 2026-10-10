@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The workspace's Monitors: one list. What waits for a person first (drafts on boards, monitors projects have not
-	 * merged), then what runs, the environments, and alerts, status pages and incidents under one heading. Drafts are
+	 * merged), then what runs, the environments, the databases stats ask, and alerts, status pages and incidents under one heading. Drafts are
 	 * made on boards ("New monitor" opens the same dialog), so this page is where they are found and turned on.
 	 */
 	import { tick, untrack } from "svelte";
@@ -11,6 +11,7 @@
 	import { Button, EmptyState, Icon, ListSection, MonitorRow, Segmented } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import AlertsSection from "#lib/monitors/AlertsSection.svelte";
+	import DatabasesSection from "#lib/monitors/DatabasesSection.svelte";
 	import { askAgentToCheck } from "#lib/monitors/changed.ts";
 	import { kindCounts, lastRanLine } from "#lib/monitors/draft-text.ts";
 	import EnvironmentsSection from "#lib/monitors/EnvironmentsSection.svelte";
@@ -67,8 +68,8 @@
 	// ── Filter and sections ─────────────────────────────────────────────
 	let filter = $state<MonitorFilter>("running");
 	const asked = $derived(groupOf(page.url.searchParams));
-	/** Environments and alerts start folded: the page is about what runs and what waits. An address that names one opens it. */
-	let folded = $state.raw<ReadonlySet<MonitorGroup>>(new Set(["environments", "alerts"]));
+	/** Environments, databases and alerts start folded: the page is about what runs and what waits. An address that names one opens it. */
+	let folded = $state.raw<ReadonlySet<MonitorGroup>>(new Set(["environments", "databases", "alerts"]));
 	let listEl = $state<HTMLElement>();
 	$effect(() => {
 		const target = asked;
@@ -81,12 +82,21 @@
 			void tick().then(() => (listEl?.querySelector(`[data-monitors-part="${target.section}"]`) ?? listEl?.querySelector(`[data-monitors-group="${target.group}"]`))?.scrollIntoView({ block: "start" }));
 		});
 	});
-	// Insight boards became stats on the board "Stats": the old address of their list opens it.
+	// Insight boards became stats on boards (an old board's own address leads to its tab). What is left of the old
+	// Insights section here is its databases: `?section=insights` opens them.
 	$effect(() => {
-		if (page.url.searchParams.get("section") !== "insights" || !session.sheets?.loaded) return;
-		const stats = session.sheets.boards.find((board) => board.name === "Stats");
-		const tab = stats ? session.sheets.tabsOf(stats.id)[0] : undefined;
-		untrack(() => void goto(tab ? tabHref(base, tab.id) : `${base}/monitors`, { replaceState: true }));
+		if (page.url.searchParams.get("section") !== "insights") return;
+		untrack(() => {
+			filter = "running";
+			folded = new Set([...folded].filter((group) => group !== "databases"));
+			void view.loadSources();
+			void tick().then(() => listEl?.querySelector('[data-monitors-group="databases"]')?.scrollIntoView({ block: "start" }));
+		});
+	});
+	// How many databases there are is said on the folded heading.
+	$effect(() => {
+		void view;
+		untrack(() => void view.loadSources());
 	});
 	const open = (group: MonitorGroup) => !folded.has(group);
 	function toggle(group: MonitorGroup) {
@@ -95,6 +105,7 @@
 		else next.add(group);
 		folded = next;
 		if (group === "alerts" && !next.has("alerts")) void view.loadAlerts();
+		if (group === "databases" && !next.has("databases")) void view.loadSources();
 	}
 	const shows = (group: MonitorGroup) => (filter === "running" ? true : filter === "failing" ? group === "running" : group === "drafts" || group === "projects");
 	const shownFlows = $derived(filter === "failing" ? flows.filter(failingFlow) : flows);
@@ -267,6 +278,13 @@
 						{#snippet action()}{#if canEdit && open("environments")}<Button variant="ghost" size="sm" onclick={() => view.open("environment")}>New environment</Button>{/if}{/snippet}
 						<span class="hidden" data-monitors-part="environments"></span>
 						<EnvironmentsSection {store} {canEdit} toast={(text, tone) => shell.toast(text, tone)} onask={(env) => askAgentToCheck(session, "environment", env)} />
+					</ListSection>
+				{/if}
+
+				{#if shows("databases")}
+					<ListSection label="Databases" count={view.sourcesLoaded ? view.sources.length : ""} open={open("databases")} ontoggle={() => toggle("databases")} data={{ "data-monitors-group": "databases" }}>
+						{#snippet action()}{#if canEdit && open("databases")}<Button variant="ghost" size="sm" onclick={() => view.open("source")}>Connect a database</Button>{/if}{/snippet}
+						<DatabasesSection sources={view.sources} loaded={view.sourcesLoaded} {canEdit} runnerOnline={shell.runnerOnline} toast={(text, tone) => shell.toast(text, tone)} onchanged={() => void view.loadSources()} />
 					</ListSection>
 				{/if}
 

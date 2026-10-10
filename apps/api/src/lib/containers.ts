@@ -1751,6 +1751,9 @@ export class Containers {
 		const found = await this.deps.db.transaction(async (tx) => {
 			const [old] = await tx.select({ prNumber: containerRepo.prNumber, prState: containerRepo.prState, prMergeable: containerRepo.prMergeable, conflictBaseSha: containerRepo.conflictBaseSha }).from(containerRepo).where(where).for("update");
 			if (!old) return null;
+			// A merged pull request stays merged. "Open" for the same one is an answer GitHub gave before the merge, written
+			// after it (a read of the project that looked the pull request up while the merge queue was merging it).
+			if (old.prState === "merged" && old.prNumber === pr.number && pr.state !== "merged") return null;
 			const reported = old.prNumber === pr.number ? old.conflictBaseSha : null;
 			const conflict = conflictNotice(reported, pr);
 			await tx

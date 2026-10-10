@@ -89,8 +89,8 @@
 					<p><img src={SKETCH} alt="A grid of assets with two selected" class="w-full rounded-control border border-line" /></p>
 					<h2>Acceptance criteria</h2>
 					<ul data-type="taskList">
-						<li data-checked="false"><label><input type="checkbox" disabled /></label><div><p>Shift-click selects a range of assets</p></div></li>
-						<li data-checked="true"><label><input type="checkbox" checked disabled /></label><div><p>Delete asks once and offers Undo for 10 seconds</p></div></li>
+						<li data-checked="false"><label><input type="checkbox" disabled aria-label="Not done" /></label><div><p>Shift-click selects a range of assets</p></div></li>
+						<li data-checked="true"><label><input type="checkbox" checked disabled aria-label="Done" /></label><div><p>Delete asks once and offers Undo for 10 seconds</p></div></li>
 					</ul>
 				</div>
 				{#snippet footer()}

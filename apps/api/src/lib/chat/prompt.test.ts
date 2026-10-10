@@ -3,7 +3,7 @@ import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
-import { buildPrompt, draftMonitorsMessage, projectMessage } from "./prompt.ts";
+import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -383,9 +383,15 @@ describe("prompts", () => {
 });
 
 describe("Draft monitors", () => {
+	test("the chat shows one sentence: what was asked, where it goes, and the person's own line", () => {
+		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "Dev, tab Monitors" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, on Dev, tab Monitors.");
+		expect(draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Board, tab Canvas", note: "  skip the admin routes " })).toBe("Draft monitors for api: flows, on Board, tab Canvas.\n\nskip the admin routes");
+	});
+
 	test("the instructions name the repositories, the chosen kinds and tab, and require a source for every file", () => {
-		const text = draftMonitorsMessage({ repos: ["atlas", "atlas-infra", "atlas"], kinds: ["environment", "flow"], sheetId: "sht_monitors1", note: "  skip the admin routes " });
-		expect(text.split("\n")[0]).toBe("Draft monitors for atlas, atlas-infra: flows, environments.");
+		const text = draftMonitorsInstructions({ repos: ["atlas", "atlas-infra", "atlas"], kinds: ["environment", "flow"], sheetId: "sht_monitors1", note: "  skip the admin routes " });
+		expect(text.split("\n")[0]).toBe("# Draft monitors");
+		expect(text).toContain("draft monitors for atlas, atlas-infra: flows, environments.");
 		expect(text).toContain("`repos/atlas`, `repos/atlas-infra`");
 		expect(text).toContain("`yard flow create <file.json> --draft --sheet sht_monitors1 --source <repo>:<path>`");
 		expect(text).toContain("`yard env set <environment> <NAME> <value> --create --draft --sheet sht_monitors1 --source <repo>:<path>`");
@@ -394,16 +400,27 @@ describe("Draft monitors", () => {
 		expect(text).toContain("one `--source <repo>:<path>` for EVERY file");
 		expect(text).toContain("Never put the value of a secret anywhere");
 		expect(text).toContain("--secret --create --draft --sheet sht_monitors1");
-		expect(text.endsWith("Also: skip the admin routes")).toBe(true);
+		expect(text.endsWith("Follow it: skip the admin routes")).toBe(true);
 	});
 
 	test("without a tab the drafts go where the message was sent from, and all three kinds are in a fixed order", () => {
-		const text = draftMonitorsMessage({ repos: ["api"], kinds: ["cron", "environment", "flow"], sheetId: null });
+		const text = draftMonitorsInstructions({ repos: ["api"], kinds: ["cron", "environment", "flow"], sheetId: null });
 		expect(text).toContain("`yard cron create <file.json> --draft --source <repo>:<path>`");
 		expect(text).not.toContain("--sheet");
 		expect(text.indexOf("yard flow create")).toBeLessThan(text.indexOf("yard cron create"));
 		expect(text.indexOf("yard cron create")).toBeLessThan(text.indexOf("yard env set <environment> <NAME> <value>"));
-		expect(text).not.toContain("Also:");
+		expect(text).not.toContain("The person added");
+	});
+
+	test("the instructions reach the agent in the turn's prompt, not in the message", () => {
+		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Dev, tab Monitors" });
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
+		expect(prompt).toContain("# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog");
+		expect(prompt.indexOf("# Draft monitors\n")).toBeLessThan(prompt.indexOf("# What to do now"));
+		expect(prompt).toEndWith(`<message>\n${message}\n</message>`);
+		expect(message).not.toContain("yard flow create");
+		// Any other turn has no such section.
+		expect(buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message })).not.toContain("# Draft monitors\n");
 	});
 
 	test("every turn is told about drafts, linked files and that a project's monitors are merged by a person", () => {

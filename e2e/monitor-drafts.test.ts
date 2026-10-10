@@ -77,6 +77,10 @@ describe("draft monitors", () => {
 
 			// The agent says what it drafted; the whole tab is brought into view (a block off screen is not drawn).
 			await board.locator("[data-sidebar='right'], [data-chat]").getByText("Nothing runs until you turn a draft on.").first().waitFor({ timeout: 60_000 });
+			// The chat shows one sentence under the person's name, with their own line; the instructions went to the agent, not into the chat.
+			const chatPane = board.locator("[data-sidebar='right'], [data-chat]");
+			await chatPane.getByText("Draft monitors for atlas: flows, cron monitors and environments, on ").first().waitFor({ timeout: 15_000 });
+			expect(await chatPane.getByText("Create each one as a draft on this tab").count()).toBe(0);
 			await until("the four drafts", async () => [...(await flows()), ...(await crons()), ...(await environments())].filter((m) => !m.liveAt).length, (n) => n === 4, 30_000);
 			// The drafts are in a column beside the repository: the board is moved so they are on screen (a block off screen is not drawn).
 			await board.setViewportSize({ width: 1440, height: 1500 });
@@ -195,8 +199,10 @@ describe("draft monitors", () => {
 				// The block on the board says it too.
 				await board.locator("[data-flow-block]").filter({ hasText: "API health" }).locator("[data-changed-files='1']").waitFor({ timeout: 15_000 });
 
-				// "Ask the agent to check" opens the chat with the flow and the change named.
+				// "Ask the agent to check" opens the chat with the flow as context and the change named.
 				await notice.getByRole("button", { name: "Ask the agent to check" }).click();
+				// The flow itself is the context of that message: a chip in the chat's context line.
+				await page.locator("[data-sidebar='right']").getByText("Flow: API health", { exact: true }).waitFor({ timeout: 15_000 });
 				await until("the started message", () => page.locator("[data-sidebar='right'] textarea, [data-chat-composer] textarea").first().inputValue().catch(() => ""), (text) => text.includes(`yard flow show ${health.id}`) && text.includes("package.json in northport/atlas"), 15_000);
 
 				// "Still correct" clears it, here and on the board.

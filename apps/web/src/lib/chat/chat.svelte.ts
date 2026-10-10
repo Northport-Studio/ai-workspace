@@ -51,7 +51,9 @@ export interface SendOptions extends AgentChoice {
 	attachments?: string[];
 	/** The board tab the message is about, when it is not the open one ("Draft monitors" puts its drafts on a chosen tab). */
 	sheetId?: string | null;
-	/** "Draft monitors": the API writes the message from these (the fixed drafting instructions). */
+	/** Monitors given as context without a board block ("Ask the agent to check"): their own ids. */
+	monitorIds?: string[];
+	/** "Draft monitors": the API writes the one sentence the chat shows from these, and gives the agent the drafting instructions with the turn. */
 	draftMonitors?: { repos: string[]; kinds: ("flow" | "cron" | "environment")[]; note?: string };
 }
 
@@ -190,6 +192,8 @@ export class ChatController {
 	// The composer: kept here so it survives switching to another chat and back.
 	draft = $state("");
 	context = $state.raw<ChatContextBlock[]>([]);
+	/** Monitors the next message carries as context without a board block ("Flow: Sign in"); they go with that one message. */
+	monitors = $state.raw<ChatContextBlock[]>([]);
 	attachments = $state.raw<ChatAttachment[]>([]);
 
 	// The question form.
@@ -451,7 +455,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.monitorIds?.length ? { monitorIds: options.monitorIds } : {}), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -500,11 +504,14 @@ export class ChatController {
 		const files = this.attachments;
 		const text = draft.trim() || (files.length ? `See the attached ${files.length === 1 ? "file" : "files"}.` : "");
 		if (!text) return null;
+		const monitors = this.monitors;
 		this.draft = "";
 		this.attachments = [];
-		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
+		this.monitors = [];
+		const item = await this.#send(text, { ...choice, contextBlockIds: this.context.map((block) => block.id), monitorIds: monitors.map((monitor) => monitor.id), attachments: files.flatMap((file) => (file.path ? [file.path] : [])) });
 		if (!item && this.problem) {
 			if (!this.draft) this.draft = draft;
+			if (!this.monitors.length) this.monitors = monitors;
 			this.attachments = [...files, ...this.attachments];
 		}
 		return item;
@@ -758,6 +765,7 @@ export class ChatController {
 
 	removeContext(blockId: string): void {
 		this.context = this.context.filter((block) => block.id !== blockId);
+		this.monitors = this.monitors.filter((monitor) => monitor.id !== blockId);
 	}
 
 	/** Uploads files into the workspace as attachments of the next message. */

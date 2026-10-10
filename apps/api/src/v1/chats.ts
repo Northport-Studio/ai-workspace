@@ -8,7 +8,8 @@ import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
-import { sheetPlace } from "../lib/sheets.ts";
+import { monitorRefs } from "../lib/monitors/context.ts";
+import { sheetPlace, tabLabel } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { isInstanceAdmin } from "../middleware/auth.ts";
@@ -224,10 +225,14 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		// The first message in a project created without starting is what starts it.
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
-		// "Draft monitors": the message is the fixed instructions, for the repositories, kinds and tab the dialog chose.
-		const { draftMonitors, ...message } = body;
-		const text = draftMonitors && !ctr && !row.blockId ? draftMonitorsMessage({ ...draftMonitors, sheetId: body.sheetId ?? null }) : body.text;
-		return c.json(await chats.send(row, scope.auth.user, { ...message, text }, mode), 200);
+		const plain = !ctr && !row.blockId;
+		// Monitors named as context ("Ask the agent to check") must be this workspace's.
+		const monitorIds = plain ? [...new Set(body.monitorIds ?? [])] : [];
+		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
+		// "Draft monitors": the chat shows one sentence naming what was asked and where it goes; the turn's prompt carries the instructions.
+		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
+		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await tabLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
+		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds }, mode), 200);
 	});
 
 	v1.openapi(fork, async (c) => {

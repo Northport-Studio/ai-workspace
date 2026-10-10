@@ -53,6 +53,9 @@
 	const referencePill = $derived(github && githubPlace ? (source: string) => github.referencePill(source, githubPlace) : undefined);
 
 	/** How close to the end still counts as "at the bottom". */
+	/** A monitor named as context by its own id (not a block of a board) says what it is: "Flow: Sign in". */
+	const MONITOR_KIND: Record<string, string> = { flow: "Flow: ", cron: "Cron monitor: ", environment: "Environment: " };
+	const contextName = (ref: { id: string; type: string; title: string }) => `${ref.id.startsWith("blk_") ? "" : (MONITOR_KIND[ref.type] ?? "")}${ref.title}`;
 	const NEAR = 40;
 
 	let scroller = $state<HTMLDivElement>();
@@ -264,7 +267,7 @@
 			{#each chat.messages as message (message.id)}
 				{#if message.role === "user"}
 					{#if message.context.length > 0}
-						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map((block) => block.title).join(', ')}" />
+						<ChatMessage role="log" time={clockTime(message.createdAt)} tone="accent" text="Context: {message.context.map(contextName).join(', ')}" />
 					{/if}
 					<div data-chat-message="user" data-chat-steered={message.steered ? "" : undefined}>
 						<ChatMessage role="user" text={message.text} author={message.author && (message.author.id !== me || writers > 1) ? (message.author.id === me ? "You" : message.author.name) : undefined} authorId={message.author?.id} />

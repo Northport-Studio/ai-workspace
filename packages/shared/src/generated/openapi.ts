@@ -45534,6 +45534,7 @@ export interface components {
             attachments: string[];
             /** @enum {string} */
             place?: "quick-start";
+            monitorIds?: string[];
             draftMonitors?: {
                 repos: string[];
                 kinds: ("flow" | "cron" | "environment")[];
@@ -47243,6 +47244,7 @@ export interface components {
             allowSelfSigned: boolean;
             tables: components["schemas"]["InsightTable"][];
             introspectedAt: string | null;
+            stats: number;
             createdAt: string;
         };
         /** @enum {string} */

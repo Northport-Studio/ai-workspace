@@ -1497,6 +1497,11 @@ export class CanvasState {
 		return !!this.host.container && !!this.host.takeIntoWorkspace && !block.parent && !block.origin && isGroupable(block);
 	}
 
+	/** A block of a project's document that "Take into workspace" would take: made in the project, not linked from a board. The project page offers it per row. */
+	canTake(block: Block): boolean {
+		return this.#takeable(block);
+	}
+
 	/** The selected blocks "Take into workspace" would take. */
 	readonly takeableSelection = $derived(this.selectedBlocks.filter((block) => this.#takeable(block)));
 

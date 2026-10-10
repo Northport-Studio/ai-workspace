@@ -1,6 +1,7 @@
 /**
  * The changed-files notice of a monitor: its changed linked files as the notice lists them, and "Ask the agent to
- * check", which opens the chat with a message about the monitor and those changes ready to send.
+ * check", which opens the chat with the monitor itself as context of the next message (a chip, "Flow: Sign in": the
+ * API describes it to the agent with its steps and the files that changed) and a message about it ready to send.
  */
 import type { MonitorSource } from "@yard/shared/contract";
 import type { ChangedFile } from "@yard/shared/ui";
@@ -22,7 +23,10 @@ export function checkMessage(kind: "flow" | "cron" | "environment", monitor: { i
 	return [`Check the ${noun} "${monitor.name}" (${show}) against the changes to its linked files:`, ...files, `Read what changed and say whether the ${noun} still holds. If it does not, show me the change you propose before you apply it.`].join("\n");
 }
 
-/** "Ask the agent to check": the workspace chat opens with the message started, in this person's own chat. */
+/** The monitor as a chip in the chat's context line. */
+export const monitorChip = (kind: "flow" | "cron" | "environment", monitor: { id: string; name: string }) => ({ id: monitor.id, label: `${{ flow: "Flow", cron: "Cron monitor", environment: "Environment" }[kind]}: ${monitor.name}` });
+
+/** "Ask the agent to check": the workspace chat opens with the monitor as context and the message started, in this person's own chat. */
 export function askAgentToCheck(session: WorkspaceSession, kind: "flow" | "cron" | "environment", monitor: { id: string; name: string; sources: readonly MonitorSource[] }): void {
 	const text = checkMessage(kind, monitor);
 	session.layout.setRightOpen(true);
@@ -30,6 +34,8 @@ export function askAgentToCheck(session: WorkspaceSession, kind: "flow" | "cron"
 	void (tabs.loaded ? Promise.resolve(true) : tabs.load()).then(() => {
 		if (!tabs.mineId) return session.toast("Your chat in this workspace could not be opened.", "error");
 		tabs.select(tabs.mineId);
-		session.chats.controller(tabs.mineId, null).draft = text;
+		const chat = session.chats.controller(tabs.mineId, null);
+		chat.draft = text;
+		chat.monitors = [monitorChip(kind, monitor)];
 	});
 }

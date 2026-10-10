@@ -32,4 +32,5 @@
 	}
 </script>
 
-<DraftsLine count={drafts.count} ready={drafts.ready} canEdit={monitors.canEdit} {busy} onturnon={() => void turnOn()} />
+<!-- One primary button on the board: while blocks are selected it is the selection bar's, and this one steps back. -->
+<DraftsLine count={drafts.count} ready={drafts.ready} canEdit={monitors.canEdit} {busy} variant={canvas.selection.size > 0 ? "secondary" : "primary"} onturnon={() => void turnOn()} />

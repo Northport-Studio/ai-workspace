@@ -131,10 +131,10 @@
 
 <!-- The blocks of a tab (or every pinned block) as a list: the same selection as the canvas, by click, ⌘/Ctrl, Shift and the arrow keys. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div bind:this={root} role="tree" tabindex="-1" aria-label={label} aria-multiselectable="true" class="flex min-w-0 flex-col gap-4" data-board-list onkeydown={keydown}>
+<div bind:this={root} role="group" tabindex="-1" aria-label={label} class="flex min-w-0 flex-col gap-4" data-board-list onkeydown={keydown}>
 	{#each sections as section (section.id)}
 		{#snippet action()}{@render sectionAction?.(section)}{/snippet}
-		<ListSection label={section.label} count={section.count} open={!folded.has(section.id)} ontoggle={() => onfold(section.id, !folded.has(section.id))} action={sectionAction ? action : undefined} data={{ "data-list-section": section.id }}>
+		<ListSection label={section.label} count={section.count} open={!folded.has(section.id)} ontoggle={() => onfold(section.id, !folded.has(section.id))} action={sectionAction ? action : undefined} data={{ "data-list-section": section.id }} tree>
 			{@render rows(section.items, 0)}
 		</ListSection>
 	{/each}

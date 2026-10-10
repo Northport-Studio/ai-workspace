@@ -32,7 +32,9 @@ On any board choose **Add**, then **Stat**. The form asks for three things:
 
 - **Database**: a PostgreSQL database connected to the workspace, or
   **Connect a database** to add one. Use a read-only user. The address and
-  password are sealed; nobody reads them back, agents included.
+  password are sealed; nobody reads them back, agents included. The
+  workspace's databases are listed, renamed and removed on the
+  [Monitors](monitors.md#insights) page, under **Databases**.
 - **Question**: in plain words, such as "How many teams signed up this week?".
 - **Show as**: **Let the result decide**, **Number**, **Graph** or **Table**.
 

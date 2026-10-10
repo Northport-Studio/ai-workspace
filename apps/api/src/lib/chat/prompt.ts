@@ -35,6 +35,8 @@ export interface PromptInput {
 	block?: PromptBlock;
 	/** The message was written on the Quick start page: which of its five steps the workspace has done. */
 	quickStart?: { repo: boolean; pin: boolean; spec: boolean; monitors: boolean; stats: boolean };
+	/** The message came from the "Draft monitors" dialog: the turn carries its fixed instructions; the message is one sentence. */
+	draftMonitors?: DraftMonitorsInput;
 	context: BuiltContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
@@ -308,18 +310,35 @@ const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: (sheet: string
 	},
 };
 
+const DRAFT_NOUNS: Record<DraftMonitorKind, string> = { flow: "flows", cron: "cron monitors", environment: "environments" };
+const draftKinds = (kinds: DraftMonitorKind[]) => (["flow", "cron", "environment"] as const).filter((kind) => kinds.includes(kind));
+/** "a", "a and b", "a, b and c". */
+const listed = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
+
 /**
- * The fixed instructions of "Draft monitors": what the workspace agent is told when a person asks for drafts from
- * the dialog. It is sent as that person's chat message on the chosen tab, so the chat shows exactly what was asked.
+ * What the chat shows for "Draft monitors": one plain sentence under the person's name, saying what was asked for and
+ * where it goes ("on Dev, tab Monitors"), and their optional line. The instructions are not part of it: they reach the
+ * agent with the turn's prompt (`draftMonitorsInstructions`).
  */
-export function draftMonitorsMessage(input: DraftMonitorsInput): string {
+export function draftMonitorsMessage(input: Pick<DraftMonitorsInput, "repos" | "kinds" | "note"> & { where: string }): string {
+	const sentence = `Draft monitors for ${listed([...new Set(input.repos)])}: ${listed(draftKinds(input.kinds).map((kind) => DRAFT_NOUNS[kind]))}, on ${input.where}.`;
+	const note = input.note?.trim();
+	return note ? `${sentence}\n\n${note}` : sentence;
+}
+
+/**
+ * The fixed instructions of "Draft monitors": what the workspace agent is told, in the prompt of the turn the dialog
+ * starts (and of a retry of it), for the repositories, kinds and tab the person chose. The chat shows one sentence.
+ */
+export function draftMonitorsInstructions(input: DraftMonitorsInput): string {
 	const repos = [...new Set(input.repos)];
-	const kinds = (["flow", "cron", "environment"] as const).filter((kind) => input.kinds.includes(kind));
+	const kinds = draftKinds(input.kinds);
 	const sheet = input.sheetId ? ` --sheet ${input.sheetId}` : "";
 	const names = repos.map((repo) => `\`repos/${repo}\``).join(", ");
-	const what = kinds.map((kind) => ({ flow: "flows", cron: "cron monitors", environment: "environments" })[kind]).join(", ");
 	const lines = [
-		`Draft monitors for ${repos.join(", ")}: ${what}.`,
+		"# Draft monitors",
+		"",
+		`The message below was sent from the “Draft monitors” dialog: draft monitors for ${repos.join(", ")}: ${kinds.map((kind) => DRAFT_NOUNS[kind]).join(", ")}. The chat shows only that one sentence; this is what to do for it.`,
 		"",
 		`1. Read ${names} under \`~/workspace\`. They are read-only copies: change nothing in them.`,
 		"2. Look for:",
@@ -332,7 +351,7 @@ export function draftMonitorsMessage(input: DraftMonitorsInput): string {
 		"6. End by saying what you drafted, by kind and name, which are ready to turn on, and which values each of the others still needs.",
 	];
 	const note = input.note?.trim();
-	if (note) lines.push("", `Also: ${note}`);
+	if (note) lines.push("", `The person added a line of their own (it is in the message too). Follow it: ${note}`);
 	return lines.join("\n");
 }
 
@@ -760,6 +779,7 @@ ${QUESTIONS}`);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
 		if (input.block) parts.push(blockSection(input.block));
+		else if (input.draftMonitors) parts.push(draftMonitorsInstructions(input.draftMonitors));
 		else if (input.quickStart) parts.push(quickStartSection(input.quickStart));
 		else if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);

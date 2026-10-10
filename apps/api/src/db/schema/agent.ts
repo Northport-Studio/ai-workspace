@@ -320,8 +320,19 @@ export const chat = pgTable(
 /** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
 export type StoredBackground = ChatBackgroundProcess & { mode: TurnMode; userId: string };
 
+/** What the "Draft monitors" dialog chose: repositories (directory names under `repos/`), kinds, and the person's optional line. */
+export interface DraftMonitorsChoice {
+	repos: string[];
+	kinds: ("flow" | "cron" | "environment")[];
+	note?: string;
+}
+
 export interface ChatMessageMeta {
 	context?: ChatContextRef[];
+	/** A user message sent from the "Draft monitors" dialog: a retry gives the agent the same instructions. */
+	draftMonitors?: DraftMonitorsChoice;
+	/** A user message that named monitors as context (they are in `context` too): a retry names them again. */
+	monitorIds?: string[];
 	attachments?: string[];
 	activity?: ChatActivity[];
 	/** The subagents an agent message's turn handed work to. */
@@ -426,6 +437,10 @@ export const chatQueue = pgTable(
 		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
 		/** The page the message was written on, when the agent is told about it: `quick-start`. */
 		place: text("place", { enum: ["quick-start"] }),
+		/** Sent from the "Draft monitors" dialog: what it chose. The turn's prompt carries the instructions for it; `text` is the one sentence the chat shows. */
+		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
+		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */
+		monitorIds: jsonb("monitor_ids").$type<string[]>().notNull().default([]),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

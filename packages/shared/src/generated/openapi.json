@@ -9212,6 +9212,14 @@
 							"quick-start"
 						]
 					},
+					"monitorIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"maxItems": 10
+					},
 					"draftMonitors": {
 						"type": "object",
 						"properties": {
@@ -16606,6 +16614,9 @@
 							"null"
 						]
 					},
+					"stats": {
+						"type": "integer"
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -16619,6 +16630,7 @@
 					"allowSelfSigned",
 					"tables",
 					"introspectedAt",
+					"stats",
 					"createdAt"
 				]
 			},

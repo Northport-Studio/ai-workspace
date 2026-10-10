@@ -379,6 +379,13 @@
       "when": 1791633556440,
       "tag": "0053_monitors_live_since_created",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1791647049890,
+      "tag": "0054_narrow_gunslinger",
+      "breakpoints": true
     }
   ]
 }

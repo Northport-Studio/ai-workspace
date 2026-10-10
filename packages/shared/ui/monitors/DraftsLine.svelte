@@ -10,9 +10,11 @@
 		busy?: boolean;
 		/** "Turn on N ready". */
 		onturnon?: () => void;
+		/** How the button is drawn: `primary` while it is the board's one action, `secondary` while something else is (blocks are selected, and the selection bar has the primary). */
+		variant?: "primary" | "secondary";
 	}
 
-	let { count, ready, canEdit = false, busy = false, onturnon }: Props = $props();
+	let { count, ready, canEdit = false, busy = false, onturnon, variant = "primary" }: Props = $props();
 </script>
 
 <!-- One line above a tab that has draft monitors: how many, and the one button that turns the ready ones on. -->
@@ -24,7 +26,7 @@
 			<span class="text-fg-muted max-md:hidden">A draft does not run or alert until you turn it on.</span>
 		</p>
 		{#if canEdit && ready > 0}
-			<Button variant="primary" size="sm" loading={busy} disabled={busy} onclick={() => onturnon?.()}>Turn on {ready} ready</Button>
+			<Button {variant} size="sm" loading={busy} disabled={busy} onclick={() => onturnon?.()}>Turn on {ready} ready</Button>
 		{/if}
 	</div>
 {/if}

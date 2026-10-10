@@ -18,6 +18,30 @@ export interface MonitorRef {
 	title: string;
 }
 
+/** The workspace's monitors with these ids (`flw_…`, `cmon_…`, `menv_…`), in the order asked; an id that is not one of them is left out. */
+export async function monitorRefs(deps: Pick<AppDeps, "db">, workspaceId: string, ids: string[]): Promise<MonitorRef[]> {
+	const wanted = [...new Set(ids)];
+	if (!wanted.length) return [];
+	const { db } = deps;
+	const [flows, crons, envs] = await Promise.all([
+		db.select({ id: flow.id, name: flow.name }).from(flow).where(and(eq(flow.workspaceId, workspaceId), inArray(flow.id, wanted))),
+		db.select({ id: cronMonitor.id, name: cronMonitor.name }).from(cronMonitor).where(and(eq(cronMonitor.workspaceId, workspaceId), inArray(cronMonitor.id, wanted))),
+		db.select({ id: monitorEnvironment.id, name: monitorEnvironment.name }).from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, workspaceId), inArray(monitorEnvironment.id, wanted))),
+	]);
+	const found = new Map<string, MonitorRef>();
+	for (const row of flows) found.set(row.id, { type: "flow", id: row.id, title: row.name });
+	for (const row of crons) found.set(row.id, { type: "cron", id: row.id, title: row.name });
+	for (const row of envs) found.set(row.id, { type: "environment", id: row.id, title: row.name });
+	return wanted.flatMap((id) => found.get(id) ?? []);
+}
+
+/** The context line of a monitor named with the message itself, in the form a monitor block's line has. */
+export function monitorLine(ref: MonitorRef): string {
+	const kind = { flow: "FLOW", cron: "CRON MONITOR", environment: "ENVIRONMENT", insight: "INSIGHT BOARD" }[ref.type];
+	const how = ref.type === "flow" ? `yard flow show ${ref.id}` : ref.type === "cron" ? `yard cron show ${ref.id}` : ref.type === "environment" ? "yard env list" : "yard insight list";
+	return `- ${kind} “${ref.title}” — ${how} (named with the message: described under notes)`;
+}
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
 
 const DRAFT = "It is a draft: it does not run on a schedule and has no URL until a person turns it on.";

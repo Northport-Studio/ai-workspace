@@ -63,12 +63,12 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(createSource, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const row = await insights().createSource({ id: scope.workspace.id, orgId: scope.org.id }, c.req.valid("json"), scope.auth.user.id);
-		return c.json(insights().sourceDto(row), 200);
+		return c.json(await insights().sourceOut(row), 200);
 	});
 
 	v1.openapi(patchSource, async (c) => {
 		const { row } = await requireMonitorRow(c, insightSource, c.req.valid("param").id, "edit", "source_not_found");
-		return c.json(insights().sourceDto(await insights().updateSource(row, c.req.valid("json"))), 200);
+		return c.json(await insights().sourceOut(await insights().updateSource(row, c.req.valid("json"))), 200);
 	});
 
 	v1.openapi(deleteSource, async (c) => {
@@ -79,7 +79,7 @@ export function registerInsightRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(introspect, async (c) => {
 		const { row } = await requireMonitorRow(c, insightSource, c.req.valid("param").id, "edit", "source_not_found");
-		return c.json(insights().sourceDto(await insights().introspect(row)), 200);
+		return c.json(await insights().sourceOut(await insights().introspect(row)), 200);
 	});
 
 	v1.openapi(listBoards, async (c) => {

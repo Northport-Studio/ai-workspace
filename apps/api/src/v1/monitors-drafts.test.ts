@@ -341,6 +341,60 @@ describe("linked files", () => {
 		expect((await json<{ flows: FlowListItem[] }>(await alex.get(`/v1/workspaces/${wsId}/monitors/flows`))).flows.find((f) => f.id === ids.draft)!.changedCount).toBe(1);
 	});
 
+	test("a message that names the flow as context gives the agent its steps and the changed files with commit and author; the chat shows a chip, and the Draft monitors message is one sentence", async () => {
+		// Turns start on a stand-in runner that keeps the prompt it was sent.
+		const prompts: string[] = [];
+		const ends: ((info: { code?: number }) => void)[] = [];
+		const { links, agents, rooms } = t.deps;
+		const before = { resolve: agents.resolve, beginTurn: agents.beginTurn, openStream: links.openStream, read: rooms.read };
+		agents.resolve = (async () => ({ provider: "fake", model: null, effort: null })) as never;
+		agents.beginTurn = (async (_turn: string, _user: string, agent: unknown) => agent) as never;
+		rooms.read = (async (docId: string, _runner: string, read: (doc: Y.Doc) => unknown) => read(docs.get(docId) ?? new Y.Doc())) as never;
+		links.openStream = (async (_runner: string, _method: string, params: { prompt: string }) => {
+			prompts.push(params.prompt);
+			return { sid: "s1", runnerId, write() {}, close() {}, onData() {}, onEnd: (listener: (info: { code?: number }) => void) => void ends.push(listener) };
+		}) as never;
+		const turn = async (body: Record<string, unknown>) => {
+			const n = prompts.length;
+			expect((await alex.post(`/v1/chats/${chatId}/messages`, body)).status).toBe(200);
+			for (let i = 0; i < 300 && (prompts.length === n || ends.length < prompts.length); i++) await Bun.sleep(10);
+			expect(prompts.length).toBe(n + 1);
+			const prompt = prompts.at(-1)!;
+			// The turn ends, so the next message starts one.
+			ends.at(-1)!({ code: 0 });
+			for (let i = 0; i < 300 && (await json<{ status: string }>(await alex.get(`/v1/chats/${chatId}`))).status === "running"; i++) await Bun.sleep(10);
+			return prompt;
+		};
+		const { id: chatId } = await json<{ id: string }>(await alex.get(`/v1/workspaces/${wsId}/chat`));
+		try {
+			// A monitor of another workspace, or none at all, is refused.
+			expect((await alex.post(`/v1/chats/${chatId}/messages`, { text: "check it", monitorIds: ["flw_someoneelses"] })).status).toBe(404);
+
+			const prompt = await turn({ text: "Does this flow still hold?", monitorIds: [ids.draft] });
+			expect(prompt).toContain(`- FLOW “Checkout” — yard flow show ${ids.draft}`);
+			expect(prompt).toContain("Steps:\n1. GET ");
+			expect(prompt).toContain("repos/api/src/checkout.ts: changed since, last in commit 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432 by Hannah Lee");
+			expect(prompt).toContain(`yard flow update ${ids.draft} <file.json>`);
+			expect(prompt).not.toContain(SECRET);
+			const asked = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text === "Does this flow still hold?")!;
+			expect(asked.meta.context).toEqual([{ id: ids.draft, type: "flow", title: "Checkout" }]);
+			expect(asked.meta.monitorIds).toEqual([ids.draft]);
+
+			// Draft monitors: the message is one sentence with the person's line; the instructions are in the prompt.
+			const drafting = await turn({ text: "Draft monitors", sheetId, draftMonitors: { repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" } });
+			const shown = (await t.deps.db.select().from(chatMessage).where(eq(chatMessage.chatId, chatId))).find((m) => m.text.startsWith("Draft monitors for"))!;
+			expect(shown.text).toBe("Draft monitors for api and web: flows and cron monitors, on Checkout, tab Monitoring.\n\nskip the admin routes");
+			expect(shown.meta.draftMonitors).toEqual({ repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" });
+			expect(drafting).toContain("# Draft monitors\n");
+			expect(drafting).toContain(`\`yard flow create <file.json> --draft --sheet ${sheetId} --source <repo>:<path>\``);
+			expect(drafting).toEndWith(`<message>\n${shown.text}\n</message>`);
+		} finally {
+			Object.assign(agents, { resolve: before.resolve, beginTurn: before.beginTurn });
+			links.openStream = before.openStream;
+			rooms.read = before.read;
+		}
+	});
+
 	test("Still correct removes the notice until the file changes again; a deleted file says it is gone", async () => {
 		const confirmed = await json<MonitorSourceList>(await alex.post(`/v1/monitors/flows/${ids.draft}/sources/confirm`));
 		expect(confirmed.changedCount).toBe(0);

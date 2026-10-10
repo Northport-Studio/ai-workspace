@@ -413,7 +413,7 @@
 		if (!chat) return;
 		chat.draft = "";
 		for (const entry of chat.attachments) chat.removeAttachment(entry.id);
-		for (const block of chat.context) removeChip(block.id);
+		for (const block of [...chat.monitors, ...chat.context]) removeChip(block.id);
 	}
 
 	function mention(path: string) {
@@ -513,7 +513,7 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={chat.context} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			<ContextChips chips={[...chat.monitors, ...chat.context]} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 		</div>
 		<Composer
 			value={chat.draft}

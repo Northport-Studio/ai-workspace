@@ -732,9 +732,9 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 	);
 
 	test(
-		// A project has no board of its own any more, and with it "Take into workspace" (an action on that board) has no place
-		// to be pressed. What is left to check is how what the project holds is listed on its page.
-		"a project's Context section lists a block made in the project and a group made there as rows, a group once and not its members; a block linked from a board can be unlinked there, and nothing offers to take a block into the workspace",
+		// A project has no board of its own: what it holds is listed on its page, and "Take into workspace" is offered there
+		// on the rows of blocks made in the project.
+		"a project's Context section lists a block made in the project and a group made there as rows, a group once and not its members; a block linked from a board can be unlinked there; Take into workspace on a row made here puts the block, and a group with what is inside it, on the board",
 		journey("groups-project-take", both, async () => {
 			const project = await e2e.open("alex", `/:org/w/:workspace/c/${seededProject.slug}`, WIDE);
 			try {
@@ -765,8 +765,10 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				expect(await row(focus).count()).toBe(0);
 				expect(await context.locator("[data-context-block]").count()).toBe(rows + 2);
 
-				// Nothing on the page takes a block into the workspace, and the board has neither of them.
-				expect(await project.getByRole("button", { name: /Take into workspace/ }).count()).toBe(0);
+				// "Take into workspace" is offered on the rows made here, not on the one linked from a board; the board has neither of them yet.
+				expect(await row(ids.thread).getByRole("button", { name: "Take into workspace" }).count()).toBe(0);
+				expect(await row(found).getByRole("button", { name: "Take into workspace" }).count()).toBe(1);
+				expect(await row(reviewed).getByRole("button", { name: "Take into workspace" }).count()).toBe(1);
 				expect(await project.locator("[data-view='container'] [data-canvas], [data-container-canvas]").count()).toBe(0);
 				expect(await byId(alex, found).count()).toBe(0);
 				expect(await byId(alex, reviewed).count()).toBe(0);
@@ -784,6 +786,36 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 				projectDoc.update(reviewed, { title: "Review notes · round 2" } as never);
 				await until("the row shows the new name", () => row(reviewed).locator("[data-project-row-title]").innerText(), (t) => t === "Review notes · round 2", 15_000);
 				expect(await topCount(alex)).toBe(before);
+
+				// The note made here: it asks first, and Cancel leaves the workspace alone.
+				await row(found).getByRole("button", { name: "Take into workspace" }).click();
+				const take = dialog(project, 'Take "Agent findings" into the workspace?');
+				await take.waitFor({ timeout: 5000 });
+				expect(await take.innerText()).toContain("It is copied onto the workspace canvas, files included, into a free place. This project keeps its own copy.");
+				await take.getByRole("button", { name: "Cancel" }).click();
+				await take.waitFor({ state: "detached", timeout: 5000 });
+				expect(await byId(alex, found).count()).toBe(0);
+				await row(found).getByRole("button", { name: "Take into workspace" }).click();
+				await take.getByRole("button", { name: "Take into workspace" }).click();
+				await take.waitFor({ state: "detached", timeout: 15_000 });
+				for (const page of both()) {
+					await until("the block is on the board", () => byId(page, found).count(), (n) => n === 1, 15_000);
+					expect(await topCount(page)).toBe(before + 1);
+				}
+				// The project still lists it.
+				expect(await row(found).count()).toBe(1);
+
+				// A group comes with what is inside it, still grouped.
+				await row(reviewed).getByRole("button", { name: "Take into workspace" }).click();
+				const takeGroup = dialog(project, 'Take "Review notes · round 2" into the workspace?');
+				await takeGroup.waitFor({ timeout: 5000 });
+				expect(await takeGroup.innerText()).toContain("The group and the 1 block inside it are copied onto the workspace canvas");
+				await takeGroup.getByRole("button", { name: "Take into workspace" }).click();
+				for (const page of both()) {
+					await until("the group is on the board", () => byId(page, reviewed).count(), (n) => n === 1, 15_000);
+					await until("with its block inside it", () => members(page, reviewed).count(), (n) => n === 1, 15_000);
+					expect(await topCount(page)).toBe(before + 2);
+				}
 			} catch (err) {
 				await snapshotFailure("groups-project-take-project", [project]);
 				throw err;

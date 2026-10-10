@@ -119,13 +119,22 @@ for (const target of targets) {
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
 			await context.addCookies([{ name: name!, value: value!, domain: "localhost", path: "/", httpOnly: true, sameSite: "Lax" }]);
+			// The bottom panel (terminal, git) is kept with the person, not the browser: a shot that opened it would leave it
+			// open for every later one, where "Terminal" then closes it. Each shot starts with it closed.
+			if (stack) await context.request.patch(`${stack.apiUrl}/v1/auth/me/preferences`, { data: { layout: { panel: null } }, headers: { origin: new URL(baseUrl!).origin } }).catch(() => {});
 		}
 		// A tab opens as a list under 900px. The shots of the board are of the canvas, at both sizes; the list has targets of its own.
 		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => localStorage.setItem("yard:board-view-default", "canvas"));
 		const page = await context.newPage();
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {
-			if (msg.type() === "error") consoleErrors.push(msg.text());
+			if (msg.type() !== "error") return;
+			// "Failed to load resource" does not say which: the address it was for is added.
+			const failedPath = msg.text().startsWith("Failed to load resource") && msg.location().url ? new URL(msg.location().url).pathname : "";
+			// A terminal asks for a ticket straight to the runner and is told 409 where the runner has no address of its
+			// own (the demo stack's has none); it then uses the relay. That refusal is the expected answer, not a broken page.
+			if (/^\/v1\/workspaces\/[^/]+\/direct$/.test(failedPath) && msg.text().includes("409")) return;
+			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
 		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "");
@@ -157,6 +166,20 @@ for (const target of targets) {
 				if (step.shiftClick) await page.click(step.shiftClick.replace("{viewport}", shot), { modifiers: ["Shift"] });
 				if (step.ctrlClick) await page.click(step.ctrlClick.replace("{viewport}", shot), { modifiers: ["Control"] });
 				if (step.rightClick) await page.click(step.rightClick, { button: "right" });
+				if (step.rightClickAt) {
+					// A negative coordinate counts from the far edge.
+					const [selector, x, y] = step.rightClickAt;
+					const box = await page.locator(selector).first().boundingBox();
+					await page.click(selector, { button: "right", position: { x: x < 0 ? (box?.width ?? 0) + x : x, y: y < 0 ? (box?.height ?? 0) + y : y } });
+				}
+				if (step.clickOr) {
+					const [selector, opener, item] = step.clickOr;
+					if (await page.locator(selector).first().isVisible()) await page.click(selector);
+					else {
+						await page.click(opener);
+						await page.click(item);
+					}
+				}
 				if (step.press) await page.keyboard.press(step.press);
 				if (step.hover) await page.hover(step.hover);
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));

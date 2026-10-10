@@ -149,8 +149,11 @@ describe("spec blocks", () => {
 			await until("the completed spec", () => editor.innerText(), (text) => text.includes("Shift-click selects a range") && text.includes("Plan"), 20_000);
 
 			// One document: a line written on the board is in the project's spec…
-			await editor.locator("h1").click();
-			await alex.keyboard.press("End");
+			// The click itself puts the caret at the end of the title (right of its text). A click in the middle followed
+			// by End is a race no person can lose: 20 ms after a click that focuses it, ProseMirror puts its own selection
+			// (where the click was) back when the page's differs, which undoes an End pressed within those 20 ms.
+			const title = (await editor.locator("h1").boundingBox())!;
+			await editor.locator("h1").click({ position: { x: title.width - 4, y: title.height - 8 } });
 			await alex.keyboard.type(" (v2)");
 			const projectPage = await e2e.open("alex", `/:org/w/:workspace/c/${project.slug}`, WIDE);
 			try {

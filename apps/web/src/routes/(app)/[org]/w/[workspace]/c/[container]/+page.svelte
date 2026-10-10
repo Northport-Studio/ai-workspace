@@ -32,6 +32,7 @@
 	import GitView from "#lib/code/GitView.svelte";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { READ_ONLY_CHECKOUT } from "#lib/files/files.svelte.ts";
+	import { takeDialogBody } from "#lib/files/take-blocks.ts";
 	import { fileTarget, rootKey, type CodeRoot } from "#lib/code/roots.ts";
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
@@ -536,6 +537,7 @@
 					{#each linkedBlocks as block (block.id)}
 						<ProjectRow kind={BLOCK_KIND[block.type] ?? "Block"} title={titleOf(block)} mono={block.type === "code" || block.type === "file"} meta={[placeOf(block), detailOf(block)].filter(Boolean)} onopen={() => openBlock(block)} data={{ "data-context-block": block.id }}>
 							{#if block.localEdit}<span class="text-fg-muted">Edited here</span>{/if}
+							{#if canEdit && view.canvas.canTake(block)}<span data-context-take><Button variant="ghost" size="sm" onclick={() => view?.canvas.askTake([block.id])}>Take into workspace</Button></span>{/if}
 							{#if canEdit && linkedIds.has(block.id)}<span data-context-unlink><IconButton label="Unlink {titleOf(block)}" size={viewport.phone ? 44 : 32} variant="bare" onclick={() => void unlinkBlock(block.id)}><Icon name="close" size={16} /></IconButton></span>{/if}
 						</ProjectRow>
 					{/each}
@@ -671,6 +673,19 @@
 
 {#if view?.canvas.expanded}
 	<ExpandOverlay canvas={view.canvas} />
+{/if}
+
+{#if view?.canvas.pendingTake}
+	{@const take = view.canvas.pendingTake}
+	{@const inside = take.memberIds.length - take.ids.length}
+	<ConfirmDialog
+		title={`Take "${take.title}" into the workspace?`}
+		body={takeDialogBody(inside > 0 ? `The group and the ${plural(inside, "block")} inside it are` : "It is", take.files, take.linked)}
+		confirmLabel="Take into workspace"
+		busy={view.canvas.takeBusy}
+		onconfirm={() => void view?.canvas.confirmTake()}
+		oncancel={() => view?.canvas.cancelTake()}
+	/>
 {/if}
 
 {#if picking && container}

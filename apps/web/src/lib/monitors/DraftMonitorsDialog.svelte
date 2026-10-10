@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * "Draft monitors": which repositories, what to look for, the tab the drafts go on, and one optional line. It starts
-	 * a turn of the workspace agent on that tab with the fixed drafting instructions (the API writes them); nothing
+	 * a turn of the workspace agent on that tab. The chat shows one sentence (the API writes it: what was asked and
+	 * where it goes, with the optional line); the fixed drafting instructions go to the agent with the turn. Nothing
 	 * runs until a person turns a draft on. "Set one up by hand" leads to the dialogs that make a live monitor.
 	 */
 	import { untrack } from "svelte";

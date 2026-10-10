@@ -519,6 +519,8 @@ export const InsightSource = z
 		allowSelfSigned: z.boolean(),
 		tables: z.array(InsightTable),
 		introspectedAt: z.string().nullable(),
+		/** How many stats ask this database: they go with it when it is removed. */
+		stats: z.number().int(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "InsightSource" });

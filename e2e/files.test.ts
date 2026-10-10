@@ -449,10 +449,9 @@ describe("between a project and the workspace", () => {
 	);
 
 	test(
-		// A project has no board of its own any more, and "Take into workspace" was an action on that board: nothing on the
-		// project's page moves a block and its file into the workspace. What a file put "on the canvas" from the project's
-		// Files view becomes is checked instead: a row under Context, beside the blocks linked from a board.
-		"a project file added from its Files view is a row under Context, made in this project, beside a picture linked from the board; its file stays in the project, and nothing offers to take it into the workspace",
+		// A project has no board of its own: a file put "on the canvas" from the project's Files view is a row under Context,
+		// beside the blocks linked from a board, and "Take into workspace" on that row moves the block and its file.
+		"a project file added from its Files view is a row under Context, made in this project, beside a picture linked from the board; Take into workspace on its row moves its file into the workspace and leaves the linked picture's alone",
 		journey("files-take-into-workspace", pages, async () => {
 			const containerId = e2e.seeded.container!.id;
 			// On the workspace canvas: the picture, linked into the project (the project gets its own copy of the file).
@@ -488,9 +487,10 @@ describe("between a project and the workspace", () => {
 			expect(await linked.locator("[data-project-row-kind]").innerText()).toBe("Image");
 			expect(await linked.locator("[data-project-row-meta]").innerText()).not.toContain("Made in this project");
 			expect(await linked.locator("[data-context-unlink]").getByRole("button").count()).toBe(1);
-			// No board, no selection bar, and no way to take a block into the workspace.
+			// No board and no selection bar. "Take into workspace" is on the row made here, not on the linked one.
 			expect(await page.locator("[data-view='container'] [data-canvas], [data-project-selection-bar]").count()).toBe(0);
-			expect(await page.getByRole("button", { name: /Take into workspace/ }).count()).toBe(0);
+			expect(await linked.getByRole("button", { name: "Take into workspace" }).count()).toBe(0);
+			expect(await made.getByRole("button", { name: "Take into workspace" }).count()).toBe(1);
 
 			// The row opens the file's text over the page.
 			await made.locator("[data-project-row-open]").click();
@@ -500,13 +500,27 @@ describe("between a project and the workspace", () => {
 			await page.keyboard.press("Escape");
 			await pane.waitFor({ state: "detached", ...T });
 
-			// The file is still the project's, and the workspace got neither the file nor the block.
+			// Until it is taken, the file is the project's and the workspace has neither the file nor the block.
 			expect(readFileSync(join(project, "uploads", "findings-q3.md"), "utf8")).toContain("Made in the project.");
 			expect(workspaceFiles()).toEqual(before);
 			expect((await e2e.api<{ links?: string[] }>("alex", `/v1/containers/${containerId}`)).links ?? []).not.toContain(madeId);
+
+			// Taken into the workspace: the dialog says which file moves, and it does; the linked picture's file is left alone.
+			await made.getByRole("button", { name: "Take into workspace" }).click();
+			const taking = page.locator("[role='dialog']").filter({ hasText: "into the workspace?" });
+			await taking.waitFor(T);
+			expect(await taking.innerText()).toContain("1 file moves into the workspace: findings-q3.md.");
+			await taking.getByRole("button", { name: "Take into workspace" }).click();
+			await toast(page, /is on the workspace canvas now, and its file moved into the workspace/).waitFor({ timeout: 20_000 });
+			expect(readFileSync(join(home, "uploads", "findings-q3.md"), "utf8")).toContain("Made in the project.");
+			expect(workspaceFiles().filter((file) => !before.includes(file))).toEqual(["uploads/findings-q3.md"]);
+			// The project's block is a link to the workspace's from now on: it is not offered a second time.
+			await until("the project's block is linked", () => e2e.api<{ links?: string[] }>("alex", `/v1/containers/${containerId}`).then((c) => c.links ?? []), (links) => links.includes(madeId), 15_000);
+			await until("the row no longer offers it", () => context.locator(`[data-context-block="${madeId}"]`).getByRole("button", { name: "Take into workspace" }).count(), (n) => n === 0, 15_000);
+			// And it is on the board.
 			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			expect(await page.locator(`${TOP}[data-bid="${madeId}"]`).count()).toBe(0);
+			await page.locator(`${TOP}[data-bid="${madeId}"]`).waitFor(T);
 		}),
 		90_000,
 	);

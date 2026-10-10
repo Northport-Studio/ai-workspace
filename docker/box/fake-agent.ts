@@ -24,6 +24,7 @@
  *                                raised (the process driver's stand-in cgroup, `$YARD_OOM_CGROUP`)
  *   @@sigkill                    die of SIGKILL with no memory kill (stopped from outside)
  *   @@history                    reply with the earlier messages the prompt carries (`<conversation>`)
+ *   @@context                    reply with the blocks the prompt gives as context (`<context>`)
  *   @@authfail                   fail as if the account were signed out
  *   @@usagelimit [seconds]       fail as if the account ran out of usage (resetting in that many seconds)
  *   @@usagelimitonce <flag> [s]  the same, the first time only: it leaves the file <flag> behind and goes on next time
@@ -364,6 +365,7 @@ for (let i = 0; i < lines.length; i++) {
 	} else if (cmd === "fail") await finish(rest || "Something went wrong.", true);
 	else if (cmd === "sigkill") process.kill(process.pid, "SIGKILL");
 	else if (cmd === "history") await say(prompt.match(/<conversation>\n?([\s\S]*?)\n?<\/conversation>/)?.[1]?.trim() || "(no history)");
+	else if (cmd === "context") await say(prompt.match(/<context>\n?([\s\S]*?)\n?<\/context>/)?.[1]?.trim() || "(no context)");
 	else if (cmd === "oom") {
 		const events = join(process.env.YARD_OOM_CGROUP ?? "/nonexistent", "memory.events");
 		const kills = Number(/^oom_kill (\d+)$/m.exec(existsSync(events) ? readFileSync(events, "utf8") : "")?.[1] ?? 0);
@@ -437,15 +439,17 @@ if (/^Set up apps for this workspace/.test(latest ?? "")) {
 }
 
 // --- "Draft monitors" ----------------------------------------------------------------
-// The fixed instructions of the Draft monitors dialog (`draftMonitorsMessage` in apps/api/src/lib/chat/prompt.ts):
-// drafts for the first repository named, made with the real `yard` commands the instructions give, on the tab they
-// name. Two flows (one needs a secret), a cron monitor and an environment whose secret is only named. A line
-// "Also: host <url>" sets the address the flows check.
-if (/^Draft monitors for /.test(latest ?? "") && yardCli) {
-	const text = latest ?? "";
+// The fixed instructions of the Draft monitors dialog, which the turn's prompt carries as a section of its own
+// (`draftMonitorsInstructions` in apps/api/src/lib/chat/prompt.ts; the message is one sentence): drafts for the first
+// repository named, made with the real `yard` commands the instructions give, on the tab they name. Two flows (one
+// needs a secret), a cron monitor and an environment whose secret is only named. The person's own line
+// ("host <url>") sets the address the flows check.
+const draftInstructions = prompt.match(/^# Draft monitors\n\n([\s\S]*?)\n\n# What to do now/m)?.[1];
+if (draftInstructions && yardCli) {
+	const text = draftInstructions;
 	const repo = text.match(/`repos\/([A-Za-z0-9._-]+)`/)?.[1] ?? "app";
 	const sheet = text.match(/--draft --sheet (\S+?)[\s`]/)?.[1];
-	const host = text.match(/^Also: .*?(https?:\/\/\S+)/m)?.[1] ?? "https://api.example.com";
+	const host = text.match(/^The person added a line of their own .*?(https?:\/\/\S+)/m)?.[1] ?? "https://api.example.com";
 	const where = ["--draft", ...(sheet ? ["--sheet", sheet] : [])];
 	const source = existsSync(join("repos", repo, "package.json")) ? "package.json" : "README.md";
 	const made: string[] = [];

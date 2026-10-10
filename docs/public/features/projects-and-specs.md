@@ -204,6 +204,12 @@ each:
   then reads "N items, 1 left out"); **Include** brings it back. The
   project's agent is not told about what is left out.
 
+A block that was made in the project (by its agent, or from its Files view)
+reads "Made in this project" and has **Take into workspace**: after you
+confirm, the block is put on a board, with what is inside it when it is a
+group, and its files move into the workspace. Blocks linked from a board do
+not have it; they are on a board already.
+
 Repositories are listed under **Worktrees**, and the files uploaded to a
 project are in its **Files** view, under `uploads/`.
 

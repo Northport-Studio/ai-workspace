@@ -537,9 +537,12 @@ export const SendChatBody = z
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
 		/** The page the message was written on, when the agent should know: on Quick start it is told the steps and how to do one. */
 		place: z.enum(["quick-start"]).optional(),
+		/** Monitors of the workspace to give as context without a board block (`flw_…`, `cmon_…`, `menv_…`): each is described to the agent with its linked files that changed. Ignored in a project and in a block's chat. */
+		monitorIds: z.array(z.string().max(40)).max(10).optional(),
 		/**
-		 * "Draft monitors": the message is the fixed drafting instructions for these repositories (directory names under
-		 * `repos/`) and kinds, put on the tab `sheetId` names, with the person's optional line (`note`); `text` is replaced by them. Ignored in a project.
+		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
+		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
+		 * ("Draft monitors for atlas: flows, on Dev, tab Monitors.") and the person's optional line (`note`), which replace `text`. Ignored in a project.
 		 */
 		draftMonitors: z
 			.object({ repos: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,100}$/)).min(1).max(20), kinds: z.array(z.enum(["flow", "cron", "environment"])).min(1).max(3), note: z.string().trim().max(500).optional() })

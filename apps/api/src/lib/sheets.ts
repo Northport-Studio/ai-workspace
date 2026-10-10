@@ -61,6 +61,15 @@ export async function sheetPlace(db: Db, userId: string, workspaceId: string, sh
 	return { sheetId, docId: docIds.sheet(workspaceId, sheetId), name: access.sheet.name, prefix: sheetPrefix(sheetId) };
 }
 
+/** A tab as people read it, "Dev, tab Monitors": the tab asked for, or the first tab when it is gone or closed to this person. */
+export async function tabLabel(db: Db, userId: string, workspaceId: string, sheetId: string | null): Promise<string> {
+	const place = (sheetId ? await sheetPlace(db, userId, workspaceId, sheetId) : null) ?? { sheetId: null, name: FIRST_SHEET_NAME };
+	const boards = await ensureBoards(db, workspaceId);
+	const [sheet] = place.sheetId ? await db.select({ boardId: canvasSheet.boardId }).from(canvasSheet).where(eq(canvasSheet.id, place.sheetId)) : [];
+	const board = place.sheetId ? boards.find((b) => b.id === sheet?.boardId) : boards.find((b) => b.first);
+	return `${board?.name ?? "the board"}, tab ${place.name}`;
+}
+
 /** The sheet a document id names, when the person may open it. */
 export async function placeOfDoc(db: Db, userId: string, workspaceId: string, docId: string): Promise<SheetPlace | null> {
 	const ref = parseDocId(docId);

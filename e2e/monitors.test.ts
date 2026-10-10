@@ -283,4 +283,40 @@ describe("monitors", () => {
 		}),
 		60_000,
 	);
+
+	test(
+		"Databases on the Monitors page: the old Insights address opens the section; a database is listed with its address and how many stats use it, renamed and removed",
+		journey("monitors-databases", () => [alex], async () => {
+			// Connected as the stat form does it: the address is sealed, only host, port and database are shown.
+			const source = await e2e.api<{ id: string; display: string; stats: number }>("alex", `/v1/workspaces/${ws}/insights/sources`, { json: { name: "shop-replica", url: "postgres://reader:s3cret-pw@db.example.com:5432/shop", sslMode: "require", allowSelfSigned: false } });
+			expect(source.stats).toBe(0);
+			await alex.goto(`${alex.url().split("/w/")[0]}/w/${e2e.seeded.workspace!.slug}/monitors?section=insights`, { waitUntil: "domcontentloaded" });
+			const section = alex.locator("[data-monitors-group='databases'][data-open='true']");
+			const row = section.locator(`[data-database-row='${source.id}']`);
+			await row.waitFor({ timeout: 20_000 });
+			const detail = await row.locator("[data-monitor-detail]").innerText();
+			expect(detail).toContain("db.example.com:5432/shop");
+			expect(detail).toContain("No stat uses it");
+			expect(await alex.locator("body").innerText()).not.toContain("s3cret-pw");
+			await section.getByRole("button", { name: "Connect a database" }).waitFor();
+			await keepShot(alex, "impl-monitors-databases");
+
+			// Rename.
+			await row.getByRole("button", { name: "Rename" }).click();
+			const rename = alex.locator("[data-database-dialog='rename']");
+			await rename.getByLabel("Name", { exact: true }).fill("shop-readonly");
+			await rename.getByRole("button", { name: "Rename" }).click();
+			await until("the new name", () => row.getAttribute("data-database-name"), (name) => name === "shop-readonly", 15_000);
+
+			// Remove asks first, and says what goes with it.
+			await row.getByRole("button", { name: "Remove…" }).click();
+			const confirm = alex.getByRole("alertdialog").or(alex.getByRole("dialog")).filter({ hasText: 'Remove "shop-readonly"?' });
+			await confirm.waitFor({ timeout: 10_000 });
+			expect(await confirm.innerText()).toContain("No stat uses it.");
+			await confirm.getByRole("button", { name: "Remove database" }).click();
+			await row.waitFor({ state: "detached", timeout: 15_000 });
+			expect((await e2e.api<{ sources: unknown[] }>("alex", `/v1/workspaces/${ws}/insights/sources`)).sources).toHaveLength(0);
+		}),
+		90_000,
+	);
 });

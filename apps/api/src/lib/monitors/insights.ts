@@ -156,13 +156,27 @@ export class Insights {
 
 	constructor(private readonly deps: AppDeps) {}
 
-	sourceDto(row: SourceRow): InsightSource {
-		return { id: row.id, workspaceId: row.workspaceId, name: row.name, display: row.display, sslMode: row.sslMode, allowSelfSigned: row.allowSelfSigned, tables: row.tableStructure, introspectedAt: row.introspectedAt?.toISOString() ?? null, createdAt: row.createdAt.toISOString() };
+	/** `stats`: how many stats ask it (`sourceOut` counts them). */
+	sourceDto(row: SourceRow, stats = 0): InsightSource {
+		return { id: row.id, workspaceId: row.workspaceId, name: row.name, display: row.display, sslMode: row.sslMode, allowSelfSigned: row.allowSelfSigned, tables: row.tableStructure, introspectedAt: row.introspectedAt?.toISOString() ?? null, stats, createdAt: row.createdAt.toISOString() };
+	}
+
+	/** How many stats ask each of these databases. */
+	private async statCounts(sourceIds: string[]): Promise<Map<string, number>> {
+		if (!sourceIds.length) return new Map();
+		const rows = await this.deps.db.select({ sourceId: insightBoard.sourceId, n: sql<number>`count(*)::int` }).from(insightCard).innerJoin(insightBoard, eq(insightBoard.id, insightCard.boardId)).where(inArray(insightBoard.sourceId, sourceIds)).groupBy(insightBoard.sourceId);
+		return new Map(rows.map((r) => [r.sourceId, r.n]));
+	}
+
+	/** One database as the API answers it, with how many stats ask it. */
+	async sourceOut(row: SourceRow): Promise<InsightSource> {
+		return this.sourceDto(row, (await this.statCounts([row.id])).get(row.id) ?? 0);
 	}
 
 	async sources(workspaceId: string): Promise<InsightSource[]> {
 		const rows = await this.deps.db.select().from(insightSource).where(eq(insightSource.workspaceId, workspaceId)).orderBy(asc(insightSource.createdAt));
-		return rows.map((r) => this.sourceDto(r));
+		const counts = await this.statCounts(rows.map((r) => r.id));
+		return rows.map((r) => this.sourceDto(r, counts.get(r.id) ?? 0));
 	}
 
 	async createSource(ws: { id: string; orgId: string }, body: { name: string; url: string; sslMode: SourceRow["sslMode"]; allowSelfSigned: boolean }, userId: string): Promise<SourceRow> {
@@ -551,6 +565,11 @@ export class Insights {
 	 * one stat block per card, and is from then on that tab's hidden holder. The cards keep their queries, their
 	 * approval and their results. Needs the runner (the blocks are written into the tab's document), so it runs when
 	 * the workspace is read while its runner is online; a board is moved once. Returns how many were moved.
+	 *
+	 * An old `insight` block that shows the board on another tab is not turned into stat blocks: a card belongs to one
+	 * tab (its holder board's), and a stat block reads its card from its own tab, so a copy there would find nothing.
+	 * The block stays, reads `holder` and `sheetId` from the board, and says "This board moved to Stats" with the way
+	 * to that tab (`apps/web/src/lib/canvas/blocks/Insight.svelte`).
 	 */
 	migrateBoards(ws: { id: string; runnerId: string | null; status: string }): Promise<number> {
 		const running = this.migrating.get(ws.id);

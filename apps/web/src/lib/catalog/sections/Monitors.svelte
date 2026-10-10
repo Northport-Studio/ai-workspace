@@ -323,13 +323,13 @@
 	</div>
 </Demo>
 
-<Demo name="MonitorOutputs" note="Made by this project: the monitors a project's agent made, each with its kind, the files it came from and Ready or what it needs; ticked ready ones are merged onto the board tab the button names (another can be picked); loading; nothing made; an error; for a viewer" column>
+<Demo name="MonitorOutputs" note="Made by this project: the monitors a project's agent made, each with its kind, the files it came from and Ready or what it needs; ticked ready ones are merged onto the board tab the button names (another can be picked); with the merge as a secondary button, as on the project page; loading; nothing made; an error; for a viewer" column>
 	<div class="grid w-full gap-4 lg:grid-cols-2" data-capture="monitor-outputs">
 		<div class="overflow-hidden rounded-panel border border-line bg-surface">
 			<MonitorOutputs items={OUTPUTS} picked={outputsPicked} canEdit target="Dev, tab Monitors" tabs={TABS} tab={outputsTab} onpick={(next) => (outputsPicked = next)} onopen={(id) => (draftNote = `open ${id}`)} onmerge={() => (draftNote = "merge into the workspace")} ontab={(value) => (outputsTab = value)} />
 		</div>
 		<div class="flex flex-col gap-4">
-			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={OUTPUTS.slice(0, 1)} picked={new Set(["o1"])} canEdit target="Dev, tab Monitors" onpick={() => {}} onmerge={() => {}} /></div>
+			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={OUTPUTS.slice(0, 1)} picked={new Set(["o1"])} canEdit variant="secondary" target="Dev, tab Monitors" onpick={() => {}} onmerge={() => {}} /></div>
 			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} loading onpick={() => {}} /></div>
 			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} onpick={() => {}} /></div>
 			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} error="the project could not be reached" onpick={() => {}} onretry={() => (draftNote = "try again")} /></div>
@@ -373,13 +373,14 @@
 	<div class="w-[300px]"><CronBlock name="Invoice export" status={{ label: "Healthy", tone: "ok" }} schedule="Every hour, grace 5 min" lastRun="Last ran today 09:00, 41 s" changed={1} onreview={() => (draftNote = "review")} /></div>
 </Demo>
 
-<Demo name="InsightBlock" note="an insight board on the board: its first card; empty; gone" surface="canvas">
+<Demo name="InsightBlock" note="an insight board on the board: its first card; empty; gone; moved to a tab of the board Stats" surface="canvas">
 	<div class="w-[300px]">
 		<InsightBlock name="Shop health" detail="Refreshes hourly, 5 cards">
 			<InsightCard title="Orders per day" viz="stat" mapping={{ value: "orders", label: "note" }} result={{ columns: ["orders", "note"], rows: [{ orders: 1284, note: "today, 9% below last week" }], truncated: false, durationMs: 30 }} trend={[1190, 1320, 1402, 1250, 1388, 1410, 1284]} compact />
 		</InsightBlock>
 	</div>
 	<div class="w-[300px]"><InsightBlock name="Signups" detail="Refreshes daily" /></div>
+	<div class="w-[300px]"><InsightBlock name="Sales" moved="Sales" onopen={() => {}} /></div>
 	<div class="w-[300px]"><InsightBlock name="Insight" missing /></div>
 </Demo>
 

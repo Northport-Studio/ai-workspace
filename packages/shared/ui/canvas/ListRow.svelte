@@ -64,7 +64,8 @@
 	aria-expanded={expanded}
 	tabindex={tabbable ? 0 : -1}
 	class={[
-		"group/row relative flex min-w-0 cursor-default items-center gap-2 outline-offset-[-2px]",
+		// A row the arrow keys moved to is not in the tab order (`tabindex="-1"`), so it draws its own ring.
+		"group/row relative flex min-w-0 cursor-default items-center gap-2 outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
 		compact ? "min-h-9 rounded-control px-2 max-sm:min-h-11" : "min-h-12 flex-wrap gap-y-0 px-3 py-1.5",
 		selected ? (compact ? "bg-surface-active" : "bg-accent-subtle") : "hover:bg-surface-hover",
 	]}

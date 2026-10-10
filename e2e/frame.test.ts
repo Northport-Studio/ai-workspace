@@ -110,8 +110,9 @@ describe("the top bar", () => {
 			await alex.keyboard.press("ArrowDown");
 			await until("Billing portal has the focus", () => focusedText(alex), (text) => text.includes("Billing portal"));
 			await alex.keyboard.press("Enter");
-			await alex.waitForURL(new RegExp(`/${org}/w/${otherWorkspace.slug}$`), T);
-			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", T);
+			// A workspace nobody has opened yet opens on its Quick start.
+			await alex.waitForURL(new RegExp(`/${org}/w/${otherWorkspace.slug}/start$`), T);
+			await until("the guide's five rows", () => alex.locator("[data-view='start'] [data-quick-start-row]").count(), (n) => n === 5, 20_000);
 			expect((await switcher(alex, "workspace").innerText()).trim()).toBe("Billing portal");
 			expect(await panel(alex, "workspace").count()).toBe(0);
 
@@ -659,7 +660,8 @@ describe("a steady frame", () => {
 				await dock.getByRole("button", { name: "New tab" }).click();
 				const added = await until("a new tab, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");
 				await until("its tab is the open one", () => dock.locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab"), (id) => id === added);
-				expect(new URL(page.url()).searchParams.get("sheet")).toBe(added);
+				// The address follows the open tab (it is written once the tab is shown).
+				await until("the tab is in the address", () => new URL(page.url()).searchParams.get("sheet"), (sheet) => sheet === added);
 				// The board in the sidebar counts its tabs.
 				await until("the board has two tabs", () => sidebar.locator("[data-nav-board][data-current] [data-nav-board-tabs]").innerText().catch(() => ""), (t) => t === "2");
 				await dock.locator("[data-sheet-tab='first'] [role='tab']").click();

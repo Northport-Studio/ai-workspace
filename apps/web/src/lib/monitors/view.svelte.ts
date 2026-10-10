@@ -28,7 +28,7 @@ export function sectionOf(params: Pick<URLSearchParams, "get">): MonitorSection 
 export const sectionHref = (base: string, section: MonitorSection): string => `${base}/monitors${section === "flows" ? "" : `?section=${section}`}`;
 
 /** The sections of the one Monitors list. */
-export type MonitorGroup = "drafts" | "projects" | "running" | "environments" | "alerts";
+export type MonitorGroup = "drafts" | "projects" | "running" | "environments" | "databases" | "alerts";
 
 /** The section of the list an old `?section=` address opens: flows and cron monitors are under Running. */
 export function groupOf(params: Pick<URLSearchParams, "get">): { group: MonitorGroup; section: MonitorSection } | null {
@@ -74,6 +74,8 @@ export class MonitorsViewState {
 	published = $state(true);
 
 	sources = $state.raw<InsightSource[]>([]);
+	/** The databases were read at least once (the Databases section says "Loading" before). */
+	sourcesLoaded = $state(false);
 	/** The database the "Connect a database" dialog last made, for whoever opened it (the stat form picks it). */
 	connected = $state<string | null>(null);
 	alerts = $state.raw<MonitorAlert[]>([]);
@@ -154,6 +156,7 @@ export class MonitorsViewState {
 	async loadSources(): Promise<void> {
 		try {
 			this.sources = (await unwrap(api.GET("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws: this.store.workspaceId } } }))).sources as InsightSource[];
+			this.sourcesLoaded = true;
 		} catch {
 			// The board dialog says there is no source to pick.
 		}

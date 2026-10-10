@@ -70,8 +70,10 @@
 		confirmLabel="Delete environment"
 		tone="danger"
 		onconfirm={() => {
+			// Read before the dialog goes: `env` is gone with `doomed`.
+			const id = env.id;
 			doomed = null;
-			void attempt(store.deleteEnvironment(env.id));
+			void attempt(store.deleteEnvironment(id));
 		}}
 		oncancel={() => (doomed = null)}
 	/>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
 	 * "Made by this project", for the project page: the monitors the project's agent made that are not merged yet,
-	 * with the files each came from, and "Merge N into the workspace" onto a board tab. `MonitorOutputs` draws it;
+	 * with the files each came from, and "Merge N into the workspace" onto a board tab (a secondary button: the page's
+	 * one primary is in the Spec section's footer). `MonitorOutputs` draws it;
 	 * the state is `ProjectOutputs` (`outputs.svelte.ts`).
 	 *
 	 * Mount it under the section's heading: <ProjectOutputs {session} containerId={container.id} oncount={(n) => …} />.
@@ -79,6 +80,7 @@
 		error={outputs.outputs.length ? null : outputs.error}
 		{canEdit}
 		busy={outputs.merging}
+		variant="secondary"
 		{target}
 		{tabs}
 		{tab}

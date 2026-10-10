@@ -192,7 +192,7 @@
 
 <Demo name="ListSection" note="one collapsible section of a list: its heading folds it and says what it holds; an action sits at the right end of the heading" surface="deep" column>
 	<div class="w-full max-w-[560px]">
-		<ListSection label="Notes and files" count={2} open={sectionOpen} ontoggle={() => (sectionOpen = !sectionOpen)}>
+		<ListSection label="Notes and files" count={2} open={sectionOpen} ontoggle={() => (sectionOpen = !sectionOpen)} tree>
 			<ListRow item={{ id: "a", title: "How we ship", kind: "Note", meta: "Alex, last week" }} />
 			<ListRow item={{ id: "b", title: "brand-guidelines.pdf", kind: "File", meta: "Sam, 3 weeks ago" }} />
 		</ListSection>
@@ -205,7 +205,7 @@
 </Demo>
 
 <Demo name="ListRow" note="one block in a list: its kind as a word or a picture, its title, a state word, a quiet detail, who and when, and a trailing action; selected; indented in a group; compact for the sidebar's outline" surface="deep" column>
-	<div class="flex w-full max-w-[640px] flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+	<div role="tree" aria-label="Rows of a list" class="flex w-full max-w-[640px] flex-col divide-y divide-line rounded-panel border border-line bg-surface">
 		<ListRow item={{ id: "row-1", title: "northport/atlas", icon: "repo", mono: true, detail: "2 highlights", meta: "Alex, 3 days ago", pinned: true }} selected={rowPicked === "row-1"} onselect={() => (rowPicked = "row-1")} />
 		<ListRow item={{ id: "row-2", title: "Add bulk select to the asset library", kind: "Spec", state: { label: "Draft", tone: "neutral" }, meta: "Alex, just now" }} selected={rowPicked === "row-2"} onselect={() => (rowPicked = "row-2")} />
 		<ListRow item={{ id: "row-3", title: "UI rules", icon: "layers", meta: "Hannah, 2 days ago" }} expanded selected={rowPicked === "row-3"} onselect={() => (rowPicked = "row-3")} />
@@ -214,7 +214,7 @@
 			{#snippet trailing()}<IconButton label="Unpin Checkout flow" size={36}><Icon name="pin" size={16} class="text-accent-text" /></IconButton>{/snippet}
 		</ListRow>
 	</div>
-	<div class="flex w-[240px] flex-col gap-0.5">
+	<div role="tree" aria-label="Rows of the sidebar's outline" class="flex w-[240px] flex-col gap-0.5">
 		<ListRow item={{ id: "c-1", title: "UI rules", icon: "layers", pinned: true }} compact expanded />
 		<ListRow item={{ id: "c-2", title: "Tokens only", icon: "note" }} compact depth={1} selected />
 		<ListRow item={{ id: "c-3", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } }} compact />

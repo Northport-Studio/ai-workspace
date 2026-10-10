@@ -15,9 +15,14 @@
 		/** The rows: `ListRow`s. */
 		children: Snippet;
 		data?: Record<string, string>;
+		/**
+		 * The rows are tree items (`ListRow`s of a `BoardList`): the rows' box is their tree, named by the heading. Tree
+		 * items must sit in a tree with nothing but groups between, and the section itself is a region.
+		 */
+		tree?: boolean;
 	}
 
-	let { label, count, open, ontoggle, action, children, data = {} }: Props = $props();
+	let { label, count, open, ontoggle, action, children, data = {}, tree = false }: Props = $props();
 	const uid = $props.id();
 </script>
 
@@ -32,6 +37,6 @@
 		{#if action}<span class="flex flex-none items-center">{@render action()}</span>{/if}
 	</div>
 	{#if open}
-		<div id="{uid}-rows" role="group" aria-labelledby="{uid}-label" class="flex flex-col divide-y divide-line">{@render children()}</div>
+		<div id="{uid}-rows" role={tree ? "tree" : "group"} aria-multiselectable={tree ? "true" : undefined} aria-labelledby="{uid}-label" class="flex flex-col divide-y divide-line">{@render children()}</div>
 	{/if}
 </section>

@@ -49,7 +49,9 @@
 			/>
 			<Button variant="ghost" size="sm" onclick={() => copy(snippets[kind], "Snippet")}>Copy snippet</Button>
 		</div>
-		<pre class="m-0 overflow-x-auto rounded-control border border-line bg-bg-subtle p-3 font-mono text-small leading-relaxed text-fg" data-ping-snippet={kind}>{snippets[kind]}</pre>
+		<!-- A long snippet scrolls sideways: the keyboard reaches it too. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<pre class="m-0 overflow-x-auto rounded-control border border-line bg-bg-subtle p-3 font-mono text-small leading-relaxed text-fg" tabindex="0" data-ping-snippet={kind}>{snippets[kind]}</pre>
 	{:else}
 		<p class="m-0 text-small text-fg-muted">Only people who can edit this workspace see the ping URL.</p>
 	{/if}

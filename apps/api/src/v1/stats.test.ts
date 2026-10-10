@@ -252,6 +252,8 @@ describe("stats", () => {
 		const [board] = await d.insert(insightBoard).values({ orgId, workspaceId: wsId, sourceId, name: "Sales", refreshMinutes: 60 }).returning();
 		const [old] = await d.insert(insightCard).values({ boardId: board!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
 		await d.insert(insightSnapshot).values({ cardId: old!.id, result: RESULT });
+		// The board is also shown by an old `insight` block on the workspace's first tab.
+		const shown = addBlock(docOf(docIds.workspace(wsId)), { type: "insight", x: 900, y: 900, w: 300, h: 220, title: "Sales", monitorId: board!.id }, "test").id;
 		const before = ran.length;
 		const listed = await json<{ sheets: { id: string | null; name: string; boardId: string }[]; boards: { id: string; name: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
 		const stats = listed.boards.find((b) => b.name === "Stats")!;
@@ -265,6 +267,10 @@ describe("stats", () => {
 		const blocks = readBlocks(docOf(docIds.sheet(wsId, tab.id!)));
 		expect(blocks).toHaveLength(1);
 		expect(blocks[0]).toMatchObject({ type: "stat", cardId: old!.id, title: "Orders", id: moved.cards[0]!.blockId });
+		// The old block on the other tab is left as it is (a card lives on one tab): what it reads says the board moved and
+		// where to, which is what it shows ("This board moved to Stats", with "Open tab").
+		expect(getBlock(docOf(docIds.workspace(wsId)), shown)).toMatchObject({ type: "insight", monitorId: board!.id });
+		expect(readBlocks(docOf(docIds.workspace(wsId))).filter((b) => b.type === "stat" && b.cardId === old!.id)).toHaveLength(0);
 		// Moved once: reading again makes no second tab, and moving ran nothing.
 		const again = await json<{ sheets: { name: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/sheets`));
 		expect(again.sheets.filter((s) => s.name === "Sales")).toHaveLength(1);

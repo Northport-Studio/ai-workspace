@@ -126,7 +126,16 @@ usual (with enough history) is flagged **slow**.
 Insights are no longer part of Monitors. A question to your database is now a
 **stat**, a block on any board: an agent writes one read-only query, you
 approve it, and the block shows the answer. Every insight board from before
-is a tab of the board "Stats". See [Stats](stats.md).
+is a tab of the board "Stats"; a block that showed one on another board says
+so and has **Open tab**. See [Stats](stats.md).
+
+The databases stats ask are listed on the Monitors page under **Databases**
+(`…/monitors?section=insights` opens it): each with its name, its address
+without the password, and how many stats use it. **Rename** changes the name,
+**Read tables again** reads its tables and columns anew (after a migration),
+and **Remove** deletes it from Yard together with the queries and results of
+the stats that use it; the database itself is not touched. **Connect a
+database** adds one.
 
 ## Alerts {#alerts}
 
@@ -176,7 +185,9 @@ before still work: `…/monitors?section=cron` opens Running,
 for (API routes and OpenAPI documents as flows, scheduled jobs as cron
 monitors, env example files as environments), the board tab the drafts go on,
 and one optional line. The workspace's agent reads the code and puts the
-drafts on that tab; see [Drafts](#drafts). **Set one up by hand** in the same
+drafts on that tab; see [Drafts](#drafts). The chat shows what you asked for
+as one sentence ("Draft monitors for atlas: flows and cron monitors, on Dev,
+tab Monitors.") with your line under it. **Set one up by hand** in the same
 dialog makes a flow (also from curl, Postman or OpenAPI), a cron monitor or
 an environment that runs at once.
 
@@ -244,8 +255,11 @@ commit. That is all it does: a changed file never changes the monitor's
 status, stops it or sends an alert.
 
 **Still correct** removes the notice until the file changes again. **Ask the
-agent to check** opens the chat with the monitor and the changes; when the
-agent changes the steps and you agree, the notice goes too. Checking linked
+agent to check** opens the chat with the monitor as context (a chip such as
+"Flow: Sign in" above the message) and a message about the changes ready to
+send: the agent gets the monitor's steps and each changed file with its
+commit and author. When the agent changes the steps and you agree, the
+notice goes too. Checking linked
 files needs a runner on 0.23.0 or newer.
 
 ## On the canvas {#canvas}
