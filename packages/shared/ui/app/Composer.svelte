@@ -392,7 +392,7 @@
 					onclick={onstop}
 					class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg @max-xs:px-2"
 				>
-					<Icon name="stop" size={16} /><span class="@max-xs:sr-only">Stop</span>
+					<Icon name="stop" size={16} class="@max-xs:hidden" />Stop
 				</button>
 			{:else}
 				<button

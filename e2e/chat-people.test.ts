@@ -95,6 +95,8 @@ describe("chats with several people", () => {
 			const second = await until("the new chat", shown, (id) => !!id && id !== first, 20_000);
 			expect(await own.count()).toBe(2);
 			expect(await messages.count()).toBe(0);
+			// Nothing was used in it yet: the composer shows no usage ring.
+			expect(await alex!.locator(`${SIDEBAR} [data-usage-meter]`).count()).toBe(0);
 			await send(alex!, "@@say In the second chat.");
 			await alex!.waitForSelector(`${SIDEBAR} [data-chat-message='agent']`, T);
 			await status(alex!, "idle");
