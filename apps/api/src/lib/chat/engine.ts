@@ -1,22 +1,24 @@
 import { compareVersions, effectiveLimits, memoryKillText, newId, RequestError, smallBox } from "@yard/shared";
-import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
+import { blockTitle, docIds, getBlock, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ChatQuestion, chatTitle, gitEventText, parseChatActions, parseChatQuestions } from "@yard/shared/chat";
 import { type AgentChoice, type AgentEvent, type AgentLimits, type AgentLimitWindow, type AgentTodo, type BackgroundProcess, type Chat, type ChatAction, type ChatBackgroundProcess, type ChatActivity, type ChatDelta, type ChatGitEvent, type ChatLive, type ChatLoadNotice, type ChatMemoryNotice, type ChatMessage, type ChatResourcesNotice, type ChatQueueItem, type ChatStatus, type ChatSubagent, type ChatSummary, type ChatUsage, type QueueReason, TOOL_TEXT_MAX } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import type { AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
+import { agentLimitSnapshot, agentUsage, agentUsageLimit, boxOomKill, chat, chatMessage, type ChatMessageMeta, chatQueue, type DraftMonitorsChoice, container, containerRepo, org, repo, runner, type StoredBackground, type TurnMode, user, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ResolvedAgent } from "../agents.ts";
 import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
-import { sheetPlace, resolveMirrors } from "../sheets.ts";
+import { pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
-import { describeMonitors } from "../monitors/context.ts";
+import { describeMonitors, monitorLine, monitorRefs } from "../monitors/context.ts";
+import { BlockChats } from "./block-chats.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
-import { buildPrompt, type PromptEnvironment, type PromptRepo, steerMessage } from "./prompt.ts";
+import { readQuickStart } from "../quick-start.ts";
+import { buildPrompt, type PromptEnvironment, type PromptInput, type PromptRepo, steerMessage } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -247,6 +249,12 @@ export interface SendInput extends AgentChoice {
 	id?: string;
 	/** Sent by another project's agent (`yard project message`): that project's id. */
 	fromContainerId?: string;
+	/** The page the message was written on, when the agent is told about it. */
+	place?: "quick-start";
+	/** Sent from the "Draft monitors" dialog: the turn's prompt carries the drafting instructions for this choice. */
+	draftMonitors?: DraftMonitorsChoice | null;
+	/** Monitors named as context without a board block (the caller checked they are the workspace's). */
+	monitorIds?: string[];
 }
 
 /**
@@ -276,8 +284,15 @@ export class ChatEngine {
 	readonly statusChanged: ((chat: ChatRow, status: ChatStatus) => Promise<void>)[] = [];
 	/** The background work a chat follows changed. */
 	readonly backgroundChanged: ((chat: ChatRow) => Promise<void>)[] = [];
+	/** A block's own chat was made, renamed, closed, or a message was queued in it. */
+	readonly blockChatChanged: ((chat: ChatRow) => void)[] = [];
 
-	constructor(private readonly deps: AppDeps) {}
+	/** What blocks show of their own chats. */
+	readonly blocks: BlockChats;
+
+	constructor(private readonly deps: AppDeps) {
+		this.blocks = new BlockChats(deps, this);
+	}
 
 	/**
 	 * After a restart nothing is running, whatever the rows say. Chats from
@@ -404,7 +419,51 @@ export class ChatEngine {
 	}
 
 	private scopeWhere(workspaceId: string, containerId: string | null) {
-		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId));
+		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`).
+		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId));
+	}
+
+	private blockWhere(workspaceId: string, sheetId: string | null, blockId: string) {
+		return and(eq(chat.workspaceId, workspaceId), eq(chat.blockId, blockId), sheetId ? eq(chat.sheetId, sheetId) : isNull(chat.sheetId), isNull(chat.closedAt));
+	}
+
+	/** The open chat of a block on a tab (`sheetId` null: the first tab), when it has one. */
+	async ofBlock(workspaceId: string, sheetId: string | null, blockId: string): Promise<ChatRow | null> {
+		return (await this.deps.db.select().from(chat).where(this.blockWhere(workspaceId, sheetId, blockId)).limit(1))[0] ?? null;
+	}
+
+	/**
+	 * A block's own chat, made when the block has none: one per block and tab, whoever asks. It belongs to whoever
+	 * opened it first; like any chat, everyone who may edit writes in it, each turn on its sender's own agent account.
+	 * `title` (the block's name) is kept for the panel's title.
+	 */
+	async ensureBlock(workspaceId: string, sheetId: string | null, blockId: string, userId: string, title?: string): Promise<ChatRow> {
+		const { db } = this.deps;
+		const existing = await this.ofBlock(workspaceId, sheetId, blockId);
+		if (existing) {
+			if (title === undefined || title === (existing.blockTitle ?? "")) return existing;
+			const [renamed] = await db.update(chat).set({ blockTitle: title || null }).where(eq(chat.id, existing.id)).returning();
+			for (const hook of this.blockChatChanged) hook(renamed!);
+			return renamed!;
+		}
+		// The unique index settles two people opening it at once.
+		const [made] = await db.insert(chat).values({ workspaceId, containerId: null, userId, blockId, sheetId, blockTitle: title || null }).onConflictDoNothing().returning();
+		const row = made ?? (await this.ofBlock(workspaceId, sheetId, blockId));
+		if (!row) throw new RequestError(409, "chat_not_made", "The block's chat could not be opened. Try again.");
+		if (made) for (const hook of this.blockChatChanged) hook(made);
+		return row;
+	}
+
+	/** Every open block chat of a workspace, oldest first. */
+	async blockChats(workspaceId: string): Promise<ChatRow[]> {
+		return this.deps.db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), isNotNull(chat.blockId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt), asc(chat.id));
+	}
+
+	/** A message waits in the chat or a turn of it runs. */
+	async working(row: ChatRow): Promise<boolean> {
+		if (this.isRunning(row.id)) return true;
+		const [waiting] = await this.deps.db.select({ id: chatQueue.id }).from(chatQueue).where(eq(chatQueue.chatId, row.id)).limit(1);
+		return !!waiting;
 	}
 
 	private readonly ensuring = new Map<string, Promise<ChatRow>>();
@@ -454,11 +513,13 @@ export class ChatEngine {
 		await db.delete(chatQueue).where(eq(chatQueue.chatId, row.id));
 		await db.update(chat).set({ closedAt: new Date() }).where(eq(chat.id, row.id));
 		this.publish(row, "chat.closed", { chatId: row.id, containerId: row.containerId });
+		if (row.blockId) for (const hook of this.blockChatChanged) hook({ ...row, closedAt: new Date() });
 	}
 
-	/** Clears a conversation: the chat is closed and an empty one of the same person takes its place. The agent starts fresh there. */
+	/** Clears a conversation: the chat is closed and an empty one of the same person (or for the same block) takes its place. The agent starts fresh there. */
 	async clear(row: ChatRow, userId: string): Promise<ChatRow> {
 		await this.shut(row);
+		if (row.blockId) return this.ensureBlock(row.workspaceId, row.sheetId, row.blockId, userId, row.blockTitle ?? undefined);
 		return this.create(row.workspaceId, row.containerId, userId);
 	}
 
@@ -508,6 +569,12 @@ export class ChatEngine {
 		return null;
 	}
 
+	/** The tab a running turn was sent from (null: the first tab, a project, or a turn that has ended), by the turn's id. */
+	sheetOfTurn(turnId: string): string | null {
+		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.chat.blockId ? turn.chat.sheetId : (turn.item?.sheetId ?? null);
+		return null;
+	}
+
 	/** The chat a running turn is in, by the turn's id (a box session's `ref`): null once it has ended. */
 	chatOfTurn(turnId: string): string | null {
 		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return chatId;
@@ -527,7 +594,10 @@ export class ChatEngine {
 			containerId: row.containerId,
 			owner: row.userId ? { id: row.userId, name: known.get(row.userId) ?? "Someone" } : null,
 			forkedFrom: row.forkedFromId ? { chatId: row.forkedFromId, owner: source?.userId ? { id: source.userId, name: known.get(source.userId) ?? "Someone" } : null, seq: row.forkedSeq ?? 0 } : null,
-			title: first ? chatTitle(first.text) : null,
+			blockId: row.blockId,
+			sheetId: row.blockId ? row.sheetId : null,
+			blockTitle: row.blockId ? row.blockTitle : null,
+			title: row.blockId ? (row.blockTitle ?? null) : first ? chatTitle(first.text) : null,
 			status: row.status,
 			messages: row.nextSeq - 1,
 			lastActivityAt: (last?.at ?? row.createdAt).toISOString(),
@@ -549,6 +619,8 @@ export class ChatEngine {
 
 	/** Tells everyone in the workspace a chat exists or changed hands, so their tabs follow. */
 	private announceChat(row: ChatRow): void {
+		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`).
+		if (row.blockId) return;
 		void this.summary(row)
 			.then((summary) => this.deps.broker.publish(`ws:${row.workspaceId}`, "chat.created", summary))
 			.catch(() => {});
@@ -729,8 +801,8 @@ export class ChatEngine {
 	async state(row: ChatRow): Promise<Chat> {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
-		const { owner, forkedFrom } = await this.summary(fresh);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
+		const { owner, forkedFrom, blockId, sheetId, blockTitle } = await this.summary(fresh);
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, forkedFrom, blockId, sheetId, blockTitle, status: fresh.status, ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
 	}
 
 	/** Appends a message and tells everyone watching. */
@@ -826,7 +898,7 @@ export class ChatEngine {
 			.update(chat)
 			.set({ status, turnId: status === "running" || status === "background" ? (this.live.get(row.id)?.turnId ?? null) : null })
 			.where(eq(chat.id, row.id));
-		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, status, ...(status === "running" ? { mode: this.live.get(row.id)?.mode ?? null } : {}) });
+		this.publish(row, "chat.status", { chatId: row.id, containerId: row.containerId, ...(row.blockId ? { blockId: row.blockId } : {}), status, ...(status === "running" ? { mode: this.live.get(row.id)?.mode ?? null } : {}) });
 		for (const hook of this.statusChanged) await hook(row, status).catch((err) => console.error(JSON.stringify({ tag: "chat_status_hook_failed", error: String(err) })));
 	}
 
@@ -837,9 +909,11 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : row.blockId ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId ? null : (input.place ?? null), draftMonitors: row.containerId || row.blockId ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []) })
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
+		// Its block shows Working from now, also while the turn still waits for the runner.
+		if (row.blockId) for (const hook of this.blockChatChanged) hook(row);
 		void this.drain(row.id);
 		return { id: item!.id, chatId: row.id, author: { id: sender.id, name: sender.name }, text: item!.text, held: false, steerable: steerableItem(item!), createdAt: item!.createdAt.toISOString() };
 	}
@@ -1042,7 +1116,7 @@ export class ChatEngine {
 			if (handover) await this.post(row, { role: "system", text: handoverText(sender.name), meta: { mode: item.mode, handover: { userId: sender.id } } });
 			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}) } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -1070,15 +1144,32 @@ export class ChatEngine {
 				repos = rows;
 			}
 			// A workspace message takes its context from the sheet it was sent from (the first sheet when that one is gone or no longer theirs).
-			const place = ctr ? null : ((item.sheetId ? await sheetPlace(db, sender.id, ws.id, item.sheetId) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
+			// A block's own chat works on its block's tab, whoever writes in it.
+			const fromSheet = row.blockId ? row.sheetId : item.sheetId;
+			const place = ctr ? null : ((fromSheet ? await sheetPlace(db, sender.id, ws.id, fromSheet) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
+			if (row.blockId && (place?.sheetId ?? null) !== (row.sheetId ?? null)) throw new RequestError(404, "sheet_not_found", "The tab this block is on is gone, or you may not open it.");
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : (place?.docId ?? docIds.workspace(ws.id));
 			const runnerId = ws.runnerId;
 			// Mirrors stand for blocks of other sheets: those are read from their own sheets, if this person may open them.
 			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, item.contextBlockIds)));
-			const { context, spec } = await rooms.read(docId, runnerId, (doc) => ({
-				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr, { prefix: place?.prefix ?? "", mirrors }),
+			// Pins are workspace-wide: what is pinned on the other tabs this person may open is context too, whatever board is open.
+			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId);
+			const { context, spec, ownBlock } = await rooms.read(docId, runnerId, (doc) => ({
+				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
+				ownBlock: row.blockId ? getBlock(doc, row.blockId) : null,
 			}));
+			// A block's own chat: the agent is told which block and tab it works for, and what that kind of block asks of it.
+			const stat = row.blockId ? await this.deps.monitors.insights.promptFor(ws.id, row.sheetId, row.blockId) : null;
+			const block: PromptInput["block"] = row.blockId ? { id: row.blockId, type: ownBlock?.type ?? (stat ? "stat" : "block"), title: (ownBlock ? blockTitle(ownBlock) : "") || row.blockTitle || "", sheetId: row.sheetId, ...(stat ? { stat } : {}), ...(ownBlock?.type === "prototype" ? { prototype: { dir: ownBlock.dir, round: ownBlock.round, phone: !!ownBlock.request?.phone } } : {}) } : undefined;
+			const quickStart = !ctr && !row.blockId && item.place === "quick-start" ? (await readQuickStart(this.deps, ws)).steps : undefined;
+			// Monitors named with the message ("Ask the agent to check") are context like a selected monitor block, without one.
+			if (!ctr && !row.blockId && item.monitorIds.length) {
+				const named = await monitorRefs(this.deps, ws.id, item.monitorIds);
+				context.refs.push(...named.map((ref) => ({ id: ref.id, type: ref.type, title: ref.title })));
+				context.lines.push(...named.map(monitorLine));
+				context.monitors = [...named, ...(context.monitors ?? []).filter((ref) => !named.some((n) => n.id === ref.id))];
+			}
 			// A selected monitor block brings its definition and its last failure, from the database.
 			if (context.monitors?.length) context.notes.push(...(await describeMonitors(this.deps, ws.id, context.monitors)));
 			// Git lines (a push, a merged pull request) and memory kills are told to the agent too; other system lines are not.
@@ -1115,6 +1206,9 @@ export class ChatEngine {
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
+				block,
+				quickStart,
+				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null } } : {}),
 				context,
 				attachments: item.attachments,
 				history,
@@ -1701,6 +1795,7 @@ export class ChatEngine {
 
 	/** Wires the chats to what runners report. Called once at boot. */
 	install(): void {
+		this.blocks.install();
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
 		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
 		this.deps.links.on("agent.background", (runnerId, p) => this.onRunnerBackground(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_background_failed", error: String(err) }))));
@@ -2084,11 +2179,12 @@ export class ChatEngine {
 		}
 		const text = asked?.role === "user" ? asked.text : "";
 		if (!text && mode === "chat") throw new RequestError(409, "nothing_to_retry", "There is no message to send again.");
-		const contextBlockIds = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).map((c) => c.id);
+		const monitorIds = asked?.role === "user" ? (asked.meta?.monitorIds ?? []) : [];
+		const contextBlockIds = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).map((c) => c.id).filter((id) => !monitorIds.includes(id));
 		const choice = failed.meta?.agent ? { provider: failed.meta.agent.provider, ...(failed.meta.agent.model ? { model: failed.meta.agent.model } : {}) } : {};
 		// The chat is no longer one that failed: it waits for its turn (set first: the turn may start at once).
 		await this.setStatus(row, "idle");
-		return this.send(row, sender, { text, contextBlockIds, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
+		return this.send(row, sender, { text, contextBlockIds, monitorIds, draftMonitors: asked?.role === "user" ? asked.meta?.draftMonitors : undefined, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
 	}
 
 	/** Chats on these workspaces whose last turn failed, for "Retry all failed". */

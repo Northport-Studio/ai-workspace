@@ -398,6 +398,18 @@ export const runnerMethods = {
 	"repo.branches": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), /** To ask the remote what it has now; without it the answer is from the last fetch. */ auth: GitAuth.optional() }), z.object({ branches: z.array(z.string()), current: z.string() })),
 	/** Fetches and puts a primary clone on another branch of its remote. */
 	"repo.checkout": defineMethod(z.object({ workspaceId: z.string(), slug: z.string(), branch: z.string(), auth: GitAuth.optional() }), z.object({ head: z.string().nullable() })),
+	/**
+	 * The blob ids of files at the head of a primary clone (the workspace's copy, on its branch), for monitors' linked
+	 * files: `blob` is null for a path that is not a file there (deleted or moved). `commit` is the last commit that
+	 * touched the path, looked up only when `known` was sent and differs from `blob`. Runners from 0.23.0.
+	 */
+	"repo.blobs": defineMethod(
+		z.object({ workspaceId: z.string(), slug: z.string(), paths: z.array(z.object({ path: z.string().min(1).max(500), known: z.string().max(64).nullable().optional() })).max(500) }),
+		z.object({
+			head: z.string().nullable(),
+			files: z.array(z.object({ path: z.string(), blob: z.string().nullable(), commit: z.object({ sha: z.string(), author: z.string(), at: z.string() }).nullable() })),
+		}),
+	),
 	"repo.remove": defineMethod(z.object({ workspaceId: z.string(), slug: z.string() }), OkResult),
 	/** What a web page says about itself (title, description, image), fetched inside the workspace's box. */
 	"link.preview": defineMethod(
@@ -478,6 +490,8 @@ export const runnerMethods = {
 			sheet: SheetRef.nullable().optional(),
 			/** Documents the creator may open: mirrors among the blocks are seeded from their source only when it is one of these. */
 			sources: z.array(z.string().max(120)).max(200).optional(),
+			/** What `spec.md` starts with (a project made from a spec block). Pictures it names (`uploads/…`) are copied in from the workspace. */
+			spec: z.string().max(400_000).optional(),
 		}),
 		z.object({ path: z.string() }),
 	),

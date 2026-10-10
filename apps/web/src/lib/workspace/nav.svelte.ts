@@ -216,31 +216,6 @@ export class WorkspaceNav {
 	}
 
 
-	// ── Workspace menus ────────────────────────────────────────────────────
-
-	projectMenuGroups(session: WorkspaceSession, base: string, currentSlug: string | null): NavMenuGroup[] {
-		const query = this.queries.projects;
-		const list = session.containers.filter((c) => matches(query, c.title, c.slug, ...c.repos.map((r) => r.branch)));
-		return groupProjects(list).map(({ group, items }) => ({
-			heading: GROUP_HEADING[group],
-			items: items.map((c) => {
-				const status = projectStatus(c);
-				const repo = c.repos[0];
-				const diff = c.additions || c.deletions ? `+${c.additions} −${c.deletions}` : "";
-				return {
-					id: c.id,
-					name: c.title,
-					href: `${base}/c/${c.slug}`,
-					status: { label: status.label, tone: status.tone },
-					detail: nextStep(c),
-					meta: [repo?.branch, repo?.pr ? `#${repo.pr.number}` : null, diff].filter(Boolean).join(", ") || undefined,
-					mono: true,
-					current: c.slug === currentSlug,
-				};
-			}),
-		}));
-	}
-
 	openNew(): void {
 		this.menu = null;
 		this.createError = null;

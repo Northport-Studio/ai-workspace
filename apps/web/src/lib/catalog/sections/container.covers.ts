@@ -19,6 +19,8 @@ export const covers = [
 	"PaperFileTree",
 	"PaperPane",
 	"PlanCard",
+	"ProjectRow",
+	"ProjectSpecSummary",
 	"SelectionChips",
 	"ShareAccessRow",
 	"SpecActionBar",

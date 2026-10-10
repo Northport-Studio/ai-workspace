@@ -4,7 +4,7 @@ slug: tutorials/first-project
 description: Hand a piece of work to a coding agent, from selecting what describes it to a merged pull request, with a demo of the whole road.
 section: Tutorials
 order: 2
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/container/**
   - packages/shared/ui/container/SpecActionBar.svelte
@@ -60,7 +60,7 @@ the plan to finish, then follow the bar.
 
 ## 4. Push, review, merge
 
-When the work is done the bar under the spec always names the next step,
+When the work is done the footer of the Spec section always names the next step,
 and a button that cannot be pressed yet says why:
 
 1. **Push branch** sends the branches to GitHub. They are pushed as you;
@@ -72,7 +72,7 @@ and a button that cannot be pressed yet says why:
    Yard asks before opening, and the pull requests open as drafts that list
    the open criteria first; they are marked ready once the criteria are
    ticked or you accept the project as it is.
-3. **Merge PRs & close project** once they are approved: it merges, then
+3. **Merge PRs and finish** once they are approved: it merges, then
    closes the project. **Merge PRs only**, in the menu beside it, merges
    and leaves the project open. If a pull request conflicts with its base,
    the bar offers **Resolve conflicts** instead: the agent merges the base

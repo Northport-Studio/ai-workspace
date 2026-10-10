@@ -4,6 +4,7 @@ export const ID_PREFIXES = [
 	"ntf", "agt", "evc", "que", "trm", "ghi", "ctx", "cfl", "key", "cli", "rdc", "dtk", "adc", "aud", "eml", "usg", "bkt", "smg", "hst", "app", "cth", "cmt", "aen", "hin", "hdc", "sht", "mqi", "oom", "tcf", "tbl", "trn", "cbk", "edg", "crn", "chk", "hdm", "phn",
 	"flw", "frn", "menv", "cmon", "cpg", "cex", "isrc", "ibrd", "icrd", "isnp", "malr", "mach", "mvar",
 	"stp", "stc", "inc", "incu", "ipm", "mnt", "ssub", "idrf", "iev", "snev",
+	"brd", "msrc",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

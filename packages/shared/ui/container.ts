@@ -26,3 +26,5 @@ export { default as ShareAccessRow } from "./container/ShareAccessRow.svelte";
 export { default as DangerRow } from "./container/DangerRow.svelte";
 export { default as ToggleRow } from "./container/ToggleRow.svelte";
 export { default as TerminalFrame } from "./container/TerminalFrame.svelte";
+export { default as ProjectRow } from "./container/ProjectRow.svelte";
+export { default as ProjectSpecSummary, type SpecSummaryCriterion } from "./container/ProjectSpecSummary.svelte";

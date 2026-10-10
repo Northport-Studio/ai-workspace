@@ -18,6 +18,16 @@
 		IncidentTimeline,
 		PostmortemEditor,
 		DraftReview,
+		Button,
+		ChangedFilesNotice,
+		DraftFooter,
+		DraftMonitorsForm,
+		DraftsLine,
+		LinkedFiles,
+		MonitorOutputs,
+		MonitorRow,
+		NeedsYou,
+		type DraftKind,
 		type DraftReviewData,
 		type EnvVarItem,
 		type HistoryBar,
@@ -113,6 +123,38 @@
 		},
 	};
 	let draftSelected = $state<DraftField[]>(["summary"]);
+
+	// Drafts, the workspace merge and linked files.
+	let draftNote = $state("nothing yet");
+	let draftRepos = $state.raw<ReadonlySet<string>>(new Set(["atlas", "infra"]));
+	let draftKinds = $state.raw<ReadonlySet<DraftKind>>(new Set(["flow", "cron", "environment"]));
+	let draftTab = $state("monitors");
+	let draftLine = $state("");
+	let needValues = $state<Record<string, string>>({});
+	let needSecret = $state<Record<string, boolean>>({});
+	let outputsPicked = $state.raw<ReadonlySet<string>>(new Set(["o1", "o2"]));
+	let outputsTab = $state("monitors");
+	const TABS = [
+		{ value: "monitors", label: "Dev, tab Monitors" },
+		{ value: "context", label: "Dev, tab Context" },
+		{ value: "stats", label: "Stats, tab Overview" },
+	];
+	const CHANGED = [
+		{ id: "c1", path: "apps/api/src/routes/status.ts", repo: "northport/atlas", author: "Sam", when: "2 days ago", sha: "4f2a91c", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
+		{ id: "c2", path: "apps/api/openapi.json", repo: "northport/atlas", author: "Sam", when: "2 days ago", sha: "4f2a91c", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
+	];
+	const LINKED = [
+		{ id: "l1", path: "apps/api/src/routes/status.ts", repo: "northport/atlas", changed: true, by: "by Sam in 4f2a91c", when: "2 days ago", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
+		{ id: "l2", path: "apps/api/openapi.json", repo: "northport/atlas", changed: true, by: "by Sam in 4f2a91c", when: "2 days ago", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
+		{ id: "l3", path: "deploy/production.env.example", repo: "northport/atlas-infra", changed: false },
+		{ id: "l4", path: "jobs/cleanup.ts", repo: "northport/atlas", changed: true, gone: true, by: "by Hannah in 91be03d", when: "yesterday" },
+	];
+	const OUTPUTS = [
+		{ id: "o1", kind: "Flow", name: "API health", files: "From health.ts in atlas", missing: 0 },
+		{ id: "o2", kind: "Cron", name: "Nightly asset cleanup", files: "From cleanup.ts in atlas", missing: 0 },
+		{ id: "o3", kind: "Flow", name: "Sign in and list assets", files: "From openapi.json and 2 more files in 2 repositories", missing: 2 },
+		{ id: "o4", kind: "Environment", name: "production", files: "From production.env.example in atlas-infra", missing: 2 },
+	];
 </script>
 
 <Demo name="StepRow" note="one step of a flow in the editor's list: its number, method and address, one quiet line, and how it went last time; the current one filled" column>
@@ -178,7 +220,7 @@
 	</div>
 </Demo>
 
-<Demo name="FlowBlock" note="a flow on the board: its steps as a pipeline with the last run's result per step, the failure in a sentence, the environment it runs in, Run now and Open editor; while loading; when its flow is gone" surface="canvas" column>
+<Demo name="FlowBlock" note="a flow on the board: its steps as a pipeline with the last run's result per step, the failure in a sentence, the environment it runs in, Run now and Open; while loading; when its flow is gone; a draft (dashed, the word Draft, where it came from, Needs 2 values with Open, or Ready with Turn on); a running one whose linked files changed" surface="canvas" column>
 	<div class="grid w-full gap-4 lg:grid-cols-2">
 		<div class="w-[460px] max-w-full">
 			<FlowBlock
@@ -202,27 +244,143 @@
 			<FlowBlock name="Public API: list products" loading />
 			<FlowBlock name="Flow" missing />
 		</div>
+		<div class="w-[300px] max-w-full" data-capture="draft-flow-needs"><FlowBlock name="Sign in and list assets" draft={{ summary: "3 steps, every 5 min. From openapi.json and 2 more files in 2 repositories.", missing: 2 }} canEdit ondraft={() => (draftNote = "open the draft")} /></div>
+		<div class="flex w-[300px] max-w-full flex-col gap-4">
+			<FlowBlock name="API health" draft={{ summary: "1 step, every 1 min. From health.ts in atlas.", missing: 0 }} canEdit onturnon={() => (draftNote = "turn on")} />
+			<FlowBlock name="Public status endpoint" schedule="Every 5 min" status={{ label: "Passing", tone: "ok" }} steps={[{ method: "GET", target: "/v1/status", time: "212 ms", status: { label: "Passed", tone: "ok" } }]} changed={2} canEdit onreview={() => (draftNote = "review")} />
+		</div>
 	</div>
 </Demo>
 
-<Demo name="EnvironmentBlock" note="an environment on the board: variables edited in place, secrets as set or not; a connector from it to a flow block sets that flow's environment" surface="canvas">
+<Demo name="DraftFooter" note="the foot of a draft monitor on a board: Ready with Turn on, or what it still needs with Open; turning on; for someone who may only read" surface="canvas">
+	<div class="w-[260px] rounded-panel border border-dashed border-line-strong bg-surface p-3"><DraftFooter missing={0} canEdit onturnon={() => (draftNote = "turn on")} /></div>
+	<div class="w-[260px] rounded-panel border border-dashed border-line-strong bg-surface p-3"><DraftFooter missing={2} canEdit onopen={() => (draftNote = "open the draft")} /></div>
+	<div class="w-[260px] rounded-panel border border-dashed border-line-strong bg-surface p-3"><DraftFooter missing={0} canEdit busy /></div>
+	<div class="w-[260px] rounded-panel border border-dashed border-line-strong bg-surface p-3"><DraftFooter missing={0} onopen={() => (draftNote = "open the draft")} /></div>
+</Demo>
+
+<Demo name="DraftsLine" note="the line above a board tab that has draft monitors: how many, how many are ready, and the one button that turns those on; none ready; all ready; for a viewer" column>
+	<div class="flex w-full flex-col gap-3">
+		<DraftsLine count={4} ready={2} canEdit onturnon={() => (draftNote = "turn on 2 ready")} />
+		<DraftsLine count={2} ready={0} canEdit />
+		<DraftsLine count={1} ready={1} canEdit busy />
+		<DraftsLine count={3} ready={3} />
+	</div>
+</Demo>
+
+<Demo name="NeedsYou" note="beside an opened draft: the values the agent found (shown) and the ones it could not (one field each; a secret is a password field, sealed and never shown again), and Save and run once; nothing missing; with an error; for a viewer" column>
+	<div class="grid w-full gap-4 lg:grid-cols-3" data-capture="needs-you">
+		<NeedsYou
+			known={[{ name: "HOST", value: "https://api.northport.dev", from: "deploy/production.env.example" }]}
+			missing={[
+				{ name: "CHECK_USER_EMAIL", secret: needSecret.CHECK_USER_EMAIL ?? false, placeholder: "A test user's email" },
+				{ name: "CHECK_USER_PASSWORD", secret: needSecret.CHECK_USER_PASSWORD ?? true },
+			]}
+			values={needValues}
+			after="After a run you can turn it on."
+			oninput={(name, value) => (needValues = { ...needValues, [name]: value })}
+			onsecret={(name, on) => (needSecret = { ...needSecret, [name]: on })}
+			onsave={() => (draftNote = "save and run once")}
+		/>
+		<NeedsYou missing={[]} values={{}} oninput={() => {}} onsave={() => {}} />
+		<div class="flex flex-col gap-4">
+			<NeedsYou missing={[{ name: "API_TOKEN", secret: true, fixed: true }]} values={{ API_TOKEN: "x" }} actionLabel="Save" error="The value could not be saved: the runner is offline." oninput={() => {}} onsave={() => {}} />
+			<NeedsYou missing={[{ name: "API_TOKEN", secret: true, fixed: true }]} values={{}} readonly oninput={() => {}} onsave={() => {}} />
+		</div>
+	</div>
+</Demo>
+
+<Demo name="DraftMonitorsForm" note="the body of Draft monitors: which repositories, what to look for, the tab the drafts go on, one optional line; while the repositories load; a workspace without a repository" column>
+	<div class="grid w-full gap-6 lg:grid-cols-3" data-capture="draft-monitors-form">
+		<div class="rounded-panel border border-line bg-surface p-4">
+			<DraftMonitorsForm repos={[{ id: "atlas", label: "northport/atlas" }, { id: "infra", label: "northport/atlas-infra" }]} picked={draftRepos} kinds={draftKinds} tabs={TABS} tab={draftTab} note={draftLine} onrepos={(next) => (draftRepos = next)} onkinds={(next) => (draftKinds = next)} ontab={(value) => (draftTab = value)} onnote={(value) => (draftLine = value)} />
+		</div>
+		<div class="rounded-panel border border-line bg-surface p-4"><DraftMonitorsForm repos={[]} loading picked={new Set()} kinds={draftKinds} tabs={TABS} tab="monitors" note="" onrepos={() => {}} onkinds={() => {}} ontab={() => {}} onnote={() => {}} /></div>
+		<div class="rounded-panel border border-line bg-surface p-4"><DraftMonitorsForm repos={[]} picked={new Set()} kinds={draftKinds} tabs={TABS} tab="monitors" note="" disabled onrepos={() => {}} onkinds={() => {}} ontab={() => {}} onnote={() => {}} /></div>
+	</div>
+</Demo>
+
+<Demo name="ChangedFilesNotice" note="code a monitor was written from changed, always in the information colour and never a status: a chip on a row, one line with Review on a block, and on the monitor's page the sentence, the files with who changed them and the commit, and the two actions; one file; saving Still correct; for a viewer" column>
+	<div class="flex w-full flex-col gap-4" data-capture="changed-files">
+		<div class="flex flex-wrap items-center gap-3"><ChangedFilesNotice count={2} /><ChangedFilesNotice count={1} /><div class="w-[280px]"><ChangedFilesNotice count={2} variant="block" onreview={() => (draftNote = "review")} /></div></div>
+		<ChangedFilesNotice count={2} variant="page" files={CHANGED} still="It still passes, so it may need no change." canEdit onask={() => (draftNote = "ask the agent to check")} onconfirm={() => (draftNote = "still correct")} />
+		<div class="grid gap-4 lg:grid-cols-2">
+			<ChangedFilesNotice count={1} variant="page" files={[{ id: "g", path: "jobs/cleanup.ts", repo: "northport/atlas", author: "Hannah", when: "yesterday", sha: "91be03d", gone: true }]} canEdit busy />
+			<ChangedFilesNotice count={1} variant="page" files={CHANGED.slice(0, 1)} />
+		</div>
+	</div>
+</Demo>
+
+<Demo name="LinkedFiles" note="the repository files a monitor was written from, across repositories: changed ones link to the commit, a deleted one says so, Unlink per row and Link a file; none linked; loading; an error; when the files could not be checked; read only" column>
+	<div class="grid w-full gap-4 lg:grid-cols-2">
+		<LinkedFiles files={LINKED} summary="4 in 2 repositories" canEdit onlink={() => (draftNote = "link a file")} onunlink={(id) => (draftNote = `unlink ${id}`)} />
+		<div class="flex flex-col gap-4">
+			<LinkedFiles files={[]} canEdit onlink={() => (draftNote = "link a file")} />
+			<LinkedFiles files={[]} loading />
+			<LinkedFiles files={[]} error="the runner is offline" />
+			<LinkedFiles files={LINKED.slice(2, 3)} summary="1 in 1 repository" note="The files could not be checked just now: the runner is offline." />
+		</div>
+	</div>
+</Demo>
+
+<Demo name="MonitorOutputs" note="Made by this project: the monitors a project's agent made, each with its kind, the files it came from and Ready or what it needs; ticked ready ones are merged onto the board tab the button names (another can be picked); with the merge as a secondary button, as on the project page; loading; nothing made; an error; for a viewer" column>
+	<div class="grid w-full gap-4 lg:grid-cols-2" data-capture="monitor-outputs">
+		<div class="overflow-hidden rounded-panel border border-line bg-surface">
+			<MonitorOutputs items={OUTPUTS} picked={outputsPicked} canEdit target="Dev, tab Monitors" tabs={TABS} tab={outputsTab} onpick={(next) => (outputsPicked = next)} onopen={(id) => (draftNote = `open ${id}`)} onmerge={() => (draftNote = "merge into the workspace")} ontab={(value) => (outputsTab = value)} />
+		</div>
+		<div class="flex flex-col gap-4">
+			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={OUTPUTS.slice(0, 1)} picked={new Set(["o1"])} canEdit variant="secondary" target="Dev, tab Monitors" onpick={() => {}} onmerge={() => {}} /></div>
+			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} loading onpick={() => {}} /></div>
+			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} onpick={() => {}} /></div>
+			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={[]} picked={new Set()} error="the project could not be reached" onpick={() => {}} onretry={() => (draftNote = "try again")} /></div>
+			<div class="overflow-hidden rounded-panel border border-line bg-surface"><MonitorOutputs items={OUTPUTS.slice(1, 3)} picked={new Set()} onpick={() => {}} onopen={() => {}} /></div>
+		</div>
+	</div>
+</Demo>
+
+<Demo name="MonitorRow" note="one row of the Monitors list: a tab with drafts and a project with unmerged monitors (a place, a sentence, its actions); a failing flow with its last runs; a flow whose linked files changed; a cron monitor with when its job last ran" column>
+	<div class="flex w-full flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface" data-capture="monitor-rows">
+		<MonitorRow icon="grid" name="Dev, tab Monitors" detail="2 flows, 1 cron monitor, 1 environment. 2 ready, 2 need values.">
+			{#snippet actions()}<Button variant="secondary" size="sm">Open board</Button><Button variant="secondary" size="sm" onclick={() => (draftNote = "turn on 2")}>Turn on 2</Button>{/snippet}
+		</MonitorRow>
+		<MonitorRow icon="branch" name="Monitors for atlas" detail="2 flows, 2 cron monitors, 2 environments. 4 ready, 2 need values.">
+			{#snippet actions()}<Button variant="secondary" size="sm">Open project</Button><Button variant="secondary" size="sm" onclick={() => (draftNote = "merge 4")}>Merge 4</Button>{/snippet}
+		</MonitorRow>
+		<MonitorRow kind="Flow" name="Webhook delivery" href="#" detail="Every 5 min, production, last run 2m ago, 1.4 s" bars={bars("ooooooooxx")} status={{ label: "Failing", tone: "danger" }}>
+			{#snippet actions()}<Button variant="secondary" size="sm">Run now</Button>{/snippet}
+		</MonitorRow>
+		<MonitorRow kind="Flow" name="Public status endpoint" href="#" detail="Every 5 min, production, last run 3m ago, 212 ms" changed={2} bars={bars("oooooooooo")} status={{ label: "Passing", tone: "ok" }}>
+			{#snippet actions()}<Button variant="secondary" size="sm">Run now</Button>{/snippet}
+		</MonitorRow>
+		<MonitorRow kind="Cron" name="Weekly digest" href="#" detail="0 8 * * 1, grace 10 min" note="Last ran Monday 08:00, 2 min" status={{ label: "Healthy", tone: "ok" }} />
+		<MonitorRow kind="Cron" name="Invoice export" href="#" detail="Every hour, grace 5 min" note="Has not run yet" status={{ label: "Waiting for a ping", tone: "neutral" }} />
+	</div>
+	<span class="text-small text-fg-muted">Last action: {draftNote}</span>
+</Demo>
+
+<Demo name="EnvironmentBlock" note="an environment on the board: variables edited in place, secrets as set or not; a connector from it to a flow block sets that flow's environment; a draft that needs two values" surface="canvas">
 	<div class="w-[330px]"><EnvironmentBlock name="production" isDefault detail="Used by 3 flows" {vars} canEdit onset={setVar} /></div>
 	<div class="w-[330px]"><EnvironmentBlock name="staging" vars={vars.slice(0, 2)} /></div>
 	<div class="w-[330px]"><EnvironmentBlock name="Environment" missing /></div>
+	<div class="w-[300px]"><EnvironmentBlock name="production" draft={{ summary: "4 variables. From production.env.example in atlas-infra.", missing: 2 }} canEdit ondraft={() => (draftNote = "open the draft")} /></div>
 </Demo>
 
-<Demo name="CronBlock" note="a cron monitor on the board: status, schedule and grace, the last ping, the recent executions" surface="canvas">
-	<div class="w-[300px]"><CronBlock name="Nightly database backup" status={{ label: "Healthy", tone: "ok" }} schedule="0 3 * * * Europe/Berlin, grace 15 min" lastPing="Last ping 2 h ago, took 4 min 12 s" history={bars("oooooooooooo?o")} summary="14 runs: 13 on time, 1 late" /></div>
-	<div class="w-[300px]"><CronBlock name="Invoice export" status={{ label: "Late", tone: "warn" }} schedule="Every hour, grace 5 min" lastPing="Last ping 1 h 12 min ago" history={bars("ooooox")} /></div>
+<Demo name="CronBlock" note="a cron monitor on the board: status, schedule and grace, when its job last ran and how long it took, the recent executions; one that has not run yet; a draft (which shows neither); one whose linked file changed" surface="canvas">
+	<div class="w-[300px]"><CronBlock name="Nightly database backup" status={{ label: "Healthy", tone: "ok" }} schedule="0 3 * * * Europe/Berlin, grace 15 min" lastRun="Last ran Monday 03:00, 4 min 12 s" history={bars("oooooooooooo?o")} summary="14 runs: 13 on time, 1 late" /></div>
+	<div class="w-[300px]"><CronBlock name="Invoice export" status={{ label: "Late", tone: "warn" }} schedule="Every hour, grace 5 min" lastRun="Last ran today 09:00" history={bars("ooooox")} /></div>
+	<div class="w-[300px]"><CronBlock name="Weekly digest" status={{ label: "Waiting for a ping", tone: "neutral" }} schedule="0 8 * * 1, grace 10 min" /></div>
+	<div class="w-[300px]"><CronBlock name="Nightly asset cleanup" draft={{ summary: "0 3 * * *, grace 10 min. From cleanup.ts in atlas.", missing: 0 }} canEdit onturnon={() => (draftNote = "turn on")} /></div>
+	<div class="w-[300px]"><CronBlock name="Invoice export" status={{ label: "Healthy", tone: "ok" }} schedule="Every hour, grace 5 min" lastRun="Last ran today 09:00, 41 s" changed={1} onreview={() => (draftNote = "review")} /></div>
 </Demo>
 
-<Demo name="InsightBlock" note="an insight board on the board: its first card; empty; gone" surface="canvas">
+<Demo name="InsightBlock" note="an insight board on the board: its first card; empty; gone; moved to a tab of the board Stats" surface="canvas">
 	<div class="w-[300px]">
 		<InsightBlock name="Shop health" detail="Refreshes hourly, 5 cards">
 			<InsightCard title="Orders per day" viz="stat" mapping={{ value: "orders", label: "note" }} result={{ columns: ["orders", "note"], rows: [{ orders: 1284, note: "today, 9% below last week" }], truncated: false, durationMs: 30 }} trend={[1190, 1320, 1402, 1250, 1388, 1410, 1284]} compact />
 		</InsightBlock>
 	</div>
 	<div class="w-[300px]"><InsightBlock name="Signups" detail="Refreshes daily" /></div>
+	<div class="w-[300px]"><InsightBlock name="Sales" moved="Sales" onopen={() => {}} /></div>
 	<div class="w-[300px]"><InsightBlock name="Insight" missing /></div>
 </Demo>
 

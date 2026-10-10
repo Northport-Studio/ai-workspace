@@ -1,12 +1,15 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { compareVersions, RequestError } from "@yard/shared";
-import { Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, Ok, SendChatBody } from "@yard/shared/contract";
+import { BlockChatState, Chat, ChatMessage, ChatQueueItem, ChatSummary, ChatUsage, Ok, OpenBlockChatBody, SendChatBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import type { App, AppEnv } from "../app.ts";
 import { runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { draftMonitorsMessage } from "../lib/chat/prompt.ts";
+import { monitorRefs } from "../lib/monitors/context.ts";
+import { sheetPlace, tabLabel } from "../lib/sheets.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
 import { type Need, requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { isInstanceAdmin } from "../middleware/auth.ts";
@@ -19,6 +22,22 @@ const ScopeQuery = z.object({ container: z.string().optional() });
 const workspaceChat = createRoute({ method: "get", path: "/workspaces/{ws}/chat", tags, summary: "Your own chat in the workspace, or in one of its projects (made when you have none)", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/chats", tags, summary: "Everyone's chats in the workspace, or in one of its projects", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(z.object({ chats: z.array(ChatSummary) })), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/chats", tags, summary: "Start another chat of your own in the workspace, or in one of its projects: a new tab", request: { params: z.object({ ws: z.string() }), query: ScopeQuery }, responses: { 200: jsonRes(Chat), ...errorResponses } });
+const openBlockChat = createRoute({
+	method: "post",
+	path: "/workspaces/{ws}/block-chats",
+	tags,
+	summary: "The own chat of a block on a tab (a prototype, a stat), made when the block has none: one per block, whoever asks. It is an ordinary chat (same turns, messages and tool calls) that is not among the workspace's chat tabs",
+	request: { params: z.object({ ws: z.string() }), body: jsonBody(OpenBlockChatBody) },
+	responses: { 200: jsonRes(Chat), ...errorResponses },
+});
+const listBlockChats = createRoute({
+	method: "get",
+	path: "/workspaces/{ws}/block-chats",
+	tags,
+	summary: "How the blocks' own chats are doing, on the tabs you may open: whether the agent works and what it is doing right now. `sheet`: one tab only (`first` for the first tab). Changes arrive as `block-chat.changed` on the workspace's channel",
+	request: { params: z.object({ ws: z.string() }), query: z.object({ sheet: z.string().max(40).optional() }) },
+	responses: { 200: jsonRes(z.object({ chats: z.array(BlockChatState) })), ...errorResponses },
+});
 const close = createRoute({ method: "delete", path: "/chats/{id}", tags, summary: "Close a chat of your own: its tab goes away, its messages are kept", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const clear = createRoute({ method: "post", path: "/chats/{id}/clear", tags, summary: "Clear a chat of your own: it is closed and an empty one takes its place, so the agent starts fresh", request: { params: IdParam }, responses: { 200: jsonRes(Chat), ...errorResponses } });
 const fork = createRoute({
@@ -158,6 +177,20 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await chats.state(await chats.create(scope.workspace.id, containerId, scope.auth.user.id)), 200);
 	});
 
+	v1.openapi(openBlockChat, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const body = c.req.valid("json");
+		// The tab is checked against the workspace and the person: another workspace's, or one they may not open, is not found.
+		const place = await sheetPlace(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null);
+		if (!place) throw new RequestError(404, "sheet_not_found");
+		return c.json(await chats.state(await chats.ensureBlock(scope.workspace.id, place.sheetId, body.blockId, scope.auth.user.id, body.title)), 200);
+	});
+
+	v1.openapi(listBlockChats, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		return c.json({ chats: await chats.blocks.list(scope.workspace.id, { userId: scope.auth.user.id, role: scope.role }, c.req.valid("query").sheet) }, 200);
+	});
+
 	v1.openapi(close, async (c) => {
 		const { row } = await own(c, c.req.valid("param").id);
 		await chats.shut(row);
@@ -192,7 +225,14 @@ export function registerChatRoutes(v1: App, deps: AppDeps): void {
 		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
 		// The first message in a project created without starting is what starts it.
 		if (ctr?.unstarted) await containers.begin(ctr, scope.auth.user);
-		return c.json(await chats.send(row, scope.auth.user, body, mode), 200);
+		const plain = !ctr && !row.blockId;
+		// Monitors named as context ("Ask the agent to check") must be this workspace's.
+		const monitorIds = plain ? [...new Set(body.monitorIds ?? [])] : [];
+		if (monitorIds.length && (await monitorRefs(deps, scope.workspace.id, monitorIds)).length !== monitorIds.length) throw new RequestError(404, "monitor_not_found", "One of the monitors given as context is not in this workspace.");
+		// "Draft monitors": the chat shows one sentence naming what was asked and where it goes; the turn's prompt carries the instructions.
+		const draftMonitors = plain ? (body.draftMonitors ?? null) : null;
+		const text = draftMonitors ? draftMonitorsMessage({ ...draftMonitors, where: await tabLabel(db, scope.auth.user.id, scope.workspace.id, body.sheetId ?? null) }) : body.text;
+		return c.json(await chats.send(row, scope.auth.user, { ...body, text, draftMonitors, monitorIds }, mode), 200);
 	});
 
 	v1.openapi(fork, async (c) => {

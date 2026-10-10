@@ -1,11 +1,15 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { cronMonitor, flow, flowRun, flowStepResult, insightBoard, insightCard, monitorEnvironment, monitorEnvVar } from "../../db/schema/index.ts";
+import { cronMonitor, flow, flowRun, flowStepResult, insightBoard, insightCard, monitorEnvironment, monitorEnvVar, monitorSource, repo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
+import { varIsSet } from "./pending.ts";
+import { sourceChanged } from "./sources.ts";
 
 /**
  * What a selected monitor block tells the agent (chat context): a flow's steps and its last failed run's failing step,
  * a cron monitor's state, an environment's variable names (never a secret's value), an insight board's cards. Only
- * monitors of the chat's own workspace are described.
+ * monitors of the chat's own workspace are described. A draft says it is one, and a monitor with linked files names
+ * them and which changed in which commit ("Ask the agent to check"): the agent reads the change itself in the
+ * workspace's copy of the repository.
  */
 
 export interface MonitorRef {
@@ -14,7 +18,48 @@ export interface MonitorRef {
 	title: string;
 }
 
+/** The workspace's monitors with these ids (`flw_…`, `cmon_…`, `menv_…`), in the order asked; an id that is not one of them is left out. */
+export async function monitorRefs(deps: Pick<AppDeps, "db">, workspaceId: string, ids: string[]): Promise<MonitorRef[]> {
+	const wanted = [...new Set(ids)];
+	if (!wanted.length) return [];
+	const { db } = deps;
+	const [flows, crons, envs] = await Promise.all([
+		db.select({ id: flow.id, name: flow.name }).from(flow).where(and(eq(flow.workspaceId, workspaceId), inArray(flow.id, wanted))),
+		db.select({ id: cronMonitor.id, name: cronMonitor.name }).from(cronMonitor).where(and(eq(cronMonitor.workspaceId, workspaceId), inArray(cronMonitor.id, wanted))),
+		db.select({ id: monitorEnvironment.id, name: monitorEnvironment.name }).from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, workspaceId), inArray(monitorEnvironment.id, wanted))),
+	]);
+	const found = new Map<string, MonitorRef>();
+	for (const row of flows) found.set(row.id, { type: "flow", id: row.id, title: row.name });
+	for (const row of crons) found.set(row.id, { type: "cron", id: row.id, title: row.name });
+	for (const row of envs) found.set(row.id, { type: "environment", id: row.id, title: row.name });
+	return wanted.flatMap((id) => found.get(id) ?? []);
+}
+
+/** The context line of a monitor named with the message itself, in the form a monitor block's line has. */
+export function monitorLine(ref: MonitorRef): string {
+	const kind = { flow: "FLOW", cron: "CRON MONITOR", environment: "ENVIRONMENT", insight: "INSIGHT BOARD" }[ref.type];
+	const how = ref.type === "flow" ? `yard flow show ${ref.id}` : ref.type === "cron" ? `yard cron show ${ref.id}` : ref.type === "environment" ? "yard env list" : "yard insight list";
+	return `- ${kind} “${ref.title}” — ${how} (named with the message: described under notes)`;
+}
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
+
+const DRAFT = "It is a draft: it does not run on a schedule and has no URL until a person turns it on.";
+
+/** The files a monitor was written from, and for the ones that changed since, the commit to look at. */
+async function linkedFiles(deps: Pick<AppDeps, "db">, kind: "flow" | "cron" | "environment", id: string): Promise<string[]> {
+	const rows = await deps.db.select({ source: monitorSource, slug: repo.slug }).from(monitorSource).innerJoin(repo, eq(repo.id, monitorSource.repoId)).where(and(eq(monitorSource.monitorKind, kind), eq(monitorSource.monitorId, id)));
+	if (!rows.length) return [];
+	const lines = ["Linked files (what it was written from; paths are under repos/):"];
+	for (const { source, slug } of rows) {
+		const where = `repos/${slug}/${source.path}`;
+		if (!sourceChanged(source)) lines.push(`- ${where}`);
+		else if (source.gone) lines.push(`- ${where}: deleted or moved since${source.commitSha ? `, in commit ${source.commitSha}${source.commitAuthor ? ` by ${source.commitAuthor}` : ""} (git -C repos/${slug} show ${source.commitSha.slice(0, 12)} --stat)` : ""}`);
+		else lines.push(`- ${where}: changed since${source.commitSha ? `, last in commit ${source.commitSha}${source.commitAuthor ? ` by ${source.commitAuthor}` : ""}` : ""} (git -C repos/${slug} diff ${source.linkedBlob} ${source.currentBlob} shows what changed)`);
+	}
+	if (rows.some(({ source }) => sourceChanged(source))) lines.push(kind === "flow" ? `Say whether the flow still holds. If its steps must change, propose them, and when the person agrees apply them with yard flow update ${id} <file.json> (that also marks the files as checked).` : "Say whether it still holds.");
+	return lines;
+}
 
 export async function describeMonitors(deps: Pick<AppDeps, "db">, workspaceId: string, refs: MonitorRef[]): Promise<{ title: string; path: string; text: string }[]> {
 	const { db } = deps;
@@ -23,7 +68,7 @@ export async function describeMonitors(deps: Pick<AppDeps, "db">, workspaceId: s
 		if (ref.type === "flow") {
 			const [row] = await db.select().from(flow).where(and(eq(flow.id, ref.id), eq(flow.workspaceId, workspaceId)));
 			if (!row) continue;
-			const lines = [`Flow ${row.name} (${row.id}), ${row.active && row.schedule ? `every ${row.schedule}` : "on demand"}${row.environmentId ? `, environment ${row.environmentId}` : ""}.`, "Steps:"];
+			const lines = [`Flow ${row.name} (${row.id}), ${row.active && row.schedule ? `every ${row.schedule}` : "on demand"}${row.environmentId ? `, environment ${row.environmentId}` : ""}.`, ...(row.liveAt ? [] : [DRAFT]), "Steps:"];
 			row.steps.forEach((s, i) => lines.push(`${i + 1}. ${s.method} ${s.url}${s.name ? ` — ${s.name}` : ""}${s.assertions.length ? ` (assertions: ${s.assertions.map((a) => a.type).join(", ")})` : ""}`));
 			const [failed] = await db.select().from(flowRun).where(and(eq(flowRun.flowId, row.id), inArray(flowRun.status, ["failed", "timeout", "error"]))).orderBy(desc(flowRun.startedAt)).limit(1);
 			if (failed) {
@@ -39,16 +84,17 @@ export async function describeMonitors(deps: Pick<AppDeps, "db">, workspaceId: s
 					}
 				}
 			}
+			lines.push(...(await linkedFiles(deps, "flow", row.id)));
 			out.push({ title: `Flow ${row.name}`, path: `yard flow show ${row.id}`, text: lines.join("\n") });
 		} else if (ref.type === "cron") {
 			const [row] = await db.select().from(cronMonitor).where(and(eq(cronMonitor.id, ref.id), eq(cronMonitor.workspaceId, workspaceId)));
 			if (!row) continue;
-			out.push({ title: `Cron monitor ${row.name}`, path: `yard cron show ${row.id}`, text: `Cron monitor ${row.name} (${row.id}): ${row.status}, schedule ${row.schedule} (${row.timezone}), grace ${row.graceSeconds} s${row.maxRuntimeSeconds ? `, max runtime ${row.maxRuntimeSeconds} s` : ""}, last ping ${row.lastPingAt?.toISOString() ?? "never"}, next expected ${row.nextExpectedAt?.toISOString() ?? "unknown"}.` });
+			out.push({ title: `Cron monitor ${row.name}`, path: `yard cron show ${row.id}`, text: `Cron monitor ${row.name} (${row.id}): ${row.status}, schedule ${row.schedule} (${row.timezone}), grace ${row.graceSeconds} s${row.maxRuntimeSeconds ? `, max runtime ${row.maxRuntimeSeconds} s` : ""}, last ping ${row.lastPingAt?.toISOString() ?? "never"}, next expected ${row.nextExpectedAt?.toISOString() ?? "unknown"}.${row.liveAt ? "" : ` ${DRAFT}`}${(await linkedFiles(deps, "cron", row.id)).map((line) => `\n${line}`).join("")}` });
 		} else if (ref.type === "environment") {
 			const [row] = await db.select().from(monitorEnvironment).where(and(eq(monitorEnvironment.id, ref.id), eq(monitorEnvironment.workspaceId, workspaceId)));
 			if (!row) continue;
 			const vars = await db.select().from(monitorEnvVar).where(eq(monitorEnvVar.environmentId, row.id));
-			out.push({ title: `Environment ${row.name}`, path: "yard env list", text: `Environment ${row.name}${row.isDefault ? " (default)" : ""}: ${vars.map((v) => (v.secret ? `${v.name} (secret, set)` : `${v.name}=${clip(v.value ?? "", 200)}`)).join(", ") || "no variables"}. Use them as {{env.NAME}}.` });
+			out.push({ title: `Environment ${row.name}`, path: "yard env list", text: `Environment ${row.name}${row.isDefault ? " (default)" : ""}: ${vars.map((v) => (v.secret ? `${v.name} (secret, ${varIsSet(v) ? "set" : "not set: a person gives it"})` : varIsSet(v) ? `${v.name}=${clip(v.value ?? "", 200)}` : `${v.name} (no value yet)`)).join(", ") || "no variables"}. Use them as {{env.NAME}}.${row.liveAt ? "" : ` ${DRAFT}`}${(await linkedFiles(deps, "environment", row.id)).map((line) => `\n${line}`).join("")}` });
 		} else {
 			const [row] = await db.select().from(insightBoard).where(and(eq(insightBoard.id, ref.id), eq(insightBoard.workspaceId, workspaceId)));
 			if (!row) continue;

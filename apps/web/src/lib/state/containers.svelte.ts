@@ -483,25 +483,53 @@ export class ContainersState {
 		for (const container of this.items) if (container.mergeQueue) this.#patch(container.id, { mergeQueue: { ...container.mergeQueue, paused } });
 	}
 
-	/** Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`). */
+	/**
+	 * Closing or deleting a project that made monitors nobody merged: the API refuses (409 `unmerged_outputs`) until it
+	 * is told what happens to them. The question is put here (`ContainerDialogs` draws it), and whoever asked to close
+	 * or delete waits for the answer: `merge` or `delete` tries again with it, `null` gives up (`errorCode` is then
+	 * `outputs_cancelled`).
+	 */
+	outputsQuestion = $state.raw<{ id: string; action: "close" | "remove"; message: string; answer: (choice: "merge" | "delete" | null) => void } | null>(null);
+
+	async #withOutputs(id: string, action: "close" | "remove", attempt: (outputs?: "merge" | "delete") => Promise<boolean>): Promise<boolean> {
+		if (await attempt()) return true;
+		if (this.errorCode !== "unmerged_outputs") return false;
+		const message = this.error ?? "This project made monitors that are not merged into the workspace.";
+		const choice = await new Promise<"merge" | "delete" | null>((resolve) => (this.outputsQuestion = { id, action, message, answer: resolve }));
+		this.outputsQuestion = null;
+		if (!choice) {
+			this.error = `Not ${action === "close" ? "closed" : "deleted"}: the monitors this project made are still unmerged.`;
+			this.errorCode = "outputs_cancelled";
+			return false;
+		}
+		return attempt(choice);
+	}
+
+	/**
+	 * Deletes a container. Without `force` the API refuses to lose unpushed work (`errorCode` is then `unpushed_changes`).
+	 * With unmerged monitors the person is asked first (`outputsQuestion`).
+	 */
 	remove(id: string, force = false): Promise<boolean> {
-		return this.#run(
-			`remove:${id}`,
-			() => unwrap(api.DELETE("/v1/containers/{id}", { params: { path: { id }, query: force ? { force: "true" } : {} } })),
-			() => {
-				this.#touch(id);
-				this.#drop(id);
-				this.#logsSoon();
-			},
+		return this.#withOutputs(id, "remove", (outputs) =>
+			this.#run(
+				`remove:${id}`,
+				() => unwrap(api.DELETE("/v1/containers/{id}", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}) } } })),
+				() => {
+					this.#touch(id);
+					this.#drop(id);
+					this.#logsSoon();
+				},
+			),
 		);
 	}
 
 	/**
 	 * Closes a container: it is archived and can be reopened. A running agent is stopped by the API as part of it.
 	 * Without `force` the API refuses to drop worktree changes that are not on GitHub (`errorCode` is then `unpushed_changes`).
+	 * With unmerged monitors the person is asked first (`outputsQuestion`).
 	 */
 	close(id: string, force = false): Promise<boolean> {
-		return this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: force ? { force: "true" } : {} } })));
+		return this.#withOutputs(id, "close", (outputs) => this.#act("close", id, () => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id }, query: { ...(force ? { force: "true" as const } : {}), ...(outputs ? { outputs } : {}) } } }))));
 	}
 
 	/** Brings a closed container back: its directory, its worktrees and a frame on the canvas. */

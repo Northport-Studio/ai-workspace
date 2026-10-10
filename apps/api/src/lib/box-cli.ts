@@ -100,7 +100,7 @@ export class BoxCli {
 		const sourceRef = async (row: Awaited<ReturnType<typeof projectOf>>) => ({ containerId: row.id, slug: row.slug, title: row.title, href: await containers.href(row) });
 		const webUrl = (href: string) => `${this.deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${href}`;
 
-		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind }, request);
+		if (isMonitorOp(request)) return monitorBoxOp(this.deps, { workspaceId: ws.id, orgId: ws.orgId, role: access.role, userId: claims.userId, kind: claims.kind, container: params.container, ref: claims.ref }, request);
 
 		switch (request.op) {
 			case "whoami": {

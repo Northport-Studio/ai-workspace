@@ -416,7 +416,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await until("everything selected", () => selectionOf(alex), (s) => s.length === all);
 			await alex.keyboard.press("Escape");
 			await until("selection cleared", () => selectionOf(alex), (s) => s.length === 0);
-			expect(await selectionBar(alex)).toMatch(/No selection/);
+			// With nothing selected, no selection bar floats over the board.
+			expect(await alex.locator("[data-canvas-selection-bar]").count()).toBe(0);
 
 			// A marquee from empty canvas over the brief and the frame below it, from above the brief's right end (the
 			// frame reaches a little further right, under the questions; a marquee takes what it crosses).
@@ -434,7 +435,8 @@ describe("the workspace canvas, shared by two people", () => {
 			expect(await alex.locator("[data-canvas-area] > .pointer-events-none.border-focus").count()).toBe(0);
 			const bar = await selectionBar(alex);
 			expect(bar).toContain("2 blocks selected");
-			expect(bar).toContain("UI rules");
+			// What is selected is named in the count's tooltip.
+			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-head]").getAttribute("title")).toContain("UI rules");
 			await alex.keyboard.press("Escape");
 
 			// A right-click on a block selects it and opens the same menu as its "…", at the pointer; on empty canvas, the canvas menu.
@@ -1064,8 +1066,15 @@ describe("the workspace canvas, shared by two people", () => {
 			const from = await grip(byId(alex, ids.brief));
 			await drag(alex, from, { x: from.x + 120, y: from.y + 80 });
 			await until("panned by the drag", () => viewOf(alex), (v) => v.x === start.x + 120 && v.y === start.y + 80 && v.zoom === 1);
-			expect(await layout(alex)).toEqual(placed);
-			expect(await layout(hannah)).toEqual(placed);
+			// Blocks far off screen are not mounted, and the pan moved what is in view: compare each block both
+			// layouts have. The block the drag started on is in all of them.
+			const brief = placed.find((entry) => entry.startsWith(`${ids.brief}@`))!;
+			for (const page of [alex, hannah]) {
+				const after = await layout(page);
+				expect(after).toContain(brief);
+				const mounted = new Set(after.map((entry) => entry.split("@")[0]));
+				expect(after.filter((entry) => placed.some((was) => was.startsWith(`${entry.split("@")[0]}@`)))).toEqual(placed.filter((entry) => mounted.has(entry.split("@")[0])));
+			}
 			// No action bar with the hand.
 			expect(await alex.getByRole("toolbar", { name: "Block actions" }).count()).toBe(0);
 			await alex.keyboard.press("v");
@@ -1148,7 +1157,7 @@ describe("the workspace canvas, shared by two people", () => {
 			await alex.keyboard.press("Escape");
 			await until("Esc closed Expand", () => overlay.count(), (n) => n === 0);
 			await alex.keyboard.press("Escape");
-			await until("selection cleared", () => selectionBar(alex), (t) => /No selection/.test(t));
+			await until("selection cleared", () => alex.locator("[data-canvas-selection-bar]").count(), (n) => n === 0);
 		}),
 		60_000,
 	);
@@ -1215,7 +1224,8 @@ describe("the workspace canvas, shared by two people", () => {
 			await hannah.waitForSelector("[data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
 			await until("the read-only pill", () => hannah.locator("[data-canvas-status]").innerText().catch(() => ""), (t) => t.includes("Read-only"));
 			for (const tool of ["add"]) expect(await tools(hannah).locator(`[data-tool='${tool}']`).isDisabled()).toBe(true);
-			expect(await hannah.getByRole("button", { name: "Write spec" }).isDisabled()).toBe(true);
+			// A viewer has no "New project" in the sidebar.
+			expect(await hannah.locator("[aria-label='New project']").count()).toBe(0);
 			// The canvas menu's Add entries are off too.
 			const free = await emptySpot(hannah);
 			await hannah.mouse.click(free.x, free.y, { button: "right" });

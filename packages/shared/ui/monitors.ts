@@ -12,3 +12,11 @@ export { default as TemplatedField, insertTemplate, templateAt, type TemplateSug
 export { default as IncidentTimeline } from "./monitors/IncidentTimeline.svelte";
 export { default as PostmortemEditor, POSTMORTEM_SECTIONS, type PostmortemActionItemValue, type PostmortemTextField, type PostmortemValue } from "./monitors/PostmortemEditor.svelte";
 export { default as DraftReview, draftFields, type DraftReviewData } from "./monitors/DraftReview.svelte";
+export { default as ChangedFilesNotice, type ChangedFile } from "./monitors/ChangedFilesNotice.svelte";
+export { default as DraftFooter } from "./monitors/DraftFooter.svelte";
+export { default as DraftMonitorsForm, DRAFT_KINDS, type DraftKind } from "./monitors/DraftMonitorsForm.svelte";
+export { default as DraftsLine } from "./monitors/DraftsLine.svelte";
+export { default as LinkedFiles, type LinkedFile } from "./monitors/LinkedFiles.svelte";
+export { default as MonitorOutputs, type MonitorOutputItem } from "./monitors/MonitorOutputs.svelte";
+export { default as MonitorRow } from "./monitors/MonitorRow.svelte";
+export { default as NeedsYou, type KnownValue, type MissingValue } from "./monitors/NeedsYou.svelte";

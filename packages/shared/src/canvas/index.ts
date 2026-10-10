@@ -4,3 +4,6 @@ export * from "./organize.ts";
 export * from "./group-layout.ts";
 export * from "./layout.ts";
 export * from "./outline.ts";
+export * from "./board-outline.ts";
+export * from "./spec.ts";
+export * from "./prototype.ts";

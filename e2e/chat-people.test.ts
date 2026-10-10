@@ -220,9 +220,8 @@ describe("chats with several people", () => {
 		journey("chat-people-project", pages, async () => {
 			const project = "/:org/w/:workspace/c/:container";
 			await hannah!.goto(`${e2e.baseUrl}${e2e.path(project)}`, { waitUntil: "domcontentloaded" });
-			// A project opens on its Context tab; the spec is on the Spec tab.
-			await hannah!.locator("[data-view-tab='spec']").click();
-			await hannah!.waitForSelector("[data-spec-pane] [data-spec-editor] .paper-doc h1", T);
+			// A project opens on its page: the Spec section sums the spec up, and its footer has the next step.
+			await hannah!.waitForSelector("[data-project-section='spec'] [data-spec-summary-title]", T);
 			await hannah!.waitForSelector(`${SIDEBAR}:not([data-chat-mine]) [data-chat-message='agent']`, T);
 			expect(await hannah!.locator(`${SIDEBAR} [data-chat-tab][aria-selected='true']`).innerText()).toContain("Alex Kim");
 

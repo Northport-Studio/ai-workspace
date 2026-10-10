@@ -9,13 +9,14 @@ import { RpcError } from "../rpc.ts";
  *   canvas/      block files (notes, links)
  *   uploads/     uploaded files and images
  *   contexts/    reusable context groups
+ *   prototypes/  what an agent mocked: `<slug>/prototype.json` and `<slug>/round-<n>/` (pages, assets/, shots/)
  *   .yard/      block metadata, document state, attachments
  *   sheets/<id>/ the other sheets of the workspace canvas, each laid out like `~` itself (canvas/, .yard/)
  *   repos/<r>/   primary clones (reference only)
  *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
  *   <slug>/<r>/  git worktree on branch ctr/<slug>
  */
-export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", ".yard"] as const;
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", ".yard"] as const;
 export const CONTAINER_DIRS = ["canvas", ".yard"] as const;
 
 /**
@@ -32,6 +33,7 @@ export const WORKSPACE_EXCLUDE = [
 	"!/uploads",
 	"!/contexts",
 	"!/sheets",
+	"!/prototypes",
 	"!/.yard",
 	"/.yard/docs/",
 	"/.yard/run/",

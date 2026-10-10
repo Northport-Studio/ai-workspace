@@ -23,6 +23,10 @@
 		CriterionNote,
 		GitActionBar,
 		GitOperationDialog,
+		ListSection,
+		ProjectRow,
+		ProjectSpecSummary,
+		Status,
 		SpecActionBar,
 		SpecSkeleton,
 		TerminalFrame,
@@ -42,6 +46,10 @@
 		type WorktreeRepo,
 	} from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
+
+	// The project sections
+	let pinnedRowOpen = $state(true);
+	let sectionsOpen = $state({ spec: true, worktrees: true });
 
 	// Toolbar
 	let tab = $state("canvas");
@@ -96,7 +104,7 @@
 		review: {
 			head: "PRs open",
 			text: "atlas #823 is waiting for review. Merge when it is approved.",
-			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE],
+			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }] }, CLOSE],
 		},
 		operation: {
 			head: "A merge is half done",
@@ -121,7 +129,7 @@
 		"criteria-open": {
 			head: "Criteria open",
 			text: "atlas #823 can be merged, but 1 criterion is still open in the spec. Continue working on it, or accept the project as it is, before merging.",
-			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs & close project", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
+			actions: [{ id: "push", label: "Push branch", reason: "Push branch: everything committed is already on GitHub." }, { id: "merge-close", label: "Merge PRs and finish", reason: "Merge PRs: 1 criterion is still open: continue working or accept it first." }, CLOSE],
 		},
 		merged: { head: "Merged", text: "The branches are merged. Close the project to archive it; it can be reopened later.", actions: [{ id: "view-prs", label: "View merged PRs" }, { ...CLOSE, primary: true }] },
 	};
@@ -376,6 +384,82 @@
 		<SpecActionBar state="done" doneHead={bar.head} doneText={bar.text} actions={bar.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
 	{/each}
 	<SpecActionBar state="done" doneHead={DONE_BARS.push!.head} doneText={DONE_BARS.push!.text} actions={DONE_BARS.push!.actions} busy />
+</Demo>
+
+<Demo name="ProjectSpecSummary" note="what a project's Spec section shows without opening the spec: title, goal, the first criteria and what it leaves out; with the progress of the work under it; loading; a spec that cannot be read; an empty one" column>
+	<div class="grid w-full gap-3 lg:grid-cols-2">
+		<div class="overflow-hidden rounded-panel border border-line bg-surface">
+			<ProjectSpecSummary title="Add bulk select to the asset library" goal="People select a batch of assets, then delete them or move them to a folder. Reuse the bulk action bar from the users table, and offer Undo after a delete." criteria={[{ text: "Shift-click selects a range of assets", done: false }, { text: "Delete asks once and offers Undo for 10 seconds", done: false }]} more="3 more criteria and a plan in 4 steps." onopen={() => (lastAction = "open spec")} />
+		</div>
+		<div class="overflow-hidden rounded-panel border border-line bg-surface">
+			<ProjectSpecSummary title="Add bulk select to the asset library" goal="People select a batch of assets, then delete them or move them to a folder." criteria={[{ text: "Shift-click selects a range of assets", done: true }, { text: "Delete asks once and offers Undo for 10 seconds", done: true }, { text: "Moving keeps the selection", done: false }]} more="2 more criteria and a plan in 4 steps." onopen={() => (lastAction = "open spec")}>
+				<div class="pt-2"><CriteriaProgress done={3} total={5} /></div>
+			</ProjectSpecSummary>
+		</div>
+		<div class="overflow-hidden rounded-panel border border-line bg-surface"><ProjectSpecSummary title="" loading /></div>
+		<div class="overflow-hidden rounded-panel border border-line bg-surface"><ProjectSpecSummary title="Bulk select for assets" error="spec.md cannot be opened right now: the runner is offline." /></div>
+		<div class="overflow-hidden rounded-panel border border-line bg-surface"><ProjectSpecSummary title="Bulk select for assets" empty="The spec is empty. Open it and write what should be built." onopen={() => (lastAction = "open spec")} /></div>
+	</div>
+</Demo>
+
+<Demo name="ProjectRow" note="one row of a section of a project's page: a worktree with its branch, changes and pull request; a read-only one with Make writable; a linked block with where it is; From Pinned, unfolded, with one item left out" column>
+	<div class="w-full overflow-hidden rounded-panel border border-line bg-surface">
+		<div class="flex flex-col divide-y divide-line">
+			<ProjectRow icon="branch" title="northport/atlas" mono sub="ctr/bulk-select-for-assets" subMono meta={["+128 −14"]}>
+				<Status label="2 files not committed" tone="warn" />
+				<a href="#ProjectRow" class="text-accent-text underline underline-offset-2">#214, open</a>
+				<a href="#ProjectRow" class="text-accent-text underline underline-offset-2">Git</a>
+			</ProjectRow>
+			<ProjectRow icon="lock" title="northport/design-tokens" mono sub="Read-only, on main">
+				<Button variant="secondary" size="sm" onclick={() => (lastAction = "make writable")}>Make writable</Button>
+			</ProjectRow>
+			<ProjectRow kind="Note" title="Bulk select in the asset library" meta={["On Dev, tab Context", "Alex, 20 minutes ago"]} onopen={() => (lastAction = "open note")} />
+			<ProjectRow kind="Code" title="BulkBar.svelte:1-6" mono meta={["On Dev, tab Context", "From northport/atlas"]} onopen={() => (lastAction = "open code")} />
+			<ProjectRow icon="pin" title="From Pinned" expanded={pinnedRowOpen} ontoggle={() => (pinnedRowOpen = !pinnedRowOpen)} meta={["3 items, 1 left out"]} />
+			{#if pinnedRowOpen}
+				<ProjectRow depth={1} kind="Note" title="How we ship" meta={["On Dev"]}><Button variant="ghost" size="sm">Leave out</Button></ProjectRow>
+				<ProjectRow depth={1} kind="Note" title="Tone of voice" muted meta={["Left out of this project"]}><Button variant="ghost" size="sm">Include</Button></ProjectRow>
+				<ProjectRow depth={1} kind="Repository" title="northport/atlas" mono meta={["On Dev"]}><Button variant="ghost" size="sm">Leave out</Button></ProjectRow>
+			{/if}
+		</div>
+	</div>
+</Demo>
+
+<Demo name="ProjectSections" note="the project sections: Spec with the next step as its footer (review, working, needs input, done), Worktrees and Context, as the project page stacks them; the footer's primary button takes the full width on a phone" column>
+	<div class="flex w-full max-w-[860px] flex-col gap-4" data-project-sections>
+		<ListSection label="Spec" count="0 of 5 criteria" open={sectionsOpen.spec} ontoggle={() => (sectionsOpen = { ...sectionsOpen, spec: !sectionsOpen.spec })}>
+			<ProjectSpecSummary title="Add bulk select to the asset library" goal="People select a batch of assets, then delete them or move them to a folder. Reuse the bulk action bar from the users table, and offer Undo after a delete." criteria={[{ text: "Shift-click selects a range of assets", done: false }, { text: "Delete asks once and offers Undo for 10 seconds", done: false }]} more="3 more criteria and a plan in 4 steps." onopen={() => (lastAction = "open spec")} />
+			<SpecActionBar flat state="draft" worktreeCount={1} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
+		</ListSection>
+		<ListSection label="Spec" count="3 of 5 criteria" open ontoggle={() => {}}>
+			<ProjectSpecSummary title="Add bulk select to the asset library" criteria={[{ text: "Shift-click selects a range of assets", done: true }, { text: "Delete asks once and offers Undo for 10 seconds", done: true }]} more="3 more criteria and a plan in 4 steps." onopen={() => (lastAction = "open spec")}>
+				<div class="pt-2"><CriteriaProgress done={3} total={5} /></div>
+			</ProjectSpecSummary>
+			<SpecActionBar flat state="working" stepText="Step 3 of 4: bulk bar with Undo" onstop={() => (lastAction = "stop")} />
+		</ListSection>
+		<ListSection label="Spec" count="3 of 5 criteria" open ontoggle={() => {}}>
+			<ProjectSpecSummary title="Add bulk select to the asset library" onopen={() => (lastAction = "open spec")} />
+			<SpecActionBar flat state="needs-input" onstop={() => (lastAction = "stop")} />
+		</ListSection>
+		<ListSection label="Spec" count="5 of 5 criteria" open ontoggle={() => {}}>
+			<ProjectSpecSummary title="Add bulk select to the asset library" onopen={() => (lastAction = "open spec")}>
+				<div class="pt-2"><CriteriaProgress done={5} total={5} /></div>
+			</ProjectSpecSummary>
+			<SpecActionBar flat state="done" doneHead={DONE_BARS.review!.head} doneText={DONE_BARS.review!.text} actions={DONE_BARS.review!.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />
+		</ListSection>
+		<ListSection label="Worktrees" count="1 of 2 writable" open={sectionsOpen.worktrees} ontoggle={() => (sectionsOpen = { ...sectionsOpen, worktrees: !sectionsOpen.worktrees })}>
+			<ProjectRow icon="branch" title="northport/atlas" mono sub="ctr/bulk-select-for-assets" subMono meta={["No changes yet", "No pull request"]}><a href="#ProjectSections" class="text-accent-text underline underline-offset-2">Git</a></ProjectRow>
+			<ProjectRow icon="lock" title="northport/design-tokens" mono sub="Read-only, on main"><Button variant="secondary" size="sm">Make writable</Button></ProjectRow>
+		</ListSection>
+		<ListSection label="Context" count="2 linked, 9 pinned" open ontoggle={() => {}}>
+			<ProjectRow kind="Note" title="Bulk select in the asset library" meta={["On Dev, tab Context", "Alex, 20 minutes ago"]} onopen={() => {}} />
+			<ProjectRow kind="Link" title="Support thread #4471" meta={["On Dev, tab Context", "support.northport.dev"]} onopen={() => {}} />
+			<ProjectRow icon="pin" title="From Pinned" expanded={false} ontoggle={() => {}} meta={["9 items, 1 left out"]} />
+		</ListSection>
+		<ListSection label="Worktrees" count="No repository" open ontoggle={() => {}}>
+			<p class="m-0 px-4 py-3 text-body text-fg-muted">No repository is attached: the agent works in this project's own files.</p>
+		</ListSection>
+	</div>
 </Demo>
 
 <Demo name="PaperFileTree" note="A / M / D badges, collapsible worktree, selected file" surface="paper">

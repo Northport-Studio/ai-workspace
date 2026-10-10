@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * "Add from workspace" on a project's Context tab: the board as it is now, small and read-only, to pick blocks from.
+	 * "Add from a board" on the Context section of a project's page: the board as it is now, small and read-only, to pick blocks from.
 	 * Blocks the project already has are greyed out. "Add to project" links the picked ones; "View full board" opens the
 	 * board itself in a new tab.
 	 */

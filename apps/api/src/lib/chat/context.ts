@@ -1,4 +1,4 @@
-import { archivedIds, type Block, isContextual, noteFilePath, noteFragmentName, readBlocks, treeNodes } from "@yard/shared/canvas";
+import { archivedIds, type Block, hasNoteText, isContextual, noteFilePath, noteFragmentName, readBlocks, readEdges, readSettings, specLinks, treeNodes, pendingComments, PROTOTYPE_MANIFEST, roundDir, splitContextIds } from "@yard/shared/canvas";
 import type { ChatContextRef } from "@yard/shared/contract";
 import { fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import type * as Y from "yjs";
@@ -9,7 +9,7 @@ const MISSING = "not checked out in this task (it is not one of the repositories
 /** Nodes of a tree block told to the agent; past this many the rest is counted. */
 const TREE_LIMIT = 80;
 
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT", spec: "SPEC", prototype: "PROTOTYPE", stat: "STAT" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
@@ -34,11 +34,59 @@ export interface ResolvedMirror {
 	members: { block: Block; noteText: string | null }[];
 }
 
+/**
+ * The pinned blocks of one tab other than the one a message was sent from (or a project is made on), read from that
+ * tab's own document by the caller, and only when the person asking may open it. Pins count workspace-wide: a block
+ * pinned on any board is context whatever board is open.
+ */
+export interface PinnedElsewhere {
+	/** The tab: null is the workspace canvas. */
+	sheetId: string | null;
+	/** The tab's name, said in the line. */
+	sheet: string;
+	/** Where the tab's files are, from the workspace home: "" for the first one, `sheets/<id>/` otherwise. */
+	prefix: string;
+	pins: { block: Block; noteText: string | null; /** A pinned group's blocks (and theirs). */ members: { block: Block; noteText: string | null }[] }[];
+}
+
+/**
+ * The pinned blocks of a document, each group with what is inside it. Archived blocks are never pinned context, nor is
+ * what cannot be context at all. A pinned block inside a pinned group is listed once, as a member.
+ */
+export function pinnedOf(all: Block[]): { block: Block; members: Block[] }[] {
+	const archived = archivedIds(all);
+	const usable = (b: Block) => !archived.has(b.id) && isContextual(b) && b.type !== "mirror";
+	const pinned = all.filter((b) => b.pinned && usable(b));
+	const out: { block: Block; members: Block[] }[] = [];
+	const taken = new Set<string>();
+	for (const block of pinned) {
+		if (taken.has(block.id)) continue;
+		const inside = new Set([block.id]);
+		const members: Block[] = [];
+		for (let grew = true; grew; ) {
+			grew = false;
+			for (const b of all) {
+				if (b.parent && inside.has(b.parent) && !inside.has(b.id) && usable(b)) {
+					inside.add(b.id);
+					members.push(b);
+					grew = true;
+				}
+			}
+		}
+		for (const id of inside) taken.add(id);
+		out.push({ block, members });
+	}
+	// A pinned block that turned out to sit in a pinned group listed before or after it.
+	return out.filter((entry) => !out.some((other) => other !== entry && other.members.some((m) => m.id === entry.block.id)));
+}
+
 export interface ContextOptions {
 	/** Where this sheet's files are, from the workspace home: "" for the first sheet (and a project), `sheets/<id>/` otherwise. */
 	prefix?: string;
 	/** The mirrors of this sheet that can be shown, by mirror id (see `wantedMirrors`). */
 	mirrors?: ReadonlyMap<string, ResolvedMirror>;
+	/** What is pinned on the other tabs this person may open (see `PinnedElsewhere`): context like this tab's own pins. */
+	elsewhere?: readonly PinnedElsewhere[];
 }
 
 /**
@@ -46,17 +94,33 @@ export interface ContextOptions {
  * what is inside groups among them. An archived block, and what is inside an archived group, never is: not even when its
  * document still says it is pinned or selected.
  */
-export function wantedIds(all: Block[], selected: string[], linked: boolean): Set<string> {
+export function wantedIds(all: Block[], selected: string[], linked: boolean, excludedPins: readonly string[] = []): Set<string> {
 	const archived = archivedIds(all);
 	const whole = selected.length === 0;
 	const wanted = new Set(!whole ? selected : linked ? all.filter((b) => !b.parent).map((b) => b.id) : []);
 	// Pinned blocks are part of every request in the workspace, whatever is selected.
 	for (const b of all) if (b.pinned) wanted.add(b.id);
-	// A context brings the blocks inside it.
-	for (const b of all) if (b.parent && wanted.has(b.parent)) wanted.add(b.id);
+	// A project leaves out the pinned blocks its page says to (`excludedPins`): they stay in its document, unpinned nowhere.
+	// One that was picked for this message by hand is still told.
+	const left = new Set(all.filter((b) => b.pinned && excludedPins.includes(b.id) && !selected.includes(b.id)).map((b) => b.id));
+	for (const id of left) wanted.delete(id);
+	// A context brings the blocks inside it; one that is left out brings none.
+	for (let grew = true; grew; ) {
+		grew = false;
+		for (const b of all) {
+			if (!b.parent || left.has(b.id) || !left.has(b.parent) || selected.includes(b.id)) continue;
+			left.add(b.id);
+			wanted.delete(b.id);
+			grew = true;
+		}
+	}
+	for (const b of all) if (b.parent && wanted.has(b.parent) && !left.has(b.id)) wanted.add(b.id);
 	for (const id of archived) wanted.delete(id);
 	return wanted;
 }
+
+/** The pinned blocks a project's document leaves out of its context (`CanvasSettings.excludedPins`); none for any other document. */
+export const excludedPinsOf = (doc: Y.Doc, linked: boolean): string[] => (linked ? readSettings(doc).excludedPins : []);
 
 /**
  * What a new project links from the sheet it is made on: the selected blocks and the pinned top-level ones (pinned
@@ -76,7 +140,7 @@ export function projectLinks(all: Block[], selected: string[]): string[] {
 /** The mirrors among the context of this document that are shown (not turned off): the caller resolves these to their sources. */
 export function wantedMirrors(doc: Y.Doc, selected: string[], linked = false): Extract<Block, { type: "mirror" }>[] {
 	const all = readBlocks(doc);
-	const wanted = wantedIds(all, selected, linked);
+	const wanted = wantedIds(all, selected, linked, excludedPinsOf(doc, linked));
 	return all.filter((b): b is Extract<Block, { type: "mirror" }> => b.type === "mirror" && !b.hidden && wanted.has(b.id));
 }
 
@@ -100,15 +164,25 @@ export interface BuiltContext {
  * `repoPath` says where a repository is from the agent's working directory;
  * null when it is not checked out there.
  */
-export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: string) => string | null, linked = false, options: ContextOptions = {}): BuiltContext {
+export function buildContext(doc: Y.Doc, picked: string[], repoPath: (slug: string) => string | null, linked = false, options: ContextOptions = {}): BuiltContext {
+	// Single screens of a prototype travel as `<block>#<screen>`: the block is the context, narrowed to those screens.
+	const { ids: selected, screens: pickedScreens } = splitContextIds(picked);
 	const all = readBlocks(doc);
 	const byId = new Map(all.map((b) => [b.id, b]));
 	const whole = selected.length === 0;
-	const wanted = wantedIds(all, selected, linked);
+	const left = excludedPinsOf(doc, linked);
+	const wanted = wantedIds(all, selected, linked, left);
+	// A spec brings the blocks it is about: the ones its connectors lead to, and what is inside a group among them.
+	const edges = readEdges(doc);
+	const archived = archivedIds(all);
+	const aboutOf = (specId: string) => specLinks(edges, specId).filter((id) => byId.has(id) && !archived.has(id));
+	for (const id of [...wanted]) if (byId.get(id)?.type === "spec") for (const about of aboutOf(id)) wanted.add(about);
+	const leftOut = (b: Block) => !!b.pinned && left.includes(b.id) && !selected.includes(b.id);
+	for (const b of all) if (b.parent && wanted.has(b.parent) && !archived.has(b.id) && !leftOut(b)) wanted.add(b.id);
 
 	const out: BuiltContext = { refs: [], lines: [], notes: [], empty: !all.some(isContextual) };
 	/** Each block to describe: one of this sheet, or the source of a mirror on it (and a mirrored group's members), with where its files are. */
-	const items: { id: string; block: Block; noteText: string | null; prefix: string; from: string | null; pinned: boolean; parentTitle: string | null; top: boolean }[] = [];
+	const items: { id: string; block: Block; noteText: string | null; prefix: string; from: string | null; pinned: boolean; parentTitle: string | null; top: boolean; /** On another tab, not shown on this one. */ elsewhere?: boolean }[] = [];
 	for (const id of wanted) {
 		const block = byId.get(id);
 		if (!block) continue;
@@ -123,11 +197,19 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 			continue;
 		}
 		// A note's title is its first line; the one stored on the block is only what it was at creation.
-		const noteText = block.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
+		const noteText = hasNoteText(block) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(id))) : null;
 		items.push({ id, block, noteText, prefix: options.prefix ?? "", from: null, pinned: !!block.pinned, parentTitle, top: !block.parent });
 	}
+	// Pins of the other tabs, after this tab's own: a block shown here as a mirror is listed once, as the mirror.
+	for (const tab of options.elsewhere ?? []) {
+		for (const pin of tab.pins) {
+			items.push({ id: pin.block.id, block: pin.block, noteText: pin.noteText, prefix: tab.prefix, from: tab.sheet, pinned: true, parentTitle: null, top: false, elsewhere: true });
+			const groupTitle = titleOf(pin.block);
+			for (const member of pin.members) items.push({ id: member.block.id, block: member.block, noteText: member.noteText, prefix: tab.prefix, from: tab.sheet, pinned: false, parentTitle: groupTitle, top: false, elsewhere: true });
+		}
+	}
 	const listed = new Set<string>();
-	for (const { id, block, noteText, prefix, from, pinned, parentTitle, top } of items) {
+	for (const { id, block, noteText, prefix, from, pinned, parentTitle, top, elsewhere } of items) {
 		if (listed.has(id) || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
 		listed.add(id);
 		if (whole && block.type === "container") continue;
@@ -135,11 +217,23 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 		if (!whole && top) out.refs.push({ id, type: block.type, title });
 		// The id lets the agent name the block, e.g. in a spec action.
 		const tag = ` [block ${id}]`;
-		const inside = (parentTitle !== null ? ` (in group “${parentTitle}”)` : "") + (from !== null ? ` (shown from sheet “${from}”)` : "") + (pinned ? " (pinned: always relevant)" : "");
+		const inside = (parentTitle !== null ? ` (in group “${parentTitle}”)` : "") + (from !== null ? (elsewhere ? ` (on the tab “${from}”)` : ` (shown from sheet “${from}”)`) : "") + (pinned ? " (pinned: always relevant)" : "");
 		switch (block.type) {
 			case "note": {
 				const path = `${prefix}${noteFilePath(block)}`;
 				out.lines.push(`- ${KIND.note} “${title}” — ${path}${inside}${tag}`);
+				if (!whole || pinned) {
+					const text = noteText ?? "";
+					if (text.trim()) out.notes.push({ title, path, text: text.length > NOTE_LIMIT ? `${text.slice(0, NOTE_LIMIT)}\n…(truncated; read the file for the rest)` : text });
+				}
+				break;
+			}
+			case "spec": {
+				// A spec on a board: its text, and the blocks it is about. Once it has a project, the spec lives there.
+				const path = `${prefix}${noteFilePath(block)}`;
+				const about = aboutOf(id).map((other) => `[block ${other}]`);
+				const where = block.slug ? `its project is ~/${block.slug}/ (the spec is spec.md there; ${path} is the draft it started from)` : `${path} (a draft: no project yet)`;
+				out.lines.push(`- ${KIND.spec} “${title}” — ${where}${about.length ? `; about ${about.join(", ")}` : ""}${inside}${tag}`);
 				if (!whole || pinned) {
 					const text = noteText ?? "";
 					if (text.trim()) out.notes.push({ title, path, text: text.length > NOTE_LIMIT ? `${text.slice(0, NOTE_LIMIT)}\n…(truncated; read the file for the rest)` : text });
@@ -191,6 +285,24 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 				const how = block.type === "flow" ? `yard flow show ${id}` : block.type === "cron" ? `yard cron show ${id}` : block.type === "environment" ? "yard env list" : "yard insight list";
 				out.lines.push(`- ${KIND[block.type]} “${title}” — ${how}${inside}${tag}`);
 				if (!whole || pinned) (out.monitors ??= []).push({ type: block.type, id, title });
+				break;
+			}
+			case "prototype": {
+				// The pages, not only the pictures: where each screen's page and picture are, what is still asked of it, and what it was made from.
+				if (!block.dir || block.round < 1) {
+					out.lines.push(`- ${KIND.prototype} “${title}” — not made yet${block.request?.what ? ` (asked for: ${block.request.what.replace(/\s+/g, " ").slice(0, 300)})` : ""}${inside}${tag}`);
+					break;
+				}
+				const only = pickedScreens.get(id);
+				const some = only ? block.screens.filter((screen) => only.has(screen.id)) : [];
+				const screens = some.length ? some : block.screens;
+				const shown = some.length ? `; only ${some.length === 1 ? "this screen was" : "these screens were"} selected` : "";
+				out.lines.push(`- ${KIND.prototype} “${title}” — ${roundDir(block.dir, block.round)}/ (round ${block.round}, ${block.screens.length} ${block.screens.length === 1 ? "screen" : "screens"}; static pages with the product's own styles; manifest ${block.dir}/${PROTOTYPE_MANIFEST}${shown})${inside}${tag}`);
+				for (const screen of screens) {
+					out.lines.push(`  - screen “${screen.name}” [${screen.id}]${screen.capture ? " (a capture of the page as it is today)" : ""} — ${screen.page ? `page ${screen.page}, ` : ""}picture ${screen.image}${screen.phone ? `, at phone size ${screen.phone}` : ""}`);
+					for (const comment of pendingComments(block.comments, screen.id)) out.lines.push(`    - open comment${comment.author ? ` (${comment.author})` : ""}: ${comment.text.replace(/\s+/g, " ").slice(0, 600)}`);
+				}
+				if (block.sources.length) out.lines.push(`  - made from: ${block.sources.slice(0, 30).join(", ")}`);
 				break;
 			}
 			case "tree": {

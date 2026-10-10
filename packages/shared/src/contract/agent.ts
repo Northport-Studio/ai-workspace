@@ -155,8 +155,9 @@ export const ChatAction = z.discriminatedUnion("kind", [
 	}),
 	/**
 	 * A monitor the agent proposes (docs/monitors.md): a flow, a cron monitor or an environment, shown as a card the
-	 * person confirms; nothing exists until they do. An environment carries plain values only: secrets are named in
-	 * `secrets` and the person fills them in.
+	 * person confirms; nothing exists until they do, and what then exists is a draft on the board tab the chat is on
+	 * (in a project's chat: a draft of the project), turned on by a person. An environment carries plain values only:
+	 * secrets are named in `secrets`, made without a value, and the person fills them in.
 	 */
 	z.object({
 		kind: z.literal("monitor"),
@@ -261,9 +262,13 @@ export const ChatMonitorCreated = z
 	.meta({ id: "ChatMonitorCreated" });
 export type ChatMonitorCreated = z.infer<typeof ChatMonitorCreated>;
 
-/** Confirming a monitor card, as the person edited it (the name, and for a flow its schedule). */
+/**
+ * Confirming a monitor card, as the person edited it (the name, and for a flow its schedule). The monitor is made as
+ * a draft with its block on the board tab the chat is on (`sheetId`; null or left out: the first tab), or, in a
+ * project's chat, as a draft of that project. `active` is no longer used: a draft is turned on from its block.
+ */
 export const ConfirmMonitorProposalBody = z
-	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional() })
+	.object({ name: z.string().trim().min(1).max(200).optional(), schedule: z.string().max(100).nullable().optional(), active: z.boolean().optional(), sheetId: z.string().nullable().optional() })
 	.meta({ id: "ConfirmMonitorProposalBody" });
 
 export const ChatContextRef = z.object({ id: z.string(), type: z.string(), title: z.string() });
@@ -447,6 +452,40 @@ const ChatPerson = z.object({ id: z.string(), name: z.string() });
 export const ChatFork = z.object({ chatId: z.string(), owner: ChatPerson.nullable(), seq: z.number().int() }).meta({ id: "ChatFork" });
 
 /** One person's chat, as the tabs above the chat list it. */
+/**
+ * A block's own chat (a prototype, a stat): the block it works for and its name, on the tab `sheetId` (null: the
+ * first tab). `blockId` is null for every other chat. A block's chat is not among the workspace's chat tabs.
+ */
+const ChatBlockRef = { blockId: z.string().nullable(), sheetId: z.string().nullable(), blockTitle: z.string().nullable() };
+
+/** How a block's chat is doing, for the block itself: "Working" with what the agent does right now. */
+export const BlockChatState = z
+	.object({
+		blockId: z.string(),
+		/** The tab the block is on; null: the first tab. */
+		sheetId: z.string().nullable(),
+		chatId: z.string(),
+		title: z.string().nullable(),
+		status: ChatStatus,
+		/** A message waits or a turn runs: the block shows Working, also before `status` says `running`. */
+		working: z.boolean(),
+		/** What the agent is doing right now ("Reading schema.ts"); null when it does not work. */
+		caption: z.string().nullable(),
+	})
+	.meta({ id: "BlockChatState" });
+export type BlockChatState = z.infer<typeof BlockChatState>;
+
+/** Opens a block's chat, made on the way when the block has none. */
+export const OpenBlockChatBody = z
+	.object({
+		blockId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+		/** The tab the block is on; null or absent: the first tab. */
+		sheetId: z.string().max(40).nullable().optional(),
+		/** The block's name, shown as the chat's title. */
+		title: z.string().trim().max(200).optional(),
+	})
+	.meta({ id: "OpenBlockChatBody" });
+
 export const ChatSummary = z
 	.object({
 		id: z.string(),
@@ -455,7 +494,8 @@ export const ChatSummary = z
 		/** Whose chat it is: only they write in it. Null when that person's account is gone. */
 		owner: ChatPerson.nullable(),
 		forkedFrom: ChatFork.nullable(),
-		/** What the tab is called: the start of its first message. Null while nothing was written. */
+		...ChatBlockRef,
+		/** What the tab is called: the start of its first message (a block's chat: the block's name). Null while nothing was written. */
 		title: z.string().nullable(),
 		status: ChatStatus,
 		/** How many messages it has. */
@@ -473,6 +513,7 @@ export const Chat = z
 		containerId: z.string().nullable(),
 		owner: ChatPerson.nullable(),
 		forkedFrom: ChatFork.nullable(),
+		...ChatBlockRef,
 		status: ChatStatus,
 		messages: z.array(ChatMessage),
 		/** True when older messages exist. */
@@ -494,6 +535,18 @@ export const SendChatBody = z
 		sheetId: z.string().max(40).nullable().optional(),
 		/** Paths under the workspace home (`.yard/attachments/…`, `uploads/…`), or `~/workspace/…` paths picked in the explorer. */
 		attachments: z.array(z.string().max(1100)).max(100).default([]),
+		/** The page the message was written on, when the agent should know: on Quick start it is told the steps and how to do one. */
+		place: z.enum(["quick-start"]).optional(),
+		/** Monitors of the workspace to give as context without a board block (`flw_…`, `cmon_…`, `menv_…`): each is described to the agent with its linked files that changed. Ignored in a project and in a block's chat. */
+		monitorIds: z.array(z.string().max(40)).max(10).optional(),
+		/**
+		 * "Draft monitors": the turn drafts monitors for these repositories (directory names under `repos/`) and kinds on
+		 * the tab `sheetId` names. The agent gets the fixed instructions with the turn; the chat shows one sentence
+		 * ("Draft monitors for atlas: flows, on Dev, tab Monitors.") and the person's optional line (`note`), which replace `text`. Ignored in a project.
+		 */
+		draftMonitors: z
+			.object({ repos: z.array(z.string().regex(/^[A-Za-z0-9._-]{1,100}$/)).min(1).max(20), kinds: z.array(z.enum(["flow", "cron", "environment"])).min(1).max(3), note: z.string().trim().max(500).optional() })
+			.optional(),
 		...AgentChoice.shape,
 	})
 	.meta({ id: "SendChatBody" });
@@ -647,6 +700,36 @@ export const ContainerLimits = z
 	.meta({ id: "ContainerLimits" });
 export type ContainerLimits = z.infer<typeof ContainerLimits>;
 
+/** One block of a closed project's document, as its page lists it. */
+export const ArchivedBlock = z
+	.object({
+		id: z.string(),
+		/** The block's type: `note`, `link`, `code`, `repo`, `flow`, … */
+		type: z.string(),
+		title: z.string(),
+		/** A link's address, an excerpt's path, a file's path; null when the title says it all. */
+		detail: z.string().nullable(),
+		/** It came from Pinned when the project was made. */
+		pinned: z.boolean(),
+		/** A pinned block the project left out of its context. */
+		excluded: z.boolean(),
+	})
+	.meta({ id: "ArchivedBlock" });
+export type ArchivedBlock = z.infer<typeof ArchivedBlock>;
+
+/** What a closed project keeps in the workspace's archive, to read: its spec and the blocks of its document. */
+export const ContainerArchive = z
+	.object({
+		/** spec.md as it was when the project was closed; null when the archive holds none. */
+		spec: z.string().nullable(),
+		/** The top-level blocks of its document: its context, and what it made. */
+		blocks: z.array(ArchivedBlock),
+		/** When the archived copy was written; null when only spec.md could be read. */
+		savedAt: z.string().nullable(),
+	})
+	.meta({ id: "ContainerArchive" });
+export type ContainerArchive = z.infer<typeof ContainerArchive>;
+
 export const Container = z
 	.object({
 		id: z.string(),
@@ -688,6 +771,10 @@ export const Container = z
 		links: z.array(z.string()),
 		/** The chat-log block on the workspace canvas, once someone exported the conversation there. */
 		chatLogBlockId: z.string().nullable(),
+		/** The spec block it was made from ("Write spec"), on the tab `sourceSheetId`; null for one made any other way. */
+		specBlockId: z.string().nullable().default(null),
+		/** The tab (sheet) it was made on; null for the first tab of the first board. */
+		sourceSheetId: z.string().nullable().default(null),
 		/** Set while it is closed: off the canvas and the sidebar, its directory in the workspace's archive, reopenable. */
 		closedAt: z.string().nullable(),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec.md edit starts it. */
@@ -741,6 +828,12 @@ export const CreateContainerBody = z
 			.max(20)
 			.default([]),
 		attachments: z.array(z.string().max(500)).max(20).default([]),
+		/**
+		 * "Write spec" on a spec block of the sheet `sheetId`: the block's Markdown becomes the project's `spec.md`, the
+		 * blocks it is connected to join `blockIds` as context, and the block then mirrors the project (its `containerId`
+		 * and `slug` are set). The project's agent completes the spec and waits for review.
+		 */
+		specBlockId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
 		/** Where to put the container block on the workspace canvas. */
 		x: z.number().optional(),
 		y: z.number().optional(),

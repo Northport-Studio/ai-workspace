@@ -31,9 +31,9 @@ export interface Rule {
 /** Everything that happens inside a workspace: the canvas page and what hangs off it. */
 const WORKSPACE = ["mobile", "canvas", "canvas-tools", "chat", "chat-people", "code", "conflicts", "files", "frame", "groups", "notes", "offline-edits", "screenshot", "settings", "sheets", "smoke", "spec-flow", "webview", "workspace", "keyboard"] as const;
 /** Everything that draws or edits blocks on a canvas. */
-const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview"] as const;
+const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-connectors", "notes", "groups", "offline-edits", "files", "sheets", "workspace", "spec-flow", "code", "webview", "spec-blocks"] as const;
 /** A project (a "container" in code) and its page. */
-const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard"] as const;
+const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria"] as const;
 /** The agent answering, in a chat or a project. */
 const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background"] as const;
 
@@ -361,7 +361,40 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
 		run: ["merge-queue", "spec-flow"],
 	},
-	{ why: "the sidebar's project list (and its multi-select)", paths: ["apps/web/src/lib/workspace/ContainersSidebar.svelte"], run: [...WORKSPACE, "merge-queue"] },
+	{ why: "the workspace's sidebar: places, boards, the project list (and its multi-select), the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/{WorkspaceNav,PlaceBar}.svelte", "apps/web/src/lib/workspace/places.ts"], run: [...WORKSPACE, "merge-queue", "redesign-criteria"] },
+	{
+		why: "spec blocks on a board, their panel, the thin lines and the one Add menu",
+		paths: ["packages/shared/ui/canvas/{SpecBlock,SpecPanel,AddMenu}.svelte", "packages/shared/src/canvas/spec.ts", "apps/web/src/lib/canvas/{spec-blocks.svelte.ts,BoardSpecPanel.svelte}", "apps/web/src/lib/canvas/blocks/Spec.svelte"],
+		run: ["spec-blocks", "canvas-tools", "spec-flow", "redesign-criteria"],
+	},
+	{
+		why: "stats on boards (the block, the form, its log in the chat panel) and Quick start",
+		paths: [
+			"packages/shared/ui/canvas/{StatBlock,StatForm}.svelte",
+			"packages/shared/ui/app/QuickStartRow.svelte",
+			"apps/web/src/lib/canvas/{stat-blocks.svelte.ts,block-chats.svelte.ts,StatDialogs.svelte}",
+			"apps/web/src/lib/canvas/blocks/Stat.svelte",
+			"apps/web/src/routes/(app)/*/w/*/start/**",
+			"apps/web/src/routes/(app)/*/w/*/monitors/insights/**",
+			"apps/api/src/lib/quick-start.ts",
+			"apps/api/src/lib/chat/block-chats.ts",
+			"apps/api/src/v1/insights.ts",
+			"apps/api/src/lib/monitors/insights.ts",
+		],
+		run: ["stats", "redesign-criteria"],
+	},
+	{
+		why: "prototypes on boards: the gallery block, the review, comments, Refine, and what a spec or a project takes from one",
+		paths: [
+			"packages/shared/ui/canvas/{PrototypeBlock,PrototypeReview,PrototypeForm}.svelte",
+			"packages/shared/src/canvas/prototype.ts",
+			"apps/web/src/lib/canvas/{prototype-blocks.svelte.ts,BoardPrototypes.svelte,PrototypeReviewHost.svelte,ProjectPrototypes.svelte}",
+			"apps/web/src/lib/canvas/blocks/Prototype.svelte",
+			"apps/runner/src/prototypes.test.ts",
+		],
+		run: ["prototypes", "redesign-criteria"],
+	},
+	{ why: "the list view of a tab and the Pinned page", paths: ["packages/shared/ui/canvas/{BoardList,ListRow,ListSection,BoardViewSwitch}.svelte", "packages/shared/src/canvas/board-outline.ts", "apps/web/src/lib/canvas/{list-rows.ts,board-view.svelte.ts}", "apps/web/src/lib/state/pinned-index.svelte.ts", "apps/web/src/routes/(app)/*/w/*/pinned/**"], run: ["sheets", "mobile", "canvas-tools", "frame", "redesign-criteria"] },
 	{
 		why: "projects",
 		paths: [
@@ -385,7 +418,7 @@ export const RULES: readonly Rule[] = [
 		run: ["files", "notes", "canvas", "code", "webview"],
 	},
 	{
-		why: "monitors: the Monitors view, the flow editor, the monitor blocks of the canvas and the API and engine behind them",
+		why: "monitors: the Monitors list, a flow's page and editor, the monitor blocks of the canvas, drafts on boards, the workspace merge, linked files, and the API and engine behind them",
 		paths: [
 			"apps/web/src/routes/(app)/*/w/*/monitors/**",
 			"apps/web/src/lib/monitors/**",
@@ -400,8 +433,11 @@ export const RULES: readonly Rule[] = [
 			"apps/runner/src/monitors.ts",
 			"packages/monitors/**",
 			"packages/shared/src/contract/monitors.ts",
+			"apps/web/src/lib/canvas/blocks/{Flow,Cron,Environment}.svelte",
+			"apps/api/src/lib/chat/prompt.ts",
+			"docker/box/fake-agent.ts",
 		],
-		run: ["monitors"],
+		run: ["monitors", "monitor-drafts", "redesign-criteria"],
 	},
 	{
 		why: "notifications",
@@ -449,7 +485,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "sheets of the workspace canvas: the tabs, who may open one, and blocks shown on another",
 		paths: ["apps/web/src/lib/canvas/{SheetTabs,SheetAccessDialog}.svelte", "apps/web/src/lib/canvas/mirrors.svelte.ts", "apps/web/src/lib/canvas/blocks/Mirror.svelte", "apps/web/src/lib/state/sheets.svelte.ts", "apps/api/src/v1/sheets.ts", "apps/api/src/lib/sheets.ts", "packages/shared/src/contract/sheet.ts"],
-		run: ["sheets", "canvas"],
+		run: ["sheets", "canvas", "redesign-criteria"],
 	},
 	{
 		why: "the hotkey table (canvas tools, view tabs) and the account's appearance settings (sidebars, files view, canvas)",

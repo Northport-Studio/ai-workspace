@@ -40,6 +40,32 @@ export const WorkspaceRunner = z
 	})
 	.meta({ id: "WorkspaceRunner" });
 
+/**
+ * The Quick start guide: five steps, each done from what the workspace holds, however that came about. `hiddenAt`:
+ * someone hid the guide. `complete` steps are only as fresh as the documents the API could read (see `quick-start.ts`).
+ */
+export const QuickStart = z
+	.object({
+		steps: z.object({
+			/** A repository block is on a tab. */
+			repo: z.boolean(),
+			/** A block is pinned. */
+			pin: z.boolean(),
+			/** A project was made from a spec block. */
+			spec: z.boolean(),
+			/** A monitor is live. */
+			monitors: z.boolean(),
+			/** A stat's query was approved. */
+			stats: z.boolean(),
+		}),
+		done: z.number().int(),
+		total: z.number().int(),
+		hiddenAt: z.string().nullable(),
+	})
+	.meta({ id: "QuickStart" });
+export type QuickStart = z.infer<typeof QuickStart>;
+export const SetQuickStartBody = z.object({ /** True hides the guide, false shows it again. */ hidden: z.boolean() }).meta({ id: "SetQuickStartBody" });
+
 export const Workspace = z
 	.object({
 		id: z.string(),
@@ -90,6 +116,7 @@ export const Workspace = z
 		 * only copy: while it is offline nothing can be shown (no canvas copy, no images or files) or moved.
 		 */
 		storageConnected: z.boolean(),
+		quickStart: QuickStart,
 		archivedAt: z.string().nullable(),
 		updatedAt: z.string(),
 		createdAt: z.string(),

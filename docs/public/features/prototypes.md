@@ -1,0 +1,167 @@
+---
+title: Prototypes
+slug: features/prototypes
+description: Have the agent mock a change on your product's own pages, review the screens on a board, comment and refine, then make a spec or a project from them.
+section: How-to
+group: Plan on the board
+order: 23
+updated: 2026-10-10
+covers:
+  - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
+  - apps/web/src/lib/canvas/BoardPrototypes.svelte
+  - apps/web/src/lib/canvas/PrototypeReviewHost.svelte
+  - apps/web/src/lib/canvas/ProjectPrototypes.svelte
+  - apps/web/src/lib/canvas/blocks/Prototype.svelte
+  - packages/shared/ui/canvas/PrototypeBlock.svelte
+  - packages/shared/ui/canvas/PrototypeReview.svelte
+  - packages/shared/ui/canvas/PrototypeForm.svelte
+  - packages/shared/src/canvas/prototype.ts
+  - docker/box/yard-canvas.ts
+---
+
+A **prototype** shows a change before anyone specifies it. It is a block on
+a board: a gallery of screens the workspace agent mocked on your product's
+own pages. You look at the screens, comment on the ones that are not right,
+and press **Refine** for the next round. When the screens say what you
+mean, you make a spec or a project from them.
+
+A prototype is static pages and pictures of them. It is not deployed and it
+does not use real data.
+
+## Start one
+
+There are three ways.
+
+- Select the blocks the change is about (a note, a support thread, a
+  repository) and press **Prototype** in the selection bar.
+- Press **Add**, then **Prototype**.
+- Ask in the chat: "prototype bulk select on the assets page".
+
+The first two open a small form:
+
+| Field | What to write |
+| --- | --- |
+| What to mock | The change, in plain words. |
+| The page it starts from | Optional. An address of a running app, or a path in a repository. |
+| Also at phone size | Every screen is also rendered at 390 by 844. |
+
+Press **Make the prototype**. The block appears at once and says
+**Working**, with what the agent is doing right now. Thin lines join it to
+the blocks you selected: they are its context.
+
+## What the agent does
+
+The agent works in a chat of the block's own. **Open its log** on the block
+shows that chat in the chat panel, with every step, and you can write to the
+agent there.
+
+For the first round it:
+
+1. Captures the page as it is today. That capture is the first screen.
+2. Reads the page's source in the repository.
+3. Rebuilds the page as static HTML with your product's own styles.
+4. Applies the change, one screen for each state worth reviewing.
+5. Renders every screen at 1440 by 900, and at phone size when asked.
+
+The files are in the workspace, where [Files](files.md) shows them:
+
+```
+prototypes/<name>/
+  prototype.json          the manifest: title, rounds, screens, sources
+  round-1/
+    <screen>.html         one static page per screen
+    assets/               the styles the pages use
+    shots/<screen>.png    the picture of each page
+```
+
+## The gallery
+
+The block shows each screen as a picture with its name, the number of open
+comments on it and the start of the newest one. Under the screens are the
+folder of the round (press it to open the folder in Files) and the block's
+actions. The block has no floating bar: its actions are in its footer.
+
+There is one primary button:
+
+- **Refine with N comments** while a comment is open.
+- **Create spec** otherwise.
+
+**Start work** is always beside it.
+
+## Review and comment
+
+Press the block's open button, or double-click a screen, to open the
+review over the board. It lists the screens with the number of open
+comments on each, and shows the open screen large with the path of its
+page. **Open the page** shows the page's file in Files, in a new tab.
+
+Write in **Add a comment on this screen** and press **Comment**. A screen
+can have several comments, from several people; everyone on the board sees
+them at once. You can edit or delete your own while it is open. There is no
+approve and no reject: a screen is right when nobody has a comment left.
+
+On a phone the review is one column: each screen with its comments under
+it.
+
+## Refine
+
+**Refine with N comments** sends every open comment to the agent in one
+message, each with the screen and the page it is about. The agent makes the
+next round in `round-<n+1>/`:
+
+- A screen with a comment is reworked.
+- A screen without a comment is copied unchanged.
+- A new screen is added when a comment asks for one.
+
+The block says **Working** meanwhile, and the round you were looking at
+stays until the new one is in. A comment you write while the agent works is
+kept for the round after.
+
+When the round is in, the comments it used are history. They are no longer
+counted and are not sent again. In the review they are folded under **Used
+for round N** on their screen. The round switch at the top shows earlier
+rounds, read-only, each with the comments it was made from.
+
+## Make a spec or a project from it
+
+**Create spec** adds a [spec block](canvas.md#specs-on-the-board) joined to
+the prototype and to the blocks the prototype was made from. Its text
+starts with the screens of the current round as pictures, each with its
+open comments, and names the folder. Edit it like any spec, then press
+**Write spec**.
+
+**Start work** makes a project straight from the prototype and asks only
+for one line.
+
+Either way the project gets the pages, not only the pictures: the current
+round's folder is copied into the project's directory at the same path, and
+the prototype is listed in the project's context. Comments that are still
+open go with it: the project's first instructions list them per screen, as
+changes still to make. Comments a round already used are not sent.
+
+## As chat context
+
+Select a prototype and the agent gets its pictures, the paths of its
+pages, the open comments and what it was made from. Press single screens
+in the gallery to pass only those. Pinning works as for any block.
+
+## In a project
+
+Ask a project's agent for a prototype and it writes one into the project's
+directory. The project page shows it under **Made by this project**, with
+the same gallery and review. **Refine** there writes to the project's chat.
+It stays in the project: it is not copied onto a board.
+
+## From an agent
+
+An agent hands a round to its block with one command:
+
+```sh
+yard-canvas prototype prototypes/<name> [--link <block>]... [--block <id>] [--sheet <id>]
+```
+
+It reads `prototype.json`, checks that every page and picture it names
+exists, and makes the prototype block or updates the one that shows the
+folder. `--link` joins it to a block it was made from. `--block` fills a
+block that is already on the board, and `--sheet` names its tab when that
+is not the first.

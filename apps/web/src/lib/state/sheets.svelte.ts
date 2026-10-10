@@ -3,15 +3,25 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "./nav.ts";
 
 export type SheetDto = components["schemas"]["Sheet"];
+export type BoardDto = components["schemas"]["Board"];
 export type SheetMembersDto = components["schemas"]["SheetMembers"];
 
+/** What the first tab of the first board is called while it still has the name it was made with. */
+export const FIRST_TAB_NAME = "Main";
+
+/** A tab's name as it is shown: the workspace canvas reads "Main" until it is named otherwise. */
+export const tabName = (sheet: Pick<SheetDto, "id" | "name">): string => (sheet.id === null && (sheet.name === "Canvas" || !sheet.name) ? FIRST_TAB_NAME : sheet.name);
+
 /**
- * The sheets of a workspace canvas this person may open, as tabs. The first one is the workspace canvas itself
- * (id null). Kept live: a change anyone makes arrives as `sheets.changed` on the workspace channel, and the list is
- * read again (the server only ever answers with the sheets this person may see).
+ * The boards of a workspace and their tabs (the code's "sheets") this person may open. The first tab of the first
+ * board is the workspace canvas itself (id null). Kept live: a change anyone makes arrives as `sheets.changed` on the
+ * workspace channel, and the list is read again (the server only ever answers with what this person may see).
  */
 export class SheetsState {
+	/** Every tab, in tab order (the tabs of one board follow each other in the order they have on it). */
 	items = $state.raw<SheetDto[]>([]);
+	/** The boards, in sidebar order. */
+	boards = $state.raw<BoardDto[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
 	#reading: Promise<void> | null = null;
@@ -29,6 +39,22 @@ export class SheetsState {
 		return this.items.find((sheet) => sheet.docId === docId);
 	}
 
+	/** The tabs of a board, in the order of its bottom bar. */
+	tabsOf(boardId: string): SheetDto[] {
+		return this.items.filter((sheet) => sheet.boardId === boardId);
+	}
+
+	/** The board a tab is on; null is the workspace canvas, on the first board. */
+	boardOf(sheetId: string | null): BoardDto | undefined {
+		const sheet = this.byId(sheetId);
+		return sheet ? this.boards.find((board) => board.id === sheet.boardId) : undefined;
+	}
+
+	/** The first board: it holds the workspace canvas and cannot be deleted. */
+	get firstBoard(): BoardDto | undefined {
+		return this.boards.find((board) => board.first);
+	}
+
 	/** Reads the list. Calls that arrive while it is being read make it read once more afterwards, not once each. */
 	load(): Promise<void> {
 		if (this.#reading) {
@@ -39,8 +65,9 @@ export class SheetsState {
 			try {
 				do {
 					this.#again = false;
-					const { sheets } = await unwrap(api.GET("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } } }));
+					const { sheets, boards } = await unwrap(api.GET("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } } }));
 					this.items = sheets;
+					this.boards = boards;
 					this.loaded = true;
 					this.error = null;
 				} while (this.#again);
@@ -53,9 +80,9 @@ export class SheetsState {
 		return this.#reading;
 	}
 
-	/** Adds a sheet after the others. Resolves to it, or rejects with a readable message. */
-	async create(name: string): Promise<SheetDto> {
-		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name } }));
+	/** Adds a tab to a board (the first board when none is named), after its others. Resolves to it, or rejects with a readable message. */
+	async create(name: string, boardId?: string): Promise<SheetDto> {
+		const sheet = await unwrap(api.POST("/v1/workspaces/{ws}/sheets", { params: { path: { ws: this.workspaceId } }, body: { name, ...(boardId ? { boardId } : {}) } }));
 		await this.load();
 		return sheet;
 	}
@@ -65,17 +92,52 @@ export class SheetsState {
 		await this.load();
 	}
 
-	/** Moves a sheet one place left (-1) or right (+1) among the sheets after the first. */
+	/**
+	 * Moves a tab one place left (-1) or right (+1) among the tabs of its own board. The workspace canvas (id null)
+	 * is always the first tab of the first board and never moves; nothing moves in front of it.
+	 */
 	async move(id: string, by: -1 | 1): Promise<void> {
-		const others = this.items.filter((sheet) => sheet.id !== null);
-		const at = others.findIndex((sheet) => sheet.id === id);
+		const sheet = this.byId(id);
+		if (!sheet || sheet.id === null) return;
+		const mine = this.tabsOf(sheet.boardId).filter((tab) => tab.id !== null);
+		const at = mine.findIndex((tab) => tab.id === id);
 		const to = at + by;
-		if (at < 0 || to < 0 || to >= others.length) return;
+		if (at < 0 || to < 0 || to >= mine.length) return;
 		// Optimistic: the tabs move at once, the list read afterwards puts them where the server has them.
-		const next = [...others];
+		const next = [...mine];
 		next.splice(to, 0, next.splice(at, 1)[0]!);
-		this.items = [this.items[0]!, ...next];
+		let i = 0;
+		this.items = this.items.map((tab) => (tab.boardId === sheet.boardId && tab.id !== null ? next[i++]! : tab));
 		await unwrap(api.PATCH("/v1/sheets/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
+	}
+
+	/** Adds a board with one tab. Resolves to both. */
+	async createBoard(name: string): Promise<{ board: BoardDto; sheet: SheetDto }> {
+		const created = await unwrap(api.POST("/v1/workspaces/{ws}/boards", { params: { path: { ws: this.workspaceId } }, body: { name } }));
+		await this.load();
+		return created;
+	}
+
+	async renameBoard(id: string, name: string): Promise<void> {
+		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { name } }));
+		await this.load();
+	}
+
+	/** Moves a board one place up (-1) or down (+1) in the sidebar. */
+	async moveBoard(id: string, by: -1 | 1): Promise<void> {
+		const at = this.boards.findIndex((board) => board.id === id);
+		const to = at + by;
+		if (at < 0 || to < 0 || to >= this.boards.length) return;
+		const next = [...this.boards];
+		next.splice(to, 0, next.splice(at, 1)[0]!);
+		this.boards = next;
+		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { position: to } })).finally(() => this.load());
+	}
+
+	/** Deletes a board with every tab of it. Never the first board. */
+	async removeBoard(id: string): Promise<void> {
+		await unwrap(api.DELETE("/v1/boards/{id}", { params: { path: { id } } }));
+		await this.load();
 	}
 
 	async remove(id: string): Promise<void> {

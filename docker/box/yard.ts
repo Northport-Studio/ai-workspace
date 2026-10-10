@@ -21,10 +21,10 @@
  *   yard run [--memory [<size>]] -- <command…>
  *   yard pg start | stop | reset | url
  *   yard feedback "<title>" --details "<text>" [--area environment]
- *   yard flow list | show <id> | create <file.json> | update <id> <file.json> | run <id> [--env <name>] | runs <id>
- *   yard cron list | show <id> | create <file.json>
- *   yard env list | set <environment> <NAME> <value>|- [--secret] [--create]
- *   yard insight list | ask <board> "<question>"
+ *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
+ *   yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…
+ *   yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]
+ *   yard insight list | add "<question>" [--source <name>] [--viz …] | ask --sql "<query>" --title "<title>" [--viz …]
  *   yard incident list | show <inc_…> | update <inc_…> <status> "<text>" | postmortem <inc_…> [--brief]
  *
  * It holds no API key and makes no network call. It leaves a request in
@@ -107,18 +107,33 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  "assertions": [{ "type": "status_code", "expected": 200 }], "captures" }],
                                                  "schedule": "5m", "active": true, "environmentId": "<name or id>" }
                                                  URLs and values may use {{env.HOST}}, {{steps.0.body.id}}, {{captures.x}}
-  yard flow update <flw_…> <file.json>           change any of those fields (the file holds only what changes)
+                                                 --draft: made as a draft with its block on the board tab this turn was
+                                                 sent from (or --sheet <sht_…>), connected to its repositories; a person
+                                                 turns it on. In a project it is always a draft of the project, merged
+                                                 into the workspace by a person. --source <repo>:<path> (repeatable):
+                                                 a file it was written from; give one for every such file
+  yard flow update <flw_…> <file.json>           change any of those fields (the file holds only what changes); new
+                                                 steps confirm its linked files, --source <repo>:<path> links more
   yard flow run <flw_…> [--env <name>]           run it now on the workspace's runner; prints each step and why a
                                                  failing one failed; exits 1 unless it passed
   yard flow runs <flw_…>                         its recent runs
   yard cron list                                 cron monitors: status, schedule, last ping
   yard cron show <cmon_…>                        one, with its ping URL and recent executions
   yard cron create <file.json>                   { "name", "schedule": "0 3 * * *", "graceSeconds": 300, "maxRuntimeSeconds": 600 }
+                                                 takes --draft, --sheet and --source like yard flow create
   yard env list                                  monitor environments and their variables (secret values never shown)
-  yard env set <environment> <NAME> <value>|- [--secret] [--create]
+  yard env set <environment> <NAME> [<value>|-] [--secret] [--create]
                                                  set a variable (- reads the value from stdin); --create makes the environment
-  yard insight list                              insight boards and their sources
-  yard insight ask <board> "<question>"          your agent writes one read-only SELECT; it runs and becomes a card
+                                                 (with --draft, --sheet and --source like yard flow create). Without a
+                                                 value the variable is only named, for a person to fill in; a secret
+                                                 of a draft is always only named: never write a secret's value
+  yard insight list                              the connected databases and the stats on the boards (not in a project)
+  yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]
+                                                 put a stat on the board: its own agent writes the query, and a
+                                                 person approves it before it runs
+  yard insight ask --sql "<query>"|- --title "<title>" [--viz stat|table|line|bar] [--value <col>] [--x <col>] [--y <col>[,<col>…]]
+                                                 in a stat's own chat: hand in the query for its question (- reads it
+                                                 from stdin). It is a proposal: it does not run until a person approves it
   yard incident list                             incidents of the workspace's status pages
   yard incident show <inc_…>                     one, with its updates and postmortem
   yard incident update <inc_…> <investigating|identified|monitoring|resolved> "<text>"
@@ -138,7 +153,7 @@ const flag = (name: string) => {
 	const i = own.indexOf(name);
 	return i > -1 ? own[i + 1] : undefined;
 };
-const VALUED = new Set(["--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file"]);
+const VALUED = new Set(["--env", "--project", "--tail", "--limit", "--offset", "--note", "--for", "--details", "--area", "--title", "--instructions", "--repo", "--base", "--attach", "--file", "--sql", "--viz", "--value", "--x", "--y", "--source", "--sheet"]);
 /** Every value of a flag that may be given more than once (`--repo a --repo b`). */
 const flags = (name: string) => own.flatMap((a, i) => (a === name && own[i + 1] !== undefined ? [own[i + 1]] : []));
 const positional = own.filter((a, i) => !a.startsWith("--") && !VALUED.has(own[i - 1]));
@@ -831,18 +846,33 @@ function printStep(s) {
 	if (s.responseBody) console.log(`      body: ${s.responseBody.slice(0, 1200).replace(/\n/g, "\n            ")}${s.responseBody.length > 1200 ? " …" : ""}`);
 }
 
+/** `--source <repo>:<path>`, as many as given: the files a monitor was written from. */
+const sourceRefs = () =>
+	flags("--source").map((ref) => {
+		const at = ref.indexOf(":");
+		if (at < 1 || at === ref.length - 1) fail(`--source ${ref}: write it as <repo>:<path>, e.g. --source api:src/routes/checkout.ts (yard repo list shows the repositories)`);
+		return { repo: ref.slice(0, at), path: ref.slice(at + 1).replace(/^\.?\/+/, "") };
+	});
+/** `--draft [--sheet <sht_…>]` and `--source` for the commands that make a monitor. */
+const draftOptions = () => {
+	const sheet = flag("--sheet");
+	if (sheet !== undefined && !own.includes("--draft")) fail("--sheet goes with --draft");
+	return { ...(own.includes("--draft") ? { draft: true, ...(sheet ? { sheet } : {}) } : {}), ...(sourceRefs().length ? { sources: sourceRefs() } : {}) };
+};
+const toldNote = (d) => (d.note ? `\n${d.note}` : "");
+
 if (group === "flow" || group === "flows") {
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "monitors.flows.list" }), (d) => {
 			if (!d.flows.length) return console.log("No flows yet: yard flow create <file.json>");
-			table([["ID", "NAME", "HEALTH", "SCHEDULE", "STEPS", "LAST RUN"], ...d.flows.map((f) => [f.id, f.name, f.health, f.active && f.schedule ? f.schedule : "on demand", String(f.stepCount), f.lastRun ? `${f.lastRun.status} · ${ago(f.lastRun.startedAt)}` : "never"])]);
+			table([["ID", "NAME", "HEALTH", "SCHEDULE", "STEPS", "LAST RUN"], ...d.flows.map((f) => [f.id, f.name, f.liveAt === null ? "draft" : f.health, f.active && f.schedule ? f.schedule : "on demand", String(f.stepCount), f.lastRun ? `${f.lastRun.status} · ${ago(f.lastRun.startedAt)}` : "never"])]);
 		});
 	}
 	if (command === "show") {
 		if (!target) fail("usage: yard flow show <flw_…>");
 		done(await ask({ op: "monitors.flows.show", id: target }), (d) => {
 			const f = d.flow;
-			console.log(`${f.name} (${f.id}) · ${f.health} · ${f.active && f.schedule ? `every ${f.schedule} (${f.timezone})` : "on demand"}${f.environmentId ? ` · environment ${f.environmentId}` : ""}`);
+			console.log(`${f.name} (${f.id}) · ${f.liveAt === null ? `draft${f.missing?.length ? `, needs ${f.missing.join(", ")}` : ", ready"}` : f.health} · ${f.active && f.schedule ? `every ${f.schedule} (${f.timezone})` : "on demand"}${f.environmentId ? ` · environment ${f.environmentId}` : ""}`);
 			console.log(d.url);
 			f.steps.forEach((s, i) => console.log(`${String(i + 1).padStart(2)}. ${s.method} ${s.url}${s.name ? `  ${s.name}` : ""}${s.assertions.length ? `  [${s.assertions.length} assertion${s.assertions.length === 1 ? "" : "s"}]` : ""}`));
 			if (d.lastRun) {
@@ -852,13 +882,17 @@ if (group === "flow" || group === "flows") {
 		});
 	}
 	if (command === "create") {
-		const body = jsonFile(target, "usage: yard flow create <file.json>");
-		done(await ask({ op: "monitors.flows.create", flow: body }), (d) => console.log(`Created ${d.flow.name} (${d.flow.id}) with ${d.flow.steps.length} step${d.flow.steps.length === 1 ? "" : "s"}.\n${d.url}\nRun it: yard flow run ${d.flow.id}\nPut it on the canvas: yard-canvas monitor ${d.flow.id}`));
+		const body = jsonFile(target, "usage: yard flow create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…");
+		done(await ask({ op: "monitors.flows.create", flow: body, ...draftOptions() }), (d) => {
+			const steps = `${d.flow.steps.length} step${d.flow.steps.length === 1 ? "" : "s"}`;
+			if (!d.draft) return console.log(`Created ${d.flow.name} (${d.flow.id}) with ${steps}.\n${d.url}\nRun it: yard flow run ${d.flow.id}\nPut it on the canvas: yard-canvas monitor ${d.flow.id}${toldNote(d)}`);
+			console.log(`Drafted ${d.flow.name} (${d.flow.id}) with ${steps}: ${d.where}.\n${d.url}\n${d.flow.missing.length ? `It needs a value for ${d.flow.missing.join(", ")} before it can run or be turned on: a person gives them.` : `Try it: yard flow run ${d.flow.id}`}${toldNote(d)}`);
+		});
 	}
 	if (command === "update") {
 		const patch = jsonFile(positional[3], "usage: yard flow update <flw_…> <file.json>");
 		if (!target) fail("usage: yard flow update <flw_…> <file.json>");
-		done(await ask({ op: "monitors.flows.update", id: target, patch }), (d) => console.log(`Updated ${d.flow.name} (${d.flow.id}).`));
+		done(await ask({ op: "monitors.flows.update", id: target, patch, ...(sourceRefs().length ? { sources: sourceRefs() } : {}) }), (d) => console.log(`Updated ${d.flow.name} (${d.flow.id}).${toldNote(d)}`));
 	}
 	if (command === "run") {
 		if (!target) fail("usage: yard flow run <flw_…> [--env <name>]");
@@ -883,30 +917,33 @@ if (group === "flow" || group === "flows") {
 			table([["RUN", "STATUS", "BY", "TOOK", "WHEN"], ...d.runs.map((r) => [r.id, `${r.status}${r.failedStep != null ? ` at step ${r.failedStep + 1}` : ""}${r.reason ? ` (${r.reason})` : ""}`, r.triggeredBy, ms(r.durationMs), ago(r.startedAt)])]);
 		});
 	}
-	fail("usage: yard flow list | show <id> | create <file.json> | update <id> <file.json> | run <id> [--env <name>] | runs <id>");
+	fail("usage: yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>");
 }
 
 if (group === "cron") {
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "monitors.cron.list" }), (d) => {
 			if (!d.monitors.length) return console.log("No cron monitors yet: yard cron create <file.json>");
-			table([["ID", "NAME", "STATUS", "SCHEDULE", "LAST PING"], ...d.monitors.map((m) => [m.id, m.name, m.status, `${m.schedule} (${m.timezone})`, m.lastPingAt ? ago(m.lastPingAt) : "never"])]);
+			table([["ID", "NAME", "STATUS", "SCHEDULE", "LAST PING"], ...d.monitors.map((m) => [m.id, m.name, m.liveAt === null ? "draft" : m.status, `${m.schedule} (${m.timezone})`, m.lastPingAt ? ago(m.lastPingAt) : "never"])]);
 		});
 	}
 	if (command === "show") {
 		if (!target) fail("usage: yard cron show <cmon_…>");
 		done(await ask({ op: "monitors.cron.show", id: target }), (d) => {
 			const m = d.monitor;
-			console.log(`${m.name} (${m.id}) · ${m.status} · ${m.schedule} (${m.timezone}), grace ${m.graceSeconds} s${m.maxRuntimeSeconds ? `, max runtime ${m.maxRuntimeSeconds} s` : ""}`);
+			console.log(`${m.name} (${m.id}) · ${m.liveAt === null ? "draft" : m.status} · ${m.schedule} (${m.timezone}), grace ${m.graceSeconds} s${m.maxRuntimeSeconds ? `, max runtime ${m.maxRuntimeSeconds} s` : ""}`);
 			if (m.pingUrl) console.log(`Ping: curl -fsS -m 10 --retry 3 ${m.pingUrl}   (start: ${m.pingUrl}/start, failure: ${m.pingUrl}/fail)`);
 			for (const e of d.executions) console.log(`  ${e.status.padEnd(9)} ${e.startedAt ? ago(e.startedAt) : ""}${e.durationMs != null ? ` · ${ms(e.durationMs)}` : ""}${e.slow ? " · slow" : ""}`);
 		});
 	}
 	if (command === "create") {
-		const body = jsonFile(target, "usage: yard cron create <file.json>");
-		done(await ask({ op: "monitors.cron.create", monitor: body }), (d) => console.log(`Created ${d.monitor.name} (${d.monitor.id}).\nPing it from the job: curl -fsS -m 10 --retry 3 ${d.monitor.pingUrl}\nPut it on the canvas: yard-canvas monitor ${d.monitor.id}`));
+		const body = jsonFile(target, "usage: yard cron create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…");
+		done(await ask({ op: "monitors.cron.create", monitor: body, ...draftOptions() }), (d) => {
+			if (!d.draft) return console.log(`Created ${d.monitor.name} (${d.monitor.id}).\nPing it from the job: curl -fsS -m 10 --retry 3 ${d.monitor.pingUrl}\nPut it on the canvas: yard-canvas monitor ${d.monitor.id}${toldNote(d)}`);
+			console.log(`Drafted ${d.monitor.name} (${d.monitor.id}): ${d.where}. It gets its ping URL when it is turned on.${toldNote(d)}`);
+		});
 	}
-	fail("usage: yard cron list | show <id> | create <file.json>");
+	fail("usage: yard cron list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…");
 }
 
 if (group === "env") {
@@ -921,35 +958,45 @@ if (group === "env") {
 	}
 	if (command === "set") {
 		const [, , environment, name, value] = positional;
-		if (!environment || !name || value === undefined) fail("usage: yard env set <environment> <NAME> <value>|- [--secret] [--create]");
-		const text = value === "-" ? readFileSync(0, "utf8").replace(/\n$/, "") : value;
-		done(await ask({ op: "monitors.env.set", environment, name, value: text, secret: own.includes("--secret"), create: own.includes("--create") }), (d) => console.log(`Set ${d.name} in ${d.environment}${d.secret ? " (secret: it is never shown again)" : ""}.`));
+		if (!environment || !name) fail("usage: yard env set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]");
+		const text = value === undefined ? null : value === "-" ? readFileSync(0, "utf8").replace(/\n$/, "") : value;
+		done(await ask({ op: "monitors.env.set", environment, name, value: text, secret: own.includes("--secret"), create: own.includes("--create"), ...draftOptions() }), (d) =>
+			console.log(`${d.empty ? `Named ${d.name} in ${d.environment} without a value: a person gives it${d.secret ? " (a secret is never written by an agent)" : ""}` : `Set ${d.name} in ${d.environment}${d.secret ? " (secret: it is never shown again)" : ""}`}.${d.where ? ` ${d.environment} is ${d.where}.` : ""}${toldNote(d)}`),
+		);
 	}
-	fail("usage: yard env list | set <environment> <NAME> <value>|- [--secret] [--create]");
+	fail("usage: yard env list | set <environment> <NAME> [<value>|-] [--secret] [--create [--draft [--sheet <sht_…>]] [--source <repo>:<path>]…]");
 }
 
 if (group === "insight" || group === "insights") {
+	const VIZ = ["stat", "table", "line", "bar"];
+	const viz = flag("--viz");
+	if (viz !== undefined && !VIZ.includes(viz)) fail(`--viz is one of ${VIZ.join(", ")}`);
 	if ((command ?? "list") === "list") {
 		done(await ask({ op: "insights.list" }), (d) => {
-			if (!d.boards.length) return console.log(d.sources.length ? "No boards yet: make one in Monitors → Insights." : "No insight sources: connect a database in Monitors → Insights.");
-			table([["ID", "BOARD", "CARDS", "REFRESH"], ...d.boards.map((b) => [b.id, b.name, String(b.cardCount), b.refreshMinutes ? `every ${b.refreshMinutes} min` : "on demand"])]);
+			if (!d.sources.length) return console.log("No database is connected. A person connects one on a board: Add, then Stat, then Connect a database.");
+			table([["ID", "DATABASE", "WHERE", "TABLES"], ...d.sources.map((s) => [s.id, s.name, s.display, String(s.tables.filter((t) => t.visible).length)])]);
+			if (!d.stats?.length) return console.log('\nNo stats yet: yard insight add "<question>" puts one on the board.');
+			console.log("");
+			table([["ID", "STAT", "STATE", "TAB", "BLOCK"], ...d.stats.map((c) => [c.id, c.title, c.proposal ? "waits for approval" : c.status === "approved" ? (c.error ? "failed" : "approved") : "being written", c.sheetId ?? "first", c.blockId ?? ""])]);
 		});
+	}
+	if (command === "add") {
+		const question = positional[2];
+		if (!question) fail('usage: yard insight add "<question>" [--source <name>] [--viz stat|table|line|bar] [--sheet <sht_…>]');
+		const source = flag("--source");
+		const sheet = flag("--sheet");
+		done(await ask({ op: "insights.add", question, ...(source ? { source } : {}), ...(viz ? { viz } : {}), ...(sheet ? { sheet } : {}) }), (d) => console.log(`Added the stat “${d.card.title}” on ${d.source} (block ${d.blockId}). ${d.note}`));
 	}
 	if (command === "ask") {
-		const question = positional[3];
-		if (!target || !question) fail('usage: yard insight ask <board> "<question>"');
-		const result = await followJob({ op: "insights.ask", board: target, question }, "Asking");
-		done(result, (d) => {
-			const c = d.card;
-			console.log(`${c.title} (${c.viz}) · ${c.id}\n${c.sql}`);
-			const r = c.latest?.result;
-			if (r) {
-				table([r.columns, ...r.rows.slice(0, 20).map((row) => r.columns.map((col) => String(row[col] ?? "")))]);
-				if (r.rows.length > 20 || r.truncated) console.log(`… ${r.rows.length} rows${r.truncated ? " (capped)" : ""}`);
-			}
-		});
+		const given = flag("--sql");
+		const title = flag("--title");
+		// With a board and a question (the form before stats) there is no query to hand in.
+		if (!given || !title) fail('usage: yard insight ask --sql "<query>"|- --title "<title>" [--viz stat|table|line|bar] [--value <col>] [--x <col>] [--y <col>[,<col>…]]   (in a stat\'s own chat; in the workspace\'s chat: yard insight add "<question>")');
+		const sqlText = given === "-" ? readFileSync(0, "utf8") : given;
+		const mapping = { ...(flag("--x") ? { x: flag("--x") } : {}), ...(flag("--y") ? { y: flag("--y").split(",").map((c) => c.trim()).filter(Boolean) } : {}), ...(flag("--value") ? { value: flag("--value") } : {}) };
+		done(await ask({ op: "insights.propose", sql: sqlText, title, ...(viz ? { viz } : {}), mapping }), (d) => console.log(`${d.card.proposal?.title ?? title} (${d.card.proposal?.viz ?? viz ?? ""}) · ${d.card.id}\n${d.note}`));
 	}
-	fail('usage: yard insight list | ask <board> "<question>"');
+	fail('usage: yard insight list | add "<question>" [--source <name>] | ask --sql "<query>" --title "<title>" [--viz …]');
 }
 
 if (group === "incident" || group === "incidents") {

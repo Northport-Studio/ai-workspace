@@ -1,4 +1,5 @@
-import { boolean, index, integer, pgTable, primaryKey, real, text, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, index, integer, pgTable, primaryKey, real, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
@@ -61,6 +62,8 @@ export const workspace = pgTable(
 		head: text("head"),
 		lastSyncedAt: ts("last_synced_at"),
 		archivedAt: ts("archived_at"),
+		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
+		quickStartHiddenAt: ts("quick_start_hidden_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -84,6 +87,27 @@ export const workspaceMember = pgTable(
 );
 
 /**
+ * A board: a named set of sheets, shown in the sidebar. Its sheets are its tabs. The `first` board of a workspace
+ * holds the workspace canvas itself as its first tab (that sheet has no row); it cannot be deleted.
+ */
+export const canvasBoard = pgTable(
+	"canvas_board",
+	{
+		id: id("brd"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+		/** Order in the sidebar. */
+		position: integer("position").notNull().default(0),
+		first: boolean("first").notNull().default(false),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("canvas_board_workspace_idx").on(t.workspaceId, t.position), uniqueIndex("canvas_board_first_idx").on(t.workspaceId).where(sql`${t.first}`)],
+);
+
+/**
  * A sheet of a workspace canvas other than the first (the first is the workspace canvas itself and has no row). Its
  * blocks are a document of their own, `sheet:<workspaceId>:<id>`, kept on the runner under `~/sheets/<id>/`.
  * `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it.
@@ -95,6 +119,8 @@ export const canvasSheet = pgTable(
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
+		/** The board this sheet is a tab of. Null only until `ensureBoards` gives a sheet from before boards one of its own. */
+		boardId: text("board_id").references(() => canvasBoard.id, { onDelete: "set null" }),
 		name: text("name").notNull(),
 		/** Order of the tabs, after the first sheet. */
 		position: integer("position").notNull().default(0),

@@ -103,18 +103,19 @@ describe("apps", () => {
 	);
 
 	test(
-		"a project with apps of its own says so on its Apps tab, until they are promoted",
+		"a project with apps of its own says so on the Apps link of its header, until they are promoted",
 		journey("apps-only-here", () => [alex, hannah], async () => {
 			await alex.goto(`${e2e.baseUrl}${appsUrl()}`, { waitUntil: "domcontentloaded" });
 			await minimiseChat(alex);
 			const banner = alex.locator("[data-apps-project-only]");
 			await banner.waitFor(T);
 			expect(await banner.innerText()).toContain("1 app only in this project");
-			await alex.locator("[data-view-tab='apps']", { hasText: "Only here" }).waitFor(T);
+			await alex.locator("[data-project-header] [data-view-tab='apps']", { hasText: "Only here" }).waitFor(T);
+			expect(await alex.locator("[data-project-header] [data-view-tab='apps']").getAttribute("aria-current")).toBe("page");
 			expect(await row(alex, "atlas/db").innerText()).toContain("Only in this project");
 			await banner.getByRole("button", { name: "Promote to workspace" }).click();
 			await banner.waitFor({ state: "detached", ...T });
-			await alex.locator("[data-view-tab='apps']", { hasText: "Only here" }).waitFor({ state: "detached", ...T });
+			await alex.locator("[data-project-header] [data-view-tab='apps']", { hasText: "Only here" }).waitFor({ state: "detached", ...T });
 			// Promoted: every project of the workspace sees it.
 			expect((await configs()).map((c) => c.name).sort()).toEqual(["db", "web"]);
 			// Back to an empty Apps tab for the journeys below.

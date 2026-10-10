@@ -30,10 +30,10 @@ and on the Files view. Inside a terminal or the code editor,
 
 | Keys | What they do |
 | --- | --- |
-| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a block's title, a settings page or an action (New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
+| `⌘K` (Mac) or `Ctrl+K` | Search (the command palette): open it, or close it again. Type part of a project's title, a board's or a tab's name, a block's title, a settings page or an action (Go to Pinned, Go to files, New note, Connect repository, Write spec, Create workspace, Share workspace, Open terminal, Sign out). |
 | `↑` `↓`, then `Enter` | In the command palette: choose, and run what is chosen. `Esc` closes it. |
-| `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to a bar, or open it again. |
-| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (boards and projects) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close the projects drawer). |
+| `⇧⌘J` (Mac) or `Ctrl+Shift+J` | Minimise the chat to its button in the bottom bar, or open it again (a column beside the page on a window 1150px and wider, a panel over it below that). |
+| `⌘B` (Mac) or `Ctrl+B` | Collapse the left sidebar (the places, the boards and the projects) to a rail, or expand it. The choice holds on every page and is kept across reloads (below 900px wide: open or close it as a drawer; on a phone: the list of boards). |
 
 The account menu (your avatar, top right) leads to **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
@@ -42,12 +42,13 @@ Account settings open as a dialog over the page you are on.
 ## Views
 
 Anywhere in a workspace, while you are not typing, the number keys switch
-between the views of the page.
+between the places of the workspace, or a project's page and the views its
+header links to.
 
 | Keys | What they do |
 | --- | --- |
-| `1` `2` `3` | Workspace: Board, Files, Monitors. |
-| `1` `2` `3` `4` | Project: the first four tabs, Context, Spec, Progress and Files. |
+| `1` `2` `3` `4` | Workspace: Pinned, the board (the tab that was open last), Files, Monitors. |
+| `1` `2` `3` `4` | Project: its page, then Files, Git and Apps. |
 
 ## On the board
 

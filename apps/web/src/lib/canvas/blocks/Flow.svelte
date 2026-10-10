@@ -2,6 +2,7 @@
 	import type { BlockOf } from "@yard/shared/canvas";
 	import { FlowBlock } from "@yard/shared/ui";
 	import { barTone, durationText, flowStatus, runStatus, scheduleLabel, stepStatus, stepTarget } from "#lib/monitors/format.ts";
+	import { draftSummary } from "#lib/monitors/draft-text.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { CanvasState } from "../canvas.svelte.ts";
 
@@ -38,11 +39,26 @@
 		return `Step ${failed.index + 1}: ${failed.error ?? runStatus(failed.status === "failed" ? "failed" : failed.status === "timeout" ? "timeout" : "error").label}`;
 	});
 	const listed = $derived(store.flow(block.monitorId));
+	// A draft says what it is and where it came from instead of its pipeline.
+	const draft = $derived(
+		flow && !flow.liveAt
+			? { summary: draftSummary(`${flow.steps.length} ${flow.steps.length === 1 ? "step" : "steps"}, ${scheduleLabel(flow.schedule).toLowerCase()}`, flow.sources, monitors.projectOf(flow.containerId)), missing: flow.missing.length, busy: store.turningOn.has(flow.id) }
+			: null,
+	);
+	// A tab with monitor blocks asks for the repositories its linked files are in to be fetched (throttled).
+	$effect(() => {
+		if (flow?.sources.length) store.checkLinkedFiles();
+	});
 	const history = $derived((listed?.recent ?? []).map((r) => ({ tone: barTone(r.status), label: `${runStatus(r.status).label}, ${durationText(r.responseTimeMs)}, ${relativeTime(r.at)}` })));
 </script>
 
 <FlowBlock
 	name={flow?.name ?? (block.title || "Flow")}
+	{draft}
+	changed={flow?.liveAt ? flow.changedCount : 0}
+	onturnon={() => monitors.turnOn(block)}
+	ondraft={() => monitors.openDraft(block)}
+	onreview={() => monitors.open(block)}
 	schedule={flow ? scheduleLabel(flow.schedule) : undefined}
 	status={flow ? flowStatus(flow, !!live) : null}
 	{steps}

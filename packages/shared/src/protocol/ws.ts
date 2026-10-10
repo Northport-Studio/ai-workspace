@@ -75,8 +75,13 @@ export const ServerEventName = z.enum([
 	"tests.baseline",
 	/** On a workspace's channel: a flow run started, finished a step or finished (`MonitorRunEvent`). */
 	"monitor.run",
-	/** On a workspace's channel: a monitor (flow, cron monitor, environment, insight board, alert channel) was created, changed or deleted, `{ workspaceId, kind, id }`; reload it. */
+	/** On a workspace's channel: a monitor (flow, cron monitor, environment, insight board, a stat (`insight-card`), alert channel) was created, changed or deleted, `{ workspaceId, kind, id }`; reload it. */
 	"monitor.changed",
+	/**
+	 * On a workspace's channel: a block's own chat started or stopped working, or its agent moved to another step: a
+	 * `BlockChatState` with `workspaceId`. The block shows "Working" with the caption from it.
+	 */
+	"block-chat.changed",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 

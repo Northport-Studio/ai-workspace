@@ -14,6 +14,8 @@
  *   yard-canvas layout <free|grid|column|radial|tree> [--root <target>]
  *   yard-canvas tree <outline.md|file.json> [--title "<title>"]
  *   yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"]
+ *   yard-canvas spec <file.md> [--link <target>]...
+ *   yard-canvas prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>]
  *   yard-canvas list
  *
  * Adds a read-only code block for a file (or some of its lines) of a
@@ -47,7 +49,17 @@
  * (`menv_…`); asked again for the same id, it answers the block already there.
  * Only the id's shape is checked: a block whose monitor does not exist shows
  * as missing. `yard-canvas connect <environment block> <flow block>` sets that
- * flow's environment. `list` prints
+ * flow's environment. `spec` puts a spec block on the canvas with the text of
+ * a Markdown file (headings, pictures, `- [ ]` checklists), connected by thin
+ * lines to each `--link` block it is about; a file in `canvas/` stays the
+ * block's own file, and asking again for it only adds links. `prototype` makes or
+ * updates the prototype block of a folder `prototypes/<slug>/` from its manifest
+ * (`prototype.json`: title, rounds, each screen's id, name, page and picture,
+ * sources), connected by thin lines to each `--link` block; every page and
+ * picture the manifest names must exist. `--block <id>` fills the block that
+ * is already on the board, `--sheet <id>` puts it on that tab of the workspace
+ * instead of the first. In a project the folder is in the project's directory
+ * and the block is the project's. `list` prints
  * the blocks of this canvas, one JSON line each with its position and size,
  * then its connectors (`type: "edge"`), read from `.yard/canvas/` here: no
  * request is made.
@@ -57,14 +69,16 @@ import { dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 const USAGE =
-	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | list';
+	'usage: yard-canvas extract <repo> <path> [--lines A-B] | size <target> <W>[x<H>] | group "<title>" <target>... [--into <group id>] | move <target> <x> <y> | connect <a> <b> [--label "<text>"] | layout <free|grid|column|radial|tree> [--root <target>] | tree <outline.md|file.json> [--title "<title>"] | monitor <flw_…|cmon_…|ibrd_…|menv_…> [--title "<name>"] | spec <file.md> [--link <target>]... | prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>] | list';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => {
 	const i = args.indexOf(name);
 	return i > -1 ? args[i + 1] : undefined;
 };
-const VALUED = new Set(["--lines", "--into", "--label", "--root", "--title"]);
+const VALUED = new Set(["--lines", "--into", "--label", "--root", "--title", "--link", "--block", "--sheet"]);
+/** Every value of a flag that may be given more than once (`--link a --link b`). */
+const flags = (name: string) => args.flatMap((a, i) => (a === name && args[i + 1] !== undefined ? [args[i + 1]] : []));
 // A negative coordinate (`move <id> -200 40`) is a value, not a flag.
 const positional = args.filter((a, i) => (!a.startsWith("--") || /^-\d/.test(a)) && !VALUED.has(args[i - 1]));
 
@@ -103,9 +117,9 @@ const onWorkspace = root.kind !== "project";
 const reposDir = onWorkspace ? join(root.workspace, "repos") : root.dir;
 const repoNames = () => readdirSync(reposDir).filter((name) => isDir(join(reposDir, name)) && (onWorkspace || existsSync(join(reposDir, name, ".git"))));
 
-/** Leaves a request for the runner and prints its answer. */
-async function send(request: Record<string, unknown>): Promise<never> {
-	const dir = join(root.dir, ".yard", "run", "canvas");
+/** Leaves a request for the runner and prints its answer. `canvasDir`: another canvas of this workspace (a tab named with `--sheet`). */
+async function send(request: Record<string, unknown>, canvasDir: string = root.dir): Promise<never> {
+	const dir = join(canvasDir, ".yard", "run", "canvas");
 	mkdirSync(dir, { recursive: true });
 	const id = `${Date.now()}-${randomBytes(4).toString("hex")}`;
 	// Written aside, then renamed: the runner never reads half a request.
@@ -218,6 +232,62 @@ async function monitor(): Promise<never> {
 	return send({ op: "monitor", id, title: title?.trim() });
 }
 
+async function spec(): Promise<never> {
+	const [, file] = positional;
+	if (!file) fail("usage: yard-canvas spec <file.md> [--link <target>]...   (a Markdown file of this canvas's directory, best in canvas/; each --link is a block the spec is about: its id, a note's file or the file it shows)");
+	const abs = resolve(process.cwd(), file);
+	if (!existsSync(abs) || !statSync(abs).isFile()) fail(`${file} is not a file`);
+	const rel = abs.startsWith(`${root.dir}/`) ? abs.slice(root.dir.length + 1) : null;
+	if (!rel || rel.split("/").some((part) => part === "" || part === "." || part === "..")) fail(`${file} must be inside ${root.dir}`);
+	if (!/\.md$/i.test(rel)) fail(`${file} is not a Markdown file`);
+	const links = flags("--link");
+	if (links.length > 40) fail("a spec links 40 blocks at most");
+	return send({ op: "spec", source: rel, links });
+}
+
+/**
+ * `prototype <dir>`: the folder is `prototypes/<slug>` in the workspace directory (whatever tab the block is on), or in
+ * the project's directory in a project. Its manifest is read here first, so a mistake in it is said at once.
+ */
+async function prototype(): Promise<never> {
+	const [, given] = positional;
+	const usage = "usage: yard-canvas prototype <dir> [--link <target>]... [--block <id>] [--sheet <id>]   (<dir> is prototypes/<slug>, holding prototype.json and round-<n>/; --block fills the prototype block already on the board; --sheet names the tab it is on when that is not the first)";
+	if (!given) fail(usage);
+	// Files of every tab are in the workspace directory; a project has its own.
+	const filesRoot = root.kind === "project" ? root.dir : root.workspace;
+	let abs = resolve(process.cwd(), given);
+	if (!isDir(abs) && isDir(join(filesRoot, given))) abs = join(filesRoot, given);
+	if (!isDir(abs)) fail(`${given} is not a folder`);
+	const rel = abs.startsWith(`${filesRoot}/`) ? abs.slice(filesRoot.length + 1).replace(/\/+$/, "") : null;
+	if (!rel || !/^prototypes\/[a-z0-9][a-z0-9-]{0,62}$/.test(rel)) fail(`a prototype's folder is prototypes/<slug> in ${filesRoot} (lowercase letters, digits and dashes), not ${given}`);
+	const manifestFile = join(abs, "prototype.json");
+	if (!existsSync(manifestFile)) fail(`${rel}/prototype.json is missing: write the manifest first ({ "title", "rounds": [{ "round": 1, "screens": [{ "id", "name", "page", "image" }] }], "sources": { "files", "urls", "blocks" } })`);
+	let manifest;
+	try {
+		manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+	} catch {
+		fail(`${rel}/prototype.json is not valid JSON`);
+	}
+	if (!manifest || typeof manifest.title !== "string" || !Array.isArray(manifest.rounds) || manifest.rounds.length === 0) fail(`${rel}/prototype.json needs a "title" and "rounds" (each { "round": <n>, "screens": [{ "id", "name", "page", "image" }] })`);
+	// Every page and picture it names must be there: the block shows them.
+	const missing = [];
+	for (const round of manifest.rounds) for (const screen of Array.isArray(round?.screens) ? round.screens : []) for (const key of ["page", "image", "phone"]) if (typeof screen?.[key] === "string" && !existsSync(join(abs, screen[key]))) missing.push(screen[key]);
+	if (missing.length) fail(`missing in ${rel}/: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? ` and ${missing.length - 8} more` : ""}. Paths in the manifest are relative to the prototype's folder, e.g. round-1/shots/library.png`);
+	const links = flags("--link");
+	if (links.length > 40) fail("a prototype links 40 blocks at most");
+	const block = flag("--block");
+	if (block !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(block)) fail(`${block} is not a block id`);
+	const sheet = flag("--sheet");
+	let canvasDir = root.dir;
+	if (sheet !== undefined) {
+		if (root.kind === "project") fail("--sheet is for the workspace's tabs: a project has one canvas");
+		if (!/^sht_[0-9a-z]{26}$/.test(sheet)) fail(`${sheet} is not a tab id (sht_…)`);
+		canvasDir = join(root.workspace, "sheets", sheet);
+		if (!isDir(join(canvasDir, ".yard"))) fail(`there is no tab ${sheet} in this workspace`);
+	}
+	return send({ op: "prototype", dir: rel, links, ...(block ? { block } : {}) }, canvasDir);
+}
+
 /**
  * About how tall a block without a height is drawn, as the runner guesses it when it places blocks
  * (`heightOf`, `noteHeightFor`, `codeHeightFor` in packages/shared/src/canvas/ops.ts).
@@ -263,7 +333,7 @@ function list(): never {
 			continue;
 		}
 		if (!block || typeof block.id !== "string" || block.type === "container") continue;
-		const what = block.type === "note" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md` } : block.type === "code" ? { path: block.path, repo: block.repo } : block.file ? { title: block.title, file: block.file } : block.monitorId || block.environmentId ? { title: block.title, monitorId: block.monitorId ?? block.environmentId } : { title: block.title };
+		const what = block.type === "note" || block.type === "spec" ? { title: block.title, file: block.file ?? `canvas/${block.id}.md`, ...(block.slug ? { project: block.slug } : {}) } : block.type === "code" ? { path: block.path, repo: block.repo } : block.type === "prototype" ? { title: block.title, dir: block.dir, round: block.round, screens: (block.screens ?? []).length } : block.file ? { title: block.title, file: block.file } : block.monitorId || block.environmentId ? { title: block.title, monitorId: block.monitorId ?? block.environmentId } : { title: block.title };
 		const size = block.h === undefined ? { h: estimatedHeight(block), estimated: true } : { h: block.h };
 		console.log(JSON.stringify({ id: block.id, type: block.type, ...what, parent: block.parent, x: block.x, y: block.y, w: block.w, ...size }));
 	}
@@ -301,6 +371,12 @@ switch (positional[0]) {
 		break;
 	case "monitor":
 		await monitor();
+		break;
+	case "spec":
+		await spec();
+		break;
+	case "prototype":
+		await prototype();
 		break;
 	case "list":
 		list();

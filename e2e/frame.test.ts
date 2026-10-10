@@ -87,7 +87,8 @@ describe("the top bar", () => {
 			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toMatch(/Asset library[\s\S]*Open/);
 			await until("the search field has the focus", () => alex.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ""), (type) => type === "search");
 			await until("each runner is online", () => items.filter({ hasText: "Ready" }).count(), (n) => n === 2);
-			expect(await menu.locator("[data-nav-action]").allInnerTexts()).toEqual(["Create workspace", "All workspaces"]);
+			// The seeded workspace has its Quick start guide put away: the menu offers it again.
+			expect(await menu.locator("[data-nav-action]").allInnerTexts()).toEqual(["Show the quick start", "Create workspace", "All workspaces"]);
 
 			// Escape closes it and gives the focus back to the switcher.
 			await alex.keyboard.press("Escape");
@@ -109,8 +110,9 @@ describe("the top bar", () => {
 			await alex.keyboard.press("ArrowDown");
 			await until("Billing portal has the focus", () => focusedText(alex), (text) => text.includes("Billing portal"));
 			await alex.keyboard.press("Enter");
-			await alex.waitForURL(new RegExp(`/${org}/w/${otherWorkspace.slug}$`), T);
-			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced']", T);
+			// A workspace nobody has opened yet opens on its Quick start.
+			await alex.waitForURL(new RegExp(`/${org}/w/${otherWorkspace.slug}/start$`), T);
+			await until("the guide's five rows", () => alex.locator("[data-view='start'] [data-quick-start-row]").count(), (n) => n === 5, 20_000);
 			expect((await switcher(alex, "workspace").innerText()).trim()).toBe("Billing portal");
 			expect(await panel(alex, "workspace").count()).toBe(0);
 
@@ -225,8 +227,8 @@ describe("the projects panel", () => {
 		"a row's quick Start sets the agent to work; its bar follows the agent's task list with the task it is on; quick Stop returns it to draft",
 		journey("frame-sidebar-progress", pages, async () => {
 			// What the scripted agent does once started: a list of four tasks, ticked one at a time, slowly. Each line is a paragraph of its own in the spec.
-			viewer = await e2e.open("alex", `/:org/w/:workspace/c/${slow.slug}?tab=spec`);
-			await viewer.locator("[data-spec-editor] .paper-doc h1").waitFor(T);
+			viewer = await e2e.open("alex", `/:org/w/:workspace/c/${slow.slug}?open=spec`);
+			await viewer.locator("[data-spec-opened] [data-spec-editor] .paper-doc h1").waitFor(T);
 			const spec = [...new Glob(`**/${slow.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0]!;
 			appendFileSync(join(dirname(spec), "spec.md"), ["", "@@todo Read the spec | Sketch the change | Write the code | Run the tests", "@@sleep 1500", "@@step 1", "@@run echo first-task", "@@sleep 1500", "@@step 2", "@@run echo second-task", "@@sleep 30000", ""].join("\n\n"));
 			await viewer.locator("[data-spec-editor]").filter({ hasText: "@@sleep 30000" }).waitFor(T);
@@ -480,46 +482,60 @@ describe("a steady frame", () => {
 		if (!found) throw new Error(`${selector} is not on screen`);
 		return found;
 	};
-	/** Where the parts of the frame are: the sidebar, the toolbar row of the page, the bottom bar. */
+	/** Where the parts of the frame are: the sidebar, the toolbar row of the page, the chat column. */
 	const frameOf = async (page: Page) => {
-		const [sidebar, row, dock] = [await box(page, "[data-sidebar='left']"), await box(page, "[data-content] [data-view-row]"), await box(page, "[data-canvas-dock]")];
-		return { sidebar: { x: sidebar.x, width: sidebar.width }, rowX: row.x, dockY: dock.y };
-	};
-	const chatMode = async (page: Page, mode: "open" | "expanded" | "minimised") => {
-		await page.evaluate((m) => localStorage.setItem("yard:workspace-frame", JSON.stringify({ ...JSON.parse(localStorage.getItem("yard:workspace-frame") ?? "{}"), chat: m })), mode);
+		const [sidebar, row, chat] = [await box(page, "[data-sidebar='left']"), await box(page, "[data-content] [data-view-row]"), await box(page, "[data-chat-window='open'][data-chat-docked]")];
+		return { sidebar: { x: sidebar.x, width: sidebar.width }, rowX: row.x, rowY: row.y, chat: { x: chat.x, width: chat.width } };
 	};
 	const project = () => e2e.seeded.container!.slug;
 
 	test(
-		"the sidebar, the toolbar row and the bottom bar stay where they are from the board to a project's board, the files and back",
+		"the sidebar, the toolbar row and the chat column stay where they are from a board to a project (its page has a header and no row; its Files view has the row), Pinned, the files, the monitors and back",
 		journey("frame-steady", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
 				const board = await frameOf(page);
-				// Nothing lies over the board's left edge: the canvas starts right of the sidebar.
+				// Nothing lies over the board: the canvas starts right of the sidebar and ends where the chat column starts.
 				const canvas = await box(page, "[data-view='canvas'] [data-canvas-area]");
 				expect(canvas.x).toBeGreaterThanOrEqual(board.sidebar.x + board.sidebar.width - 1);
+				expect(canvas.x + canvas.width).toBeLessThanOrEqual(board.chat.x + 1);
 				expect(await page.locator("[data-floating]").count()).toBe(0);
+				// The board's tabs are in the bottom bar, under the canvas.
+				expect(await page.locator("[data-canvas-dock] [data-sheet-tab]").evaluateAll((els) => els.map((el) => el.textContent?.trim().replace(/\s*\d+$/, "")))).toEqual(["Main"]);
 
-				// A project's board, from its row in the rail.
+				// A project, from its row in the rail: it has no board tabs.
 				await page.locator(`[data-rail-project='${project()}']`).click();
-				await page.locator("[data-view='container']").waitFor(T);
-				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project()}?tab=context&board`, { waitUntil: "domcontentloaded" });
-				await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced']", T);
+				await page.locator("[data-view='container'] [data-project-page]").waitFor(T);
+				// Its page is a header over sections, with no toolbar row: the header starts where the board's row did.
+				expect(await page.locator("[data-content] [data-view-row]").count()).toBe(0);
+				const [sidebarBox, headerBox, chatBox] = [await box(page, "[data-sidebar='left']"), await box(page, "[data-content] [data-project-header]"), await box(page, "[data-chat-window='open'][data-chat-docked]")];
+				expect({ x: sidebarBox.x, width: sidebarBox.width }).toEqual(board.sidebar);
+				expect(headerBox.x).toBe(board.rowX);
+				expect(headerBox.y).toBe(board.rowY);
+				expect({ x: chatBox.x, width: chatBox.width }).toEqual(board.chat);
+				expect(await page.locator("[data-canvas-dock] [data-sheet-tab]").count()).toBe(0);
+				// One of its views (Files): the row is back, under the header, at the same place across.
+				await page.locator("[data-project-header] [data-view-tab='files']").click();
+				await page.locator("[data-view='container'] [data-file-workbench]").waitFor(T);
 				const onProject = await frameOf(page);
 				expect(onProject.sidebar).toEqual(board.sidebar);
 				expect(onProject.rowX).toBe(board.rowX);
-				expect(onProject.dockY).toBe(board.dockY);
-				// Its bottom bar has the one tab of its board.
-				expect(await page.locator("[data-canvas-dock] [data-sheet-tab]").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).toEqual(["Board"]);
+				expect(onProject.chat).toEqual(board.chat);
 
-				// Back to the workspace by its row, then its Files view.
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='workspace']").click();
-				await page.waitForSelector(CANVAS_READY, T);
-				expect(await frameOf(page)).toEqual(board);
-				await page.locator("[data-view-tab='files']").click();
+				// Pinned, the files and the monitors, from the rail; then the board again.
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='pinned']").click();
+				await page.locator("[data-view='pinned']").waitFor(T);
+				expect((await box(page, "[data-sidebar='left']")).width).toBe(board.sidebar.width);
+				expect((await box(page, "[data-chat-window='open'][data-chat-docked]")).x).toBe(board.chat.x);
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").click();
 				await page.locator("[data-view='files']").waitFor(T);
+				expect(await frameOf(page)).toEqual(board);
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").click();
+				await page.locator("[data-view='monitors']").waitFor(T);
+				expect(await frameOf(page)).toEqual(board);
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='board']").first().click();
+				await page.waitForSelector(CANVAS_READY, T);
 				expect(await frameOf(page)).toEqual(board);
 			} finally {
 				await page.context().close();
@@ -529,87 +545,107 @@ describe("a steady frame", () => {
 	);
 
 	test(
-		"the selection bar is centred in the canvas, or in the room left of the open chat panel: only the chat's mode moves it",
+		"the selection bar is centred in the canvas beside a docked chat, and in the room left of a floating chat panel on a narrower window",
 		journey("frame-selection-bar", pages, async () => {
+			const centreOfBar = async (page: Page) => {
+				const bar = await box(page, "[data-canvas-selection-bar] > div");
+				return Math.round(bar.x + bar.width / 2);
+			};
+			const select = async (page: Page, n: number) => {
+				const target = await page.locator("[data-view='canvas'] [data-canvas-layer] > [data-bid]:not([data-frame-member])").nth(n).boundingBox();
+				await page.mouse.click(target!.x + target!.width - 30, target!.y + 14);
+				await until("one block selected", () => page.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("1 block selected"));
+			};
+			const place = async (page: Page, mode: "minimised" | "open" | "expanded") => {
+				const header = page.locator("[data-chat-header]");
+				if (mode === "minimised") {
+					if (await header.count()) await header.getByRole("button", { name: "Minimise chat" }).click();
+					await page.locator("[data-canvas-dock] [data-chat-window='minimised']").waitFor(T);
+				} else {
+					if (!(await header.count())) await page.keyboard.press("Control+Shift+J");
+					await page.locator("[data-chat-window='open'], [data-chat-window='expanded']").waitFor(T);
+					const expanded = (await page.locator("[data-chat-window='expanded']").count()) > 0;
+					if (expanded !== (mode === "expanded")) await header.getByRole("button", { name: expanded ? "Shrink chat" : "Expand chat" }).click();
+					await page.locator(`[data-chat-window='${mode}']`).waitFor(T);
+				}
+				await page.locator("[data-canvas]").first().focus();
+			};
+			const middleOf = async (page: Page) => {
+				const area = await box(page, "[data-view='canvas'] [data-canvas-area]");
+				return Math.round(area.x + area.width / 2);
+			};
+
+			// A wide window: the chat is a column, so the bar is in the middle of the canvas whether the chat is there or not.
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				const centreOfBar = async () => {
-					const bar = await box(page, "[data-canvas-selection-bar] > div");
-					return Math.round(bar.x + bar.width / 2);
-				};
-				const blocks = page.locator("[data-view='canvas'] [data-canvas-layer] > [data-bid]:not([data-frame-member])");
-				const select = async (n: number) => {
-					const target = await blocks.nth(n).boundingBox();
-					await page.mouse.click(target!.x + target!.width - 30, target!.y + 14);
-					await until("one block selected", () => page.locator("[data-canvas-selection-bar]").innerText(), (t) => t.includes("1 block selected"));
-				};
-				const place = async (mode: "minimised" | "open" | "expanded") => {
-					const header = page.locator("[data-chat-header]");
-					if (mode === "minimised") {
-						if (await header.count()) await header.getByRole("button", { name: "Minimise chat" }).click();
-						await page.locator("[data-canvas-dock] [data-chat-window='minimised']").waitFor(T);
-					} else {
-						if (!(await header.count())) await page.keyboard.press("Control+Shift+J");
-						await page.locator("[data-chat-window='open'], [data-chat-window='expanded']").waitFor(T);
-						const expanded = (await page.locator("[data-chat-window='expanded']").count()) > 0;
-						if (expanded !== (mode === "expanded")) await header.getByRole("button", { name: expanded ? "Shrink chat" : "Expand chat" }).click();
-						await page.locator(`[data-chat-window='${mode}']`).waitFor(T);
-					}
-					await page.locator("[data-canvas]").first().focus();
-				};
-				await select(0);
-				const area = await box(page, "[data-view='canvas'] [data-canvas-area]");
-
-				// Minimised: in the middle of the canvas.
-				await place("minimised");
-				const middle = await centreOfBar();
-				expect(Math.abs(middle - Math.round(area.x + area.width / 2))).toBeLessThanOrEqual(2);
-				// Open, and expanded: in the middle of the room left of the panel.
-				const at: Record<"minimised" | "open" | "expanded", number> = { minimised: middle, open: 0, expanded: 0 };
-				for (const mode of ["open", "expanded"] as const) {
-					await place(mode);
-					const chat = await box(page, `[data-chat-window='${mode}']`);
-					at[mode] = await centreOfBar();
-					expect(Math.abs(at[mode] - Math.round((area.x + chat.x - 8) / 2))).toBeLessThanOrEqual(2);
-				}
-				// Nothing else moves it: another block, a pan of the board.
-				await select(1);
-				expect(await centreOfBar()).toBe(at.expanded);
-				const free = await page.evaluate(() => {
-					const surface = document.querySelector("[data-canvas-surface]")!;
-					const r = surface.getBoundingClientRect();
-					for (let y = r.top + 60; y < r.bottom - 60; y += 20) for (let x = r.left + 40; x < r.right - 40; x += 20) if (document.elementFromPoint(x, y) === surface) return { x, y };
-					return null;
-				});
-				await page.mouse.move(free!.x, free!.y);
-				await page.mouse.wheel(120, 80);
-				expect(await centreOfBar()).toBe(at.expanded);
-				// Each mode puts it back where that mode had it.
-				for (const mode of ["open", "minimised", "expanded", "open"] as const) {
-					await place(mode);
-					expect(await centreOfBar()).toBe(at[mode]);
-				}
+				await page.locator("[data-chat-window='open'][data-chat-docked]").waitFor(T);
+				// A column has nothing to expand into: the head offers no Expand.
+				expect(await page.locator("[data-chat-header]").getByRole("button", { name: "Expand chat" }).count()).toBe(0);
+				await select(page, 0);
+				expect(Math.abs((await centreOfBar(page)) - (await middleOf(page)))).toBeLessThanOrEqual(2);
+				const withChat = await box(page, "[data-view='canvas'] [data-canvas-area]");
+				await place(page, "minimised");
+				const without = await box(page, "[data-view='canvas'] [data-canvas-area]");
+				expect(without.width).toBeGreaterThan(withChat.width + 300);
+				await select(page, 0);
+				expect(Math.abs((await centreOfBar(page)) - (await middleOf(page)))).toBeLessThanOrEqual(2);
+				await place(page, "open");
 			} finally {
 				await page.context().close();
 			}
+
+			// Under 1150px the chat floats over the page: the bar is in the room left of the panel, and only the chat's mode moves it.
+			const narrow = await e2e.open("alex", "/:org/w/:workspace", { width: 1100, height: 900 });
+			try {
+				await narrow.waitForSelector(CANVAS_READY, T);
+				expect(await narrow.locator("[data-chat-docked]").count()).toBe(0);
+				await select(narrow, 0);
+				const area = await box(narrow, "[data-view='canvas'] [data-canvas-area]");
+				await place(narrow, "minimised");
+				const middle = await centreOfBar(narrow);
+				expect(Math.abs(middle - Math.round(area.x + area.width / 2))).toBeLessThanOrEqual(2);
+				const at: Record<"minimised" | "open" | "expanded", number> = { minimised: middle, open: 0, expanded: 0 };
+				for (const mode of ["open", "expanded"] as const) {
+					await place(narrow, mode);
+					const chat = await box(narrow, `[data-chat-window='${mode}']`);
+					at[mode] = await centreOfBar(narrow);
+					expect(Math.abs(at[mode] - Math.round((area.x + chat.x - 8) / 2))).toBeLessThanOrEqual(2);
+				}
+				// Each mode puts it back where that mode had it.
+				for (const mode of ["open", "minimised", "expanded", "open"] as const) {
+					await place(narrow, mode);
+					expect(await centreOfBar(narrow)).toBe(at[mode]);
+				}
+			} finally {
+				await narrow.context().close();
+			}
 		}),
-		90_000,
+		120_000,
 	);
 
 	test(
-		"the sidebar's nav is one Workspace row; boards are tabs in the bottom bar, which switch and add them",
+		"one sidebar lists the places, the boards and the projects; a board's tabs are in the bottom bar, which switch and add them",
 		journey("frame-board-tabs", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
 				await showProjects(page);
 				const sidebar = page.locator("[data-sidebar='left']");
-				expect(await sidebar.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.textContent?.trim()))).toEqual(["Workspace"]);
-				expect(await sidebar.locator("[data-sidebar-section='boards'], [data-board-item]").count()).toBe(0);
-				expect(await sidebar.getByText("Files", { exact: true }).count()).toBe(0);
+				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["pinned", "monitors", "files"]);
+				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")).filter((id) => id !== "closed"))).toEqual(["nav", "boards", "projects", "outline"]);
+				expect(await sidebar.getByText("Dashboards").count()).toBe(0);
+				// The open board is marked, and every open project has its row with its status word.
+				expect(await sidebar.locator("[data-nav-board][data-current] [data-sidebar-nav='board']").getAttribute("aria-current")).toBe("page");
+				await sidebar.locator(`[data-container-row='${project()}']`).waitFor(T);
+				// "On this tab": the open tab's blocks; a click selects one on the canvas.
+				const row = sidebar.locator("[data-tab-outline] [data-list-row]").first();
+				const target = (await row.getAttribute("data-list-row"))!;
+				await row.click();
+				await until("the outline's pick is selected", () => page.locator(`[data-canvas-layer] [data-bid='${target}']`).getAttribute("data-selected"), (v) => v !== null);
+				await page.keyboard.press("Escape");
 
-				// The bottom bar: the boards on its left and, while the chat is minimised, the one chat button on its right.
+				// The bottom bar: the board's tabs on its left and, while the chat is minimised, the one chat button on its right.
 				const dock = page.locator("[data-canvas-dock]");
 				await page.locator("[data-chat-window='open']").waitFor(T);
 				expect(await dock.locator("[data-chat-bar]").count()).toBe(0);
@@ -621,21 +657,28 @@ describe("a steady frame", () => {
 				await dock.getByRole("button", { name: "Open chat" }).click();
 				await page.locator("[data-chat-window='open']").waitFor(T);
 				expect(Math.round((await box(page, "[data-canvas-dock]")).height)).toBe(40);
-				await dock.getByRole("button", { name: "New board" }).click();
-				const added = await until("a new board, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");
+				await dock.getByRole("button", { name: "New tab" }).click();
+				const added = await until("a new tab, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");
 				await until("its tab is the open one", () => dock.locator("[data-sheet-tab][data-active]").getAttribute("data-sheet-tab"), (id) => id === added);
-				expect(new URL(page.url()).searchParams.get("sheet")).toBe(added);
+				// The address follows the open tab (it is written once the tab is shown).
+				await until("the tab is in the address", () => new URL(page.url()).searchParams.get("sheet"), (sheet) => sheet === added);
+				// The board in the sidebar counts its tabs.
+				await until("the board has two tabs", () => sidebar.locator("[data-nav-board][data-current] [data-nav-board-tabs]").innerText().catch(() => ""), (t) => t === "2");
 				await dock.locator("[data-sheet-tab='first'] [role='tab']").click();
-				await until("back on the first board", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === "first");
+				await until("back on the first tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === "first");
 				await page.waitForSelector(CANVAS_READY, T);
-				// Remembered: the Workspace row opens the board that was open last.
+				// Remembered: the board's row opens the tab that was open last.
 				await dock.locator(`[data-sheet-tab='${added}'] [role='tab']`).click();
-				await until("on the new board", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === added);
-				await page.locator(`[data-rail-project='${project()}'], [data-container-row='${project()}'] button`).first().click();
+				await until("on the new tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === added);
+				await sidebar.locator(`[data-container-row='${project()}'] button`).first().click();
 				await page.locator("[data-view='container']").waitFor(T);
-				await sidebar.locator("[data-sidebar-nav='workspace']").click();
-				await until("the Workspace row went back to it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
+				await sidebar.locator("[data-nav-board] [data-sidebar-nav='board']").first().click();
+				await until("the board's row went back to it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
+				// And so does the workspace's bare address: it opens on the place visited last.
+				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
+				await until("the bare address opened the last place", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added, 20_000);
 				await e2e.api("alex", `/v1/sheets/${added}`, { method: "DELETE" });
+				await until("back on the first tab once it is gone", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === "first", 20_000);
 			} finally {
 				await page.context().close();
 			}
@@ -644,35 +687,60 @@ describe("a steady frame", () => {
 	);
 
 	test(
-		"the view tabs lead the toolbar row: Board and Files on the workspace, the project's views on a project; the top bar keeps its switchers and has no Files",
+		"the workspace has no view tabs and no Projects menu: its places are in the sidebar; a project links to its views from its header and has no tab bar; the top bar keeps its switchers",
 		journey("frame-view-tabs", pages, async () => {
 			const page = await e2e.open("alex", "/:org/w/:workspace", WIDE);
 			try {
 				await page.waitForSelector(CANVAS_READY, T);
-				const firstTabs = () => page.locator("[data-content] [data-view-row] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")));
+				const viewTabs = () => page.locator("[data-content] [data-view-row] [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")));
 				const topBar = async () => {
 					const nav = page.locator("[data-top-nav]");
 					expect(await nav.locator("[data-nav-menu='org']").isVisible()).toBe(true);
 					expect(await nav.locator("[data-nav-menu='workspace']").isVisible()).toBe(true);
-					expect(await nav.locator("[data-nav-menu='files']").count()).toBe(0);
+					expect(await nav.locator("[data-nav-menu='projects'], [data-nav-menu='files']").count()).toBe(0);
 					expect(await nav.getByRole("link", { name: "Files", exact: true }).count()).toBe(0);
 				};
-				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["board", "files", "monitors"]);
-				expect(await firstTabs()).toEqual(["board", "files", "monitors"]);
+				expect(await viewTabs()).toEqual([]);
 				await topBar();
-				// Files opens under the same row.
-				await page.locator("[data-view-tab='files']").click();
+				// The board's bar has the Canvas/List switch instead.
+				expect(await page.locator("[data-view-row] [data-board-view-switch] [role='radio']").evaluateAll((els) => els.map((el) => `${el.getAttribute("data-board-view")}:${el.getAttribute("aria-checked")}`))).toEqual(["canvas:true", "list:false"]);
+				// The keys 1 to 4 go to Pinned, the board, Files and Monitors.
+				await page.locator("[data-canvas]").first().focus();
+				for (const [key, view] of [["1", "pinned"], ["3", "files"], ["4", "monitors"], ["2", "canvas"]] as const) {
+					await page.keyboard.press(key);
+					await page.locator(`[data-view='${view}']`).waitFor(T);
+				}
+				await page.waitForSelector(CANVAS_READY, T);
+				// Files and Monitors open from the sidebar, under a row without view tabs.
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").click();
 				await page.locator("[data-view='files']").waitFor(T);
-				expect(await firstTabs()).toEqual(["board", "files", "monitors"]);
-				expect(await page.locator("[data-view-tab='files']").getAttribute("aria-current")).toBe("page");
+				expect(await viewTabs()).toEqual([]);
+				expect(await page.locator("[data-sidebar='left'] [data-sidebar-nav='files']").getAttribute("aria-current")).toBe("page");
 				await topBar();
-				// A project: its views, in the row under its header (and none in the header).
+				await page.locator("[data-sidebar='left'] [data-sidebar-nav='monitors']").click();
+				await page.locator("[data-view='monitors']").waitFor(T);
+				expect(await viewTabs()).toEqual([]);
+				// A project: one page with no row and no tab bar; its header links to Files, Git, the terminal and Apps.
 				await page.goto(`${e2e.baseUrl}/${org}/w/${slug}/c/${project()}`, { waitUntil: "domcontentloaded" });
 				await page.locator("[data-project-header]").waitFor(T);
-				expect(await firstTabs()).toEqual(["spec", "context", "progress", "files", "git", "apps"]);
-				expect(await page.locator("[data-project-header] [data-view-tabs]").count()).toBe(0);
+				await page.locator("[data-view='container'] [data-project-page]").waitFor(T);
+				expect(await viewTabs()).toEqual([]);
+				expect(await page.locator("[data-view-tabs]").count()).toBe(0);
+				expect(await page.locator("[data-project-header] [data-project-links] [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["files", "git", "terminal", "apps"]);
 				await topBar();
-				expect(await page.locator("[data-view-tab='board']").count()).toBe(0);
+				// The keys 1 to 4 go to the page, Files, Git and Apps; under each view a row with the way back to the page.
+				for (const [key, view] of [["2", "files"], ["3", "git"], ["4", "apps"]] as const) {
+					await page.locator("[data-project-header] [data-project-title]").click();
+					await page.keyboard.press(key);
+					await page.locator(`[data-view='container'][data-project-view='${view}']`).waitFor(T);
+					expect(await viewTabs()).toEqual(["page"]);
+					expect(await page.locator(`[data-project-header] [data-view-tab='${view}']`).getAttribute("aria-current")).toBe("page");
+				}
+				await page.locator("[data-project-header] [data-project-title]").click();
+				await page.keyboard.press("1");
+				await page.locator("[data-view='container'][data-project-view='page'] [data-project-page]").waitFor(T);
+				expect(await viewTabs()).toEqual([]);
+				await topBar();
 			} finally {
 				await page.context().close();
 			}

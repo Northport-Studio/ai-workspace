@@ -12,6 +12,8 @@ export const Sheet = z
 	.object({
 		id: z.string().nullable(),
 		name: z.string(),
+		/** The board this sheet is a tab of. */
+		boardId: z.string(),
 		/** Its collaborative document: `ws:<workspaceId>` for the first sheet, `sheet:<workspaceId>:<id>` for the others. */
 		docId: z.string(),
 		access: SheetAccess,
@@ -24,14 +26,42 @@ export const Sheet = z
 	.meta({ id: "Sheet" });
 export type Sheet = z.infer<typeof Sheet>;
 
-export const SheetList = z.object({ sheets: z.array(Sheet) }).meta({ id: "SheetList" });
+/**
+ * A board: a named set of sheets, which are its tabs. The `first` board holds the workspace canvas as its first tab
+ * and cannot be deleted.
+ */
+export const Board = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		first: z.boolean(),
+		/** May rename it, move it and delete it. */
+		canManage: z.boolean(),
+	})
+	.meta({ id: "Board" });
+export type Board = z.infer<typeof Board>;
 
-export const CreateSheetBody = z.object({ name: z.string().trim().min(1).max(60) }).meta({ id: "CreateSheetBody" });
+/** The sheets in tab order, and the boards they belong to in sidebar order (only boards with a sheet this person may open, and the first). */
+export const SheetList = z.object({ sheets: z.array(Sheet), boards: z.array(Board) }).meta({ id: "SheetList" });
+
+/** A new tab: of the board `boardId`, or of the first board when left out. */
+export const CreateSheetBody = z.object({ name: z.string().trim().min(1).max(60), boardId: z.string().optional() }).meta({ id: "CreateSheetBody" });
+
+/** A new board, with its first tab. */
+export const CreateBoardBody = z.object({ name: z.string().trim().min(1).max(60), tab: z.string().trim().min(1).max(60).optional() }).meta({ id: "CreateBoardBody" });
+export const CreatedBoard = z.object({ board: Board, sheet: Sheet }).meta({ id: "CreatedBoard" });
+export const UpdateBoardBody = z
+	.object({
+		name: z.string().trim().min(1).max(60).optional(),
+		/** Its place among the boards, from 0. */
+		position: z.number().int().min(0).max(1000).optional(),
+	})
+	.meta({ id: "UpdateBoardBody" });
 
 export const UpdateSheetBody = z
 	.object({
 		name: z.string().trim().min(1).max(60).optional(),
-		/** Its place among the sheets after the first, from 0. */
+		/** Its place among the tabs of its board (after the workspace canvas, on the first board), from 0. */
 		position: z.number().int().min(0).max(1000).optional(),
 		access: SheetAccess.optional(),
 	})

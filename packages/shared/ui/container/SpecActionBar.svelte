@@ -44,45 +44,55 @@
 		onaction?: (id: string) => void;
 		/** Done state: shows a "More" button; the parent hangs its menu (Continue working, Delete…) off the anchor. */
 		onmore?: (anchor: HTMLElement) => void;
+		/**
+		 * The footer of a section (a project's Spec section) instead of a card of its own: no border, no corners, no
+		 * fill, and on a phone the primary button takes the full width under the sentence.
+		 */
+		flat?: boolean;
 	}
 
-	let { state: mode, worktreeCount = 1, stepText = "", doneHead = "Done", doneText = "", actions = [], busy = false, onstart, ondiscard, onstop, onaction, onmore }: Props = $props();
+	let { state: mode, worktreeCount = 1, stepText = "", doneHead = "Done", doneText = "", actions = [], busy = false, onstart, ondiscard, onstop, onaction, onmore, flat = false }: Props = $props();
 
 	const reasons = $derived(actions.filter((action) => action.reason));
 	/** The caret a step's dropdown hangs from, while it is open. */
 	let moreOf = $state<{ id: string; anchor: HTMLElement } | null>(null);
 	const moreItems = $derived(moreOf ? (actions.find((action) => action.id === moreOf!.id)?.more ?? []) : []);
 
-	const BAR = "flex flex-wrap items-center gap-2.5 rounded-panel border border-line px-4 py-3 text-fg";
+	const BAR = $derived(cx("flex flex-wrap items-center gap-2.5 px-4 py-3 text-fg", !flat && "rounded-panel border border-line"));
+	/** The fill of a card; a footer takes its section's. */
+	const fill = (tone: string) => (flat ? "" : tone);
 	const TEXT = "min-w-[160px] flex-1 text-body";
 	const BTN = "flex flex-none items-center gap-1.5 rounded-control px-3.5 text-body font-medium transition-colors duration-150 disabled:opacity-55";
 	/** The primary action is 44px tall, as everywhere; the others 36px. */
 	const PRIMARY = "h-11 border border-accent bg-accent text-accent-contrast hover:border-accent-hover hover:bg-accent-hover";
+	/** A footer's primary button on a phone: a row of its own (`WIDE`), which the button fills (`GROW`). */
+	const WIDE = $derived(flat ? "max-sm:w-full" : "");
+	const GROW = $derived(flat ? "max-sm:flex-1 max-sm:justify-center" : "");
 	const SECONDARY = "h-9 border border-line-strong bg-surface text-fg hover:bg-surface-hover";
 	const STOP = cx(BTN, "h-9 border border-danger bg-surface text-danger-text hover:bg-danger-bg");
 </script>
 
 {#if mode === "draft"}
-	<div class={cx(BAR, "bg-bg-subtle")}>
+	<div class={cx(BAR, fill("bg-bg-subtle"))} data-spec-bar="draft">
 		<span class={TEXT}>The project agent plans and implements <span class="font-mono text-small">spec.md</span> {worktreeCount === 0 ? "in this project's files (no repository attached)" : `in ${worktreeCount} worktree${worktreeCount === 1 ? "" : "s"}`}.</span>
 		<button type="button" disabled={busy} class={cx(BTN, SECONDARY)} onclick={() => ondiscard?.()}>Discard</button>
-		<button type="button" disabled={busy} class={cx(BTN, PRIMARY)} onclick={() => onstart?.()}>Start work</button>
+		<span class={cx("flex flex-none", WIDE)}><button type="button" disabled={busy} class={cx(BTN, PRIMARY, GROW)} onclick={() => onstart?.()}>Start work</button></span>
 	</div>
 {:else if mode === "working"}
-	<div class={cx(BAR, "bg-bg-subtle")}>
+	<div class={cx(BAR, fill("bg-bg-subtle"))} data-spec-bar="working">
 		<Spinner size={14} />
 		<span class={TEXT}><b class="font-semibold">Agent working</b>{stepText ? `: ${stepText}` : ""}</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else if mode === "needs-input"}
-	<div class={cx(BAR, "bg-warn-bg")}>
+	<div class={cx(BAR, "bg-warn-bg")} data-spec-bar="needs-input">
 		<Status variant="plain" tone="warn" label="Needs your input" />
 		<span class={TEXT}>Answer the agent's questions in the chat.</span>
 		<button type="button" disabled={busy} class={STOP} onclick={() => onstop?.()}>Stop</button>
 	</div>
 {:else}
 	<!-- The sentence says what comes next; the buttons follow the road; a button that cannot be pressed says why underneath. -->
-	<div class="flex flex-col gap-2.5 rounded-panel border border-line bg-ok-bg px-4 py-3 text-fg">
+	<div class={cx("flex flex-col gap-2.5 px-4 py-3 text-fg", !flat && "rounded-panel border border-line", fill("bg-ok-bg"))} data-spec-bar="done">
 		<div class="flex items-start gap-2.5">
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5 text-body"><b class="font-semibold text-ok-text">{doneHead}</b>{#if doneText}<span class="text-fg">{doneText}</span>{/if}</span>
 			{#if onmore}
@@ -92,14 +102,14 @@
 		<div class="flex flex-wrap items-center justify-end gap-2">
 			{#each actions as action (action.id)}
 				{@const split = !!action.more?.length}
-				<div class="flex flex-none items-stretch">
+				<div class={cx("flex flex-none items-stretch", action.primary && WIDE)}>
 					<button
 						type="button"
 						disabled={busy || !!action.reason}
 						data-done-action={action.id}
 						data-primary={action.primary ? "" : undefined}
 						data-pending={action.pending ? "" : undefined}
-						class={cx(BTN, action.primary ? PRIMARY : SECONDARY, split && "rounded-r-none")}
+						class={cx(BTN, action.primary ? cx(PRIMARY, GROW) : SECONDARY, split && "rounded-r-none")}
 						onclick={() => onaction?.(action.id)}
 					>
 						{#if action.pending}<Spinner size={12} tone="current" />{/if}{action.label}

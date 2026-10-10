@@ -6,7 +6,7 @@ import { type AnyPgColumn, bigint, boolean, index, integer, jsonb, pgTable, prim
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
-import { workspace } from "./workspace.ts";
+import { canvasSheet, workspace } from "./workspace.ts";
 
 const PROVIDERS = ["claude", "codex", "cursor", "fake"] as const;
 
@@ -97,6 +97,8 @@ export const container = pgTable(
 		/** Ids of the workspace blocks linked into it. */
 		links: jsonb("links").$type<string[]>().notNull().default([]),
 		chatLogBlockId: text("chat_log_block_id"),
+		/** The spec block this project was made from ("Write spec"), on the tab `sourceSheetId`; the block mirrors the project's spec and status. Null for one made any other way. */
+		specBlockId: text("spec_block_id"),
 		provider: text("provider", { enum: PROVIDERS }),
 		model: text("model"),
 		effort: text("effort"),
@@ -113,6 +115,8 @@ export const container = pgTable(
 		resourcesWarned: text("resources_warned"),
 		/** Created without starting: no agent turn has run yet. The first chat message or spec edit starts it as creating would have. */
 		unstarted: boolean("unstarted").notNull().default(false),
+		/** The board tab it was made from (null: the first tab, the workspace canvas): where its merged monitors' blocks go unless another is picked. */
+		sourceSheetId: text("source_sheet_id"),
 		/** When an AI name (title and branch) was asked for, whatever came of it: it is asked once. */
 		namedAt: ts("named_at"),
 		/** Closed: its directory is in the workspace's archive and it can be reopened. */
@@ -285,6 +289,14 @@ export const chat = pgTable(
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
 		forkedSeq: integer("forked_seq"),
+		/**
+		 * A block's own chat (a prototype, a stat): the block it works for, on the tab `sheetId` (null: the first tab,
+		 * the workspace canvas itself). One open chat per block; it is not listed among the workspace's chat tabs.
+		 * `blockTitle` is the block's name when the chat was last opened, for the panel's title.
+		 */
+		blockId: text("block_id"),
+		sheetId: text("sheet_id").references(() => canvasSheet.id, { onDelete: "cascade" }),
+		blockTitle: text("block_title"),
 		status: text("status", { enum: ["idle", "running", "awaiting_input", "error", "background"] }).notNull().default("idle"),
 		/** The turn running in this chat, while one runs: after an API restart it is carried on from here. */
 		turnId: text("turn_id"),
@@ -298,14 +310,29 @@ export const chat = pgTable(
 		closedAt: ts("closed_at"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId)],
+	(t) => [
+		index("chat_scope_idx").on(t.workspaceId, t.containerId, t.userId),
+		// One open chat per block of a tab.
+		uniqueIndex("chat_block_idx").on(t.workspaceId, sql`coalesce(${t.sheetId}, '')`, t.blockId).where(sql`${t.blockId} is not null and ${t.closedAt} is null`),
+	],
 );
 
 /** A `chat.background` entry: the process as the chat shows it, and the kind of turn (and person) that left it. */
 export type StoredBackground = ChatBackgroundProcess & { mode: TurnMode; userId: string };
 
+/** What the "Draft monitors" dialog chose: repositories (directory names under `repos/`), kinds, and the person's optional line. */
+export interface DraftMonitorsChoice {
+	repos: string[];
+	kinds: ("flow" | "cron" | "environment")[];
+	note?: string;
+}
+
 export interface ChatMessageMeta {
 	context?: ChatContextRef[];
+	/** A user message sent from the "Draft monitors" dialog: a retry gives the agent the same instructions. */
+	draftMonitors?: DraftMonitorsChoice;
+	/** A user message that named monitors as context (they are in `context` too): a retry names them again. */
+	monitorIds?: string[];
 	attachments?: string[];
 	activity?: ChatActivity[];
 	/** The subagents an agent message's turn handed work to. */
@@ -408,6 +435,12 @@ export const chatQueue = pgTable(
 		heldBy: text("held_by"),
 		/** Sent by another project's agent (`yard project message`): that project. A turn it starts never wakes another agent. */
 		fromContainerId: text("from_container_id").references(() => container.id, { onDelete: "set null" }),
+		/** The page the message was written on, when the agent is told about it: `quick-start`. */
+		place: text("place", { enum: ["quick-start"] }),
+		/** Sent from the "Draft monitors" dialog: what it chose. The turn's prompt carries the instructions for it; `text` is the one sentence the chat shows. */
+		draftMonitors: jsonb("draft_monitors").$type<DraftMonitorsChoice>(),
+		/** Monitors named as context without a board block ("Ask the agent to check"): their own ids. */
+		monitorIds: jsonb("monitor_ids").$type<string[]>().notNull().default([]),
 		createdAt: createdAt(),
 	},
 	(t) => [index("chat_queue_chat_idx").on(t.chatId, t.createdAt), index("chat_queue_held_idx").on(t.heldBy)],

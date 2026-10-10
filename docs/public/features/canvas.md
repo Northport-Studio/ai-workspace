@@ -26,13 +26,14 @@ the zoom at its right end. On a phone the view tabs are icons and the row
 keeps **Select**, **Hand**, **Add** and **…**; the other tools, zooming,
 **Fit** and 100% are under **…**, and a pinch zooms.
 
-- **Add** opens a menu: **Note** (`N`), **Upload files…** (`U`), **Link…**,
-  **Repository…** (`Shift+R`), **Frame** (`⌘/Ctrl+G`) and **Tree**, then,
-  set apart, the workspace's monitors: **Flow…**, **Cron monitor…**,
-  **Insight…** and **Environment…** (see Monitors on the board below).
-  `Shift+A` opens it. **Upload files…** picks files from your computer.
-  Images become image blocks, everything else becomes a file block. A file
-  can be at most 200 MB.
+- **Add** opens one menu of tiles, each with a sentence on what it is:
+  **Note, upload or link** (a note with `N`; **Upload files** with `U` and
+  **Link** are under it), **Repository** (`Shift+R`), **Spec** (see Specs on
+  the board below) and **Monitor**, with **Flow**, **Cron monitor** and
+  **Environment** under it (see Monitors on the board below). Under the
+  tiles are **Frame** (`⌘/Ctrl+G`) and **Tree**. `Shift+A` opens the menu.
+  **Upload files** picks files from your computer. Images become image
+  blocks, everything else becomes a file block. A file can be at most 200 MB.
 - **Organize…** tidies the board by type or into islands of nearby blocks,
   with a preview before anything moves.
 - **Undo** and **Redo** name the step they take back, for example "Undo move".
@@ -43,8 +44,8 @@ You can also skip the toolbar:
   or text (it becomes a [note](notes.md)).
 - **Drop** files from your computer onto the board, or use **Add to board**
   on a row of the Files view (see [Files](files.md)).
-- **Right-click** an empty spot on the board for the same entries as
-  **Add**, in the same order, adding right where you clicked. Several
+- **Right-click** an empty spot on the board for the same kinds as
+  **Add**, as a plain menu, adding right where you clicked. Several
   files fan out from that point. The same menu has Organize…, Undo, Redo,
   Select all and Fit to screen. On a read-only board the add entries are
   greyed out. Right-clicking a block selects it and opens its own menu
@@ -170,24 +171,54 @@ blocks onto a project's row in the sidebar does the same.
 
 ## The selection bar
 
-The bar at the bottom says what is selected ("3 blocks selected"). It is
-centred on the board, or on the room left of the chat while the chat is
-open, so only opening, expanding or minimising the chat moves it.
-With nothing selected, it reads "No selection, N pinned blocks": a new
-project or a chat message then uses only the pinned blocks. It reads "No
-selection" when nothing is pinned either. On a window narrower than 900px
-the bar is a strip across the bottom of the board, above the chat; with
-nothing selected it is one row with **Write spec**, and **…** for the rest.
+While blocks are selected, a bar at the bottom says how many ("3 blocks
+selected"). It is centred on the board, or on the room left of the chat
+while the chat lies over the board. With nothing selected there is no bar.
+On a window narrower than 900px it is a strip across the bottom of the
+board, above the chat. On a phone the strip is one row: the count, **…**
+and **Start work**. Pin, Prototype, Frame and Create spec are at the top of
+the **…** menu there.
 
-- **Write spec** starts a project from the selection. See
-  [projects and specs](projects-and-specs.md).
-- **Start work without a spec** starts a project that skips the spec: the
-  agent goes straight to work. See
+- **Pin** makes the selection part of every chat message and every new
+  project of the workspace. It reads **Unpin** when everything selected is
+  pinned already.
+- **Prototype** has the agent mock a change from the selection: a gallery
+  of screens you review and refine. See [prototypes](prototypes.md).
+- **Create spec** puts a spec block next to the selection, joined to each
+  selected block by a thin line, and opens it. See Specs on the board below.
+- **Start work** is the one primary button: it makes a project with the
+  selection as its context and no spec, and asks only for one line of
+  instructions. See
   [start without a spec](projects-and-specs.md#start-without-a-spec).
+- **…** has what else the selection can do: **Frame** for two or more blocks
+  (as `⌘/Ctrl+G` does, see [frames](groups-and-contexts.md)) and **Show on
+  sheet**.
 
-With two or more blocks selected it also has **Frame**, which puts them in a
-[frame](groups-and-contexts.md), as `⌘/Ctrl+G` does. A project's Context tab has no selection
-bar: a project has one spec, and is closed when it is done.
+## Specs on the board
+
+A **spec** is a block: a document for one piece of work, with text,
+pictures and checklists. **Add**, then **Spec** puts an empty one on the
+tab; **Create spec** on a selection makes one joined to the selected blocks.
+A workspace can hold many, on any board and tab.
+
+The block shows the spec's title, its first paragraph and first picture, a
+count ("3 linked blocks, 4 criteria, 1 image") and its state. Click it to
+open the whole spec in a panel along the right of the board (the whole
+board on a narrow window). There every part of the text is edited in place;
+pictures you paste or drop in are uploaded and shown; `[ ]` starts a
+checklist item. What you write is saved on the board as the block's
+Markdown file, `canvas/<id>.md`.
+
+The blocks a spec is about are its **linked blocks**: thin lines on the
+board, without arrow or label, and chips under the text in the panel.
+Press a chip to show that block; its **x** unlinks it. To link another,
+press **Link a block** and then the block, or drag from the small handle on
+the spec block's right edge to it.
+
+A spec is a draft until you press **Write spec**, on the block or in its
+panel. Nothing exists on the runner before that: no project, no branch. See
+[projects and specs](projects-and-specs.md#create-a-spec) for what happens
+then.
 
 ## Copying and deleting
 

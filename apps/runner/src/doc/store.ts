@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { addBlock, hasNoteText, manifestView, parseManifest, PROTOTYPE_MANIFEST, PrototypeScreen, roundArrived, specSummary, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -57,6 +57,14 @@ const META_DIR = ".yard/canvas";
 /** The canvas's connectors and settings, beside the block metadata (neither parses as a block). */
 const EDGES_FILE = `${META_DIR}/edges.json`;
 const SETTINGS_FILE = `${META_DIR}/settings.json`;
+/** A meta file's text as a value; undefined for none or a broken one. */
+const safeJson = (text: string | undefined): unknown => {
+	try {
+		return text === undefined ? undefined : JSON.parse(text);
+	} catch {
+		return undefined;
+	}
+};
 const STATE_FILE = ".yard/docs/canvas.ybin";
 const SNAPSHOT_FILE = ".yard/snapshot.json";
 
@@ -244,13 +252,13 @@ export class DocStore {
 				const live = map.get(id) as Block | undefined;
 				// A note's metadata file also carries the title cached from its text, which the live block never gets
 				// (see materialize); that alone is not a difference, or the rewrite would undo edits not yet written out.
-				const comparable = live && block.type === "note" && live.type === "note" ? { ...block, title: live.title } : block;
+				const comparable = live && hasNoteText(block) && live.type === block.type ? { ...block, title: live.title } : block;
 				if (JSON.stringify(live) !== JSON.stringify(comparable)) map.set(id, block);
 			}
 		}, origin);
 		this.reconcileEdges(entry, origin);
 		for (const block of onDisk.values()) {
-			if (block.type !== "note") continue;
+			if (!hasNoteText(block)) continue;
 			const rel = noteFilePath(block);
 			const text = safeReadText(dir, rel) ?? "";
 			entry.files.set(rel, hash(text));
@@ -299,7 +307,8 @@ export class DocStore {
 				const settings = CanvasSettings.parse(JSON.parse(settingsText));
 				const map = settingsMap(doc);
 				doc.transact(() => {
-					for (const [key, value] of Object.entries(settings)) if (JSON.stringify(map.get(key)) !== JSON.stringify(value)) map.set(key, value);
+					// A value the file does not hold and the document never had (an empty list) is not written into the document.
+					for (const [key, value] of Object.entries(settings)) if (JSON.stringify(map.get(key)) !== JSON.stringify(value) && !(Array.isArray(value) && value.length === 0 && !map.has(key))) map.set(key, value);
 				}, origin);
 			} catch {
 				// As above.
@@ -321,13 +330,13 @@ export class DocStore {
 		for (const block of blocks) {
 			seen.add(block.id);
 			let current = block;
-			if (block.type === "note") {
+			if (hasNoteText(block)) {
 				const markdown = this.mergeFromDisk(entry, noteFilePath(block), noteFragmentName(block.id), block.id);
-				if (this.write(entry, noteFilePath(block), markdown) && entry.metas.has(block.id)) changes.push(`Edited ${titleFromMarkdown(markdown, "") || "note"}`);
+				if (this.write(entry, noteFilePath(block), markdown) && entry.metas.has(block.id)) changes.push(`Edited ${titleFromMarkdown(markdown, "") || block.type}`);
 				// The first line is kept as the note's title in its metadata file and in the offline copy, but never
 				// written back into the live block: a block is one value in the document, so a write from here
 				// would race with (and could undo) someone moving or resizing it at the same moment.
-				const title = titleFromMarkdown(markdown, "");
+				const title = block.type === "spec" ? specSummary(markdown).title : titleFromMarkdown(markdown, "");
 				if (title !== block.title) current = { ...block, title };
 			}
 			titled.push(current);
@@ -344,14 +353,14 @@ export class DocStore {
 				if (onlyGeometry) moved++;
 				else if (before.parent !== current.parent) changes.push(current.parent ? `Moved ${describe(current)} into a context` : `Moved ${describe(current)} out of a context`);
 				else if (current.type === "container" && before.type === "container" && before.links.length !== current.links.length) changes.push(`Linked blocks to ${current.title}`);
-				else if (!(current.type === "note" && before.type === "note" && before.title !== current.title)) changes.push(`Edited ${describe(current)}`);
+				else if (!(hasNoteText(current) && before.type === current.type && before.title !== current.title)) changes.push(`Edited ${describe(current)}`);
 			}
 		}
 		for (const [id, serialized] of [...entry.metas]) {
 			if (seen.has(id) || id === EDGES_FILE || id === SETTINGS_FILE) continue;
 			const gone = JSON.parse(serialized) as Block;
 			safeRemove(entry.dir, `${META_DIR}/${id}.json`);
-			if (gone.type === "note") {
+			if (hasNoteText(gone)) {
 				safeRemove(entry.dir, noteFilePath(gone));
 				entry.files.delete(noteFilePath(gone));
 			}
@@ -372,10 +381,15 @@ export class DocStore {
 			else changes.push("Edited connectors");
 		}
 		const settings = settingsMap(doc).size ? readSettings(doc) : null;
-		const settingsText = settings ? `${JSON.stringify(settings, null, 2)}\n` : null;
-		if (settingsText && entry.metas.get(SETTINGS_FILE) !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
+		// An empty list of left-out pins is not written: a board's file stays as it was before projects could leave pins out.
+		const settingsText = settings ? `${JSON.stringify(settings.excludedPins.length ? settings : { ...settings, excludedPins: undefined }, null, 2)}\n` : null;
+		const settingsBefore = entry.metas.get(SETTINGS_FILE);
+		if (settingsText && settingsBefore !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
 			entry.metas.set(SETTINGS_FILE, settingsText);
-			changes.push(`Set the layout to ${settings!.layout}`);
+			// Which setting it was: the layout, or the pinned blocks a project leaves out of its context.
+			const was = CanvasSettings.safeParse(safeJson(settingsBefore)).data ?? null;
+			if (!was || was.layout !== settings!.layout) changes.push(`Set the layout to ${settings!.layout}`);
+			else if (JSON.stringify(was.excludedPins) !== JSON.stringify(settings!.excludedPins)) changes.push("Changed which pinned blocks the project uses");
 		}
 
 		let spec: string | null = null;
@@ -390,7 +404,7 @@ export class DocStore {
 			docId: entry.id,
 			updatedAt: new Date().toISOString(),
 			blocks: titled,
-			notes: Object.fromEntries(readBlocks(doc).filter((b) => b.type === "note").map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
+			notes: Object.fromEntries(readBlocks(doc).filter(hasNoteText).map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
 			spec,
 		};
 		this.put(entry, SNAPSHOT_FILE, JSON.stringify(snapshot));
@@ -451,7 +465,7 @@ export class DocStore {
 		const entry = this.docs.get(this.key(this.ref(ref)));
 		if (!entry) return null;
 		for (const block of readBlocks(entry.doc)) {
-			if (block.type === "note" ? noteFilePath(block) === path : (block.type === "image" || block.type === "file") && block.file === path) return block.id;
+			if (hasNoteText(block) ? noteFilePath(block) === path : (block.type === "image" || block.type === "file") && block.file === path) return block.id;
 		}
 		return null;
 	}
@@ -460,7 +474,7 @@ export class DocStore {
 	private async pollFiles(entry: CanvasDoc): Promise<void> {
 		if (entry.materializeTimer) return; // our own write is pending; look again next tick
 		const { doc, dir } = entry;
-		const notes = readBlocks(doc).filter((b) => b.type === "note");
+		const notes = readBlocks(doc).filter(hasNoteText);
 		const known = new Set(notes.map((b) => noteFilePath(b)));
 
 		for (const block of notes) {
@@ -582,7 +596,7 @@ export class DocStore {
 
 	/** Heights of the notes of a canvas as their text suggests, for placing new blocks around notes that size themselves. */
 	private measure(entry: CanvasDoc): MeasureBlock {
-		return (b) => (b.type === "note" ? noteHeightFor(entry.texts.get(noteFilePath(b)) ?? "", b.w) : undefined);
+		return (b) => (hasNoteText(b) ? noteHeightFor(entry.texts.get(noteFilePath(b)) ?? "", b.w) : undefined);
 	}
 
 	/** One request from the box: checked, then carried out. */
@@ -612,7 +626,122 @@ export class DocStore {
 				return this.tree(entry, req.data);
 			case "monitor":
 				return this.monitor(entry, req.data);
+			case "spec":
+				return this.spec(entry, req.data);
+			case "prototype":
+				return this.prototype(entry, req.data);
 		}
+	}
+
+	/** Where the files a block of this canvas names are: the workspace home for every tab of a board, the project's directory in a project. */
+	private filesDir(entry: CanvasDoc): string {
+		return entry.ref.sheet && !entry.ref.container ? this.deps.dirFor({ workspaceId: entry.ref.workspaceId, container: null, sheet: null }).dir : entry.dir;
+	}
+
+	/**
+	 * `yard-canvas prototype <dir>`: the prototype block of the folder `dir`, made or brought up to its manifest
+	 * (`prototype.json`): title, the current round's screens, the earlier rounds, the sources. Every page and picture
+	 * the manifest names must be there. When the round is a new one, the comments that were sent for it become its
+	 * history (`roundArrived`); one written meanwhile stays open. The block is connected to each `links` block and
+	 * to the blocks the manifest says it was made from.
+	 */
+	private prototype(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "prototype" }>): CanvasResult {
+		const { doc } = entry;
+		const files = this.filesDir(entry);
+		const text = safeReadText(files, `${req.dir}/${PROTOTYPE_MANIFEST}`);
+		if (text === null) return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is not a file here: write the manifest first` };
+		if (text.length > 400_000) return { ok: false, error: `${req.dir}/${PROTOTYPE_MANIFEST} is too large (400 KB at most)` };
+		const parsed = parseManifest(text);
+		if (!parsed.ok) return { ok: false, error: parsed.error };
+		const view = manifestView(parsed.manifest, req.dir);
+		// What a block shows becomes a file name on the way to a browser: checked like any path on a block.
+		const screensOk = [view.screens, ...view.rounds.map((r) => r.screens)].every((list) => list.every((screen) => PrototypeScreen.safeParse(screen).success));
+		if (!screensOk) return { ok: false, error: "a page or picture path in the manifest is not a path inside the prototype's folder" };
+		const missing = view.files.filter((path) => safeRead(files, path, 1) === null);
+		if (missing.length) return { ok: false, error: `missing: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}. Render every page (yard-shot) before running this` };
+
+		const blocks = readBlocks(doc);
+		const targets = [...req.links.map((link) => ({ link, block: this.target(blocks, link) })), ...parsed.manifest.sources.blocks.map((link) => ({ link, block: blocks.find((b) => b.id === link), soft: true }))];
+		const unknown = targets.filter((t) => !t.block && !("soft" in t)).map((t) => t.link);
+		if (unknown.length) return { ok: false, error: `nothing on this canvas is ${unknown.join(", ")}` };
+		const named = req.block ? blocks.find((b) => b.id === req.block) : undefined;
+		if (req.block && named?.type !== "prototype") return { ok: false, error: `${req.block} is not a prototype block on this canvas` };
+		const existing = (named ?? blocks.find((b) => b.type === "prototype" && b.dir === req.dir)) as BlockOf<"prototype"> | undefined;
+		const measure = this.measure(entry);
+		let block: Block | null;
+		let used = 0;
+		if (existing) {
+			// Rounds the block knew that the manifest no longer lists stay viewable, the one it showed until now among them.
+			const kept = [...existing.rounds, ...(existing.round >= 1 && existing.round < view.round ? [{ round: existing.round, screens: existing.screens }] : [])];
+			const rounds = [...new Map([...kept, ...view.rounds].filter((r) => r.round < view.round).map((r) => [r.round, r])).values()].sort((a, b) => a.round - b.round).slice(-50);
+			const comments = roundArrived(existing.comments, existing.round, view.round);
+			used = comments.filter((c, i) => c.usedInRound !== existing.comments[i]?.usedInRound).length;
+			block = updateBlock(doc, existing.id, { title: view.title, dir: req.dir, round: view.round, screens: view.screens, rounds, sources: view.sources, comments } as Partial<Block>, "file");
+			if (!block) return { ok: false, error: "the block could not take this manifest" };
+		} else {
+			const w = DEFAULT_WIDTH.prototype;
+			const spot = this.place(entry, w, 220 + Math.ceil(view.screens.length / 3) * 160);
+			block = addBlock(doc, { type: "prototype", x: spot.x, y: spot.y, w, title: view.title, dir: req.dir, round: view.round, screens: view.screens, rounds: view.rounds, sources: view.sources, by: "Agent" }, "file");
+		}
+		let connected = 0;
+		for (const { block: about } of targets) if (about && about.id !== block.id && about.type !== "container" && connectBlocks(doc, block.id, about.id, { by: "Agent" }, "file")) connected++;
+		this.trackPrototypes(files);
+		return { ok: true, blockId: block.id, existing: !!existing, round: view.round, screens: view.screens.length, used, connected, ...placed(block, measure) };
+	}
+
+	/** A history repo made before prototypes existed learns to track `prototypes/`. */
+	private trackPrototypes(dir: string): void {
+		const current = safeReadText(dir, ".git/info/exclude");
+		if (current === null || current.split("\n").includes("!/prototypes")) return;
+		try {
+			safeWrite(dir, ".git/info/exclude", `${current.replace(/\n*$/, "")}\n!/prototypes\n`);
+		} catch (err) {
+			log.warn("prototype_track_failed", { error: String(err) });
+		}
+	}
+
+	/**
+	 * `yard-canvas spec <file.md> [--link <block>]…`: a spec block with that file's text, connected to the blocks it is
+	 * about. A file in `canvas/` is the block's own file from then on (a note block that already shows it becomes the
+	 * spec, in its place); the text of any other file is copied. Asked again for the same file, it only adds connectors.
+	 */
+	private spec(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "spec" }>): CanvasResult {
+		const { doc, dir } = entry;
+		const text = safeReadText(dir, req.source);
+		if (text === null) return { ok: false, error: `${req.source} is not a file here` };
+		if (text.length > 400_000) return { ok: false, error: `${req.source} is too large for a spec (400 KB at most)` };
+		const blocks = readBlocks(doc);
+		const targets = req.links.map((link) => ({ link, block: this.target(blocks, link) }));
+		const missing = targets.filter((t) => !t.block).map((t) => t.link);
+		if (missing.length) return { ok: false, error: `nothing on this canvas is ${missing.join(", ")} (a note written a moment ago appears within a few seconds)` };
+		const own = NoteFile.safeParse(req.source).success;
+		const shown = own ? blocks.find((b) => hasNoteText(b) && noteFilePath(b) === req.source) : undefined;
+		const measure = this.measure(entry);
+		const title = specSummary(text).title;
+		let block: Block | null;
+		let existing = false;
+		if (shown?.type === "spec") {
+			block = shown;
+			existing = true;
+		} else if (shown) {
+			// The note the runner made of the file a moment ago: the same block, now a spec.
+			const { h: _h, ...rest } = shown;
+			block = Block.parse({ ...rest, type: "spec", w: DEFAULT_WIDTH.spec, title, file: req.source });
+			doc.transact(() => blocksMap(doc).set(block!.id, block!), "file");
+		} else {
+			const w = DEFAULT_WIDTH.spec;
+			const spot = this.place(entry, w, Math.min(NOTE_MAX_HEIGHT, noteHeightFor(text, w)));
+			block = addBlock(doc, { type: "spec", x: spot.x, y: spot.y, w, title, ...(own ? { file: req.source } : {}), by: "Agent" }, "file");
+			const rel = noteFilePath(block);
+			applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), text, "file");
+			if (own) {
+				entry.files.set(rel, hash(text));
+				entry.texts.set(rel, text);
+			}
+		}
+		let connected = 0;
+		for (const { block: about } of targets) if (about && about.id !== block.id && connectBlocks(doc, block.id, about.id, { by: "Agent" }, "file")) connected++;
+		return { ok: true, blockId: block.id, existing, connected, ...placed(block, measure) };
 	}
 
 	/**
@@ -741,7 +870,7 @@ export class DocStore {
 
 	/** The block a request names: by id, by its note's file, or by the file it shows. */
 	private target(blocks: Block[], target: string): Block | undefined {
-		return blocks.find((b) => b.id === target) ?? blocks.find((b) => (b.type === "note" ? noteFilePath(b) === target : (b.type === "image" || b.type === "file") && b.file === target));
+		return blocks.find((b) => b.id === target) ?? blocks.find((b) => (hasNoteText(b) ? noteFilePath(b) === target : (b.type === "image" || b.type === "file") && b.file === target));
 	}
 
 	/** `yard-canvas size`: a width, and a height or none (as tall as the content). */

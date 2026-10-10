@@ -37,9 +37,11 @@
 		expanded?: boolean;
 		/** Expand / Shrink. */
 		ontogglefull?: () => void;
+		/** Where the person is, as the context line says it after "Context: " ("this project", "pinned, and what you select"). */
+		place?: string;
 	}
 
-	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull }: Props = $props();
+	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -52,14 +54,23 @@
 			if (!current.loaded) void current.load();
 		});
 	});
-	const tabList = $derived(
-		tabs.ordered.map((entry) => {
+	/** A block's log ("Open its log" on a stat or a prototype): shown in place of the chats here, as one more tab, until that tab is closed. */
+	const log = $derived(scope ? null : session.blockLog);
+	const LOG_TAB = "block-log";
+	const tabList = $derived([
+		...tabs.ordered.map((entry) => {
 			const owner = entry.owner?.name ?? "Someone";
 			const mine = entry.owner?.id === session.user.id;
 			const running = entry.status === "running";
 			return { id: entry.id, label: mine ? (entry.title ?? "New chat") : owner, title: entry.title, owner: mine ? session.user.name : owner, ownerId: entry.owner?.id ?? entry.id, mine, running, from: entry.forkedFrom ? (entry.forkedFrom.owner?.name ?? "someone") : null, closable: mine && !running };
 		}),
-	);
+		...(log ? [{ id: LOG_TAB, label: log.title, title: `Log of ${log.title}`, owner: session.user.name, ownerId: session.user.id, mine: true, running: !!chat?.running, from: null, closable: true }] : []),
+	]);
+	function selectTab(id: string) {
+		if (id === LOG_TAB) return;
+		session.closeBlockLog();
+		tabs.select(id);
+	}
 
 	// Several chats of one's own: a new tab, closing one, and clearing the conversation shown.
 	/** There is something in the chat shown that clearing would take away. */
@@ -68,6 +79,8 @@
 	let confirming = $state<{ kind: "close" | "clear"; id: string } | null>(null);
 
 	function closeTab(id: string) {
+		// Closing a log only puts it away: the block keeps its chat.
+		if (id === LOG_TAB) return session.closeBlockLog();
 		const entry = tabs.chats.find((item) => item.id === id);
 		if (entry && entry.messages > 0) confirming = { kind: "close", id };
 		else void tabs.close(id);
@@ -328,7 +341,9 @@
 	);
 
 	const intro = $derived(
-		scope
+		log
+			? `The agent of "${log.title}". It works on this block only. What it does shows here.`
+			: scope
 			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
 			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",
 	);
@@ -398,7 +413,7 @@
 		if (!chat) return;
 		chat.draft = "";
 		for (const entry of chat.attachments) chat.removeAttachment(entry.id);
-		for (const block of chat.context) removeChip(block.id);
+		for (const block of [...chat.monitors, ...chat.context]) removeChip(block.id);
 	}
 
 	function mention(path: string) {
@@ -424,9 +439,9 @@
 	<!-- The head names the agent and holds the panel's buttons. It does not move the panel. -->
 	<div class={["flex flex-none items-center gap-1 border-b border-line py-1.5 pl-4 pr-2", sheet && "min-h-14"]} bind:clientHeight={headHeight} data-chat-header>
 		{#if chat?.running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true" data-chat-live></span>{/if}
-		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope>{scope ? "Project agent" : "Workspace agent"}</h2>
+		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={log ? `Log of ${log.title}` : scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope data-chat-log={log?.blockId}>{log ? log.title : scope ? "Project agent" : "Workspace agent"}</h2>
 		<span class="min-w-2 flex-1"></span>
-		{#if canStartOwn || canClear}
+		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
 		{#if ontogglefull}
@@ -442,13 +457,13 @@
 
 	{#if tabList.length > 1 || (canAct && tabList.length > 0)}
 		<div class="flex-none" bind:clientHeight={tabsHeight}>
-			<ChatTabs tabs={tabList} selected={tabs.selectedId} busy={tabs.working} onselect={(id) => tabs.select(id)} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
+			<ChatTabs tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
 		</div>
 	{/if}
 
 	{#if !chat}
 		<div class="flex flex-1 items-center justify-center text-fg-muted" data-chat-loading>
-			{#if tabs.error}<span class="px-[16px] text-center text-small">{tabs.error}</span>{:else}<Spinner size={12} />{/if}
+			{#if log?.error ?? tabs.error}<span class="px-[16px] text-center text-small">{log?.error ?? tabs.error}</span>{:else}<Spinner size={12} />{/if}
 		</div>
 	{:else}
 	<!-- A subagent's thread lies over the feed, which stays where it was scrolled to underneath. Some of it always shows. -->
@@ -498,11 +513,11 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={chat.context} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} onremove={removeChip} />
+			<ContextChips chips={[...chat.monitors, ...chat.context]} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
 		</div>
 		<Composer
 			value={chat.draft}
-			placeholder={blocked ? "Chat is read-only" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
+			placeholder={blocked ? "Chat is read-only" : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : null}

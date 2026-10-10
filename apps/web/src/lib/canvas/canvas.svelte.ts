@@ -28,6 +28,7 @@ import {
 	isGroupable,
 	isMonitorBlock,
 	isOnCanvas,
+	isThinEdge,
 	moveBlocks,
 	noteFragmentName,
 	organize,
@@ -65,6 +66,10 @@ import type { CanvasHost, CanvasPerson, CanvasProject, CanvasSheet, LinkPreviewI
 import { projectBadge, truncate } from "./project-badge.ts";
 import { MirrorSources, type MirrorView } from "./mirrors.svelte.ts";
 import { MonitorBlocks } from "./monitor-blocks.svelte.ts";
+import { SpecBlocks } from "./spec-blocks.svelte.ts";
+import { BlockChats } from "./block-chats.svelte.ts";
+import { StatBlocks } from "./stat-blocks.svelte.ts";
+import { PrototypeBlocks } from "./prototype-blocks.svelte.ts";
 import type { NoteDropHook } from "./note-dnd.ts";
 import { nextUndo, type TimelineCommit } from "./timeline.ts";
 import { loadViewport, saveViewport } from "./viewport-memory.ts";
@@ -422,12 +427,26 @@ export class CanvasState {
 	readonly mirrors: MirrorSources;
 	/** The flow, cron, insight and environment blocks: adding them, what they show, their connectors. */
 	readonly monitors: MonitorBlocks = new MonitorBlocks(this);
+	/** The spec blocks: adding them, the blocks they are about, the panel one opens in, the project one mirrors. */
+	readonly specs: SpecBlocks;
+	/** The chats of blocks an agent works on (stats, prototypes): whether it works, what it is doing, its log. */
+	readonly blockChats: BlockChats;
+	/** The stat blocks: their queries and answers, the form that adds one, what their menu does. */
+	readonly stats: StatBlocks;
+	/** The prototypes of this canvas: their galleries, the review, comments, and their screens as chat context. */
+	readonly prototypes: PrototypeBlocks;
+	/** Asked of the toolbar from outside the canvas (a step of Quick start): the repository picker opens. The canvas page clears it. */
+	toolRequest = $state<"repo" | null>(null);
 	/** "Show on sheet…": the sheets menu, for these blocks, hanging from `anchor`. */
 	sheetMenu = $state.raw<{ ids: string[]; anchor: HTMLElement } | null>(null);
 
 	constructor(host: CanvasHost) {
 		this.host = host;
 		this.mirrors = new MirrorSources(host.socket, () => host.sheets);
+		this.specs = new SpecBlocks(this);
+		this.blockChats = new BlockChats(this);
+		this.stats = new StatBlocks(this);
+		this.prototypes = new PrototypeBlocks(this);
 		this.comments = new CommentsState(host.workspaceId, host.container);
 		this.#stopComments = this.comments.start();
 		this.#detach = host.attach?.(this) ?? null;
@@ -1015,6 +1034,17 @@ export class CanvasState {
 		return this.doc.getXmlFragment(noteFragmentName(blockId));
 	}
 
+	/** The text of a note or a draft spec as Markdown, read again whenever the document changes. */
+	noteMarkdown(blockId: string): string {
+		void this.#textRevision;
+		try {
+			return fragmentToMarkdown(this.noteFragment(blockId));
+		} catch {
+			// An empty or half-synced text.
+			return "";
+		}
+	}
+
 	/** Lets a block drag end inside a note instead of on the canvas. Set by `note-dnd.ts`, which has the rest of it. */
 	noteDrop: NoteDropHook | null = null;
 
@@ -1123,6 +1153,9 @@ export class CanvasState {
 		// The note's own first line; the title stored on the block is only what it was when the note was created.
 		if (block.type === "note") return this.notePreview(block.id).title || plainLine(block.title) || "Note";
 		if (block.type === "mirror") return this.mirrors.titleOf(block);
+		if (block.type === "spec") return this.specs.titleOf(block);
+		if (block.type === "stat") return this.stats.titleOf(block);
+		if (block.type === "prototype") return this.prototypes.titleOf(block);
 		if (isMonitorBlock(block)) return this.monitors.titleOf(block) ?? blockTitle(block);
 		return blockTitle(block);
 	}
@@ -1226,8 +1259,13 @@ export class CanvasState {
 			const to = this.byId.get(edge.to);
 			if (!from || !to) continue;
 			if (edge.kind === "source") out.push({ id: edge.id, kind: edge.kind, d: sourceEdgePath(this.rectOf(from), this.rectOf(to)) });
+			// A connector that starts at a spec or a prototype says "this is about that": thin, without a label.
+			else if (isThinEdge(from, to) || to.type === "spec") out.push({ id: edge.id, kind: edge.kind, thin: true, ...linkEdgePath(this.rectOf(from), this.rectOf(to)) });
 			else out.push({ id: edge.id, kind: edge.kind, label: edge.label, ...linkEdgePath(this.rectOf(from), this.rectOf(to)) });
 		}
+		// A connector being dragged out of a spec block.
+		const pending = this.specs.pendingEdge;
+		if (pending) out.push(pending);
 		return out;
 	});
 
@@ -1459,6 +1497,11 @@ export class CanvasState {
 		return !!this.host.container && !!this.host.takeIntoWorkspace && !block.parent && !block.origin && isGroupable(block);
 	}
 
+	/** A block of a project's document that "Take into workspace" would take: made in the project, not linked from a board. The project page offers it per row. */
+	canTake(block: Block): boolean {
+		return this.#takeable(block);
+	}
+
 	/** The selected blocks "Take into workspace" would take. */
 	readonly takeableSelection = $derived(this.selectedBlocks.filter((block) => this.#takeable(block)));
 
@@ -1570,6 +1613,17 @@ export class CanvasState {
 			case "note":
 				// A note is written in the pane beside the canvas, never on the canvas itself.
 				return [expand(edit ? "Edit" : "Expand"), ask, ...more, ...del];
+			case "prototype":
+				// Its own actions (Refine, Create spec, Start work) are in its footer; the bar only opens, asks and deletes.
+				return [{ id: "expand", label: "Open review", icon: "expand" }, ask, ...more, ...del];
+			case "stat":
+				// A stat is changed from its menu: the question, the query, how it is drawn, when it runs.
+				return this.stats.actions(block, { ask, more, del });
+			case "spec": {
+				// A spec opens in its panel; the one next step (Write spec, or its project) is on the block itself.
+				const project = this.specs.projectOf(block);
+				return [{ id: "expand", label: "Open spec", icon: "expand" }, ask, ...(project ? [{ id: "open-project", label: "Open project", overflow: true } satisfies BlockAction] : edit && this.host.writeSpec ? [{ id: "write-spec", label: "Write spec", overflow: true } satisfies BlockAction] : []), ...more, ...del];
+			}
 			default:
 				return [expand(), ask, ...more, ...del];
 		}
@@ -1649,7 +1703,10 @@ export class CanvasState {
 	runAction(blockId: string, action: string, anchor?: HTMLElement): void {
 		const block = this.byId.get(blockId);
 		if (!block) return;
+		// A stat's own entries; its "Show as" and "Refresh" menus hang where the block's menu was.
+		const from = anchor ?? this.blockMenu?.anchor;
 		if (action !== "more" && action !== "link" && action !== "show-on-sheet") this.blockMenu = null;
+		if (block.type === "stat" && this.stats.runAction(block, action, from)) return;
 		switch (action) {
 			case "more":
 				this.blockMenu = this.blockMenu?.blockId === blockId || !anchor ? null : { blockId, anchor };
@@ -1727,7 +1784,8 @@ export class CanvasState {
 			case "fit":
 				return this.fitFrame(blockId);
 			case "spec":
-				return this.host.createSpec([block]);
+				// On a board: a spec block next to the frame, linked to it. A project's canvas has no spec blocks.
+				return this.host.container ? this.host.createSpec([block]) : void this.specs.createFrom([block]);
 			case "unlink":
 				this.select([]);
 				return void this.host.unlinkBlock?.(blockId).then(
@@ -1742,6 +1800,14 @@ export class CanvasState {
 			case "run-flow":
 				if (block.type === "flow") void this.monitors.run(block);
 				return;
+			case "write-spec":
+				if (block.type === "spec") this.host.writeSpec?.(block, this.specs.linksOf(block.id));
+				return;
+			case "open-project": {
+				const project = block.type === "spec" ? this.specs.projectOf(block) : null;
+				if (project) this.host.openContainer(project.id, project.slug);
+				return;
+			}
 		}
 	}
 
@@ -1759,6 +1825,10 @@ export class CanvasState {
 		if (!block) return;
 		switch (block.type) {
 			case "note":
+				return this.expand(blockId);
+			case "spec":
+				return this.specs.open(blockId);
+			case "prototype":
 				return this.expand(blockId);
 			case "link":
 				// A page shown in the block opens larger beside the canvas; a card opens its address in a new tab.
@@ -1793,10 +1863,14 @@ export class CanvasState {
 		if (this.readOnly || block?.type !== "link" || (block.view ?? "card") === view) return;
 		const patch: Partial<BlockOf<"link">> =
 			view === "web" ? { view, w: Math.max(block.w, WEB_VIEW_SIZE.w), h: Math.max(block.h ?? 0, WEB_VIEW_SIZE.h) } : { view: undefined, h: undefined };
+		// The page takes more room than its card did. Where that would lie over its neighbours (which could then not be
+		// pressed), the block goes to the free place nearest to where it is; with room around it, it stays.
+		const spot = view === "web" && !block.parent ? this.#spot(patch.w ?? block.w, patch.h ?? WEB_VIEW_SIZE.h, undefined, { x: block.x, y: block.y }, new Set([blockId])) : null;
+		if (spot && (spot.x !== block.x || spot.y !== block.y)) Object.assign(patch, spot);
 		if (!this.#edit((doc) => void updateBlock(doc, blockId, patch as Partial<Block>, this.#origin), view === "web" ? "show page" : "show card")) return;
 		if (view !== "web") return;
-		// The page takes more room than its card did: what it took is brought into view.
-		if (!block.parent) this.#reveal({ x: block.x, y: block.y, w: patch.w ?? block.w, h: patch.h ?? WEB_VIEW_SIZE.h });
+		// What it took is brought into view.
+		if (!block.parent) this.#reveal({ x: spot?.x ?? block.x, y: spot?.y ?? block.y, w: patch.w ?? block.w, h: patch.h ?? WEB_VIEW_SIZE.h });
 		if (block.frameable === undefined) void this.previewLink(blockId);
 	}
 
@@ -1837,11 +1911,23 @@ export class CanvasState {
 	// ── Selection, modes, editing ──────────────────────────────────────────
 
 	select(ids: Iterable<string>): void {
-		const next = new Set(ids);
-		if (next.size === this.selection.size && [...next].every((id) => this.selection.has(id))) return;
+		// A screen of a prototype picked as chat context travels as `<block>#<screen>`: the block is what is selected.
+		const screens = [...this.prototypes.picked.entries()];
+		const next = new Set(this.prototypes.adopt(ids));
+		if (next.size === this.selection.size && [...next].every((id) => this.selection.has(id))) {
+			// The same blocks, but other screens of a prototype among them: the chat's context changed all the same.
+			const now = this.prototypes.picked;
+			if (screens.length !== now.size || screens.some(([id, set]) => now.get(id) !== set)) this.announceSelection();
+			return;
+		}
 		this.selection = next;
-		this.host.selectionChanged(this.selectedBlocks);
+		this.announceSelection();
 		this.#presence();
+	}
+
+	/** Tells the page what is selected, for the chat's context: a prototype with screens picked stands as those screens. */
+	announceSelection(): void {
+		this.host.selectionChanged(this.prototypes.contextBlocks(this.selectedBlocks));
 	}
 
 	toggle(id: string): void {
@@ -1867,6 +1953,19 @@ export class CanvasState {
 		if (!block) return;
 		if (block.type === "repo" || block.type === "code") return this.openRepo(blockId);
 		if (block.type === "setup" || block.type === "chatlog" || block.type === "container" || block.type === "context") return;
+		// A spec opens in its own panel, with its links and its actions.
+		if (block.type === "spec") {
+			this.prototypes.close();
+			this.select([blockId]);
+			return this.specs.open(blockId);
+		}
+		// A prototype opens into its review, over the board.
+		if (block.type === "prototype") {
+			if (!this.selection.has(blockId)) this.select([blockId]);
+			return this.prototypes.open(blockId);
+		}
+		this.specs.close();
+		this.prototypes.close();
 		this.select([blockId]);
 		this.expandedId = blockId;
 		this.expandedFocus = null;
@@ -2065,6 +2164,9 @@ export class CanvasState {
 		}, label);
 		if (!ok || !block) return null;
 		this.select([(block as Block).id]);
+		// The nearest free place can be past the edge of a crowded view: a block that was not put at a point is brought
+		// into view, with the room its action bar takes above it.
+		if (!at && !(block as Block).parent && this.size.w > 0) this.#reveal(this.rectOf(block));
 		return block;
 	}
 
@@ -2397,6 +2499,8 @@ export class CanvasState {
 		const pending = this.pendingDelete;
 		this.pendingDelete = null;
 		if (!pending) return;
+		// A stat's query and answers go with its block.
+		this.stats.deleteCards(pending.ids.flatMap((id) => this.byId.get(id) ?? []));
 		this.deleteBlocks(pending.ids);
 		if (withMonitors && pending.monitors.length) void this.monitors.deleteMonitors(pending.monitors);
 	}
@@ -3166,9 +3270,20 @@ export class CanvasState {
 		});
 	});
 
+	/**
+	 * A plain press on a block (no drag, no Shift): a spec opens, and while a spec waits for a block to link
+	 * ("Link a block"), the block pressed is linked to it.
+	 */
+	pressed(blockId: string): void {
+		this.specs.pressed(blockId);
+	}
+
 	destroy(): void {
 		if (this.#placed) saveViewport(this.#placed, this.viewport, this.size);
 		this.mirrors.destroy();
+		this.specs.destroy();
+		this.stats.destroy();
+		this.blockChats.destroy();
 		this.#stopComments();
 		this.#detach?.();
 		this.#detach = null;

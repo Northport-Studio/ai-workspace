@@ -22,6 +22,14 @@ import Monitors from "./sections/Monitors.svelte";
 import { covers as monitorsCovers } from "./sections/monitors.covers.ts";
 import StatusSection from "./sections/Status.svelte";
 import { covers as statusCovers } from "./sections/status.covers.ts";
+import Navigation from "./sections/Navigation.svelte";
+import { covers as navigationCovers } from "./sections/navigation.covers.ts";
+import Specs from "./sections/Specs.svelte";
+import { covers as specsCovers } from "./sections/specs.covers.ts";
+import Stats from "./sections/Stats.svelte";
+import { covers as statsCovers } from "./sections/stats.covers.ts";
+import Prototypes from "./sections/Prototypes.svelte";
+import { covers as prototypesCovers } from "./sections/prototypes.covers.ts";
 
 export interface CatalogSection {
 	id: string;
@@ -43,6 +51,10 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "conflicts", title: "Conflicts", blurb: "Two changes to one file that could not be merged: the list, a clash shown against where both started, and pictures side by side.", component: Conflicts, covers: conflictsCovers },
 	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", component: Settings, covers: settingsCovers },
 	{ id: "apps", title: "Apps", blurb: "A project's apps on a runner with hosting: a row per app, its logs, the data browser and env values.", component: Apps, covers: appsCovers },
-	{ id: "monitors", title: "Monitors", blurb: "Flows, cron monitors, insights and environments: the flow editor's parts, a run's steps, ping snippets, charts and the monitor blocks of the board.", component: Monitors, covers: monitorsCovers },
+	{ id: "monitors", title: "Monitors", blurb: "Flows, cron monitors and environments: the flow editor's parts, a run's steps, ping snippets, charts and the monitor blocks of the board.", component: Monitors, covers: monitorsCovers },
 	{ id: "status", title: "Status pages", blurb: "The public status page: the overall banner, a component with its 90 days of checks, incidents and maintenance.", component: StatusSection, covers: statusCovers },
+	{ id: "navigation", title: "Navigation and lists", blurb: "The workspace's one sidebar, a phone's places, and blocks as a list: a tab's list view, the sidebar's outline and the Pinned page.", component: Navigation, covers: navigationCovers },
+	{ id: "specs", title: "Specs and adding", blurb: "A spec as a block on a board, opened in its panel, the thin lines to the blocks it is about, and the one Add menu.", component: Specs, covers: specsCovers },
+	{ id: "stats", title: "Stats and Quick start", blurb: "A stat as a block on a board in each of its states, the form that adds one, and the rows of the Quick start guide.", component: Stats, covers: statsCovers },
+	{ id: "prototypes", title: "Prototypes", blurb: "A prototype as a block on a board: its gallery of screens in each state, the review it opens into, and the form that starts one.", component: Prototypes, covers: prototypesCovers },
 ];

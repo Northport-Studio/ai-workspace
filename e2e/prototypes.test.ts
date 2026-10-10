@@ -1,0 +1,239 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { byId, journey, keepShot, openCanvas, selectionOf, TOP, WIDE } from "./helpers.ts";
+
+/**
+ * A prototype, from a selection to a project: "Prototype" on a selected block puts a prototype block on the tab that
+ * shows Working and then a gallery of screens (the scripted agent writes a tiny first round and runs
+ * `yard-canvas prototype`); its files are in Files; a comment on one screen survives a reload; "Refine" makes round 2,
+ * where the comment is history and no longer counted, the other screen is unchanged and round 1 can still be looked
+ * at; the primary button is then "Create spec", which makes a spec that shows the screens; and "Start work" gives a
+ * project the pages.
+ */
+let e2e: E2E;
+let alex: Page;
+let brief = "";
+let proto = "";
+
+type Ctr = { id: string; slug: string; title: string; status: string; links: string[]; instructions: string };
+const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`)).containers;
+const T = { timeout: 15_000 };
+const DIR = "prototypes/bulk-select-in-the-asset-library";
+const bar = (page: Page) => page.locator("[data-canvas-selection-bar]");
+const block = () => byId(alex, proto).locator("[data-prototype-block]");
+const review = () => alex.locator("[data-prototype-review]");
+const state = () => block().getAttribute("data-prototype-state");
+const loaded = (img: ReturnType<Page["locator"]>) => img.evaluate((el) => (el as HTMLImageElement).naturalWidth).catch(() => 0);
+const file = (path: string, container?: string) => e2e.api<{ content: string }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?${container ? `scope=container&container=${container}` : "scope=workspace"}&path=${encodeURIComponent(path)}`);
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	alex = await openCanvas(e2e, "alex", WIDE);
+	brief = e2e.seeded.blocks!.brief;
+}, 120_000);
+afterAll(() => e2e?.stop());
+
+describe("prototypes", () => {
+	test(
+		"Prototype on a selection: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
+		journey("prototype-make", () => [alex], async () => {
+			await byId(alex, brief).locator("[data-note-head]").click();
+			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
+			const before = await alex.locator(TOP).count();
+			await bar(alex).getByRole("button", { name: "Prototype", exact: true }).click();
+			// The small form: what to mock, the page it starts from, and the phone size.
+			const form = alex.locator("[data-add-prototype] [data-prototype-form]");
+			await form.waitFor(T);
+			expect(await form.locator("[data-prototype-form-blocks]").innerText()).toContain("the selected block");
+			await form.locator("[data-prototype-form-what] textarea").fill("Bulk select in the asset library");
+			await form.locator("[data-prototype-form-from] input").fill("app.northport.dev/assets");
+			await form.getByRole("button", { name: "Make the prototype" }).click();
+
+			await until("the prototype block is on the board", () => alex.locator(TOP).count(), (n) => n === before + 1);
+			proto = (await alex.locator(`${TOP}:has([data-prototype-block])`).getAttribute("data-bid"))!;
+			// At once: Working, with what was asked for, its log, and a thin line to the block it is made from.
+			await until("the block is working", state, (s) => s === "working");
+			expect(await block().locator("[data-prototype-request]").innerText()).toContain("Bulk select in the asset library");
+			expect(await block().locator("[data-prototype-log]").count()).toBe(1);
+			expect(await block().locator("[data-prototype-actions]").count()).toBe(0);
+			await until("a thin line to the note", () => alex.locator("[data-edge='thin']").count(), (n) => n >= 1);
+			await keepShot(alex, "impl-prototype-working");
+
+			// Then the gallery: the capture of the page as it is, and two screens, as pictures that load.
+			await until("the gallery", state, (s) => s === "ready", 90_000);
+			expect(await block().getAttribute("data-prototype-round")).toBe("1");
+			expect(await block().locator("[data-prototype-screen]").evaluateAll((els) => els.map((el) => el.getAttribute("data-prototype-screen")))).toEqual(["today", "selecting", "bulk-bar"]);
+			await until("the pictures load", () => loaded(block().locator("[data-prototype-screen='bulk-bar'] img")), (w) => w > 0, 20_000);
+			expect((await block().locator("[data-prototype-folder]").innerText()).replace(/\s+/g, " ")).toContain(`${DIR}/round-1`);
+			// No comment yet: the one primary button is Create spec, Start work is beside it, and there is no Refine.
+			const actions = block().locator("[data-prototype-actions] button");
+			expect(await actions.evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Start work", "Create spec"]);
+			// No verdicts anywhere on it.
+			expect(await block().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
+
+			// The pages and pictures are files of the workspace, under prototypes/<slug>/round-1/, and Files shows them.
+			expect((await file(`${DIR}/round-1/bulk-bar.html`)).content).toContain("Bulk bar");
+			expect((await file(`${DIR}/prototype.json`)).content).toContain('"round": 1');
+			await block().locator("[data-prototype-folder-open]").click();
+			await alex.waitForURL(/\/files\?/, T);
+			await alex.locator(`[data-workbench-tree] [data-file-row="${DIR}/round-1/bulk-bar.html"]`).waitFor({ timeout: 20_000 });
+			await alex.locator(`[data-workbench-tree] [data-file-row="${DIR}/round-1/shots"]`).waitFor(T);
+			await alex.goBack();
+			await byId(alex, proto).waitFor(T);
+		}),
+		180_000,
+	);
+
+	test(
+		"a comment on one screen is counted on the block, is still there after a reload, and makes Refine the primary button; its log opens as the chat, about this prototype",
+		journey("prototype-comment", () => [alex], async () => {
+			await until("the gallery again", state, (s) => s === "ready", 30_000);
+			await block().locator("[data-prototype-open]").click();
+			await review().waitFor(T);
+			// The list of screens, the open one large with its page, and a field to comment. No approve or reject.
+			expect(await review().locator("[data-prototype-review-list] [data-prototype-review-screen]").count()).toBe(3);
+			await review().locator("[data-prototype-review-screen='bulk-bar']").click();
+			await until("the open screen", () => review().locator("[data-prototype-screen-title]").innerText(), (text) => text.trim() === "Bulk bar");
+			expect((await review().locator("[data-prototype-page]").innerText()).trim()).toBe(`${DIR}/round-1/bulk-bar.html`);
+			expect(await review().locator("[data-prototype-page-open]").getAttribute("target")).toBe("_blank");
+			expect(await review().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
+			await review().locator("[data-prototype-add] textarea").fill("Say how many assets are selected.");
+			await review().locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
+			await until("the comment is listed", () => review().locator("[data-prototype-comments] [data-prototype-comment]").count(), (n) => n === 1);
+			expect((await review().locator("[data-prototype-comment] [data-prototype-comment-text]").innerText()).trim()).toBe("Say how many assets are selected.");
+			// The author can edit their own.
+			await review().locator("[data-prototype-comment-edit]").click();
+			await review().locator("[data-prototype-comment] textarea").fill("Say how many assets are selected, e.g. 3 selected.");
+			await review().locator("[data-prototype-comment]").getByRole("button", { name: "Save" }).click();
+			await until("the edit", () => review().locator("[data-prototype-comment-text]").innerText(), (text) => text.includes("3 selected"));
+			expect(await review().locator("[data-prototype-review-screen='bulk-bar'] [data-prototype-review-count]").getAttribute("data-prototype-review-count")).toBe("1");
+			expect(await review().locator("[data-prototype-actions]").getByRole("button", { name: "Refine with 1 comment" }).count()).toBe(1);
+			await keepShot(alex, "impl-prototype-review");
+			await review().locator("[data-prototype-review-close]").click();
+			await review().waitFor({ state: "detached", ...T });
+
+			// On the block: the count on the screen, the start of the comment, and Refine as the one primary button.
+			expect(await block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments")).toBe("1");
+			expect(await block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-newest]").innerText()).toContain("Say how many assets");
+			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Create spec", "Start work", "Refine with 1 comment"]);
+			await keepShot(alex, "impl-prototype-gallery");
+
+			// Comments are on the block: a reload shows the same.
+			await alex.reload();
+			await byId(alex, proto).waitFor(T);
+			await until("the comment after a reload", () => block().locator("[data-prototype-screen='bulk-bar'] [data-prototype-screen-comments]").getAttribute("data-prototype-screen-comments").catch(() => null), (n) => n === "1", 20_000);
+			await until("Refine after a reload", () => block().locator("[data-prototype-actions]").getByRole("button", { name: "Refine with 1 comment" }).count(), (n) => n === 1);
+
+			// "Open its log": the block's own chat in the chat panel, with what was asked and what the agent did; its context line says so.
+			await block().locator("[data-prototype-log]").click();
+			await until("the log", () => alex.locator("[data-sidebar='right']").innerText().catch(() => ""), (text) => text.includes("Make a prototype: Bulk select in the asset library") && text.includes("Round 1 is in"), 20_000);
+			expect(await alex.locator("[data-sidebar='right']").innerText()).toContain("Context: this prototype");
+		}),
+		120_000,
+	);
+
+	test(
+		"Refine sends the open comment and makes round 2: the comment is history under Used for round 2 and no longer counted, the other screen is unchanged, round 1 can still be looked at, and the primary button is Create spec",
+		journey("prototype-refine", () => [alex], async () => {
+			await block().locator("[data-prototype-actions]").getByRole("button", { name: "Refine with 1 comment" }).click();
+			// Working meanwhile; the round it has stays on the block until the new one is in.
+			await until("working on the refine", state, (s) => s === "working");
+			expect(await block().locator("[data-prototype-screen]").count()).toBe(3);
+			expect(await block().locator("[data-prototype-actions]").count()).toBe(0);
+			await until("round 2", () => block().getAttribute("data-prototype-round"), (n) => n === "2", 90_000);
+			await until("the agent is done", state, (s) => s === "ready", 30_000);
+			// One message went to the agent, with the comment under its screen and page.
+			await until("the refine message in the log", () => alex.locator("[data-sidebar='right']").innerText().catch(() => ""), (text) => text.includes("Refine the prototype") && text.includes("Say how many assets are selected"), 20_000);
+
+			// The comment was used: not counted on the block, and nothing left to refine.
+			expect(await block().locator("[data-prototype-screen-comments]").count()).toBe(0);
+			expect(await block().locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Start work", "Create spec"]);
+			expect((await block().locator("[data-prototype-folder]").innerText()).replace(/\s+/g, " ")).toContain(`${DIR}/round-2`);
+			// The screen without a comment is unchanged (the same page), the commented one was reworked.
+			expect((await file(`${DIR}/round-2/selecting.html`)).content).toBe((await file(`${DIR}/round-1/selecting.html`)).content);
+			expect((await file(`${DIR}/round-2/bulk-bar.html`)).content).toContain("Reworked for round 2");
+
+			// In the review: the comment is history on its screen, folded under "Used for round 2".
+			await block().locator("[data-prototype-open]").click();
+			await review().waitFor(T);
+			await review().locator("[data-prototype-review-screen='bulk-bar']").click();
+			await until("its history", () => review().locator("[data-prototype-used='2']").count(), (n) => n === 1);
+			expect(await review().locator("[data-prototype-open-count]").getAttribute("data-prototype-open-count")).toBe("0");
+			expect((await review().locator("[data-prototype-used='2'] summary").innerText()).replace(/\s+/g, " ")).toContain("Used for round 2");
+			await review().locator("[data-prototype-used='2'] summary").click();
+			expect(await review().locator("[data-prototype-used='2'] [data-comment-state='used']").innerText()).toContain("3 selected");
+			await keepShot(alex, "impl-prototype-review-round-2");
+			if (process.env.YARD_E2E_SHOTS) {
+				// The same review on a phone: one column.
+				await alex.setViewportSize({ width: 390, height: 844 });
+				await alex.locator("[data-prototype-review='narrow']").waitFor(T);
+				await keepShot(alex, "impl-prototype-review-phone");
+				await alex.setViewportSize(WIDE);
+				await alex.locator("[data-prototype-review='wide']").waitFor(T);
+			}
+			// Round 1 is still there, read-only, with its own pages.
+			await review().getByRole("tab", { name: "Round 1" }).click();
+			await until("round 1", () => review().getAttribute("data-prototype-review-round"), (n) => n === "1");
+			expect((await review().locator("[data-prototype-page]").innerText()).trim()).toBe(`${DIR}/round-1/bulk-bar.html`);
+			expect(await review().locator("[data-prototype-readonly]").count()).toBe(1);
+			expect(await review().locator("[data-prototype-add]").count()).toBe(0);
+			await until("round 1's picture", () => loaded(review().locator("[data-prototype-review-body] img").first()), (w) => w > 0, 20_000);
+			await review().getByRole("button", { name: "Back to round 2" }).click();
+			await until("round 2 again", () => review().getAttribute("data-prototype-review-round"), (n) => n === "2");
+		}),
+		180_000,
+	);
+
+	test(
+		"Create spec makes a spec block joined to the prototype that shows the screens of the round and names the folder; Start work gives a project the pages and the open comments",
+		journey("prototype-spec-start", () => [alex], async () => {
+			// A comment that is still open when work starts.
+			await review().locator("[data-prototype-review-screen='selecting']").click();
+			await review().locator("[data-prototype-add] textarea").fill("Show the count here too.");
+			await review().locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
+			await until("the comment", () => review().locator("[data-prototype-comments] [data-prototype-comment]").count(), (n) => n === 1);
+
+			const specs = await alex.locator("[data-spec-block]").count();
+			await review().locator("[data-prototype-actions]").getByRole("button", { name: "Create spec" }).click();
+			const panel = alex.locator("[data-spec-panel]");
+			await panel.waitFor(T);
+			await until("a spec block", () => alex.locator("[data-spec-block]").count(), (n) => n === specs + 1);
+			expect(await review().count()).toBe(0);
+			// It is about the prototype and what the prototype was made from.
+			await until("its links", () => panel.locator("[data-spec-link]").count(), (n) => n === 2);
+			expect(await panel.locator(`[data-spec-link='${proto}']`).count()).toBe(1);
+			expect(await panel.locator(`[data-spec-link='${brief}']`).count()).toBe(1);
+			// Its text starts with the screens of round 2 as pictures, each with its open comments, and names the folder.
+			const editor = panel.locator("[data-spec-editor] .ProseMirror");
+			await until("the spec's text", () => editor.innerText().catch(() => ""), (text) => text.includes(`${DIR}/round-2/`) && text.includes("Show the count here too."), 20_000);
+			expect(await editor.locator("img").count()).toBe(3);
+			await until("a screen in the spec", () => loaded(editor.locator("img").nth(2)), (w) => w > 0, 20_000);
+			await keepShot(alex, "impl-prototype-spec");
+			await panel.locator("[data-spec-close]").click();
+			await panel.waitFor({ state: "detached", ...T });
+
+			// "Start work" on the prototype: one line is asked, and the project has the pages.
+			const before = await containers();
+			await byId(alex, proto).locator("[data-prototype-actions]").getByRole("button", { name: "Start work" }).click();
+			const dialog = alex.locator("[data-dialog='create-spec'][data-spec-mode='brief']");
+			await dialog.waitFor(T);
+			await dialog.locator("[data-spec-brief] input").fill("Build bulk select as the prototype shows");
+			await dialog.getByRole("button", { name: "Start work" }).click();
+			const made = (await until("the project", containers, (list) => list.length === before.length + 1, 30_000)).find((c) => !before.some((b) => b.id === c.id))!;
+			expect(made.links).toContain(proto);
+			// Its first instructions: what was written, where the pages are, and the open comment under its screen. The used one is not sent.
+			expect(made.instructions).toContain("Build bulk select as the prototype shows");
+			expect(made.instructions).toContain(`${DIR}/round-2/`);
+			expect(made.instructions).toContain("Selecting");
+			expect(made.instructions).toContain("Show the count here too.");
+			expect(made.instructions).not.toContain("3 selected");
+			await until("the project is set up", containers, (list) => list.find((c) => c.id === made.id)?.status !== "creating", 90_000);
+			// The round's pages, assets, pictures and the manifest are in the project's directory, at the same path.
+			expect((await file(`${DIR}/round-2/bulk-bar.html`, made.slug)).content).toContain("Reworked for round 2");
+			expect((await file(`${DIR}/round-2/assets/app.css`, made.slug)).content).toContain("--accent");
+			expect((await file(`${DIR}/prototype.json`, made.slug)).content).toContain('"round": 2');
+		}),
+		240_000,
+	);
+});

@@ -443,6 +443,7 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 		} else if (g.kind === "pan" && g.tap && !g.moved) {
 			// A tap: on a block it selects it, on empty canvas it clears the selection.
 			canvas.select(g.tap.blockId ? [g.tap.blockId] : []);
+			if (g.tap.blockId) canvas.pressed(g.tap.blockId);
 		} else if (g.kind === "pan" && g.tap) {
 			// A finger that panned from a button on a block did not press it.
 			swallowClick();
@@ -457,10 +458,12 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 				canvas.dragInto(event.altKey);
 				canvas.endDrag(true);
 				swallowClick();
-			} else if (!g.shift && !g.fromControl && canvas.selection.size > 1) {
+			} else if (!g.shift && !g.fromControl) {
 				// A plain click inside a multi-selection narrows it to that block. A click on a selected note only
 				// selects it: it is written in the pane a double-click (or Enter) opens.
-				canvas.select([g.blockId]);
+				if (canvas.selection.size > 1) canvas.select([g.blockId]);
+				// A spec opens with one click; a block pressed while a spec waits for one to link is linked.
+				canvas.pressed(g.blockId);
 			}
 		}
 		end();
@@ -540,7 +543,15 @@ export function canvasGestures(root: HTMLElement, canvas: CanvasState) {
 			// A focused editor claims Escape for itself, and it must still get out.
 			whileTyping: true,
 			run: () => {
-				if (canvas.expandedId) {
+				// "Link a block" is cancelled first, then the open spec closes, as an expanded block does.
+				if (canvas.specs.linkingFor) canvas.specs.linkingFor = null;
+				else if (canvas.specs.openId) {
+					canvas.specs.close();
+					focusCanvas();
+				} else if (canvas.prototypes.openId) {
+					canvas.prototypes.close();
+					focusCanvas();
+				} else if (canvas.expandedId) {
 					canvas.collapse();
 					focusCanvas();
 				} else if (hasFocus()) canvas.select([]);

@@ -3,7 +3,7 @@ import { addBlock, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
 import { buildContext, projectLinks, wantedMirrors } from "./context.ts";
-import { buildPrompt, projectMessage } from "./prompt.ts";
+import { buildPrompt, draftMonitorsInstructions, draftMonitorsMessage, projectMessage } from "./prompt.ts";
 
 function canvas() {
 	const doc = new Y.Doc();
@@ -349,5 +349,84 @@ describe("prompts", () => {
 		expect(prompt({})).toContain("this runner cannot provide it");
 		// Direct mode has no boxes to talk about.
 		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x", environment: { ...env, driver: "process" } })).not.toContain("Docker works here");
+	});
+	test("a block's own chat is told which block and tab it works for; a stat's also how to hand in its query, which never runs unapproved", () => {
+		const stat = { source: "Shop (db.northport.dev:5432/shop)", schema: '<table name="public.orders">\n  <column name="total" type="integer" nullable="false"/>\n</table>', restricted: "", approved: null, error: null };
+		const first = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "How many orders today?", block: { id: "blk_stat", type: "stat", title: "Orders today", sheetId: null, stat } });
+		expect(first).toContain("the stat block `blk_stat` (“Orders today”) on the first tab");
+		expect(first).toContain('yard insight ask --sql "<query>" --title "<short title>"');
+		expect(first).toContain("It does NOT run");
+		expect(first).toContain('<table name="public.orders">');
+		expect(first).not.toContain("<approved_query>");
+		// Not the guide for an empty workspace, even though nothing is selected and nothing was said yet.
+		expect(first).not.toContain("# A new, empty workspace");
+		const again = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "And revenue?", block: { id: "blk_stat", type: "stat", title: "Orders today", sheetId: "sht_dev", stat: { ...stat, approved: { question: "How many orders today?", title: "Orders today", sql: "select count(*) as value from orders", viz: "stat" }, error: 'column "totl" does not exist' } } });
+		expect(again).toContain("on the tab `sht_dev` (its files are under sheets/sht_dev/");
+		expect(again).toContain("<approved_query>");
+		expect(again).toContain('<last_error>\nThe approved query failed when it last ran:\ncolumn "totl" does not exist');
+		// A prototype's chat gets the block and tab, without the stat's instructions.
+		const proto = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "Refine it", block: { id: "blk_proto", type: "prototype", title: "Checkout", sheetId: null } });
+		expect(proto).toContain("the prototype block `blk_proto` (“Checkout”)");
+		expect(proto).not.toContain("yard insight ask --sql");
+		// Any other chat says nothing of it.
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# The block this chat belongs to");
+	});
+	test("on the Quick start page the agent is told the five steps, which are open, and how to do one", () => {
+		const prompt = buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "draft the monitors for me", quickStart: { repo: true, pin: false, spec: false, monitors: false, stats: false } });
+		expect(prompt).toContain("# Quick start");
+		expect(prompt).toContain("1. Put a repository on a board (done)");
+		expect(prompt).toContain("4. Draft monitors from your repositories (open)");
+		expect(prompt).toContain("yard flow create <file.json> --draft --sheet <tab>");
+		expect(prompt).toContain('yard insight add "<question>"');
+		expect(buildPrompt({ ...base, mode: "chat", context: none, history: [], message: "x" })).not.toContain("# Quick start");
+	});
+});
+
+describe("Draft monitors", () => {
+	test("the chat shows one sentence: what was asked, where it goes, and the person's own line", () => {
+		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "Dev, tab Monitors" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, on Dev, tab Monitors.");
+		expect(draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Board, tab Canvas", note: "  skip the admin routes " })).toBe("Draft monitors for api: flows, on Board, tab Canvas.\n\nskip the admin routes");
+	});
+
+	test("the instructions name the repositories, the chosen kinds and tab, and require a source for every file", () => {
+		const text = draftMonitorsInstructions({ repos: ["atlas", "atlas-infra", "atlas"], kinds: ["environment", "flow"], sheetId: "sht_monitors1", note: "  skip the admin routes " });
+		expect(text.split("\n")[0]).toBe("# Draft monitors");
+		expect(text).toContain("draft monitors for atlas, atlas-infra: flows, environments.");
+		expect(text).toContain("`repos/atlas`, `repos/atlas-infra`");
+		expect(text).toContain("`yard flow create <file.json> --draft --sheet sht_monitors1 --source <repo>:<path>`");
+		expect(text).toContain("`yard env set <environment> <NAME> <value> --create --draft --sheet sht_monitors1 --source <repo>:<path>`");
+		// Cron monitors were not asked for.
+		expect(text).not.toContain("yard cron create");
+		expect(text).toContain("one `--source <repo>:<path>` for EVERY file");
+		expect(text).toContain("Never put the value of a secret anywhere");
+		expect(text).toContain("--secret --create --draft --sheet sht_monitors1");
+		expect(text.endsWith("Follow it: skip the admin routes")).toBe(true);
+	});
+
+	test("without a tab the drafts go where the message was sent from, and all three kinds are in a fixed order", () => {
+		const text = draftMonitorsInstructions({ repos: ["api"], kinds: ["cron", "environment", "flow"], sheetId: null });
+		expect(text).toContain("`yard cron create <file.json> --draft --source <repo>:<path>`");
+		expect(text).not.toContain("--sheet");
+		expect(text.indexOf("yard flow create")).toBeLessThan(text.indexOf("yard cron create"));
+		expect(text.indexOf("yard cron create")).toBeLessThan(text.indexOf("yard env set <environment> <NAME> <value>"));
+		expect(text).not.toContain("The person added");
+	});
+
+	test("the instructions reach the agent in the turn's prompt, not in the message", () => {
+		const message = draftMonitorsMessage({ repos: ["api"], kinds: ["flow"], where: "Dev, tab Monitors" });
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message, draftMonitors: { repos: ["api"], kinds: ["flow"], sheetId: "sht_monitors1" } });
+		expect(prompt).toContain("# Draft monitors\n\nThe message below was sent from the “Draft monitors” dialog");
+		expect(prompt.indexOf("# Draft monitors\n")).toBeLessThan(prompt.indexOf("# What to do now"));
+		expect(prompt).toEndWith(`<message>\n${message}\n</message>`);
+		expect(message).not.toContain("yard flow create");
+		// Any other turn has no such section.
+		expect(buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message })).not.toContain("# Draft monitors\n");
+	});
+
+	test("every turn is told about drafts, linked files and that a project's monitors are merged by a person", () => {
+		const prompt = buildPrompt({ mode: "chat", workspaceName: "Asset library", repos: [], attachments: [], sender: "Alex", context: { refs: [], lines: [], notes: [], empty: true }, history: [], message: "check the health endpoint" });
+		expect(prompt).toContain("yard flow create <file.json> --draft");
+		expect(prompt).toContain("--source <repo>:<path>");
+		expect(prompt).toContain("a person merges it into the workspace");
 	});
 });

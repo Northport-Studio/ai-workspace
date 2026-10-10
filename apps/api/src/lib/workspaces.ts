@@ -4,6 +4,7 @@ import type { Workspace } from "@yard/shared/contract";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { boxOomKill, container, docPending, githubInstallation, org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { readQuickStart } from "./quick-start.ts";
 import { keys, RUNNER_URL_SECONDS } from "./storage.ts";
 import { runnerKind, type WorkspaceRow } from "./workspace-scope.ts";
 
@@ -88,7 +89,8 @@ export class Workspaces {
 		return { hosted, orgs };
 	}
 
-	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null): Promise<Workspace> {
+	/** `boards`: read the tabs' documents for the quick start (one workspace at a time; a list goes without). */
+	async toDto(row: WorkspaceRow, role: WorkspaceRole, runnerRow?: RunnerRow | null, opts: { boards?: boolean } = {}): Promise<Workspace> {
 		const { db, links } = this.deps;
 		const r = runnerRow === undefined ? (row.runnerId ? ((await db.select().from(runner).where(eq(runner.id, row.runnerId)))[0] ?? null) : null) : runnerRow;
 		const extra: Partial<Pick<Workspace, "repoCount" | "containerCount" | "agentWorking">> = {};
@@ -140,6 +142,7 @@ export class Workspaces {
 			head: row.head,
 			lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
 			storageConnected: !!(await this.deps.storage.resolve({ orgId: row.orgId, workspaceId: row.id })),
+			quickStart: await readQuickStart(this.deps, row, { docs: !!opts.boards }),
 			archivedAt: row.archivedAt?.toISOString() ?? null,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),

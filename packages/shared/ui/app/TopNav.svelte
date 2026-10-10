@@ -9,8 +9,8 @@
 		homeHref: string;
 		/** Organisation / workspace: two `NavMenu` switchers. */
 		switchers: Snippet;
-		/** The menus of the level you are on (`NavMenu`s): Runners, Settings, or Board, Projects, Files. */
-		menus: Snippet;
+		/** The menus of the level you are on (`NavMenu`s): Runners, Settings. A workspace has none: its places are in its sidebar. */
+		menus?: Snippet;
 		/** The same places as plain links, for the "Menu" panel on a phone. */
 		links: { label: string; href: string; count?: number; current?: boolean }[];
 		/** Search, notifications, the account; on workspace pages also who is here and Share. */
@@ -40,12 +40,16 @@
 	<nav aria-label="Organisation and workspace" class="flex min-w-0 flex-[0_1_auto] items-center gap-0.5">
 		{@render switchers()}
 	</nav>
-	<span class="mx-1 hidden h-6 w-px flex-none bg-line @3xl:block" aria-hidden="true"></span>
-	<!-- The menus keep their width; where the bar is narrow the switchers' names truncate instead, so nothing lies over search. -->
-	<nav aria-label="Sections" class="hidden flex-[1_0_auto] items-center gap-0.5 @3xl:flex">
-		{@render menus()}
-	</nav>
-	<div class="flex-1 @3xl:hidden"></div>
+	{#if menus}
+		<span class="mx-1 hidden h-6 w-px flex-none bg-line @3xl:block" aria-hidden="true"></span>
+		<!-- The menus keep their width; where the bar is narrow the switchers' names truncate instead, so nothing lies over search. -->
+		<nav aria-label="Sections" class="hidden flex-[1_0_auto] items-center gap-0.5 @3xl:flex">
+			{@render menus()}
+		</nav>
+		<div class="flex-1 @3xl:hidden"></div>
+	{:else}
+		<div class="flex-1"></div>
+	{/if}
 	<button
 		type="button"
 		class={cx("relative inline-flex h-10 flex-none items-center gap-2 rounded-control border border-line-strong px-3 text-body text-fg max-sm:h-11 max-sm:px-2.5 @3xl:hidden", menuOpen ? "bg-surface-active" : "bg-surface hover:bg-surface-hover")}

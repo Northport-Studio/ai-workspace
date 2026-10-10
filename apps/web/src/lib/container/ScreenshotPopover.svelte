@@ -20,7 +20,7 @@
 
 	async function capture(mode: "url" | "screen") {
 		if (!(await shots.capture(mode))) return;
-		toasts.show(shots.warnings.length ? "Screenshot added to the canvas, with warnings" : "Screenshot added to the canvas");
+		toasts.show(shots.warnings.length ? "Screenshot added to the project's context, with warnings" : "Screenshot added to the project's context");
 		if (!shots.warnings.length) onclose();
 	}
 </script>

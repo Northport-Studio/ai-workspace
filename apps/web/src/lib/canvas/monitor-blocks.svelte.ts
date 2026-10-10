@@ -7,7 +7,11 @@
 import { goto } from "$app/navigation";
 import { connectBlocks, disconnect, isMonitorBlock, monitorIdOf, type Block, type BlockOf, type Edge, type MonitorBlockType } from "@yard/shared/canvas";
 import { api, unwrap } from "#lib/api.ts";
+import type { CronMonitor, FlowListItem } from "@yard/shared/contract";
+import { lastRanLine } from "#lib/monitors/draft-text.ts";
+import { cronStatus, flowStatus } from "#lib/monitors/format.ts";
 import { monitorsOf, type WorkspaceMonitors } from "#lib/monitors/store.svelte.ts";
+import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
 import type { Point } from "./geometry.ts";
 
@@ -111,7 +115,7 @@ export class MonitorBlocks {
 		const source = await this.#firstSource();
 		if (!source) {
 			this.pending = null;
-			this.canvas.host.toast("An insight board needs a database to ask. Connect one under Monitors, Insights.", "default", this.canvas.host.monitorsHref ? { label: "Open Insights", run: () => void goto(`${this.canvas.host.monitorsHref}?section=insights`) } : undefined);
+			this.canvas.host.toast("An insight board needs a database to ask. Add a stat instead (Add, then Stat): its form connects one.");
 			return null;
 		}
 		return (await s.createBoard(name, source)).id;
@@ -128,6 +132,71 @@ export class MonitorBlocks {
 		return this.canvas.addMonitorBlock(input as never, at);
 	}
 
+	// ── Drafts and linked files ────────────────────────────────────────
+
+	/** The project that made a monitor and has not merged it yet, by name. */
+	projectOf(containerId: string | null | undefined): string | null {
+		return containerId ? (this.canvas.host.projects?.find((project) => project.id === containerId)?.title ?? "a project") : null;
+	}
+
+	/** "Open" on a draft's block: the monitor with "Needs you" beside it. */
+	openDraft(block: BlockOf<MonitorBlockType>): void {
+		if (block.type === "insight") return;
+		monitorUi.openDraft(block.type, monitorIdOf(block));
+	}
+
+	/** "Turn on" on a ready draft's block. */
+	async turnOn(block: BlockOf<MonitorBlockType>): Promise<void> {
+		if (block.type === "insight") return;
+		try {
+			await this.store.turnOn(block.type, monitorIdOf(block));
+		} catch (err) {
+			this.canvas.host.toast(`${this.titleOf(block) ?? "The draft"} was not turned on: ${(err as Error).message}`, "error");
+		}
+	}
+
+	/** The draft monitors with a block on this board, once each: what the line above the board counts. */
+	get drafts(): { count: number; ready: number } {
+		const s = this.store;
+		const seen = new Set<string>();
+		let count = 0;
+		let ready = 0;
+		for (const block of this.canvas.blocks) {
+			if (!isMonitorBlock(block) || block.type === "insight") continue;
+			const id = monitorIdOf(block);
+			if (seen.has(id)) continue;
+			seen.add(id);
+			const monitor = s.monitor(block.type, id);
+			if (!monitor || monitor.liveAt || monitor.containerId) continue;
+			count++;
+			if (monitor.ready) ready++;
+		}
+		return { count, ready };
+	}
+
+	/**
+	 * What the board's list says about a monitor block: a draft says so, a running one its state; a cron monitor's
+	 * quiet text is when its job last ran.
+	 */
+	listState(block: Block): { label: string; tone: "ok" | "warn" | "danger" | "info" | "neutral" } | undefined {
+		if (!isMonitorBlock(block) || block.type === "insight") return undefined;
+		const monitor = this.store.monitor(block.type, monitorIdOf(block));
+		if (!monitor) return undefined;
+		if (!monitor.liveAt) return monitor.ready ? { label: "Draft, ready", tone: "neutral" } : { label: `Draft, needs ${monitor.missing.length} ${monitor.missing.length === 1 ? "value" : "values"}`, tone: "warn" };
+		if (block.type === "flow") return flowStatus(monitor as FlowListItem, this.store.live.has(monitor.id));
+		if (block.type === "cron") return cronStatus((monitor as CronMonitor).active ? (monitor as CronMonitor).status : "paused");
+		return undefined;
+	}
+
+	listDetail(block: Block): string | undefined {
+		if (!isMonitorBlock(block) || block.type === "insight") return undefined;
+		const monitor = this.store.monitor(block.type, monitorIdOf(block));
+		if (!monitor) return undefined;
+		const changed = monitor.changedCount ? `${monitor.changedCount} linked ${monitor.changedCount === 1 ? "file" : "files"} changed` : "";
+		const last = block.type === "cron" && monitor.liveAt ? lastRanLine((monitor as CronMonitor).lastPingAt, (monitor as CronMonitor).lastDurationMs) : "";
+		return [last, changed].filter(Boolean).join(". ") || undefined;
+	}
+
 	// ── Opening and running ────────────────────────────────────────────
 
 	/** Where a block's monitor is edited. */
@@ -139,6 +208,11 @@ export class MonitorBlocks {
 	}
 
 	open(block: BlockOf<MonitorBlockType>): void {
+		// A draft opens with "Needs you" beside it; a running monitor opens its page.
+		if (block.type !== "insight") {
+			const monitor = this.store.monitor(block.type, monitorIdOf(block));
+			if (monitor && !monitor.liveAt) return this.openDraft(block);
+		}
 		const href = this.hrefOf(block);
 		if (href) void goto(href);
 	}

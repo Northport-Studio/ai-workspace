@@ -15,14 +15,17 @@
 		emptyText: string;
 		/** Pinned blocks, always in the context besides the selection: said after the chips. (With no chips, `emptyText` says it.) */
 		pinned?: number;
+		/** Where the person is, said on a line of its own above the chips: "this project", "pinned, and what you select". */
+		place?: string;
 		onremove: (id: string) => void;
 	}
 
-	let { chips, emptyText, pinned = 0, onremove }: Props = $props();
+	let { chips, emptyText, pinned = 0, place, onremove }: Props = $props();
 </script>
 
+{#if place}<p class="m-0 text-small text-fg-muted" data-context-place>Context: {place}</p>{/if}
 <div class="flex flex-wrap items-center gap-[5px]">
-	<span class="text-small text-fg-muted">Context:</span>
+	{#if !place}<span class="text-small text-fg-muted">Context:</span>{/if}
 	{#each chips as chip (chip.id)}
 		<span class="flex h-7 max-w-full items-center gap-1 rounded-control border border-line bg-surface pl-2 pr-0.5 text-small text-fg">
 			<span class="min-w-0 truncate">{chip.label}</span>

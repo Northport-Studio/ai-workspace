@@ -83,5 +83,8 @@ export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
 	cron: 190,
 	insight: 220,
 	environment: 220,
+	spec: 300,
+	prototype: 360,
+	stat: 200,
 };
 

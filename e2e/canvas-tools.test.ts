@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { organize, organizeSummary, type OrganizeItem } from "../packages/shared/src/canvas/index.ts";
 import { servePreviewFixture } from "../apps/web/scripts/preview-fixture.ts";
 import { type E2E, startE2E, until, addOnCanvas, blockAction } from "./harness.ts";
-import { boxOf, byId, caretToEnd, drag, grip, journey, layout, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
+import { boxOf, byId, caretToEnd, drag, grip, journey, layout, newProject, openCanvas, posOf, selectionOf, TOP, topCount, viewOf, WIDE } from "./helpers.ts";
 
 /**
  * The canvas's own tools, with two people on it: a note is written in the pane beside the canvas (never on the
@@ -266,7 +266,7 @@ describe("canvas tools", () => {
 	);
 
 	test(
-		"the selection bar is centred at the bottom, clear of the tools, the chat and the projects panel, never moves the tools, and has no Pin, Link to project or Group",
+		"the selection bar is centred at the bottom, clear of the tools, the chat and the projects panel, never moves the tools, and offers Pin, Create spec and one primary, Start work",
 		journey("tools-selection-bar", both, async () => {
 			await alex.keyboard.press("Escape");
 			const at = await boxOf(tools(alex));
@@ -283,10 +283,16 @@ describe("canvas tools", () => {
 			expect(area.y + area.height - (centred.y + centred.height)).toBeLessThan(40);
 			const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
 			for (const beside of ["[data-chat-window]", "[data-sidebar='left']"]) expect({ beside, apart: apart(centred, await boxOf(alex.locator(beside).first())) }).toEqual({ beside, apart: true });
-			// Several blocks can be put in a frame from here (as Ctrl+G does).
-			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-selection-action")))).toEqual(["frame"]);
+			// Pin, Prototype, "More" (an icon), Create spec, and the one primary: Start work.
 			const labels = (await alex.locator("[data-canvas-selection-bar]").getByRole("button").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
-			expect(labels).toEqual(["Frame", "Start work without a spec", "Write spec"]);
+			expect(labels).toEqual(["Pin", "Prototype", "", "Create spec", "Start work"]);
+			// Several blocks can be put in a frame from its "More" menu (as Ctrl+G does).
+			await alex.locator("[data-canvas-selection-bar] [data-selection-more]").click();
+			const more = alex.getByRole("menu", { name: "More for the selection" });
+			await more.waitFor({ timeout: 5000 });
+			expect(await more.locator("[data-selection-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-selection-action")))).toEqual(["frame"]);
+			await alex.keyboard.press("Escape");
+			await more.waitFor({ state: "detached", timeout: 5000 });
 			// The toolbar row above the canvas: cursor mode at its left, zoom at its right.
 			const modeBox = await boxOf(alex.getByRole("radiogroup", { name: "Cursor mode" }));
 			expect(modeBox.x + modeBox.width / 2).toBeLessThan(area.x + area.width / 2);
@@ -380,7 +386,7 @@ describe("canvas tools", () => {
 			const menu = alex.getByRole("menu", { name: "Canvas" });
 			await menu.waitFor({ timeout: 5000 });
 			// The same Add entries as the toolbar's Add menu, in the same order.
-			expect(await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => (item.querySelector("[data-canvas-command]")?.firstChild?.textContent ?? item.textContent ?? "").trim()))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Flow…", "Cron monitor…", "Insight…", "Environment…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
+			expect(await menu.getByRole("menuitem").evaluateAll((items) => items.map((item) => (item.querySelector("[data-canvas-command]")?.firstChild?.textContent ?? item.textContent ?? "").trim()))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Spec", "Flow…", "Cron monitor…", "Insight…", "Environment…", "Organize…", expect.stringMatching(/^Undo move/), expect.stringMatching(/^Redo/), "Select all", "Fit to screen"]);
 			await menu.getByRole("menuitem", { name: "Organize…" }).click();
 			const dialog = alex.locator("[data-dialog='organize']");
 			await dialog.getByRole("radio", { name: /By proximity/ }).click();
@@ -676,9 +682,9 @@ describe("canvas tools", () => {
 			await blockAction(bar, "Pin");
 			for (const page of both()) await until("the pin shows", () => byId(page, thread).locator("[data-pin-marker]").count(), (n) => n === 1);
 			expect(await titleOf(alex, "undo")).toStartWith("Undo pin");
-			// The frame itself says so, selected or not: a striped border around it. Pinning is not in the selection bar.
+			// The frame itself says so, selected or not: a striped border around it. The selection bar now offers to unpin it.
 			for (const page of both()) expect(await byId(page, thread).locator("[data-pin-border]").count()).toBe(1);
-			expect(await alex.locator("[data-canvas-selection-bar] [data-selection-action]").count()).toBe(0);
+			expect((await alex.locator("[data-canvas-selection-bar] [data-selection-pin]").innerText()).trim()).toBe("Unpin");
 			await alex.keyboard.press("Escape");
 			// The chat gets out of the way of what has focus under it (an earlier journey's): open again, it shows its context.
 			const chat = alex.locator("[data-chat-window]");
@@ -701,8 +707,8 @@ describe("canvas tools", () => {
 				return false;
 			}, Boolean, 15_000);
 
-			// Create spec lists what is always included.
-			await alex.getByRole("button", { name: "Write spec" }).click();
+			// A new project lists what is always included.
+			await newProject(alex);
 			const spec = alex.locator("[data-dialog='create-spec']");
 			await until("the dialog names the pinned block", () => spec.locator("[data-spec-pinned]").innerText().catch(() => ""), (t) => t.includes("Support thread"));
 			await alex.keyboard.press("Escape");
@@ -742,24 +748,16 @@ describe("canvas tools", () => {
 			await until("the Add tooltip shows", () => alex.locator("#yard-tooltip").evaluate((el) => ((el as HTMLElement).hidden ? "" : (el.textContent ?? ""))), (t) => t.includes("Add a note"), 5000);
 			await alex.mouse.move(area.x + area.width / 2, area.y + 20);
 
-			// The Add dropdown: every entry, in order, those with keys naming them.
+			// The Add menu: one tile per kind of thing a board holds, each with a sentence, and the smaller ways in under them.
 			await tool(alex, "add").click();
-			const addMenu = alex.getByRole("menu", { name: "Add" });
+			const addMenu = alex.locator("[data-add-menu]");
 			await addMenu.waitFor({ timeout: 5000 });
-			const entries = await addMenu.locator("[data-add]").evaluateAll((els) => els.map((el) => ({ kind: el.getAttribute("data-add"), label: el.firstChild?.textContent, keys: el.querySelector("kbd")?.textContent ?? null })));
-			expect(entries).toEqual([
-				{ kind: "note", label: "Note", keys: "N" },
-				{ kind: "upload", label: "Upload files…", keys: "U" },
-				{ kind: "link", label: "Link…", keys: null },
-				{ kind: "repo", label: "Repository…", keys: "Shift R" },
-				{ kind: "group", label: "Frame", keys: expect.stringMatching(/^(⌘|Ctrl )G$/) },
-				{ kind: "tree", label: "Tree", keys: null },
-				// The workspace's monitors, set apart.
-				{ kind: "flow", label: "Flow…", keys: null },
-				{ kind: "cron", label: "Cron monitor…", keys: null },
-				{ kind: "insight", label: "Insight…", keys: null },
-				{ kind: "environment", label: "Environment…", keys: null },
-			]);
+			const tiles = await addMenu.locator("[data-add-tile]").evaluateAll((els) => els.map((el) => ({ kind: el.getAttribute("data-add-tile"), words: (el.textContent ?? "").trim().split(/\s+/).length })));
+			expect(tiles.map((tile) => tile.kind)).toEqual(expect.arrayContaining(["note", "repo", "spec", "monitor"]));
+			expect(tiles.map((tile) => tile.kind).indexOf("note")).toBe(0);
+			// Every tile says what it is: a name and a sentence.
+			for (const tile of tiles) expect({ kind: tile.kind, said: tile.words > 6 }).toEqual({ kind: tile.kind, said: true });
+			expect(await addMenu.locator("[data-add]").evaluateAll((els) => els.map((el) => el.getAttribute("data-add")))).toEqual(expect.arrayContaining(["note", "upload", "link", "repo", "spec", "flow", "cron", "environment", "group", "tree"]));
 			// Upload files… opens the file chooser; Link… the link dialog.
 			const chooser = alex.waitForEvent("filechooser", { timeout: 5000 });
 			await addMenu.locator("[data-add='upload']").click();
@@ -774,7 +772,7 @@ describe("canvas tools", () => {
 			await alex.mouse.click(free.x, free.y);
 			// Shift+A: the Add menu.
 			await alex.keyboard.press("Shift+A");
-			const add = alex.getByRole("menu", { name: "Add" });
+			const add = alex.locator("[data-add-menu]");
 			await add.waitFor({ timeout: 5000 });
 			await alex.keyboard.press("Escape");
 			await add.waitFor({ state: "detached", timeout: 5000 });

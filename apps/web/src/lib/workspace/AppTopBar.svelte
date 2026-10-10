@@ -7,7 +7,7 @@
 	import { openAccount } from "#lib/account/tabs.ts";
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
-	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, OverSeatsStrip, TopNav } from "@yard/shared/ui";
+	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, OverSeatsStrip, TopNav, type NavMenuAction } from "@yard/shared/ui";
 	import { overSeatsText } from "#lib/state/billing.svelte.ts";
 	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
@@ -24,8 +24,8 @@
 		/** The open workspace; none on organisation pages ("All workspaces"). */
 		workspace?: WorkspaceDto | null;
 		admin: boolean;
-		/** The level's menus. */
-		menus: Snippet;
+		/** The level's menus; a workspace has none. */
+		menus?: Snippet;
 		links: { label: string; href: string; count?: number; current?: boolean }[];
 		/** Before Search: who is here and Share, on workspace pages. */
 		extra?: Snippet;
@@ -34,15 +34,18 @@
 		onshare?: () => void;
 		/** Send feedback, offered in the phone's "Menu" panel (workspace pages). */
 		onfeedback?: () => void;
+		/** More entries of the workspace menu, under its list ("Show the quick start"). */
+		workspaceActions?: NavMenuAction[];
+		onworkspaceaction?: (id: string) => void;
 		/** The organisation's home is the page shown: "All workspaces" is the place you are in. */
 		home?: boolean;
-		/** On a narrow window, the button that opens the projects drawer (workspace pages). */
+		/** On a narrow window that is not a phone, the button that opens the workspace's sidebar as a drawer; `needsYou` projects wait for the person. */
 		projects?: { count: number; needsYou: number; open: boolean; onopen: () => void };
 		/** More rows of the phone's Menu panel (workspace settings); `close` closes the panel. */
 		menuRows?: Snippet<[close: () => void]>;
 	}
 
-	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false, projects, menuRows }: Props = $props();
+	let { nav, orgSlug, org, workspace = null, admin, menus, links, extra, onsearch, onshare, onfeedback, home = false, projects, menuRows, workspaceActions = [], onworkspaceaction }: Props = $props();
 
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
@@ -86,26 +89,26 @@
 			open={nav.menu === "workspace"}
 			ontoggle={(open) => nav.toggle("workspace", open)}
 			groups={nav.workspaceGroups(workspace?.id ?? null, workspace ?? undefined)}
-			actions={nav.workspaceMenuActions(true)}
+			actions={[...workspaceActions, ...nav.workspaceMenuActions(true)]}
 			description="A workspace is one board, its repositories and the projects agents work on. Pick one to open it."
 			searchLabel="Find a workspace"
 			query={nav.queries.workspace}
 			onquery={(q) => nav.setQuery("workspace", q)}
 			loading={!nav.workspaces.loaded}
 			empty="No workspaces match."
-			onaction={(action) => action.id === "new" && nav.openNew()}
+			onaction={(action) => (action.id === "new" ? nav.openNew() : onworkspaceaction?.(action.id))}
 		/>
 		{#if projects}
 			<button
 				type="button"
 				class={["relative inline-flex h-11 flex-none items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-body text-fg", projects.open ? "bg-surface-active" : "bg-surface hover:bg-surface-hover"]}
-				aria-label="Projects, {projects.count}{projects.needsYou ? `, ${projects.needsYou} need you` : ''}"
+				aria-label="Boards and projects{projects.needsYou ? `, ${projects.needsYou} need you` : ''}"
 				aria-haspopup="dialog"
 				aria-expanded={projects.open}
 				data-projects-button
 				onclick={projects.onopen}
 			>
-				<Icon name="layers" size={16} /><span class="max-sm:hidden">Projects</span><span class="text-small text-fg-muted">{projects.count}</span>
+				<Icon name="panel-left" size={16} /><span>Places</span>
 				{#if projects.needsYou}<span class="absolute right-[3px] top-[3px] size-2 rounded-full bg-accent" aria-hidden="true"></span>{/if}
 			</button>
 		{/if}

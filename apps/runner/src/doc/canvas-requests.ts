@@ -5,7 +5,7 @@
  * untrusted: checked here before any field becomes part of a path or names a
  * block. The runner answers each with `<name>.result.json`.
  */
-import { BlockId, BlockPath, CanvasLayout, NoteFile } from "@yard/shared/canvas";
+import { BlockId, BlockPath, CanvasLayout, NoteFile, PrototypeDir } from "@yard/shared/canvas";
 import { z } from "zod";
 
 export const CANVAS_REQUEST_DIR = ".yard/run/canvas";
@@ -82,10 +82,32 @@ const Monitor = z.object({
 	title: z.string().trim().min(1).max(200).optional(),
 });
 
-export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor]);
+/**
+ * Puts a spec block on the canvas from a Markdown file of this directory, connected to the blocks it is about. A file
+ * in `canvas/` stays the block's own file (a note block already showing it becomes the spec); any other file is copied.
+ */
+const Spec = z.object({
+	op: z.literal("spec"),
+	source: BlockPath.refine((p) => p !== "", "a path is required"),
+	links: z.array(RequestTarget).max(40).default([]),
+});
+
+/**
+ * Makes or updates a prototype block from the manifest in `dir` (`prototypes/<slug>/prototype.json`, read from the
+ * workspace directory, or from the project's in a project). `block`: the block to fill (the one "Prototype" put on the
+ * board); without it, the block that already shows `dir`, else a new one. `links`: blocks it was made from.
+ */
+const Prototype = z.object({
+	op: z.literal("prototype"),
+	dir: PrototypeDir,
+	block: BlockId.optional(),
+	links: z.array(RequestTarget).max(40).default([]),
+});
+
+export const CanvasRequest = z.union([Extract, Size, Group, Move, Connect, Layout, Tree, Monitor, Spec, Prototype]);
 export type CanvasRequest = z.infer<typeof CanvasRequest>;
 
 /** Answers say where the block ended up; `relocated` when it was moved off the place it had or was asked for, to cover nothing. */
 export type CanvasResult =
-	| { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; edgeId?: string; connected?: number; layout?: string; nodes?: number }
+	| { ok: true; blockId: string; existing?: boolean; moved?: number; x?: number; y?: number; w?: number; h?: number; relocated?: true; edgeId?: string; connected?: number; layout?: string; nodes?: number; round?: number; screens?: number; used?: number }
 	| { ok: false; error: string };

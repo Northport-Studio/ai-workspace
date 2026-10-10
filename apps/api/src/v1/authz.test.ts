@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -368,6 +368,27 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/monitors/cron/{id}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/monitors/cron/{id}/pings": { policy: "ws.view" },
 	"GET /v1/monitors/cron/{id}/executions": { policy: "ws.view" },
+	// Drafts and linked files: turning on and linking are edits; what waits and what is linked can be read.
+	"POST /v1/monitors/flows/{id}/turn-on": { policy: "ws.edit" },
+	"POST /v1/monitors/cron/{id}/turn-on": { policy: "ws.edit" },
+	"POST /v1/monitors/environments/{id}/turn-on": { policy: "ws.edit" },
+	"POST /v1/workspaces/{ws}/monitors/turn-on": { policy: "ws.edit", body: { sheetId: null } },
+	"GET /v1/workspaces/{ws}/monitors/waiting": { policy: "ws.view" },
+	"GET /v1/monitors/flows/{id}/sources": { policy: "ws.view" },
+	"POST /v1/monitors/flows/{id}/sources": { policy: "ws.edit", body: { repoId: "repo_none", path: "src/routes/health.ts" } },
+	"POST /v1/monitors/flows/{id}/sources/confirm": { policy: "ws.edit" },
+	"GET /v1/monitors/cron/{id}/sources": { policy: "ws.view" },
+	"POST /v1/monitors/cron/{id}/sources": { policy: "ws.edit", body: { repoId: "repo_none", path: "jobs/backup.ts" } },
+	"POST /v1/monitors/cron/{id}/sources/confirm": { policy: "ws.edit" },
+	"GET /v1/monitors/environments/{id}/sources": { policy: "ws.view" },
+	"POST /v1/monitors/environments/{id}/sources": { policy: "ws.edit", body: { repoId: "repo_none", path: ".env.example" } },
+	"POST /v1/monitors/environments/{id}/sources/confirm": { policy: "ws.edit" },
+	"DELETE /v1/monitors/sources/{id}": { policy: "ws.edit", skipAllowed: true },
+	// Made by this project, and its merge into the workspace (no runner here: an editor gets past the gate to a 409).
+	"GET /v1/containers/{id}/outputs": { policy: "ws.view" },
+	"POST /v1/containers/{id}/merge-outputs": { policy: "ws.edit", body: {} },
+	// A closed project's archived spec and blocks, to read (an open one, or no runner: a 409 past the gate).
+	"GET /v1/containers/{id}/archive": { policy: "ws.view" },
 	// Pings: the token in the URL is the credential (monitors-cron.test.ts).
 	"GET /v1/ping/{token}": { policy: "public" },
 	"POST /v1/ping/{token}": { policy: "public" },
@@ -389,6 +410,17 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/insights/boards/{id}/refresh": { policy: "ws.edit" },
 	"PATCH /v1/insights/cards/{id}": { policy: "ws.edit", body: { title: "Orders today" } },
 	"DELETE /v1/insights/cards/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/block-chats": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/block-chats": { policy: "ws.edit", body: { blockId: "blk_proto", title: "Checkout prototype" } },
+	"GET /v1/workspaces/{ws}/stats": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/stats": { policy: "ws.edit", body: { blockId: "blk_stat", sourceId: "@isrc", question: "How many orders today?" } },
+	"POST /v1/workspaces/{ws}/stats/run": { policy: "ws.edit", body: {} },
+	"GET /v1/insights/cards/{id}": { policy: "ws.view" },
+	"POST /v1/insights/cards/{id}/approve": { policy: "ws.edit", body: {} },
+	"POST /v1/insights/cards/{id}/ask": { policy: "ws.edit", body: { question: "How much revenue today?" } },
+	"POST /v1/insights/cards/{id}/run": { policy: "ws.edit" },
+	"POST /v1/insights/cards/{id}/fix": { policy: "ws.edit", body: {} },
+	"PUT /v1/workspaces/{ws}/quick-start": { policy: "ws.edit", body: { hidden: false } },
 	"GET /v1/workspaces/{ws}/monitors/alert-channels": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/monitors/alert-channels": { policy: "ws.edit", body: { name: "On call", address: "oncall@northport.dev" } },
 	"PATCH /v1/monitors/alert-channels/{id}": { policy: "ws.edit", body: { enabled: true } },
@@ -455,6 +487,9 @@ const ROUTES: Record<string, Route> = {
 	// The sample sheet is open to the whole workspace: renaming it takes edit rights; access, members and deleting take an owner (or its creator).
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
 	"DELETE /v1/sheets/{id}": { policy: "ws.own" },
+	"POST /v1/workspaces/{ws}/boards": { policy: "ws.edit", body: { name: "Stats" } },
+	"PATCH /v1/boards/{id}": { policy: "ws.edit", body: { name: "Stats" } },
+	"DELETE /v1/boards/{id}": { policy: "ws.own" },
 	"GET /v1/sheets/{id}/members": { policy: "ws.view" },
 	"PUT /v1/sheets/{id}/members/{user}": { policy: "ws.own", body: { role: "viewer" } },
 	"DELETE /v1/sheets/{id}/members/{user}": { policy: "ws.own" },
@@ -608,16 +643,20 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const [thread] = await db.insert(commentThread).values({ workspaceId: ws!.id, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id }).returning();
 	const [note] = await db.insert(comment).values({ threadId: thread!.id, userId: owner.id, body: "First" }).returning();
-	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, name: "Creative", createdBy: owner.id }).returning();
+	const [board] = await db.insert(canvasBoard).values({ workspaceId: ws!.id, name: "Creative", position: 1, createdBy: owner.id }).returning();
+	const [sheet] = await db.insert(canvasSheet).values({ workspaceId: ws!.id, boardId: board!.id, name: "Creative", createdBy: owner.id }).returning();
 	const [menv] = await db.insert(monitorEnvironment).values({ orgId: org.id, workspaceId: ws!.id, name: "production", isDefault: true }).returning();
 	await db.insert(monitorEnvVar).values({ environmentId: menv!.id, name: "HOST", value: "https://api.northport.dev" });
 	const [flw] = await db.insert(flow).values({ orgId: org.id, workspaceId: ws!.id, name: "API health", steps: [FlowStep.parse({ id: "s1", name: "Health", method: "GET", url: "https://api.northport.dev/health" })], webhookToken: "hook-token-0000000000000000", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
 	const [frn] = await db.insert(flowRun).values({ flowId: flw!.id, workspaceId: ws!.id, status: "passed", triggeredBy: "manual" }).returning();
 	const [cmon] = await db.insert(cronMonitor).values({ orgId: org.id, workspaceId: ws!.id, name: "Nightly backup", pingToken: "ping-token-000000000000000", schedule: "0 3 * * *", alerts: DEFAULT_ALERT_SETTINGS, alertState: EMPTY_ALERT_STATE }).returning();
+	const [msrc] = await db.insert(monitorSource).values({ workspaceId: ws!.id, monitorKind: "flow", monitorId: flw!.id, repoId: rp!.id, path: "src/routes/health.ts" }).returning();
+	for (const kind of ["flows", "cron", "environments"]) (ROUTES[`POST /v1/monitors/${kind}/{id}/sources`]!.body as { repoId: string }).repoId = rp!.id;
 	const [isrc] = await db.insert(insightSource).values({ orgId: org.id, workspaceId: ws!.id, name: "Shop", display: "db.northport.dev:5432/shop", sslMode: "require", tableStructure: [{ schema: "public", name: "orders", visible: true, columns: [{ name: "total", type: "integer", nullable: false, visible: true }] }] }).returning();
 	const [ibrd] = await db.insert(insightBoard).values({ orgId: org.id, workspaceId: ws!.id, sourceId: isrc!.id, name: "Sales" }).returning();
 	const [icrd] = await db.insert(insightCard).values({ boardId: ibrd!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
 	ROUTES["POST /v1/workspaces/{ws}/insights/boards"]!.body = { name: "Sales", sourceId: isrc!.id };
+	ROUTES["POST /v1/workspaces/{ws}/stats"]!.body = { blockId: "blk_stat", sourceId: isrc!.id, question: "How many orders today?" };
 	const [mach] = await db.insert(monitorAlertChannel).values({ orgId: org.id, workspaceId: ws!.id, kind: "email", name: "On call", target: "oncall@northport.dev" }).returning();
 	const stp = await t.deps.status.createPage({ id: ws!.id, orgId: org.id }, { title: "Northport", published: true }, owner.id);
 	const stc = await t.deps.status.createComponent(stp, { name: "API", flowIds: [flw!.id], cronIds: [cmon!.id] });
@@ -653,6 +692,7 @@ beforeAll(async () => {
 		"id@comment-threads": thread!.id,
 		"id@comments": note!.id,
 		"id@sheets": sheet!.id,
+		"id@boards": board!.id,
 		"id@environments": menv!.id,
 		"name@vars": "HOST",
 		"id@flows": flw!.id,
@@ -660,7 +700,8 @@ beforeAll(async () => {
 		"id@alert-channels": mach!.id,
 		"id@cron": cmon!.id,
 		"id@sources": isrc!.id,
-		"id@boards": ibrd!.id,
+		"id@monitors-sources": msrc!.id,
+		"id@insights-boards": ibrd!.id,
 		"id@cards": icrd!.id,
 		user: spare.id,
 		"id@feedback": "fbk_none",
@@ -695,7 +736,7 @@ function fill(path: string): string {
 			const name = part.match(/^\{(\w+)\}$/)?.[1];
 			if (!name) return part;
 			// `/v1/me/runners/{id}` is a personal runner, not an organization's.
-			const value = (parts[2] === "me" ? ids[`${name}@me-${parts[i - 1]}`] : undefined) ?? ids[`${name}@${parts[i - 1]}`] ?? ids[name];
+			const value = (parts[2] === "me" ? ids[`${name}@me-${parts[i - 1]}`] : undefined) ?? ids[`${name}@${parts[i - 2]}-${parts[i - 1]}`] ?? ids[`${name}@${parts[i - 1]}`] ?? ids[name];
 			if (!value) throw new Error(`no value for {${name}} in ${path}`);
 			return value;
 		})

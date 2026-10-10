@@ -70,7 +70,7 @@ test(
 		await page.locator("[data-canvas]").focus();
 		await page.keyboard.press("Control+a");
 		await until("blocks selected", () => page.locator("[data-canvas-selection-bar]").innerText(), (text) => /\d+ blocks? selected/.test(text));
-		await tabTo(page, "[data-canvas-selection-bar] button:text-is('Write spec')", 200);
+		await tabTo(page, "[aria-label='New project']", 200);
 		await page.keyboard.press("Enter");
 		const dialog = page.locator("[role='dialog'][aria-label='Write spec']");
 		await dialog.waitFor(T);
@@ -80,14 +80,14 @@ test(
 		await tabTo(page, "[role='dialog'][aria-label='Write spec'] button:text-is('Create project')");
 		await page.keyboard.press("Enter");
 
-		// The project opens with its draft spec; start the work from its header.
+		// The project opens on its page with its draft spec; start the work from the Spec section's footer.
 		await page.waitForSelector("[data-view='container'][data-container-status='draft']", { timeout: 60_000 });
-		await tabTo(page, "[data-project-next] button");
+		await tabTo(page, "[data-project-section='spec'] [data-spec-actions] button:text-is('Start work')");
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-view='container'][data-container-status='done']", { timeout: 120_000 });
 
-		// Review the changes on the Git tab, then push the branch.
-		await tabTo(page, "[data-view-tab='git']");
+		// Review the changes in the Git view, from its link in the project's header, then push the branch.
+		await tabTo(page, "[data-project-header] [data-view-tab='git']");
 		await page.keyboard.press("Enter");
 		await page.waitForSelector("[data-git-view] [data-worktree]", T);
 		await tabTo(page, "[data-git-view] button:text-is('Push')", 200);

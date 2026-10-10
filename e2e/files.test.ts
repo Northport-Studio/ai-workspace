@@ -146,7 +146,7 @@ describe("the Files view of the workspace", () => {
 			const history = () => e2e.api<{ dirty: string[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/history`);
 			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/history/save`, { json: { message: "Before the add" } });
 			await until("a clean history", history, (h) => h.dirty.length === 0);
-			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			const before = await topCount(page);
 			await openFiles();
@@ -181,6 +181,8 @@ describe("the Files view of the workspace", () => {
 			await page.locator("[data-canvas]").focus();
 			await page.keyboard.press("Control+z");
 			await until("the block is undone", () => topCount(page), (n) => n === before);
+			// The board shows the older state before the runner has answered; Redo is offered once it has (it does nothing until then).
+			await page.locator("[data-tool='redo']:not([disabled])").waitFor(T);
 			await page.keyboard.press("Control+Shift+z");
 			await until("the block is back", () => topCount(page), (n) => n === before + 1);
 
@@ -300,7 +302,7 @@ describe("previews of files on the canvas", () => {
 			const names = ["preview.md", "main.rs", "App.svelte", "data.json", "page.html", "clip.webm", "sound.mp3", "brief.pdf", "long.txt", "blob.bin"];
 			await openFiles();
 			for (const name of names) await addFromTree(name);
-			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			for (const name of names) await fileBlock(name).waitFor(T);
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
@@ -449,82 +451,78 @@ describe("between a project and the workspace", () => {
 	);
 
 	test(
-		"Take into workspace on a project's canvas moves the files of blocks made there, leaves those of linked blocks alone, and puts the blocks on the workspace canvas",
+		// A project has no board of its own: a file put "on the canvas" from the project's Files view is a row under Context,
+		// beside the blocks linked from a board, and "Take into workspace" on that row moves the block and its file.
+		"a project file added from its Files view is a row under Context, made in this project, beside a picture linked from the board; Take into workspace on its row moves its file into the workspace and leaves the linked picture's alone",
 		journey("files-take-into-workspace", pages, async () => {
-			const ws = e2e.seeded.workspace!.id;
 			const containerId = e2e.seeded.container!.id;
 			// On the workspace canvas: the picture, linked into the project (the project gets its own copy of the file).
-			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
 			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
 			const picture = await until("the picture's block", () => page.locator(TOP, { hasText: "diagram.png" }).first().getAttribute("data-bid"), Boolean);
 			await e2e.api("alex", `/v1/containers/${containerId}/links`, { json: { blockIds: [picture] } });
 			await until("the project has the picture", () => existsSync(join(project, "uploads", "diagram.png")), Boolean, 15_000);
-			// Made in the project: a file there, put on the project's canvas.
+			// Made in the project: a file there, added to what the project holds from its Files view.
 			mkdirSync(join(project, "uploads"), { recursive: true });
 			writeFileSync(join(project, "uploads", "findings-q3.md"), "# Findings Q3\n\nMade in the project.\n");
+			const workspaceFiles = () => [...new Glob("uploads/**").scanSync({ cwd: home, dot: true })].sort();
+			const before = workspaceFiles();
 			await openFiles(`c/${slug}?tab=files`);
 			if ((await row("uploads/findings-q3.md").count()) === 0) await row("uploads").locator("[role='treeitem']").click();
 			await row("uploads/findings-q3.md").hover();
 			await row("uploads/findings-q3.md").locator(`button[aria-label="Add findings-q3.md to canvas"]`).click();
-			// Onto the project's board, opened from its Context tab.
 			await row("uploads/findings-q3.md").locator("[title='On the canvas']").waitFor(T);
-			await page.locator("[data-view-tab='context']").click();
-			await page.getByRole("button", { name: "Arrange on a board" }).click();
-			await page.locator("[data-canvas][data-sync='synced']").waitFor(T);
-			const made = page.locator(TOP, { hasText: "findings-q3.md" }).first();
+
+			// The project's page, by the way back in the row: both are rows under Context.
+			await page.locator("[data-view-row] [data-view-tab='page']").click();
+			const context = page.locator("[data-project-section='context']");
+			const made = context.locator("[data-context-block]").filter({ hasText: "findings-q3.md" }).first();
 			await made.waitFor(T);
-			const madeId = (await made.getAttribute("data-bid"))!;
-			const linked = page.locator(`${TOP}[data-bid="${picture}"]`);
+			const madeId = (await made.getAttribute("data-context-block"))!;
+			expect(await made.locator("[data-project-row-kind]").innerText()).toBe("File");
+			expect(await made.locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+			// Not linked from a board: there is nothing to unlink.
+			expect(await made.locator("[data-context-unlink]").count()).toBe(0);
+			const linked = context.locator(`[data-context-block="${picture}"]`);
 			await linked.waitFor(T);
+			expect(await linked.locator("[data-project-row-kind]").innerText()).toBe("Image");
+			expect(await linked.locator("[data-project-row-meta]").innerText()).not.toContain("Made in this project");
+			expect(await linked.locator("[data-context-unlink]").getByRole("button").count()).toBe(1);
+			// No board and no selection bar. "Take into workspace" is on the row made here, not on the linked one.
+			expect(await page.locator("[data-view='container'] [data-canvas], [data-project-selection-bar]").count()).toBe(0);
+			expect(await linked.getByRole("button", { name: "Take into workspace" }).count()).toBe(0);
+			expect(await made.getByRole("button", { name: "Take into workspace" }).count()).toBe(1);
 
-			// Both in view. The block made here is taken from its action bar; the linked one is in the workspace already.
-			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
-			const inView = async (block: typeof made) => {
-				const [b, c] = await Promise.all([block.boundingBox(), page.locator("[data-canvas]").boundingBox()]);
-				return !!b && !!c && b.x >= c.x && b.y >= c.y && b.x + b.width <= c.x + c.width && b.y + b.height <= c.y + c.height;
-			};
-			await until("both blocks are in view", async () => (await inView(made)) && (await inView(linked)), Boolean);
-			const grip = async (block: typeof made) => {
-				const box = (await block.boundingBox())!;
-				return { x: box.x + box.width - 24, y: box.y + 10 };
-			};
-			const at = await grip(made);
-			await page.mouse.click(at.x, at.y);
-			await until("it is selected", () => selectionOf(page), (ids) => ids.length === 1);
-			expect(await page.locator("[data-project-selection-bar]").count()).toBe(0);
-			await blockAction(made.getByRole("toolbar", { name: "Block actions" }), "Take into workspace");
-			const dialog = page.locator("[role='dialog']").filter({ hasText: "into the workspace?" });
-			await dialog.waitFor(T);
-			const text = await dialog.innerText();
-			expect(text).toContain("1 file moves into the workspace: findings-q3.md.");
-			const workspaceFiles = () => [...new Glob("uploads/**").scanSync({ cwd: home, dot: true })].sort();
-			const before = workspaceFiles();
-			await dialog.getByRole("button", { name: "Take into workspace" }).click();
+			// The row opens the file's text over the page.
+			await made.locator("[data-project-row-open]").click();
+			const pane = page.locator("[data-expand-pane]");
+			await pane.waitFor(T);
+			await until("the file's text", () => pane.innerText(), (t) => t.includes("Findings Q3"), 15_000);
+			await page.keyboard.press("Escape");
+			await pane.waitFor({ state: "detached", ...T });
+
+			// Until it is taken, the file is the project's and the workspace has neither the file nor the block.
+			expect(readFileSync(join(project, "uploads", "findings-q3.md"), "utf8")).toContain("Made in the project.");
+			expect(workspaceFiles()).toEqual(before);
+			expect((await e2e.api<{ links?: string[] }>("alex", `/v1/containers/${containerId}`)).links ?? []).not.toContain(madeId);
+
+			// Taken into the workspace: the dialog says which file moves, and it does; the linked picture's file is left alone.
+			await made.getByRole("button", { name: "Take into workspace" }).click();
+			const taking = page.locator("[role='dialog']").filter({ hasText: "into the workspace?" });
+			await taking.waitFor(T);
+			expect(await taking.innerText()).toContain("1 file moves into the workspace: findings-q3.md.");
+			await taking.getByRole("button", { name: "Take into workspace" }).click();
 			await toast(page, /is on the workspace canvas now, and its file moved into the workspace/).waitFor({ timeout: 20_000 });
-
-			// The file is the workspace's now, where it was in the project; the linked picture's file was left alone.
 			expect(readFileSync(join(home, "uploads", "findings-q3.md"), "utf8")).toContain("Made in the project.");
 			expect(workspaceFiles().filter((file) => !before.includes(file))).toEqual(["uploads/findings-q3.md"]);
-			// The project's block is a link to the workspace's from now on: it is not taken a second time.
+			// The project's block is a link to the workspace's from now on: it is not offered a second time.
 			await until("the project's block is linked", () => e2e.api<{ links?: string[] }>("alex", `/v1/containers/${containerId}`).then((c) => c.links ?? []), (links) => links.includes(madeId), 15_000);
-			// On the workspace canvas, pointing at the moved file, with its preview.
-			await page.goto(wsUrl, { waitUntil: "domcontentloaded" });
+			await until("the row no longer offers it", () => context.locator(`[data-context-block="${madeId}"]`).getByRole("button", { name: "Take into workspace" }).count(), (n) => n === 0, 15_000);
+			// And it is on the board.
+			await page.goto(`${wsUrl}?sheet=`, { waitUntil: "domcontentloaded" });
 			await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			await page.getByRole("group", { name: "Zoom" }).getByRole("button", { name: "Fit" }).click();
-			const taken = page.locator(`${TOP}[data-bid="${madeId}"]`);
-			await taken.waitFor(T);
-			// Fitted below 50% the canvas shows titles only: zoom in on the block until its contents show again.
-			for (let i = 0; i < 12 && (await page.locator("[data-canvas][data-detail='titles']").count()); i++) {
-				const box = (await taken.boundingBox())!;
-				await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-				await page.keyboard.down("Control");
-				await page.mouse.wheel(0, -120);
-				await page.keyboard.up("Control");
-			}
-			await until("with the moved file's text", () => taken.innerText(), (t) => t.includes("Findings Q3"), 15_000);
-			const served = await fetch(`${e2e.apiUrl}/v1/workspaces/${ws}/file?path=${encodeURIComponent("uploads/findings-q3.md")}`, { headers: { origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex } });
-			expect(served.status).toBe(200);
+			await page.locator(`${TOP}[data-bid="${madeId}"]`).waitFor(T);
 		}),
 		90_000,
 	);

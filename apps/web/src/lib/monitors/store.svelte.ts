@@ -17,7 +17,10 @@ import type {
 	Incident,
 	InsightBoard,
 	MonitorEnvironment,
+	MonitorOutput,
 	MonitorRunEvent,
+	MonitorSourceList,
+	MonitorsWaiting,
 	PatchFlowBody,
 	StatusPage,
 	StepResult,
@@ -27,7 +30,11 @@ import { hub } from "#lib/realtime/hub.ts";
 
 export type InsightBoardItem = Omit<InsightBoard, "cards"> & { cardCount: number };
 /** What a list reads. */
-export type MonitorKind = "flows" | "cron" | "environments" | "boards" | "channels" | "pages" | "incidents";
+export type MonitorKind = "flows" | "cron" | "environments" | "boards" | "channels" | "pages" | "incidents" | "waiting";
+/** One monitor that can be a draft and have linked files, as the routes name its kind. */
+export type DraftKind = "flow" | "cron" | "environment";
+/** How long before the workspace's copies of the repositories with linked files are asked for again (the API throttles too). */
+const FETCH_EVERY_MS = 60_000;
 
 /** A run under way, as its steps come in. */
 export interface LiveRun {
@@ -47,6 +54,10 @@ export class WorkspaceMonitors {
 	pages = $state.raw<StatusPage[]>([]);
 	/** Incidents of every status page, newest first. */
 	incidents = $state.raw<Incident[]>([]);
+	/** What waits for a person: drafts on board tabs and monitors projects have not merged. `count` is the sidebar's number. */
+	waiting = $state.raw<MonitorsWaiting | null>(null);
+	/** Drafts being turned on, by id. */
+	readonly turningOn = new SvelteMap<string, true>();
 	/** Which lists have been read at least once. */
 	loaded = $state.raw<ReadonlySet<MonitorKind>>(new Set());
 	/** Why the last read failed, per list. */
@@ -148,6 +159,10 @@ export class WorkspaceMonitors {
 		const kind: MonitorKind | null =
 			change.kind === "flow" ? "flows" : change.kind === "cron" ? "cron" : change.kind === "environment" ? "environments" : change.kind === "insight-board" ? "boards" : change.kind === "alert-channel" ? "channels" : null;
 		if (kind && this.#wanted.has(kind)) void this.load(kind);
+		// A draft was made, turned on, merged or deleted: what waits may differ.
+		if ((kind === "flows" || kind === "cron" || kind === "environments" || !kind) && this.#wanted.has("waiting")) void this.load("waiting");
+		// A flow's missing values depend on its environment's variables.
+		if (kind === "environments") for (const id of this.#flowUsers.keys()) void this.loadFlow(id);
 		if (change.kind === "flow" && change.id && this.#flowUsers.has(change.id)) void this.loadFlow(change.id);
 		if (change.kind === "insight-board" && change.id && this.#boardUsers.has(change.id)) void this.loadBoard(change.id);
 		// A flow names its environment: its variables are what the blocks offer to complete.
@@ -211,6 +226,7 @@ export class WorkspaceMonitors {
 			else if (kind === "environments") this.environments = (await unwrap(api.GET("/v1/workspaces/{ws}/monitors/environments", path))).environments;
 			else if (kind === "boards") this.boards = (await unwrap(api.GET("/v1/workspaces/{ws}/insights/boards", path))).boards;
 			else if (kind === "pages") this.pages = (await unwrap(api.GET("/v1/workspaces/{ws}/status-pages", path))).pages as StatusPage[];
+			else if (kind === "waiting") this.waiting = await unwrap(api.GET("/v1/workspaces/{ws}/monitors/waiting", path));
 			else if (kind === "incidents") this.incidents = (await unwrap(api.GET("/v1/workspaces/{ws}/incidents", path))).incidents as Incident[];
 			else this.channels = (await unwrap(api.GET("/v1/workspaces/{ws}/monitors/alert-channels", path))).channels;
 			const { [kind]: _gone, ...rest } = this.errors;
@@ -260,6 +276,99 @@ export class WorkspaceMonitors {
 
 	environment(id: string | null | undefined): MonitorEnvironment | undefined {
 		return id ? this.environments.find((e) => e.id === id) : undefined;
+	}
+
+	/** The monitor of a kind, from the lists (a flow also from the ones read whole). */
+	monitor(kind: DraftKind, id: string): Flow | FlowListItem | CronMonitor | MonitorEnvironment | undefined {
+		if (kind === "flow") return this.details.get(id) ?? this.flow(id);
+		return kind === "cron" ? this.cron.find((c) => c.id === id) : this.environments.find((e) => e.id === id);
+	}
+
+	// ── Drafts ─────────────────────────────────────────────────────────
+
+	#reloadDrafts(kind?: DraftKind, id?: string): void {
+		for (const list of ["flows", "cron", "environments", "waiting"] as const) if (this.#wanted.has(list)) void this.load(list);
+		if (kind === "flow" && id && this.details.has(id)) void this.loadFlow(id);
+		else for (const flowId of this.#flowUsers.keys()) void this.loadFlow(flowId);
+	}
+
+	/** Turns one draft on. Rejects with the API's sentence (it names the values still missing). */
+	async turnOn(kind: DraftKind, id: string): Promise<void> {
+		this.turningOn.set(id, true);
+		try {
+			if (kind === "flow") this.details.set(id, (await unwrap(api.POST("/v1/monitors/flows/{id}/turn-on", { params: { path: { id } } }))) as Flow);
+			else if (kind === "cron") await unwrap(api.POST("/v1/monitors/cron/{id}/turn-on", { params: { path: { id } } }));
+			else await unwrap(api.POST("/v1/monitors/environments/{id}/turn-on", { params: { path: { id } } }));
+			this.#reloadDrafts(kind, id);
+		} finally {
+			this.turningOn.delete(id);
+		}
+	}
+
+	/** "Turn on N ready": every ready draft of a board tab (`sheetId` null: the first tab), or the ones named. */
+	async turnOnReady(input: { sheetId?: string | null; ids?: string[] }): Promise<{ turnedOn: MonitorOutput[]; waiting: MonitorOutput[] }> {
+		const result = await unwrap(api.POST("/v1/workspaces/{ws}/monitors/turn-on", { params: { path: { ws: this.workspaceId } }, body: input }));
+		this.#reloadDrafts();
+		return result;
+	}
+
+	// ── Linked files ───────────────────────────────────────────────────
+
+	/** Links a repository file to a monitor ("Link a file"). */
+	async linkSource(kind: DraftKind, id: string, repoId: string, path: string): Promise<MonitorSourceList> {
+		const body = { repoId, path };
+		const list =
+			kind === "flow"
+				? await unwrap(api.POST("/v1/monitors/flows/{id}/sources", { params: { path: { id } }, body }))
+				: kind === "cron"
+					? await unwrap(api.POST("/v1/monitors/cron/{id}/sources", { params: { path: { id } }, body }))
+					: await unwrap(api.POST("/v1/monitors/environments/{id}/sources", { params: { path: { id } }, body }));
+		this.#sourcesChanged(kind, id, list);
+		return list;
+	}
+
+	async unlinkSource(kind: DraftKind, id: string, sourceId: string): Promise<MonitorSourceList> {
+		const list = await unwrap(api.DELETE("/v1/monitors/sources/{id}", { params: { path: { id: sourceId } } }));
+		this.#sourcesChanged(kind, id, list);
+		return list;
+	}
+
+	/** "Still correct": the files as they are now are what the monitor was written from, so the notice goes. */
+	async confirmSources(kind: DraftKind, id: string): Promise<MonitorSourceList> {
+		const list =
+			kind === "flow"
+				? await unwrap(api.POST("/v1/monitors/flows/{id}/sources/confirm", { params: { path: { id } } }))
+				: kind === "cron"
+					? await unwrap(api.POST("/v1/monitors/cron/{id}/sources/confirm", { params: { path: { id } } }))
+					: await unwrap(api.POST("/v1/monitors/environments/{id}/sources/confirm", { params: { path: { id } } }));
+		this.#sourcesChanged(kind, id, list);
+		return list;
+	}
+
+	/** The lists and the blocks show a monitor's linked files at once. */
+	#sourcesChanged(kind: DraftKind, id: string, list: MonitorSourceList): void {
+		const patch = { sources: list.sources, changedCount: list.changedCount };
+		if (kind === "flow") {
+			this.flows = this.flows.map((f) => (f.id === id ? { ...f, ...patch } : f));
+			const detail = this.details.get(id);
+			if (detail) this.details.set(id, { ...detail, ...patch });
+		} else if (kind === "cron") this.cron = this.cron.map((c) => (c.id === id ? { ...c, ...patch } : c));
+		else this.environments = this.environments.map((e) => (e.id === id ? { ...e, ...patch } : e));
+	}
+
+	#fetchedAt = 0;
+	/**
+	 * Asks for a fetch of the workspace's copy of every repository that has linked files (the Monitors page and a tab
+	 * with monitor blocks call it when they open). New commits there are what raises "N linked files changed"; the API
+	 * says so with `monitor.changed`. At most once a minute here, and the API throttles the fetch itself.
+	 */
+	checkLinkedFiles(): void {
+		const repos = new Set<string>();
+		for (const monitor of [...this.flows, ...this.details.values(), ...this.cron, ...this.environments]) for (const source of monitor?.sources ?? []) repos.add(source.repoId);
+		if (!repos.size || Date.now() - this.#fetchedAt < FETCH_EVERY_MS) return;
+		this.#fetchedAt = Date.now();
+		// Whatever goes wrong (the runner is away), the linked files just stay as they were last known.
+		for (const id of repos) void api.POST("/v1/workspaces/{ws}/repos/{id}/fetch", { params: { path: { ws: this.workspaceId, id } } }).catch(() => {});
 	}
 
 	// ── Changes ────────────────────────────────────────────────────────

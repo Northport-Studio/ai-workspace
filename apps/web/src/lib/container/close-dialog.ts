@@ -7,7 +7,7 @@ import { agentAtWork } from "./progress.ts";
 
 type ContainerDto = components["schemas"]["Container"];
 
-export const CLOSE_BODY = "It is archived and can be reopened from Closed in the sidebar. Until then its files, canvas and chat are not available in the workspace.";
+export const CLOSE_BODY = "It moves to Done in the sidebar, where its spec, its context and what it made stay readable and it can be reopened. Its worktrees and its box are removed until then.";
 
 /** The body of the confirm before `container` is closed. Without the row (not loaded) it is the two sentences alone. */
 export function closeBody(container: ContainerDto | null): string {

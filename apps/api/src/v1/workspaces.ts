@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { effectiveWorkspaceRole, isOrgAdmin, RequestError } from "@yard/shared";
-import { CreateWorkspaceBody, Ok, SetShareRoleBody, SetWorkspaceLogoBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
+import { CreateWorkspaceBody, Ok, SetQuickStartBody, SetShareRoleBody, SetWorkspaceLogoBody, Share, ShareInviteBody, ShareInviteResult, UpdateWorkspaceBody, Workspace, UnarchiveBody } from "@yard/shared/contract";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { normaliseHistoryRemote } from "../lib/history-remote.ts";
@@ -23,6 +23,7 @@ const create = createRoute({ method: "post", path: "/orgs/{org}/workspaces", tag
 const bySlug = createRoute({ method: "get", path: "/orgs/{org}/workspaces/{slug}", tags, summary: "One workspace, by its URL slug", request: { params: OrgParam.extend({ slug: z.string() }) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const get = createRoute({ method: "get", path: "/workspaces/{ws}", tags, summary: "One workspace", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const update = createRoute({ method: "patch", path: "/workspaces/{ws}", tags, summary: "Update workspace settings, or move it to another runner", request: { params: WsParam, body: jsonBody(UpdateWorkspaceBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
+const setQuickStart = createRoute({ method: "put", path: "/workspaces/{ws}/quick-start", tags, summary: "Hide the Quick start guide for everyone in the workspace, or show it again", request: { params: WsParam, body: jsonBody(SetQuickStartBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const setLogo = createRoute({ method: "put", path: "/workspaces/{ws}/logo", tags, summary: "Set the workspace's logo", request: { params: WsParam, body: jsonBody(SetWorkspaceLogoBody) }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const clearLogo = createRoute({ method: "delete", path: "/workspaces/{ws}/logo", tags, summary: "Remove the workspace's logo (its initials show)", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
 const retry = createRoute({ method: "post", path: "/workspaces/{ws}/retry", tags, summary: "Retry provisioning after a failure", request: { params: WsParam }, responses: { 200: jsonRes(Workspace), ...errorResponses } });
@@ -109,12 +110,21 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		if (!row) throw new RequestError(404, "workspace_not_found");
 		// Same access rule as every other workspace route: no access reads as not found.
 		const scope = await requireWorkspace(c, row.id);
-		return c.json(await workspaces.toDto(scope.workspace, scope.role), 200);
+		return c.json(await workspaces.toDto(scope.workspace, scope.role, undefined, { boards: true }), 200);
 	});
 
 	v1.openapi(get, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
-		return c.json(await workspaces.toDto(scope.workspace, scope.role), 200);
+		return c.json(await workspaces.toDto(scope.workspace, scope.role, undefined, { boards: true }), 200);
+	});
+
+	v1.openapi(setQuickStart, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		const hidden = c.req.valid("json").hidden;
+		const row = (hidden ? !scope.workspace.quickStartHiddenAt : !!scope.workspace.quickStartHiddenAt) ? await workspaces.set(scope.workspace.id, { quickStartHiddenAt: hidden ? new Date() : null }) : scope.workspace;
+		// Everyone with the workspace open reads it again: the guide goes from, or comes back to, their sidebar.
+		deps.broker.publish(`ws:${scope.workspace.id}`, "workspace.status", { workspaceId: scope.workspace.id, access: false });
+		return c.json(await workspaces.toDto(row ?? scope.workspace, scope.role, undefined, { boards: true }), 200);
 	});
 
 	v1.openapi(update, async (c) => {

@@ -16,6 +16,9 @@
 	import Cron from "./blocks/Cron.svelte";
 	import Insight from "./blocks/Insight.svelte";
 	import Environment from "./blocks/Environment.svelte";
+	import Spec from "./blocks/Spec.svelte";
+	import Stat from "./blocks/Stat.svelte";
+	import Prototype from "./blocks/Prototype.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { startResize } from "./gestures.ts";
 
@@ -84,6 +87,7 @@
 	pinned={!!block.pinned && !canvas.host.container}
 	owner={preview ? undefined : (canvas.ownerOf(block) ?? undefined)}
 	{dragging}
+	dropTarget={canvas.specs.drag?.over === block.id}
 	resizable={!preview && canvas.canResize(block)}
 	ondblclick={dblclick}
 	onresizestart={(handle, event) => startResize(canvas, block.id, handle, event)}
@@ -125,6 +129,12 @@
 		<Insight {canvas} {block} />
 	{:else if block.type === "environment"}
 		<Environment {canvas} {block} />
+	{:else if block.type === "spec"}
+		<Spec {canvas} {block} preview={!!preview} />
+	{:else if block.type === "stat"}
+		<Stat {canvas} {block} preview={!!preview} />
+	{:else if block.type === "prototype"}
+		<Prototype {canvas} {block} preview={!!preview} />
 	{/if}
 </BlockFrame>
 

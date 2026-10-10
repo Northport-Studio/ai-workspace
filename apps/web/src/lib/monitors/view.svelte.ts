@@ -1,17 +1,17 @@
 /**
- * The Monitors view of a workspace: which section is open (`?section=`), what the flow list is filtered to, and the
- * "New …" dialogs of each section. The lists themselves come from the workspace's monitors store.
+ * The Monitors view of a workspace: which section of its list an address opens (`?section=`), and the dialogs that
+ * set a monitor, an alert channel, a status page or an incident up by hand. The lists themselves come from the workspace's monitors store. "Connect a
+ * database" is here too: a board's stat form opens it (insight boards became stats on boards).
  */
 import type { AlertChannel, FlowStep, ImportFlowResult, Incident, IncidentImpact, IncidentStatus, InsightSource, MonitorAlert, MonitorSettings, StatusPage } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import type { WorkspaceMonitors } from "./store.svelte.ts";
 
-export type MonitorSection = "flows" | "cron" | "insights" | "environments" | "alerts" | "status" | "incidents";
+export type MonitorSection = "flows" | "cron" | "environments" | "alerts" | "status" | "incidents";
 
 export const SECTIONS: { id: MonitorSection; label: string; create: string }[] = [
 	{ id: "flows", label: "Flows", create: "New flow" },
 	{ id: "cron", label: "Cron", create: "New cron monitor" },
-	{ id: "insights", label: "Insights", create: "New insight board" },
 	{ id: "environments", label: "Environments", create: "New environment" },
 	{ id: "alerts", label: "Alerts", create: "Add alert channel" },
 	{ id: "status", label: "Status pages", create: "New status page" },
@@ -27,11 +27,25 @@ export function sectionOf(params: Pick<URLSearchParams, "get">): MonitorSection 
 /** The address of a section of the Monitors view of the workspace at `base`. */
 export const sectionHref = (base: string, section: MonitorSection): string => `${base}/monitors${section === "flows" ? "" : `?section=${section}`}`;
 
+/** The sections of the one Monitors list. */
+export type MonitorGroup = "drafts" | "projects" | "running" | "environments" | "databases" | "alerts";
+
+/** The section of the list an old `?section=` address opens: flows and cron monitors are under Running. */
+export function groupOf(params: Pick<URLSearchParams, "get">): { group: MonitorGroup; section: MonitorSection } | null {
+	const wanted = params.get("section");
+	if (!SECTIONS.some((s) => s.id === wanted)) return null;
+	const section = wanted as MonitorSection;
+	return { section, group: section === "flows" || section === "cron" ? "running" : section === "environments" ? "environments" : "alerts" };
+}
+
+/** What the list is narrowed to: everything, the failing monitors, or what waits to be turned on or merged. */
+export type MonitorFilter = "running" | "failing" | "drafts";
+
 export type FlowFilter = "all" | "failing" | "paused";
 export type ImportFormat = "curl" | "postman" | "openapi";
 
 /** The dialog open on the view: one at a time. */
-export type MonitorDialog = { kind: "flow" } | { kind: "import" } | { kind: "cron" } | { kind: "environment" } | { kind: "board" } | { kind: "source" } | { kind: "channel" } | { kind: "page" } | { kind: "incident" } | null;
+export type MonitorDialog = { kind: "flow" } | { kind: "import" } | { kind: "cron" } | { kind: "environment" } | { kind: "source" } | { kind: "channel" } | { kind: "page" } | { kind: "incident" } | null;
 
 export class MonitorsViewState {
 	query = $state("");
@@ -48,7 +62,6 @@ export class MonitorsViewState {
 	importFormat = $state<ImportFormat>("curl");
 	importSource = $state("");
 	imported = $state.raw<ImportFlowResult | null>(null);
-	sourceId = $state("");
 	url = $state("");
 	address = $state("");
 	sslMode = $state<"disable" | "require" | "verify-full">("require");
@@ -61,6 +74,10 @@ export class MonitorsViewState {
 	published = $state(true);
 
 	sources = $state.raw<InsightSource[]>([]);
+	/** The databases were read at least once (the Databases section says "Loading" before). */
+	sourcesLoaded = $state(false);
+	/** The database the "Connect a database" dialog last made, for whoever opened it (the stat form picks it). */
+	connected = $state<string | null>(null);
 	alerts = $state.raw<MonitorAlert[]>([]);
 	settings = $state.raw<MonitorSettings | null>(null);
 	/** A channel being tested, by id. */
@@ -80,7 +97,7 @@ export class MonitorsViewState {
 		this.address = "";
 		this.importSource = "";
 		this.imported = null;
-		if (kind === "board") this.sourceId = this.sources[0]?.id ?? "";
+		if (kind === "source") this.connected = null;
 		this.slug = "";
 		this.body = "";
 		this.impact = "minor";
@@ -139,6 +156,7 @@ export class MonitorsViewState {
 	async loadSources(): Promise<void> {
 		try {
 			this.sources = (await unwrap(api.GET("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws: this.store.workspaceId } } }))).sources as InsightSource[];
+			this.sourcesLoaded = true;
 		} catch {
 			// The board dialog says there is no source to pick.
 		}
@@ -149,16 +167,14 @@ export class MonitorsViewState {
 			unwrap(api.POST("/v1/workspaces/{ws}/insights/sources", { params: { path: { ws: this.store.workspaceId } }, body: { name: this.name.trim() || "Database", url: this.url.trim(), sslMode: this.sslMode, allowSelfSigned: false } })),
 		);
 		if (!source) return;
+		// Its tables and columns are read right away (on the runner): what the agent may query. A database that
+		// cannot be reached now is still connected; the stat form reads them again when a question is asked.
+		this.busy = true;
+		await unwrap(api.POST("/v1/insights/sources/{id}/introspect", { params: { path: { id: source.id } } })).catch((err) => this.toast(`${source.name} is connected, but its tables could not be read yet: ${(err as Error).message}`, "error"));
+		this.busy = false;
 		await this.loadSources();
-		this.open("board");
-		this.sourceId = source.id;
-	}
-
-	async createBoard(): Promise<string | null> {
-		if (!this.sourceId) return null;
-		const board = await this.#run(() => this.store.createBoard(this.name.trim() || "Insights", this.sourceId));
-		if (board) this.close();
-		return board?.id ?? null;
+		this.connected = source.id;
+		this.close();
 	}
 
 	/** A status page, unpublished until its editor publishes it; answers its id. */

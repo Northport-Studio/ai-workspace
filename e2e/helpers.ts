@@ -15,7 +15,10 @@ export const WIDE = { width: 1920, height: 1080 };
 export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number; height: number }): Promise<Page> {
 	const page = await e2e.open(who, "/:org/w/:workspace", viewport);
 	try {
-		await page.waitForSelector(CANVAS_READY, { timeout: 20_000 });
+		await page.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
+		// Under 900px a tab opens as a list: these journeys are about the canvas, which is one press away.
+		if ((viewport?.width ?? 1440) < 900) await page.locator("[data-view-row] [data-board-view='canvas']").click();
+		await page.waitForSelector(`[data-view='canvas'][data-board-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]`, { timeout: 20_000 });
 	} catch (err) {
 		// Often in a `beforeAll`, where no journey would keep what the page showed.
 		await snapshotFailure(`open-canvas-${who}`, [page]);
@@ -126,6 +129,36 @@ export async function setRole(e2e: E2E, who: Who, role: "viewer" | "editor"): Pr
 	await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/share/members/${await userId(e2e, who)}`, { method: "PUT", json: { role } });
 }
 
+/**
+ * "New project" in the workspace's sidebar (its rail when it is collapsed): the dialog that asks what the project is
+ * for, with what is selected on the board as its context. The board's own bar only has "Create spec" and "Start work".
+ */
+export async function newProject(page: Page): Promise<void> {
+	await page.locator("[aria-label='New project']:visible").first().click();
+}
+
+/** A project's page (its sections: Spec, Worktrees, Context), from any of its views. The opened spec, if any, stays as it is. */
+export async function projectPage(page: Page): Promise<void> {
+	if (await page.locator("[data-view='container'] [data-view-tab='page']").count()) await page.locator("[data-view='container'] [data-view-tab='page']").click();
+	await page.locator("[data-view='container'] [data-project-page]").waitFor({ timeout: 15_000 });
+}
+
+/** The project's spec, opened from its page ("Open the spec"): the editor, beside the sections on a wide window and over them otherwise. */
+export async function openProjectSpec(page: Page): Promise<void> {
+	if (!(await page.locator("[data-spec-opened]").count())) {
+		await projectPage(page);
+		await page.locator("[data-project-section='spec'] [data-spec-open]").click();
+	}
+	await page.locator("[data-spec-opened] [data-spec-pane]").waitFor({ timeout: 15_000 });
+}
+
+/** Puts the opened spec away, so the page's sections (and the Spec section's footer) are all there is. */
+export async function closeProjectSpec(page: Page): Promise<void> {
+	if (!(await page.locator("[data-spec-opened]").count())) return;
+	await page.locator("[data-spec-opened] [data-spec-close]").click();
+	await page.locator("[data-spec-opened]").waitFor({ state: "detached", timeout: 15_000 });
+}
+
 /** Runs a test body and, when it throws, saves what each page looked like. */
 export function journey(name: string, pages: () => (Page | undefined)[], run: () => Promise<void>): () => Promise<void> {
 	return async () => {
@@ -138,28 +171,50 @@ export function journey(name: string, pages: () => (Page | undefined)[], run: ()
 	};
 }
 
-/**
- * Opens the projects panel where it is a rail (on the board and the workspace files it starts collapsed). The
- * choice is kept per browser, so it stays open on later visits to the same kind of page.
- */
-/** Back to the workspace's first board from anywhere in it: the sidebar's Workspace row, then the Board view and the first board's tab. */
+/** Back to the workspace's first board from anywhere in it: its row in the sidebar, then its first tab in the bottom bar. */
 export async function toFirstBoard(page: Page): Promise<void> {
-	await showProjects(page);
-	await page.locator("[data-sidebar='left'] [data-sidebar-nav='workspace']").first().click();
-	await page.locator("[data-view-tab='board']").first().click();
+	await showProjects(page, "boards");
+	await page.locator("[data-sidebar='left'] [data-nav-board] [data-sidebar-nav='board']").first().click();
 	await page.locator("[data-canvas-dock] [data-sheet-tab='first'] [role='tab']").click();
-	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 15_000 });
+	await page.waitForSelector("[data-view='canvas'][data-sheet='first'] [data-canvas][data-sync='synced'] [data-bid]", { state: "attached", timeout: 15_000 });
 }
 
-export async function showProjects(page: Page): Promise<void> {
-	// A narrow window has no panel: the top bar's Projects button opens them as a drawer.
-	if ((page.viewportSize()?.width ?? 1440) < 900) {
-		await page.locator("[data-projects-button]").click();
+/**
+ * Opens the workspace's sidebar where it is a rail (a new browser starts with it collapsed). The choice is kept per
+ * browser, so it stays open on later visits. A narrow window has it as a drawer from the top bar; a phone has its
+ * Projects (or Boards) section as a list opened from the bottom bar.
+ */
+export async function showProjects(page: Page, section: "projects" | "boards" = "projects"): Promise<void> {
+	const width = page.viewportSize()?.width ?? 1440;
+	if (width < 640) {
+		if (!(await page.locator(`[data-place-list='${section}']`).count())) await page.locator(`[data-place-bar] [data-place='${section}']`).click();
+		await page.locator(`[data-place-list='${section}'] [data-projects-panel='drawer']`).waitFor({ timeout: 20_000 });
+		return;
+	}
+	if (width < 900) {
+		if (!(await page.locator("[data-projects-panel='drawer']").count())) await page.locator("[data-projects-button]").click();
 		await page.locator("[data-projects-panel='drawer']").waitFor({ timeout: 20_000 });
 		return;
 	}
 	const panel = page.locator("[data-projects-panel]").first();
 	await panel.waitFor({ timeout: 20_000 });
-	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show projects" }).click();
+	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show the sidebar" }).click();
 	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
+}
+
+/**
+ * Keeps a picture of a page as a journey leaves it, in light and in dark, when `YARD_E2E_SHOTS` names a directory
+ * (`YARD_E2E_SHOTS=uploads bun test ./e2e/monitor-drafts.test.ts`). Without it nothing is written: journeys assert,
+ * they do not depend on pictures.
+ */
+export async function keepShot(page: Page, name: string): Promise<void> {
+	const dir = process.env.YARD_E2E_SHOTS;
+	if (!dir) return;
+	for (const scheme of ["light", "dark"] as const) {
+		await page.emulateMedia({ colorScheme: scheme });
+		// Colours change over a short transition: the picture is taken once it has run.
+		await page.waitForTimeout(450);
+		await page.screenshot({ path: `${dir}/${name}${scheme === "dark" ? "-dark" : ""}.png` });
+	}
+	await page.emulateMedia({ colorScheme: "light" });
 }

@@ -5,10 +5,10 @@ description: Turn a selection on the board into a spec, let an agent build it in
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/container/**
-  - apps/web/src/lib/workspace/ContainersSidebar.svelte
+  - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
   - apps/web/src/routes/(app)/*/w/*/c/**
   - packages/shared/ui/container/**
   - apps/api/src/v1/containers.ts
@@ -40,13 +40,32 @@ tap outside, press `Esc` or swipe the drawer to the left to close it.
 
 ## Create a spec
 
-Select the blocks that describe the task on the board and choose
-**Write spec** in the selection bar. With nothing selected, only the
-pinned blocks are used: the dialog lists them under **Always included
-(pinned)**, and pinned blocks go into every new project anyway. You can also
-start one with **New project** in the projects sidebar.
+There are two ways to a project with a spec.
 
-The **Write spec** dialog has:
+**From a spec block.** Write the spec on the board first
+([specs on the board](canvas.md#specs-on-the-board)), then press **Write
+spec** on the block or in its panel. A short confirmation lists the blocks
+linked to the spec, the pinned blocks, the repositories (the ones those
+blocks point at, as worktrees unless they are read-only) and the agent, all
+filled in. Confirm, and the project is made: its `spec.md` starts as the
+block's text, with the pictures it shows, and the linked and pinned blocks
+are its context. The project's agent completes the spec (the plan, the
+criteria that are missing) and waits for your review. **Start work** in the
+panel does the same and goes straight to work.
+
+From then on the block and the project show one document. The block on the
+board shows the project's status word and **Open project**; the text in its
+panel is the project's spec, so an edit in either place shows in the other.
+Deleting the project gives the block its draft back, with what the spec
+said last. A closed project leaves its text on the block, read-only.
+
+**From New project.** Select the blocks that describe the task on the board
+and choose **New project** in the sidebar, beside **Projects**. With nothing
+selected, only the pinned blocks are used: the dialog lists them under
+**Always included (pinned)**, and pinned blocks go into every new project
+anyway.
+
+The **Write spec** dialog it opens has:
 
 - an instructions field for what the project should do: the chat's
   composer, where you can attach files, type `@` to attach a workspace file,
@@ -84,13 +103,16 @@ yourself is kept.
 
 ## Start without a spec
 
-When the task is clear and you just want it done, choose
-**Start work without a spec** in the selection bar instead. It opens the
-same dialog set to **Start right away** (the switch under the instructions
-changes it either way; the button then reads **Start work**). The project is set up
+When the task is clear and you just want it done, select the blocks it is
+about and choose **Start work** in the selection bar. It asks for one line
+of instructions (which may stay empty: the agent then works from the
+selection alone); **Change what it uses** shows the blocks, the
+repositories and the agent it filled in. **New project** in the sidebar
+offers the same from its full dialog: set the switch under the instructions
+to **Start right away**. The project is set up
 the same way, shows **Setting up** meanwhile, and the agent starts working
 in the worktrees as soon as it is ready, from your instructions and the
-blocks you picked. There is no spec to review; the Spec tab shows the
+blocks you picked. There is no spec to review; the Spec section shows the
 instructions instead, and you can still write a spec there to steer it.
 Questions, **Stop** and **Done** work as for any project.
 
@@ -101,17 +123,45 @@ for every repository you chose as a worktree, a worktree on a branch of its
 own (`ctr/<slug>`, or the suggested `ctr/<type>-<slug>`; a project started from
 a pull request works on that pull request's branch); read-only ones are checked out without a branch. A repository
 the context points at is always checked out, read-only if nobody chose it.
-The project's **Context** tab says how that project has each repository. The
-blocks you selected are copied into the project's context and stay on the
-workspace board as well.
+The **Worktrees** section of the project's page says how that project has
+each repository. The blocks you selected are copied into the project's
+context and stay on the workspace board as well.
 
-The project page has the tabs **Context**, **Spec**, **Progress**,
-**Files**, **Git** and **Apps** (keys `1` to `4` for the first four;
-[Apps](apps.md) runs the project's apps), under the project's title,
-status, changed lines and **More** menu.
-**Terminal** in the footer opens a shell in the project
-([terminals](terminals.md)). To go back to the workspace board, choose a
-board under **Boards** in the sidebar.
+### The project page
+
+A project is one page of sections, each of which folds:
+
+- **Spec**: the spec's title, its goal, its first acceptance criteria and
+  how many are met. **Open the spec** shows the whole text over the page, to
+  read and edit, with the plan and the progress under it. When the project
+  was made from a spec block, a link at the right (**From Dev, tab Context**)
+  opens that tab on the block. The footer of this section holds everything
+  that moves the project on: **Start work** and **Discard**, **Stop**, and
+  every step of a finished project. There is no other action bar on the
+  page, and never more than one filled button.
+- **Worktrees**: every attached repository with its branch, the lines it
+  adds and removes, its pull request, and what needs a look first (files not
+  committed, commits not pushed, a conflict). **Git** opens that worktree in
+  the Git view. A read-only repository says so, and **Make writable** gives
+  the project a worktree of it on a branch of its own. **Add a repository**
+  attaches another one, as a worktree or read-only.
+- **Context**: what the agent works from, see
+  [the project's context](#the-project-s-context).
+- **Made by this project**: the monitors and prototypes the project's agent
+  made. The section is not shown while there are none.
+
+The header has the project's title, its status and the links **Files**,
+**Git**, **Terminal** and **Apps** ([Apps](apps.md) runs the project's apps;
+**Terminal** opens a shell in the project, see [terminals](terminals.md)).
+Files, Git and Apps open as views of the project with **Project page** at
+their top left to come back; the keys `1` to `4` go to the page, Files, Git
+and Apps. On a phone the links are in the **More** menu beside the status.
+A project has no board of its own. To go back to a workspace board, choose
+it under **Boards** in the sidebar.
+
+Addresses from before the page had sections still work: `?tab=spec` opens
+the spec, `?tab=progress` opens it at the plan, and `?tab=context` shows the
+Context section.
 
 ### Rename a project
 
@@ -127,7 +177,7 @@ requests still belong to it.
 ## The spec draft
 
 First the agent reads the context and the repositories and writes
-`spec.md`. While it does, the spec page shows what it is doing right now
+`spec.md`. While it does, the Spec section shows what it is doing right now
 (the file it reads, what it searches, the steps it just finished), and the
 title changes from "Reading the repositories…" to "Writing spec.md…" once it
 starts writing. The toolbar shows the same line, and the sidebar row reads
@@ -136,31 +186,39 @@ project is a **Draft**: everyone with edit access can change the spec
 together in real time, and you can ask the project agent in the
 [chat](chat.md) to refine it. In a draft the agent does not touch code.
 
-The bar under the spec offers **Discard** (deletes the project) and
+The footer of the Spec section offers **Discard** (deletes the project) and
 **Start work**.
 
 ## The project's context
 
-The **Context** tab shows everything the agent works from:
+The **Context** section lists everything the agent works from, one row
+each:
 
-- each repository, with its mode. Its name links to the repository on
-  GitHub, the branch to its tree on GitHub once it is pushed (otherwise it
-  says **not pushed**), and the changed lines to the **Git** tab;
-- the blocks taken from the board, as cards: a note's title and first
-  lines, a link's preview, a picture. Click a card to open the block (a
-  note in its editor); its **×** removes it from the project;
-- **Files**: **Upload files**, or drop files on the section, to put them in
-  the project's `uploads/` folder, where the agent can read them. Each is
-  listed with a link that opens it and a button that removes it.
+- the blocks linked from a board, with their kind (Note, Link, Code), the
+  board and tab each is on ("On Dev, tab Context") and who added it. Click a
+  row to open the block (a note in its editor); its **×** unlinks it from
+  the project. The block stays on its board;
+- **From Pinned, N items**: the [pinned](canvas.md) blocks the project
+  started with. Unfold the row to see them. **Leave out** takes one out of
+  this project's context without unpinning it for the workspace (the row
+  then reads "N items, 1 left out"); **Include** brings it back. The
+  project's agent is not told about what is left out.
 
-Blocks in a project's context are copies. Editing one marks it **Local edit**
-(**Edited here** on its card), and the Context tab says "N blocks edited
-here" with **Send update** to write the changes back to the workspace. A
-block made inside the project can be copied out with **Take into
-workspace**, in its action bar.
+A block that was made in the project (by its agent, or from its Files view)
+reads "Made in this project" and has **Take into workspace**: after you
+confirm, the block is put on a board, with what is inside it when it is a
+group, and its files move into the workspace. Blocks linked from a board do
+not have it; they are on a board already.
 
-To add more context later, choose **Add from workspace** on the Context
-tab: it shows the workspace board, small and read-only, to pick blocks from
+Repositories are listed under **Worktrees**, and the files uploaded to a
+project are in its **Files** view, under `uploads/`.
+
+Blocks in a project's context are copies. Editing one marks it **Edited
+here**, and the Context section says "N blocks edited here" with **Send to
+the board** to write the changes back, or **Discard** to drop them.
+
+To add more context later, choose **Add from a board** on the Context
+section: it shows the board that was open last, small and read-only, to pick blocks from
 (ones already in the project are greyed out; **View full board** opens the
 board itself), and **Add to project** links them. You can also use **Link
 to project** on a workspace block, or drag the block onto the project's
@@ -184,10 +242,12 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   is committed on its own. The file is kept across turns, so Stop and Start
   (or Retry, or a follow-up in the chat) continue where the work stopped,
   and another agent can pick it up;
-- the **Progress** tab shows those steps grouped by phase, with each
-  phase's count ("3/5 done") and the commit that finished it (without a progress file,
-  the **Agent plan** card shows the agent's own task list);
-- a progress bar counts the acceptance criteria ticked in `spec.md`. The
+- **Plan and progress** in the Spec section opens the spec at its plan:
+  those steps grouped by phase, with each phase's count ("3/5 done") and the
+  commit that finished it (without a progress file, the agent's own task
+  list), then the acceptance criteria, the last check and the time;
+- a progress bar in the Spec section counts the acceptance criteria ticked
+  in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
   meet or check stays unticked with an `Open:` note saying why, and the
   spec shows that reason beside its checkbox. A criterion that fails only
@@ -204,7 +264,7 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   **Failed** in red if it stopped with an error (for example when the runner
   went offline). Hover the label to read the reason. A project that could
   not be set up reads **Setup failed**. The row names the step, not the
-  commands the agent runs: those are in the chat and on the spec page.
+  commands the agent runs: those are in the chat and in the Spec section's footer.
   Without a progress file or task list it says what the agent is doing
   now, without the `cd <folder> &&` in front of a command.
 
@@ -222,7 +282,7 @@ and returns the project to draft. If the agent stops before finishing, choose
 ## When the agent needs input
 
 When the agent cannot go on without a decision, it asks in the chat. The
-bar says **Needs input**, the sidebar row turns amber and the person
+Spec section's footer says **Needs your input**, the sidebar row turns amber and the person
 who started the work is notified. Answer the questions in the chat and the
 agent carries on. The field under the questions takes anything else the agent
 should know, a correction or a constraint, and goes with your answers in the
@@ -235,14 +295,15 @@ Both are off until you do.
 
 ## Done: push, pull requests, merge
 
-When the work is done, the bar under the spec always names the next step:
+When the work is done, the footer of the Spec section always names the
+next step:
 
 1. **Push branch** sends the branches to GitHub.
 2. **Open PRs** opens a pull request per repository.
-3. **Merge PRs & close project** merges them once they are approved, then
-   archives the project. To merge and keep the project open, choose
-   **Merge PRs only** from the menu beside it.
-4. **Close project** archives it.
+3. **Merge PRs and finish** merges them once they are approved, then
+   finishes the project: it moves to **Done** in the sidebar. To merge and
+   keep the project open, choose **Merge PRs only** from the menu beside it.
+4. **Close project** finishes it without merging.
 
 Or let Yard do steps 1 to 3 for you: **Queue for merge**, in the menu
 beside the main button, puts the project in the workspace's
@@ -311,7 +372,7 @@ than half the pane and scrolls on its own, so the spec stays readable.
 
 If you send the agent a message in a finished project, the project reads
 **Working** (in the sidebar, the toolbar and on the board) with what the
-agent is doing right now, and the bar under the spec offers **Stop** instead
+agent is doing right now, and the footer of the Spec section offers **Stop** instead
 of merge and close. When the turn ends it reads **Done** again.
 
 A pull request opened from Yard says which project it comes from, carries
@@ -402,7 +463,7 @@ Each step is a line in the project's chat (a conflict is said once per
 pull request and head commit, not again by the queue), and each row in the sidebar
 shows where its project is (**Queued #2**, **Resolving conflicts**,
 **Waiting for CI**, **Merge failed**) for everyone in the
-workspace. The bar under the spec says the same, with **Remove from
+workspace. The footer of the Spec section says the same, with **Remove from
 queue**.
 
 A project the queue cannot merge (conflicts still there after two tries,
@@ -466,20 +527,32 @@ base branch and CI for other branches do not wake it.
 
 ## Close, reopen or delete
 
-**Close project** is the normal end. The project leaves the sidebar and its
-worktrees are removed, but nothing is deleted: it is listed under
-**Closed** in the sidebar and **Reopen project** brings it back. Closing
-warns you when the agent is still working or when work is not on GitHub yet.
+**Close project** (or **Merge PRs and finish**) is the normal end. The
+project's worktrees and its container are removed, but nothing is deleted:
+the project moves to **Done** in the sidebar. Closing warns you when the
+agent is still working or when work is not on GitHub yet, and asks what to
+do with monitors the project made that were never merged.
 
-The sidebar's sections (**Projects**, **Closed**) work like the
+A finished project stays readable. Open it from **Done** and its page shows
+the same sections, read-only: the spec as it was when the project was
+finished (**Open the spec** shows the whole text), its criteria, the
+repositories with their branches and pull requests, the blocks it linked and
+the pinned ones it started with, and what it made. This is read from the
+workspace's archive on the runner, so it needs the runner to be online.
+
+**Reopen**, in the header of that page or on the row under **Done**, brings
+the project back: its directory returns from the archive and its worktrees
+are checked out again from their branches.
+
+The sidebar's sections (**Projects**, **Done**) work like the
 panes of an editor: every header stays on screen, a click on one folds or
 unfolds its section, the open ones share the height and scroll their own
 rows, and dragging the line between two open sections resizes them. The
 sizes are remembered on this browser.
 
 **Delete project…** (in the project's menu) removes it for good, and asks
-again before losing unpushed work. A closed project can be removed with
-**Delete forever…**. Files of deleted projects stay in storage for the
+again before losing unpushed work. A finished project can be removed with
+**Delete forever…**, in the **More** menu of its page or on its row. Files of deleted projects stay in storage for the
 organization's [retention period](storage.md#retention).
 
 ## Chat log on the board

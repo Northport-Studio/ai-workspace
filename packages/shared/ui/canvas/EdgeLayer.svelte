@@ -16,6 +16,12 @@
 		/** A connector's label, drawn at `mid`. */
 		label?: string;
 		mid?: { x: number; y: number };
+		/** A connector that starts at a spec or a prototype ("this is about that"): a thinner line with a dot at each end, no arrow and no label. */
+		thin?: boolean;
+		/** Being dragged out of a block, not stored yet: dashed. */
+		pending?: boolean;
+		/** Its two ends, for the dots of a thin connector. */
+		ends?: [{ x: number; y: number }, { x: number; y: number }];
 	}
 
 	/** Repo → file: from the repo's right edge (30px down) to the file's left edge (22px down). */
@@ -29,7 +35,7 @@
 	 * A connector between two blocks: from the middle of the side of one that faces the other to the facing side of the
 	 * other, curved along the direction they lie in. Returns the path and its middle, where a label goes.
 	 */
-	export function linkEdgePath(from: CanvasRect, to: CanvasRect): { d: string; mid: { x: number; y: number } } {
+	export function linkEdgePath(from: CanvasRect, to: CanvasRect): { d: string; mid: { x: number; y: number }; ends: [{ x: number; y: number }, { x: number; y: number }] } {
 		const fc = { x: from.x + from.w / 2, y: from.y + from.h / 2 };
 		const tc = { x: to.x + to.w / 2, y: to.y + to.h / 2 };
 		const dx = tc.x - fc.x;
@@ -43,7 +49,7 @@
 		const bend = Math.max(30, (sideways ? Math.abs(z.x - a.x) : Math.abs(z.y - a.y)) / 2);
 		const c1 = sideways ? { x: a.x + Math.sign(dx || 1) * bend, y: a.y } : { x: a.x, y: a.y + Math.sign(dy || 1) * bend };
 		const c2 = sideways ? { x: z.x - Math.sign(dx || 1) * bend, y: z.y } : { x: z.x, y: z.y - Math.sign(dy || 1) * bend };
-		return { d: `M${a.x} ${a.y} C${c1.x} ${c1.y},${c2.x} ${c2.y},${z.x} ${z.y}`, mid: { x: (a.x + 3 * c1.x + 3 * c2.x + z.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + z.y) / 8 } };
+		return { d: `M${a.x} ${a.y} C${c1.x} ${c1.y},${c2.x} ${c2.y},${z.x} ${z.y}`, mid: { x: (a.x + 3 * c1.x + 3 * c2.x + z.x) / 8, y: (a.y + 3 * c1.y + 3 * c2.y + z.y) / 8 }, ends: [a, z] };
 	}
 </script>
 
@@ -64,7 +70,10 @@
 		</marker>
 	</defs>
 	{#each edges as edge (edge.id)}
-		{#if edge.kind === "link"}
+		{#if edge.kind === "link" && edge.thin}
+			<path d={edge.d} fill="none" stroke-width="1" stroke-dasharray={edge.pending ? "4 4" : undefined} class="stroke-fg-muted" data-edge="thin" data-edge-pending={edge.pending ? "" : undefined} />
+			{#each edge.ends ?? [] as end, i (i)}<circle cx={end.x} cy={end.y} r="2.5" class="fill-fg-muted" />{/each}
+		{:else if edge.kind === "link"}
 			<path d={edge.d} fill="none" stroke-width="1.5" class="stroke-fg-muted" marker-end="url(#edge-link-end)" data-edge="link" />
 			{#if edge.label && edge.mid}
 				<text x={edge.mid.x} y={edge.mid.y} dy="-6" text-anchor="middle" class="fill-fg font-sans text-small [paint-order:stroke] stroke-bg stroke-[4px]" data-edge-label>{edge.label}</text>

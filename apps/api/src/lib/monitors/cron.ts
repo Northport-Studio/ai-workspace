@@ -1,5 +1,5 @@
 import { newId, randomToken, RequestError } from "@yard/shared";
-import type { CreateCronMonitorBody, CronExecution, CronMonitor, CronPing, CronPingKind, MonitorAlertEvent } from "@yard/shared/contract";
+import type { CreateCronMonitorBody, CronExecution, CronMonitor, CronPing, CronPingKind, MonitorAlertEvent, MonitorSource } from "@yard/shared/contract";
 import { DEFAULT_ALERT_SETTINGS } from "@yard/shared/contract";
 import { nextFireAt, scheduleProblem } from "@yard/monitors";
 import { and, asc, desc, eq, inArray, isNotNull, lt, ne, notInArray, sql } from "drizzle-orm";
@@ -7,6 +7,8 @@ import { cronExecution, cronMonitor, cronPing, workspace } from "../../db/schema
 import { type AlertState, EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { MonitorAlerts } from "./alerts.ts";
+import type { DraftPlace } from "./environments.ts";
+import type { MonitorSources } from "./sources.ts";
 
 /**
  * Cron monitors (docs/monitors.md → Cron monitors), ported from Internalize's
@@ -62,19 +64,22 @@ export class CronMonitors {
 	constructor(
 		private readonly deps: AppDeps,
 		private readonly alerts: MonitorAlerts,
+		private readonly sources: MonitorSources,
 	) {}
 
 	executionDto(row: ExecutionRow): CronExecution {
 		return { id: row.id, status: row.status, startedAt: iso(row.startedAt), finishedAt: iso(row.finishedAt), durationMs: row.durationMs, slow: row.slow };
 	}
 
-	dto(row: CronRow, recent: ExecutionRow[], canEdit: boolean): CronMonitor {
+	/** A draft has no ping URL to show, to anyone. `recent` is oldest first: the last finished one gives "Last ran …, 2 min". */
+	dto(row: CronRow, recent: ExecutionRow[], canEdit: boolean, sources: MonitorSource[] = []): CronMonitor {
+		const lastFinished = recent.findLast((e) => e.finishedAt !== null);
 		return {
 			id: row.id,
 			workspaceId: row.workspaceId,
 			name: row.name,
-			pingToken: canEdit ? row.pingToken : null,
-			pingUrl: canEdit ? pingUrl(this.deps.env.PUBLIC_API_URL, row.pingToken) : null,
+			pingToken: canEdit && row.liveAt ? row.pingToken : null,
+			pingUrl: canEdit && row.liveAt ? pingUrl(this.deps.env.PUBLIC_API_URL, row.pingToken) : null,
 			schedule: row.schedule,
 			timezone: row.timezone,
 			graceSeconds: row.graceSeconds,
@@ -83,8 +88,17 @@ export class CronMonitors {
 			status: row.active ? row.status : "paused",
 			alerts: row.alerts,
 			lastPingAt: iso(row.lastPingAt),
+			lastDurationMs: lastFinished?.durationMs ?? null,
 			nextExpectedAt: iso(row.nextExpectedAt),
 			recent: recent.map((e) => this.executionDto(e)),
+			liveAt: iso(row.liveAt),
+			containerId: row.containerId,
+			docId: row.docId,
+			// A cron monitor needs nothing from a person but its ping URL, which it gets when it is turned on.
+			missing: [],
+			ready: true,
+			sources,
+			changedCount: sources.filter((source) => source.changed).length,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		};
@@ -110,11 +124,12 @@ export class CronMonitors {
 	async list(workspaceId: string, canEdit: boolean): Promise<CronMonitor[]> {
 		const rows = await this.deps.db.select().from(cronMonitor).where(eq(cronMonitor.workspaceId, workspaceId)).orderBy(asc(cronMonitor.name));
 		const recent = await this.recentFor(rows.map((r) => r.id));
-		return rows.map((r) => this.dto(r, recent.get(r.id) ?? [], canEdit));
+		const sources = await this.sources.forMonitors("cron", rows.map((r) => r.id));
+		return rows.map((r) => this.dto(r, recent.get(r.id) ?? [], canEdit, sources.get(r.id) ?? []));
 	}
 
 	async detail(row: CronRow, canEdit: boolean): Promise<CronMonitor> {
-		return this.dto(row, (await this.recentFor([row.id])).get(row.id) ?? [], canEdit);
+		return this.dto(row, (await this.recentFor([row.id])).get(row.id) ?? [], canEdit, await this.sources.list({ kind: "cron", id: row.id }));
 	}
 
 	private checkSchedule(schedule: string, timezone: string): void {
@@ -123,7 +138,8 @@ export class CronMonitors {
 		if (problem) throw new RequestError(400, "invalid_schedule", problem);
 	}
 
-	async create(ws: { id: string; orgId: string }, body: CreateCronMonitorBody, userId: string): Promise<CronRow> {
+	/** `draft`: made as a draft (no ping URL, nothing expected) in a project or on a board tab. Without it the monitor is live at once. */
+	async create(ws: { id: string; orgId: string }, body: CreateCronMonitorBody, userId: string, draft?: DraftPlace): Promise<CronRow> {
 		const timezone = body.timezone ?? "UTC";
 		this.checkSchedule(body.schedule, timezone);
 		const [row] = await this.deps.db
@@ -138,10 +154,13 @@ export class CronMonitors {
 				timezone,
 				graceSeconds: body.graceSeconds ?? 300,
 				maxRuntimeSeconds: body.maxRuntimeSeconds ?? null,
-				active: body.active ?? true,
-				nextExpectedAt: nextFireAt(body.schedule, { timezone }),
+				active: draft ? false : (body.active ?? true),
+				nextExpectedAt: draft ? null : nextFireAt(body.schedule, { timezone }),
 				alerts: { ...DEFAULT_ALERT_SETTINGS, ...(body.alerts ?? {}) },
 				alertState: EMPTY_ALERT_STATE,
+				liveAt: draft ? null : new Date(),
+				containerId: draft?.containerId ?? null,
+				docId: draft?.docId ?? null,
 				createdBy: userId,
 			})
 			.returning();
@@ -162,9 +181,10 @@ export class CronMonitors {
 				timezone,
 				graceSeconds: body.graceSeconds ?? row.graceSeconds,
 				maxRuntimeSeconds: body.maxRuntimeSeconds === undefined ? row.maxRuntimeSeconds : body.maxRuntimeSeconds,
-				active: body.active ?? row.active,
+				// A draft is switched on by "Turn on", never by a patch.
+				active: row.liveAt ? (body.active ?? row.active) : false,
 				alerts: body.alerts ? { ...row.alerts, ...body.alerts } : row.alerts,
-				...(rescheduled ? { nextExpectedAt: nextFireAt(schedule, { from: row.lastPingAt ?? new Date(), timezone }) } : {}),
+				...(rescheduled && row.liveAt ? { nextExpectedAt: nextFireAt(schedule, { from: row.lastPingAt ?? new Date(), timezone }) } : {}),
 				...(body.rotatePingToken ? { pingToken: randomToken(24) } : {}),
 				updatedAt: new Date(),
 			})
@@ -176,7 +196,24 @@ export class CronMonitors {
 
 	async remove(row: CronRow): Promise<void> {
 		await this.deps.db.delete(cronMonitor).where(eq(cronMonitor.id, row.id));
+		await this.sources.removeFor({ kind: "cron", id: row.id });
 		this.changed(row);
+	}
+
+	/**
+	 * Turns a draft on: from now it has a ping URL and expects its job on schedule. `place` moves it out of its
+	 * project (the workspace merge) and says which board tab its block is on. A live one is returned as it is.
+	 */
+	async turnOn(row: CronRow, place?: { docId: string | null }): Promise<CronRow> {
+		if (row.liveAt) return row;
+		const now = new Date();
+		const [updated] = await this.deps.db
+			.update(cronMonitor)
+			.set({ liveAt: now, active: true, status: "new", nextExpectedAt: nextFireAt(row.schedule, { from: now, timezone: row.timezone }), alertState: EMPTY_ALERT_STATE, ...(place ? { containerId: null, docId: place.docId } : {}), updatedAt: now })
+			.where(eq(cronMonitor.id, row.id))
+			.returning();
+		this.changed(updated!);
+		return updated!;
 	}
 
 	private changed(row: CronRow): void {
@@ -201,7 +238,8 @@ export class CronMonitors {
 		const { db } = this.deps;
 		const now = input.now ?? new Date();
 		const [row] = await db.select().from(cronMonitor).where(eq(cronMonitor.pingToken, token));
-		if (!row) return null;
+		// A draft has no ping URL: its token answers like one that does not exist.
+		if (!row?.liveAt) return null;
 		const result = await db.transaction(async (tx) => {
 			if (input.kind === "start") {
 				const [exec] = await tx.insert(cronExecution).values({ id: newId("cex"), monitorId: row.id, status: "running", startedAt: now }).returning();
@@ -291,7 +329,7 @@ export class CronMonitors {
 		const due = await db
 			.select()
 			.from(cronMonitor)
-			.where(and(eq(cronMonitor.active, true), isNotNull(cronMonitor.lastPingAt), isNotNull(cronMonitor.nextExpectedAt), notInArray(cronMonitor.status, ["late", "stuck"]), lt(cronMonitor.nextExpectedAt, new Date(now.getTime()))));
+			.where(and(eq(cronMonitor.active, true), isNotNull(cronMonitor.liveAt), isNotNull(cronMonitor.lastPingAt), isNotNull(cronMonitor.nextExpectedAt), notInArray(cronMonitor.status, ["late", "stuck"]), lt(cronMonitor.nextExpectedAt, new Date(now.getTime()))));
 		for (const row of due) {
 			if (row.nextExpectedAt!.getTime() + row.graceSeconds * 1000 >= now.getTime()) continue;
 			const [marked] = await db

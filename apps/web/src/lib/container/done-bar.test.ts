@@ -119,7 +119,7 @@ describe("the bar under a finished project's spec", () => {
 	test("walks push → pull requests → merge → close", () => {
 		expect(road(project([repo({ commits: 2 })]))).toBe("push: Push branch* [Queue for merge] | (Open PRs) | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true })]))).toBe("open-prs: (Push branch) | Open PRs* [Queue for merge] | Close project");
-		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("open") })]))).toBe("review: (Push branch) | Merge PRs & close project* [Merge PRs only, Queue for merge] | Close project");
+		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("open") })]))).toBe("review: (Push branch) | Merge PRs and finish* [Merge PRs only, Queue for merge] | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged"), worktreeRemoved: true })]))).toBe("merged: View merged PRs | Close project*");
 		// One repository merged, another with commits still to push: the road goes on for that one.
 		expect(road(project([repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "design-system", commits: 1 })]))).toBe("push: Push branch* [Queue for merge] | (Open PRs) | Close project");
@@ -202,7 +202,7 @@ describe("the bar under a finished project's spec", () => {
 	test("open criteria hold the merge back until someone continues or accepts; push and open PRs stay", () => {
 		const ready = project([AT.merge!]);
 		const held = doneBar(ready, open(1));
-		expect(road(ready, 1)).toBe("criteria-open: (Push branch) | (Merge PRs & close project) | Close project");
+		expect(road(ready, 1)).toBe("criteria-open: (Push branch) | (Merge PRs and finish) | Close project");
 		// The next step is the banner above the bar: the bar has no primary of its own, and says why it waits.
 		expect(held.actions.some((action) => action.primary)).toBe(false);
 		expect(held.actions.find((action) => action.id === "merge-close")!.reason).toBe("Merge PRs: 1 criterion is still open: continue working or accept it first.");
@@ -210,7 +210,7 @@ describe("the bar under a finished project's spec", () => {
 		expect(doneBar(ready, open(3)).actions.find((action) => action.id === "merge-close")!.reason).toContain("3 criteria are still open");
 		// Accepted (or all ticked): the same bar as for a fully ticked project.
 		expect(doneBar(ready, open(0))).toEqual(doneBar(ready));
-		expect(road(ready, 0)).toBe("review: (Push branch) | Merge PRs & close project* [Merge PRs only, Queue for merge] | Close project");
+		expect(road(ready, 0)).toBe("review: (Push branch) | Merge PRs and finish* [Merge PRs only, Queue for merge] | Close project");
 		// Pushing and opening pull requests are still the next step: a draft PR is still useful.
 		expect(road(project([repo({ commits: 2 })]), 1)).toBe("push: Push branch* | (Open PRs) | Close project");
 		expect(road(project([repo({ commits: 2, pushed: true })]), 1)).toBe("open-prs: (Push branch) | Open PRs* | Close project");

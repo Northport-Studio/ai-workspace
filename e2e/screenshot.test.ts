@@ -7,7 +7,8 @@ import { journey, toast } from "./helpers.ts";
 
 /**
  * Screenshot in a container: the runner opens a browser inside the box,
- * captures a page and the picture lands on the container's canvas.
+ * captures a page and the picture is listed on the project's page, as a row of kind "Image" under Context (a project
+ * has no board of its own for it to land on).
  */
 
 // The capture needs a browser the box can start: a Chromium binary (named by the environment, or Playwright's own
@@ -25,15 +26,14 @@ beforeAll(async () => {
 	// The box's script finds the browser by this variable (the process driver passes it through).
 	if (browser && !process.env.CHROMIUM_PATH && !process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = browser;
 	e2e = await startE2E();
-	page = await e2e.open("alex", "/:org/w/:workspace/c/:container?tab=context");
-	// The project's own board, where the picture lands: behind "Arrange on a board" on its Context tab.
-	await page.locator("[data-project-context]").getByRole("button", { name: "Arrange on a board" }).click();
-	await page.waitForSelector("[data-container-canvas] [data-canvas][data-sync='synced'] [data-bid]", { timeout: 20_000 });
+	page = await e2e.open("alex", "/:org/w/:workspace/c/:container");
+	// The project's page, where the picture is listed: a row under Context, once what the project links has been read.
+	await page.waitForSelector("[data-project-section='context'] [data-context-block]", { timeout: 20_000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
-const IMAGES = "[data-container-canvas] [data-canvas-layer] > [data-bid] img";
+const IMAGES = "[data-project-section='context'] [data-context-block]";
 const popover = () => page.getByRole("dialog", { name: "Take a screenshot" });
 async function openPopover() {
 	// "More" in the project's header opens the project menu.
@@ -46,11 +46,11 @@ async function closePopover() {
 	await page.keyboard.press("Escape");
 	await popover().waitFor({ state: "detached", ...T });
 }
-/** Every picture on the container's canvas (Fit first: the canvas only keeps what is near the view in the page). */
-async function pictures(): Promise<{ alt: string; width: number }[]> {
+/** Every picture the project's page lists: the Context rows of kind "Image", with the row's text (its title and the file it is). */
+async function pictures(): Promise<{ id: string; text: string }[]> {
 	await closePopover();
-	await page.locator("[data-container-canvas]").getByRole("button", { name: "Fit" }).click();
-	return page.locator(IMAGES).evaluateAll((els) => els.map((el) => ({ alt: el.getAttribute("alt") ?? "", width: (el as HTMLImageElement).naturalWidth })));
+	const rows = await page.locator(IMAGES).evaluateAll((els) => els.map((el) => ({ id: el.getAttribute("data-context-block") ?? "", kind: el.querySelector("[data-project-row-kind]")?.textContent?.trim() ?? "", text: (el as HTMLElement).innerText })));
+	return rows.filter((row) => row.kind === "Image").map(({ id, text }) => ({ id, text }));
 }
 
 test(
@@ -61,7 +61,7 @@ test(
 		await popover().locator("input[name='screenshot-url']").fill("file:///etc/passwd");
 		await popover().getByRole("button", { name: "Capture page" }).click();
 		await popover().getByText("Enter an http(s) URL to capture.").waitFor(T);
-		// The form is ready for another go, and the canvas is as it was.
+		// The form is ready for another go, and the project lists what it did before.
 		await until("the button is ready again", () => popover().getByRole("button", { name: "Capture page" }).isEnabled(), Boolean);
 		expect(await toast(page, "Screenshot added").count()).toBe(0);
 		expect((await pictures()).length).toBe(before);
@@ -70,24 +70,34 @@ test(
 );
 
 test.skipIf(!canCapture)(
-	"Screenshot → Capture page puts a picture of that page on the container's canvas",
+	"Screenshot → Capture page adds a picture of that page to the project: a row of kind Image under Context, which opens the picture",
 	journey("screenshot-capture", () => [page], async () => {
 		const before = (await pictures()).length;
 		await openPopover();
 		await popover().locator("input[name='screenshot-url']").fill(e2e.baseUrl);
 		await popover().getByRole("button", { name: "Capture page" }).click();
-		await toast(page, "Screenshot added to the canvas").waitFor({ timeout: 90_000 });
+		await toast(page, "Screenshot added to the project's context").waitFor({ timeout: 90_000 });
 		expect(await popover().getByText("Enter an http(s) URL to capture.").count()).toBe(0);
 
-		// One more picture, named as a screenshot, loaded at the size that was asked for.
-		const after = await until("the picture on the canvas", pictures, (all) => all.length === before + 1 && all.every((p) => p.width > 0), 30_000);
-		const shot = after.find((p) => /^screenshot-\d{8}-\d{6}\.png$/.test(p.alt));
+		// One more picture, named as a screenshot and made in this project.
+		const after = await until("the picture under Context", pictures, (all) => all.length === before + 1, 30_000);
+		const shot = after.find((p) => /screenshot-\d{8}-\d{6}\.png/.test(p.text));
 		expect(shot).toBeDefined();
-		expect(shot!.width).toBe(1440);
+		const name = shot!.text.match(/screenshot-\d{8}-\d{6}\.png/)![0];
+		const row = page.locator(`${IMAGES}[data-context-block="${shot!.id}"]`);
+		expect(await row.locator("[data-project-row-kind]").innerText()).toBe("Image");
+		expect(await row.locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+		// Opened from its row, it is loaded at the size that was asked for.
+		await row.locator("[data-project-row-open]").click();
+		const picture = page.locator("[data-expand-pane] img").first();
+		await picture.waitFor(T);
+		expect(await until("the picture is loaded", () => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth), (width) => width > 0, 30_000)).toBe(1440);
+		await page.keyboard.press("Escape");
+		await page.locator("[data-expand-pane]").waitFor({ state: "detached", ...T });
 		// It is a file in the container on the runner.
 		const container = await e2e.api<{ slug: string }>("alex", `/v1/containers/${e2e.seeded.container!.id}`);
 		const { Glob } = await import("bun");
-		const files = [...new Glob(`**/${container.slug}/uploads/${shot!.alt}`).scanSync({ cwd: e2e.stack.dataDir, dot: true })];
+		const files = [...new Glob(`**/${container.slug}/uploads/${name}`).scanSync({ cwd: e2e.stack.dataDir, dot: true })];
 		expect(files.length).toBe(1);
 	}),
 	120_000,

@@ -52,12 +52,12 @@ export const HOW = {
 		{
 			title: "Write the spec",
 			body: "Select the blocks and choose Write spec. The agent drafts spec.md with a goal, a plan and acceptance criteria, and asks when something is missing. Edit it together until it says what you want.",
-			shot: { name: "spec", alt: "A project's Spec tab: spec.md in the block editor, with the project header and its Start work button." },
+			shot: { name: "spec", alt: "A project's spec, opened: spec.md in the block editor, under the project's header." },
 		},
 		{
 			title: "The agent works in its own container",
-			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. The Progress tab shows its plan, the criteria it has met and the checks it ran.",
-			shot: { name: "progress", alt: "A project's Progress tab: the plan's phases and steps beside the acceptance criteria and the last check." },
+			body: "Start work and the agent implements the spec on its own branch, in a container on your runner. Under the spec you see its plan, the criteria it has met and the checks it ran.",
+			shot: { name: "progress", alt: "A project's plan under its spec: the phases and their steps, the acceptance criteria and the last check." },
 		},
 		{
 			title: "You review and push",

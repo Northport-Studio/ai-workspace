@@ -5,8 +5,9 @@ import { and, eq, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { monitorEnvironment } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { deleteEnvironment, deleteVariable, getEnvironment, listEnvironments, putVariable } from "../lib/monitors/environments.ts";
+import { createEnvironment, deleteEnvironment, deleteVariable, getEnvironment, listEnvironments, putVariable, turnOnEnvironment } from "../lib/monitors/environments.ts";
 import { requireMonitorRow } from "../lib/monitors/scope.ts";
+import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 
@@ -20,6 +21,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/monitors/en
 const get = createRoute({ method: "get", path: "/monitors/environments/{id}", tags, summary: "One environment and its variables", request: { params: IdParam }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 const patch = createRoute({ method: "patch", path: "/monitors/environments/{id}", tags, summary: "Rename an environment, or make it the default", request: { params: IdParam, body: jsonBody(PatchMonitorEnvironmentBody) }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/monitors/environments/{id}", tags, summary: "Delete an environment and its secrets; its flows use the default one", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const turnOn = createRoute({ method: "post", path: "/monitors/environments/{id}/turn-on", tags, summary: "Turn a draft environment on, once each of its variables has a value (409 `missing_values` otherwise)", request: { params: IdParam }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 const putVar = createRoute({ method: "put", path: "/monitors/environments/{id}/vars/{name}", tags, summary: "Set a variable; a secret's value is sealed and never shown again", request: { params: VarParam, body: jsonBody(PutMonitorEnvVarBody) }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 const deleteVar = createRoute({ method: "delete", path: "/monitors/environments/{id}/vars/{name}", tags, summary: "Remove a variable", request: { params: VarParam }, responses: { 200: jsonRes(MonitorEnvironment), ...errorResponses } });
 
@@ -40,15 +42,7 @@ export function registerMonitorEnvironmentRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(create, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		const body = c.req.valid("json");
-		const [taken] = await db.select({ id: monitorEnvironment.id }).from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, scope.workspace.id), eq(monitorEnvironment.name, body.name)));
-		if (taken) throw new RequestError(409, "environment_exists", `There is already an environment named ${body.name}.`);
-		const [first] = await db.select({ id: monitorEnvironment.id }).from(monitorEnvironment).where(eq(monitorEnvironment.workspaceId, scope.workspace.id)).limit(1);
-		const isDefault = body.isDefault ?? !first;
-		const row = await db.transaction(async (tx) => {
-			if (isDefault) await tx.update(monitorEnvironment).set({ isDefault: false }).where(eq(monitorEnvironment.workspaceId, scope.workspace.id));
-			const [r] = await tx.insert(monitorEnvironment).values({ orgId: scope.org.id, workspaceId: scope.workspace.id, name: body.name, isDefault }).returning();
-			return r!;
-		});
+		const row = await createEnvironment(deps, { id: scope.workspace.id, orgId: scope.org.id }, body.name, { isDefault: body.isDefault });
 		changed(row.workspaceId, row.id);
 		return c.json(await answer(row.id), 200);
 	});
@@ -79,6 +73,15 @@ export function registerMonitorEnvironmentRoutes(v1: App, deps: AppDeps): void {
 		changed(row.workspaceId, row.id);
 		return c.json({ ok: true as const }, 200);
 	});
+
+	v1.openapi(turnOn, async (c) => {
+		const { row } = await requireMonitorRow(c, monitorEnvironment, c.req.valid("param").id, "edit", "environment_not_found");
+		const updated = await turnOnEnvironment(deps, row);
+		changed(row.workspaceId, row.id);
+		return c.json(await answer(updated.id), 200);
+	});
+
+	registerMonitorSourceRoutes(v1, deps, { kind: "environment", table: monitorEnvironment, path: "/monitors/environments/{id}", missing: "environment_not_found" });
 
 	v1.openapi(putVar, async (c) => {
 		const { id, name } = c.req.valid("param");
