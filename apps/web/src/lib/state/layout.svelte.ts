@@ -15,18 +15,52 @@ export type PanelKind = "terminal" | "git";
 
 /**
  * The chat, docked on the bottom bar: a panel standing on the bottom edge, the same panel from just under the
- * toolbar row to the bottom edge, or only its tab in the bar.
+ * toolbar row to the bottom edge, or put away, with only the chat button in the bar.
  */
 export type ChatMode = "open" | "expanded" | "minimised";
 
-/** The docked chat panel's size, open and expanded (px). It is never moved or resized by hand. */
-export const CHAT_PANEL = { open: { width: 340, height: 480 }, expanded: { width: 560 }, margin: 8 } as const;
+/**
+ * The docked chat panel's size (px): what a new browser starts with, open and expanded, and the smallest it is
+ * resized to by hand. It stays anchored at the bottom right; it is never moved.
+ */
+export const CHAT_PANEL = { open: { width: 440, height: 480 }, expanded: { width: 640 }, min: { width: 320, height: 320 }, margin: 8 } as const;
 
-/** How much of the right edge of the view the chat panel takes in a mode (its width and margin), 0 when it is only a tab. */
-export function chatCover(mode: ChatMode, viewWidth: number): number {
+/** The size the person dragged the chat panel to; a part left out keeps its default. */
+export interface ChatSize {
+	width?: number;
+	height?: number;
+	expandedWidth?: number;
+}
+
+/**
+ * How wide the chat panel is drawn in a mode: the chosen width or the default, expanded never narrower than open,
+ * and never wider than the view leaves room for. The choice itself is kept, so a small window does not lose it.
+ */
+export function chatWidth(mode: ChatMode, viewWidth: number, size: ChatSize = {}): number {
+	const open = Math.max(CHAT_PANEL.min.width, size.width ?? CHAT_PANEL.open.width);
+	const wanted = mode === "expanded" ? Math.max(open, size.expandedWidth ?? CHAT_PANEL.expanded.width) : open;
+	return Math.max(0, Math.min(wanted, viewWidth - 2 * CHAT_PANEL.margin));
+}
+
+/** How much of the right edge of the view the chat panel takes in a mode (its width and margin), 0 while it is minimised. */
+export function chatCover(mode: ChatMode, viewWidth: number, size: ChatSize = {}): number {
 	if (mode === "minimised" || viewWidth <= 0) return 0;
-	const width = mode === "expanded" ? CHAT_PANEL.expanded.width : CHAT_PANEL.open.width;
-	return Math.min(width, Math.max(0, viewWidth - 2 * CHAT_PANEL.margin)) + 2 * CHAT_PANEL.margin;
+	return chatWidth(mode, viewWidth, size) + 2 * CHAT_PANEL.margin;
+}
+
+/** A stored chat size, as far as it can be trusted: finite numbers, whole pixels, at least the minimum. */
+function readChatSize(stored: unknown): ChatSize {
+	if (!stored || typeof stored !== "object") return {};
+	const from = stored as Record<string, unknown>;
+	const size: ChatSize = {};
+	const part = (key: keyof ChatSize, min: number) => {
+		const value = from[key];
+		if (typeof value === "number" && Number.isFinite(value)) size[key] = Math.max(min, Math.round(value));
+	};
+	part("width", CHAT_PANEL.min.width);
+	part("height", CHAT_PANEL.min.height);
+	part("expandedWidth", CHAT_PANEL.min.width);
+	return size;
 }
 
 const BROWSER_KEY = "yard:workspace-frame";
@@ -37,6 +71,8 @@ interface BrowserFrame {
 	/** Before `sidebarOpen`: one choice per place (`board`, `files`, `project`). Read once, never written. */
 	projects?: Partial<Record<string, boolean>>;
 	chat?: ChatMode;
+	/** The chat panel's size when it was resized by hand. */
+	chatSize?: ChatSize;
 }
 
 function readFrame(): BrowserFrame {
@@ -89,14 +125,16 @@ export class WorkspaceLayout {
 	 * A new browser starts with the rail, so the board keeps its room.
 	 */
 	sidebarOpen = $state(false);
-	/** The chat starts open; minimised to its tab in the bottom bar when asked. */
+	/** The chat starts open; minimised to the chat button in the bottom bar when asked. */
 	chat = $state<ChatMode>("open");
+	/** The size the chat panel was dragged to, as asked for: what is drawn is fitted to the window (`chatWidth`). Empty: the defaults. */
+	chatSize = $state<ChatSize>({});
 	/** On a narrow window the projects are a drawer from the top bar instead of a panel or its rail; never saved. */
 	drawer = $state(false);
 
 	#saveFrame(): void {
 		try {
-			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, chat: this.chat } satisfies BrowserFrame));
+			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}) } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -125,6 +163,22 @@ export class WorkspaceLayout {
 		this.setChat(this.chat === "expanded" ? "open" : "expanded");
 	}
 
+	/** The chat panel is being dragged to a size (whole pixels, at least the minimum); `endChatResize` keeps it. */
+	resizeChat(part: keyof ChatSize, size: number): void {
+		const min = part === "height" ? CHAT_PANEL.min.height : CHAT_PANEL.min.width;
+		this.chatSize = { ...this.chatSize, [part]: Math.max(min, Math.round(size)) };
+	}
+
+	endChatResize(): void {
+		this.#saveFrame();
+	}
+
+	/** Back to the default size, open and expanded. */
+	resetChatSize(): void {
+		this.chatSize = {};
+		this.#saveFrame();
+	}
+
 	constructor() {
 		if (typeof window === "undefined") return;
 		// The spec pane no longer sits beside the canvas, so its width is not kept any more.
@@ -138,6 +192,7 @@ export class WorkspaceLayout {
 		// Kept per place before: open if it was open anywhere.
 		else if (frame.projects) this.sidebarOpen = Object.values(frame.projects).some((open) => open === true);
 		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
+		this.chatSize = readChatSize(frame.chatSize);
 		const width = viewport.width;
 		const stored = read();
 		if (stored) {
@@ -263,7 +318,7 @@ export class WorkspaceLayout {
 		this.setRightOpen(this.floats("right") ? !this.rightPeek : !this.rightOpen);
 	}
 
-	/** Opens the chat panel, or minimises it to its tab (what "show the chat" means since the chat is docked). */
+	/** Opens the chat panel, or minimises it to the bar's chat button (what "show the chat" means since the chat is docked). */
 	setRightOpen(open: boolean): void {
 		this.setChat(open ? "open" : "minimised");
 	}

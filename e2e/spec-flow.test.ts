@@ -1312,7 +1312,7 @@ describe("a spec from the pinned blocks alone, and the chat that opens when the 
 			try {
 				await specAction(phone, "Start work").click();
 				await phone.waitForSelector("[data-view='container'][data-container-agent='running']", T);
-				await chatBar(phone).and(phone.locator("[data-chat-status='running']")).filter({ hasText: "is working" }).waitFor(T);
+				await chatBar(phone).and(phone.locator("[data-chat-status='running']")).getByRole("button", { name: /is working/ }).waitFor(T);
 				expect(await chat(phone).count()).toBe(0);
 				// Their other window did not press Start: nothing opens there, or for the person watching.
 				await alex.waitForSelector("[data-view='container'][data-container-agent='running']", T);

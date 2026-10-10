@@ -25,8 +25,9 @@ export interface CaptureTarget {
 	/** `shiftClick` clicks with Shift held (adds a block to the canvas selection); `press` presses a key or a chord (`Control+g`). */
 	/** `ctrlClick` clicks with Control held (adds a project to the sidebar selection). */
 	/** `rightClick` presses the secondary button (a context menu). */
+	/** `store` sets a `localStorage` entry and loads the page again: what this browser keeps (the frame, the chat's size). */
 	/** `clickIfPresent` clicks only when the selector matches something now (a step an earlier shot may have taken already); `clickIfVisible` only when it shows (a control only one size has, such as a phone's "…"); `clickThrough` clicks even where a neighbour's edge lies over the control. */
-	steps?: { click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
+	steps?: { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; press?: string; hover?: string; fill?: [selector: string, value: string]; waitFor?: string; gone?: string }[];
 	/** Captured at this size only: the state does not exist at the other one. */
 	only?: "desktop" | "mobile";
 	/**
@@ -625,6 +626,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// The projects panel opens from its rail; the chat minimises to its bar and opens again.
 	{ id: "workspace-projects-open", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-projects-panel='open']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Show projects']" }] },
 	{ id: "workspace-chat-minimised", path: "/:org/w/:workspace", waitFor: "[data-chat-window='minimised']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { clickIfPresent: "[data-chat-window='open'] [aria-label='Minimise chat']" }] },
+	// Expanded it is wider, from under the toolbar row to the bottom edge; resized, it has the size this browser kept.
+	{ id: "workspace-chat-expanded", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-chat-window='expanded'] textarea", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-chat-window='open'] [aria-label='Expand chat']" }] },
+	{ id: "workspace-chat-resized", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-chat-window='open'] [data-chat-resize='corner']", needsStack: true, as: "alex", steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "open", chatSize: { width: 560, height: 640 } })], waitFor: "[data-bid]" }] },
 	{ id: "workspace-menu-projects", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-nav-panel='projects']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-menu='projects']" }] },
 	{ id: "workspace-menu-board", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-nav-panel='board']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-nav-menu='board']" }] },
 	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-context] [data-context-repo]", needsStack: true, as: "alex" },
@@ -1257,7 +1261,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		as: "alex",
 		steps: [{ waitFor: "[data-git-view] [data-worktree] [role='listbox']" }, { click: "[data-worktree] button[aria-expanded='true'] >> nth=0" }],
 	},
-	// The chat's usage meter with its details open: plan windows with their reset times, and the conversation's tokens.
+	// The chat's usage ring with its details open: plan windows with their reset times, and the conversation's tokens.
 	{ id: "design-system-usage-meter", path: "/design-system?section=app#UsageMeter", waitFor: "[data-component='UsageMeter'] [data-usage-meter='high']", steps: [{ click: "[data-component='UsageMeter'] [data-usage-meter='high']", waitFor: "[data-usage-details]" }] },
 	// The merge queue: Done projects queued in the sidebar, at each state (stand-in container list: the stack seeds one draft).
 	{ id: "workspace-merge-queue", only: "desktop", path: "/:org/w/:workspace", waitFor: "[data-container-row][data-merge-queue-state='resolving']", needsStack: true, as: "alex", mocks: QUEUE_MOCKS },

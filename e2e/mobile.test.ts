@@ -100,8 +100,9 @@ test(
 			const box = await boxOf(row.locator(part).first());
 			expect({ part, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, inside: true });
 		}
-		// The chat tabs stay in view at the right of the bottom bar; the board tabs scroll sideways when they do not fit.
-		const chatTab = await boxOf(p.locator("[data-canvas-dock] [data-dock-chat]").first());
+		// The one chat button stays in view at the right of the bottom bar; the board tabs scroll sideways when they do not fit.
+		expect(await p.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(1);
+		const chatTab = await boxOf(p.locator("[data-canvas-dock] [data-chat-bar]"));
 		expect(chatTab.x + chatTab.width).toBeLessThanOrEqual(PHONE.width);
 		expect(await p.locator("[data-dock-boards]").evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
 

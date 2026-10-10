@@ -426,7 +426,7 @@
 			</div>
 		{/if}
 
-		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode alone). A project's page shows only its unsynced edits there. -->
+		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
 		{#if bar || (!canvas.host.container && !docked)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
 				<div class="flex w-max max-w-full flex-col items-center gap-[8px]">

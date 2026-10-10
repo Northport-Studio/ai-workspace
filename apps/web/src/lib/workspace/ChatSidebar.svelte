@@ -3,7 +3,7 @@
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { openSettings, projectResourcesUrl, settingsUrl } from "#lib/settings/tabs.ts";
-	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, UsageMeter, type ComposerCommand } from "@yard/shared/ui";
+	import { Banner, ChatForkConfirm, ChatTabs, Composer, ConfirmDialog, ContextChips, Icon, IconButton, Menu, MenuItem, ModelPicker, Popover, Spinner, Status, type ComposerCommand } from "@yard/shared/ui";
 	import { AgentChoiceState } from "#lib/chat/agent-choice.svelte.ts";
 	import AgentConnectDialogs from "#lib/chat/AgentConnectDialogs.svelte";
 	import { ChatActionsState } from "#lib/chat/chat-actions.svelte.ts";
@@ -25,11 +25,11 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The minimise button (or ⇧⌘J): the panel goes back to its tab in the bottom bar. */
+		/** The × of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
 		onminimise: () => void;
-		/** Shown as a phone's full-screen sheet: a close button in place of Minimise, and the chat tabs above the feed. */
+		/** Shown as a phone's full-screen sheet: a larger close button, and the chat tabs above the feed. */
 		sheet?: boolean;
-		/** Nothing on screen: the chat keeps loading and following its agent behind its tab in the bottom bar. */
+		/** Nothing on screen: the chat keeps loading and following its agent behind the chat button in the bottom bar. */
 		headless?: boolean;
 		/** The shortcut that minimises it, as this machine writes it. */
 		shortcut?: string;
@@ -418,30 +418,25 @@
 </script>
 
 {#if headless}
-	<!-- A phone's chat bar is drawn by ChatWindow; this keeps the chat loaded behind it. -->
+	<!-- The chat button is drawn by the bottom bar (CanvasDock); this keeps the chat loaded behind it. -->
 {:else}
 <div class="flex h-full min-h-0 w-full flex-col bg-surface" bind:clientHeight={frameHeight} data-sidebar="right" data-chat-status={chat?.status} data-chat-id={chat?.id} data-chat-mine={chat?.mine ? "" : undefined}>
-	<!-- The head stands where the chat's tab was in the bottom bar. It does not move the panel. -->
+	<!-- The head names the agent and holds the panel's buttons. It does not move the panel. -->
 	<div class={["flex flex-none items-center gap-1 border-b border-line py-1.5 pl-4 pr-2", sheet && "min-h-14"]} bind:clientHeight={headHeight} data-chat-header>
 		{#if chat?.running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true" data-chat-live></span>{/if}
 		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope>{scope ? "Project agent" : "Workspace agent"}</h2>
 		<span class="min-w-2 flex-1"></span>
-		{#if chat?.usage}
-			{@const usage = chat.usage}
-			<UsageMeter totals={usage.totals} windows={usage.limits?.windows ?? []} observedAt={usage.limits?.observedAt ?? null} {now} open={usageOpen} ontoggle={(open) => ((usageOpen = open), open && (now = Date.now()))} />
-		{/if}
 		{#if canStartOwn || canClear}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
 		{#if ontogglefull}
-			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "minimize" : "expand"} size={18} /></IconButton>
+			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
 		{/if}
 		{#if sheet}
 			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{:else}
-			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
-			<!-- Close: one's own chat closes (asked first when it has a conversation); any other goes back to its tab. -->
-			<IconButton label="Close chat" onclick={() => (chat?.id && tabList.find((tab) => tab.id === chat.id)?.closable ? closeTab(chat.id) : onminimise())}><Icon name="close" size={20} /></IconButton>
+			<!-- The × puts the panel away, whatever chat it shows. A chat is closed for good by the × on its tab below. -->
+			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{/if}
 	</div>
 
@@ -529,6 +524,7 @@
 			files={files?.paths ?? []}
 			onmention={mention}
 			dictation={{ listening: dictation.listening, supported: dictation.supported, busy: dictation.transcribing, ontoggle: dictate }}
+			usage={chat.usage ? { totals: chat.usage.totals, windows: chat.usage.limits?.windows ?? [], observedAt: chat.usage.limits?.observedAt ?? null, now, open: usageOpen, ontoggle: (open) => ((usageOpen = open), open && (now = Date.now())) } : undefined}
 		/>
 	</div>
 	{/if}

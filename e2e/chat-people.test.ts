@@ -81,7 +81,7 @@ describe("chats with several people", () => {
 	);
 
 	test(
-		"several chats of your own: + opens a new tab, clearing empties the conversation, × closes the tab",
+		"several chats of your own: + opens a new tab, the header's × only minimises, clearing empties the conversation, × on a tab closes it",
 		journey("chat-people-tabs", pages, async () => {
 			const own = alex!.locator(`${SIDEBAR} [data-chat-tab][data-chat-tab-mine]`);
 			const shown = () => alex!.getAttribute(SIDEBAR, "data-chat-id");
@@ -95,6 +95,8 @@ describe("chats with several people", () => {
 			const second = await until("the new chat", shown, (id) => !!id && id !== first, 20_000);
 			expect(await own.count()).toBe(2);
 			expect(await messages.count()).toBe(0);
+			// Nothing was used in it yet: the composer shows no usage ring.
+			expect(await alex!.locator(`${SIDEBAR} [data-usage-meter]`).count()).toBe(0);
 			await send(alex!, "@@say In the second chat.");
 			await alex!.waitForSelector(`${SIDEBAR} [data-chat-message='agent']`, T);
 			await status(alex!, "idle");
@@ -105,9 +107,33 @@ describe("chats with several people", () => {
 			await until("the first chat", shown, (id) => id === first, 20_000);
 			expect((await lastAgent(alex!)).replace(/\s+/g, " ")).toContain("Finished with nobody watching.");
 
-			// Clearing asks first, then the tab starts over with nothing in it.
+			// The header's × puts the panel away, even on a chat of one's own that could be closed: nothing is asked, and
+			// the chat is still there. The bar's one button counts what is unread and opens the panel again.
 			await own.nth(1).click();
 			await until("the second chat", shown, (id) => id === second, 20_000);
+			await alex!.locator(`${SIDEBAR} [data-chat-tab-close='${second}']`).waitFor({ state: "attached", ...T });
+			await alex!.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+			const bar = alex!.locator("[data-canvas-dock] [data-chat-window='minimised'] [data-chat-bar]");
+			await bar.waitFor(T);
+			expect(await alex!.getByRole("dialog").count()).toBe(0);
+			expect(await alex!.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(1);
+			await e2e.api("alex", `/v1/chats/${second}/messages`, { json: { text: "@@say Said while minimised.", provider: "fake" } });
+			await until("the bar counts what is unread", () => bar.locator("[data-chat-unread]").innerText().catch(() => ""), (text) => Number(text) > 0, 20_000);
+			await until("the bar says the agent is ready again", () => bar.getByRole("button").getAttribute("aria-label"), (name) => /^Open chat: Workspace agent is ready, \d+ unread$/.test(name ?? ""), 20_000);
+			expect(await bar.innerText()).toContain("Ready");
+			await bar.getByRole("button", { name: "Open chat" }).click();
+			await until("the second chat again", shown, (id) => id === second, 20_000);
+			expect(await own.count()).toBe(2);
+			expect(await alex!.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(0);
+			// The × on its tab is what closes it, asked first since it has a conversation.
+			await alex!.click(`${SIDEBAR} [data-chat-tab-close='${second}']`);
+			const closing = alex!.getByRole("dialog", { name: "Close this chat?" });
+			await closing.waitFor(T);
+			await closing.getByRole("button", { name: "Cancel" }).click();
+			await closing.waitFor({ state: "detached", ...T });
+			expect(await own.count()).toBe(2);
+
+			// Clearing asks first, then the tab starts over with nothing in it.
 			await alex!.click(`${SIDEBAR} [data-chat-more] button`);
 			await alex!.getByRole("menuitem", { name: "Clear conversation" }).click();
 			await alex!.getByRole("button", { name: "Clear", exact: true }).click();

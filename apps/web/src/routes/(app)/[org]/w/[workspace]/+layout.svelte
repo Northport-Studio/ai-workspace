@@ -156,7 +156,7 @@
 	 * the bottom (the selection bar, a project's unsynced edits) centres left of it, so the chat never moves anything
 	 * else. A phone's chat is a sheet over everything.
 	 */
-	const cover = $derived(!layout || viewport.phone ? 0 : chatCover(layout.chat, frameWidth));
+	const cover = $derived(!layout || viewport.phone ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
 	/** The project whose board the bottom bar's tab opens. */
 	const projectBoardHref = $derived(containerSlug ? `${viewBase}/c/${containerSlug}?tab=context&board` : null);
 	const onProjectBoard = $derived(place === "project" && page.url.searchParams.get("tab") === "context" && page.url.searchParams.has("board"));

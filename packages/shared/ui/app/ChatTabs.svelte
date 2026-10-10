@@ -87,8 +87,9 @@
 			{@const closes = !!onclose && !!tab.closable}
 			<span
 				class={cx(
-					"group inline-flex max-w-[180px] flex-none items-center rounded-control transition-colors duration-150",
-					active ? "bg-surface-active text-fg" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+					"group inline-flex max-w-[180px] flex-none items-center rounded-control border transition-colors duration-150",
+					// The open chat is told apart by more than its fill: a border, and its name in the text colour at medium weight.
+					active ? "border-line-strong bg-surface-active font-medium text-fg" : "border-transparent bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
 				)}
 			>
 				<button
@@ -105,7 +106,7 @@
 					onkeydown={(event) => keydown(event, index)}
 				>
 					<Avatar name={tab.owner} seed={tab.ownerId} size={18} letters={1} />
-					<span class="min-w-0 truncate font-medium">{tab.label}</span>
+					<span class="min-w-0 truncate">{tab.label}</span>
 					{#if tab.from}<Icon name="branch" size={14} class="flex-none text-fg-muted" />{/if}
 					{#if tab.running}<Status variant="icon" tone="info" label="Agent working" />{/if}
 				</button>

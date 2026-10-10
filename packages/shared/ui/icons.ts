@@ -64,6 +64,9 @@ export const ICONS = {
 	"chevron-up": `<path d="m18 15-6-6-6 6"/>`,
 	menu: `<line x1="4" x2="20" y1="12" y2="12"/> <line x1="4" x2="20" y1="6" y2="6"/> <line x1="4" x2="20" y1="18" y2="18"/>`,
 	minimize: `<polyline points="4 14 10 14 10 20"/> <polyline points="20 10 14 10 14 4"/> <line x1="14" x2="21" y1="10" y2="3"/> <line x1="3" x2="10" y1="21" y2="14"/>`,
+	// Window buttons: one square to maximise, two overlapping squares (the front one bottom-left) to restore.
+	maximize: `<rect width="16" height="16" x="4" y="4" rx="2"/>`,
+	restore: `<rect width="13" height="13" x="3" y="8" rx="2"/> <path d="M8 4.5A1.5 1.5 0 0 1 9.5 3H19a2 2 0 0 1 2 2v9.5a1.5 1.5 0 0 1-1.5 1.5"/>`,
 	sun: `<circle cx="12" cy="12" r="4"/> <path d="M12 2v2"/> <path d="M12 20v2"/> <path d="m4.93 4.93 1.41 1.41"/> <path d="m17.66 17.66 1.41 1.41"/> <path d="M2 12h2"/> <path d="M20 12h2"/> <path d="m6.34 17.66-1.41 1.41"/> <path d="m19.07 4.93-1.41 1.41"/>`,
 	moon: `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`,
 	monitor: `<rect width="20" height="14" x="2" y="3" rx="2"/> <line x1="8" x2="16" y1="21" y2="21"/> <line x1="12" x2="12" y1="17" y2="21"/>`,

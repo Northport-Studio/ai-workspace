@@ -1,16 +1,18 @@
 <script lang="ts">
 	/*
-	 * The chat, docked on the bottom bar like a messenger's chats: minimised it is only its tab in the bar
-	 * (`CanvasDock`); open it is a 340px panel standing on the bar's bottom edge at the right, 480px tall (or the room
-	 * there is), its head in place of its tab; expanded it is 560px wide, from just under the toolbar row to the
-	 * bottom edge. It is never moved or resized by hand. ⇧⌘J minimises and opens it.
+	 * The chat, docked on the bottom bar: minimised it is only the chat button in the bar (`CanvasDock`); open it is
+	 * a panel standing on the bar's bottom edge at the right; expanded it is wider, from just under the toolbar row
+	 * to the bottom edge. Its chats are tabs inside it. ⇧⌘J minimises and opens it.
+	 * It stays anchored at the bottom right and is resized by its left edge, its top edge and its top-left corner
+	 * (expanded: the left edge only); a double-click on one of them gives the default size back. What was asked for is
+	 * kept per browser (`layout.chatSize`); what is drawn is fitted to the frame.
 	 * It never covers the focused element: when focus lands under it, it minimises (WCAG 2.2 Focus Not Obscured).
 	 * On a phone an open chat is a full-height sheet.
 	 */
 	import { afterNavigate } from "$app/navigation";
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { Sheet } from "@yard/shared/ui";
-	import { CHAT_PANEL, type WorkspaceLayout } from "#lib/state/layout.svelte.ts";
+	import { CHAT_PANEL, chatWidth, type WorkspaceLayout } from "#lib/state/layout.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import ChatSidebar from "./ChatSidebar.svelte";
@@ -37,7 +39,7 @@
 	);
 
 	const margin = CHAT_PANEL.margin;
-	const width = $derived(Math.max(0, Math.min(expanded ? CHAT_PANEL.expanded.width : CHAT_PANEL.open.width, bounds.width - 2 * margin)));
+	const width = $derived(chatWidth(layout.chat, bounds.width, layout.chatSize));
 
 	/** Where the toolbar row of the page ends, from the top of the frame: an expanded panel starts just under it. */
 	let rowBottom = $state(48);
@@ -54,14 +56,66 @@
 		measure();
 	});
 	const top = $derived(Math.min(rowBottom + margin, Math.max(0, bounds.height - 120)));
-	const height = $derived(expanded ? bounds.height - top : Math.min(CHAT_PANEL.open.height, Math.max(120, bounds.height - margin)));
+	/** The tallest an open panel gets: the frame, less a margin above it (or what there is, in a very low frame). */
+	const maxHeight = $derived(Math.max(120, bounds.height - margin));
+	const height = $derived(expanded ? bounds.height - top : Math.min(Math.max(CHAT_PANEL.min.height, layout.chatSize.height ?? CHAT_PANEL.open.height), maxHeight));
+
+	// ── Resizing: the panel stays anchored bottom-right, so dragging left or up makes it larger ──
+	type Handle = "left" | "top" | "corner";
+	const NUDGE = 16;
+	const maxWidth = $derived(Math.max(0, bounds.width - 2 * margin));
+	/** An expanded panel is never narrower than the open one. */
+	const minWidth = $derived(Math.min(maxWidth, expanded ? chatWidth("open", bounds.width, layout.chatSize) : CHAT_PANEL.min.width));
+	const minHeight = $derived(Math.min(CHAT_PANEL.min.height, maxHeight));
+	const handles = $derived<Handle[]>(expanded ? ["left"] : ["left", "top", "corner"]);
+	let dragging = $state<Handle | null>(null);
+	/** Where the pointer went down, and the size drawn then. */
+	let origin = { x: 0, y: 0, width: 0, height: 0 };
+
+	/** Asks for a size, no larger than the frame allows now; the layout keeps it above the minimum. */
+	function ask(handle: Handle, wantedWidth: number, wantedHeight: number) {
+		if (handle !== "top") layout.resizeChat(expanded ? "expandedWidth" : "width", Math.max(minWidth, Math.min(wantedWidth, maxWidth)));
+		if (handle !== "left" && !expanded) layout.resizeChat("height", Math.min(wantedHeight, maxHeight));
+	}
+
+	function down(event: PointerEvent, handle: Handle) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		origin = { x: event.clientX, y: event.clientY, width, height };
+		dragging = handle;
+	}
+
+	function move(event: PointerEvent) {
+		if (dragging) ask(dragging, origin.width - (event.clientX - origin.x), origin.height - (event.clientY - origin.y));
+	}
+
+	function up() {
+		if (!dragging) return;
+		dragging = null;
+		layout.endChatResize();
+	}
+
+	/** Arrows move the edge the way they point: left and up make the panel larger. Home gives the default size back. */
+	function keydown(event: KeyboardEvent, handle: Handle) {
+		if (event.key === "Home") {
+			event.preventDefault();
+			return layout.resetChatSize();
+		}
+		const wider = handle === "top" ? 0 : event.key === "ArrowLeft" ? NUDGE : event.key === "ArrowRight" ? -NUDGE : 0;
+		const taller = handle === "left" ? 0 : event.key === "ArrowUp" ? NUDGE : event.key === "ArrowDown" ? -NUDGE : 0;
+		if (!wider && !taller) return;
+		event.preventDefault();
+		ask(wider && taller ? "corner" : wider ? "left" : "top", width + wider, height + taller);
+		layout.endChatResize();
+	}
 
 	// Focus Not Obscured: something outside the panel took focus and lies under it, so the panel gets out of the way.
 	$effect(() => {
 		const onFocus = (event: FocusEvent) => {
 			const target = event.target as HTMLElement | null;
 			if (viewport.phone || !windowEl || !target || windowEl.contains(target) || layout.chat === "minimised" || !(target instanceof HTMLElement)) return;
-			// The bottom bar's own tabs sit beside the panel, never under it.
+			// The bottom bar's board tabs sit beside the panel, never under it.
 			if (target.closest("[data-canvas-dock]")) return;
 			const a = target.getBoundingClientRect();
 			const b = windowEl.getBoundingClientRect();
@@ -78,7 +132,7 @@
 
 {#if viewport.phone}
 	{#if minimised}
-		<!-- Its tab is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
+		<!-- The chat button is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
 		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 	{:else}
 		{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
@@ -87,7 +141,7 @@
 		</Sheet>
 	{/if}
 {:else if minimised}
-	<!-- Only its tab, in the bottom bar. The chat keeps loading and following its agent behind it. -->
+	<!-- Only the chat button, in the bottom bar. The chat keeps loading and following its agent behind it. -->
 	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
 {:else}
 	<section
@@ -99,5 +153,36 @@
 		data-chat-expanded={expanded || undefined}
 	>
 		<ChatSidebar {session} {shortcut} {expanded} onminimise={() => layout.setChat("minimised")} ontogglefull={() => layout.toggleChatExpanded()} />
+		<!-- The resize handles lie on the panel's border, a few pixels thick, clear of the head's buttons; last in the tab order. -->
+		{#each handles as handle (handle)}
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				role="separator"
+				aria-orientation={handle === "left" ? "vertical" : handle === "top" ? "horizontal" : undefined}
+				aria-label={handle === "left" ? "Resize chat width" : handle === "top" ? "Resize chat height" : "Resize chat"}
+				aria-valuenow={Math.round(handle === "top" ? height : width)}
+				aria-valuemin={Math.round(handle === "top" ? minHeight : minWidth)}
+				aria-valuemax={Math.round(handle === "top" ? maxHeight : maxWidth)}
+				aria-valuetext={handle === "corner" ? `${Math.round(width)} by ${Math.round(height)} pixels` : undefined}
+				tabindex="0"
+				title="Drag to resize, double-click to reset"
+				class={[
+					"absolute z-10 touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2",
+					handle === "left" && "bottom-0 left-0 top-3 w-[5px] cursor-ew-resize",
+					handle === "top" && "left-3 right-0 top-0 h-[5px] cursor-ns-resize",
+					handle === "corner" && "left-0 top-0 size-3 cursor-nwse-resize rounded-tl-panel",
+					handle === "left" && expanded && "!top-0",
+					dragging === handle && "bg-accent-subtle",
+				]}
+				data-chat-resize={handle}
+				onpointerdown={(event) => down(event, handle)}
+				onpointermove={move}
+				onpointerup={up}
+				onpointercancel={up}
+				onlostpointercapture={up}
+				ondblclick={() => layout.resetChatSize()}
+				onkeydown={(event) => keydown(event, handle)}
+			></div>
+		{/each}
 	</section>
 {/if}
