@@ -23,7 +23,7 @@
 	import ScreenshotPopover from "#lib/container/ScreenshotPopover.svelte";
 	import SpecPane from "#lib/container/SpecPane.svelte";
 	import { ContainerView } from "#lib/container/view.svelte.ts";
-	import { agentLine } from "#lib/state/containers.svelte.ts";
+	import { agentAtWork, agentLine } from "#lib/state/containers.svelte.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { useShell } from "#lib/workspace/shell.ts";
@@ -248,6 +248,8 @@
 		if (container.status === "draft") return { label: "Start work", run: () => void containers.start(id) };
 		if (container.status === "ready" && (container.agentState === "idle" || container.agentState === "error")) return { label: "Resume work", run: () => void containers.start(id) };
 		if (container.status === "done") {
+			// At work again (a turn, or work left running in the box): nothing is closed, pushed or reviewed while files change.
+			if (agentAtWork(container)) return null;
 			const bar = doneBar(container);
 			if (bar.kind === "merged") return { label: "Close project", run: () => session.closeContainer(id, container.slug) };
 			if (bar.kind === "push") return { label: "Push branch", run: () => void goto(hrefFor("spec")) };

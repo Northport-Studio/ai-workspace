@@ -12,7 +12,7 @@
 	import { noteDnd, noteFiles } from "#lib/canvas/note-dnd.ts";
 	import RichEditor from "#lib/editor/RichEditor.svelte";
 	import { summarizeProgress } from "@yard/shared";
-	import { activityLine, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { SpecReferences } from "./spec-refs.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -94,7 +94,9 @@
 	const agent = $derived(container.agent.provider ? container.agent : { provider: session.workspace?.defaultAgent ?? null, model: session.workspace?.defaultModel ?? null, effort: session.workspace?.defaultEffort ?? null });
 	const planMeta = $derived([agent.provider ? (AGENT_NAME[agent.provider] ?? agent.provider) : "Default agent", modelFor(agent.provider, agent.model), agent.effort ? `${agent.effort} effort` : null].filter(Boolean).join(", "));
 	// A done project with an agent at work again counts as working: done is only what it falls back to.
-	const working = $derived((container.status === "ready" || container.status === "done") && container.agentState === "running");
+	// Work the agent left running in the box counts too: its turn waits on it, it has not stopped.
+	const working = $derived((container.status === "ready" || container.status === "done") && agentAtWork(container));
+	const inBackground = $derived(working && container.agentState === "background");
 	const running = $derived(container.status === "ready" && container.agentState === "running");
 	/** What the agent is doing right now, when it says. */
 	const live = $derived(activityLine(container));
@@ -121,13 +123,23 @@
 			steps: phase.steps.map((step, i) => ({
 				id: `p${p}s${i}`,
 				text: step.n !== null ? `${step.n}. ${step.text}` : step.text,
-				state: step.status === "done" ? "done" : step.status === "blocked" ? "blocked" : working && step === fileSummary?.current ? "running" : "pending",
+				state: step.status === "done" ? "done" : step.status === "blocked" ? "blocked" : working && !inBackground && step === fileSummary?.current ? "running" : "pending",
 				note: step.note,
 			})),
 		})),
 	);
 	const fileStepText = $derived(fileSummary ? `${fileSummary.phase ? `Phase ${fileSummary.phase.current}/${fileSummary.phase.total}, step` : "Step"} ${Math.min(fileSummary.total, fileSummary.done + 1)}/${fileSummary.total}: ${live ?? fileSummary.current?.text ?? ""}` : null);
 	const stepText = $derived(fileStepText ?? (container.status === "done" ? (live ?? "Working on your message") : container.plan.length === 0 ? (live ?? "Reading the spec") : `Step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length}: ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
+	// "12 min" moves on while the pane stays open: no server event says a minute has passed.
+	let now = $state(Date.now());
+	$effect(() => {
+		if (!inBackground) return;
+		now = Date.now();
+		const timer = setInterval(() => (now = Date.now()), 60_000);
+		return () => clearInterval(timer);
+	});
+	/** What the working bar says: the work left running in the box while only that runs, else the step the agent is on. */
+	const barText = $derived((inBackground ? backgroundCaption(container, now) : null) ?? stepText);
 	// The open document knows which to-dos are ticked right now; the server's numbers are the fallback until it is read.
 	const criteria = $derived(view && canvas?.sync === "synced" && view.criteria && view.criteria.total > 0 ? view.criteria : container.criteria);
 	/** The base commits blocked criteria were compared against, one per repository, shown beside the criteria count. */
@@ -309,14 +321,14 @@
 		{/if}
 		{#if !canEdit}
 			{#if working}
-				<div class="flex items-center gap-[10px] rounded-panel bg-bg-subtle px-[14px] py-[12px] text-body text-fg"><Spinner /><span><b class="font-bold text-fg">Agent working:</b> {stepText}</span></div>
+				<div class="flex items-center gap-[10px] rounded-panel bg-bg-subtle px-[14px] py-[12px] text-body text-fg" data-working-line={container.agentState}><Spinner /><span><b class="font-bold text-fg">Agent working:</b> {barText}</span></div>
 			{/if}
 		{:else if container.status === "draft"}
 			<SpecActionBar state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
 		{:else if working}
-			<!-- Also a done project whose agent is at it again: nothing is merged or closed while files change. -->
-			<div data-working-bar={container.status}>
-				<SpecActionBar state="working" {stepText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped, back to draft")} />
+			<!-- Also a done project whose agent is at it again, and work it left running in the box: nothing is merged or closed while files change. -->
+			<div data-working-bar={container.status} data-working-agent={container.agentState}>
+				<SpecActionBar state="working" stepText={barText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped, back to draft")} />
 			</div>
 		{:else if container.status === "ready" && container.agentState === "awaiting_input"}
 			<SpecActionBar state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), "Stopped, back to draft")} />

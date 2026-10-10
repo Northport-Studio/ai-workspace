@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { activityLine, agentLine, backgroundCaption, containerProgress, openCriteria } from "./progress.ts";
+import { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria } from "./progress.ts";
 
 type Container = components["schemas"]["Container"];
 type Todo = Container["plan"][number];
@@ -73,6 +73,14 @@ describe("openCriteria", () => {
 		expect(openCriteria(project({ status: "done", criteria: { ...criteria, acceptedAt: "2026-10-05T10:00:00Z", ticks: [], lastCheck: null } }))).toBe(0);
 		expect(openCriteria(project({ status: "done", criteria: { ...criteria, done: 10 } }))).toBe(0);
 		expect(openCriteria(project({ status: "ready", criteria }))).toBe(0);
+	});
+});
+
+describe("agentAtWork", () => {
+	test("a turn that runs and work left running in the box both count; waiting, stopped and failed do not", () => {
+		expect(agentAtWork(project({ agentState: "running" }))).toBe(true);
+		expect(agentAtWork(project({ agentState: "background" }))).toBe(true);
+		for (const agentState of ["idle", "awaiting_input", "error"] as const) expect(agentAtWork(project({ agentState }))).toBe(false);
 	});
 });
 
