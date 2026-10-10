@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { journey, openCanvas, showProjects } from "./helpers.ts";
+import { journey, openCanvas, setRole, showProjects } from "./helpers.ts";
 
 /**
  * Background work: the agent ends its turn with commands still running in the project's container. The project
@@ -95,5 +95,55 @@ describe("background work", () => {
 			expect(await pane.locator("[data-working-bar]").count()).toBe(0);
 		}),
 		90_000,
+	);
+
+	test(
+		"a done project with work left running reads as working, not done, also for a viewer, and the caption's time moves on",
+		journey("background", () => [alex], async () => {
+			const made = await e2e.api<{ id: string; slug: string; chatId: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, {
+				json: { title: "Done suite", flow: "direct", instructions: "Done suite\n@@say Nothing to do.", blockIds: [], repos: [] },
+			});
+			const state = () => e2e.api<{ status: string; agentState: string; chatId: string }>("alex", `/v1/containers/${made.id}`);
+			const done = await until("the project is done", state, (c) => c.status === "done" && c.agentState === "idle", 60_000);
+			await e2e.api("alex", `/v1/chats/${done.chatId}/messages`, { json: { text: "@@bg sleep 90.5\n@@say It runs in the background.", provider: "fake" } });
+			await until("the done project is in the background", state, (c) => c.status === "done" && c.agentState === "background");
+
+			// Timers started from here on are the test's, so the test can move it.
+			await alex.clock.install();
+			await alex.locator(`[data-sidebar='left'] [data-container-row='${made.slug}'] button`).first().click();
+			await alex.locator("[data-view='container'] [data-status-pill='background']").waitFor(T);
+			// Nothing is closed, pushed or reviewed while files change.
+			expect(await alex.locator("[data-project-next]").count()).toBe(0);
+			await alex.locator("[data-view-tab='spec']").click();
+			const pane = alex.locator("[data-spec-pane]");
+			const bar = pane.locator("[data-working-bar='done'][data-working-agent='background']");
+			await bar.waitFor(T);
+			expect(await bar.innerText()).toMatch(/In background: .*sleep 90\.5, <1 min/);
+			await bar.getByRole("button", { name: "Stop" }).waitFor(T);
+			expect(await pane.locator("[data-done-bar]").count()).toBe(0);
+			for (const name of ["Continue working", "Close project", "Push branch"]) expect(await pane.getByRole("button", { name }).count()).toBe(0);
+
+			// No server event says a minute has passed: the pane counts by itself.
+			await alex.clock.fastForward("03:00");
+			await until("the caption's time moved on", () => bar.innerText(), (text) => /sleep 90\.5, [3-9] min/.test(text));
+
+			// A viewer has nothing to press, and reads the same line.
+			await setRole(e2e, "hannah", "viewer");
+			const hannah = await e2e.open("hannah", `/:org/w/:workspace/c/${made.slug}?tab=spec`);
+			try {
+				const line = hannah.locator("[data-spec-pane] [data-working-line='background']");
+				await line.waitFor(T);
+				expect(await line.innerText()).toMatch(/Agent working: In background: .*sleep 90\.5/);
+				expect(await hannah.locator("[data-spec-pane]").getByRole("button", { name: "Stop" }).count()).toBe(0);
+				expect(await hannah.locator("[data-spec-pane] [data-done-bar]").count()).toBe(0);
+			} finally {
+				await hannah.close();
+				await setRole(e2e, "hannah", "editor");
+			}
+
+			await e2e.api("alex", `/v1/containers/${made.id}/stop`, { method: "POST" });
+			await until("the work is stopped and the project is done again", state, (c) => c.status === "done" && c.agentState === "idle");
+		}),
+		120_000,
 	);
 });
