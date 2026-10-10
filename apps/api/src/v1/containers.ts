@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { AttachContainerReposBody, Container, ContainerBlocksBody, ContainerMergeBody, ContainerPrsBody, CreateContainerBody, FileConflict, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
+import { AttachContainerReposBody, Container, ContainerArchive, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, ContainerPrsBody, CreateContainerBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
@@ -45,11 +45,16 @@ const syncBack = createRoute({
 	responses: { 200: jsonRes(SyncBackResult), ...errorResponses },
 });
 const discard = createRoute({ method: "post", path: "/containers/{id}/discard-edits", tags, summary: "Throw away container-canvas edits", request: { params: IdParam, body: jsonBody(ContainerBlocksBody) }, responses: { 200: jsonRes(z.object({ copied: z.number().int() })), ...errorResponses } });
-const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+/** What happens to the monitors a project made and never merged, when it is closed or deleted. Without it such a project is refused (409 `unmerged_outputs`). */
+const OutputsChoice = z.enum(["merge", "delete"]).optional();
+const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
+const archive = createRoute({ method: "get", path: "/containers/{id}/archive", tags, summary: "What a closed project keeps in the archive, to read: its spec as it was when it was closed and the blocks of its document (409 `not_closed` for an open project)", request: { params: IdParam }, responses: { 200: jsonRes(ContainerArchive), ...errorResponses } });
+const outputs = createRoute({ method: "get", path: "/containers/{id}/outputs", tags, summary: "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the board tab a merge would use", request: { params: IdParam }, responses: { 200: jsonRes(ContainerOutputs), ...errorResponses } });
+const mergeOutputs = createRoute({ method: "post", path: "/containers/{id}/merge-outputs", tags, summary: "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block on a board tab; the others stay in the project", request: { params: IdParam, body: jsonBody(MergeOutputsBody) }, responses: { 200: jsonRes(MergeOutputsResult), ...errorResponses } });
 const purgeClosed = createRoute({ method: "post", path: "/workspaces/{ws}/containers/purge-closed", tags, summary: "Delete every closed container of the workspace for good", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ deleted: z.number().int() })), ...errorResponses } });
 const reopen = one("post", "/containers/{id}/reopen", "Reopen a closed container");
 const chatLogBlock = one("post", "/containers/{id}/chat-log-block", "Put the conversation on the workspace canvas as a chat-log block");
-const remove = createRoute({ method: "delete", path: "/containers/{id}", tags, summary: "Delete a container (its chat log stays)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const remove = createRoute({ method: "delete", path: "/containers/{id}", tags, summary: "Delete a container (its chat log stays). With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	const { containers, links, limiter } = deps;
@@ -109,8 +114,19 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(close, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
-		return c.json(await containers.toDto(await containers.close(row, { force: c.req.valid("query").force === "true" })), 200);
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
+		const query = c.req.valid("query");
+		return c.json(await containers.toDto(await containers.close(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id })), 200);
+	});
+
+	v1.openapi(outputs, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
+		return c.json(await containers.outputs(row, scope.auth.user.id), 200);
+	});
+
+	v1.openapi(mergeOutputs, async (c) => {
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
+		return c.json(await containers.mergeOutputs(row, scope.auth.user.id, c.req.valid("json")), 200);
 	});
 
 	v1.openapi(reopen, async (c) => {
@@ -202,10 +218,17 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ copied: (await containers.copy(row, "discard", c.req.valid("json").blockIds)).copied }, 200);
 	});
 
+	v1.openapi(archive, async (c) => {
+		// Read from the runner's archive directory, so it needs the runner; anyone who may open the workspace may read it.
+		const { row } = await open(c, c.req.valid("param").id, "view", true, { closed: true });
+		return c.json(await containers.archive(row), 200);
+	});
+
 	v1.openapi(remove, async (c) => {
 		// A closed project can be deleted for good from the Closed list.
-		const { row } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
-		await containers.remove(row, { force: c.req.valid("query").force === "true" });
+		const { row, scope } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
+		const query = c.req.valid("query");
+		await containers.remove(row, { force: query.force === "true", outputs: query.outputs, actorId: scope.auth.user.id });
 		return c.json({ ok: true as const }, 200);
 	});
 }

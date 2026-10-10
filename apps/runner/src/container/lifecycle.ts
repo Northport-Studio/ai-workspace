@@ -1,7 +1,7 @@
 import { existsSync, lchownSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isValidContainerSlug, PROGRESS_FILE, parseProgressFile } from "@yard/shared";
-import { Block, blocksMap, emptySpot, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, readBlocks } from "@yard/shared/canvas";
+import { Block, type BlockOf, BlockPath, blocksMap, emptySpot, hasNoteText, type MeasureBlock, NOTE_MAX_HEIGHT, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, parseDocId, PROTOTYPE_MANIFEST, PrototypeDir, readBlocks, roundDir, specImages } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { ConflictActor, ConflictRecord, WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
@@ -20,7 +20,7 @@ import { parkNodeModules, restoreNodeModules } from "./deps-cache.ts";
 import { RpcError } from "../rpc.ts";
 
 /** What a container's own history repo tracks: its spec and canvas, never its worktrees. */
-export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/"].join("\n");
+export const CONTAINER_EXCLUDE = ["/*", "!/spec.md", "!/canvas", "!/uploads", "!/prototypes", "!/.yard", "/.yard/docs/", "/.yard/run/", "/.yard/snapshot.json", "/.yard/bases/", "/.yard/conflicts/"].join("\n");
 
 export interface ContainerDeps {
 	boxes: BoxManager;
@@ -56,7 +56,7 @@ const cardSpot = (placed: Block[], index: number, w: number, h: number, measure:
 const measureNotes =
 	(textOf: (b: Block) => string | undefined): MeasureBlock =>
 	(b) => {
-		const text = b.type === "note" ? textOf(b) : undefined;
+		const text = hasNoteText(b) ? textOf(b) : undefined;
 		return text === undefined ? undefined : Math.min(NOTE_MAX_HEIGHT, noteHeightFor(text, b.w));
 	};
 
@@ -64,6 +64,34 @@ const measureNotes =
 const MAX_FILE = 64 * 1024 * 1024;
 
 const sameBytes = (a: Buffer | null, b: Buffer | null) => !!a && !!b && a.equals(b);
+
+/**
+ * A prototype linked into a project brings its pages, not only its pictures: the current round's folder (pages,
+ * `assets/`, `shots/`) and the manifest are copied to the same path in the project's directory. A file already there
+ * is kept. Returns how many files were copied.
+ */
+export function copyPrototypeRound(fromDir: string, toDir: string, block: Pick<BlockOf<"prototype">, "dir" | "round">): number {
+	if (!PrototypeDir.safeParse(block.dir).success || block.round < 1) return 0;
+	let copied = 0;
+	const copy = (rel: string) => {
+		if (copied < 2000 && safeRead(toDir, rel, 1) === null && safeCopy(fromDir, rel, toDir, rel, MAX_FILE)) copied++;
+	};
+	const walk = (rel: string, depth: number) => {
+		for (const name of safeList(fromDir, rel)) {
+			if (name === "." || name === ".." || name.startsWith(".")) continue;
+			const child = `${rel}/${name}`;
+			// A directory lists its names; a file lists none and is copied.
+			if (depth < 6 && safeRead(fromDir, child, 1) === null) walk(child, depth + 1);
+			else copy(child);
+		}
+	};
+	walk(roundDir(block.dir, block.round), 0);
+	copy(`${block.dir}/${PROTOTYPE_MANIFEST}`);
+	return copied;
+}
+
+/** The copy of a prototype block a project gets: the current round only (the earlier rounds' files stay in the workspace). */
+const linkedPrototype = <B extends Block>(block: B): B => (block.type === "prototype" ? { ...block, rounds: [] } : block);
 
 /**
  * Copies blocks between two canvas documents. Linking brings workspace
@@ -115,7 +143,16 @@ export async function copyBlocks(
 		const block = source.get(id);
 		// A mirror is not linked: what it shows belongs to another sheet.
 		if (!block || block.type === "container" || block.type === "setup" || block.type === "chatlog" || block.type === "mirror") continue;
-		const markdown = block.type === "note" ? fragmentToMarkdown(from.doc.getXmlFragment(noteFragmentName(id))) : null;
+		// A prototype a project made stays in the project: it is never taken into the workspace.
+		if (direction === "syncBack" && block.type === "prototype") continue;
+		const markdown = hasNoteText(block) ? fragmentToMarkdown(from.doc.getXmlFragment(noteFragmentName(id))) : null;
+		if (direction === "link" && block.type === "prototype") {
+			try {
+				if (copyPrototypeRound(fromDir, toDir, block) > 0) deps.chown(join(toDir, "prototypes"), account);
+			} catch (err) {
+				log.warn("prototype_copy_failed", { block: id, error: String(err) });
+			}
+		}
 
 		// Files the block points at (an image, an attachment) are copied too, so each side is self-contained.
 		if ((block.type === "image" || block.type === "file") && block.file) {
@@ -143,11 +180,11 @@ export async function copyBlocks(
 			}
 		}
 
-		if (direction === "syncBack" && block.type === "note" && markdown !== null) {
+		if (direction === "syncBack" && hasNoteText(block) && markdown !== null) {
 			const targetId = block.origin ?? id;
 			const target = existing.find((b) => b.id === targetId);
 			const base = target ? (readBlockBase(projectDir, targetId)?.toString("utf8") ?? null) : null;
-			if (target?.type === "note" && base !== null) {
+			if (target && hasNoteText(target) && base !== null) {
 				const current = fragmentToMarkdown(to.doc.getXmlFragment(noteFragmentName(targetId)));
 				const outcome = decide(noteFilePath(target), Buffer.from(base), Buffer.from(current), Buffer.from(markdown));
 				if (outcome.action === "conflict" && deps.conflicts) {
@@ -186,7 +223,7 @@ export async function copyBlocks(
 			// A block inside a group keeps its place in the group's own space (`groupLayout`).
 			const spot = already ?? (block.parent ? { x: block.x, y: block.y } : cardSpot([...existing, ...arrived], slot++, block.w, h, measure));
 			const { localEdit: _l, ...rest } = block;
-			const next = Block.parse({ ...rest, x: spot.x, y: spot.y, origin: id });
+			const next = Block.parse({ ...linkedPrototype(rest as Block), x: spot.x, y: spot.y, origin: id });
 			to.doc.transact(() => blocksMap(to.doc).set(id, next), "runner");
 			if (!already) arrived.push(next);
 		} else {
@@ -316,7 +353,7 @@ type CanvasDocLike = Awaited<ReturnType<DocStore["open"]>>;
 export async function createContainer(
 	deps: ContainerDeps,
 	account: WorkspaceAccount,
-	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; sheet?: string | null; sources?: string[] },
+	input: { slug: string; repos: ContainerRepo[]; blockIds: string[]; attachments: string[]; gpu?: boolean; sheet?: string | null; sources?: string[]; spec?: string },
 ): Promise<{ path: string; spec: BoxSpec }> {
 	assertSlug(input.slug);
 	const owner = deps.owner(account);
@@ -347,12 +384,12 @@ export async function createContainer(
 		// A block inside a group keeps its place in the group's own space (`groupLayout`).
 		const spot = block.parent ? { x: block.x, y: block.y } : cardSpot(placed, slot++, block.w, block.h ?? measure(block) ?? 160, measure);
 		const { file: noteFile, ...rest } = block as Block & { file?: string };
-		const copy = Block.parse({ ...(block.type === "note" ? rest : block), x: spot.x, y: spot.y, origin: id });
+		const copy = Block.parse({ ...(hasNoteText(block) ? rest : linkedPrototype(block)), x: spot.x, y: spot.y, origin: id });
 		placed.push(copy);
 		safeWrite(dir, metaFile, `${JSON.stringify(copy, null, 2)}\n`);
 		// What the project starts from is kept as its base, so "Take into workspace" can merge instead of overwrite.
 		const chown = (abs: string) => deps.chown(abs, account);
-		if (block.type === "note") {
+		if (hasNoteText(block)) {
 			const markdown = fragmentToMarkdown(workspace.doc.getXmlFragment(noteFragmentName(id)));
 			safeWrite(dir, noteFilePath(copy), markdown);
 			writeBlockBase(dir, id, markdown, chown);
@@ -365,6 +402,13 @@ export async function createContainer(
 			} catch (err) {
 				log.warn("block_file_copy_failed", { block: id, error: String(err) });
 			}
+		} else if (block.type === "prototype") {
+			// The pages travel with it: the project's agent builds from them, not only from the pictures.
+			try {
+				copyPrototypeRound(account.home, dir, block);
+			} catch (err) {
+				log.warn("prototype_copy_failed", { block: id, error: String(err) });
+			}
 		}
 		void noteFile;
 	}
@@ -376,7 +420,20 @@ export async function createContainer(
 			log.warn("attachment_copy_failed", { path, error: String(err) });
 		}
 	}
-	if (safeRead(dir, "spec.md", 1) === null) safeWrite(dir, "spec.md", "");
+	// A project made from a spec block starts with that spec. Only on the first call: a retry never overwrites what was written since.
+	if (safeRead(dir, "spec.md", 1) === null) {
+		safeWrite(dir, "spec.md", input.spec ?? "");
+		// The pictures it shows are files of the workspace (or of the sheet it was on): the project gets its own copies at the same paths.
+		const prefix = input.sheet ? `sheets/${input.sheet}/` : "";
+		for (const image of specImages(input.spec ?? "").slice(0, 100)) {
+			if (!BlockPath.safeParse(image.path).success || image.path.startsWith(".yard/")) continue;
+			try {
+				if (!safeCopy(account.home, `${prefix}${image.path}`, dir, image.path) && prefix) safeCopy(account.home, image.path, dir, image.path);
+			} catch (err) {
+				log.warn("spec_image_copy_failed", { path: image.path, error: String(err) });
+			}
+		}
+	}
 	deps.chown(dir, account);
 
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, input.slug, { gpu: input.gpu }));

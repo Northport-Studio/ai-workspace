@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { RpcError } from "../rpc.ts";
+import { parseLastCommit, parseLsTree } from "./blobs.ts";
 import { MigrationRenumber, onlyMigrations, renumberMessage, type Renumbered } from "./migrations.ts";
 import type { Git, GitOptions } from "./run.ts";
 
@@ -399,6 +400,28 @@ export class GitOps {
 	private async lockPrimary(spec: BoxSpec, dir: string, locked: boolean): Promise<void> {
 		const mode = locked ? "a-w" : "u+w";
 		await this.git.exec(spec, dir, ["sh", "-c", `find . -path ./.git -prune -o -exec chmod ${mode} {} + 2>/dev/null; exit 0`]);
+	}
+
+	/**
+	 * The blob id of each path at HEAD (null: not a file there), and for a path whose blob is not the `known` one the
+	 * last commit that touched it. Paths are checked by the caller (`isRepoPath`) and never read as pathspecs.
+	 */
+	async blobs(spec: BoxSpec, dir: string, paths: { path: string; known?: string | null }[]): Promise<{ head: string | null; files: { path: string; blob: string | null; commit: { sha: string; author: string; at: string } | null }[] }> {
+		const head = await this.head(spec, dir);
+		if (!head || !paths.length) return { head, files: paths.map((p) => ({ path: p.path, blob: null, commit: null })) };
+		const found = new Map<string, string>();
+		// In batches: a command line has a length limit.
+		for (let i = 0; i < paths.length; i += 100) {
+			const res = await this.git.run(spec, dir, ["--literal-pathspecs", "ls-tree", "-z", head, "--", ...paths.slice(i, i + 100).map((p) => p.path)], { allowFail: true });
+			if (res.code === 0) for (const [path, sha] of parseLsTree(res.stdout)) found.set(path, sha);
+		}
+		const files = await inParallel(paths, async (p) => {
+			const blob = found.get(p.path) ?? null;
+			if (p.known === undefined || p.known === blob) return { path: p.path, blob, commit: null };
+			const log = await this.git.run(spec, dir, ["--literal-pathspecs", "log", "-1", `--format=%H${FIELD}%an${FIELD}%aI`, head, "--", p.path], { allowFail: true });
+			return { path: p.path, blob, commit: log.code === 0 ? parseLastCommit(log.stdout) : null };
+		});
+		return { head, files };
 	}
 
 	/** Remote branches of a primary clone, asked from the remote now (refs only: the checkout does not move). */

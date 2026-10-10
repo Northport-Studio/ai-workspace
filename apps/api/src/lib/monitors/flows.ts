@@ -1,5 +1,5 @@
 import { newId, randomToken, RequestError } from "@yard/shared";
-import type { CreateFlowBody, Flow, FlowListItem, FlowRunDetail, FlowRunResult, FlowRunSummary, FlowStep, MonitorAlertSettings, MonitorHealth, PatchFlowBody, RunTrigger, StepResult } from "@yard/shared/contract";
+import type { CreateFlowBody, Flow, FlowListItem, FlowRunDetail, FlowRunResult, FlowRunSummary, FlowStep, MonitorAlertSettings, MonitorHealth, MonitorSource, PatchFlowBody, RunTrigger, StepResult } from "@yard/shared/contract";
 import { DEFAULT_ALERT_SETTINGS, FlowStep as FlowStepSchema } from "@yard/shared/contract";
 import { nextFireAt, scheduleProblem } from "@yard/monitors";
 import { and, asc, desc, eq, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
@@ -8,7 +8,9 @@ import { EMPTY_ALERT_STATE } from "../../db/schema/monitors.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { MonitorAlerts } from "./alerts.ts";
 import { nextAlertState } from "./alerts.ts";
-import { environmentFor, resolveEnvironment } from "./environments.ts";
+import { type DraftPlace, environmentFor, type KnownEnvironments, knownEnvironments, resolveEnvironment } from "./environments.ts";
+import { missingForFlow, missingSentence } from "./pending.ts";
+import type { MonitorSources } from "./sources.ts";
 import { callMonitor, monitorRunner, runnerFault } from "./runner-call.ts";
 
 export type FlowRow = typeof flow.$inferSelect;
@@ -75,6 +77,7 @@ export class Flows {
 	constructor(
 		private readonly deps: AppDeps,
 		private readonly alerts: MonitorAlerts,
+		private readonly sources: MonitorSources,
 	) {}
 
 	install(): void {
@@ -104,8 +107,19 @@ export class Flows {
 		return out;
 	}
 
-	/** `canEdit` shows the webhook token; viewers never get it. */
-	dto(row: FlowRow, last: FlowRunRow | null, canEdit: boolean): Flow {
+	/** What a draft flow still needs: the variables its steps use that its environment (its own, else the default) gives no value. Nothing for a live one. */
+	missing(row: Pick<FlowRow, "liveAt" | "steps" | "environmentId">, known: KnownEnvironments): string[] {
+		if (row.liveAt) return [];
+		const envId = row.environmentId && known.byEnvironment.has(row.environmentId) ? row.environmentId : known.defaultId;
+		return missingForFlow(row.steps, envId ? (known.byEnvironment.get(envId) ?? []) : null);
+	}
+
+	async missingOf(row: FlowRow): Promise<string[]> {
+		return row.liveAt ? [] : this.missing(row, await knownEnvironments(this.deps, row.workspaceId));
+	}
+
+	/** `canEdit` shows the webhook token; viewers never get it, and a draft has none to show. */
+	dto(row: FlowRow, last: FlowRunRow | null, canEdit: boolean, extra: { missing: string[]; sources: MonitorSource[] } = { missing: [], sources: [] }): Flow {
 		return {
 			id: row.id,
 			workspaceId: row.workspaceId,
@@ -115,11 +129,18 @@ export class Flows {
 			timezone: row.timezone,
 			active: row.active,
 			environmentId: row.environmentId,
-			webhookToken: canEdit ? row.webhookToken : null,
+			webhookToken: canEdit && row.liveAt ? row.webhookToken : null,
 			alerts: row.alerts,
 			health: row.active || last ? healthOf(row, last) : "paused",
 			nextRunAt: iso(row.nextRunAt),
 			lastRun: last ? runSummary(last) : null,
+			liveAt: iso(row.liveAt),
+			containerId: row.containerId,
+			docId: row.docId,
+			missing: extra.missing,
+			ready: extra.missing.length === 0,
+			sources: extra.sources,
+			changedCount: extra.sources.filter((source) => source.changed).length,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		};
@@ -128,9 +149,11 @@ export class Flows {
 	async list(workspaceId: string, canEdit: boolean): Promise<FlowListItem[]> {
 		const rows = await this.deps.db.select().from(flow).where(eq(flow.workspaceId, workspaceId)).orderBy(asc(flow.name));
 		const runs = await this.lastRuns(rows.map((r) => r.id));
+		const known = rows.some((r) => !r.liveAt) ? await knownEnvironments(this.deps, workspaceId) : null;
+		const sources = await this.sources.forMonitors("flow", rows.map((r) => r.id));
 		return rows.map((row) => {
 			const recent = runs.get(row.id) ?? [];
-			const { steps, ...rest } = this.dto(row, recent[0] ?? null, canEdit);
+			const { steps, ...rest } = this.dto(row, recent[0] ?? null, canEdit, { missing: known ? this.missing(row, known) : [], sources: sources.get(row.id) ?? [] });
 			return {
 				...rest,
 				stepCount: steps.length,
@@ -144,7 +167,7 @@ export class Flows {
 
 	async detail(row: FlowRow, canEdit: boolean): Promise<Flow> {
 		const [last] = await this.deps.db.select().from(flowRun).where(eq(flowRun.flowId, row.id)).orderBy(desc(flowRun.startedAt)).limit(1);
-		return this.dto(row, last ?? null, canEdit);
+		return this.dto(row, last ?? null, canEdit, { missing: await this.missingOf(row), sources: await this.sources.list({ kind: "flow", id: row.id }) });
 	}
 
 	async runs(flowId: string, limit: number, before?: string): Promise<{ runs: FlowRunSummary[]; nextCursor: string | null }> {
@@ -178,18 +201,19 @@ export class Flows {
 		if (problem) throw new RequestError(400, "invalid_schedule", problem);
 	}
 
-	/** When an active, scheduled flow runs next; null otherwise. */
-	nextRun(row: Pick<FlowRow, "active" | "schedule" | "timezone">, from = new Date()): Date | null {
-		return row.active && row.schedule ? nextFireAt(row.schedule, { from, timezone: row.timezone }) : null;
+	/** When a live, active, scheduled flow runs next; null otherwise (a draft never has a next run). */
+	nextRun(row: Pick<FlowRow, "active" | "schedule" | "timezone" | "liveAt">, from = new Date()): Date | null {
+		return row.liveAt && row.active && row.schedule ? nextFireAt(row.schedule, { from, timezone: row.timezone }) : null;
 	}
 
-	async create(ws: { id: string; orgId: string }, body: CreateFlowBody, userId: string): Promise<FlowRow> {
+	/** `draft`: made as a draft (never active until it is turned on), in a project or on a board tab. Without it the flow is live at once. */
+	async create(ws: { id: string; orgId: string }, body: CreateFlowBody, userId: string, draft?: DraftPlace): Promise<FlowRow> {
 		const steps = normalizeSteps(body.steps ?? []);
 		const timezone = body.timezone ?? "UTC";
 		this.checkSchedule(body.schedule, timezone);
 		await this.checkEnvironment(ws.id, body.environmentId);
 		const alerts: MonitorAlertSettings = { ...DEFAULT_ALERT_SETTINGS, ...(body.alerts ?? {}) };
-		const values = { schedule: body.schedule ?? null, timezone, active: body.active ?? false };
+		const values = { schedule: body.schedule ?? null, timezone, active: draft ? false : (body.active ?? false), liveAt: draft ? null : new Date() };
 		const [row] = await this.deps.db
 			.insert(flow)
 			.values({
@@ -204,6 +228,8 @@ export class Flows {
 				nextRunAt: this.nextRun(values),
 				alerts,
 				alertState: EMPTY_ALERT_STATE,
+				containerId: draft?.containerId ?? null,
+				docId: draft?.docId ?? null,
 				createdBy: userId,
 			})
 			.returning();
@@ -217,7 +243,9 @@ export class Flows {
 			steps: body.steps ? normalizeSteps(body.steps) : row.steps,
 			schedule: body.schedule === undefined ? row.schedule : body.schedule,
 			timezone: body.timezone ?? row.timezone,
-			active: body.active ?? row.active,
+			// A draft is switched on by "Turn on", never by a patch.
+			active: row.liveAt ? (body.active ?? row.active) : false,
+			liveAt: row.liveAt,
 			environmentId: body.environmentId === undefined ? row.environmentId : body.environmentId,
 			alerts: body.alerts ? { ...row.alerts, ...body.alerts } : row.alerts,
 		};
@@ -240,7 +268,32 @@ export class Flows {
 
 	async remove(row: FlowRow): Promise<void> {
 		await this.deps.db.delete(flow).where(eq(flow.id, row.id));
+		await this.sources.removeFor({ kind: "flow", id: row.id });
 		this.changed(row.workspaceId, row.id);
+	}
+
+	/** Refuses while a draft still needs values, naming them. */
+	async assertReady(row: FlowRow, what: string): Promise<void> {
+		const missing = await this.missingOf(row);
+		if (missing.length) throw new RequestError(409, "missing_values", `${missingSentence(missing)} Give ${missing.length === 1 ? "it a value" : "them values"} in its environment, then ${what}.`);
+	}
+
+	/**
+	 * Turns a draft on: it is live from now, active, and scheduled from now. `place` moves it out of its project
+	 * (the workspace merge) and says which board tab its block is on. A live flow is returned as it is.
+	 */
+	async turnOn(row: FlowRow, place?: { docId: string | null }): Promise<FlowRow> {
+		if (row.liveAt) return row;
+		await this.assertReady(row, "turn it on");
+		const now = new Date();
+		const next = { ...row, liveAt: now, active: true };
+		const [updated] = await this.deps.db
+			.update(flow)
+			.set({ liveAt: now, active: true, nextRunAt: this.nextRun(next, now), alertState: EMPTY_ALERT_STATE, ...(place ? { containerId: null, docId: place.docId } : {}), updatedAt: now })
+			.where(eq(flow.id, row.id))
+			.returning();
+		this.changed(row.workspaceId, row.id);
+		return updated!;
 	}
 
 	private changed(workspaceId: string, flowId: string): void {
@@ -316,6 +369,8 @@ export class Flows {
 
 	/** Alert state after a run: inconclusive runs never count; a runner that cannot be reached alerts once per outage. */
 	private async afterRun(row: FlowRow, run: FlowRunRow, reason: string | null): Promise<void> {
+		// A draft's run is a try-out: it never alerts and keeps no alert state.
+		if (!row.liveAt) return;
 		if (reason === "runner_offline") {
 			if (run.triggeredBy === "schedule") await this.runnerOffline(row);
 			return;
@@ -425,7 +480,7 @@ export class Flows {
 			const rows = await tx
 				.select()
 				.from(flow)
-				.where(and(eq(flow.active, true), isNotNull(flow.schedule), isNotNull(flow.nextRunAt), lte(flow.nextRunAt, now)))
+				.where(and(eq(flow.active, true), isNotNull(flow.liveAt), isNotNull(flow.schedule), isNotNull(flow.nextRunAt), lte(flow.nextRunAt, now)))
 				.orderBy(asc(flow.nextRunAt))
 				.limit(TICK_BATCH)
 				.for("update", { skipLocked: true });

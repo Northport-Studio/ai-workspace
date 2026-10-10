@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerArchive, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -632,6 +632,8 @@ describe("containers", () => {
 		// Closing: refused while a worktree holds work that is nowhere else; then it is archived, not deleted.
 		const refusedClose = await alex.request(`/v1/containers/${created.id}/close`, { method: "POST" });
 		expect([refusedClose.status, ((await refusedClose.json()) as { code: string }).code]).toEqual([409, "unpushed_changes"]);
+		const openArchive = await alex.request(`/v1/containers/${created.id}/archive`);
+		expect([openArchive.status, ((await openArchive.json()) as { code: string }).code]).toEqual([409, "not_closed"]);
 		const closed = await alex.json<Container>(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
 		expect(closed.closedAt).toBeTruthy();
 		expect(existsSync(dir(created.slug))).toBe(false);
@@ -640,6 +642,12 @@ describe("containers", () => {
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([created.id]);
 		expect((await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc))).some((b) => b.type === "container" && b.containerId === created.id)).toBe(false);
 		expect((await alex.json<Container>(`/v1/containers/${created.id}`)).closedAt).toBeTruthy();
+		// A closed project stays readable: its spec and the blocks of its document come from the archive.
+		const archived = await alex.json<ContainerArchive>(`/v1/containers/${created.id}/archive`);
+		expect(archived.spec).toContain("- [ ] Uploads resume");
+		expect(archived.savedAt).toBeTruthy();
+		expect(archived.blocks.every((b) => !!b.id && !!b.type && typeof b.title === "string")).toBe(true);
+		expect((await hannah.request(`/v1/containers/${created.id}/archive`)).status).toBe(200);
 		for (const res of [await say(alex, created.chatId, "still there?"), await alex.request(`/v1/containers/${created.id}/start`, { json: {} })]) {
 			expect([res.status, ((await res.json()) as { code: string }).code]).toEqual([409, "container_closed"]);
 		}
@@ -1593,7 +1601,8 @@ describe("sheets", () => {
 		expect(context).toContain(`- NOTE “Dev rules” — sheets/${dev.id}/canvas/${devPin}.md (pinned: always relevant) [block ${devPin}]`);
 		expect(context).toContain(`- NOTE “Bulk select” — canvas/${noteId}.md (shown from sheet “Canvas”) (pinned: always relevant) [block ${noteId}]`);
 		expect(context.split("\n").filter((l) => l.includes("Bulk select"))).toHaveLength(1);
-		expect(context).not.toContain("Workspace house rules");
+		// What is pinned on another tab is context too, whatever tab the message comes from.
+		expect(context).toContain("Workspace house rules");
 		expect(prompts.at(-1)).toContain("Select many assets at once");
 
 		// Create spec from Dev: the project starts from Dev's blocks, the mirrored note as its source's content.
@@ -1606,7 +1615,8 @@ describe("sheets", () => {
 		expect(existsSync(join(projectDir, "canvas"))).toBe(true);
 		// A sheet that is not the caller's is refused like one that does not exist.
 		expect((await alex.request(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "x", sheetId: "sht_0000000000000000000000000z" } })).status).toBe(404);
-		expect(made.links).not.toContain(firstPin);
+		// The first tab's pin comes along: a new project gets what is pinned on every tab.
+		expect(made.links).toContain(firstPin);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
 });

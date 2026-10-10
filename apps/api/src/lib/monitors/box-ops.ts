@@ -1,9 +1,10 @@
 import { canEditWorkspace, RequestError, type WorkspaceRole } from "@yard/shared";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, or } from "drizzle-orm";
-import { cronMonitor, flow, flowRun, insightBoard, monitorEnvironment } from "../../db/schema/index.ts";
+import { cronMonitor, flow, flowRun, insightBoard, insightSource, monitorEnvironment, user, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { listEnvironments, putVariable } from "./environments.ts";
+import { sheetPlace } from "../sheets.ts";
+import { createEnvironment, declareVariable, type DraftPlace, listEnvironments, putVariable } from "./environments.ts";
 
 /**
  * `yard flow|cron|env|insight` in a box (docker/box/yard.ts): the same libraries as the routes, for the person the
@@ -22,6 +23,10 @@ interface Caller {
 	userId: string;
 	/** An agent turn's runs are recorded as `agent`, a terminal's as `manual`. */
 	kind: "turn" | "terminal";
+	/** The project whose box the command runs in; null or absent: the workspace's own box. */
+	container?: string | null;
+	/** The box session's reference: the turn's id for a turn. */
+	ref?: string;
 }
 
 /** How long a box call waits before answering `pending` (the link gives a call 30 s). */
@@ -51,7 +56,45 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 		if (!page) throw new RequestError(404, "incident_not_found");
 		return { row, page };
 	};
+	// Stats belong to boards: a project does not create them, and `yard insight` is not offered in its box.
+	if (request.op.startsWith("insights.") && caller.container) throw new RequestError(403, "not_in_a_project", "yard insight is not available in a project: stats are added on a board, in the workspace's own chat.");
 	const link = (path: string) => `${deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${path}`;
+
+	/**
+	 * Where a monitor made here goes. In a project's box: always a draft of that project, on its own document. In the
+	 * workspace's box: a draft on a board tab when asked (`--draft`, on `--sheet` or the tab the turn was sent from),
+	 * else live at once, as when a person makes one by hand.
+	 */
+	const draftPlace = async (wanted: { draft?: boolean; sheet?: string | null }): Promise<(DraftPlace & { docId: string }) | undefined> => {
+		if (caller.container) {
+			const project = await deps.containers.bySlug(caller.workspaceId, caller.container);
+			if (!project || project.closedAt) throw new RequestError(404, "project_not_found", `There is no open project ${caller.container} in this workspace.`);
+			return monitors.drafts.placeFor(caller.workspaceId, caller.userId, project, undefined);
+		}
+		if (!wanted.draft) {
+			if (wanted.sheet) throw new RequestError(400, "invalid_request", "--sheet goes with --draft: a monitor made without --draft runs at once and is on no board.");
+			return undefined;
+		}
+		const turnSheet = caller.kind === "turn" && caller.ref ? deps.chats.sheetOfTurn(caller.ref) : null;
+		return monitors.drafts.placeFor(caller.workspaceId, caller.userId, null, wanted.sheet ?? turnSheet ?? null);
+	};
+	/** `--source <repo>:<path>` as rows: the repository must be one of this workspace's. */
+	const sourcesOf = async (list: { repo: string; path: string }[] | undefined) => {
+		const out: { repoId: string; path: string }[] = [];
+		for (const item of list ?? []) {
+			const found = await monitors.sources.mounted(caller.workspaceId, { slug: item.repo });
+			if (!found) throw new RequestError(404, "repo_not_found", `No repository ${item.repo} is in this workspace (yard repo list shows them), so ${item.repo}:${item.path} cannot be linked.`);
+			out.push({ repoId: found.id, path: item.path });
+		}
+		return out;
+	};
+	/** Links the files a new monitor was written from, and puts a draft's block where it belongs. Returns what to tell the agent. */
+	const settle = async (ref: { kind: "flow" | "cron" | "environment"; id: string; name: string }, place: (DraftPlace & { docId: string }) | undefined, linked: { repoId: string; path: string }[]) => {
+		const note = await monitors.sources.add(caller.workspaceId, ref, linked, caller.userId);
+		if (place) await monitors.drafts.place(caller.workspaceId, place.docId, [ref]);
+		const where = !place ? null : place.containerId ? "a draft of this project: a person merges it into the workspace from the project page" : "a draft on the board: a person turns it on there";
+		return { draft: !!place, ...(where ? { where } : {}), ...(note ? { note } : {}) };
+	};
 
 	switch (request.op) {
 		case "monitors.flows.list":
@@ -65,20 +108,29 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 		case "monitors.flows.create": {
 			mustEdit("create flows");
 			const flowBody = { ...request.flow, environmentId: await environmentId(request.flow.environmentId ?? undefined) ?? null };
-			const row = await monitors.flows.create({ id: caller.workspaceId, orgId: caller.orgId }, flowBody, caller.userId);
-			return { flow: await monitors.flows.detail(row, true), url: link(await monitors.flows.flowHref(row.workspaceId, row.id)) };
+			const linked = await sourcesOf(request.sources);
+			const place = await draftPlace(request);
+			const row = await monitors.flows.create({ id: caller.workspaceId, orgId: caller.orgId }, flowBody, caller.userId, place);
+			const told = await settle({ kind: "flow", id: row.id, name: row.name }, place, linked);
+			return { flow: await monitors.flows.detail(row, true), url: link(await monitors.flows.flowHref(row.workspaceId, row.id)), ...told };
 		}
 		case "monitors.flows.update": {
 			mustEdit("change flows");
 			const row = await flowRow(request.id);
 			const patch = { ...request.patch, ...(request.patch.environmentId ? { environmentId: await environmentId(request.patch.environmentId) } : {}) };
-			return { flow: await monitors.flows.detail(await monitors.flows.update(row, patch), true) };
+			const linked = await sourcesOf(request.sources);
+			const updated = await monitors.flows.update(row, patch);
+			// Changed steps were written against the files as they are now: the "linked files changed" notice goes.
+			if (request.patch.steps) await monitors.sources.confirm(row.workspaceId, { kind: "flow", id: row.id });
+			const note = await monitors.sources.add(row.workspaceId, { kind: "flow", id: row.id }, linked, caller.userId);
+			return { flow: await monitors.flows.detail(updated, true), ...(note ? { note } : {}) };
 		}
 		case "monitors.flows.run": {
 			if (request.job) return deps.testBaselines.job(request.job);
 			mustEdit("run flows");
 			const row = await flowRow(request.id);
 			if (!row.steps.length) throw new RequestError(400, "no_steps", "The flow has no steps: yard flow update it first.");
+			await monitors.flows.assertReady(row, "run it");
 			const envId = await environmentId(request.environment);
 			const work = monitors.flows.run(row, { trigger: caller.kind === "turn" ? "agent" : "manual", userId: caller.userId, ...(envId ? { environmentId: envId } : {}) }).then(async (run) => (run ? { run: await monitors.flows.runDetail(run) } : { run: null }));
 			return deps.testBaselines.start(work, ANSWER_WITHIN_MS);
@@ -101,22 +153,36 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 		}
 		case "monitors.cron.create": {
 			mustEdit("create cron monitors");
-			const row = await monitors.cron.create({ id: caller.workspaceId, orgId: caller.orgId }, request.monitor, caller.userId);
-			return { monitor: await monitors.cron.detail(row, true) };
+			const linked = await sourcesOf(request.sources);
+			const place = await draftPlace(request);
+			const row = await monitors.cron.create({ id: caller.workspaceId, orgId: caller.orgId }, request.monitor, caller.userId, place);
+			const told = await settle({ kind: "cron", id: row.id, name: row.name }, place, linked);
+			return { monitor: await monitors.cron.detail(row, true), ...told };
 		}
 		case "monitors.env.list":
 			return { environments: await listEnvironments(deps, caller.workspaceId) };
 		case "monitors.env.set": {
 			mustEdit("change environments");
 			let [env] = await db.select().from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, caller.workspaceId), or(eq(monitorEnvironment.id, request.environment), eq(monitorEnvironment.name, request.environment))));
+			const linked = await sourcesOf(request.sources);
+			let told: Awaited<ReturnType<typeof settle>> | { draft: boolean; note?: string } = { draft: false };
 			if (!env) {
 				if (!request.create) throw new RequestError(404, "environment_not_found", `There is no environment ${request.environment}: add --create to make it.`);
-				const [first] = await db.select({ id: monitorEnvironment.id }).from(monitorEnvironment).where(eq(monitorEnvironment.workspaceId, caller.workspaceId)).limit(1);
-				[env] = await db.insert(monitorEnvironment).values({ orgId: caller.orgId, workspaceId: caller.workspaceId, name: request.environment, isDefault: !first }).returning();
+				const place = await draftPlace(request);
+				env = await createEnvironment(deps, { id: caller.workspaceId, orgId: caller.orgId }, request.environment, { draft: place });
+				told = await settle({ kind: "environment", id: env.id, name: env.name }, place, linked);
+			} else {
+				const note = await monitors.sources.add(caller.workspaceId, { kind: "environment", id: env.id }, linked, caller.userId);
+				told = { draft: !env.liveAt, ...(note ? { note } : {}) };
 			}
-			await putVariable(deps, env!, { name: request.name, value: request.value, secret: request.secret ?? false, userId: caller.userId });
+			const secret = request.secret ?? false;
+			// A draft's secret is only named: its value is a person's to give, under "Needs you". So is any variable sent without a value.
+			const empty = request.value == null || (secret && !env!.liveAt);
+			if (empty && env!.liveAt) throw new RequestError(400, "invalid_env", `Give ${request.name} a value: only a draft environment can name a variable without one.`);
+			if (empty) await declareVariable(deps, env!, { name: request.name, secret, userId: caller.userId });
+			else await putVariable(deps, env!, { name: request.name, value: request.value!, secret, userId: caller.userId });
 			deps.broker.publish(`ws:${caller.workspaceId}`, "monitor.changed", { workspaceId: caller.workspaceId, kind: "environment", id: env!.id });
-			return { environment: env!.name, name: request.name, secret: request.secret ?? false };
+			return { environment: env!.name, id: env!.id, name: request.name, secret, empty, ...told };
 		}
 		case "incidents.list":
 			return { incidents: await deps.status.listIncidents({ workspaceId: caller.workspaceId }, 50) };
@@ -148,7 +214,32 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			return deps.testBaselines.start(work, ANSWER_WITHIN_MS);
 		}
 		case "insights.list":
-			return { boards: await monitors.insights.boards(caller.workspaceId), sources: await monitors.insights.sources(caller.workspaceId) };
+			return { boards: await monitors.insights.boards(caller.workspaceId), sources: await monitors.insights.sources(caller.workspaceId), stats: await monitors.insights.stats(caller.workspaceId) };
+		case "insights.propose": {
+			mustEdit("write a stat's query");
+			// The stat is the block whose own chat this turn runs in.
+			const chatId = caller.kind === "turn" && caller.ref ? deps.chats.chatOfTurn(caller.ref) : null;
+			const row = chatId ? await deps.chats.byId(chatId) : null;
+			if (!row?.blockId) throw new RequestError(409, "not_a_stat_chat", 'This is not the chat of a stat block, so there is no stat to write the query to. In the workspace\'s chat, yard insight add "<question>" puts a stat on the board.');
+			const card = await monitors.insights.propose(row, { sql: request.sql, title: request.title, viz: request.viz, mapping: request.mapping });
+			return { card, note: "Written as a proposal. It has not run: a person approves it on the block first." };
+		}
+		case "insights.add": {
+			mustEdit("add stats");
+			const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, caller.userId));
+			const [ws] = await db.select({ id: workspace.id, orgId: workspace.orgId, runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, caller.workspaceId));
+			if (!me || !ws) throw new RequestError(404, "not_found");
+			const sources = await db.select().from(insightSource).where(eq(insightSource.workspaceId, caller.workspaceId));
+			if (!sources.length) throw new RequestError(409, "no_source", "No database is connected to this workspace. A person connects one first (Add, then Stat, then Connect a database): its address is a secret.");
+			const source = request.source ? sources.find((s) => s.id === request.source || s.name === request.source) : sources.length === 1 ? sources[0] : undefined;
+			if (!source) throw new RequestError(request.source ? 404 : 400, "source_not_found", `Name the database with --source: ${sources.map((s) => s.name).join(", ")}.`);
+			// On the tab the turn was sent from, unless one is named; a tab the person may not open is not found.
+			const turnSheet = caller.kind === "turn" && caller.ref ? deps.chats.sheetOfTurn(caller.ref) : null;
+			const place = await sheetPlace(db, caller.userId, caller.workspaceId, request.sheet ?? turnSheet ?? null);
+			if (!place) throw new RequestError(404, "sheet_not_found", `There is no tab ${request.sheet ?? ""} you can open in this workspace.`);
+			const made = await monitors.insights.addStat(ws, { sheetId: place.sheetId, sourceId: source.id, question: request.question, viz: request.viz }, me);
+			return { ...made, source: source.name, note: "The stat is on the board. Its own agent writes the query now; a person approves it before it runs." };
+		}
 		case "insights.ask": {
 			if (request.job) return deps.testBaselines.job(request.job);
 			mustEdit("ask questions");

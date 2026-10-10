@@ -5,6 +5,7 @@
  * workspace box); `monitors.test.ts` keeps the two assignable.
  */
 import { z } from "zod";
+import { AgentProvider } from "./agent-events.ts";
 
 // ---------------------------------------------------------------------------
 // Steps
@@ -132,6 +133,98 @@ export const FlowRunResult = z
 export type FlowRunResult = z.infer<typeof FlowRunResult>;
 
 // ---------------------------------------------------------------------------
+// Drafts and linked files (shared by flows, cron monitors and environments)
+// ---------------------------------------------------------------------------
+
+export const MonitorKind = z.enum(["flow", "cron", "environment"]).meta({ id: "MonitorKind" });
+export type MonitorKind = z.infer<typeof MonitorKind>;
+
+/** A path from a repository's root, as a linked file names it. */
+export const SourcePath = z
+	.string()
+	.min(1)
+	.max(500)
+	.refine((p) => !p.startsWith("/") && !p.startsWith("-") && !p.includes("\0") && !p.includes("\n") && !p.split("/").some((part) => part === "" || part === "." || part === ".."), "Not a path inside the repository");
+
+/**
+ * A repository file a monitor was written from. `changed`: the file differs from the one the monitor was written
+ * from or last confirmed against (`gone`: it was deleted or moved). A changed file is a notice only: it never
+ * changes the monitor's status, schedule or alerts.
+ */
+export const MonitorSource = z
+	.object({
+		id: z.string(),
+		repoId: z.string(),
+		/** The repository's directory name, and `owner/name`. */
+		repo: z.string(),
+		repoFullName: z.string(),
+		path: SourcePath,
+		linkedBlob: z.string().nullable(),
+		currentBlob: z.string().nullable(),
+		changed: z.boolean(),
+		gone: z.boolean(),
+		/** The last commit that touched the file, when it changed. */
+		commit: z.object({ sha: z.string(), author: z.string().nullable(), at: z.string().nullable(), url: z.string().nullable() }).nullable(),
+		/** When the runner was last asked about it; null: not yet. */
+		checkedAt: z.string().nullable(),
+	})
+	.meta({ id: "MonitorSource" });
+export type MonitorSource = z.infer<typeof MonitorSource>;
+
+/** `note`: why the files could not be checked just now (the runner is offline, or older than 0.23.0). */
+export const MonitorSourceList = z.object({ sources: z.array(MonitorSource), changedCount: z.number().int(), note: z.string().nullable() }).meta({ id: "MonitorSourceList" });
+export type MonitorSourceList = z.infer<typeof MonitorSourceList>;
+export const AddMonitorSourceBody = z.object({ repoId: z.string(), path: SourcePath }).meta({ id: "AddMonitorSourceBody" });
+
+/**
+ * What every monitor says about being a draft. `liveAt` null: a draft, which never runs on a schedule, never alerts
+ * and has no ping or webhook URL. `missing` (drafts only): the values a person still has to give; `ready` when
+ * there are none. `containerId`: the project that made it and has not merged it yet. `docId`: the document of the
+ * board tab its block is on (a `Sheet`'s `docId`), null when it is on none.
+ */
+const draftFields = {
+	liveAt: z.string().nullable(),
+	containerId: z.string().nullable(),
+	docId: z.string().nullable(),
+	missing: z.array(z.string()),
+	ready: z.boolean(),
+	sources: z.array(MonitorSource),
+	changedCount: z.number().int(),
+};
+
+/** One monitor by kind and id, as lists of drafts and outputs name it. */
+export const MonitorOutput = z
+	.object({ kind: MonitorKind, id: z.string(), name: z.string(), liveAt: z.string().nullable(), ready: z.boolean(), missing: z.array(z.string()), sources: z.array(MonitorSource) })
+	.meta({ id: "MonitorOutput" });
+export type MonitorOutput = z.infer<typeof MonitorOutput>;
+
+/** Turns drafts on: every ready one of a tab (`sheetId`, null for the first tab), or the ones named. */
+export const TurnOnMonitorsBody = z
+	.object({ sheetId: z.string().nullable().optional(), ids: z.array(z.string().max(64)).max(200).optional() })
+	.meta({ id: "TurnOnMonitorsBody" });
+export const TurnOnMonitorsResult = z.object({ turnedOn: z.array(MonitorOutput), waiting: z.array(MonitorOutput) }).meta({ id: "TurnOnMonitorsResult" });
+
+/** What waits for a person: drafts on board tabs and monitors a project has not merged. `count` is all of them. */
+export const MonitorsWaiting = z
+	.object({
+		boards: z.array(z.object({ sheetId: z.string().nullable(), docId: z.string(), boardId: z.string().nullable(), boardName: z.string(), tabName: z.string(), count: z.number().int(), ready: z.number().int() })),
+		projects: z.array(z.object({ id: z.string(), slug: z.string(), title: z.string(), count: z.number().int(), ready: z.number().int() })),
+		count: z.number().int(),
+	})
+	.meta({ id: "MonitorsWaiting" });
+export type MonitorsWaiting = z.infer<typeof MonitorsWaiting>;
+
+/** The board tab a project's monitors are merged onto unless another is picked. */
+export const OutputTarget = z.object({ sheetId: z.string().nullable(), docId: z.string(), boardName: z.string(), tabName: z.string() }).meta({ id: "OutputTarget" });
+/** The monitors a project made and has not merged into the workspace. */
+export const ContainerOutputs = z.object({ outputs: z.array(MonitorOutput), target: OutputTarget }).meta({ id: "ContainerOutputs" });
+export type ContainerOutputs = z.infer<typeof ContainerOutputs>;
+/** Merges the ready ones, or the ones named, onto `sheetId` (null: the first tab; left out: the tab the project was made from). */
+export const MergeOutputsBody = z.object({ ids: z.array(z.string().max(64)).max(200).optional(), sheetId: z.string().nullable().optional() }).meta({ id: "MergeOutputsBody" });
+export const MergeOutputsResult = z.object({ merged: z.array(MonitorOutput), stayed: z.array(MonitorOutput), target: OutputTarget }).meta({ id: "MergeOutputsResult" });
+export type MergeOutputsResult = z.infer<typeof MergeOutputsResult>;
+
+// ---------------------------------------------------------------------------
 // Environments
 // ---------------------------------------------------------------------------
 
@@ -139,7 +232,7 @@ export const EnvVarName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Letters,
 
 /** A variable as the API shows it: a secret's value is never returned, only whether it is set. */
 export const MonitorEnvVar = z
-	.object({ name: EnvVarName, secret: z.boolean(), value: z.string().nullable(), updatedAt: z.string() })
+	.object({ name: EnvVarName, secret: z.boolean(), value: z.string().nullable(), /** Whether it has a value (a draft's secret has none until a person gives one). */ set: z.boolean(), updatedAt: z.string() })
 	.meta({ id: "MonitorEnvVar" });
 export type MonitorEnvVar = z.infer<typeof MonitorEnvVar>;
 
@@ -150,6 +243,7 @@ export const MonitorEnvironment = z
 		name: z.string(),
 		isDefault: z.boolean(),
 		vars: z.array(MonitorEnvVar),
+		...draftFields,
 		createdAt: z.string(),
 		updatedAt: z.string(),
 	})
@@ -228,12 +322,14 @@ export const Flow = z
 		timezone: z.string(),
 		active: z.boolean(),
 		environmentId: z.string().nullable(),
-		/** Only for editors; null for viewers. */
+		/** Only for editors; null for viewers, and for a draft (which has no webhook URL). */
 		webhookToken: z.string().nullable(),
 		alerts: MonitorAlertSettings,
 		health: MonitorHealth,
 		nextRunAt: z.string().nullable(),
+		/** The last run, by hand or scheduled: `startedAt` and `durationMs` are "Last run". */
 		lastRun: FlowRunSummary.nullable(),
+		...draftFields,
 		createdAt: z.string(),
 		updatedAt: z.string(),
 	})
@@ -342,7 +438,7 @@ export const CronMonitor = z
 		id: z.string(),
 		workspaceId: z.string(),
 		name: z.string(),
-		/** Only for editors; null for viewers. The ping URL is `<api>/v1/ping/<pingToken>`. */
+		/** Only for editors; null for viewers, and for a draft (which has no ping URL). The ping URL is `<api>/v1/ping/<pingToken>`. */
 		pingToken: z.string().nullable(),
 		pingUrl: z.string().nullable(),
 		schedule: z.string(),
@@ -353,8 +449,11 @@ export const CronMonitor = z
 		status: CronMonitorStatus,
 		alerts: MonitorAlertSettings,
 		lastPingAt: z.string().nullable(),
+		/** How long the job's last finished run took, when it said or a start ping was paired with its end. */
+		lastDurationMs: z.number().int().nullable(),
 		nextExpectedAt: z.string().nullable(),
 		recent: z.array(CronExecution),
+		...draftFields,
 		createdAt: z.string(),
 		updatedAt: z.string(),
 	})
@@ -475,15 +574,42 @@ export const InsightSnapshot = z
 	.meta({ id: "InsightSnapshot" });
 export type InsightSnapshot = z.infer<typeof InsightSnapshot>;
 
+/** `proposed`: no query of the card was approved by a person yet, so it never ran. */
+export const InsightCardStatus = z.enum(["proposed", "approved"]).meta({ id: "InsightCardStatus" });
+export type InsightCardStatus = z.infer<typeof InsightCardStatus>;
+
+/** A query an agent wrote from a question, waiting for a person: it does not run before it is approved. */
+export const InsightProposal = z
+	.object({ question: z.string(), sql: z.string(), title: z.string(), viz: InsightViz, mapping: InsightMapping, at: z.string() })
+	.meta({ id: "InsightProposal" });
+export type InsightProposal = z.infer<typeof InsightProposal>;
+
+/** Minutes between a stat's runs by itself: every hour or every day. Null: only when a person runs it. */
+export const StatRefresh = z.union([z.literal(60), z.literal(1440)]).nullable().meta({ id: "StatRefresh" });
+
 export const InsightCard = z
 	.object({
 		id: z.string(),
 		boardId: z.string(),
+		/** The database it asks, and the tab and stat block that show it (`sheetId` null: the first tab; `blockId` null: a card from before stats). */
+		sourceId: z.string(),
+		sheetId: z.string().nullable(),
+		blockId: z.string().nullable(),
 		question: z.string(),
 		title: z.string(),
+		/** The approved query, the only one that runs. Empty while `status` is `proposed`. */
 		sql: z.string(),
 		viz: InsightViz,
 		mapping: InsightMapping,
+		status: InsightCardStatus,
+		/** The query waiting for approval. Beside an approved query, that one and its last result stay shown until this is approved. */
+		proposal: InsightProposal.nullable(),
+		/** The question the block's agent is working on, until its query arrives as `proposal`. */
+		askedQuestion: z.string().nullable(),
+		/** Why the last run failed; null after one that worked. */
+		error: z.string().nullable(),
+		refreshMinutes: z.number().int().nullable(),
+		lastRunAt: z.string().nullable(),
 		position: z.number().int(),
 		latest: InsightSnapshot.nullable(),
 		/** The single value of the last snapshots, oldest first, for `stat` cards. */
@@ -499,6 +625,9 @@ export const InsightBoard = z
 		workspaceId: z.string(),
 		sourceId: z.string(),
 		name: z.string(),
+		/** The hidden holder of a tab's stats: `sheetId` is the tab (null: the first tab). A board that is not a holder has not been moved to a tab yet. */
+		holder: z.boolean(),
+		sheetId: z.string().nullable(),
 		refreshMinutes: z.number().int().nullable(),
 		lastRefreshedAt: z.string().nullable(),
 		cards: z.array(InsightCard),
@@ -519,11 +648,40 @@ export const AskInsightBody = z.object({ question: z.string().trim().min(3).max(
 export const PatchInsightCardBody = z
 	.object({
 		title: z.string().trim().min(1).max(200).optional(),
+		/** Only redraws: nothing runs. */
 		viz: InsightViz.optional(),
 		mapping: InsightMapping.optional(),
 		position: z.number().int().min(0).optional(),
+		/** A query a person wrote or changed: saving it approves it, and it runs. */
+		sql: z.string().trim().min(1).max(20_000).optional(),
+		refreshMinutes: StatRefresh.optional(),
 	})
 	.meta({ id: "PatchInsightCardBody" });
+
+/** Which agent writes the query; absent: the workspace's default (`AgentChoice`). */
+const StatAgent = { provider: AgentProvider.optional(), model: z.string().max(80).optional(), effort: z.string().max(20).optional() };
+
+/** "Add stat": the question goes to the block's own chat, and comes back as a query to approve. */
+export const CreateStatBody = z
+	.object({
+		/** The tab the stat is on; null or absent: the first tab. */
+		sheetId: z.string().max(40).nullable().optional(),
+		/** The stat block the browser already drew. Absent: the API adds the block to the tab. */
+		blockId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+		sourceId: z.string().max(64),
+		question: z.string().trim().min(3).max(1000),
+		/** "Show as"; absent lets the result decide. */
+		viz: InsightViz.optional(),
+		...StatAgent,
+	})
+	.meta({ id: "CreateStatBody" });
+/** A stat with the chat its agent works in. */
+export const StatAsked = z.object({ card: InsightCard, chatId: z.string(), blockId: z.string() }).meta({ id: "StatAsked" });
+export const StatList = z.object({ stats: z.array(InsightCard) }).meta({ id: "StatList" });
+export const ApproveStatBody = z.object({ /** The query as the person edited it; absent approves the proposed one as written. */ sql: z.string().trim().min(1).max(20_000).optional() }).meta({ id: "ApproveStatBody" });
+export const AskStatBody = z.object({ question: z.string().trim().min(3).max(1000), ...StatAgent }).meta({ id: "AskStatBody" });
+export const FixStatBody = z.object({ ...StatAgent }).meta({ id: "FixStatBody" });
+export const RunStatsBody = z.object({ /** The tab; null or absent: the first tab. */ sheetId: z.string().max(40).nullable().optional() }).meta({ id: "RunStatsBody" });
 
 // ---------------------------------------------------------------------------
 // Alert channels and the alert log

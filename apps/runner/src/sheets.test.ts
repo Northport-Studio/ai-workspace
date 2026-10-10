@@ -5,12 +5,17 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, docIds, readBlocks } from "@yard/shared/canvas";
+import { addBlock, docIds, noteFragmentName, readBlocks } from "@yard/shared/canvas";
+import { applyMarkdownToFragment } from "@yard/shared/doc";
 import type { Sheet } from "@yard/shared/contract";
 import { DocProvider, HubSocket, type HubEvent } from "@yard/shared/realtime";
 import * as Y from "yjs";
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, ORIGIN, type Person, type TestStack, until } from "./testing/stack.ts";
+
+const apiSrc = join(import.meta.dir, "..", "..", "api", "src");
+const { buildContext } = (await import(join(apiSrc, "lib", "chat", "context.ts"))) as typeof import("../../api/src/lib/chat/context.ts");
+const { pinnedElsewhere } = (await import(join(apiSrc, "lib", "sheets.ts"))) as typeof import("../../api/src/lib/sheets.ts");
 
 let stack: TestStack;
 let alex: Person;
@@ -136,5 +141,47 @@ describe("sheets", () => {
 		// Taken off the list again while it is open: dropped.
 		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "DELETE" });
 		await until(() => viewer.provider.state === "unavailable", 8000, "dropped again");
+	});
+
+	test("a block pinned on one tab is context on every other tab and in a new project, but not for someone who may not open its tab", async () => {
+		const { db, rooms } = stack.api.deps;
+		// Pinned on Dev: a note with text, and a group that brings a link.
+		const mine = open(alex, dev.docId);
+		await mine.provider.whenSynced(8000);
+		const rules = addBlock(mine.doc, { type: "note", x: 0, y: 0, title: "House rules", pinned: true });
+		applyMarkdownToFragment(mine.doc.getXmlFragment(noteFragmentName(rules.id)), "# House rules\n\nTokens only.\n", "t");
+		const group = addBlock(mine.doc, { type: "context", x: 0, y: 300, title: "API", pinned: true });
+		const inside = addBlock(mine.doc, { type: "link", x: 0, y: 0, title: "Style guide", url: "https://example.com/style", parent: group.id });
+		const loose = addBlock(mine.doc, { type: "note", x: 400, y: 0, title: "Not pinned" });
+		await until(() => rooms.read(dev.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === inside.id)), 8000, "the server has them");
+
+		// Asked from the first tab: Dev's pins come along, with the note's text, and nothing that is not pinned.
+		const first = docIds.workspace(wsId);
+		const elsewhere = await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first);
+		expect(elsewhere.find((tab) => tab.sheetId === dev.id)?.pins.map((pin) => [pin.block.id, pin.members.map((m) => m.block.id)])).toEqual([[rules.id, []], [group.id, [inside.id]]]);
+		const context = await rooms.read(first, runner.runnerId, (doc) => buildContext(doc, [], (slug) => `repos/${slug}`, false, { elsewhere }));
+		expect(context.lines).toEqual(expect.arrayContaining([`- NOTE “House rules” — sheets/${dev.id}/canvas/${rules.id}.md (on the tab “Engineering”) (pinned: always relevant) [block ${rules.id}]`]));
+		expect(context.lines.some((line) => line.includes("Style guide") && line.includes("in group “API”"))).toBe(true);
+		expect(context.lines.some((line) => line.includes(loose.id))).toBe(false);
+		expect(context.notes.map((note) => note.title)).toContain("House rules");
+		// Asked from Dev itself, its own document gives its pins: they are not read twice.
+		expect((await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, dev.docId)).some((tab) => tab.sheetId === dev.id)).toBe(false);
+
+		// A restricted tab's pins are for the people on its list only.
+		const secret = await alex.json<Sheet>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Secret" } });
+		const theirs = open(alex, secret.docId);
+		await theirs.provider.whenSynced(8000);
+		const plan = addBlock(theirs.doc, { type: "note", x: 0, y: 0, title: "Layoffs", pinned: true });
+		await until(() => rooms.read(secret.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === plan.id)), 8000, "the server has it");
+		await alex.json(`/v1/sheets/${secret.id}`, { method: "PATCH", json: { access: "restricted" } });
+		const ids = (tabs: Awaited<ReturnType<typeof pinnedElsewhere>>) => tabs.flatMap((tab) => tab.pins.map((pin) => pin.block.id));
+		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first))).not.toContain(plan.id);
+		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, alex.id, wsId, first))).toContain(plan.id);
+
+		// A project made on the first tab links what is pinned on Dev: its own canvas gets the blocks.
+		const project = await hannah.json<{ id: string; slug: string; links: string[] }>(`/v1/workspaces/${wsId}/containers`, { json: { instructions: "Bulk select", start: false } });
+		expect(project.links).toEqual(expect.arrayContaining([rules.id, group.id]));
+		expect(project.links).not.toContain(plan.id);
+		await until(() => rooms.read(docIds.container(wsId, project.slug), runner.runnerId, (doc) => [rules.id, inside.id].every((id) => readBlocks(doc).some((b) => b.id === id || b.origin === id))).catch(() => false), 30_000, "the project has the pinned blocks");
 	});
 });

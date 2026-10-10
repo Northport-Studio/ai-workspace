@@ -62,6 +62,8 @@ export const workspace = pgTable(
 		head: text("head"),
 		lastSyncedAt: ts("last_synced_at"),
 		archivedAt: ts("archived_at"),
+		/** "Hide this guide" on the Quick start page; null shows it until every step is done. */
+		quickStartHiddenAt: ts("quick_start_hidden_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),

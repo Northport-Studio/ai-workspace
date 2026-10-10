@@ -29,6 +29,7 @@ import { assertChildOfRoot, assertUnderRoot } from "./fs/jail.ts";
 import { safeMkdir, safeRead, safeReadText, safeWrite } from "./fs/safe.ts";
 import { ARCHIVED_DIR, archivedSheetPath, isValidRepoSlug, repoDir, resolveRoot, sheetPath, USER_HOME_DIR, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
 import { ensureDir, listDir, listFiles, movePath, transferPath, type Owner, readFile, removePath, statPath, writeFile } from "./fs/ops.ts";
+import { isRepoPath } from "./git/blobs.ts";
 import { assertBranch, GitOps, YARD_AUTHOR } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
 import { gitToolingEnv } from "./git/tooling-env.ts";
@@ -87,6 +88,7 @@ const WHILE_FROZEN = new Set([
 	"container.worktrees",
 	"container.pathsExist",
 	"repo.branches",
+	"repo.blobs",
 ]);
 
 const TURN_DETACHED_GRACE_MS = 5 * 60_000;
@@ -982,6 +984,16 @@ export class Runner {
 			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			return { branches: await this.gitOps.remoteBranches(spec, dir, { auth: p.auth }), current: (await this.gitOps.status(spec, dir)).branch ?? "" };
+		});
+		r.method("repo.blobs", async (p) => {
+			const account = this.account(p.workspaceId);
+			if (!isValidRepoSlug(p.slug)) throw new RpcError("invalid_repo", "invalid repo");
+			const bad = p.paths.find((item) => !isRepoPath(item.path));
+			if (bad) throw new RpcError("invalid_path", "A linked file must be a path inside the repository.");
+			const dir = repoDir(account, p.slug);
+			if (!existsSync(join(dir, ".git"))) throw new RpcError("repo_not_cloned", `${p.slug} is not cloned in this workspace yet.`);
+			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
+			return this.gitOps.blobs(spec, dir, p.paths);
 		});
 		r.method("repo.checkout", async (p) => {
 			const account = this.account(p.workspaceId);

@@ -1,9 +1,9 @@
 import { containerBranch, criterionKey, isValidContainerSlug, RequestError, slugify, titleFromInstructions } from "@yard/shared";
-import { resolveMirrors, sheetPlace } from "./sheets.ts";
-import { addBlock, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, noteFragmentName, readBlocks, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { pinnedElsewhere, resolveMirrors, sheetPlace } from "./sheets.ts";
+import { addBlock, Block, CanvasSettings, deleteBlocks, docIds, parseDocId, emptySpot, getBlock, hasNoteText, noteFragmentName, readBlocks, readEdges, SPEC_FRAGMENT, specLinks, specSummary, updateBlock, pendingComments, prototypeBrief } from "@yard/shared/canvas";
 import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat";
-import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
-import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
+import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerArchive, ContainerOutputs, ContainerStatus, ContainerStatusEvent, FileConflict, MergeOutputsResult, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
+import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub, titleFromMarkdown } from "@yard/shared/doc";
 import { projectLinks } from "./chat/context.ts";
 import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -226,6 +226,8 @@ export class Containers {
 			blockId: row.blockId,
 			links: row.links,
 			chatLogBlockId: row.chatLogBlockId,
+			specBlockId: row.specBlockId,
+			sourceSheetId: row.sourceSheetId,
 			closedAt: row.closedAt?.toISOString() ?? null,
 			unstarted: row.unstarted,
 			agent: { provider: row.provider, model: row.model, effort: row.effort },
@@ -387,20 +389,41 @@ export class Containers {
 		// The project starts from the sheet it was made on: its selected blocks and its pins.
 		const place = await sheetPlace(db, creator.id, ws.id, body.sheetId ?? null);
 		if (!place) throw new RequestError(404, "sheet_not_found");
-		const { linkable, repoIds, mirrors, named } = await rooms.read(place.docId, runnerId, (doc) => {
+		const { linkable, repoIds, mirrors, named, spec, briefs, prototypeTitle } = await rooms.read(place.docId, runnerId, (doc) => {
 			const blocks = readBlocks(doc);
-			const linkable = projectLinks(blocks, body.blockIds);
+			// "Write spec" on a spec block: its text is the project's spec, and the blocks it is connected to are context.
+			const specBlock = body.specBlockId ? blocks.find((b) => b.id === body.specBlockId) : undefined;
+			const markdown = specBlock?.type === "spec" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(specBlock.id))) : "";
+			const spec = body.specBlockId ? (specBlock?.type === "spec" ? { markdown, title: specSummary(markdown).title || specBlock.title, project: specBlock.containerId ?? null } : ("missing" as const)) : null;
+			const about = specBlock?.type === "spec" ? specLinks(readEdges(doc), specBlock.id) : [];
+			const linkable = projectLinks(blocks, [...body.blockIds, ...about]).filter((id) => id !== body.specBlockId);
 			const linked = new Set(linkable);
 			const inside = blocks.filter((b) => linked.has(b.id) || (b.parent && linked.has(b.parent)));
 			const repoIds = new Set(inside.flatMap((b) => (b.type === "repo" || b.type === "code" ? [b.repoId] : [])));
 			// What the AI name is made from besides the instructions: each linked block's title and the start of a note's text.
 			const named: NameInput["context"] = inside.map((b) => ({ title: titleOf(b), excerpt: b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))).slice(0, 400) : undefined }));
-			return { linkable, repoIds, named, mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
+			// A prototype among the context brings what is still asked of its screens: the project's first instructions list it.
+			const briefs = inside.flatMap((b) => (b.type === "prototype" ? [prototypeBrief({ title: b.title, dir: b.dir, round: b.round, screens: b.screens, comments: pendingComments(b.comments) })] : [])).filter(Boolean);
+			return { linkable, repoIds, named, spec, briefs, prototypeTitle: inside.find((b) => b.type === "prototype")?.title ?? "", mirrors: inside.filter((b): b is Extract<typeof b, { type: "mirror" }> => b.type === "mirror" && !b.hidden) };
 		});
+		if (spec === "missing") throw new RequestError(404, "spec_block_not_found", "That spec is not on this tab any more.");
+		// One project per spec block. A block that still names a project that was deleted is a draft again.
+		if (spec?.project && (await this.byId(spec.project))) throw new RequestError(409, "spec_has_project", "This spec already has a project. Open it from the spec block.");
 		// A mirror brings its source's content, from the source's own sheet, when the creator may open that one.
 		const resolved = await resolveMirrors(db, rooms, runnerId, creator.id, ws.id, mirrors);
 		for (const source of resolved.values()) for (const b of [source.block, ...source.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
 		const sources = [...new Set(mirrors.filter((m) => resolved.has(m.id)).map((m) => m.source.doc))];
+		// Pins are workspace-wide: what is pinned on the other tabs the creator may open goes into the project too,
+		// linked from its own tab once the project is set up (`provision`). A block already linked through a mirror here is not linked twice.
+		const mirrored = new Set([...resolved.values()].map((source) => source.block.id));
+		const pinned = (await pinnedElsewhere(db, rooms, runnerId, creator.id, ws.id, place.docId)).map((tab) => ({ sheet: tab.sheetId, pins: tab.pins.filter((pin) => !mirrored.has(pin.block.id) && pin.block.type !== "spec") })).filter((tab) => tab.pins.length > 0);
+		for (const tab of pinned) {
+			for (const pin of tab.pins) {
+				for (const b of [pin.block, ...pin.members.map((m) => m.block)]) if (b.type === "repo" || b.type === "code") repoIds.add(b.repoId);
+				named.push({ title: titleOf(pin.block), excerpt: pin.noteText?.slice(0, 400) });
+			}
+		}
+		const elsewhere = pinned.map((tab) => ({ sheet: tab.sheet, blockIds: tab.pins.map((pin) => pin.block.id) }));
 		// Named by the context but not chosen: a worktree, like the dialog's default. One still cloning is cloned by
 		// `provision`'s sync before the project is set up; one whose clone failed is left out.
 		for (const repoId of repoIds) {
@@ -410,14 +433,16 @@ export class Containers {
 			chosen.push({ repoId, mode: found.readOnly ? "readonly" : "worktree", row: found.repo, from: found.branch ?? found.repo.defaultBranch });
 		}
 
-		const instructions = body.instructions ?? "";
+		// What a person wrote, then what each linked prototype still asks for (its folder is copied into the project by the runner).
+		const instructions = [body.instructions?.trim() ?? "", ...briefs].filter(Boolean).join("\n\n").slice(0, 20_000);
 		// With no text the agent works from the context alone, so there has to be some.
-		if (start && !instructions.trim() && linkable.length === 0 && chosen.length === 0) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
-		const title = body.title ?? titleFromInstructions(instructions);
+		if (start && !instructions.trim() && linkable.length === 0 && chosen.length === 0 && !spec?.markdown.trim()) throw new RequestError(400, "nothing_to_work_from", "Write what the project is for, or link at least one block or repository.");
+		// With nothing written, a project made from a prototype is called what the prototype is.
+		const title = body.title ?? (spec?.title.slice(0, 80) || titleFromInstructions(body.instructions?.trim() || prototypeTitle || instructions));
 		const slug = await this.freeSlug(ws.id, title);
 		const [row] = await db
 			.insert(container)
-			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start })
+			.values({ workspaceId: ws.id, slug, title, instructions, flow: body.flow, provider: body.provider ?? null, model: body.model ?? null, effort: body.effort ?? null, createdBy: creator.id, unstarted: !start, sourceSheetId: place.sheetId, specBlockId: spec ? body.specBlockId! : null })
 			.returning();
 		if (chosen.length) {
 			await db.insert(containerRepo).values(
@@ -435,10 +460,12 @@ export class Containers {
 		await chats.ensure(ws.id, row!.id, creator.id);
 
 		const placed = { linkable };
-		const saved = await this.set(row!.id, { links: linkable });
+		const saved = await this.set(row!.id, { links: [...new Set([...linkable, ...elsewhere.flatMap((tab) => tab.blockIds)])] });
+		// From now on the block mirrors the project: its spec and its status are the project's.
+		if (spec) await rooms.edit(place.docId, runnerId, (doc) => void updateBlock(doc, body.specBlockId!, { containerId: saved.id, slug: saved.slug } as Parameters<typeof updateBlock>[2])).catch((err) => console.error(JSON.stringify({ tag: "spec_block_mark_failed", containerId: saved.id, error: String(err) })));
 		// The chat card it was proposed on says so. A source that is not a spec action of this workspace changes nothing.
 		if (body.fromChat) await chats.specCreated(ws.id, body.fromChat, row!.id).catch((err) => console.error(JSON.stringify({ tag: "spec_created_mark_failed", error: String(err) })));
-		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, start, naming: { context: named, keepTitle: !!body.title } });
+		void this.provision(saved, ws, creator, { blockIds: placed.linkable, attachments: body.attachments, choice: body, sheet: place.sheetId, sources, elsewhere, start, spec: spec?.markdown, naming: { context: named, keepTitle: !!body.title || !!spec?.title } });
 		return saved;
 	}
 
@@ -466,7 +493,7 @@ export class Containers {
 	}
 
 	/** Builds the container on the runner, names it, then asks the agent for the spec (unless it is not to start). Runs in the background. */
-	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; start?: boolean; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
+	private async provision(row: ContainerRow, ws: WorkspaceRow, creator: UserRef, input: { blockIds: string[]; attachments: string[]; choice: AgentChoice; sheet?: string | null; sources?: string[]; /** Pinned blocks of other tabs, linked from their own tab once the project exists. */ elsewhere?: { sheet: string | null; blockIds: string[] }[]; start?: boolean; /** The Markdown `spec.md` starts with (a project made from a spec block). */ spec?: string; naming?: { context: NameInput["context"]; keepTitle: boolean } }): Promise<void> {
 		const { links, repos, chats } = this.deps;
 		try {
 			const runnerId = this.runnerOf(ws);
@@ -476,9 +503,15 @@ export class Containers {
 			await links.call(
 				runnerId,
 				"container.create",
-				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: input.blockIds, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.sources?.length ? { sources: input.sources } : {}) },
+				{ workspaceId: ws.id, slug: row.slug, gpu: ws.useGpu, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, mode: link.mode, branch: link.branch, base: link.base })), blockIds: input.blockIds, attachments: input.attachments, ...(input.sheet ? { sheet: input.sheet } : {}), ...(input.sources?.length ? { sources: input.sources } : {}), ...(input.spec?.trim() ? { spec: input.spec } : {}) },
 				{ timeoutMs: 15 * 60_000 },
 			);
+			// What is pinned on other tabs comes along, each from its own tab. One that cannot be copied is left out: the project still starts.
+			for (const tab of input.elsewhere ?? []) {
+				await links
+					.call(runnerId, "container.copyBlocks", { workspaceId: ws.id, slug: row.slug, direction: "link", blockIds: tab.blockIds, ...(tab.sheet ? { sheet: tab.sheet } : {}) })
+					.catch((err) => console.error(JSON.stringify({ tag: "pinned_link_failed", container: row.id, sheet: tab.sheet, error: String(err) })));
+			}
 			await this.set(row.id, { error: null });
 			// Named before the agent's first turn, so its first commit is on the branch's final name already.
 			if (input.naming) await this.autoName(row, ws, creator, { ...input.naming, choice: input.choice });
@@ -1839,9 +1872,11 @@ export class Containers {
 	 * moves to the workspace's archive. Nothing is deleted, and `reopen` brings
 	 * it back. Refuses to drop worktree changes that are not on GitHub, unless forced.
 	 */
-	async close(row: ContainerRow, options: { force: boolean }): Promise<ContainerRow> {
+	async close(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<ContainerRow> {
 		const { links, rooms, chats } = this.deps;
 		if (row.closedAt) return row;
+		// Monitors it made and never merged: the person says what happens to them, before anything is stopped (409 `unmerged_outputs`).
+		await this.deps.monitors.drafts.requireChoice(row, options.actorId ?? null, options.outputs);
 		const ws = await this.workspaceOf(row);
 		const runnerId = this.runnerOf(ws);
 		const chatRows = await chats.ofContainer(row.id);
@@ -1852,7 +1887,10 @@ export class Containers {
 			if (losing.length) throw new RequestError(409, "unpushed_changes", `${losing.join(", ")} ${losing.length === 1 ? "has" : "have"} changes that are not on GitHub. Push them, or close anyway (they are discarded with the worktree).`);
 		}
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
+		await this.deps.monitors.drafts.settle(row, options.actorId ?? null, options.outputs, "close");
 		for (const hook of this.deps.containerClosing) await hook(row);
+		// Its spec block keeps the text to show while the project's own document is in the archive.
+		await this.returnSpec(row, ws, runnerId, false);
 		const rows = await this.repoRows(row.id);
 		await links.call(runnerId, "container.close", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && !!link.stats?.pushed })) }, { timeoutMs: 5 * 60_000 });
 		row = await this.withoutFrame(row);
@@ -1861,10 +1899,67 @@ export class Containers {
 		return this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
 	}
 
+	/** "Made by this project": the monitors its agent made that are not merged into the workspace yet, and the tab a merge would put them on. */
+	outputs(row: ContainerRow, userId: string): Promise<ContainerOutputs> {
+		return this.deps.monitors.drafts.outputsOf(row, userId);
+	}
+
+	/**
+	 * "Merge into the workspace": the project's ready monitors (or the ready ones among `ids`) are turned on, leave
+	 * the project and get a block on a board tab: `sheetId` when given, else the tab the project was made from, else
+	 * the first tab of the first board. The ones that still need values stay in the project.
+	 */
+	mergeOutputs(row: ContainerRow, userId: string, input: { ids?: string[]; sheetId?: string | null }): Promise<MergeOutputsResult> {
+		return this.deps.monitors.drafts.merge(row, userId, input);
+	}
+
+	/**
+	 * What a closed project keeps, to read on its page: spec.md as it was when it was closed, and the top-level blocks
+	 * of its document (its context, and what it made). Read from the runner's archive directory, `~/.archived/<slug>`:
+	 * the copy of the document the runner wrote there last (`.yard/snapshot.json`), else spec.md alone.
+	 */
+	async archive(row: ContainerRow): Promise<ContainerArchive> {
+		if (!row.closedAt) throw new RequestError(409, "not_closed", "This project is open: its spec and context are on its page.");
+		const ws = await this.workspaceOf(row);
+		const runnerId = this.runnerOf(ws);
+		const root = { workspaceId: ws.id, scope: "workspace" as const };
+		const read = (path: string) =>
+			this.deps.links
+				.call(runnerId, "fs.read", { root, path: `.archived/${row.slug}/${path}`, maxBytes: 16 * 1024 * 1024 })
+				.then((file) => (file.encoding === "utf8" && !file.truncated ? file.content : null))
+				.catch(() => null);
+		const json = (text: string | null): unknown => {
+			try {
+				return text === null ? null : JSON.parse(text);
+			} catch {
+				return null;
+			}
+		};
+		const snapshot = json(await read(".yard/snapshot.json")) as { updatedAt?: unknown; blocks?: unknown; notes?: unknown; spec?: unknown } | null;
+		if (!snapshot || !Array.isArray(snapshot.blocks)) {
+			const spec = await read("spec.md");
+			if (spec === null) throw new RequestError(404, "archive_not_found", "This project's files are no longer in the archive.");
+			return { spec, blocks: [], savedAt: null };
+		}
+		const notes = snapshot.notes && typeof snapshot.notes === "object" ? (snapshot.notes as Record<string, unknown>) : {};
+		const left = new Set(CanvasSettings.safeParse(json(await read(".yard/canvas/settings.json"))).data?.excludedPins ?? []);
+		const blocks = snapshot.blocks.flatMap((value) => {
+			const parsed = Block.safeParse(value);
+			if (!parsed.success) return [];
+			const block = parsed.data;
+			if (block.parent || block.archived || block.type === "setup" || block.type === "container" || block.type === "chatlog" || block.type === "mirror") return [];
+			const text = notes[block.id];
+			const title = hasNoteText(block) && typeof text === "string" ? titleFromMarkdown(text, "") || titleOf(block) : titleOf(block);
+			const detail = block.type === "link" ? block.url : block.type === "file" || block.type === "image" ? block.file : block.type === "code" ? (block.repo ?? null) : null;
+			return [{ id: block.id, type: block.type, title, detail, pinned: !!block.pinned, excluded: !!block.pinned && left.has(block.id) }];
+		});
+		return { spec: typeof snapshot.spec === "string" ? snapshot.spec : await read("spec.md"), blocks, savedAt: typeof snapshot.updatedAt === "string" ? snapshot.updatedAt : null };
+	}
+
 	/** Deletes every closed container of a workspace for good. */
 	async purgeClosed(workspaceId: string): Promise<number> {
 		const closed = await this.listClosed(workspaceId);
-		for (const row of closed) await this.remove(row, { force: true });
+		for (const row of closed) await this.remove(row, { force: true, outputs: "delete" });
 		return closed.length;
 	}
 
@@ -1891,9 +1986,11 @@ export class Containers {
 	 * Deletes a container: its box, worktrees and directory go; its chat and
 	 * the chat-log block stay. Refuses when work would be lost, unless forced.
 	 */
-	async remove(row: ContainerRow, options: { force: boolean }): Promise<void> {
+	async remove(row: ContainerRow, options: { force: boolean; outputs?: "merge" | "delete"; actorId?: string | null }): Promise<void> {
 		const { db, links, rooms, chats } = this.deps;
 		const ws = await this.workspaceOf(row);
+		// As for closing: unmerged monitors are merged or deleted by choice, never dropped silently (409 `unmerged_outputs`).
+		await this.deps.monitors.drafts.requireChoice(row, options.actorId ?? null, options.outputs);
 		const online = !!ws.runnerId && links.isOnline(ws.runnerId);
 		const chatRows = await chats.ofContainer(row.id);
 		const rows = await this.repoRows(row.id);
@@ -1908,9 +2005,12 @@ export class Containers {
 		if (!online && !options.force) throw new RequestError(409, "runner_offline", "The runner is offline, so the project's files cannot be removed. Delete anyway to remove it from Yard.");
 
 		for (const chatRow of chatRows) await chats.close(chatRow.id);
+		await this.deps.monitors.drafts.settle(row, options.actorId ?? null, options.outputs, "delete");
 		for (const hook of this.deps.containerRemoving) await hook(row);
 		if (online) {
 			const runnerId = ws.runnerId!;
+			// Discarding the project gives its spec block the draft back, with what the spec says now.
+			await this.returnSpec(row, ws, runnerId, true);
 			await links
 				.call(runnerId, "container.remove", { workspaceId: ws.id, slug: row.slug, repos: rows.map(({ link, repo: r }) => ({ slug: r.slug, branch: link.branch, deleteBranch: link.mode === "worktree" && ws.deleteWorktreesWhenDone })) }, { timeoutMs: 5 * 60_000 })
 				.catch((err) => console.error(JSON.stringify({ tag: "container_remove_failed", containerId: row.id, error: String(err) })));
@@ -1919,6 +2019,29 @@ export class Containers {
 		rooms.drop(docIds.container(ws.id, row.slug));
 		const [gone] = await db.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(eq(container.id, row.id)).returning();
 		if (gone) this.announce(gone, true);
+	}
+
+	/**
+	 * Copies a project's current spec into the spec block it was made from (`specBlockId` on the tab `sourceSheetId`).
+	 * `release`: the block is a draft of its own again (the project is being deleted); otherwise it keeps mirroring
+	 * the project and only has the text to show while the project is closed. Never fails the caller.
+	 */
+	private async returnSpec(row: ContainerRow, ws: WorkspaceRow, runnerId: string, release: boolean): Promise<void> {
+		if (!row.specBlockId) return;
+		const { rooms } = this.deps;
+		try {
+			// A closed project's document is in the archive: the block already has the text from when it was closed.
+			const spec = row.closedAt ? null : await rooms.read(docIds.container(ws.id, row.slug), runnerId, (doc) => fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT))).catch(() => null);
+			await rooms.edit(docIds.sheet(ws.id, row.sourceSheetId), runnerId, (doc) => {
+				const block = getBlock(doc, row.specBlockId!);
+				if (block?.type !== "spec" || block.containerId !== row.id) return;
+				if (spec !== null && spec.trim()) applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(block.id)), spec, "api");
+				const title = spec?.trim() ? specSummary(spec).title || block.title : block.title;
+				updateBlock(doc, block.id, (release ? { title, containerId: undefined, slug: undefined } : { title }) as Parameters<typeof updateBlock>[2]);
+			});
+		} catch (err) {
+			console.error(JSON.stringify({ tag: "spec_return_failed", containerId: row.id, error: String(err instanceof Error ? err.message : err) }));
+		}
 	}
 
 	/** What the chat-log blocks on a workspace canvas show, including for containers that were deleted. */

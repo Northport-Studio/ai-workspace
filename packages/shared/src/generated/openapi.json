@@ -3837,6 +3837,9 @@
 					"storageConnected": {
 						"type": "boolean"
 					},
+					"quickStart": {
+						"$ref": "#/components/schemas/QuickStart"
+					},
 					"archivedAt": {
 						"type": [
 							"string",
@@ -3883,6 +3886,7 @@
 					"head",
 					"lastSyncedAt",
 					"storageConnected",
+					"quickStart",
 					"archivedAt",
 					"updatedAt",
 					"createdAt"
@@ -4008,6 +4012,56 @@
 					"memoryMb"
 				]
 			},
+			"QuickStart": {
+				"type": "object",
+				"properties": {
+					"steps": {
+						"type": "object",
+						"properties": {
+							"repo": {
+								"type": "boolean"
+							},
+							"pin": {
+								"type": "boolean"
+							},
+							"spec": {
+								"type": "boolean"
+							},
+							"monitors": {
+								"type": "boolean"
+							},
+							"stats": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"repo",
+							"pin",
+							"spec",
+							"monitors",
+							"stats"
+						]
+					},
+					"done": {
+						"type": "integer"
+					},
+					"total": {
+						"type": "integer"
+					},
+					"hiddenAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"steps",
+					"done",
+					"total",
+					"hiddenAt"
+				]
+			},
 			"CreateWorkspaceBody": {
 				"type": "object",
 				"properties": {
@@ -4029,6 +4083,17 @@
 				"required": [
 					"name",
 					"runnerId"
+				]
+			},
+			"SetQuickStartBody": {
+				"type": "object",
+				"properties": {
+					"hidden": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"hidden"
 				]
 			},
 			"UpdateWorkspaceBody": {
@@ -7095,6 +7160,24 @@
 					"forkedFrom": {
 						"$ref": "#/components/schemas/ChatFork"
 					},
+					"blockId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"blockTitle": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"status": {
 						"type": "string",
 						"enum": [
@@ -7136,6 +7219,9 @@
 					"containerId",
 					"owner",
 					"forkedFrom",
+					"blockId",
+					"sheetId",
+					"blockTitle",
 					"status",
 					"messages",
 					"hasMore",
@@ -8954,6 +9040,24 @@
 					"forkedFrom": {
 						"$ref": "#/components/schemas/ChatFork"
 					},
+					"blockId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"blockTitle": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"title": {
 						"type": [
 							"string",
@@ -8986,11 +9090,88 @@
 					"containerId",
 					"owner",
 					"forkedFrom",
+					"blockId",
+					"sheetId",
+					"blockTitle",
 					"title",
 					"status",
 					"messages",
 					"lastActivityAt",
 					"createdAt"
+				]
+			},
+			"OpenBlockChatBody": {
+				"type": "object",
+				"properties": {
+					"blockId": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_-]{1,64}$"
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"title": {
+						"type": "string",
+						"maxLength": 200
+					}
+				},
+				"required": [
+					"blockId"
+				]
+			},
+			"BlockChatState": {
+				"type": "object",
+				"properties": {
+					"blockId": {
+						"type": "string"
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"chatId": {
+						"type": "string"
+					},
+					"title": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"idle",
+							"running",
+							"awaiting_input",
+							"error",
+							"background"
+						]
+					},
+					"working": {
+						"type": "boolean"
+					},
+					"caption": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"blockId",
+					"sheetId",
+					"chatId",
+					"title",
+					"status",
+					"working",
+					"caption"
 				]
 			},
 			"SendChatBody": {
@@ -9024,6 +9205,47 @@
 						},
 						"maxItems": 100,
 						"default": []
+					},
+					"place": {
+						"type": "string",
+						"enum": [
+							"quick-start"
+						]
+					},
+					"draftMonitors": {
+						"type": "object",
+						"properties": {
+							"repos": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"pattern": "^[A-Za-z0-9._-]{1,100}$"
+								},
+								"minItems": 1,
+								"maxItems": 20
+							},
+							"kinds": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"flow",
+										"cron",
+										"environment"
+									]
+								},
+								"minItems": 1,
+								"maxItems": 3
+							},
+							"note": {
+								"type": "string",
+								"maxLength": 500
+							}
+						},
+						"required": [
+							"repos",
+							"kinds"
+						]
 					},
 					"provider": {
 						"type": "string",
@@ -9316,6 +9538,20 @@
 							"string",
 							"null"
 						]
+					},
+					"specBlockId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
+					},
+					"sourceSheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"default": null
 					},
 					"closedAt": {
 						"type": [
@@ -10013,6 +10249,10 @@
 						"maxItems": 20,
 						"default": []
 					},
+					"specBlockId": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_-]{1,64}$"
+					},
 					"x": {
 						"type": "number"
 					},
@@ -10058,6 +10298,240 @@
 					"effort": {
 						"type": "string",
 						"maxLength": 20
+					}
+				}
+			},
+			"ContainerOutputs": {
+				"type": "object",
+				"properties": {
+					"outputs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorOutput"
+						}
+					},
+					"target": {
+						"$ref": "#/components/schemas/OutputTarget"
+					}
+				},
+				"required": [
+					"outputs",
+					"target"
+				]
+			},
+			"MonitorOutput": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/MonitorKind"
+					},
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"liveAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"sources": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorSource"
+						}
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"name",
+					"liveAt",
+					"ready",
+					"missing",
+					"sources"
+				]
+			},
+			"MonitorKind": {
+				"type": "string",
+				"enum": [
+					"flow",
+					"cron",
+					"environment"
+				]
+			},
+			"MonitorSource": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"repoId": {
+						"type": "string"
+					},
+					"repo": {
+						"type": "string"
+					},
+					"repoFullName": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"linkedBlob": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"currentBlob": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"changed": {
+						"type": "boolean"
+					},
+					"gone": {
+						"type": "boolean"
+					},
+					"commit": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"sha": {
+								"type": "string"
+							},
+							"author": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"at": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"url": {
+								"type": [
+									"string",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"sha",
+							"author",
+							"at",
+							"url"
+						]
+					},
+					"checkedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"id",
+					"repoId",
+					"repo",
+					"repoFullName",
+					"path",
+					"linkedBlob",
+					"currentBlob",
+					"changed",
+					"gone",
+					"commit",
+					"checkedAt"
+				]
+			},
+			"OutputTarget": {
+				"type": "object",
+				"properties": {
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": "string"
+					},
+					"boardName": {
+						"type": "string"
+					},
+					"tabName": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"sheetId",
+					"docId",
+					"boardName",
+					"tabName"
+				]
+			},
+			"MergeOutputsResult": {
+				"type": "object",
+				"properties": {
+					"merged": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorOutput"
+						}
+					},
+					"stayed": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorOutput"
+						}
+					},
+					"target": {
+						"$ref": "#/components/schemas/OutputTarget"
+					}
+				},
+				"required": [
+					"merged",
+					"stayed",
+					"target"
+				]
+			},
+			"MergeOutputsBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 200
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				}
 			},
@@ -10210,6 +10684,68 @@
 					"copied",
 					"merged",
 					"conflicts"
+				]
+			},
+			"ContainerArchive": {
+				"type": "object",
+				"properties": {
+					"spec": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"blocks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ArchivedBlock"
+						}
+					},
+					"savedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"spec",
+					"blocks",
+					"savedAt"
+				]
+			},
+			"ArchivedBlock": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"detail": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"pinned": {
+						"type": "boolean"
+					},
+					"excluded": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"type",
+					"title",
+					"detail",
+					"pinned",
+					"excluded"
 				]
 			},
 			"MergeQueue": {
@@ -12259,6 +12795,42 @@
 							"$ref": "#/components/schemas/MonitorEnvVar"
 						}
 					},
+					"liveAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"sources": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorSource"
+						}
+					},
+					"changedCount": {
+						"type": "integer"
+					},
 					"createdAt": {
 						"type": "string"
 					},
@@ -12272,6 +12844,13 @@
 					"name",
 					"isDefault",
 					"vars",
+					"liveAt",
+					"containerId",
+					"docId",
+					"missing",
+					"ready",
+					"sources",
+					"changedCount",
 					"createdAt",
 					"updatedAt"
 				]
@@ -12293,6 +12872,9 @@
 							"null"
 						]
 					},
+					"set": {
+						"type": "boolean"
+					},
 					"updatedAt": {
 						"type": "string"
 					}
@@ -12301,6 +12883,7 @@
 					"name",
 					"secret",
 					"value",
+					"set",
 					"updatedAt"
 				]
 			},
@@ -12335,6 +12918,48 @@
 						]
 					}
 				}
+			},
+			"MonitorSourceList": {
+				"type": "object",
+				"properties": {
+					"sources": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorSource"
+						}
+					},
+					"changedCount": {
+						"type": "integer"
+					},
+					"note": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"sources",
+					"changedCount",
+					"note"
+				]
+			},
+			"AddMonitorSourceBody": {
+				"type": "object",
+				"properties": {
+					"repoId": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"repoId",
+					"path"
+				]
 			},
 			"PutMonitorEnvVarBody": {
 				"type": "object",
@@ -12420,6 +13045,42 @@
 					"lastRun": {
 						"$ref": "#/components/schemas/FlowRunSummary"
 					},
+					"liveAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"sources": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorSource"
+						}
+					},
+					"changedCount": {
+						"type": "integer"
+					},
 					"createdAt": {
 						"type": "string"
 					},
@@ -12468,6 +13129,13 @@
 					"health",
 					"nextRunAt",
 					"lastRun",
+					"liveAt",
+					"containerId",
+					"docId",
+					"missing",
+					"ready",
+					"sources",
+					"changedCount",
 					"createdAt",
 					"updatedAt",
 					"stepCount",
@@ -12665,6 +13333,42 @@
 					"lastRun": {
 						"$ref": "#/components/schemas/FlowRunSummary"
 					},
+					"liveAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"sources": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorSource"
+						}
+					},
+					"changedCount": {
+						"type": "integer"
+					},
 					"createdAt": {
 						"type": "string"
 					},
@@ -12686,6 +13390,13 @@
 					"health",
 					"nextRunAt",
 					"lastRun",
+					"liveAt",
+					"containerId",
+					"docId",
+					"missing",
+					"ready",
+					"sources",
+					"changedCount",
 					"createdAt",
 					"updatedAt"
 				]
@@ -13470,6 +14181,12 @@
 							"null"
 						]
 					},
+					"lastDurationMs": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
 					"nextExpectedAt": {
 						"type": [
 							"string",
@@ -13481,6 +14198,42 @@
 						"items": {
 							"$ref": "#/components/schemas/CronExecution"
 						}
+					},
+					"liveAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"containerId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"docId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"missing": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"ready": {
+						"type": "boolean"
+					},
+					"sources": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorSource"
+						}
+					},
+					"changedCount": {
+						"type": "integer"
 					},
 					"createdAt": {
 						"type": "string"
@@ -13503,8 +14256,16 @@
 					"status",
 					"alerts",
 					"lastPingAt",
+					"lastDurationMs",
 					"nextExpectedAt",
 					"recent",
+					"liveAt",
+					"containerId",
+					"docId",
+					"missing",
+					"ready",
+					"sources",
+					"changedCount",
 					"createdAt",
 					"updatedAt"
 				]
@@ -13791,6 +14552,133 @@
 				},
 				"required": [
 					"ok"
+				]
+			},
+			"TurnOnMonitorsResult": {
+				"type": "object",
+				"properties": {
+					"turnedOn": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorOutput"
+						}
+					},
+					"waiting": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MonitorOutput"
+						}
+					}
+				},
+				"required": [
+					"turnedOn",
+					"waiting"
+				]
+			},
+			"TurnOnMonitorsBody": {
+				"type": "object",
+				"properties": {
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 200
+					}
+				}
+			},
+			"MonitorsWaiting": {
+				"type": "object",
+				"properties": {
+					"boards": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"sheetId": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"docId": {
+									"type": "string"
+								},
+								"boardId": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"boardName": {
+									"type": "string"
+								},
+								"tabName": {
+									"type": "string"
+								},
+								"count": {
+									"type": "integer"
+								},
+								"ready": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"sheetId",
+								"docId",
+								"boardId",
+								"boardName",
+								"tabName",
+								"count",
+								"ready"
+							]
+						}
+					},
+					"projects": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"slug": {
+									"type": "string"
+								},
+								"title": {
+									"type": "string"
+								},
+								"count": {
+									"type": "integer"
+								},
+								"ready": {
+									"type": "integer"
+								}
+							},
+							"required": [
+								"id",
+								"slug",
+								"title",
+								"count",
+								"ready"
+							]
+						}
+					},
+					"count": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"boards",
+					"projects",
+					"count"
 				]
 			},
 			"StatusPageList": {
@@ -15864,6 +16752,15 @@
 								"name": {
 									"type": "string"
 								},
+								"holder": {
+									"type": "boolean"
+								},
+								"sheetId": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
 								"refreshMinutes": {
 									"type": [
 										"integer",
@@ -15888,6 +16785,8 @@
 								"workspaceId",
 								"sourceId",
 								"name",
+								"holder",
+								"sheetId",
 								"refreshMinutes",
 								"lastRefreshedAt",
 								"createdAt",
@@ -15914,6 +16813,15 @@
 					},
 					"name": {
 						"type": "string"
+					},
+					"holder": {
+						"type": "boolean"
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
 					},
 					"refreshMinutes": {
 						"type": [
@@ -15942,6 +16850,8 @@
 					"workspaceId",
 					"sourceId",
 					"name",
+					"holder",
+					"sheetId",
 					"refreshMinutes",
 					"lastRefreshedAt",
 					"cards",
@@ -15957,6 +16867,21 @@
 					"boardId": {
 						"type": "string"
 					},
+					"sourceId": {
+						"type": "string"
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"blockId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
 					"question": {
 						"type": "string"
 					},
@@ -15971,6 +16896,36 @@
 					},
 					"mapping": {
 						"$ref": "#/components/schemas/InsightMapping"
+					},
+					"status": {
+						"$ref": "#/components/schemas/InsightCardStatus"
+					},
+					"proposal": {
+						"$ref": "#/components/schemas/InsightProposal"
+					},
+					"askedQuestion": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"refreshMinutes": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"lastRunAt": {
+						"type": [
+							"string",
+							"null"
+						]
 					},
 					"position": {
 						"type": "integer"
@@ -15991,11 +16946,20 @@
 				"required": [
 					"id",
 					"boardId",
+					"sourceId",
+					"sheetId",
+					"blockId",
 					"question",
 					"title",
 					"sql",
 					"viz",
 					"mapping",
+					"status",
+					"proposal",
+					"askedQuestion",
+					"error",
+					"refreshMinutes",
+					"lastRunAt",
 					"position",
 					"latest",
 					"trend",
@@ -16030,6 +16994,47 @@
 						"type": "string"
 					}
 				}
+			},
+			"InsightCardStatus": {
+				"type": "string",
+				"enum": [
+					"proposed",
+					"approved"
+				]
+			},
+			"InsightProposal": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"question": {
+						"type": "string"
+					},
+					"sql": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"viz": {
+						"$ref": "#/components/schemas/InsightViz"
+					},
+					"mapping": {
+						"$ref": "#/components/schemas/InsightMapping"
+					},
+					"at": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"question",
+					"sql",
+					"title",
+					"viz",
+					"mapping",
+					"at"
+				]
 			},
 			"InsightSnapshot": {
 				"type": [
@@ -16150,6 +17155,162 @@
 					"question"
 				]
 			},
+			"StatList": {
+				"type": "object",
+				"properties": {
+					"stats": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/InsightCard"
+						}
+					}
+				},
+				"required": [
+					"stats"
+				]
+			},
+			"StatAsked": {
+				"type": "object",
+				"properties": {
+					"card": {
+						"$ref": "#/components/schemas/InsightCard"
+					},
+					"chatId": {
+						"type": "string"
+					},
+					"blockId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"card",
+					"chatId",
+					"blockId"
+				]
+			},
+			"CreateStatBody": {
+				"type": "object",
+				"properties": {
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					},
+					"blockId": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_-]{1,64}$"
+					},
+					"sourceId": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"question": {
+						"type": "string",
+						"minLength": 3,
+						"maxLength": 1000
+					},
+					"viz": {
+						"$ref": "#/components/schemas/InsightViz"
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"effort": {
+						"type": "string",
+						"maxLength": 20
+					}
+				},
+				"required": [
+					"sourceId",
+					"question"
+				]
+			},
+			"RunStatsBody": {
+				"type": "object",
+				"properties": {
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 40
+					}
+				}
+			},
+			"ApproveStatBody": {
+				"type": "object",
+				"properties": {
+					"sql": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 20000
+					}
+				}
+			},
+			"AskStatBody": {
+				"type": "object",
+				"properties": {
+					"question": {
+						"type": "string",
+						"minLength": 3,
+						"maxLength": 1000
+					},
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"effort": {
+						"type": "string",
+						"maxLength": 20
+					}
+				},
+				"required": [
+					"question"
+				]
+			},
+			"FixStatBody": {
+				"type": "object",
+				"properties": {
+					"provider": {
+						"type": "string",
+						"enum": [
+							"claude",
+							"codex",
+							"cursor",
+							"fake"
+						]
+					},
+					"model": {
+						"type": "string",
+						"maxLength": 80
+					},
+					"effort": {
+						"type": "string",
+						"maxLength": 20
+					}
+				}
+			},
 			"PatchInsightCardBody": {
 				"type": "object",
 				"properties": {
@@ -16167,8 +17328,35 @@
 					"position": {
 						"type": "integer",
 						"minimum": 0
+					},
+					"sql": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 20000
+					},
+					"refreshMinutes": {
+						"$ref": "#/components/schemas/StatRefresh"
 					}
 				}
+			},
+			"StatRefresh": {
+				"anyOf": [
+					{
+						"type": "number",
+						"enum": [
+							60
+						]
+					},
+					{
+						"type": "number",
+						"enum": [
+							1440
+						]
+					},
+					{
+						"type": "null"
+					}
+				]
 			},
 			"MonitorProposalCreated": {
 				"type": "object",
@@ -16184,6 +17372,9 @@
 					"id": {
 						"type": "string"
 					},
+					"docId": {
+						"type": "string"
+					},
 					"message": {
 						"$ref": "#/components/schemas/ChatMessage"
 					}
@@ -16191,6 +17382,7 @@
 				"required": [
 					"monitor",
 					"id",
+					"docId",
 					"message"
 				]
 			},
@@ -16211,6 +17403,12 @@
 					},
 					"active": {
 						"type": "boolean"
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
 					}
 				}
 			},
@@ -30226,6 +31424,106 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/quick-start": {
+			"put": {
+				"tags": [
+					"workspaces"
+				],
+				"summary": "Hide the Quick start guide for everyone in the workspace, or show it again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SetQuickStartBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Workspace"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/logo": {
 			"put": {
 				"tags": [
@@ -39891,6 +41189,214 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/block-chats": {
+			"post": {
+				"tags": [
+					"chat"
+				],
+				"summary": "The own chat of a block on a tab (a prototype, a stat), made when the block has none: one per block, whoever asks. It is an ordinary chat (same turns, messages and tool calls) that is not among the workspace's chat tabs",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OpenBlockChatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Chat"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": [
+					"chat"
+				],
+				"summary": "How the blocks' own chats are doing, on the tabs you may open: whether the agent works and what it is doing right now. `sheet`: one tab only (`first` for the first tab). Changes arrive as `block-chat.changed` on the workspace's channel",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "sheet",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"chats": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/BlockChatState"
+											}
+										}
+									},
+									"required": [
+										"chats"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/chats/{id}": {
 			"delete": {
 				"tags": [
@@ -42328,7 +43834,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Delete a container (its chat log stays)",
+				"summary": "Delete a container (its chat log stays). With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)",
 				"parameters": [
 					{
 						"schema": {
@@ -42348,6 +43854,18 @@
 						},
 						"required": false,
 						"name": "force",
+						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"merge",
+								"delete"
+							]
+						},
+						"required": false,
+						"name": "outputs",
 						"in": "query"
 					}
 				],
@@ -42430,7 +43948,7 @@
 				"tags": [
 					"containers"
 				],
-				"summary": "Close a container: it is archived and can be reopened",
+				"summary": "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without)",
 				"parameters": [
 					{
 						"schema": {
@@ -42451,6 +43969,18 @@
 						"required": false,
 						"name": "force",
 						"in": "query"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"enum": [
+								"merge",
+								"delete"
+							]
+						},
+						"required": false,
+						"name": "outputs",
+						"in": "query"
 					}
 				],
 				"responses": {
@@ -42460,6 +43990,196 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Container"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/outputs": {
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the board tab a merge would use",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerOutputs"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/merge-outputs": {
+			"post": {
+				"tags": [
+					"containers"
+				],
+				"summary": "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block on a board tab; the others stay in the project",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MergeOutputsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MergeOutputsResult"
 								}
 							}
 						}
@@ -43904,6 +45624,96 @@
 									"required": [
 										"copied"
 									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/containers/{id}/archive": {
+			"get": {
+				"tags": [
+					"containers"
+				],
+				"summary": "What a closed project keeps in the archive, to read: its spec as it was when it was closed and the blocks of its document (409 `not_closed` for an open project)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ContainerArchive"
 								}
 							}
 						}
@@ -48896,6 +50706,374 @@
 				}
 			}
 		},
+		"/v1/monitors/environments/{id}/turn-on": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Turn a draft environment on, once each of its variables has a value (409 `missing_values` otherwise)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorEnvironment"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/environments/{id}/sources": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The repository files a environment was written from, and which of them changed since",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Link a repository file to a environment (\"Link a file\")",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddMonitorSourceBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/environments/{id}/sources/confirm": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "\"Still correct\": the environment stands for its linked files as they are now, which removes the changed notice until one changes again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/monitors/environments/{id}/vars/{name}": {
 			"put": {
 				"tags": [
@@ -49673,7 +51851,7 @@
 				"tags": [
 					"monitors"
 				],
-				"summary": "Run a flow now on the workspace's runner; answers when it finished",
+				"summary": "Run a flow now on the workspace's runner; answers when it finished. Works for a live flow (counted like a scheduled run, the schedule stays as it was), a paused one and a draft with no missing value (409 `missing_values` otherwise; a draft's run never alerts)",
 				"parameters": [
 					{
 						"schema": {
@@ -49801,6 +51979,96 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/StepResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}/turn-on": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Turn a draft flow on: it is live, active and scheduled from now. 409 `missing_values` while its environment lacks a value it uses",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Flow"
 								}
 							}
 						}
@@ -50000,6 +52268,284 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/FlowRunDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}/sources": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The repository files a flow was written from, and which of them changed since",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Link a repository file to a flow (\"Link a file\")",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddMonitorSourceBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/flows/{id}/sources/confirm": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "\"Still correct\": the flow stands for its linked files as they are now, which removes the changed notice until one changes again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
 								}
 							}
 						}
@@ -51367,6 +53913,374 @@
 				}
 			}
 		},
+		"/v1/monitors/cron/{id}/turn-on": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Turn a draft cron monitor on: from now it has a ping URL and expects its job on schedule",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CronMonitor"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/cron/{id}/sources": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "The repository files a cron monitor was written from, and which of them changed since",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Link a repository file to a cron monitor (\"Link a file\")",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddMonitorSourceBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/cron/{id}/sources/confirm": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "\"Still correct\": the cron monitor stands for its linked files as they are now, which removes the changed notice until one changes again",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/monitors/cron/{id}/pings": {
 			"get": {
 				"tags": [
@@ -52026,6 +54940,286 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/CronPingAccepted"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/turn-on": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Turn on the ready drafts of a board tab (`sheetId`, null for the first tab), or the drafts named in `ids`. The ones that still need values are returned as `waiting`. A project's drafts are merged, not turned on here",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TurnOnMonitorsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/TurnOnMonitorsResult"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/monitors/waiting": {
+			"get": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "What waits for a person: the drafts on each board tab and the unmerged monitors of each project, with how many are ready, and the total for the sidebar",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorsWaiting"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/monitors/sources/{id}": {
+			"delete": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Unlink a file from its monitor",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorSourceList"
 								}
 							}
 						}
@@ -56672,7 +59866,7 @@
 				"tags": [
 					"insights"
 				],
-				"summary": "Ask a question: your own agent writes one SELECT, it runs read-only on the runner, and becomes a card",
+				"summary": "Ask a question on a board from before stats: your own agent writes one SELECT, kept as a proposed card. It does not run until a person approves it",
 				"parameters": [
 					{
 						"schema": {
@@ -56772,7 +59966,7 @@
 				"tags": [
 					"insights"
 				],
-				"summary": "Run every card of a board again now",
+				"summary": "Run every approved card of a board again now",
 				"parameters": [
 					{
 						"schema": {
@@ -56857,12 +60051,397 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/stats": {
+			"get": {
+				"tags": [
+					"insights"
+				],
+				"summary": "The stats on the tabs you may open, each with its query, what waits for approval and its last result. `sheet`: one tab only (`first` for the first tab)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"maxLength": 40
+						},
+						"required": false,
+						"name": "sheet",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"insights"
+				],
+				"summary": "Add a stat: the question goes to the stat block's own chat, whose agent writes one read-only query. It is kept as a proposal and does not run until a person approves it",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateStatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatAsked"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/stats/run": {
+			"post": {
+				"tags": [
+					"insights"
+				],
+				"summary": "Run all stats of a tab again: every approved one, now",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RunStatsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/insights/cards/{id}": {
+			"get": {
+				"tags": [
+					"insights"
+				],
+				"summary": "A stat: its query, what waits for approval, and its last result",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InsightCard"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
 			"patch": {
 				"tags": [
 					"insights"
 				],
-				"summary": "Retitle a card, change its chart or move it",
+				"summary": "Change a stat: its title, how it is drawn (only redraws), how often it runs by itself, or its query (saving a query approves it, and it runs)",
 				"parameters": [
 					{
 						"schema": {
@@ -57045,12 +60624,426 @@
 				}
 			}
 		},
+		"/v1/insights/cards/{id}/approve": {
+			"post": {
+				"tags": [
+					"insights"
+				],
+				"summary": "Approve and run: the proposed query (or your edited version of it) becomes the stat's query and runs read-only. Until then the earlier approved query and its last result stay",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApproveStatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InsightCard"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/insights/cards/{id}/ask": {
+			"post": {
+				"tags": [
+					"insights"
+				],
+				"summary": "Change a stat's question: it goes to the block's chat and comes back as a new query to approve. The approved query and its result stay until then",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AskStatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"card": {
+											"$ref": "#/components/schemas/InsightCard"
+										},
+										"chatId": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"card",
+										"chatId"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/insights/cards/{id}/run": {
+			"post": {
+				"tags": [
+					"insights"
+				],
+				"summary": "Run a stat again now. Refused (409 `stat_not_approved`) while its query is not approved. A run that fails keeps its error on the stat",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InsightCard"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/insights/cards/{id}/fix": {
+			"post": {
+				"tags": [
+					"insights"
+				],
+				"summary": "Ask the agent to fix it: the error of the stat's last run goes into the block's chat as a turn",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/FixStatBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"card": {
+											"$ref": "#/components/schemas/InsightCard"
+										},
+										"chatId": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"card",
+										"chatId"
+									]
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/chats/{id}/messages/{messageId}/monitors/{index}": {
 			"post": {
 				"tags": [
 					"monitors"
 				],
-				"summary": "Create a monitor the agent proposed in a chat (the card at `index`), as the person edited it. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
+				"summary": "Put a monitor the agent proposed in a chat (the card at `index`) on the board as a draft, as the person edited it: its block lands on the tab the chat is on (`sheetId`), or in the project for a project's chat, and a person turns it on. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
 				"parameters": [
 					{
 						"schema": {

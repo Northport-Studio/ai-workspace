@@ -1,15 +1,31 @@
-import type { FlowStep, InsightMapping, InsightResult, InsightTable, MonitorAlertSettings, StepResult } from "@yard/shared/contract";
+import type { FlowStep, InsightMapping, InsightProposal, InsightResult, InsightTable, MonitorAlertSettings, StepResult } from "@yard/shared/contract";
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { container } from "./agent.ts";
 import { user } from "./auth.ts";
+import { repo } from "./github.ts";
 import { org } from "./org.ts";
 import { runner } from "./runner.ts";
-import { workspace } from "./workspace.ts";
+import { canvasSheet, workspace } from "./workspace.ts";
 
 /**
  * Monitors (docs/monitors.md): flows, environments, cron monitors, insights
  * and their alerts. All belong to a workspace and run on its runner.
  */
+
+/**
+ * What makes a flow, a cron monitor or an environment a draft, and where a draft sits. A row is live from `liveAt`
+ * on: the column defaults to now, so a monitor made by hand (or by any code that does not say otherwise) runs at
+ * once, and only a row written with `liveAt: null` is a draft. A draft never runs on a schedule, never alerts and
+ * has no ping or webhook URL.
+ */
+const draftColumns = () => ({
+	liveAt: ts("live_at").defaultNow(),
+	/** The project whose agent made it, until it is merged into the workspace. Deleting the project deletes what it never merged. */
+	containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+	/** The document of the board tab its block was put on (`ws:<id>` or `sheet:<ws>:<id>`); null when it is on none. Kept when it is turned on. */
+	docId: text("doc_id"),
+});
 
 /** A named set of variables flows resolve `{{env.X}}` from (`production`, `staging`). */
 export const monitorEnvironment = pgTable(
@@ -25,6 +41,7 @@ export const monitorEnvironment = pgTable(
 		name: text("name").notNull(),
 		/** Flows without an environment of their own use the workspace's default one. */
 		isDefault: boolean("is_default").notNull().default(false),
+		...draftColumns(),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
@@ -42,6 +59,8 @@ export const monitorEnvVar = pgTable(
 		name: text("name").notNull(),
 		value: text("value"),
 		secret: boolean("secret").notNull().default(false),
+		/** Named, but nobody gave it a value yet (a draft's secret is always made this way: an agent never writes one). */
+		empty: boolean("empty").notNull().default(false),
 		updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
 		updatedAt: updatedAt(),
 	},
@@ -81,6 +100,7 @@ export const flow = pgTable(
 		nextRunAt: ts("next_run_at"),
 		alerts: jsonb("alerts").$type<MonitorAlertSettings>().notNull(),
 		alertState: jsonb("alert_state").$type<AlertState>().notNull(),
+		...draftColumns(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -155,6 +175,7 @@ export const cronMonitor = pgTable(
 		nextExpectedAt: ts("next_expected_at"),
 		alerts: jsonb("alerts").$type<MonitorAlertSettings>().notNull(),
 		alertState: jsonb("alert_state").$type<AlertState>().notNull(),
+		...draftColumns(),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -197,6 +218,44 @@ export const cronExecution = pgTable(
 	(t) => [index("cron_execution_monitor_idx").on(t.monitorId, t.createdAt)],
 );
 
+/**
+ * A repository file a monitor was written from ("Linked files"). `linkedBlob` is the file's blob id on the
+ * workspace's copy when the monitor was written or last confirmed; `currentBlob` is what the last check found. They
+ * differ when the file changed, and `gone` says it was deleted or moved. A change is only ever a notice: it never
+ * touches the monitor's status, its schedule or its alerts. No foreign key to the monitor (three tables): the rows
+ * are removed with it in code.
+ */
+export const monitorSource = pgTable(
+	"monitor_source",
+	{
+		id: id("msrc"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		monitorKind: text("monitor_kind", { enum: ["flow", "cron", "environment"] }).notNull(),
+		monitorId: text("monitor_id").notNull(),
+		repoId: text("repo_id")
+			.notNull()
+			.references(() => repo.id, { onDelete: "cascade" }),
+		/** From the repository's root. */
+		path: text("path").notNull(),
+		/** Null until the file was first seen on the workspace's copy (a file a project has not merged yet). */
+		linkedBlob: text("linked_blob"),
+		currentBlob: text("current_blob"),
+		/** The file was there when it was linked and is not any more. */
+		gone: boolean("gone").notNull().default(false),
+		/** The last commit that touched the file, when it differs from the linked one. */
+		commitSha: text("commit_sha"),
+		commitAuthor: text("commit_author"),
+		commitAt: ts("commit_at"),
+		/** When the runner was last asked; null: never (it was offline or too old when the file was linked). */
+		checkedAt: ts("checked_at"),
+		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [uniqueIndex("monitor_source_uniq").on(t.monitorKind, t.monitorId, t.repoId, t.path), index("monitor_source_workspace_idx").on(t.workspaceId), index("monitor_source_repo_idx").on(t.workspaceId, t.repoId)],
+);
+
 /** A Postgres database insights ask questions of. The URL is sealed in `secret` (`insight-source:<id>`). */
 export const insightSource = pgTable(
 	"insight_source",
@@ -236,7 +295,14 @@ export const insightBoard = pgTable(
 			.notNull()
 			.references(() => insightSource.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
-		/** Null: refreshed only on demand. */
+		/**
+		 * The hidden holder of a tab's stats on this source: its cards are the tab's `stat` blocks. `sheetId` is the tab
+		 * (null: the first tab, the workspace canvas itself). A board from before stats is not a holder until it was
+		 * moved to a tab of the "Stats" board (`Insights.migrateBoards`).
+		 */
+		holder: boolean("holder").notNull().default(false),
+		sheetId: text("sheet_id").references(() => canvasSheet.id, { onDelete: "cascade" }),
+		/** Null: refreshed only on demand. A holder's cards have their own interval instead. */
 		refreshMinutes: integer("refresh_minutes"),
 		lastRefreshedAt: ts("last_refreshed_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -254,9 +320,23 @@ export const insightCard = pgTable(
 			.references(() => insightBoard.id, { onDelete: "cascade" }),
 		question: text("question").notNull(),
 		title: text("title").notNull(),
+		/** The approved query: the only one that ever runs. Empty while `status` is `proposed`. */
 		sql: text("sql").notNull(),
 		viz: text("viz", { enum: ["stat", "table", "line", "bar"] }).notNull(),
 		mapping: jsonb("mapping").$type<InsightMapping>().notNull().default({}),
+		/** `proposed`: no query of this card was approved by a person yet, so nothing runs. Cards from before approval ran already: approved. */
+		status: text("status", { enum: ["proposed", "approved"] }).notNull().default("approved"),
+		/** A query an agent wrote from a question, waiting for a person to approve it. The approved query and its last result stay served meanwhile. */
+		proposal: jsonb("proposal").$type<InsightProposal>(),
+		/** The question the block's agent was last asked, until its query arrives as `proposal`. */
+		askedQuestion: text("asked_question"),
+		/** The stat block that shows this card, on its board's tab. */
+		blockId: text("block_id"),
+		/** Why the last run failed; null after a run that worked. */
+		error: text("error"),
+		/** Minutes between runs by itself (60: every hour, 1440: every day). Null: only when a person runs it. */
+		refreshMinutes: integer("refresh_minutes"),
+		lastRunAt: ts("last_run_at"),
 		position: integer("position").notNull().default(0),
 		/** Which agent and model wrote the SQL. */
 		agent: text("agent"),

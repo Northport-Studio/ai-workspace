@@ -436,9 +436,177 @@ if (/^Set up apps for this workspace/.test(latest ?? "")) {
 	await finish("Proposed two apps.");
 }
 
+// --- "Draft monitors" ----------------------------------------------------------------
+// The fixed instructions of the Draft monitors dialog (`draftMonitorsMessage` in apps/api/src/lib/chat/prompt.ts):
+// drafts for the first repository named, made with the real `yard` commands the instructions give, on the tab they
+// name. Two flows (one needs a secret), a cron monitor and an environment whose secret is only named. A line
+// "Also: host <url>" sets the address the flows check.
+if (/^Draft monitors for /.test(latest ?? "") && yardCli) {
+	const text = latest ?? "";
+	const repo = text.match(/`repos\/([A-Za-z0-9._-]+)`/)?.[1] ?? "app";
+	const sheet = text.match(/--draft --sheet (\S+?)[\s`]/)?.[1];
+	const host = text.match(/^Also: .*?(https?:\/\/\S+)/m)?.[1] ?? "https://api.example.com";
+	const where = ["--draft", ...(sheet ? ["--sheet", sheet] : [])];
+	const source = existsSync(join("repos", repo, "package.json")) ? "package.json" : "README.md";
+	const made: string[] = [];
+	const cli = async (...args: string[]) => {
+		let res = { code: 1, out: "", err: "" };
+		await useTool("Bash", { command: `yard ${args.join(" ")}` }, async () => ((res = await yard(...args)), res.out));
+		return res;
+	};
+	await useTool("Read", { file_path: join("repos", repo, source) });
+	const withEnv = text.includes("yard env set <environment> <NAME> <value>");
+	if (withEnv) {
+		await cli("env", "set", "production", "HOST", host, "--create", ...where, "--source", `${repo}:README.md`);
+		// A secret is only named: the person types it under "Needs you".
+		await cli("env", "set", "production", "CHECK_USER_PASSWORD", "--secret", "--create", ...where, "--source", `${repo}:README.md`);
+		made.push("the environment production (needs CHECK_USER_PASSWORD)");
+	}
+	if (text.includes("yard flow create")) {
+		mkdirSync(".yard/sources/monitors", { recursive: true });
+		const flows = [
+			{ file: ".yard/sources/monitors/api-health.json", name: "API health", steps: [{ id: "s1", name: "Health", method: "GET", url: "{{env.HOST}}/health", assertions: [{ type: "status_code", expected: 200 }] }], needs: "" },
+			{ file: ".yard/sources/monitors/sign-in.json", name: "Sign in", steps: [{ id: "s1", name: "Sign in", method: "POST", url: "{{env.HOST}}/health", headers: { authorization: "Bearer {{env.CHECK_USER_PASSWORD}}" }, assertions: [{ type: "status_code", expected: 200 }] }], needs: " (needs CHECK_USER_PASSWORD)" },
+		];
+		for (const flow of flows) {
+			await write(flow.file, `${JSON.stringify({ name: flow.name, schedule: "5m", ...(withEnv ? { environmentId: "production" } : {}), steps: flow.steps }, null, 2)}\n`);
+			const res = await cli("flow", "create", flow.file, ...where, "--source", `${repo}:${source}`, "--source", `${repo}:README.md`);
+			made.push(res.code === 0 ? `the flow ${flow.name}${flow.needs}` : `the flow ${flow.name} (not made: ${(res.err || res.out).trim()})`);
+		}
+	}
+	if (text.includes("yard cron create")) {
+		mkdirSync(".yard/sources/monitors", { recursive: true });
+		await write(".yard/sources/monitors/nightly-cleanup.json", `${JSON.stringify({ name: "Nightly cleanup", schedule: "0 3 * * *", graceSeconds: 600 }, null, 2)}\n`);
+		await cli("cron", "create", ".yard/sources/monitors/nightly-cleanup.json", ...where, "--source", `${repo}:${source}`);
+		made.push("the cron monitor Nightly cleanup");
+	}
+	await say(`I read ${repo} and drafted ${made.join(", ")}. Nothing runs until you turn a draft on.`);
+	await finish("Drafted monitors.");
+}
+
+// --- prototypes ---------------------------------------------------------------------
+// "Make a prototype: …" (the first message of a prototype's own chat, or asked in a chat) writes a tiny first round:
+// a capture and two screens, their pictures and the manifest, then hands it to the block with `yard-canvas prototype`.
+// "Refine the prototype …" makes the next round: a screen with a comment is drawn again, the others are copied.
+const protoAsk = (latest ?? "").match(/^Make a prototype: (.+)$/m);
+const protoRefine = (latest ?? "").match(/^Refine the prototype “([^”]*)”: make round (\d+) in (prototypes\/[a-z0-9-]+)\/round-\d+\//m);
+if (protoAsk || protoRefine) {
+	const { deflateSync, crc32 } = await import("node:zlib");
+	/** A 360×225 picture of a page: a top bar, a side list and tiles, in a tone that tells two pictures apart. */
+	const picture = (tone: number, marked: boolean): Buffer => {
+		const [w, h] = [360, 225];
+		const raw = Buffer.alloc((w * 3 + 1) * h);
+		for (let y = 0; y < h; y++) {
+			raw[y * (w * 3 + 1)] = 0;
+			for (let x = 0; x < w; x++) {
+				const tile = x > 96 && y > 44 && (x - 96) % 84 < 68 && (y - 44) % 58 < 44;
+				let v = y < 28 ? 222 : x < 80 ? (y % 22 < 8 && y > 44 && x > 12 && x < 64 ? 170 : 240) : tile ? tone : 248;
+				if (marked && y > 190 && x > 120 && x < 300) v = 40;
+				raw.fill(v, y * (w * 3 + 1) + 1 + x * 3, y * (w * 3 + 1) + 4 + x * 3);
+			}
+		}
+		const chunk = (type: string, data: Buffer) => {
+			const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+			const out = Buffer.alloc(body.length + 8);
+			out.writeUInt32BE(data.length, 0);
+			body.copy(out, 4);
+			out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
+			return out;
+		};
+		const head = Buffer.alloc(13);
+		head.writeUInt32BE(w, 0);
+		head.writeUInt32BE(h, 4);
+		head.set([8, 2, 0, 0, 0], 8);
+		return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+	};
+	const put = (path: string, data: string | Buffer) => {
+		mkdirSync(dirname(path), { recursive: true });
+		writeFileSync(path, data);
+	};
+	const page = (name: string, note: string) => `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${name}</title><link rel="stylesheet" href="assets/app.css"></head>\n<body><main class="page"><h1>${name}</h1><p>${note}</p></main></body>\n</html>\n`;
+	const target = prompt.match(/yard-canvas prototype <dir> --block ([A-Za-z0-9_-]+)(?: --sheet (sht_[0-9a-z]{26}))?/);
+	const known = prompt.match(/Its folder is `(prototypes\/[a-z0-9-]+)`/)?.[1];
+	const slugOf = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "") || "prototype";
+	const phone = /Also render every screen at phone size/.test(latest ?? "");
+	const dir = protoRefine?.[3] ?? known ?? `prototypes/${slugOf(protoAsk![1]!)}`;
+	const manifestFile = join(dir, "prototype.json");
+	await say(protoRefine ? "Reading the comments, then making the next round." : "Capturing the page as it is, then rebuilding it as static pages.");
+	// Long enough for the block to be seen working.
+	await sleep(Number(process.env.FAKE_AGENT_PROTOTYPE_MS ?? 1200));
+	let manifest: { title: string; rounds: { round: number; screens: { id: string; name: string; page?: string; image: string; phone?: string; capture?: boolean }[] }[]; sources: { files: string[]; urls: string[]; blocks: string[] } };
+	let round = 1;
+	if (protoRefine) {
+		manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
+		const before = manifest.rounds.reduce((a, b) => (b.round > a.round ? b : a));
+		round = before.round + 1;
+		const commented = new Set([...(latest ?? "").matchAll(/^Screen “[^”]*” \(id ([A-Za-z0-9_-]+)/gm)].map((m) => m[1]!));
+		const moved = (path: string) => path.replace(`round-${before.round}/`, `round-${round}/`);
+		await useTool("Bash", { command: `cp -r ${dir}/round-${before.round}/assets ${dir}/round-${round}/assets` }, () => put(join(dir, `round-${round}`, "assets/app.css"), readFileSync(join(dir, `round-${before.round}`, "assets/app.css"))));
+		const screens = [];
+		for (const screen of before.screens) {
+			const next = { ...screen, ...(screen.page ? { page: moved(screen.page) } : {}), image: moved(screen.image), ...(screen.phone ? { phone: moved(screen.phone) } : {}) };
+			if (commented.has(screen.id) && screen.page) {
+				await write(join(dir, next.page!), page(screen.name, `Reworked for round ${round} from the comments.`));
+				await useTool("Bash", { command: `yard-shot file ${join(dir, next.page!)} -o ${join(dir, next.image)} --viewport 1440x900` }, () => put(join(dir, next.image), picture(150 + round * 20, true)));
+				if (next.phone) put(join(dir, next.phone), picture(150 + round * 20, true));
+			} else {
+				// Without a comment: copied unchanged.
+				if (screen.page) put(join(dir, next.page!), readFileSync(join(dir, screen.page)));
+				put(join(dir, next.image), readFileSync(join(dir, screen.image)));
+				if (screen.phone) put(join(dir, next.phone!), readFileSync(join(dir, screen.phone)));
+			}
+			screens.push(next);
+		}
+		manifest.rounds.push({ round, screens });
+	} else {
+		const title = protoAsk![1]!.replace(/\.$/, "").slice(0, 120);
+		const from = (latest ?? "").match(/^Start from this page: (.+)$/m)?.[1]?.trim();
+		const blocks = [...prompt.matchAll(/\[block ([A-Za-z0-9_-]+)\]/g)].map((m) => m[1]!).filter((id) => id !== target?.[1]);
+		const base = join(dir, "round-1");
+		await write(join(base, "assets/app.css"), ":root { --accent: #b3401e; }\nbody { margin: 0; font: 16px/1.5 system-ui, sans-serif; }\n.page { padding: 32px; }\n");
+		await useTool("Bash", { command: `yard-shot url ${from ?? "https://app.example.test/assets"} -o ${join(base, "shots/today.png")} --viewport 1440x900` }, () => put(join(base, "shots/today.png"), picture(232, false)));
+		const screens: (typeof manifest)["rounds"][number]["screens"] = [{ id: "today", name: "The page today", image: "round-1/shots/today.png", capture: true }];
+		for (const [id, name, tone] of [["selecting", "Selecting", 205], ["bulk-bar", "Bulk bar", 185]] as const) {
+			await write(join(base, `${id}.html`), page(name, `${title}: ${name.toLowerCase()}.`));
+			await useTool("Bash", { command: `yard-shot file ${join(base, `${id}.html`)} -o ${join(base, `shots/${id}.png`)} --viewport 1440x900` }, () => put(join(base, `shots/${id}.png`), picture(tone, id === "bulk-bar")));
+			if (phone) put(join(base, `shots/${id}-phone.png`), picture(tone, id === "bulk-bar"));
+			screens.push({ id, name, page: `round-1/${id}.html`, image: `round-1/shots/${id}.png`, ...(phone ? { phone: `round-1/shots/${id}-phone.png` } : {}) });
+		}
+		manifest = { title, rounds: [{ round: 1, screens }], sources: { files: [], urls: from && /^https?:/.test(from) ? [from] : [], blocks: [...new Set(blocks)].slice(0, 20) } };
+	}
+	await write(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+	const tool = join(import.meta.dir, "yard-canvas.ts");
+	const argv = ["prototype", dir, ...(target ? ["--block", target[1]!] : []), ...(target?.[2] ? ["--sheet", target[2]] : [])];
+	let answer = "";
+	await useTool("Bash", { command: `yard-canvas ${argv.join(" ")}` }, async () => {
+		const proc = Bun.spawn(existsSync(tool) ? ["bun", tool, ...argv] : ["yard-canvas", ...argv], { stdout: "pipe", stderr: "pipe" });
+		answer = (await new Response(proc.stdout).text()).trim();
+		if ((await proc.exited) !== 0) throw new Error(answer || "yard-canvas failed");
+		return answer;
+	});
+	const count = manifest.rounds.at(-1)!.screens.length;
+	await say(protoRefine ? `Round ${round} is in ${dir}/round-${round}/: the screens with a comment are reworked, the others are unchanged.` : `Round 1 is in ${dir}/round-1/: ${count} screens, the first a capture of the page as it is today.`);
+	await finish(`Round ${round}: ${count} screens.`);
+}
+
 // --- default behaviour per Yard mode ----------------------------------------------
 const mode = prompt.match(/<!-- yard:mode=([a-z-]+) -->/)?.[1] ?? "chat";
 const section = (name: string) => prompt.match(new RegExp(`<${name}>\\n?([\\s\\S]*?)\\n?</${name}>`))?.[1]?.trim() ?? "";
+
+// A spec that was written on a board and came with no instructions: the draft is completed, not replaced.
+if (mode === "spec-draft" && section("spec") && !section("instructions")) {
+	const draft = section("spec");
+	await say("Reading the draft and the linked context, then completing the spec.");
+	const spec = [
+		draft.trimEnd(),
+		"",
+		...(/^## Plan/m.test(draft) ? [] : ["## Plan", "", "1. Read the linked context", "2. Make the change", "3. Check each acceptance criterion", ""]),
+		...(/^\s*[-*] \[[ xX]\] /m.test(draft) ? [] : ["## Acceptance criteria", "", "- [ ] Works as the spec describes", ""]),
+	].join("\n");
+	await write("spec.md", spec);
+	await say("spec.md is completed and ready for review.");
+	await finish("spec.md is completed and ready for review.");
+}
 
 if (mode === "spec-draft") {
 	const instructions = section("instructions") || "New task";

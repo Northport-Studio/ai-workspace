@@ -1,11 +1,11 @@
-import { type Block, docIds, getBlock, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
+import { type Block, docIds, getBlock, hasNoteText, noteFragmentName, parseDocId, readBlocks } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { canvasBoard, canvasSheet } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
-import type { ResolvedMirror } from "./chat/context.ts";
-import { sheetAccess, workspaceAccess } from "./workspace-scope.ts";
+import { pinnedOf, type PinnedElsewhere, type ResolvedMirror } from "./chat/context.ts";
+import { sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
 
 /** What the first sheet (the workspace canvas itself) is called. */
 export const FIRST_SHEET_NAME = "Canvas";
@@ -69,6 +69,33 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 }
 
 /**
+ * What is pinned on every tab of the workspace this person may open, except the one named by `exceptDocId` (the tab
+ * the message was sent from, whose pins its own document gives). Pins are workspace-wide: they go into the chat's
+ * context and into a new project whatever board is open. A tab the person may not open, or whose document cannot be
+ * read right now, contributes nothing.
+ */
+export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string): Promise<PinnedElsewhere[]> {
+	const access = await workspaceAccess(db, userId, workspaceId);
+	if (!access) return [];
+	const tabs: SheetPlace[] = [
+		{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" },
+		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+	];
+	const out: PinnedElsewhere[] = [];
+	for (const tab of tabs) {
+		if (tab.docId === exceptDocId) continue;
+		const pins = await rooms
+			.read(tab.docId, runnerId, (doc) => {
+				const text = (b: Block) => (hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);
+				return pinnedOf(readBlocks(doc)).map(({ block, members }) => ({ block, noteText: text(block), members: members.map((member) => ({ block: member, noteText: text(member) })) }));
+			})
+			.catch(() => []);
+		if (pins.length) out.push({ sheetId: tab.sheetId, sheet: tab.name, prefix: tab.prefix, pins });
+	}
+	return out;
+}
+
+/**
  * Reads the sources of mirrors from their own sheets, for the context of a chat message or a new project. Only
  * sheets the person may open are read: a mirror of any other is not in the result, so neither its title nor its
  * content is told. A source that was deleted is left out too.
@@ -86,7 +113,7 @@ export async function resolveMirrors(db: Db, rooms: DocRooms, runnerId: string, 
 				const block = getBlock(doc, mirror.source.block);
 				// A mirror of a mirror is not followed: what is shown is always an original.
 				if (!block || block.type === "mirror") return null;
-				const text = (b: Block) => (b.type === "note" ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);
+				const text = (b: Block) => (hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);
 				const all = readBlocks(doc);
 				const inside = new Set([block.id]);
 				const members: { block: Block; noteText: string | null }[] = [];

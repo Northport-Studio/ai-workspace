@@ -41,6 +41,7 @@ import { registerMonitorEnvironmentRoutes } from "./monitors-environments.ts";
 import { registerMonitorFlowRoutes } from "./monitors-flows.ts";
 import { registerMonitorAlertRoutes } from "./monitors-alerts.ts";
 import { registerMonitorCronRoutes } from "./monitors-cron.ts";
+import { registerMonitorDraftRoutes } from "./monitors-sources.ts";
 import { registerStatusPageRoutes } from "./status-pages.ts";
 import { registerIncidentRoutes } from "./incidents.ts";
 import { registerStatusPublicRoutes } from "./status-public.ts";
@@ -84,6 +85,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerMonitorFlowRoutes(v1, deps);
 	registerMonitorAlertRoutes(v1, deps);
 	registerMonitorCronRoutes(v1, deps);
+	registerMonitorDraftRoutes(v1, deps);
 	registerStatusPageRoutes(v1, deps);
 	registerIncidentRoutes(v1, deps);
 	registerStatusPublicRoutes(v1, deps);

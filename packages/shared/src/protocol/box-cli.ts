@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { AppName, AppSpec } from "./hosting.ts";
 import { TestConfigBody } from "../contract/tests.ts";
-import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody } from "../contract/monitors.ts";
+import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -26,6 +26,15 @@ const AppRef = z.object({ repo: RepoSlug, name: AppName });
 
 /** The HEAD of each worktree in the task directory when something was verified: `{ "<repo>": "<sha>" }`. */
 const Commits = z.record(RepoSlug, z.string().regex(/^[0-9a-f]{7,64}$/)).refine((c) => Object.keys(c).length <= 50, "too many repositories");
+
+/** `--source <repo>:<path>`: a repository file a monitor was written from. */
+const MonitorSourceRef = z.object({ repo: RepoSlug, path: SourcePath });
+/**
+ * How `yard flow create`, `yard cron create` and `yard env set --create` make a draft: `draft` with `sheet` (a tab's
+ * id, or null or left out for the tab the turn was sent from) puts its block on that board tab. In a project's box
+ * what they make is always a draft of that project, whatever is sent. `sources`: the files it was written from.
+ */
+const DraftOptions = { draft: z.boolean().optional(), sheet: z.string().max(40).nullable().optional(), sources: z.array(MonitorSourceRef).max(50).optional() };
 
 export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("whoami") }),
@@ -125,18 +134,23 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 */
 	z.object({ op: z.literal("monitors.flows.list") }),
 	z.object({ op: z.literal("monitors.flows.show"), id: z.string().max(64) }),
-	z.object({ op: z.literal("monitors.flows.create"), flow: CreateFlowBody }),
-	z.object({ op: z.literal("monitors.flows.update"), id: z.string().max(64), patch: PatchFlowBody }),
+	z.object({ op: z.literal("monitors.flows.create"), flow: CreateFlowBody, ...DraftOptions }),
+	/** Changing a flow's steps confirms its linked files (the flow now stands for them as they are); `sources` links more. */
+	z.object({ op: z.literal("monitors.flows.update"), id: z.string().max(64), patch: PatchFlowBody, sources: z.array(MonitorSourceRef).max(50).optional() }),
 	/** Runs a flow now; a long one answers `pending` with a `job` to ask again with. */
 	z.object({ op: z.literal("monitors.flows.run"), id: z.string().max(64), environment: z.string().max(64).optional(), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("monitors.flows.runs"), id: z.string().max(64), limit: z.number().int().min(1).max(100).optional() }),
 	z.object({ op: z.literal("monitors.runs.show"), id: z.string().max(64) }),
 	z.object({ op: z.literal("monitors.cron.list") }),
 	z.object({ op: z.literal("monitors.cron.show"), id: z.string().max(64) }),
-	z.object({ op: z.literal("monitors.cron.create"), monitor: CreateCronMonitorBody }),
+	z.object({ op: z.literal("monitors.cron.create"), monitor: CreateCronMonitorBody, ...DraftOptions }),
 	z.object({ op: z.literal("monitors.env.list") }),
-	/** Sets a variable; a secret's value is never shown again. The environment is created when `create` is set. */
-	z.object({ op: z.literal("monitors.env.set"), environment: z.string().min(1).max(64), name: EnvVarName, value: z.string().max(10_000), secret: z.boolean().optional(), create: z.boolean().optional() }),
+	/**
+	 * Sets a variable; a secret's value is never shown again. The environment is created when `create` is set. Without
+	 * a `value` the variable is only named, for a person to fill in; in a draft environment a secret is always made
+	 * that way (an agent never writes a secret into a draft).
+	 */
+	z.object({ op: z.literal("monitors.env.set"), environment: z.string().min(1).max(64), name: EnvVarName, value: z.string().max(10_000).nullable().optional(), secret: z.boolean().optional(), create: z.boolean().optional(), ...DraftOptions }),
 	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
 	z.object({ op: z.literal("incidents.list") }),
 	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),
@@ -144,6 +158,22 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("incidents.postmortem"), id: z.string().max(64), kind: z.enum(["brief", "postmortem"]).optional(), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("insights.list") }),
 	z.object({ op: z.literal("insights.ask"), board: z.string().max(64), question: z.string().trim().min(3).max(1000), job: z.string().uuid().optional() }),
+	/**
+	 * `yard insight ask --sql …` in a stat block's own chat: the query the agent wrote for the block's question. It is
+	 * kept as a proposal on the block's card and never runs before a person approves it.
+	 */
+	z.object({
+		op: z.literal("insights.propose"),
+		sql: z.string().trim().min(1).max(20_000),
+		title: z.string().trim().min(1).max(200),
+		viz: z.enum(["stat", "table", "line", "bar"]).optional(),
+		mapping: z.object({ x: z.string().max(200).optional(), y: z.array(z.string().max(200)).max(20).optional(), value: z.string().max(200).optional(), label: z.string().max(200).optional() }).optional(),
+	}),
+	/**
+	 * `yard insight add "<question>"` in the workspace's chat: a stat block on the tab the turn was sent from (or
+	 * `sheet`), whose own chat turns the question into a query for a person to approve.
+	 */
+	z.object({ op: z.literal("insights.add"), question: z.string().trim().min(3).max(1000), source: z.string().max(100).optional(), viz: z.enum(["stat", "table", "line", "bar"]).optional(), sheet: z.string().max(40).optional() }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;

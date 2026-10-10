@@ -31,6 +31,10 @@ export interface PromptInput {
 	repos: PromptRepo[];
 	/** Workspace turns sent from a sheet other than the first: its name and its directory (`sheets/<id>/`). */
 	sheet?: { name: string; dir: string };
+	/** The turn runs in a block's own chat (a prototype, a stat): the block and the tab it works for. */
+	block?: PromptBlock;
+	/** The message was written on the Quick start page: which of its five steps the workspace has done. */
+	quickStart?: { repo: boolean; pin: boolean; spec: boolean; monitors: boolean; stats: boolean };
 	context: BuiltContext;
 	attachments: string[];
 	/** Earlier messages of this chat, oldest first. */
@@ -45,6 +49,38 @@ export interface PromptInput {
 	environment?: PromptEnvironment;
 	/** Commands an earlier turn of this chat left running in the box, which Yard still follows. */
 	background?: { command: string; startedAt: string }[];
+}
+
+/** The block a block chat works for. `sheetId` null: the first tab (the workspace canvas itself). */
+export interface PromptBlock {
+	id: string;
+	type: string;
+	title: string;
+	sheetId: string | null;
+	/** A stat block: the database it asks, as far as the agent may see it, and what the block holds so far. */
+	stat?: PromptStat;
+	/** A prototype block: its folder and round so far, and whether phone pictures were asked for. */
+	prototype?: PromptPrototype;
+}
+
+export interface PromptPrototype {
+	/** `prototypes/<slug>`; empty before the first round, when the agent picks the folder. */
+	dir: string;
+	/** The round the block shows; 0 before the first. */
+	round: number;
+	/** Every screen is also rendered at 390×844. */
+	phone: boolean;
+}
+
+export interface PromptStat {
+	/** The database's name and where it is (host and database, never credentials). */
+	source: string;
+	/** `schemaBlock` and `restrictedBlock` of the source's tables. */
+	schema: string;
+	restricted: string;
+	/** The query a person approved and its question, when there is one; and why its last run failed, when it did. */
+	approved: { question: string; title: string; sql: string; viz: string } | null;
+	error: string | null;
 }
 
 /** The box a turn runs in, as far as it matters for what the agent may do when something is missing. */
@@ -231,6 +267,10 @@ The workspace has monitors that run on its runner: flows (multi-step HTTP checks
 - When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
 - Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
 - Secrets (tokens, passwords) never go in a step or a file: set them with \`yard env set <environment> <NAME> - --secret\` from stdin when you have them, else ask the person to set them, and use \`{{env.NAME}}\`.
+- Drafts. When you write monitors from a repository (rather than fix one that exists), make them drafts: \`yard flow create <file.json> --draft\`, \`yard cron create <file.json> --draft\`, \`yard env set <environment> <NAME> <value> --create --draft\`. A draft gets a block on the board tab the message came from (\`--sheet <sht_…>\` names another), does not run or alert, and a person turns it on. A draft's secret is only named: \`yard env set <environment> <NAME> --secret --create --draft\` with no value; the person types it under "Needs you".
+- Linked files. Say which files a monitor was written from with \`--source <repo>:<path>\`, once for every file (the route, the OpenAPI document, the env example): the monitor then says when one of them changes. \`yard flow update <id> <file.json>\` confirms them again; add \`--source\` for a file you newly read.
+- In a project, every monitor you make is a draft of that project: it is listed under "Made by this project", and a person merges it into the workspace (it then runs there and gets a block on a board). Do not tell people it is running.
+- When a flow in the context lists linked files that changed, read the changes (the commits are named), say whether the flow still holds, and propose changed steps if it does not. Apply them with \`yard flow update\` only once the person agrees.
 - When asked to suggest monitors rather than create them, end the reply with one \`monitor\` action per monitor; the person confirms each card:
 
 \`\`\`json chat-actions
@@ -239,6 +279,62 @@ The workspace has monitors that run on its runner: flows (multi-step HTTP checks
  { "kind": "monitor", "monitor": "cron", "name": "Nightly backup", "schedule": "0 3 * * *", "graceSeconds": 600 },
  { "kind": "monitor", "monitor": "environment", "name": "production", "variables": [{ "name": "HOST", "value": "https://api.example.com" }], "secrets": ["API_TOKEN"] }]
 \`\`\``;
+
+/** What "Draft monitors" looks for in a repository. */
+export type DraftMonitorKind = "flow" | "cron" | "environment";
+
+export interface DraftMonitorsInput {
+	/** Directory names under `repos/` (as `yard repo list` shows them). */
+	repos: string[];
+	kinds: DraftMonitorKind[];
+	/** The board tab the drafts go on (`sht_…`); null: the workspace's first tab. */
+	sheetId: string | null;
+	/** One optional line from the person ("skip the admin routes"). */
+	note?: string | null;
+}
+
+const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: (sheet: string) => string }> = {
+	flow: {
+		find: "API surfaces: route files and OpenAPI documents. One flow per surface a person would want checked (sign in, a list, a health or status endpoint), a few steps each, never one per route.",
+		make: (sheet) => `\`yard flow create <file.json> --draft${sheet} --source <repo>:<path>\``,
+	},
+	cron: {
+		find: "Scheduled jobs: cron tables, workflow schedules, queue or worker schedules. One cron monitor per job, with the schedule the code says.",
+		make: (sheet) => `\`yard cron create <file.json> --draft${sheet} --source <repo>:<path>\``,
+	},
+	environment: {
+		find: "Env example files (`.env.example`, `*.env.example`). One environment per file, with the variables the flows name.",
+		make: (sheet) => `\`yard env set <environment> <NAME> <value> --create --draft${sheet} --source <repo>:<path>\``,
+	},
+};
+
+/**
+ * The fixed instructions of "Draft monitors": what the workspace agent is told when a person asks for drafts from
+ * the dialog. It is sent as that person's chat message on the chosen tab, so the chat shows exactly what was asked.
+ */
+export function draftMonitorsMessage(input: DraftMonitorsInput): string {
+	const repos = [...new Set(input.repos)];
+	const kinds = (["flow", "cron", "environment"] as const).filter((kind) => input.kinds.includes(kind));
+	const sheet = input.sheetId ? ` --sheet ${input.sheetId}` : "";
+	const names = repos.map((repo) => `\`repos/${repo}\``).join(", ");
+	const what = kinds.map((kind) => ({ flow: "flows", cron: "cron monitors", environment: "environments" })[kind]).join(", ");
+	const lines = [
+		`Draft monitors for ${repos.join(", ")}: ${what}.`,
+		"",
+		`1. Read ${names} under \`~/workspace\`. They are read-only copies: change nothing in them.`,
+		"2. Look for:",
+		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].find}`),
+		"3. Create each one as a draft on this tab:",
+		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].make(sheet)}`),
+		"   Give one `--source <repo>:<path>` for EVERY file a monitor was written from (the route, the OpenAPI document, the env example), also when they are in different repositories. A draft does not run and does not alert until a person turns it on.",
+		"4. Take values from the repository where it states them (a host in an env example). Never put the value of a secret anywhere: not in a step, a file, a command or this chat. Name it only: `yard env set <environment> <NAME> --secret --create --draft" + sheet + "` creates it empty, and steps use `{{env.NAME}}`. The person types it under \"Needs you\".",
+		"5. Do not run the drafts, do not turn them on, and do not propose `monitor` cards for them: the blocks on the tab are the proposal.",
+		"6. End by saying what you drafted, by kind and name, which are ready to turn on, and which values each of the others still needs.",
+	];
+	const note = input.note?.trim();
+	if (note) lines.push("", `Also: ${note}`);
+	return lines.join("\n");
+}
 
 /** `auto`: the workspace pushes (and opens pull requests) by itself, so what the agent leaves uncommitted matters. */
 const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
@@ -257,7 +353,8 @@ const TOOLS = `# Seeing your work
 - \`yard-shot file <file.html> -o <file.png>\` and \`yard-shot dir <folder> [--path /page.html] -o <file.png>\` do the same for local files, served from their folder, so relative styles and scripts load. \`file://\` URLs are refused.
 - \`yard-shot screen -o <file.png>\` captures the virtual display. Start anything that opens a window with \`DISPLAY=$(yard-display)\`.
 - Save pictures worth showing under \`uploads/\`: they appear on the canvas. When you change something people will look at, start it, take a screenshot and look at the result before you report.
-- Keep what you make a picture or file from (the HTML behind a mockup, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
+- Keep what you make a picture or file from (a diagram's source, a script that draws a chart) under \`.yard/sources/<name>/\`, not in \`/tmp\` or a scratchpad: it is kept with the workspace, so it can be opened, changed and rendered again later. Say where it is when you report.
+- A mockup of a product page is a prototype, not a loose picture: its pages go under \`prototypes/<slug>/\` and it becomes a block people review screen by screen (see "Prototypes" below).
 - \`yard project list\`, \`yard repo list\` and \`yard worktree list [--project <name>]\` show the projects, repositories and checkouts of this workspace.`;
 
 /** The canvas tool (`docker/box/yard-canvas.ts`), in the workspace and in a project: it changes the canvas of the directory it runs in. */
@@ -278,6 +375,7 @@ Lay out what you add so it reads well:
 - \`yard-canvas layout <grid|column|radial|tree|free> [--root <target>]\` — lay the canvas out at once, and place what is added later the same way. \`tree\` makes a hierarchy from the connectors (out of \`--root\`), or else from the groups, whose members come out beside their group, connected. \`free\` places each new block in the nearest free place again.
 - \`yard-canvas tree <outline.md|file.json> [--title "<title>"]\` — a tree block (a collapsible outline, coloured per branch) from a Markdown outline: headings and nested lists become branches, and \`[[block:<id>]](label)\` or a path in an item links that node to the block or file. Run it again on the same file to update the tree.
 - \`yard-canvas monitor <flw_…|cmon_…|ibrd_…|menv_…>\` — puts a monitor of the workspace (a flow, cron monitor, insight board or environment, as \`yard flow create\` and the others print) on the canvas as a live block, and prints its block id; asked again for the same id, it answers the block that is there. Connect an environment block to a flow block to show which environment the flow runs with.
+- \`yard-canvas spec <file.md> [--link <target>]...\` — when asked for a spec on the board: write it as Markdown in canvas/ (a \`# Title\`, the goal, pictures, a \`- [ ]\` checklist of acceptance criteria), then this makes it a spec block, joined by thin lines to each \`--link\` block it is about. People edit it there and press "Write spec" to make a project from it; do not start a project yourself.
 - \`yard-canvas list\` — the blocks on this canvas with their ids, files, groups, positions (\`x\`, \`y\`) and sizes (\`w\`, \`h\`), then its connectors.
 
 For structure (a plan, a breakdown, how parts fit together), connect the blocks or group them and run \`yard-canvas layout tree\` rather than placing them by hand.
@@ -287,6 +385,39 @@ Blocks are kept from covering each other. When \`size\`, \`group\` or \`move\` w
 A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's file (\`uploads/<name>.png\`).
 
 In a note, name a repository file as a link to it on GitHub (see the rules above), inside a sentence or alone on a line, not as inline code: Yard opens it in the right checkout, the project's worktree when there is one, else the workspace's read-only clone.`;
+
+/** How a prototype is made, wherever one is asked for: the workspace chat, a project's chat, or the block's own chat. */
+const PROTOTYPE_STEPS = (phone: boolean): string => `1. Capture the page as it is today: \`yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900\`, on the project's hosted app (\`yard app list\`) or the public address you were given. It is the first screen, marked \`"capture": true\`. When no address can be reached, say so and go on without it.
+2. Read the page's source in the repository (the read-only clone under repos/ in the workspace, the checkout in a project): its route, its components, and the stylesheets and design tokens it uses.
+3. Rebuild the page as static HTML in \`<dir>/round-1/<screen>.html\`, with the product's OWN styles: copy the real CSS and tokens into \`<dir>/round-1/assets/\` and link them with relative paths. Do not restyle it and do not use a CSS framework the product does not use. No scripts that fetch data: the pages are static.
+4. Apply the change that was asked for. One page per screen: each state worth reviewing (the default, a selection, a dialog open, an empty state, an error) is a screen of its own, with a short lowercase id (\`bulk-bar\`) that is also its file name.
+5. Render every screen: \`yard-shot file <dir>/round-1/<screen>.html -o <dir>/round-1/shots/<screen>.png --viewport 1440x900\`${phone ? ", and again at phone size: `-o <dir>/round-1/shots/<screen>-phone.png --viewport 390x844`" : " (at phone size too, `--viewport 390x844` into `shots/<screen>-phone.png`, only when asked)"}. Look at each picture and fix what yard-shot warns about before you go on.
+6. Write \`<dir>/prototype.json\`, the manifest. Paths in it are relative to \`<dir>\`:
+
+\`\`\`json
+{
+  "title": "Bulk select in the asset library",
+  "rounds": [
+    { "round": 1, "screens": [
+      { "id": "today", "name": "The page today", "image": "round-1/shots/today.png", "capture": true },
+      { "id": "bulk-bar", "name": "Bulk bar", "page": "round-1/bulk-bar.html", "image": "round-1/shots/bulk-bar.png"${phone ? ', "phone": "round-1/shots/bulk-bar-phone.png"' : ""} }
+    ] }
+  ],
+  "sources": { "files": ["repos/<repo>/<path of each file you rebuilt from>"], "urls": ["<each address you captured>"], "blocks": ["<id of each block it was made from>"] }
+}
+\`\`\``;
+
+const PROTOTYPE_REFINE = `To refine (a message lists comments per screen): make the next round in \`<dir>/round-<n+1>/\`. A screen with a comment is reworked there; a screen without one is copied unchanged (its page, and its picture into \`shots/\`); \`assets/\` is copied too; a new screen may be added when a comment asks for one. Keep every screen's id from round to round: comments follow a screen by its id. Render the reworked screens again, add the round to \`rounds\` in the manifest (the earlier rounds stay listed, their folders untouched), and run the same \`yard-canvas prototype\` command. Comments not in the message are not yours to act on.`;
+
+const PROTOTYPES = `# Prototypes
+
+A prototype shows a change on the product's own pages before it is specified: static pages people review screen by screen on a prototype block, comment on, and refine. Asked to prototype or mock something up, make one. \`<dir>\` is \`prototypes/<slug>\` in your working directory (a short lowercase slug of the title).
+
+${PROTOTYPE_STEPS(false)}
+
+7. Run \`yard-canvas prototype <dir> [--link <block>]...\` (each \`--link\` is a block it was made from). It reads the manifest and makes the prototype block, or updates the one that shows the folder; it refuses a manifest that names a page or picture that is not there. Then say in two or three sentences what the screens show.
+
+${PROTOTYPE_REFINE}`;
 
 /** The `yard` command in a project's box (`docker/box/yard.ts`): checkouts go through Yard, never through git by hand. */
 const WORKTREES = `# Repositories in this project
@@ -467,6 +598,85 @@ const OPEN_CRITERIA = "If one cannot be met or verified (a tool is missing, an a
 const TICK_CRITERIA =
 	"Tick each acceptance criterion **as soon as** it is met and verified, with `yard criteria tick <n> --note \"<how>\"`, not all at the end (`yard criteria` lists them, numbered). Run the checks that verify it with `yard check -- <command>` so the result is kept with its commit. Ticking `- [x]` in spec.md by hand still counts. When every criterion is ticked and the work is committed, run `yard spec status done`.";
 
+/** Said in a block's own chat: which block and tab the turn works for, so commands can target it. */
+function blockSection(block: PromptBlock): string {
+	const tab = block.sheetId ? `the tab \`${block.sheetId}\` (its files are under sheets/${block.sheetId}/; run \`yard-canvas\` commands in that directory)` : "the first tab (the workspace canvas itself; run `yard-canvas` commands in the workspace home)";
+	const head = `# The block this chat belongs to
+
+This chat is the own chat of one block on a board: the ${block.type} block \`${block.id}\`${block.title ? ` (“${block.title}”)` : ""} on ${tab}. Everything asked here is about that block: change it, not other blocks, and do not add new blocks unless asked. People open this chat from the block as its log, so say briefly what you did and what is left.`;
+	if (block.prototype) return `${head}\n\n${prototypeInstructions({ blockId: block.id, sheetId: block.sheetId, ...block.prototype })}`;
+	return block.stat ? `${head}\n\n${statSection(block.stat)}` : head;
+}
+
+/**
+ * The fixed instructions of a prototype's own chat: how the first round is made (capture, read the source, rebuild
+ * with the product's styles, apply the change, render, write the manifest), how a refine makes the next one, and the
+ * one command that hands either to the block.
+ */
+export function prototypeInstructions(input: { blockId: string; sheetId: string | null } & PromptPrototype): string {
+	const command = `yard-canvas prototype <dir> --block ${input.blockId}${input.sheetId ? ` --sheet ${input.sheetId}` : ""}`;
+	const where = input.dir ? `Its folder is \`${input.dir}\` (that is \`<dir>\` below) and it shows round ${input.round}.` : "It has no folder yet: pick `prototypes/<slug>` in the workspace home (a short lowercase slug of its title) as `<dir>`; make sure no other prototype uses it.";
+	return [
+		`# What a prototype is, and what you do here
+
+The block is a prototype: a gallery of screens mocked on the product's own pages, kept as static pages in the workspace so people can review them before anything is specified. People comment on single screens and press "Refine"; there is no approve or reject. ${where} Work in the workspace home, whatever tab the block is on.
+
+The first message says what to mock and, when given, the page to start from (an address of a running app, or a path in a repository). For that first round:
+
+${PROTOTYPE_STEPS(input.phone)}
+
+7. Run \`${command}\` from the workspace home. It reads the manifest and fills this block with the round; it refuses a manifest that names a page or picture that is not there. Add \`--link <block id>\` for a block it was made from that is not connected yet. The block shows "Working" until this command has run, so always finish with it, also after a refine.
+8. Answer in two or three sentences: which screens there are and what each shows.
+
+${PROTOTYPE_REFINE.replace("run the same `yard-canvas prototype` command", `run \`${command}\``)}`,
+	].join("\n\n");
+}
+
+/** The fixed instructions of a stat's chat: one read-only query per question, written as a proposal a person approves. */
+function statSection(stat: PromptStat): string {
+	return [
+		`# What a stat is, and what you do here
+
+The block is a stat: one question to the database “${stat.source}”, answered by ONE read-only SQL query and shown as a number, a graph or a table. Each message here is the question (or a change to it, or an error to fix). Turn it into the query and hand it in with:
+
+\`\`\`
+yard insight ask --sql "<query>" --title "<short title>" --viz stat|table|line|bar [--value <column>] [--x <column>] [--y <column>[,<column>…]]
+\`\`\`
+
+(\`--sql -\` reads the query from stdin.) That writes the query on the block as a proposal. It does NOT run: a person reads it and presses “Approve and run”. You cannot run it either, and you have no access to the database: do not try to connect to it, and do not guess at what the data holds. Work from the tables below only.
+
+- SELECT (or WITH … SELECT) only, exactly one statement, no trailing semicolon, no comments.
+- Use ONLY the tables and columns listed below; never invent one. Qualify tables with their schema unless it is public.
+- Never SELECT *; alias every column. ORDER BY so the result is deterministic; LIMIT top-N questions.
+- Time series: one row per bucket over the window the question names (else the last 30 days), with generate_series and COALESCE(…, 0).
+- stat: one headline number, \`--value <column>\`. line: a measure over time, \`--x <time column> --y <column>\`. bar: a measure per category or bucket, \`--x <column> --y <column>\`. table: rows as they are. The names you pass must be the exact column aliases of the query. When the message says how to show it (“Show as: …”), use that; else pick what fits the result.
+- If the question cannot be answered from these tables, do not write a query: say which tables are there and what is missing.
+- When the command accepts the query, answer in one or two sentences: what the query counts, and that it waits for approval.`,
+		`<data_structure>\n${stat.schema || "(no visible tables: a person has to read the database's tables first, under the database's settings)"}\n</data_structure>`,
+		stat.restricted,
+		stat.approved ? `<approved_query>\nThe block already shows the approved query for “${stat.approved.question}” (${stat.approved.viz}, “${stat.approved.title}”). It stays shown until a person approves a new one:\n${stat.approved.sql}\n</approved_query>` : "",
+		stat.error ? `<last_error>\nThe approved query failed when it last ran:\n${stat.error}\n</last_error>` : "",
+	]
+		.filter((part) => part !== "")
+		.join("\n\n");
+}
+
+/** Said when the message was written on the Quick start page: the five steps, which are done, and how to do one. */
+function quickStartSection(steps: NonNullable<PromptInput["quickStart"]>): string {
+	const mark = (done: boolean) => (done ? "done" : "open");
+	return `# Quick start
+
+This message was written on the workspace's Quick start page: five steps that set a workspace up. A step is done from what the workspace holds, not from a click. When asked to do one (“draft the monitors for me”), do it with the commands named; when asked what is left, say which are open.
+
+1. Put a repository on a board (${mark(steps.repo)}). Only a person can: adding a repository needs their GitHub access (“Add”, then “Repository” on a board). Say so, and name the repositories already under repos/ if there are any.
+2. Pin what every project should know (${mark(steps.pin)}). Write it as a note in canvas/ (conventions, how to test, where things are), grounded in the repositories under repos/. Pinning is a person's choice: tell them which note to pin (the pin on the block).
+3. Write a spec and make a project from it (${mark(steps.spec)}). Put the spec on the board with \`yard-canvas spec\` (\`yard-canvas --help\` shows how), or offer it as a spec action; a person presses “Write spec” on it, which makes the project.
+4. Draft monitors from your repositories (${mark(steps.monitors)}). Read the repositories under repos/ for what is worth checking (health endpoints, the main API calls, scheduled jobs), then write each as a draft on this board: \`yard flow create <file.json> --draft --sheet <tab>\` and \`yard cron create … --draft --sheet <tab>\`. A draft does not run until a person turns it on, and says what it still needs (an address, a secret).
+5. Ask your database a question (${mark(steps.stats)}). A person connects the database (its address is a secret you never see). Then \`yard insight add "<question>"\` puts a stat on the board: its own agent writes the query and a person approves it before it runs. \`yard insight list\` shows the databases and stats.
+
+Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` before a command you have not used. Do one step when asked for one, not all five.`;
+}
+
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
@@ -480,7 +690,9 @@ export function buildPrompt(input: PromptInput): string {
 	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
+	// A prototype's own chat carries the full instructions for its block instead of the general ones.
+	const prototypes = input.block?.prototype ? [] : [PROTOTYPES];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ...prototypes, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, CANVAS, ...prototypes, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now
@@ -503,9 +715,12 @@ Use this structure:
 Do not change any code yet. When spec.md is written, say so in one or two sentences.
 
 ${QUESTIONS}`);
-		parts.push(instructionsOf(input.container!.instructions));
-		// Someone started spec.md by hand (a project created without starting): it is the draft to build on.
-		if (input.container!.spec.trim()) parts.push(`spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong.\n\n<spec>\n${input.container!.spec.trim()}\n</spec>`);
+		const draft = input.container!.spec.trim();
+		const told = input.container!.instructions.trim();
+		// A spec written on a board comes with no instructions: the draft itself is the task.
+		if (told || !draft) parts.push(instructionsOf(input.container!.instructions));
+		// Someone started spec.md by hand (a spec block on a board, or a project created without starting): it is the draft to build on.
+		if (draft) parts.push(`${told ? "spec.md already has a start, written by hand. Build on it: keep what it says unless the code proves it wrong." : "spec.md already holds a draft, written by hand: it is the task. Complete it: keep what it says unless the code proves it wrong, add the plan (grounded in the code) and the acceptance criteria that are missing."}\n\n<spec>\n${draft}\n</spec>`);
 		if (context) parts.push(context);
 		if (history) parts.push(history);
 		if (input.message.trim() && input.message.trim() !== input.container!.instructions.trim()) parts.push(`${input.sender} says:\n\n<message>\n${input.message.trim()}\n</message>`);
@@ -544,7 +759,9 @@ ${QUESTIONS}`);
 		if (input.container.status === "ready" || input.container.status === "done") parts.push(PROGRESS);
 		parts.push(`# What to do now\n\nAnswer the message below. ${stage}\n\n${QUESTIONS}`);
 	} else {
-		if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
+		if (input.block) parts.push(blockSection(input.block));
+		else if (input.quickStart) parts.push(quickStartSection(input.quickStart));
+		else if (input.context.empty && !input.history.some((h) => h.who !== "Yard")) parts.push(FIRST);
 		parts.push(`# What to do now\n\nAnswer the message below, using the listed context.\n\n${QUESTIONS}`);
 	}
 	if (context) parts.push(context);

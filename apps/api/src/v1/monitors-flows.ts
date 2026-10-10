@@ -7,6 +7,7 @@ import { flow, flowRun } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { importFlow } from "../lib/monitors/import/index.ts";
 import { requireMonitorRow } from "../lib/monitors/scope.ts";
+import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { clientIp } from "../middleware/auth.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -21,8 +22,9 @@ const importRoute = createRoute({ method: "post", path: "/workspaces/{ws}/monito
 const get = createRoute({ method: "get", path: "/monitors/flows/{id}", tags, summary: "A flow with its steps and last run", request: { params: IdParam }, responses: { 200: jsonRes(Flow), ...errorResponses } });
 const patch = createRoute({ method: "patch", path: "/monitors/flows/{id}", tags, summary: "Change a flow: steps, schedule, environment, alerts", request: { params: IdParam, body: jsonBody(PatchFlowBody) }, responses: { 200: jsonRes(Flow), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/monitors/flows/{id}", tags, summary: "Delete a flow and its run history", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const runNow = createRoute({ method: "post", path: "/monitors/flows/{id}/run", tags, summary: "Run a flow now on the workspace's runner; answers when it finished", request: { params: IdParam, body: jsonBody(RunFlowBody) }, responses: { 200: jsonRes(FlowRunDetail), ...errorResponses } });
+const runNow = createRoute({ method: "post", path: "/monitors/flows/{id}/run", tags, summary: "Run a flow now on the workspace's runner; answers when it finished. Works for a live flow (counted like a scheduled run, the schedule stays as it was), a paused one and a draft with no missing value (409 `missing_values` otherwise; a draft's run never alerts)", request: { params: IdParam, body: jsonBody(RunFlowBody) }, responses: { 200: jsonRes(FlowRunDetail), ...errorResponses } });
 const testStep = createRoute({ method: "post", path: "/monitors/flows/{id}/test-step", tags, summary: "Run one step on its own (after the steps before it), without saving anything", request: { params: IdParam, body: jsonBody(TestStepBody) }, responses: { 200: jsonRes(StepResult), ...errorResponses } });
+const turnOn = createRoute({ method: "post", path: "/monitors/flows/{id}/turn-on", tags, summary: "Turn a draft flow on: it is live, active and scheduled from now. 409 `missing_values` while its environment lacks a value it uses", request: { params: IdParam }, responses: { 200: jsonRes(Flow), ...errorResponses } });
 const runs = createRoute({ method: "get", path: "/monitors/flows/{id}/runs", tags, summary: "A flow's runs, newest first", request: { params: IdParam, query: z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), before: z.string().optional() }) }, responses: { 200: jsonRes(FlowRunList), ...errorResponses } });
 const runDetail = createRoute({ method: "get", path: "/monitors/runs/{id}", tags, summary: "One run with every step's result", request: { params: IdParam }, responses: { 200: jsonRes(FlowRunDetail), ...errorResponses } });
 
@@ -72,6 +74,7 @@ export function registerMonitorFlowRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(runNow, async (c) => {
 		const { row, scope } = await requireMonitorRow(c, flow, c.req.valid("param").id, "edit", "flow_not_found");
 		if (!row.steps.length) throw new RequestError(400, "no_steps", "Add a step before running the flow.");
+		await flows().assertReady(row, "run it");
 		const body = c.req.valid("json");
 		const run = await flows().run(row, { trigger: scope.auth.apiKey ? "agent" : "manual", userId: scope.auth.user.id, environmentId: body.environmentId });
 		if (!run) throw new RequestError(409, "run_conflict", "That run was already started.");
@@ -82,6 +85,11 @@ export function registerMonitorFlowRoutes(v1: App, deps: AppDeps): void {
 		const { row } = await requireMonitorRow(c, flow, c.req.valid("param").id, "edit", "flow_not_found");
 		const body = c.req.valid("json");
 		return c.json(await flows().testStep(row, { step: body.step, index: body.index, withPrevious: body.withPrevious, environmentId: body.environmentId }), 200);
+	});
+
+	v1.openapi(turnOn, async (c) => {
+		const { row } = await requireMonitorRow(c, flow, c.req.valid("param").id, "edit", "flow_not_found");
+		return c.json(await flows().detail(await flows().turnOn(row), true), 200);
 	});
 
 	v1.openapi(runs, async (c) => {
@@ -95,12 +103,15 @@ export function registerMonitorFlowRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await flows().runDetail(row), 200);
 	});
 
+	registerMonitorSourceRoutes(v1, deps, { kind: "flow", table: flow, path: "/monitors/flows/{id}", missing: "flow_not_found" });
+
 	v1.openapi(hook, async (c) => {
 		const { token } = c.req.valid("param");
 		await deps.limiter.hit(`flow-hook:${token.slice(0, 16)}`, HOOK_LIMIT);
 		await deps.limiter.hit(`flow-hook-ip:${clientIp(c)}`, { max: 120, windowMs: 60_000 });
 		const [row] = await deps.db.select().from(flow).where(eq(flow.webhookToken, token));
-		if (!row) throw notFound("flow_not_found");
+		// A draft has no webhook URL: its token answers like one that does not exist.
+		if (!row?.liveAt) throw notFound("flow_not_found");
 		if (!row.steps.length) throw new RequestError(400, "no_steps", "This flow has no steps.");
 		// Answer as soon as the run started; it goes on (its result shows in the app and alerts as usual).
 		const started = await new Promise<string>((resolve, reject) => {

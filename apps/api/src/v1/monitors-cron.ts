@@ -6,6 +6,7 @@ import type { App, AppEnv } from "../app.ts";
 import { cronMonitor } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireMonitorRow } from "../lib/monitors/scope.ts";
+import { registerMonitorSourceRoutes } from "./monitors-sources.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
 import { clientIp } from "../middleware/auth.ts";
@@ -21,6 +22,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/monitors/cr
 const get = createRoute({ method: "get", path: "/monitors/cron/{id}", tags, summary: "One cron monitor", request: { params: IdParam }, responses: { 200: jsonRes(CronMonitor), ...errorResponses } });
 const patch = createRoute({ method: "patch", path: "/monitors/cron/{id}", tags, summary: "Change a cron monitor's schedule, grace, runtime limit or alerts", request: { params: IdParam, body: jsonBody(PatchCronMonitorBody) }, responses: { 200: jsonRes(CronMonitor), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/monitors/cron/{id}", tags, summary: "Delete a cron monitor and its history", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const turnOn = createRoute({ method: "post", path: "/monitors/cron/{id}/turn-on", tags, summary: "Turn a draft cron monitor on: from now it has a ping URL and expects its job on schedule", request: { params: IdParam }, responses: { 200: jsonRes(CronMonitor), ...errorResponses } });
 const pings = createRoute({ method: "get", path: "/monitors/cron/{id}/pings", tags, summary: "The pings a cron monitor received, newest first", request: { params: IdParam }, responses: { 200: jsonRes(CronPingList), ...errorResponses } });
 const executions = createRoute({ method: "get", path: "/monitors/cron/{id}/executions", tags, summary: "Executions (a start paired with its end), newest first", request: { params: IdParam }, responses: { 200: jsonRes(CronExecutionList), ...errorResponses } });
 
@@ -85,6 +87,13 @@ export function registerMonitorCronRoutes(v1: App, deps: AppDeps): void {
 		await cron().remove(row);
 		return c.json({ ok: true as const }, 200);
 	});
+
+	v1.openapi(turnOn, async (c) => {
+		const { row } = await requireMonitorRow(c, cronMonitor, c.req.valid("param").id, "edit", "cron_not_found");
+		return c.json(await cron().detail(await cron().turnOn(row), true), 200);
+	});
+
+	registerMonitorSourceRoutes(v1, deps, { kind: "cron", table: cronMonitor, path: "/monitors/cron/{id}", missing: "cron_not_found" });
 
 	v1.openapi(pings, async (c) => {
 		const { row } = await requireMonitorRow(c, cronMonitor, c.req.valid("param").id, "view", "cron_not_found");

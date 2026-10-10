@@ -317,7 +317,7 @@ export const PrototypeBlock = z.object({
 	rounds: z.array(z.object({ round: z.number().int().min(1), screens: z.array(PrototypeScreen).max(60) })).max(50).default([]),
 	comments: z.array(PrototypeComment).max(500).default([]),
 	/** What was asked for, and the page it starts from (an address or a path in a repository). */
-	request: z.object({ what: z.string().max(2000), from: z.string().max(500).optional() }).optional().catch(undefined),
+	request: z.object({ what: z.string().max(2000), from: z.string().max(500).optional(), /** Every screen is also rendered at phone size. */ phone: z.boolean().optional() }).optional().catch(undefined),
 	/** Repository files, addresses and blocks the pages were made from (the manifest's `sources`). */
 	sources: z.array(z.string().max(500)).max(100).default([]),
 });
@@ -417,8 +417,13 @@ export const Edge = z.object({
 	byId: z.string().max(64).optional().catch(undefined),
 	createdAt: z.string().optional(),
 });
-/** A connector that starts at a spec or a prototype says "this is about that": drawn thinner, without a label. */
-export const isThinEdge = (from: { type: string } | undefined): boolean => from?.type === "spec" || from?.type === "prototype";
+/**
+ * A connector that starts at a spec or a prototype says "this is about that": drawn thinner, without a label. So
+ * does one from a monitor block (flow, cron monitor, environment) to the repository it was written from, when the
+ * caller also passes `to`. (An environment → flow connector is not thin: it sets the flow's environment.)
+ */
+export const isThinEdge = (from: { type: string } | undefined, to?: { type: string }): boolean =>
+	from?.type === "spec" || from?.type === "prototype" || ((from?.type === "flow" || from?.type === "cron" || from?.type === "environment") && to?.type === "repo");
 export type Edge = z.infer<typeof Edge>;
 
 /**
@@ -428,7 +433,14 @@ export type Edge = z.infer<typeof Edge>;
  */
 export const CanvasLayout = z.enum(["free", "grid", "column", "radial", "tree"]);
 export type CanvasLayout = z.infer<typeof CanvasLayout>;
-export const CanvasSettings = z.object({ layout: CanvasLayout.default("free").catch("free") });
+export const CanvasSettings = z.object({
+	layout: CanvasLayout.default("free").catch("free"),
+	/**
+	 * A project's document only: the pinned blocks it leaves out of its context (their ids here). The blocks stay in the
+	 * document and stay pinned in the workspace; the project's agent is simply not told about them.
+	 */
+	excludedPins: z.array(BlockId).max(500).default([]).catch([]),
+});
 export type CanvasSettings = z.infer<typeof CanvasSettings>;
 
 /** A box no smaller than the block type allows. */

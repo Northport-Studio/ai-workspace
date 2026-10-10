@@ -1,8 +1,10 @@
 import type { AppDeps } from "../../deps.ts";
 import { MonitorAlerts } from "./alerts.ts";
 import { CronMonitors } from "./cron.ts";
+import { MonitorDrafts } from "./drafts.ts";
 import { Flows } from "./flows.ts";
 import { Insights } from "./insights.ts";
+import { MonitorSources } from "./sources.ts";
 
 /**
  * Monitors of workspaces (docs/monitors.md): flows, environments, cron monitors, insights and alerts. Checks run on
@@ -13,16 +15,23 @@ export class Monitors {
 	readonly flows: Flows;
 	readonly cron: CronMonitors;
 	readonly insights: Insights;
+	/** The repository files monitors were written from ("Linked files"). */
+	readonly sources: MonitorSources;
+	/** Drafts on boards and in projects: what each needs, turning them on, and the workspace merge. */
+	readonly drafts: MonitorDrafts;
 
 	constructor(private readonly deps: AppDeps) {
 		this.alerts = new MonitorAlerts(deps);
-		this.flows = new Flows(deps, this.alerts);
-		this.cron = new CronMonitors(deps, this.alerts);
+		this.sources = new MonitorSources(deps);
+		this.flows = new Flows(deps, this.alerts, this.sources);
+		this.cron = new CronMonitors(deps, this.alerts, this.sources);
 		this.insights = new Insights(deps);
+		this.drafts = new MonitorDrafts(deps);
 	}
 
 	install(): void {
 		this.flows.install();
+		this.sources.install();
 	}
 
 	/** The periodic workers, each under its own cluster lock. */

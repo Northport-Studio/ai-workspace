@@ -1,0 +1,279 @@
+/**
+ * Prototypes: the manifest an agent writes beside the pages it mocked (`prototypes/<slug>/prototype.json`), what the
+ * block takes from it, the life of a comment (open, sent with a refine, used for a round) and the texts made from a
+ * prototype (the request and the refine message to its agent, the start of a spec, a project's first instructions).
+ * Pure, shared by the box tool, the runner, the API and the web app.
+ */
+import { z } from "zod";
+import { BlockId, BlockPath, type PrototypeComment, type PrototypeScreen } from "./model.ts";
+
+/** The manifest's name inside a prototype's folder. */
+export const PROTOTYPE_MANIFEST = "prototype.json";
+/** Where prototypes live, in the workspace directory and in a project's. */
+export const PROTOTYPES_DIR = "prototypes";
+
+/** A prototype's folder, from the directory its canvas belongs to: `prototypes/<slug>`. */
+export const PrototypeDir = z.string().regex(/^prototypes\/[a-z0-9][a-z0-9-]{0,62}$/, "a prototype's folder is prototypes/<slug> (lowercase letters, digits and dashes)");
+
+/** A path inside the prototype's folder: `round-1/library.html`, `round-1/shots/library.png`. */
+const Inside = BlockPath.refine((p) => p !== "", "a path is required").refine((p) => p.length <= 300, "too long");
+const Picture = Inside.refine((p) => /\.(png|jpe?g|webp)$/i.test(p), "a picture is a .png, .jpg or .webp file");
+
+export const ManifestScreen = z
+	.object({
+		/** Kept from round to round: comments follow a screen by it. */
+		id: BlockId,
+		name: z.string().trim().min(1).max(120),
+		/** The static page. A capture of the page as it is today may have none. */
+		page: Inside.refine((p) => /\.html?$/i.test(p), "a page is an .html file").optional(),
+		image: Picture,
+		/** The picture at phone size (390×844), when one was rendered. */
+		phone: Picture.optional(),
+		/** The capture of the page as it is today, not a mock. */
+		capture: z.boolean().optional(),
+	})
+	.refine((screen) => screen.capture || !!screen.page, "a screen needs its page (only a capture may go without)");
+export type ManifestScreen = z.infer<typeof ManifestScreen>;
+
+export const ManifestRound = z.object({ round: z.number().int().min(1).max(50), screens: z.array(ManifestScreen).min(1).max(60) });
+
+/**
+ * `prototype.json`. Paths are relative to the prototype's folder. The current round is the highest in `rounds`;
+ * earlier ones stay listed so they can still be looked at.
+ */
+export const PrototypeManifest = z
+	.object({
+		title: z.string().trim().min(1).max(200),
+		rounds: z.array(ManifestRound).min(1).max(50),
+		sources: z
+			.object({
+				/** Repository files the pages were rebuilt from, e.g. `repos/atlas/src/routes/assets/+page.svelte`. */
+				files: z.array(z.string().trim().min(1).max(400)).max(60).default([]),
+				/** Addresses that were captured. */
+				urls: z.array(z.string().trim().min(1).max(400)).max(20).default([]),
+				/** Blocks it was made from. */
+				blocks: z.array(BlockId).max(20).default([]),
+			})
+			.default({ files: [], urls: [], blocks: [] }),
+	})
+	.superRefine((manifest, ctx) => {
+		const seen = new Set<number>();
+		manifest.rounds.forEach((entry, i) => {
+			if (seen.has(entry.round)) ctx.addIssue({ code: "custom", path: ["rounds", i, "round"], message: `round ${entry.round} is listed twice` });
+			seen.add(entry.round);
+			const ids = new Set<string>();
+			entry.screens.forEach((screen, j) => {
+				if (ids.has(screen.id)) ctx.addIssue({ code: "custom", path: ["rounds", i, "screens", j, "id"], message: `screen ${screen.id} is listed twice in round ${entry.round}` });
+				ids.add(screen.id);
+				for (const key of ["page", "image", "phone"] as const) {
+					const path = screen[key];
+					if (path && !path.startsWith(`round-${entry.round}/`)) ctx.addIssue({ code: "custom", path: ["rounds", i, "screens", j, key], message: `${path} is not in round-${entry.round}/` });
+				}
+			});
+		});
+	});
+export type PrototypeManifest = z.infer<typeof PrototypeManifest>;
+
+/** Reads a manifest's text. The error names the field that is wrong, for the agent that wrote it. */
+export function parseManifest(text: string): { ok: true; manifest: PrototypeManifest } | { ok: false; error: string } {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		return { ok: false, error: `${PROTOTYPE_MANIFEST} is not valid JSON` };
+	}
+	const parsed = PrototypeManifest.safeParse(data);
+	if (parsed.success) return { ok: true, manifest: parsed.data };
+	const issue = parsed.error.issues[0];
+	return { ok: false, error: `${PROTOTYPE_MANIFEST}: ${issue?.path.length ? `${issue.path.join(".")}: ` : ""}${issue?.message ?? "not a manifest"}` };
+}
+
+/** What a prototype block holds of its manifest: paths from the canvas's directory, the current round and the earlier ones. */
+export interface ManifestView {
+	title: string;
+	round: number;
+	screens: PrototypeScreen[];
+	rounds: { round: number; screens: PrototypeScreen[] }[];
+	sources: string[];
+	/** Every file the block will show: the pages and pictures of all rounds. */
+	files: string[];
+}
+
+export function manifestView(manifest: PrototypeManifest, dir: string): ManifestView {
+	const at = (path: string) => `${dir}/${path}`;
+	const screen = (s: ManifestScreen): PrototypeScreen => ({ id: s.id, name: s.name, page: s.page ? at(s.page) : "", image: at(s.image), ...(s.phone ? { phone: at(s.phone) } : {}), ...(s.capture ? { capture: true } : {}) });
+	const ordered = [...manifest.rounds].sort((a, b) => a.round - b.round).map((entry) => ({ round: entry.round, screens: entry.screens.map(screen) }));
+	const current = ordered.at(-1)!;
+	const sources = [...manifest.sources.files, ...manifest.sources.urls, ...manifest.sources.blocks.map((id) => `block:${id}`)].slice(0, 100);
+	return { title: manifest.title, round: current.round, screens: current.screens, rounds: ordered.slice(0, -1), sources, files: ordered.flatMap((entry) => entry.screens.flatMap((s) => [s.page, s.image, s.phone ?? ""])).filter(Boolean) };
+}
+
+/** A folder name for a new prototype: `Bulk select in the asset library` → `bulk-select-in-the-asset-library`. */
+export function prototypeSlug(title: string): string {
+	const slug = title
+		.toLowerCase()
+		.normalize("NFKD")
+		.replace(/[̀-ͯ]/g, "")
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 40)
+		.replace(/-+$/, "");
+	return slug || "prototype";
+}
+
+/** The folder of one round: `prototypes/<slug>/round-2`. */
+export const roundDir = (dir: string, round: number): string => `${dir}/round-${round}`;
+
+// ── Comments ─────────────────────────────────────────────────────────────
+
+/**
+ * Where a comment is in its life. `open`: written, not sent to the agent yet. `sent`: "Refine" sent it, and the round
+ * it asked for is being made. `used`: that round is in; the comment is history ("Used for round N").
+ */
+export type CommentState = "open" | "sent" | "used";
+
+export const commentState = (comment: Pick<PrototypeComment, "usedInRound" | "sentForRound">): CommentState => (comment.usedInRound !== undefined ? "used" : comment.sentForRound !== undefined ? "sent" : "open");
+
+/** The comments not yet used for a round (open, or sent and waiting for it): what a screen still shows as asked for. */
+export const pendingComments = <C extends Pick<PrototypeComment, "usedInRound" | "sentForRound" | "screen">>(comments: readonly C[], screen?: string): C[] => comments.filter((c) => commentState(c) !== "used" && (screen === undefined || c.screen === screen));
+
+/**
+ * The comments the next "Refine" sends. While a round is being made (`working`) only the ones written since; else
+ * also the ones sent to a round that never came (the agent stopped), so nothing stays stuck as sent.
+ */
+export const refinable = <C extends Pick<PrototypeComment, "usedInRound" | "sentForRound">>(comments: readonly C[], working = false): C[] => comments.filter((c) => (working ? commentState(c) === "open" : commentState(c) !== "used"));
+
+/** The comments round `round` was made from. */
+export const usedFor = <C extends Pick<PrototypeComment, "usedInRound" | "screen">>(comments: readonly C[], round: number, screen?: string): C[] => comments.filter((c) => c.usedInRound === round && (screen === undefined || c.screen === screen));
+
+/** "Refine": every comment `refinable` right now is sent for the round after `round`. Returns the new list and what was sent. */
+export function sendForRefine<C extends PrototypeComment>(comments: readonly C[], round: number, working = false): { comments: C[]; sent: C[] } {
+	const send = new Set(refinable(comments, working).map((c) => c.id));
+	const next = comments.map((c) => (send.has(c.id) ? { ...c, sentForRound: round + 1 } : c));
+	return { comments: next, sent: next.filter((c) => send.has(c.id)) };
+}
+
+/**
+ * A round is in. When it is a new one (higher than the block had), the comments that were sent for it (or for an
+ * earlier round that never came) become its history; one written meanwhile has no `sentForRound` and stays open.
+ */
+export function roundArrived<C extends PrototypeComment>(comments: readonly C[], before: number, round: number): C[] {
+	if (round <= before) return [...comments];
+	return comments.map((c) => {
+		if (c.usedInRound !== undefined || c.sentForRound === undefined || c.sentForRound > round) return c;
+		const { sentForRound: _sent, ...rest } = c;
+		return { ...rest, usedInRound: round } as C;
+	});
+}
+
+/** The start of the newest pending comment on a screen, for the gallery. */
+export function newestComment<C extends Pick<PrototypeComment, "usedInRound" | "sentForRound" | "screen" | "at" | "text">>(comments: readonly C[], screen: string): C | null {
+	return pendingComments(comments, screen).reduce<C | null>((newest, c) => (!newest || c.at >= newest.at ? c : newest), null);
+}
+
+// ── Selected screens as chat context ─────────────────────────────────────
+
+/** A screen of a prototype as a context id: `<block id>#<screen id>`. A block id never holds a `#`. */
+export const screenContextId = (blockId: string, screenId: string): string => `${blockId}#${screenId}`;
+
+/**
+ * The context ids of a chat message, with the screens picked apart: the plain block ids (a prototype whose screens
+ * were picked is among them once), and per prototype the screens that were picked (absent: the whole prototype).
+ */
+export function splitContextIds(ids: readonly string[]): { ids: string[]; screens: Map<string, Set<string>> } {
+	const plain: string[] = [];
+	const screens = new Map<string, Set<string>>();
+	const whole = new Set<string>();
+	for (const id of ids) {
+		const at = id.indexOf("#");
+		const block = at < 0 ? id : id.slice(0, at);
+		if (at < 0) whole.add(block);
+		else if (id.length > at + 1) screens.set(block, (screens.get(block) ?? new Set()).add(id.slice(at + 1)));
+		if (!plain.includes(block)) plain.push(block);
+	}
+	// Picked as a whole and by screen: the whole prototype.
+	for (const id of whole) screens.delete(id);
+	return { ids: plain, screens };
+}
+
+// ── Texts ────────────────────────────────────────────────────────────────
+
+const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+const oneLine = (text: string): string => text.trim().replace(/\s*\n\s*/g, " ");
+
+/** What a new prototype's agent is asked, as the first message of the block's chat. */
+export function prototypeRequestMessage(input: { what: string; from?: string; phone?: boolean; blocks?: readonly string[] }): string {
+	const lines = [`Make a prototype: ${input.what.trim()}`];
+	if (input.from?.trim()) lines.push("", `Start from this page: ${input.from.trim()}`);
+	if (input.blocks?.length) lines.push("", `It is made from ${count(input.blocks.length, "block", "blocks")} on the board, listed as context: ${input.blocks.map((title) => `“${title}”`).join(", ")}.`);
+	if (input.phone) lines.push("", "Also render every screen at phone size (390x844).");
+	return lines.join("\n");
+}
+
+interface TextScreen {
+	id: string;
+	name: string;
+	page: string;
+	image: string;
+}
+interface TextComment {
+	screen: string;
+	text: string;
+	author?: string;
+}
+
+/** Comments grouped by the screens they are on, in the gallery's order; a comment on a screen that is gone comes last. */
+function byScreen<S extends TextScreen, C extends TextComment>(screens: readonly S[], comments: readonly C[]): { screen: S | null; comments: C[] }[] {
+	const out: { screen: S | null; comments: C[] }[] = screens.map((screen) => ({ screen, comments: comments.filter((c) => c.screen === screen.id) })).filter((entry) => entry.comments.length > 0);
+	const known = new Set(screens.map((s) => s.id));
+	const lost = comments.filter((c) => !known.has(c.screen));
+	if (lost.length) out.push({ screen: null, comments: lost });
+	return out;
+}
+
+const said = (comment: TextComment): string => `${oneLine(comment.text)}${comment.author ? ` (${comment.author})` : ""}`;
+
+/** "Refine": the one message that asks for the next round, every sent comment under the screen and page it is about. */
+export function prototypeRefineMessage(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+	const next = input.round + 1;
+	const groups = byScreen(input.screens, input.comments);
+	const lines = [`Refine the prototype “${input.title}”: make round ${next} in ${roundDir(input.dir, next)}/ from ${count(input.comments.length, "comment", "comments")} on round ${input.round}.`, ""];
+	for (const { screen, comments } of groups) {
+		lines.push(screen ? `Screen “${screen.name}” (id ${screen.id}${screen.page ? `, page ${screen.page}` : ""}):` : "On a screen that is no longer in this round:");
+		for (const comment of comments) lines.push(`- ${said(comment)}`);
+		lines.push("");
+	}
+	const untouched = input.screens.filter((screen) => !input.comments.some((c) => c.screen === screen.id));
+	if (untouched.length) lines.push(`Without a comment, to copy unchanged: ${untouched.map((screen) => screen.name).join(", ")}.`);
+	return lines.join("\n").trimEnd();
+}
+
+const encodePath = (path: string): string => path.split("/").map(encodeURIComponent).join("/");
+
+/** What a spec made from a prototype starts with: the screens of the round as pictures, each with its open comments, and the folder. */
+export function prototypeSpecMarkdown(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+	const lines = [`# ${input.title || "Untitled prototype"}`, "", `From the prototype in \`${roundDir(input.dir, input.round)}/\` (round ${input.round}, ${count(input.screens.length, "screen", "screens")}). The pages there are static HTML built with the product's own styles: build what they show.`, "", "## Screens", ""];
+	for (const screen of input.screens) {
+		lines.push(`### ${screen.name}`, "", `![${screen.name.replace(/[\[\]]/g, "")}](${encodePath(screen.image)})`, "");
+		if (screen.page) lines.push(`Page: \`${screen.page}\``, "");
+		const comments = input.comments.filter((c) => c.screen === screen.id);
+		if (comments.length) lines.push("Still to change:", "", ...comments.map((c) => `- ${said(c)}`), "");
+	}
+	lines.push("## Acceptance criteria", "", ...input.screens.map((screen) => `- [ ] ${screen.name} works as its screen shows`), "");
+	return lines.join("\n");
+}
+
+/**
+ * What a project made from a prototype is told with its first instructions: where the pages are in its directory, and
+ * the open comments per screen as changes still to make. Empty when the prototype has no round yet.
+ */
+export function prototypeBrief(input: { title: string; dir: string; round: number; screens: readonly TextScreen[]; comments: readonly TextComment[] }): string {
+	if (!input.dir || input.round < 1) return "";
+	const lines = [`The prototype “${input.title || "Untitled prototype"}” (round ${input.round}) is in this project's directory at ${roundDir(input.dir, input.round)}/: static pages built with the product's own styles, with their pictures in shots/. Build what they show.`];
+	const groups = byScreen(input.screens, input.comments);
+	if (groups.length) {
+		lines.push("", "Changes still to make, from the open comments on its screens:");
+		for (const { screen, comments } of groups) for (const comment of comments) lines.push(`- ${screen ? `${screen.name}${screen.page ? ` (${screen.page})` : ""}` : "A removed screen"}: ${said(comment)}`);
+	}
+	return lines.join("\n");
+}

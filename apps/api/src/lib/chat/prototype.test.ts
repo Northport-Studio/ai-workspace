@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { addBlock, connectBlocks, noteFragmentName, screenContextId } from "@yard/shared/canvas";
+import { applyMarkdownToFragment } from "@yard/shared/doc";
+import * as Y from "yjs";
+import { buildContext } from "./context.ts";
+import { buildPrompt, prototypeInstructions, type PromptInput } from "./prompt.ts";
+
+const none = { refs: [], lines: [], notes: [], empty: false };
+const base: Omit<PromptInput, "mode" | "message"> = { workspaceName: "Asset library", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "main" }], context: none, attachments: [], history: [], sender: "Alex" };
+
+describe("what a prototype's agent is told", () => {
+	test("the first round: capture, read the source, rebuild with the product's styles, render, write the manifest, hand it to the block", () => {
+		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "", round: 0, phone: false });
+		expect(text).toContain("yard-shot url <address> -o <dir>/round-1/shots/today.png --viewport 1440x900");
+		expect(text).toContain('"capture": true');
+		expect(text).toContain("the read-only clone under repos/");
+		expect(text).toContain("copy the real CSS and tokens into `<dir>/round-1/assets/`");
+		expect(text).toContain("--viewport 1440x900");
+		expect(text).toContain("only when asked");
+		expect(text).toContain("`<dir>/prototype.json`");
+		expect(text).toContain("yard-canvas prototype <dir> --block blk_proto`");
+		expect(text).not.toContain("--sheet");
+		expect(text).toContain("pick `prototypes/<slug>`");
+		// No verdicts anywhere.
+		expect(text).toContain("there is no approve or reject");
+	});
+
+	test("on another tab the command names it; with a phone size every screen is rendered twice; a known folder is said", () => {
+		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: "sht_0123456789abcdefghjkmnpqrs", dir: "prototypes/bulk-select", round: 2, phone: true });
+		expect(text).toContain("yard-canvas prototype <dir> --block blk_proto --sheet sht_0123456789abcdefghjkmnpqrs");
+		expect(text).toContain("Its folder is `prototypes/bulk-select` (that is `<dir>` below) and it shows round 2.");
+		expect(text).toContain("shots/<screen>-phone.png --viewport 390x844");
+		expect(text).toContain('"phone": "round-1/shots/bulk-bar-phone.png"');
+	});
+
+	test("a refine makes the next round: commented screens reworked, the others copied, ids kept", () => {
+		const text = prototypeInstructions({ blockId: "blk_proto", sheetId: null, dir: "prototypes/x", round: 1, phone: false });
+		expect(text).toContain("make the next round in `<dir>/round-<n+1>/`");
+		expect(text).toContain("a screen without one is copied unchanged");
+		expect(text).toContain("Keep every screen's id from round to round");
+		expect(text).toContain("the earlier rounds stay listed");
+	});
+
+	test("the block's own chat gets these instructions; every other chat gets the short general ones and the mockup rule", () => {
+		const own = buildPrompt({ ...base, mode: "chat", message: "Make a prototype: bulk select", block: { id: "blk_proto", type: "prototype", title: "Bulk select", sheetId: null, prototype: { dir: "", round: 0, phone: false } } });
+		expect(own).toContain("# What a prototype is, and what you do here");
+		expect(own).toContain("yard-canvas prototype <dir> --block blk_proto");
+		expect(own).not.toContain("# Prototypes\n");
+		const general = buildPrompt({ ...base, mode: "chat", message: "Mock up a bulk bar" });
+		expect(general).toContain("# Prototypes\n");
+		expect(general).toContain("yard-canvas prototype <dir> [--link <block>]...");
+		expect(general).toContain("A mockup of a product page is a prototype, not a loose picture");
+		// Other pictures an agent draws still keep their sources under .yard/sources/.
+		expect(general).toContain(".yard/sources/<name>/");
+		expect(general).not.toContain("# What a prototype is, and what you do here");
+		// A project's agent is told the same command: it writes into the project's directory.
+		const project = buildPrompt({ ...base, mode: "chat", message: "Prototype the bar", repos: [{ slug: "atlas", fullName: "northport/atlas", branch: "ctr/bulk", mode: "worktree" }], container: { slug: "bulk", title: "Bulk", status: "ready", instructions: "", spec: "" } });
+		expect(project).toContain("# Prototypes\n");
+	});
+});
+
+/** A board with a prototype of two screens (one with an open and a used comment), made from a note. */
+function board() {
+	const doc = new Y.Doc();
+	const note = addBlock(doc, { type: "note", x: 0, y: 0, title: "Support thread" });
+	applyMarkdownToFragment(doc.getXmlFragment(noteFragmentName(note.id)), "# Support thread\n", "test");
+	const proto = addBlock(doc, {
+		type: "prototype",
+		x: 0,
+		y: 0,
+		title: "Bulk select",
+		dir: "prototypes/bulk-select",
+		round: 2,
+		screens: [
+			{ id: "delete", name: "Delete", page: "prototypes/bulk-select/round-2/delete.html", image: "prototypes/bulk-select/round-2/shots/delete.png", phone: "prototypes/bulk-select/round-2/shots/delete-phone.png" },
+			{ id: "undo", name: "Undo", page: "prototypes/bulk-select/round-2/undo.html", image: "prototypes/bulk-select/round-2/shots/undo.png" },
+		],
+		comments: [
+			{ id: "c1", screen: "delete", text: "Say how many assets.", author: "Alex", at: "2026-10-01T10:00:00.000Z" },
+			{ id: "c2", screen: "delete", text: "Delete, not Remove.", author: "Alex", at: "2026-09-30T10:00:00.000Z", usedInRound: 2 },
+		],
+		sources: ["repos/atlas/src/routes/assets/+page.svelte", "https://app.northport.dev/assets"],
+	});
+	connectBlocks(doc, proto.id, note.id);
+	return { doc, note: note.id, proto: proto.id };
+}
+
+describe("a prototype as chat context", () => {
+	test("the selected block gives the folder, each screen's page and picture, the open comments and what it was made from", () => {
+		const { doc, proto } = board();
+		const built = buildContext(doc, [proto], (slug) => `repos/${slug}`);
+		expect(built.refs).toEqual([{ id: proto, type: "prototype", title: "Bulk select" }]);
+		const text = built.lines.join("\n");
+		expect(text).toContain(`- PROTOTYPE “Bulk select” — prototypes/bulk-select/round-2/ (round 2, 2 screens`);
+		expect(text).toContain("manifest prototypes/bulk-select/prototype.json");
+		expect(text).toContain("screen “Delete” [delete] — page prototypes/bulk-select/round-2/delete.html, picture prototypes/bulk-select/round-2/shots/delete.png, at phone size prototypes/bulk-select/round-2/shots/delete-phone.png");
+		expect(text).toContain("open comment (Alex): Say how many assets.");
+		// A comment a round was made from is history: not sent again.
+		expect(text).not.toContain("Delete, not Remove.");
+		expect(text).toContain("screen “Undo” [undo]");
+		expect(text).toContain("made from: repos/atlas/src/routes/assets/+page.svelte, https://app.northport.dev/assets");
+	});
+
+	test("single screens picked in the gallery narrow it to those screens", () => {
+		const { doc, proto } = board();
+		const built = buildContext(doc, [screenContextId(proto, "undo")], (slug) => `repos/${slug}`);
+		expect(built.refs.map((r) => r.id)).toEqual([proto]);
+		const text = built.lines.join("\n");
+		expect(text).toContain("only this screen was selected");
+		expect(text).toContain("screen “Undo” [undo]");
+		expect(text).not.toContain("screen “Delete”");
+	});
+
+	test("one that is still being made says what was asked for; a project lists a linked one with the same paths", () => {
+		const doc = new Y.Doc();
+		const pending = addBlock(doc, { type: "prototype", x: 0, y: 0, title: "Share dialog", request: { what: "A share dialog for folders" } });
+		expect(buildContext(doc, [pending.id], (slug) => `repos/${slug}`).lines[0]).toContain("not made yet (asked for: A share dialog for folders)");
+		const { doc: project } = board();
+		expect(buildContext(project, [], () => null, true).lines.join("\n")).toContain("page prototypes/bulk-select/round-2/undo.html");
+	});
+});
