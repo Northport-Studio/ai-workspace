@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex or Cursor with your own account, pick a 
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/routes/(app)/account/agents/**
   - apps/web/src/routes/(app)/*/settings/models/**
@@ -224,9 +224,9 @@ An agent can start a long command and end its turn without waiting for it:
 "the full test run is going in the background, I'll pick up when it
 finishes". Yard notices every process the turn left running in the
 project's container, and the project reads **Working in background**
-instead of **Done**. The sidebar, the toolbar and the board card name the
-command and how long it has run; the chat lists each one under the agent's
-last reply, with a **Stop** button for each.
+instead of **Done**. The sidebar, the toolbar, the board card and the bar
+under the spec name the command and how long it has run; the chat lists
+each one under the agent's last reply, with a **Stop** button for each.
 
 - When the last of them ends (or is stopped), the agent carries on **in the
   same chat** by itself: Yard tells it which commands finished and when,
@@ -237,6 +237,11 @@ last reply, with a **Stop** button for each.
   runs, and the work stays followed.
 - **Stop** on the project also stops its background work, and nothing is
   picked up after.
+- Pull requests are not merged, and the project is not offered for closing,
+  while background work runs: merge once it has ended, or stop it first.
+- A restart of Yard does not end the work: the project still reads
+  **Working in background**, and a turn the restart cut off carries on once
+  the runner is connected.
 - Before a new session starts in a project, processes an earlier session
   left behind are stopped, so they do not fight the new one for ports, the
   database or memory. The chat says which ones were stopped. Work a chat is

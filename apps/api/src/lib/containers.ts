@@ -5,7 +5,7 @@ import { nextActivity, resetSteps, type AgentActivity } from "@yard/shared/chat"
 import type { AgentChoice, AgentTodo, ChatActivity, ChatBackgroundProcess, ChatGitEvent, Container, ContainerStatus, ContainerStatusEvent, FileConflict, OpenCriterion, ProjectProgress } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown, referencesToGithub } from "@yard/shared/doc";
 import { projectLinks } from "./chat/context.ts";
-import { and, asc, count, eq, inArray, isNull, isNotNull, desc, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, isNotNull, desc, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { CreateContainerBody } from "@yard/shared/contract";
 import { appConfig, chat, chatMessage, container, containerCheck, containerCriterion, containerRepo, org, repo, user, workspace, workspaceRepo, type CommitShas } from "../db/schema/index.ts";
@@ -1661,7 +1661,8 @@ export class Containers {
 	async mergePrs(row: ContainerRow, actor: UserRef, method: "merge" | "squash" | "rebase", known?: Map<string, Mergeable>): Promise<ContainerRow> {
 		const { db, env, githubUsers } = this.deps;
 		const { token } = await githubUsers.actor(actor);
-		if (this.deps.chats.busy(row.id)) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
+		// Work the agent left running in the box still changes files, though no turn is live.
+		if (this.deps.chats.busy(row.id) || (await this.deps.chats.containerBackground(row.id)).length > 0) throw new RequestError(409, "agent_running", "The agent is still working in this project. Merge when it has finished, or stop it first.");
 		// All or nothing: every open pull request is asked first, so a project is never left half merged.
 		const open = (await this.repoRows(row.id)).filter(({ link }) => link.prState === "open" && link.prNumber);
 		const states: { slug: string; number: number; base: string; mergeable: Mergeable }[] = [];
@@ -2109,17 +2110,29 @@ export class Containers {
 	}
 
 	/**
-	 * After a restart no agent is running, whatever the rows say. A project
-	 * cut off while it was being built or its spec drafted says so, so Retry
-	 * (or a chat message) takes it on from there without anyone having watched.
+	 * After a restart no turn is live, whatever the rows say; run after `chats.recover()`, which says what carries on.
+	 * A project cut off while it was being built or its spec drafted says so, so Retry (or a chat message) takes it on
+	 * from there without anyone having watched. Any other project that was at work reads as its chats do: `running`
+	 * while a cut-off turn is queued to carry on (it does by itself once the runner is connected, and Stop ends it),
+	 * `background` while only work left running in the box is followed, `idle` when neither is left (a turn nobody
+	 * can carry on, or CLI shells that went with their turn).
 	 */
 	async recover(): Promise<void> {
-		const { db } = this.deps;
+		const { db, chats } = this.deps;
 		await db
 			.update(container)
 			.set({ agentState: "error", error: INTERRUPTED, errorAuth: false })
 			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
-		await db.update(container).set({ agentState: "idle" }).where(eq(container.agentState, "running"));
+		const atWork = await db
+			.select({ id: container.id, agentState: container.agentState })
+			.from(container)
+			.where(and(ne(container.status, "creating"), inArray(container.agentState, ["running", "background"])));
+		for (const row of atWork) {
+			const agentState = (await chats.resumingIn(row.id)) ? "running" : (await chats.containerBackground(row.id)).length > 0 ? "background" : "idle";
+			if (agentState !== row.agentState) await db.update(container).set({ agentState }).where(eq(container.id, row.id));
+		}
+		// A project being set up that the rule above left alone (closed or deleted meanwhile) has no agent either.
+		await db.update(container).set({ agentState: "idle" }).where(and(eq(container.status, "creating"), eq(container.agentState, "running")));
 	}
 }
 

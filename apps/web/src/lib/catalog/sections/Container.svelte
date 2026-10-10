@@ -61,6 +61,8 @@
 		PLAN_TEXT.map((text, i) => ({ id: `s${i}`, text, kind: KINDS[i], state: i < current ? "done" : i === current && running ? "running" : "pending" }));
 	const planWorking = planAt(2, true);
 	const planDone = planAt(6, false);
+	/** Only work left running in the box: no step spins. */
+	const planBackground = planAt(5, false);
 	/** The agent's progress file, by phase: one committed, one under way with a note, one waiting. */
 	const planPhases: PlanPhase[] = [
 		{ id: "p1", title: "Parser and contract", commit: "3f2a1c9", steps: [{ id: "a", text: "1. Parser in packages/shared", state: "done" }, { id: "b", text: "2. Contract field on Container", state: "done" }] },
@@ -271,7 +273,7 @@
 	<ContainerToolbar title="Share links that expire" status="done" agentState="idle" criteria={{ done: 9, total: 10 }} additions={141} deletions={20} worktrees={["atlas @ ctr/share-links"]} onmenu={() => (lastAction = "menu")} />
 </Demo>
 
-<Demo name="PaperPane" note="spec pane composed in the draft, working and done states; done with a criterion open; done with a merge conflict and criteria open (the cards start collapsed, the footer takes at most half the pane); plus creating" surface="canvas">
+<Demo name="PaperPane" note="spec pane composed in the draft, working, in background (the agent left work running in the box: the working bar names it, no step spins) and done states; done with a criterion open; done with a merge conflict and criteria open (the cards start collapsed, the footer takes at most half the pane); plus creating" surface="canvas">
 	<div class="grid w-full grid-cols-[repeat(auto-fit,minmax(340px,1fr))] gap-[14px]">
 		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
 			{@render specDoc()}
@@ -285,6 +287,14 @@
 			{@render specDoc()}
 			{#snippet footer()}
 				<SpecActionBar state="working" stepText="Step 3 of 6: selection state and shift-range" onstop={() => (lastAction = "stop")} />
+			{/snippet}
+		</PaperPane>
+		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
+			<CriteriaProgress done={2} total={3} />
+			<PlanCard meta="Claude Opus, high" steps={planBackground} />
+			{@render specDoc()}
+			{#snippet footer()}
+				<SpecActionBar state="working" stepText="In background: bun run e2e, 12 min" onstop={() => (lastAction = "stop")} />
 			{/snippet}
 		</PaperPane>
 		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
@@ -355,11 +365,12 @@
 	<PlanCard meta="Claude Sonnet, medium" steps={planLong} />
 </Demo>
 
-<Demo name="SpecActionBar" note="draft, working, needs input, done (no repository / push / push with a criterion open, headed 9/10, 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged), busy; last action: {lastAction}" surface="paper" column>
+<Demo name="SpecActionBar" note="draft, working, in background (work the agent left running in the box), needs input, done (no repository / push / push with a criterion open, headed 9/10, 1 open / open PRs / review / a merge half done / uncommitted first / PR conflicts / checking / criteria open / merged), busy; last action: {lastAction}" surface="paper" column>
 	<SpecActionBar state="draft" worktreeCount={2} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="draft" worktreeCount={1} busy />
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="working" stepText="Step 3 of 6: selection state" onstop={() => (lastAction = "stop")} />
+	<SpecActionBar state="working" stepText="In background: bun run e2e, 12 min" onstop={() => (lastAction = "stop")} />
 	<SpecActionBar state="needs-input" onstop={() => (lastAction = "stop")} />
 	{#each Object.entries(DONE_BARS) as [kind, bar] (kind)}
 		<SpecActionBar state="done" doneHead={bar.head} doneText={bar.text} actions={bar.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />

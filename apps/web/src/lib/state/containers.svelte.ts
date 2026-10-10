@@ -5,7 +5,7 @@ import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
 export { workingCaption } from "#lib/container/working-steps.ts";
-export { activityLine, agentLine, backgroundCaption, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
+export { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
 import { agentLine, statusCriteria } from "#lib/container/progress.ts";
 import { placeIn, type MergeQueueDto } from "#lib/container/merge-queue.ts";
 

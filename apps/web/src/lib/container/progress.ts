@@ -23,6 +23,14 @@ export function activityLine(container: ContainerDto): string | null {
 	return (at && stepText(at)) || null;
 }
 
+/**
+ * The agent is at work on the project: a turn of its own runs, or work it left running in the box still does.
+ * Neither reads as stopped, and nothing is merged or closed meanwhile.
+ */
+export function agentAtWork(container: ContainerDto): boolean {
+	return container.agentState === "running" || container.agentState === "background";
+}
+
 /** "12 min", "1 h 05 min": how long background work has run. */
 function ranFor(startedAt: string, now: number): string {
 	const minutes = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 60_000));
