@@ -25,9 +25,9 @@
 
 	interface Props {
 		session: WorkspaceSession;
-		/** The minimise button (or ⇧⌘J): the panel goes back to its tab in the bottom bar. */
+		/** The × of the head (or ⇧⌘J): the panel is put away, leaving the chat button in the bottom bar. */
 		onminimise: () => void;
-		/** Shown as a phone's full-screen sheet: a close button in place of Minimise, and the chat tabs above the feed. */
+		/** Shown as a phone's full-screen sheet: a larger close button, and the chat tabs above the feed. */
 		sheet?: boolean;
 		/** Nothing on screen: the chat keeps loading and following its agent behind its tab in the bottom bar. */
 		headless?: boolean;
@@ -432,14 +432,13 @@
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
 		{#if ontogglefull}
-			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "minimize" : "expand"} size={18} /></IconButton>
+			<IconButton label={expanded ? "Shrink chat" : "Expand chat"} onclick={ontogglefull}><Icon name={expanded ? "restore" : "maximize"} size={18} /></IconButton>
 		{/if}
 		{#if sheet}
 			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{:else}
-			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="minus" size={20} /></IconButton>
-			<!-- Close: one's own chat closes (asked first when it has a conversation); any other goes back to its tab. -->
-			<IconButton label="Close chat" onclick={() => (chat?.id && tabList.find((tab) => tab.id === chat.id)?.closable ? closeTab(chat.id) : onminimise())}><Icon name="close" size={20} /></IconButton>
+			<!-- The × puts the panel away, whatever chat it shows. A chat is closed for good by the × on its tab below. -->
+			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{/if}
 	</div>
 
