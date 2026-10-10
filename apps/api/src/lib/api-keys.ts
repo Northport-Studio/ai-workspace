@@ -128,6 +128,8 @@ const NEVER: Rule[] = [
 	{ writes: true, path: "/v1/admin/users" },
 	{ writes: true, path: "/v1/admin/settings" },
 	{ method: "DELETE", path: "/v1/orgs/*", exact: true },
+	// Payment sessions and plan changes are an owner's, in the app.
+	{ writes: true, path: "/v1/orgs/*/billing" },
 ];
 
 /** A person's own things: an org key, which acts for an organization, does not reach them. */

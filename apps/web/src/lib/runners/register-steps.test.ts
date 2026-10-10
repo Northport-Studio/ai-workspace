@@ -15,16 +15,24 @@ const runner = (over: Partial<Runner>): Runner => ({ id: "rnr_a", online: false,
 
 describe("the register dialog's steps", () => {
 	test("each platform lists what it takes, in order, each command with its own copy button", () => {
-		expect(registerSteps("unix", created).map((s) => s.id)).toEqual(["docker", "install", "wait"]);
-		expect(registerSteps("unix", created)[1]!.code).toMatchObject({ text: created.installCommand, copyLabel: "Copy command" });
-		expect(registerSteps("windows", created).map((s) => s.id)).toEqual(["docker", "install", "wait"]);
+		expect(registerSteps("unix", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "wait"]);
+		expect(registerSteps("unix", created)[2]!.code).toMatchObject({ text: created.installCommand, copyLabel: "Copy command" });
+		expect(registerSteps("windows", created).map((s) => s.id)).toEqual(["needs", "docker", "install", "wait"]);
 		expect(registerSteps("compose", created).map((s) => [s.id, s.code?.copyLabel ?? null])).toEqual([
+			["needs", null],
 			["compose-file", "Copy compose file"],
 			["compose-env", "Copy variables"],
 			["second-runner", null],
 			["wait", null],
 		]);
-		expect(registerSteps("installed", created).map((s) => s.id)).toEqual(["command", "wait"]);
+		expect(registerSteps("installed", created).map((s) => s.id)).toEqual(["needs", "command", "wait"]);
+	});
+
+	test("every platform starts with what the machine needs: the minimum and recommended size from sizing.ts", () => {
+		const needs = registerSteps("installed", created)[0]!;
+		expect(needs.title).toBe("What this machine needs");
+		expect(needs.items).toEqual(["Minimum, one agent at a time: 2 CPUs, 4 GB of memory and 20 GB of disk.", "Recommended, 2 agents with builds and tests: 4 CPUs, 8 GB of memory and 40 GB of disk."]);
+		expect(needs.link!.href).toBe("/docs/install/runner#sizing");
 	});
 
 	test("compose: the variables step says to leave RUNNER_DATA_DIR unset; a further runner's needs are one step with the docs", () => {

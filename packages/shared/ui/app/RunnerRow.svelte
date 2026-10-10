@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 	import Tag from "../Tag.svelte";
 
@@ -23,6 +24,8 @@
 		notice?: string;
 		/** Why the runner cannot start workspaces (a data directory Docker cannot see), in red under the row. */
 		problem?: string;
+		/** The machine is below what agents need (`belowMinimum` in sizing.ts): a warning, nothing is blocked. */
+		warning?: string;
 		/** Hosting is on: where its apps get addresses (`apps.example.com`, `yrd.sh`), or empty while there is none yet. */
 		hosting?: string;
 		/** It hosts apps only and takes no workspaces. */
@@ -33,7 +36,7 @@
 		trailing?: Snippet;
 	}
 
-	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, problem, hosting, hostingOnly = false, edge = false, trailing }: Props = $props();
+	let { name, kind, owner, spec, workspaces, online, lastSeen, notice, problem, warning, hosting, hostingOnly = false, edge = false, trailing }: Props = $props();
 
 	const KINDS: Record<RunnerKind, string[]> = { official: ["Official"], "official-pro": ["Official", "Pro"], org: ["Organization"], personal: ["Personal"] };
 </script>
@@ -49,6 +52,7 @@
 		</div>
 		<span class="text-small text-fg-muted">{spec}</span>
 		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}
+		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
 		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</div>
 	{#if (!hostingOnly && !edge) || workspaces > 0}<span class="text-small text-fg-muted">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>{/if}

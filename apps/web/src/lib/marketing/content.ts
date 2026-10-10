@@ -12,10 +12,11 @@ export const SITE = {
 	image: "https://useyard.app/og.png",
 };
 
-/** The header's links. No Pricing link until there is pricing. */
+/** The header's links. */
 export const NAV_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },
 	{ label: "Security", href: "/#security" },
+	{ label: "Pricing", href: "/pricing" },
 ];
 
 /** The one call to action. Yard is in early access: an admin lets each new account in. */
@@ -150,7 +151,43 @@ export const CLOSING = {
 
 export const FOOTER_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },
+	{ label: "Pricing", href: "/pricing" },
 	{ label: "Privacy", href: "/privacy" },
 	{ label: "Terms", href: "/terms" },
 	{ label: "Sign in", href: "/signin" },
 ];
+
+/** The pricing page (`/pricing`). Plans and prices come from packages/shared/src/plans.ts, sizes from sizing.ts. */
+export const PRICING = {
+	title: "Pricing: Yard is free for one person, with every feature",
+	description: "Yard runs on your own servers, so working alone is free with every feature. A team pays one flat price for the whole organization, never per seat, and people who only read are always free.",
+	lead: "Yard runs on your own servers, so working alone is free, with every feature, for as long as you use it. When you work as a team you pay one flat price for the whole organization, never per seat.",
+	/** What the plans promise, one line each under the table. */
+	promises: [
+		{ title: "One price for the whole team, not per seat", body: "A flat price per organization. Moving between plans applies at once, charged or credited for the rest of the period." },
+		{ title: "Read-only members are always free", body: "Viewers see workspaces, canvases, monitors and status pages and get alerts, on every plan, Solo included. Only people who can edit count." },
+	],
+	features: [
+		{ title: "Projects and agents", body: "Specs, plans and agents that write the code, on your own connected agent accounts." },
+		{ title: "Board", body: "Notes, files, repositories and monitors on one shared canvas." },
+		{ title: "Flows", body: "Multi-step API checks with environments, assertions and captures, run on your runner." },
+		{ title: "Cron monitors", body: "A ping URL per job; late, failed and slow runs alert you." },
+		{ title: "Insights", body: "Ask your database a question in words and get a chart. Queries run read-only on your runner." },
+		{ title: "Status pages and incidents", body: "Public pages, subscriber emails and postmortems drafted from the evidence by your own agent." },
+	],
+	server: {
+		heading: "What your server needs",
+		body: "Every agent working at the same time needs about 1 CPU and 2 GB of memory, on top of the runner itself. A laptop, a home server or any Linux server with Docker works.",
+	},
+	hosting: {
+		heading: "Hosting is separate",
+		body: "The plans never include servers. Bring your own, or run on Yard's hosted runners, a separate service billed on its own.",
+		coming: "Bring your own server: DigitalOcean and Hetzner setup coming. Connect a provider's API key and Yard creates a server of the right size for your plan and installs itself on it. You pay your provider directly.",
+	},
+	faq: [
+		{ q: "Why is Solo free?", a: "Your agents and monitors run on your hardware, and you bring your own agent accounts. We don't pay for your usage, so we don't charge for it. We charge for working together." },
+		{ q: "What happens if my team grows past its plan?", a: "Inviting another person who can edit asks for the next plan; viewers can always join. Nobody is removed and nothing is deleted: an organization with more editors than its plan includes stays readable for everyone, and its owner keeps full access until a plan fits." },
+		{ q: "Can I switch between monthly and yearly?", a: "Yes, any time, in Settings → Billing. A change applies at once and Stripe charges or credits the difference. Yearly is ten months' price for twelve." },
+		{ q: "Do monitors stop if a payment fails?", a: "No. Stripe retries a failed payment and you keep full access meanwhile. Even if a subscription ends, monitors keep running and alerting: an outage is never hidden because of billing." },
+	],
+};

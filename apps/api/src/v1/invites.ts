@@ -1,10 +1,11 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { randomToken, RequestError, sha256Hex } from "@yard/shared";
+import { randomToken, RequestError, sha256Hex, takesSeat } from "@yard/shared";
 import { AcceptedInvite, CreatedInvite, CreateInviteBody, Invite, InvitePreview, Ok } from "@yard/shared/contract";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { org, orgInvite, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { assertNotOverSeats, assertRoomForEditor } from "../lib/billing.ts";
 import { toInvite } from "../lib/dto.ts";
 import { inviteEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -28,7 +29,7 @@ export interface NewInvite {
 	orgName: string;
 	createdBy: { id: string; name: string };
 	email?: string;
-	role: "admin" | "member";
+	role: "admin" | "member" | "viewer";
 	maxUses?: number;
 	workspaceId?: string;
 	workspaceRole?: "editor" | "viewer";
@@ -36,6 +37,12 @@ export interface NewInvite {
 
 /** Creates an invite, "sends" it when it has an email, and returns the one-time URL. */
 export async function createInvite(deps: AppDeps, input: NewInvite) {
+	// Billing: an org over its seats takes no invites; one more editor needs room on the plan. Viewers are free.
+	const [target] = await deps.db.select().from(org).where(eq(org.id, input.orgId));
+	if (target) {
+		await assertNotOverSeats(deps.db, target);
+		if (takesSeat(input.role)) await assertRoomForEditor(deps.db, target, "invite");
+	}
 	const token = randomToken(32);
 	const [row] = await deps.db
 		.insert(orgInvite)
@@ -158,6 +165,8 @@ export function registerInviteRoutes(v1: App, deps: AppDeps): void {
 		const [existing] = await db.select().from(orgMember).where(and(eq(orgMember.orgId, found.org.id), eq(orgMember.userId, auth.user.id)));
 		// A link anyone can open still only lets in addresses at the organization's domains.
 		if (!existing) assertDomainAllowed(found.org.allowedEmailDomains, auth.user.email);
+		// Billing: joining as an editor needs room on the plan (checked again here: invites wait up to a week).
+		if (!existing && takesSeat(found.invite.role)) await assertRoomForEditor(db, found.org, "accept");
 		if (!existing) {
 			// Claim a use first; the guard makes two concurrent accepts of a single-use invite race safely.
 			const [claimed] = await db

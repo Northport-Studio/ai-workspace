@@ -7,7 +7,9 @@
 	import { openAccount } from "#lib/account/tabs.ts";
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
-	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, TopNav } from "@yard/shared/ui";
+	import { Avatar, Icon, Menu, MenuDivider, MenuItem, NavMenu, OverSeatsStrip, TopNav } from "@yard/shared/ui";
+	import { overSeatsText } from "#lib/state/billing.svelte.ts";
+	import { findOrgState } from "#lib/state/orgs.svelte.ts";
 	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import type { WorkspaceDto } from "#lib/state/workspace.svelte.ts";
@@ -45,6 +47,11 @@
 	let accountOpen = $state(false);
 	let accountAnchor = $state<HTMLElement | null>(null);
 	const searchKeys = $derived(formatKeys(KEYS.palette));
+
+	// Over its plan's seats: a strip under this bar on every page of the organization, workspaces included.
+	const orgState = findOrgState();
+	const billing = $derived(orgState?.billing.billing ?? null);
+	const overSeats = $derived(overSeatsText(billing, org?.name ?? orgSlug));
 
 	async function signOut() {
 		if (await auth.signOut()) await goto("/signin");
@@ -153,3 +160,6 @@
 		{/if}
 	{/snippet}
 </TopNav>
+{#if overSeats}
+	<OverSeatsStrip headline={overSeats.headline} detail={overSeats.detail} planHref={billing?.canManage ? `/${orgSlug}/settings/billing` : undefined} membersHref={billing?.canManage ? `/${orgSlug}/settings/members` : undefined} />
+{/if}

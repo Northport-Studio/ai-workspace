@@ -93,7 +93,8 @@ export const CreateInviteBody = z
 	.object({
 		/** Omit to create a link anyone with it can use. */
 		email: Email.optional(),
-		role: z.enum(["admin", "member"]).default("member"),
+		/** `viewer` reads everything and writes nothing; viewers are free on every plan, so inviting them is never limited. */
+		role: z.enum(["admin", "member", "viewer"]).default("member"),
 		maxUses: z.number().int().min(1).max(500).optional(),
 	})
 	.meta({ id: "CreateInviteBody" });

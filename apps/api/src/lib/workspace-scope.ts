@@ -7,6 +7,8 @@ import type { Db } from "../db/client.ts";
 import { canvasSheet, canvasSheetMember, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
+import { overSeatsRefusal, seatLimited } from "./billing.ts";
+import { smallestPlanFor, takesSeat } from "@yard/shared";
 import type { OrgRow } from "./scope.ts";
 
 export type WorkspaceRow = typeof workspace.$inferSelect;
@@ -25,6 +27,8 @@ export interface WorkspaceScope {
 	orgRole: OrgRole;
 	workspace: WorkspaceRow;
 	role: WorkspaceRole;
+	/** Read-only only because the org is over its plan's seats (billing): a write is `402 plan_required`, not 403. */
+	seatLimited?: boolean;
 }
 
 export type Need = "view" | "edit" | "own";
@@ -45,8 +49,12 @@ export async function workspaceAccess(db: Db, userId: string, workspaceId: strin
 		.select({ role: workspaceMember.role })
 		.from(workspaceMember)
 		.where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
-	const role = effectiveWorkspaceRole({ orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess, personalRunner: personalPolicy(row.runner), userId });
-	return role ? { workspace: row.workspace, org: row.org, orgRole, role } : null;
+	const input = { orgRole, memberRole: member?.role ?? null, orgAccess: row.workspace.orgAccess, personalRunner: personalPolicy(row.runner), userId };
+	// An org over its seats: everyone holding one but its keeper is capped at viewer (lib/billing.ts).
+	const limited = await seatLimited(db, row.org, userId, orgRole);
+	const role = effectiveWorkspaceRole({ ...input, readOnly: limited });
+	if (!role) return null;
+	return { workspace: row.workspace, org: row.org, orgRole, role, seatLimited: limited && canEditWorkspace(effectiveWorkspaceRole(input)) };
 }
 
 export type SheetRow = typeof canvasSheet.$inferSelect;
@@ -111,6 +119,7 @@ export async function requireSheet(c: Context<AppEnv>, sheetId: string, need: "v
 	const auth = requireAuth(c);
 	const access = await sheetAccess(c.get("deps").db, auth.user.id, sheetId, auth.apiKey);
 	if (!access) throw notFound("sheet_not_found");
+	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.sheetRole) : access.canManage)) throw overSeatsRefusal(access.org, smallestPlanFor(await seatCount(c, access.org.id)));
 	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this sheet.");
 	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this sheet can change it.");
 	return { auth, ...access };
@@ -127,6 +136,7 @@ export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, 
 	const auth = requireAuth(c);
 	const access = await workspaceAccess(c.get("deps").db, auth.user.id, workspaceId, auth.apiKey);
 	if (!access) throw notFound("workspace_not_found");
+	if (!satisfies(access.role, need) && access.seatLimited) throw overSeatsRefusal(access.org, smallestPlanFor(await seatCount(c, access.org.id)));
 	if (!satisfies(access.role, need)) throw new RequestError(403, "forbidden", need === "own" ? "Only workspace owners can do this." : "You have view-only access to this workspace.");
 	return { auth, ...access };
 }
@@ -138,4 +148,9 @@ export function requireLive(scope: Pick<WorkspaceScope, "workspace">, isOnline: 
 	if (ws.status !== "ready" || !ws.runnerId) throw new RequestError(409, "workspace_not_ready", "This workspace is not ready yet.");
 	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so it is read-only.");
 	return ws.runnerId;
+}
+
+async function seatCount(c: Context<AppEnv>, orgId: string): Promise<number> {
+	const rows = await c.get("deps").db.select({ role: orgMember.role }).from(orgMember).where(eq(orgMember.orgId, orgId));
+	return rows.filter((r) => takesSeat(r.role)).length;
 }

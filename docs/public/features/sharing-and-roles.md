@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-08
+updated: 2026-10-10
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/canvas/SheetAccessDialog.svelte
@@ -26,9 +26,15 @@ your role on each **workspace**.
 
 | Role | What it adds |
 | --- | --- |
+| **Viewer** | Opens every workspace they can see, its board, files, monitors and status pages, and gets alerts, read only, whatever a workspace's own settings say. Free on every plan. |
 | **Member** | Opens the workspaces shared with them and creates new ones. |
 | **Admin** | Manages members and invites, runners, repositories, storage, usage and organization API keys. Owns every workspace. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, removing admins, and deleting the organization. |
+
+Owners, admins and members can edit, so each takes a seat on the
+organization's [plan](billing.md); viewers never do. Next to each person,
+**Settings**, **Members** says **Editor** or **Viewer (free)**, and the
+role select says when a change takes or frees a seat.
 
 An organization always keeps at least one owner. To leave as the last
 owner, make someone else an owner first.
@@ -43,13 +49,15 @@ row.
 Admins invite people under **Settings**, **Members**, with **Invite
 people**:
 
-- Enter an email address, pick **Member** or **Admin**, and choose
-  **Invite**. Yard emails them a link.
+- Enter an email address, pick **Member**, **Admin** or **Viewer
+  (free)**, and choose **Invite**. Yard emails them a link.
 - **Copy invite link** makes a link anyone can use to join with the chosen
   role, for 7 days.
 
 A new link is shown once, so copy it before you close it. Pending invites
-can be revoked.
+can be revoked. When the plan has no seat left for another editor, Yard
+offers the plan that fits ("Upgrade to Team 5 (€9.99/month) to invite more
+people"); viewers can always be invited.
 
 Someone new who opens an invite creates their account from it, confirms
 their address with the emailed code and lands in the organization, without
@@ -106,7 +114,8 @@ access and their role.
 - **Invite**: enter an email address, pick **Editor** or **Viewer**, and
   choose **Invite**. Someone already in the organization gets access at
   once. Anyone else gets an invite link, shown once, that makes them a
-  member of the organization and gives them this workspace.
+  member of the organization (a viewer, when you picked **Viewer**) and
+  gives them this workspace.
 - **Roles**: change a person's role with the select on their row.
   **No access** removes their own role; they may still have access through
   the organization-wide setting, and Yard tells you when they do.

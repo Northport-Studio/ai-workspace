@@ -57,6 +57,7 @@
 	import TabBar from "../controls/TabBar.svelte";
 	import Meter from "../settings/Meter.svelte";
 	import Sparkline from "../settings/Sparkline.svelte";
+	import Icon from "../Icon.svelte";
 	import Status from "../Status.svelte";
 
 	interface Props {
@@ -90,9 +91,11 @@
 		persisted: boolean;
 		/** When it was last written there, in words: "3m ago". */
 		lastSync?: string | null;
+		/** The runner's machine is below what agents need (`belowMinimum` in sizing.ts), in words; nothing is blocked. */
+		sizeWarning?: string | null;
 	}
 
-	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, host = null, load = null, boxes = null, onlimits, readOnly = false, lag = null, persisted, lastSync = null }: Props = $props();
+	let { tab, ontab, apiMs, runnerMs, lastReply = null, replyAge = "fresh", trips = [], runner, host = null, load = null, boxes = null, onlimits, readOnly = false, lag = null, persisted, lastSync = null, sizeWarning = null }: Props = $props();
 
 	const replyTone = $derived<HealthTone>(replyAge === "late" ? "danger" : replyAge === "stale" ? "warn" : "ok");
 	const loaded = $derived(runner === "online" && !!load && load.level !== "normal");
@@ -137,6 +140,9 @@
 			{@render row("Canvas and files", readOnly ? "Read-only" : "Editable", readOnly ? "warn" : "ok")}
 			{#if lag}
 				{@render row("Lag", lag, "warn")}
+			{/if}
+			{#if sizeWarning && runner === "online"}
+				<span class="flex items-start gap-1.5 text-warn-text" data-health-size-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{sizeWarning}</span>
 			{/if}
 			{#if loaded}
 				<span class="contents" data-health-load={load?.level} data-load-source={source}>{@render row("Load", loadText(load), "warn", true)}</span>

@@ -1,11 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { isOrgAdmin, RequestError, slugify } from "@yard/shared";
+import { isOrgAdmin, RequestError, slugify, takesSeat } from "@yard/shared";
 import { CreateOrgBody, Member, Ok, Org, UpdateMemberBody, UpdateOrgBody } from "@yard/shared/contract";
 import { and, count, eq, inArray, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
 import type { Db } from "../db/client.ts";
 import { org, orgMember, runner, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { assertRoomForEditor } from "../lib/billing.ts";
 import { toMember, toOrg } from "../lib/dto.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgAdmin, requireOrgMember, requireOrgOwner } from "../lib/scope.ts";
@@ -122,6 +123,8 @@ export function registerOrgRoutes(v1: App, deps: AppDeps): void {
 		if (target.role === "owner" && role !== "owner" && (await ownerCount(db, scope.org.id)) <= 1) {
 			throw new RequestError(409, "last_owner", "An organization needs at least one owner.");
 		}
+		// Billing: a viewer who becomes an editor takes a seat, checked like an invite; an editor made a viewer frees one at once.
+		if (takesSeat(role) && !takesSeat(target.role)) await assertRoomForEditor(db, scope.org, "promote");
 		await db.update(orgMember).set({ role }).where(and(eq(orgMember.orgId, scope.org.id), eq(orgMember.userId, userId)));
 		const [row] = await db
 			.select({ userId: user.id, name: user.name, email: user.email, role: orgMember.role, createdAt: orgMember.createdAt })

@@ -33,4 +33,5 @@
 	<url><loc>https://useyard.app/signin</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
 	<url><loc>https://useyard.app/privacy</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
 	<url><loc>https://useyard.app/terms</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+	<url><loc>https://useyard.app/pricing</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
 </urlset>

@@ -10,6 +10,7 @@ export interface SettingsSection {
 export const SETTINGS_SECTIONS: SettingsSection[] = [
 	{ id: "general", label: "General" },
 	{ id: "members", label: "Members" },
+	{ id: "billing", label: "Billing" },
 	{ id: "repositories", label: "Repositories" },
 	{ id: "models", label: "Models" },
 	{ id: "integrations", label: "Integrations" },

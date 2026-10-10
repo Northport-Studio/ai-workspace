@@ -12,6 +12,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { type GithubRepoInfo, repoState, toRepo } from "../lib/repos.ts";
 import { githubOwnerLogo } from "../lib/workspace-logo.ts";
 import { requireOrgAdmin, requireOrgMember } from "../lib/scope.ts";
+import { requireOrgEditor } from "../lib/billing.ts";
 import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 
 const tags = ["repositories"];
@@ -108,7 +109,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(connect, async (c) => {
-		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const scope = await requireOrgEditor(c, c.req.valid("param").org);
 		const { fullName } = c.req.valid("json");
 		// Looked up with the caller's own token: they can only connect what they can already see.
 		const actor = await githubUsers.actor(scope.auth.user);
@@ -119,7 +120,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	v1.openapi(createNew, async (c) => {
-		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const scope = await requireOrgEditor(c, c.req.valid("param").org);
 		const body = c.req.valid("json");
 		const actor = await githubUsers.actor(scope.auth.user);
 		const installations = await db.select().from(githubInstallation).where(eq(githubInstallation.orgId, scope.org.id));

@@ -10,6 +10,7 @@ import { checkLogo, githubOwnerLogo } from "../lib/workspace-logo.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgMember } from "../lib/scope.ts";
+import { requireOrgEditor, seatLimited } from "../lib/billing.ts";
 import { personalPolicy, requireWorkspace } from "../lib/workspace-scope.ts";
 import { createInvite } from "./invites.ts";
 
@@ -70,17 +71,18 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 			(await db.select().from(workspaceMember).where(and(eq(workspaceMember.userId, scope.auth.user.id), rows.length ? inArray(workspaceMember.workspaceId, rows.map((r) => r.id)) : undefined))).map((g) => [g.workspaceId, g.role]),
 		);
 		const runners = new Map((await db.select().from(runner)).map((r) => [r.id, r]));
+		const readOnly = await seatLimited(db, scope.org, scope.auth.user.id, scope.role);
 		const out = [];
 		for (const row of rows) {
 			if ((row.status === "archived") !== wantArchived) continue;
-			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id });
+			const role = effectiveWorkspaceRole({ orgRole: scope.role, memberRole: grants.get(row.id) ?? null, orgAccess: row.orgAccess, personalRunner: personalPolicy(row.runnerId ? runners.get(row.runnerId) : null), userId: scope.auth.user.id, readOnly });
 			if (role) out.push(await workspaces.toDto(row, role, row.runnerId ? (runners.get(row.runnerId) ?? null) : null));
 		}
 		return c.json({ workspaces: out }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
-		const scope = await requireOrgMember(c, c.req.valid("param").org);
+		const scope = await requireOrgEditor(c, c.req.valid("param").org);
 		const body = c.req.valid("json");
 		const target = await workspaces.usableRunner(scope.org.id, body.runnerId, scope.auth.user.id);
 		if (!links.isOnline(target.id)) throw new RequestError(409, "runner_offline", "That runner is offline. Pick one that is online.");
@@ -307,7 +309,7 @@ export function registerWorkspaceRoutes(v1: App, deps: AppDeps): void {
 		// Bringing someone new into the org is an admin's call.
 		if (!isOrgAdmin(scope.orgRole)) throw new RequestError(403, "forbidden", "Only org admins can invite people who are not in the organization yet.");
 		await deps.limiter.hit(`invite:${scope.org.id}`, { max: 40, windowMs: 3600_000 });
-		const created = await createInvite(deps, { orgId: scope.org.id, orgName: scope.org.name, createdBy: scope.auth.user, email, role: "member", workspaceId: scope.workspace.id, workspaceRole: role });
+		const created = await createInvite(deps, { orgId: scope.org.id, orgName: scope.org.name, createdBy: scope.auth.user, email, role: role === "viewer" ? "viewer" : "member", workspaceId: scope.workspace.id, workspaceRole: role });
 		return c.json({ outcome: "invited" as const, url: created.url }, 200);
 	});
 }

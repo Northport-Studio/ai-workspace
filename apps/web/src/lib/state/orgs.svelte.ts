@@ -2,6 +2,7 @@ import { getContext, setContext } from "svelte";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { isOrgAdmin, type OrgRole } from "@yard/shared";
 import type { components } from "@yard/shared/client";
+import { BillingState } from "./billing.svelte.ts";
 import { errorText } from "./nav.ts";
 
 export type Org = components["schemas"]["Org"];
@@ -9,7 +10,7 @@ export type Member = components["schemas"]["Member"];
 export type Invite = components["schemas"]["Invite"];
 export type CreatedInvite = components["schemas"]["CreatedInvite"];
 export type OrgPatch = components["schemas"]["UpdateOrgBody"];
-export type InviteRole = "admin" | "member";
+export type InviteRole = "admin" | "member" | "viewer";
 
 /** `example.com`, as the API stores an allowed email domain: lowercase, no `@`. Null when it is not one. */
 export function emailDomain(value: string): string | null {
@@ -33,6 +34,10 @@ export class OrgState {
 	error = $state<string | null>(null);
 	/** The slug does not exist, or the caller is not a member (the API answers 404 for both). */
 	notFound = $state(false);
+	/** The code of the last failed action (`plan_required`: an invite or a role that needs a bigger plan). */
+	errorCode = $state<string | null>(null);
+	/** The plan and seats: Settings → Billing and the over-seats strip read it. */
+	readonly billing = new BillingState();
 
 	#loadSeq = 0;
 
@@ -60,6 +65,7 @@ export class OrgState {
 			this.org = org;
 			this.members = members.members;
 			this.invites = invites.invites;
+			void this.billing.load(org.id);
 		} catch (err) {
 			if (seq !== this.#loadSeq) return;
 			this.org = null;
@@ -130,6 +136,8 @@ export class OrgState {
 		return this.#run(async (org) => {
 			const member = await unwrap(api.PATCH("/v1/orgs/{org}/members/{userId}", { params: { path: { org, userId } }, body: { role } }));
 			this.members = this.members.map((m) => (m.userId === userId ? member : m));
+			// A viewer took a seat, or an editor freed one: the strip and Billing follow at once.
+			void this.billing.load(org);
 		});
 	}
 
@@ -138,6 +146,7 @@ export class OrgState {
 		return this.#run(async (org) => {
 			await unwrap(api.DELETE("/v1/orgs/{org}/members/{userId}", { params: { path: { org, userId } } }));
 			this.members = this.members.filter((m) => m.userId !== userId);
+			void this.billing.load(org);
 		});
 	}
 
@@ -146,11 +155,13 @@ export class OrgState {
 		const id = this.org?.id;
 		if (!id) return false;
 		this.error = null;
+		this.errorCode = null;
 		try {
 			await action(id);
 			return true;
 		} catch (err) {
 			this.error = errorText(err);
+			this.errorCode = err instanceof ApiRequestError ? err.code : null;
 			return false;
 		}
 	}
@@ -168,4 +179,9 @@ export function getOrgState(): OrgState {
 	const state = getContext<OrgState | undefined>(ORG_STATE);
 	if (!state) throw new Error("getOrgState() must be called under the org layout");
 	return state;
+}
+
+/** The surrounding org layout's `OrgState`, or null outside one. */
+export function findOrgState(): OrgState | null {
+	return getContext<OrgState | undefined>(ORG_STATE) ?? null;
 }

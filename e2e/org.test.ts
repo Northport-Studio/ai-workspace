@@ -324,7 +324,7 @@ describe("organization", () => {
 			await page.waitForSelector("[data-runner-command]", T);
 			await page.waitForSelector("[role='dialog'] >> text=Start build-box-02", T);
 			// The steps of the platform, and the waiting step that has seen nothing from the machine yet.
-			expect(await page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")))).toEqual(["docker", "install", "wait"]);
+			expect(await page.locator("[data-runner-step]").evaluateAll((els) => els.map((el) => el.getAttribute("data-runner-step")))).toEqual(["needs", "docker", "install", "wait"]);
 			await page.waitForSelector("[data-runner-wait='waiting'] >> text=Waiting for the installer to check the token", T);
 			for (const label of ["Terminal", "PowerShell", "CLI", "Docker Compose"]) await page.waitForSelector(`[data-runner-command] >> text="${label}"`, T);
 			// Compose: leave RUNNER_DATA_DIR unset, and what a further runner on the server needs, in one step.

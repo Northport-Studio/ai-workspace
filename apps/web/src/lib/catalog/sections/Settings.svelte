@@ -2,6 +2,10 @@
 	import { encode } from "uqr";
 	import {
 		Button,
+		OverSeatsStrip,
+		PlanPicker,
+		PlanTable,
+		SizingTable,
 		ApiKeySecret,
 		ChipListField,
 		ContainerUsageTable,
@@ -97,6 +101,17 @@
 
 	let cpus = $state<number | null>(2);
 	let memory = $state<number | null>(null);
+	// Billing: what the pricing page, Settings → Billing and the over-seats strip are made of.
+	import { euros, PLANS, SIZES } from "@yard/shared";
+	const PLAN_ROWS = PLANS.map((p) => ({ id: p.id, name: p.name, summary: p.summary, monthly: euros(p.monthlyCents), yearly: euros(p.yearlyCents), free: p.monthlyCents === 0 }));
+	const PLAN_CHOICES = [
+		{ id: "free", name: "Solo", description: "1 person: remove 2 or make them viewers first.", price: "€0", per: "", current: true, tooSmall: "1 person: remove 2 or make them viewers first." },
+		{ id: "team5", name: "Team 5", description: "Up to 5 people. Fits your 3.", price: "€99.90", per: "/ year", perMonth: "€8.32 a month" },
+		{ id: "team10", name: "Team 10", description: "Up to 10 people.", price: "€249.90", per: "/ year", perMonth: "€20.82 a month" },
+		{ id: "business", name: "Business", description: "11 people and more, no upper limit.", price: "€499.90", per: "/ year", perMonth: "€41.65 a month" },
+	];
+	let planChoice = $state("team5");
+	const SIZE_ROWS = SIZES.map((s) => ({ id: s.id, label: `${s.label}, ${s.agentsAtOnce} ${s.agentsAtOnce === 1 ? "agent" : "agents"}`, cpus: s.cpus, memoryGb: s.memoryGb, diskGb: s.diskGb, strong: s.id === "solo" }));
 </script>
 
 <Demo name="TabRail" note="the rail of a wide dialog; the strip a phone gets" column>
@@ -283,4 +298,21 @@
 <Demo name="ContainerUsageTable" note="running near a limit, stopped, direct mode (disk only), runner offline; stale" column>
 	<ContainerUsageTable rows={USAGE} label="Containers in Northport" />
 	<ContainerUsageTable rows={USAGE.slice(0, 2)} label="Containers (stale)" stale />
+</Demo>
+
+<Demo name="OverSeatsStrip" note="under the top bar of every page of an organization with more editors than its plan includes; the owner gets Choose a plan and the way to make people viewers, everyone else only the why" column>
+	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Sam and Alex can view but not change anything or run agents until a plan fits; Team 5 (€9.99/month) does. Monitors keep running and alerting." planHref="#" membersHref="#" />
+	<OverSeatsStrip headline="Northport has 3 people who can edit, and the Solo plan includes 1." detail="Until a plan fits, only Henrik can change things; you can view everything. Monitors keep running and alerting." />
+</Demo>
+
+<Demo name="PlanTable" note="the pricing page's plans: one table, Solo first" column>
+	<PlanTable plans={PLAN_ROWS} note="Prices include VAT where it applies." />
+</Demo>
+
+<Demo name="PlanPicker" note="Settings → Billing: yearly prices, the current plan too small for the editors there are, Team 5 chosen" column>
+	<div class="max-w-[640px]"><PlanPicker plans={PLAN_CHOICES} value={planChoice} onchange={(id) => (planChoice = id)} /></div>
+</Demo>
+
+<Demo name="SizingTable" note="what a runner's machine needs, from packages/shared/src/sizing.ts; the recommended size in bold" column>
+	<div class="max-w-[560px]"><SizingTable rows={SIZE_ROWS} /></div>
 </Demo>
