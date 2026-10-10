@@ -54,9 +54,11 @@ below (the number in brackets is how those checks refer to it).
 
 - **Repo block, the rest.** New repository blocks are 360×320 and show head, open pull requests, project worktrees and files. Still open: blocks made before keep sizing themselves (no file list until resized); the open pull request count is read only once someone selects the block (each read costs GitHub calls per pull request and fails for people without access), so a cheap count from the API would let it show at once.
 
+- Spec blocks (docs/public/features/canvas.md → Specs on the board), still open: a spec block cannot be copied and pasted (its connectors would have to travel with it); the opened spec on a board has no comments on passages and no `@` references to blocks, which the project's own spec pane has; a spec's pictures are copied into the project when it is made, so a picture added to the board's draft after "Write spec" was discarded is the block's own again; a project made from a spec block while the runner is offline at delete time keeps `containerId` on the block (the block then reads as a draft, and "Write spec" works again). The Add menu's tiles do not show their keys (`N`, `U`, `Shift+R` still work and are in the shortcut sheet).
+
 ### Other ways to look at a workspace
 
-- **(121)** A list view beside the canvas. An appearance setting (Account, per person, and per workspace to override) picks the main view: Canvas or Lists. Both exist at the same time and show the same document: the list view groups blocks by kind and by group (repositories, files and assets, notes, links, projects), each section filterable and collapsible; selecting items there is the same selection as on the canvas, and the chat, Create spec and Link to project work on it. Lists is the default under 900 px; the canvas stays one tap away
+- **(121)** The list view of a tab, what is left. A tab has a Canvas/List switch (List by default under 900 px, the choice kept per person per tab in the browser) with the canvas's own selection, and the Pinned page lists every pin of the workspace. Still open: a filter field per section; the choice kept on the account instead of the browser, with a per-workspace default; who changed a block last and when (a block records only who made it), which the rows would show; reordering and moving blocks between groups from the list; `Add a repository` on Pinned puts a new repository block on the first board, with no choice of board
 - **(122)** Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
 - **(123)** A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
 - **(124)** Leaving a full-screen view. The Files, Git and file views, and the expanded block, get a back button in their own header ("← Canvas") that returns to the canvas of the workspace or project they belong to. The header's "← Workspace" in a project goes, or becomes explicit ("Leave project"), so going back to a canvas never closes a project by surprise
@@ -90,16 +92,20 @@ below (the number in brackets is how those checks refer to it).
 
 Flows, cron monitors, environments, insights and alerts ported from Internalize run on the workspace's runner (`packages/monitors`, `apps/api/src/lib/monitors/`, docs/public/features/monitors.md). Still open:
 
+- Draft monitors and linked files (API, runner and `yard` done; docs/public/features/monitors.md → Drafts, Linked files): linked files are compared at the head of the workspace's copy, on the branch the workspace reads, and only when a fetch moves it or a file is linked; a copy nobody fetches is never checked. A draft made by hand through the API is not offered (the routes make live monitors). The merge queue's "merge and finish" does not close a project that still has unmerged monitors: it says so in the chat and leaves the choice to a person. Merged or turned-on monitors keep their block in the project's document. A monitor proposed in a chat while the runner is offline is drafted without a block.
 - One-shot questions (insights "ask", incident drafts) need a Claude Code account: Codex and Cursor CLIs cannot run with every tool off yet, so `askOnce` refuses them with `agent_unsupported`. Capture a no-tools run of each (`__fixtures__/`) to add them.
 - A workspace box started from an image older than runner 0.22.0 has no `/opt/yard/yard-check.js`: the runner then passes its own copy inline (`bun -e`, about 57 KB on the command line) until the box starts again from a current image.
 - File bodies (`bodyType: file`) and multipart uploads in steps; Internalize stored them in R2.
 - Runner-provided environments (values that live only on the runner, `runner_provided` in Internalize), multi-region runs, SLOs and burn rates, OpenAPI contract drift, escalation policies and on-call: out of scope for the first round.
 - Insight sources other than PostgreSQL, time-range pickers on time-series cards, and a card refined by a follow-up question (Internalize's refinement prompt).
+- Draft monitors in the web app (the Draft monitors dialog, draft blocks and "Needs you", the one Monitors list, linked files and their notice; `apps/web/src/lib/monitors/`): "Ask the agent to check" starts a message that names the monitor and the changed files, it does not attach the monitor's block as context (the monitor's page has no board selection, and the DTO does not say which block is the monitor's), so the agent reads the monitor with `yard flow show`. An opened draft is a dialog, not a panel beside the board. The Monitors list has no search by name. A flow that names variables but has no environment gets the workspace's first live environment (or a new "production") when its values are saved under "Needs you".
 - A monitor of a workspace whose runner moved keeps its history; runs recorded while the runner was offline are inconclusive, never retried later.
 - The rate limiter for pings and webhooks records each one in `auth_attempt`: fine for a few hundred pings a minute, a sliding window in memory (per process) would scale further.
 - **Canvas connectors set a flow's environment from the browser:** a new connector from an environment block to a flow block is turned into `PATCH environmentId` by a browser that has the board open (`apps/web/src/lib/canvas/monitor-blocks.svelte.ts`). An agent's `yard-canvas connect` while nobody has the board open changes nothing until someone opens it and the connector is new to them; the runner cannot call the API. Applying it on the API side (the runner reporting edge changes over the link) would make it independent of browsers.
-- Monitor blocks are not copied between workspaces (copy/paste leaves them out) and have no "Show on sheet" mirror view of their own; a project's board can hold them but they are not taken into the workspace with "Take into workspace".
-- No insight block demo data in the screenshots: an insight board needs a reachable Postgres, which the e2e stack does not start.
+- Monitor blocks are not copied between workspaces (copy/paste leaves them out) and have no "Show on sheet" mirror view of their own; a project's document can hold them; they reach the workspace through "Merge into the workspace" on the project's page.
+- No stats tab with real answers in the screenshots: a stat's query needs a reachable Postgres, which the capture and e2e stacks do not start (`e2e/stats.test.ts` runs its approve-and-run journey only with `MONITORS_PG_URL`). The catalogue shows every state of `StatBlock` on sample data.
+- Stats: a workspace's databases can be connected (the stat form, Quick start) but not listed, renamed, re-read or removed in the web app since the Insights section left Monitors; the API has the routes (`/v1/insights/sources/{id}`, `…/introspect`). Which tables and columns an agent may see is not editable in the web app either.
+- Stats: a stat block that grows (a query to approve under the last answer) can end up under the bottom bar; it is not brought into view. "Open its log" is not kept open across a reload (the log itself is).
 
 ### Status pages, the rest
 
@@ -144,6 +150,21 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - `capture --audit` takes about 70 s per process to boot its stack; on a box with 8 GB the run has to be split into batches of about six targets (`--target a,b,…`), because one process for all of them runs out of memory. A lighter stack, or one browser context per theme, would let it run as one command.
 - PDF blocks show the first page and the file size, not the page count: the count needs the file parsed.
 - `code.test.ts`'s "same keys everywhere" journey failed once in five runs (flaky: a Monaco tab not yet selected).
+
+### Prototypes, the rest
+
+- **A prototype's page opened as a page.** "Open the page" shows the page's file in Files (its source): the
+  file route serves workspace HTML as a download, sandboxed, on purpose. Showing the rendered page needs an origin of
+  its own for workspace files.
+- **A prototype with a real agent.** The first round and a refine were proven with the scripted agent only. Check
+  with Claude Code on a repository with a hosted app: the capture, the product's own styles in `assets/`, the phone
+  size, and that a refine keeps screen ids.
+- **Comments are stored on the block.** A block is replaced whole on a change, so two comments written in the same
+  instant by two people can lose one. Keep them in a list of their own in the document if that shows up.
+- **Screens picked in the list view.** A screen row of the outline (`<block>:<screen>`) selects its block; only
+  the gallery picks single screens as chat context.
+- **A prototype in a project** shows Working only while comments wait for a round; the first round there has no
+  placeholder block (the project's chat shows the work).
 
 ## From the product owner, 2026-10-04
 
@@ -341,9 +362,21 @@ what is still open.
   dropped keeps running and is picked up again when the runner is back, but
   meanwhile the chat shows it working with no progress.
 - **Chat** — renaming chats and reopening closed ones (chats per person, with tabs, are step 114; dictation, `/` commands and `@` files are step 168; several chats of one's own, closing and clearing are step 175).
-- **A closed project's own chat and files, read-only** — today a closed
-  project shows a closed state with Reopen; its chat and files are reachable
-  again only after reopening.
+- **A finished project's own chat and files, read-only** — a finished
+  project opens from Done with its spec, criteria, worktrees, context and
+  what it made, read from the archive on the runner
+  (`GET /v1/containers/{id}/archive`); its chat and its files are reachable
+  again only after reopening, and the page needs the runner online (the copy
+  in storage, `files/.archived/<slug>/.yard/snapshot.json`, is not read yet).
+- **The project page, left open** (`apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/+page.svelte`):
+  files uploaded to a project are only in its Files view (the old Context tab
+  listed them, with upload and drop); a block an agent made inside a project
+  can no longer be taken into the workspace from the page ("Take into
+  workspace" was an action on the project's board, which is gone;
+  `CanvasState.takeSelection` and the runner side are still there); a
+  finished project's pinned rows say which were left out, but the place each
+  block was on is not kept in the archive; which sections are folded is not
+  remembered across visits.
 - **File blocks that follow their file** — a block keeps pointing at a path
   after the file is moved or copied elsewhere; a `source` on file blocks
   would let moves carry the blocks with them and stop repeat copies.

@@ -119,21 +119,37 @@ Large), kept per browser.
 
 ## Project (`/c/{project}`)
 
-- Header: a "Projects" crumb (opens the Projects menu), the name and its
-  `Status`, then the branch, diff, pull request and one sentence on the state;
-  on the right "More" and the one next step ("Start work", "Answer the agent",
-  "Review changes", "Push branch", "Close project").
-- Tabs, one style, each with what it holds: Context, Spec, Progress, Files,
-  Git, Apps.
-- Context: the repositories first (mode, branch, how far ahead, pull request,
-  changes, Files and Git), "Add a repository" explaining the two modes, then
-  the blocks taken from the board. "Arrange on a board" shows them on the
-  project's own board.
-- Spec: the block editor at 18px with a 72ch measure; raw block ids show as
-  chips with the block's name.
-- Progress: the plan (a segmented bar, each phase with its commit and
-  `Status`, the current one open), beside it the acceptance criteria, the last
-  check and time.
+- One page of collapsible sections, built from the list's section
+  (`ListSection`) with `ProjectRow` rows, in a 960px column. No canvas and no
+  floating or footer action bar anywhere on the page.
+- Header: the name (renamed in place), a "Project" tag and one `Status`;
+  at the right the links Files, Git, Terminal and Apps, then "More". On a
+  phone the links are in "More".
+- Spec: title, goal, the first three criteria as read-only checkboxes, what
+  is left out ("3 more criteria and a plan in 4 steps.") and "Open the spec";
+  `CriteriaProgress` once work started. At the right of the heading, where it
+  came from ("From Dev, tab Context"). Its footer is `SpecActionBar` (flat) in
+  every state: review (Discard, Start work), working and needs input (Stop),
+  stopped (Back to draft, Mark done, Resume) and done (the `doneBar()` ladder,
+  with a conflict or open criteria as a card above it). One primary button,
+  44px; full width on a phone.
+- The opened spec (`?open=spec`): `SpecPanel` along the right of the page (the
+  whole page under 960px), the block editor at 18px with a 72ch measure, the
+  plan and progress under the text.
+- Worktrees: one row per repository: name and branch (mono), changes, the one
+  state that needs a look, the pull request, "Git". A read-only one has a
+  lock, "Read-only, on main" and "Make writable". "Add a repository" in the
+  heading.
+- Context: one row per linked block (kind tag, title, "On Dev, tab Context",
+  who and when, unlink), then "From Pinned, N items", which unfolds to the
+  pinned blocks with "Leave out" / "Include". "Add from a board" in the
+  heading.
+- Made by this project: the monitors with "Merge N into the workspace", and
+  prototypes. Not drawn while there are none.
+- A finished project: the same sections read-only, "Finished 2 days ago" as
+  its status and "Reopen" as the one primary button in the header.
+- Files, Git and Apps are views: "Project page" at the top left of their
+  toolbar row leads back.
 - Files, Git, conflicts and apps: the same tokens; code in Atkinson
   Hyperlegible Mono at 14px; diffs with +/− signs as well as colour;
   conflicts with "Keep theirs" and "Keep yours".

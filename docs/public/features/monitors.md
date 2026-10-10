@@ -1,7 +1,7 @@
 ---
 title: Monitors
 slug: features/monitors
-description: Flows that check your APIs step by step, cron monitors for scheduled jobs, environments, insights from your database and the alerts behind them, all running on your own runner.
+description: Flows that check your APIs step by step, cron monitors for scheduled jobs, environments and the alerts behind them, all running on your own runner.
 section: How-to
 group: Run a project
 order: 20
@@ -28,6 +28,7 @@ covers:
   - packages/shared/ui/canvas/CronBlock.svelte
   - packages/shared/ui/canvas/InsightBlock.svelte
   - packages/shared/ui/canvas/EnvironmentBlock.svelte
+  - apps/api/src/lib/chat/prompt.ts
 ---
 
 A workspace's **monitors** watch what your projects build once it runs:
@@ -38,13 +39,13 @@ A workspace's **monitors** watch what your projects build once it runs:
   late, failed or stuck.
 - **Environments** hold the values flows use, such as `HOST`, with secrets
   sealed.
-- **Insights** turn a question about your database into a chart that refreshes
-  by itself.
 
 Monitors belong to a workspace and run on **its runner**, in the same box as
 its agents: requests to your services and queries to your database come from
-your machine, never from Yard's servers. Open them from the **Monitors** tab
-next to Board and Files, put them on the board, or let an agent build them.
+your machine, never from Yard's servers. The usual way to get them is to ask
+for them on a board: the agent drafts them from your repositories, and
+nothing runs until you turn a draft on. **Monitors** in the sidebar lists
+what runs and what waits for you.
 
 ## Flows {#flows}
 
@@ -122,19 +123,10 @@ usual (with enough history) is flagged **slow**.
 
 ## Insights {#insights}
 
-Connect a PostgreSQL database (Monitors → Insights → Sources), read its tables,
-and choose which tables and columns may be used. Then ask a board a question.
-**Your own agent account** (Claude Code) writes one SQL query for it, with its
-tools off: Yard stores no model keys and needs no other AI service. Yard
-accepts only a single `SELECT` (or `WITH … SELECT`); anything else, such as a
-`DELETE`, is refused before it reaches the database. The query runs in the
-workspace's box, in a read-only transaction with a 60-second limit and at most
-10 000 rows, and becomes a card: a number, a table, a line or a bar chart.
-Boards refresh on their own every so many minutes and keep the last 50
-results per card.
-
-Certificates are verified when the source requires TLS, unless you allow a
-self-signed one. On official runners a source on a private address is refused.
+Insights are no longer part of Monitors. A question to your database is now a
+**stat**, a block on any board: an agent writes one read-only query, you
+approve it, and the block shows the answer. Every insight board from before
+is a tab of the board "Stats". See [Stats](stats.md).
 
 ## Alerts {#alerts}
 
@@ -153,48 +145,138 @@ sent over https to public addresses only.
 
 ## The Monitors view {#view}
 
-**Monitors** is the third view tab of a workspace, after Board and Files
-(key `3`, or **Go to monitors** in the command palette). Its row has a
-switcher for **Flows**, **Cron**, **Insights**, **Environments** and
-**Alerts**, and the one button that makes something new in that section; on a
-phone the view tabs are icons and the switcher is a menu. A link can name a
-section: `…/monitors?section=cron`.
+**Monitors** is a place in the workspace's sidebar (key `4`, or **Go to
+monitors** in the command palette). Beside it the sidebar says how many
+monitors wait for you: drafts on boards and monitors a project has not
+merged. The page is one list:
 
-- **Flows** lists each flow with its status in words (Passing, Failing,
-  Paused, Inconclusive, Not run yet), schedule, environment, the last runs as
-  bars, response times as a line and when it last ran, with **Run** (or
-  **Resume** for a paused schedule). Filter by All, Failing or Paused, or find
-  one by name. **Import** reads steps from curl, Postman or OpenAPI.
-- **The flow editor** has the steps on the left (with the recent runs under
-  them), the open step in the middle with its tabs **Request**, **Checks**,
-  **Captures** and **Execution**, and the step's last answer on the right, its
-  body as a tree. Typing `{{` in a URL, header or body offers the
-  environment's variables (a secret says so, not its value), earlier captures
-  and steps. Edits save themselves a moment after you stop typing. The row has
-  the flow's environment, schedule and alerts, **…** (rename, pause, delete)
-  and **Run flow**; **← Flows** goes back to the list. A run opens on its own
-  page from the list of runs.
+- **Drafts on boards**: one row per board tab that has drafts, with how many
+  there are of each kind and how many are ready, **Open board**, and
+  **Turn on N** for the ready ones.
+- **Waiting in projects**: one row per project with monitors it has not
+  merged, with **Open project** and **Merge N**.
+- **Running**: every flow and cron monitor that is turned on. A flow says its
+  status in words (Passing, Failing, Paused, Inconclusive, Not run yet), its
+  schedule and environment, when it last ran, its last runs as bars, and has
+  **Run now**. A cron monitor says its schedule and when its job last ran and
+  how long it took. A monitor whose linked files changed says so in a blue
+  chip.
+- **Environments**: each environment's variables, edited in place, and its
+  linked files.
+- **Alerts, status pages and incidents**: the channels (with **Send test**),
+  the recent alerts and how long runs are kept, the status pages and their
+  incidents.
+
+**Running**, **Failing** and **Drafts** at the top narrow the list to what
+runs, what is failing, or what waits to be turned on or merged. Links from
+before still work: `…/monitors?section=cron` opens Running,
+`?section=environments` and `?section=alerts` open those sections.
+
+**New monitor** opens **Draft monitors**: tick the repositories, what to look
+for (API routes and OpenAPI documents as flows, scheduled jobs as cron
+monitors, env example files as environments), the board tab the drafts go on,
+and one optional line. The workspace's agent reads the code and puts the
+drafts on that tab; see [Drafts](#drafts). **Set one up by hand** in the same
+dialog makes a flow (also from curl, Postman or OpenAPI), a cron monitor or
+an environment that runs at once.
+
+- **A flow's page** has **Edit steps** and **Run now** in its title bar at
+  every width. Under it: the notice when a linked file changed, its
+  [linked files](#linked-files), its steps with each step's last result (live
+  while it runs), and the last runs with **Last run** (when, and how long it
+  took), the schedule, the environment and the board tab its block is on. A
+  draft says so, and which values it needs before it can run.
+- **The flow editor** (**Edit steps**) has the steps on the left (with the
+  recent runs under them), the open step in the middle with its tabs
+  **Request**, **Checks**, **Captures** and **Execution**, and the step's last
+  answer on the right, its body as a tree. Typing `{{` in a URL, header or
+  body offers the environment's variables (a secret says so, not its value),
+  earlier captures and steps. Edits save themselves a moment after you stop
+  typing. The row has the flow's environment, schedule and alerts, **…**
+  (rename, pause, delete) and **Run flow**. A run opens on its own page from
+  the list of runs.
 - **A cron monitor** shows its executions as bars, their runtime as a line
   with slow ones marked, the ping URL with **Copy** and snippets for curl,
-  crontab, Node and Python, and its schedule.
-- **An insight board** takes a question at the top (**Ask**) and shows each
-  answer as a card: a number with its trend, a line, bars or a table, with the
-  query under it. **Change card** shows it another way, moves or removes it.
-- **Environments** edits each environment's variables in place; **Alerts**
-  lists the channels (with **Send test**), the recent alerts and how long runs
-  are kept.
+  crontab, Node and Python, its schedule with when the job last ran, and its
+  linked files.
+
+## Drafts {#drafts}
+
+A monitor you make by hand runs at once. One an agent makes for you starts as
+a **draft**: it does not run on a schedule, sends no alerts, and has no ping
+or webhook URL until you turn it on.
+
+- **On a board.** Asked to draft monitors, the workspace's agent reads your
+  repositories and puts each draft on the tab you asked from, connected by a
+  thin line to the repository it was written from. A draft says **Ready**, or
+  which values it still needs: the `{{env.NAME}}` variables its steps use
+  that its environment does not set, and for an environment its variables
+  without a value. An agent never writes a secret into a draft: the variable
+  is named, and you give its value under **Needs you**, where it is sealed
+  like any other secret. **Turn on** makes one draft live; a tab with several
+  turns on all the ready ones at once.
+- **In a project.** A flow, cron monitor or environment that a project's
+  agent creates is always a draft of that project and is listed under
+  **Made by this project**. **Merge into the workspace** turns the ready ones
+  on and puts their blocks on a board tab: the one the project was made from,
+  or another you pick. The ones that still need values stay in the project.
+  Closing or deleting a project that still has unmerged monitors asks whether
+  to merge them or delete them with it.
+- **A monitor suggested in the chat** arrives the same way: confirming its
+  card puts a draft on the tab the chat is on.
+
+A draft can be run by hand once no value is missing, to see what it does
+before it is turned on; such a run never alerts.
+
+**Run now** works for a live flow, a paused one and a ready draft. A run by
+hand of a live flow counts like a scheduled one (its status, its history, its
+alerts) and leaves the schedule where it was.
+
+## Linked files {#linked-files}
+
+A monitor remembers the repository files it was written from, across
+repositories. Agents record them when they write a monitor; you add or remove
+one under **Linked files**. When a fetch brings new commits to the
+workspace's copy of a repository, Yard compares each linked file with the
+version the monitor was written from. A file that changed, or was deleted or
+moved, shows a notice on the monitor: which file, who changed it and in which
+commit. That is all it does: a changed file never changes the monitor's
+status, stops it or sends an alert.
+
+**Still correct** removes the notice until the file changes again. **Ask the
+agent to check** opens the chat with the monitor and the changes; when the
+agent changes the steps and you agree, the notice goes too. Checking linked
+files needs a runner on 0.23.0 or newer.
 
 ## On the canvas {#canvas}
 
-**Add** on the board has **Flow…**, **Cron monitor…**, **Insight…** and
-**Environment…**: pick one of the workspace's, or name a new one and it is
-created. A flow block shows its steps as a pipeline with each step's last
+**Add**, then **Monitor** on a board opens **Draft monitors** for that tab;
+so does **Draft monitors** in the **…** menu of a selection of repository
+blocks, with those repositories ticked. Under the Monitor tile, **Flow**,
+**Cron monitor** and **Environment** put one of the workspace's on the board,
+or make a new one by hand.
+
+A draft's block has a dashed border and the word **Draft**, says what it is
+and which files it came from (or the project that made it), and ends with
+**Ready** and **Turn on**, or **Needs 2 values** and **Open**. **Open** shows
+the draft's steps, schedule and linked files with **Needs you** beside them:
+one field per missing value (a secret is typed into a password field and is
+never shown again), and **Save and run once**. A tab with drafts has one line
+above it: how many there are, how many are ready, and **Turn on N ready**.
+The line is above the tab's list view too.
+
+A running flow block shows its steps as a pipeline with each step's last
 result, live while it runs, with **Run now**, the environment it runs in and
-**Open editor**; an environment block edits its variables in place, secrets
-shown as set. A connector from an environment block to a flow block sets the
-flow's environment, and changing it on the block redraws the connector.
-Deleting a monitor block asks whether the monitor goes too. Frames carry no
-meaning for monitors. See [the board](canvas.md#monitors-on-the-board).
+**Open**. A running cron block says when its job last ran and how long it
+took ("Last ran Monday 08:00, 2 min"), or "Has not run yet"; the same line is
+on its row in the tab's list. An environment block edits its variables in
+place, secrets shown as set. A block whose monitor's linked files changed
+says "2 linked files changed" in blue, with **Review**. A connector from an
+environment block to a flow block sets the flow's environment, and changing
+it on the block redraws the connector; the thin lines from a monitor to its
+repositories only say where it came from. Deleting a monitor block asks
+whether the monitor goes too. Frames carry no meaning for monitors. See
+[the board](canvas.md#monitors-on-the-board).
 
 ## With agents {#agents}
 
@@ -202,7 +284,10 @@ In a terminal or an agent's turn, `yard flow`, `yard cron`, `yard env` and
 `yard insight` work with the workspace's monitors (see the
 [CLI reference](../reference/cli.md)): an agent can write a flow, run it, read
 why a step failed, fix it and run it again in one turn, and put it on the
-board with `yard-canvas monitor <id>`. When you ask for suggestions instead,
-it proposes monitors as cards in the chat; nothing is created until you press
-**Create** on one. A monitor block you select as context gives the agent its
+board with `yard-canvas monitor <id>`. With `--draft` it makes a
+[draft](#drafts) on the board instead, and in a project's box what it makes
+is always a draft of the project. `--source <repo>:<path>` records a file the
+monitor was written from. When you ask for suggestions instead, it proposes
+monitors as cards in the chat; nothing exists until you confirm one, and
+what then exists is a draft on the tab the chat is on. A monitor block you select as context gives the agent its
 definition and its last failure.
