@@ -25,6 +25,7 @@
 	import Status from "../Status.svelte";
 	import ComposerSuggest from "./ComposerSuggest.svelte";
 	import DictationButton from "./DictationButton.svelte";
+	import UsageMeter, { type UsageTotals, type UsageWindow } from "./UsageMeter.svelte";
 	import { applySuggestion, suggestionsFor, type ComposerCommand, type ComposerSuggestion } from "./composer-assist.ts";
 
 	interface Props {
@@ -73,6 +74,8 @@
 		rows?: number;
 		/** Focus the text box when it appears (the first field of a dialog). */
 		autofocus?: boolean;
+		/** What the conversation used and the plan limits, as a ring before the send buttons; left out, there is none. */
+		usage?: { totals: UsageTotals | null; windows?: UsageWindow[]; observedAt?: string | null; now: number; open: boolean; ontoggle: (open: boolean) => void };
 	}
 
 	let {
@@ -102,6 +105,7 @@
 		sendLabel = "Send",
 		rows = 3,
 		autofocus = false,
+		usage,
 	}: Props = $props();
 
 	// 16px × 1.5 line height, plus 10px + 4px padding.
@@ -330,7 +334,8 @@
 			</ul>
 		{/if}
 
-		<div class="flex flex-none items-center gap-1.5 p-1.5" data-composer-toolbar>
+		<!-- The buttons follow the box's own width, not the window's: a narrow chat panel on a wide screen shortens them too. -->
+		<div class="@container flex flex-none items-center gap-1.5 p-1.5" data-composer-toolbar>
 			{#if modelLabel !== undefined && onpickmodel}
 				<button
 					type="button"
@@ -358,6 +363,7 @@
 			<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" onchange={picked} />
 			{#if dictation}<DictationButton listening={dictation.listening} supported={dictation.supported} busy={dictation.busy} {disabled} onclick={dictation.ontoggle} />{/if}
 			<div class="flex-1"></div>
+			{#if usage}<UsageMeter totals={usage.totals} windows={usage.windows} observedAt={usage.observedAt} now={usage.now} open={usage.open} ontoggle={usage.ontoggle} placement="top-end" />{/if}
 			{#if working}
 				{#if canSend && onsteer}
 					<button
@@ -365,9 +371,9 @@
 						onclick={onsteer}
 						aria-label="Steer"
 						title="Push into the running turn: the agent reads it at its next step (⌘/Ctrl+Enter)"
-						class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover max-sm:px-2"
+						class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover @max-sm:px-2"
 					>
-						<Icon name="steer" size={16} class="sm:hidden" /><span class="max-sm:hidden">Steer</span>
+						<Icon name="steer" size={16} class="@sm:hidden" /><span class="@max-sm:hidden">Steer</span>
 					</button>
 				{/if}
 				{#if canSend}
@@ -376,17 +382,17 @@
 						onclick={onsend}
 						aria-label="Queue"
 						title="Queue this message to send when the turn ends"
-						class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover max-sm:px-2"
+						class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover @max-sm:px-2"
 					>
-						<Icon name="send" size={16} class="sm:hidden" /><span class="max-sm:hidden">Queue</span>
+						<Icon name="send" size={16} class="@sm:hidden" /><span class="@max-sm:hidden">Queue</span>
 					</button>
 				{/if}
 				<button
 					type="button"
 					onclick={onstop}
-					class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg"
+					class="flex h-8 flex-none items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg @max-xs:px-2"
 				>
-					<Icon name="stop" size={16} />Stop
+					<Icon name="stop" size={16} /><span class="@max-xs:sr-only">Stop</span>
 				</button>
 			{:else}
 				<button

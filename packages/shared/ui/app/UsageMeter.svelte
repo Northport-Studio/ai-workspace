@@ -29,7 +29,7 @@
 		return usd > 0 && usd < 0.01 ? "<$0.01" : `$${usd.toFixed(2)}`;
 	}
 
-	/** The short name of a window in the pill, and the long one in the popover. */
+	/** The short name of a window in the ring's label, and the long one in the popover. */
 	export function windowName(kind: string): { short: string; long: string } {
 		if (kind === "five_hour") return { short: "5h", long: "5-hour window" };
 		if (kind === "weekly") return { short: "wk", long: "Weekly" };
@@ -61,8 +61,8 @@
 </script>
 
 <script lang="ts">
+	import type { Placement } from "../anchor.ts";
 	import { cx } from "../cx.ts";
-	import Icon from "../Icon.svelte";
 	import Popover from "../controls/Popover.svelte";
 	import Meter from "../settings/Meter.svelte";
 
@@ -78,9 +78,11 @@
 		/** The popover with the details is open. */
 		open: boolean;
 		ontoggle: (open: boolean) => void;
+		/** Where the details open from the ring: below it by default, above it in a composer. */
+		placement?: Placement;
 	}
 
-	let { totals, windows = [], observedAt = null, now, open, ontoggle }: Props = $props();
+	let { totals, windows = [], observedAt = null, now, open, ontoggle, placement = "bottom-end" }: Props = $props();
 
 	let anchor = $state<HTMLButtonElement | null>(null);
 
@@ -92,8 +94,11 @@
 	const percent = (w: UsageWindow) => (w.status === "rejected" && w.usedPercent === null ? "100%" : `${Math.round(w.usedPercent ?? 0)}%`);
 	const usageText = $derived(totals && totals.turns > 0 ? [`${tokensText(tokens)} tokens`, totals.costUsd !== null ? costText(totals.costUsd) : null].filter(Boolean).join(", ") : "");
 	const fullText = $derived([usageText, ...shown.map((w) => `${windowName(w.kind).short} ${percent(w)}`)].filter(Boolean).join(", "));
-	/** The pill is narrow: the windows when there are some (what runs out), else tokens and cost. */
-	const pillText = $derived(shown.length ? shown.map((w) => `${windowName(w.kind).short} ${percent(w)}`).join(", ") : [totals ? `${tokensText(tokens)} tokens` : null, totals?.costUsd != null ? costText(totals.costUsd) : null].filter(Boolean).join(", "));
+	/** How full the ring is, 0 to 100: the most constrained window (what runs out first), full once one is used up. Empty without windows. */
+	const ring = $derived(level === "rejected" ? 100 : Math.round(Math.min(100, Math.max(0, ...shown.map((w) => w.usedPercent ?? 0)))));
+	// The ring on a 20-unit grid: its radius and the length of the whole circle.
+	const RADIUS = 7.5;
+	const AROUND = 2 * Math.PI * RADIUS;
 	const KINDS: { key: keyof UsageTotals; label: string }[] = [
 		{ key: "inputTokens", label: "Input" },
 		{ key: "outputTokens", label: "Output" },
@@ -107,22 +112,28 @@
 		bind:this={anchor}
 		type="button"
 		class={cx(
-			"flex h-7 min-w-0 flex-none cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control border px-2 text-small tabular-nums transition-colors duration-150",
-			level === "rejected" ? "border-danger bg-danger-bg text-danger-text" : level === "high" ? "border-warn bg-warn-bg text-warn-text" : "border-line bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+			"grid size-8 flex-none cursor-pointer place-items-center rounded-full border-none bg-transparent transition-colors duration-150",
+			level === "rejected" ? "text-danger-text hover:bg-danger-bg" : level === "high" ? "text-warn-text hover:bg-warn-bg" : "text-fg-muted hover:bg-surface-hover hover:text-fg",
 		)}
 		aria-label={`AI usage: ${fullText}`}
 		aria-expanded={open}
 		title={fullText}
 		data-usage-meter={level}
+		data-usage-percent={ring}
 		onclick={() => ontoggle(!open)}
 	>
-		{#if level !== "ok"}<Icon name={level === "rejected" ? "x-circle" : "alert"} size={14} class="flex-none" />{/if}
-		<span class="truncate">{pillText}</span>
+		<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke-width="2.5" aria-hidden="true">
+			<circle cx="10" cy="10" r={RADIUS} class="stroke-line-strong" />
+			{#if ring > 0}
+				<!-- Starts at twelve o'clock and runs clockwise. -->
+				<circle cx="10" cy="10" r={RADIUS} stroke="currentColor" stroke-linecap="round" stroke-dasharray="{(AROUND * ring) / 100} {AROUND}" transform="rotate(-90 10 10)" />
+			{/if}
+		</svg>
 	</button>
 {/if}
 
 {#if open && !hidden}
-	<Popover {anchor} placement="bottom-end" width={264} label="AI usage" onclose={() => ontoggle(false)}>
+	<Popover {anchor} {placement} width={264} label="AI usage" onclose={() => ontoggle(false)}>
 		<div class="flex flex-col gap-2.5 text-small text-fg-muted" data-usage-details>
 			{#if shown.length}
 				<div class="flex flex-col gap-[8px]" data-usage-limits>

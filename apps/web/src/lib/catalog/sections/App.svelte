@@ -640,7 +640,7 @@
 	</div>
 </Demo>
 
-<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; Queue, Steer (⌘/Ctrl+Enter) and Stop while working; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
+<Demo name="Composer" note="Enter sends, Shift+Enter newline; paste or drop files; / for commands, @ for files, the mic dictates; the usage ring (first one) before the send buttons, when the caller passes usage; Queue, Steer (⌘/Ctrl+Enter) and Stop while working, shortened to icons when the box is narrow; Steer on a queued message pushes it into the running turn; Clear all with two or more queued; disabled">
 	<div class="flex w-[340px] flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]">
 		<Composer
 			value={draft}
@@ -663,6 +663,7 @@
 			files={demoFiles}
 			onmention={(path) => (attachments = [...attachments, { id: `f${++nextId}`, name: path.split("/").pop()! }])}
 			dictation={{ listening, supported: true, ontoggle: () => (listening = !listening) }}
+			usage={{ totals: usageTotals, windows: usageWindows(42, 18), observedAt: "2026-10-05T12:17:00Z", now: usageNow, open: usageOpen === "composer", ontoggle: (open) => (usageOpen = open ? "composer" : null) }}
 		/>
 		<div class="flex items-center gap-[8px]">
 			<Button size="sm" variant="secondary" onclick={() => (working = !working)}>{working ? "Agent: working" : "Agent: idle"}</Button>
@@ -795,7 +796,7 @@
 	</div>
 </Demo>
 
-<Demo name="UsageMeter" note="in the chat header: what the conversation used, and the 5-hour and weekly windows of the owner's agent account when it reports them (Claude subscriptions). Accent above 80%, red once a window is used up. Press one for the details.">
+<Demo name="UsageMeter" note="a ring in the chat's composer: it fills with the most constrained window of the owner's agent account (5-hour, weekly) when it reports them (Claude subscriptions), and stays an empty track with tokens and cost only. Yellow above 80%, red once a window is used up. Press one for the details: the windows, their reset times and what the conversation used.">
 	{#snippet children(theme)}
 		<div class="flex min-w-0 max-w-full flex-col gap-[10px] self-start">
 			{#each [{ id: "tokens", label: "API key, Codex, Cursor: tokens and cost only", windows: [] }, { id: "ok", label: "Claude subscription", windows: usageWindows(42, 18) }, { id: "high", label: "above 80%", windows: usageWindows(86, 61) }, { id: "rejected", label: "window used up", windows: usageWindows(100, 74, true) }] as entry (entry.id)}
