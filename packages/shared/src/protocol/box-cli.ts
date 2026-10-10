@@ -137,6 +137,11 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("monitors.env.list") }),
 	/** Sets a variable; a secret's value is never shown again. The environment is created when `create` is set. */
 	z.object({ op: z.literal("monitors.env.set"), environment: z.string().min(1).max(64), name: EnvVarName, value: z.string().max(10_000), secret: z.boolean().optional(), create: z.boolean().optional() }),
+	/** `yard incident …`: the workspace's incidents (status pages), an update, and an AI postmortem draft for review. */
+	z.object({ op: z.literal("incidents.list") }),
+	z.object({ op: z.literal("incidents.show"), id: z.string().max(64) }),
+	z.object({ op: z.literal("incidents.update"), id: z.string().max(64), status: z.enum(["investigating", "identified", "monitoring", "resolved"]), body: z.string().trim().min(1).max(10_000) }),
+	z.object({ op: z.literal("incidents.postmortem"), id: z.string().max(64), kind: z.enum(["brief", "postmortem"]).optional(), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("insights.list") }),
 	z.object({ op: z.literal("insights.ask"), board: z.string().max(64), question: z.string().trim().min(3).max(1000), job: z.string().uuid().optional() }),
 	z.object({ op: z.literal("tests.compare"), project: Slug.optional(), repo: RepoSlug, cached: z.boolean().optional(), criterion: z.string().min(1).max(1000).optional(), job: z.string().uuid().optional() }),

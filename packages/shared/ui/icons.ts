@@ -99,6 +99,7 @@ export const ICONS = {
 	"square-dashed": `<path d="M5 3a2 2 0 0 0-2 2"/> <path d="M19 3a2 2 0 0 1 2 2"/> <path d="M21 19a2 2 0 0 1-2 2"/> <path d="M5 21a2 2 0 0 1-2-2"/> <path d="M9 3h1"/> <path d="M9 21h1"/> <path d="M14 3h1"/> <path d="M14 21h1"/> <path d="M3 9v1"/> <path d="M21 9v1"/> <path d="M3 14v1"/> <path d="M21 14v1"/>`,
 	list: `<path d="M3 12h.01"/> <path d="M3 18h.01"/> <path d="M3 6h.01"/> <path d="M8 12h13"/> <path d="M8 18h13"/> <path d="M8 6h13"/>`,
 	ban: `<circle cx="12" cy="12" r="10"/> <path d="m4.9 4.9 14.2 14.2"/>`,
+	activity: `<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>`,
 } as const;
 
 export type IconName = keyof typeof ICONS;

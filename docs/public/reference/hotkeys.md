@@ -4,7 +4,7 @@ slug: reference/hotkeys
 description: Every keyboard shortcut in Yard, in a workspace, on the board, in notes and specs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/hotkeys.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
@@ -46,7 +46,7 @@ between the views of the page.
 
 | Keys | What they do |
 | --- | --- |
-| `1` `2` | Workspace: Board, Files. |
+| `1` `2` `3` | Workspace: Board, Files, Monitors. |
 | `1` `2` `3` `4` | Project: the first four tabs, Context, Spec, Progress and Files. |
 
 ## On the board

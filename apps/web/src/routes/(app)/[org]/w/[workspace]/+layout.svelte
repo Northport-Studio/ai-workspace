@@ -117,7 +117,7 @@
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
 	$effect(() => {
-		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : place === "board" || place === "files" ? workspaceTabs(viewBase, session?.sheetId ?? null) : [];
+		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : place === "board" || place === "files" || place === "monitors" ? workspaceTabs(viewBase, session?.sheetId ?? null) : [];
 	});
 	// Untracked: registering reads the table of keys it changes.
 	$effect(() => untrack(() => viewSwitch.bindKeys()));
@@ -127,7 +127,10 @@
 
 	// ── The frame: the projects sidebar beside the page, the bottom bar under it, the chat docked on that bar ──
 	const path = $derived(page.url.pathname.replace(/\/$/, ""));
-	const place = $derived<"board" | "files" | "project" | "other">(containerSlug ? "project" : path === viewBase ? "board" : path === `${viewBase}/files` ? "files" : "other");
+	// The Monitors view and everything under it (a flow's editor, a run, a cron monitor, an insight board) is one place.
+	const place = $derived<"board" | "files" | "monitors" | "project" | "other">(
+		containerSlug ? "project" : path === viewBase ? "board" : path === `${viewBase}/files` ? "files" : path === `${viewBase}/monitors` || path.startsWith(`${viewBase}/monitors/`) ? "monitors" : "other",
+	);
 	// One setting for every page: collapsed beside a project, it is collapsed on the board and the files too.
 	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
 	/** A narrow window has no room for the panel or its rail: the projects are a drawer from the top bar. */
@@ -141,7 +144,7 @@
 	});
 	/** The workspace's view and board on screen, for the sidebar's Workspace row to come back to. */
 	$effect(() => {
-		const href = place === "board" ? (session?.sheetId ? `${viewBase}?sheet=${encodeURIComponent(session.sheetId)}` : viewBase) : place === "files" ? `${viewBase}/files` : null;
+		const href = place === "board" ? (session?.sheetId ? `${viewBase}?sheet=${encodeURIComponent(session.sheetId)}` : viewBase) : place === "files" ? `${viewBase}/files` : place === "monitors" ? `${viewBase}/monitors` : null;
 		if (href && session) untrack(() => (session!.workspaceHref = href));
 	});
 	const workspaceHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
@@ -306,7 +309,7 @@
 			<div class="relative flex min-h-0 flex-1">
 				<!-- Beside the page on every page, so going from the board to a project and back changes only what is right of it. -->
 				{#if !settingUp && !drawerMode}
-					<ContainersSidebar {session} open={projectsOpen} place="beside" {workspaceHref} onWorkspace={place === "board" || place === "files"} ontoggle={(open) => layout.setSidebar(open)} />
+					<ContainersSidebar {session} open={projectsOpen} place="beside" {workspaceHref} onWorkspace={place === "board" || place === "files" || place === "monitors"} ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
@@ -357,7 +360,7 @@
 
 			{#if drawerMode && layout.drawer && !settingUp}
 				<Drawer label="Projects" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
-					<ContainersSidebar {session} open place="drawer" {workspaceHref} onWorkspace={place === "board" || place === "files"} ontoggle={(open) => (layout.drawer = open)}>
+					<ContainersSidebar {session} open place="drawer" {workspaceHref} onWorkspace={place === "board" || place === "files" || place === "monitors"} ontoggle={(open) => (layout.drawer = open)}>
 						{#snippet header()}
 							<!-- A phone's top bar has room for the workspace switcher only: the organization is here. -->
 							<a href="/{orgSlug}" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-surface-hover" data-drawer-org>

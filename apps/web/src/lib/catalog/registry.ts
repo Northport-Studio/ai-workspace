@@ -18,6 +18,10 @@ import { covers as primitivesCovers } from "./sections/primitives.covers.ts";
 import Settings from "./sections/Settings.svelte";
 import { covers as settingsCovers } from "./sections/settings.covers.ts";
 import Tokens from "./sections/Tokens.svelte";
+import Monitors from "./sections/Monitors.svelte";
+import { covers as monitorsCovers } from "./sections/monitors.covers.ts";
+import StatusSection from "./sections/Status.svelte";
+import { covers as statusCovers } from "./sections/status.covers.ts";
 
 export interface CatalogSection {
 	id: string;
@@ -39,4 +43,6 @@ export const CATALOG: CatalogSection[] = [
 	{ id: "conflicts", title: "Conflicts", blurb: "Two changes to one file that could not be merged: the list, a clash shown against where both started, and pictures side by side.", component: Conflicts, covers: conflictsCovers },
 	{ id: "settings", title: "Settings", blurb: "The workspace settings dialog: its tab rail, live usage (tiles, meters, sparklines, the storage bar), limits, the process table and project rows.", component: Settings, covers: settingsCovers },
 	{ id: "apps", title: "Apps", blurb: "A project's apps on a runner with hosting: a row per app, its logs, the data browser and env values.", component: Apps, covers: appsCovers },
+	{ id: "monitors", title: "Monitors", blurb: "Flows, cron monitors, insights and environments: the flow editor's parts, a run's steps, ping snippets, charts and the monitor blocks of the board.", component: Monitors, covers: monitorsCovers },
+	{ id: "status", title: "Status pages", blurb: "The public status page: the overall banner, a component with its 90 days of checks, incidents and maintenance.", component: StatusSection, covers: statusCovers },
 ];

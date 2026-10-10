@@ -192,6 +192,8 @@ export interface CanvasHost {
 	dropFile?(payload: string, at: { x: number; y: number }): void;
 	/** "Open in Files" on an image or file block: shows the file (a path under this canvas's directory) in the Files view. */
 	openFile?(path: string): void;
+	/** The workspace's Monitors view (`/<org>/w/<workspace>/monitors`): a monitor block opens what it stands for under it. */
+	readonly monitorsHref?: string;
 	/** What a chat-log block shows: the container's chat, also after the container is gone. Null while unknown. */
 	chatLog?(containerId: string): { messages: number; last: { role: string; text: string }[]; deleted: boolean } | null;
 	/**

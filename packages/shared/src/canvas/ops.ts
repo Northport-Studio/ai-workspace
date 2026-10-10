@@ -343,7 +343,7 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 }
 
 /** Height to assume for a block that sizes itself to its content. */
-const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 240, link: 90, file: 90, chatlog: 110, setup: 220, tree: 240 };
+const ASSUMED_HEIGHT: Partial<Record<Block["type"], number>> = { note: 220, image: 200, code: 220, repo: 240, link: 90, file: 90, chatlog: 110, setup: 220, tree: 240, flow: 300, cron: 200, insight: 220, environment: 220 };
 /** A better guess at the height of a block that sizes itself, where the caller knows one (a note's text). Undefined: use the assumed height. */
 export type MeasureBlock = (b: Block) => number | undefined;
 export function heightOf(b: Block, measure?: MeasureBlock): number {

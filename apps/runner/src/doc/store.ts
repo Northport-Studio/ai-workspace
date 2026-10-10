@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { addBlock, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, isGroupable, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
+import { addBlock, arrange, arrangeTree, Block, type BlockOf, keepFolds, type Outline, parseOutline, treeHeightFor, treeSize, boxOf, CanvasSettings, type CanvasSnapshot, blocksMap, clampSize, codeHeightFor, connectBlocks, DEFAULT_WIDTH, Edge, edgesMap, getBlock, groupBlocks, groupSize, heightOf, isGroupable, isMonitorBlock, monitorBlockTypeOf, monitorIdOf, moveBlocks, moveIntoContext, moveOutOfContext, docIds, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, placeNew, readBlocks, readEdges, readSettings, setLayout, settingsMap, SPEC_FRAGMENT, spotBeside, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, type ProjectProgress } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -610,7 +610,28 @@ export class DocStore {
 				return this.layout(entry, req.data);
 			case "tree":
 				return this.tree(entry, req.data);
+			case "monitor":
+				return this.monitor(entry, req.data);
 		}
+	}
+
+	/**
+	 * `yard-canvas monitor <id>`: a block for one of the workspace's monitors (flow, cron monitor, insight board or
+	 * environment), or the one already showing it. The id is not checked against the API (the runner cannot); a
+	 * block whose monitor does not exist shows as missing in the app.
+	 */
+	private monitor(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "monitor" }>): CanvasResult {
+		const { doc } = entry;
+		const type = monitorBlockTypeOf(req.id);
+		if (!type) return { ok: false, error: `${req.id} is not a monitor id` };
+		const measure = this.measure(entry);
+		const existing = readBlocks(doc).find((b) => b.type === type && isMonitorBlock(b) && monitorIdOf(b) === req.id);
+		if (existing) return { ok: true, blockId: existing.id, existing: true, ...placed(existing, measure) };
+		const w = DEFAULT_WIDTH[type];
+		const spot = this.place(entry, w, heightOf({ type, x: 0, y: 0, w } as Block));
+		const ref = type === "environment" ? { environmentId: req.id } : { monitorId: req.id };
+		const block = addBlock(doc, { type, x: spot.x, y: spot.y, w, title: req.title ?? "", ...ref, by: "Agent" } as Parameters<typeof addBlock>[1], "file");
+		return { ok: true, blockId: block.id, existing: false, ...placed(block, measure) };
 	}
 
 	/**
@@ -989,6 +1010,12 @@ function describe(block: Block): string {
 			return "block shown from another sheet";
 		case "tree":
 			return `tree ${block.title || block.nodes[0]?.title || ""}`.trim();
+		case "flow":
+		case "cron":
+		case "insight":
+			return `${block.type === "cron" ? "cron monitor" : block.type === "insight" ? "insight board" : "flow"} ${block.title || block.monitorId}`;
+		case "environment":
+			return `environment ${block.title || block.environmentId}`;
 		default:
 			return block.title || block.type;
 	}

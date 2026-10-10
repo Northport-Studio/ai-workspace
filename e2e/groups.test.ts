@@ -204,7 +204,7 @@ describe("groups, projects without a frame, the old placeholders, a repo's branc
 			seededProject = e2e.seeded.container!;
 			// The Add menu calls it a frame.
 			await tools(alex).locator("[data-tool='add']").click();
-			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree"]);
+			expect(await alex.getByRole("menu", { name: "Add" }).getByRole("menuitem").evaluateAll((items) => items.map((item) => item.querySelector("[data-add]")?.firstChild?.textContent))).toEqual(["Note", "Upload files…", "Link…", "Repository…", "Frame", "Tree", "Flow…", "Cron monitor…", "Insight…", "Environment…"]);
 			await alex.keyboard.press("Escape");
 			// The seeded group, from before frames, is a frame: its name and count above it, no tiles, and its two blocks drawn
 			// on the canvas inside it at their own size.

@@ -19,9 +19,11 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/runner/package.json apps/runner/
 COPY packages/shared/package.json packages/shared/
+COPY packages/monitors/package.json packages/monitors/
 RUN bun install --frozen-lockfile --production
 
 COPY packages/shared packages/shared
+COPY packages/monitors packages/monitors
 COPY apps/runner apps/runner
 COPY docker/box docker/box
 

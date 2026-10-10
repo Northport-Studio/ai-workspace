@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { belowMinimum } from "@yard/shared";
 	import { ConfirmDialog, FooterBar, Icon, IconButton, FooterButton, HealthCard, HistoryList, Menu, MenuDivider, MenuItem, Popover, SavePanel, type HealthTab, type HistoryCommit } from "@yard/shared/ui";
 	import { loadSource } from "@yard/shared";
 	import { agoText, LAG_AFTER_MS } from "#lib/realtime/health.svelte.ts";
@@ -221,6 +222,7 @@
 			lag={lag ? LAG_TEXT[lag] : null}
 			persisted={!!session.lastSyncedAt}
 			lastSync={synced || null}
+			sizeWarning={session.runnerOnline && health.host?.memTotalBytes ? belowMinimum({ memBytes: health.host.memTotalBytes }) : null}
 		/>
 	</Popover>
 {/if}

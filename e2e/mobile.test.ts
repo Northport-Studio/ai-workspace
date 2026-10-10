@@ -93,9 +93,10 @@ test(
 		expect(await row.locator("[data-view-tab]").evaluateAll((els) => els.map((el) => [el.getAttribute("data-view-tab"), el.getAttribute("aria-label"), el.textContent?.trim()]))).toEqual([
 			["board", "Board", ""],
 			["files", "Files", ""],
+			["monitors", "Monitors", ""],
 		]);
 		expect(await row.locator("[data-tool]").evaluateAll((els) => els.map((el) => el.getAttribute("data-tool")))).toEqual(["add", "overflow"]);
-		for (const part of ["[data-view-tab='files']", "[data-canvas-mode-switch]", "[data-tool='add']", "[data-tool='overflow']"]) {
+		for (const part of ["[data-view-tab='monitors']", "[data-canvas-mode-switch]", "[data-tool='add']", "[data-tool='overflow']"]) {
 			const box = await boxOf(row.locator(part).first());
 			expect({ part, inside: box.x >= 0 && box.x + box.width <= PHONE.width }).toEqual({ part, inside: true });
 		}

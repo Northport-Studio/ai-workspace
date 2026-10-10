@@ -117,6 +117,9 @@
 					},
 					"code": {
 						"type": "string"
+					},
+					"plan": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -1188,7 +1191,8 @@
 						"type": "string",
 						"enum": [
 							"admin",
-							"member"
+							"member",
+							"viewer"
 						],
 						"default": "member"
 					},
@@ -1274,6 +1278,263 @@
 				"required": [
 					"org",
 					"workspaceId"
+				]
+			},
+			"Billing": {
+				"type": "object",
+				"properties": {
+					"enabled": {
+						"type": "boolean"
+					},
+					"plan": {
+						"type": "string",
+						"enum": [
+							"free",
+							"team5",
+							"team10",
+							"business"
+						]
+					},
+					"interval": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"month",
+							"year",
+							null
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"none",
+							"active",
+							"past_due",
+							"ended"
+						]
+					},
+					"seats": {
+						"type": "object",
+						"properties": {
+							"used": {
+								"type": "integer"
+							},
+							"included": {
+								"type": [
+									"integer",
+									"null"
+								]
+							}
+						},
+						"required": [
+							"used",
+							"included"
+						]
+					},
+					"editors": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"userId": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"role": {
+									"type": "string",
+									"enum": [
+										"owner",
+										"admin",
+										"member",
+										"viewer"
+									]
+								}
+							},
+							"required": [
+								"userId",
+								"name",
+								"role"
+							]
+						}
+					},
+					"viewers": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"userId": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								},
+								"role": {
+									"type": "string",
+									"enum": [
+										"owner",
+										"admin",
+										"member",
+										"viewer"
+									]
+								}
+							},
+							"required": [
+								"userId",
+								"name",
+								"role"
+							]
+						}
+					},
+					"pendingInvites": {
+						"type": "integer"
+					},
+					"overSeats": {
+						"type": "boolean"
+					},
+					"keeper": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"userId": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"userId",
+							"name"
+						]
+					},
+					"readOnly": {
+						"type": "boolean"
+					},
+					"fits": {
+						"type": "string",
+						"enum": [
+							"free",
+							"team5",
+							"team10",
+							"business"
+						]
+					},
+					"upgradeTo": {
+						"type": [
+							"string",
+							"null"
+						],
+						"enum": [
+							"free",
+							"team5",
+							"team10",
+							"business",
+							null
+						]
+					},
+					"renewsAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"nextChargeCents": {
+						"type": [
+							"integer",
+							"null"
+						]
+					},
+					"canManage": {
+						"type": "boolean"
+					},
+					"hasCustomer": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"enabled",
+					"plan",
+					"interval",
+					"status",
+					"seats",
+					"editors",
+					"viewers",
+					"pendingInvites",
+					"overSeats",
+					"keeper",
+					"readOnly",
+					"fits",
+					"upgradeTo",
+					"renewsAt",
+					"nextChargeCents",
+					"canManage",
+					"hasCustomer"
+				]
+			},
+			"BillingRedirect": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"url"
+				]
+			},
+			"BillingCheckoutBody": {
+				"type": "object",
+				"properties": {
+					"plan": {
+						"type": "string",
+						"enum": [
+							"team5",
+							"team10",
+							"business"
+						]
+					},
+					"interval": {
+						"type": "string",
+						"enum": [
+							"month",
+							"year"
+						],
+						"default": "month"
+					}
+				},
+				"required": [
+					"plan"
+				]
+			},
+			"BillingPlanBody": {
+				"type": "object",
+				"properties": {
+					"plan": {
+						"type": "string",
+						"enum": [
+							"free",
+							"team5",
+							"team10",
+							"business"
+						]
+					},
+					"interval": {
+						"type": "string",
+						"enum": [
+							"month",
+							"year"
+						],
+						"default": "month"
+					}
+				},
+				"required": [
+					"plan"
 				]
 			},
 			"Runner": {
@@ -7376,6 +7637,99 @@
 										"name",
 										"spec"
 									]
+								},
+								{
+									"type": "object",
+									"properties": {
+										"kind": {
+											"type": "string",
+											"enum": [
+												"monitor"
+											]
+										},
+										"monitor": {
+											"type": "string",
+											"enum": [
+												"flow",
+												"cron",
+												"environment"
+											]
+										},
+										"name": {
+											"type": "string",
+											"minLength": 1,
+											"maxLength": 200
+										},
+										"why": {
+											"type": "string",
+											"maxLength": 500
+										},
+										"steps": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/FlowStep"
+											},
+											"maxItems": 50
+										},
+										"schedule": {
+											"type": "string",
+											"maxLength": 100
+										},
+										"timezone": {
+											"type": "string",
+											"maxLength": 64
+										},
+										"environment": {
+											"type": "string",
+											"maxLength": 64
+										},
+										"graceSeconds": {
+											"type": "integer",
+											"minimum": 0,
+											"maximum": 86400
+										},
+										"maxRuntimeSeconds": {
+											"type": "integer",
+											"minimum": 1,
+											"maximum": 604800
+										},
+										"variables": {
+											"type": "array",
+											"items": {
+												"type": "object",
+												"properties": {
+													"name": {
+														"type": "string",
+														"maxLength": 128,
+														"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+													},
+													"value": {
+														"type": "string",
+														"maxLength": 10000
+													}
+												},
+												"required": [
+													"name",
+													"value"
+												]
+											},
+											"maxItems": 100
+										},
+										"secrets": {
+											"type": "array",
+											"items": {
+												"type": "string",
+												"maxLength": 128,
+												"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+											},
+											"maxItems": 50
+										}
+									},
+									"required": [
+										"kind",
+										"monitor",
+										"name"
+									]
 								}
 							]
 						}
@@ -7412,6 +7766,20 @@
 						"default": []
 					},
 					"appsSkipped": {
+						"type": "array",
+						"items": {
+							"type": "integer"
+						},
+						"default": []
+					},
+					"monitorsCreated": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ChatMonitorCreated"
+						},
+						"default": []
+					},
+					"monitorsSkipped": {
 						"type": "array",
 						"items": {
 							"type": "integer"
@@ -7643,6 +8011,306 @@
 					"canStop"
 				]
 			},
+			"FlowStep": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"maxLength": 64
+					},
+					"name": {
+						"type": "string",
+						"maxLength": 200
+					},
+					"method": {
+						"$ref": "#/components/schemas/HttpMethod"
+					},
+					"url": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 4000
+					},
+					"headers": {
+						"type": "object",
+						"additionalProperties": {
+							"type": "string",
+							"maxLength": 8000
+						},
+						"default": {}
+					},
+					"bodyType": {
+						"type": "string",
+						"enum": [
+							"json",
+							"text",
+							"form"
+						],
+						"default": "json"
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200000,
+						"default": null
+					},
+					"bodyWrapped": {
+						"type": "boolean",
+						"default": false
+					},
+					"sensitiveBody": {
+						"type": "boolean",
+						"default": false
+					},
+					"assertions": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Assertion"
+						},
+						"maxItems": 50,
+						"default": []
+					},
+					"logs": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 2000
+						},
+						"maxItems": 20,
+						"default": []
+					},
+					"timeoutMs": {
+						"type": "integer",
+						"minimum": 100,
+						"maximum": 120000,
+						"default": 15000
+					},
+					"retries": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10,
+						"default": 0
+					},
+					"retryDelayMs": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 60000,
+						"default": 0
+					},
+					"runIf": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 2000,
+						"default": null
+					},
+					"alwaysRun": {
+						"type": "boolean",
+						"default": false
+					},
+					"captures": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Capture"
+						},
+						"maxItems": 20,
+						"default": []
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"method",
+					"url"
+				]
+			},
+			"HttpMethod": {
+				"type": "string",
+				"enum": [
+					"GET",
+					"POST",
+					"PUT",
+					"PATCH",
+					"DELETE",
+					"HEAD",
+					"OPTIONS"
+				]
+			},
+			"Assertion": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"status_code"
+								]
+							},
+							"expected": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"type",
+							"expected"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"response_time"
+								]
+							},
+							"maxMs": {
+								"type": "integer",
+								"exclusiveMinimum": 0
+							}
+						},
+						"required": [
+							"type",
+							"maxMs"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"condition"
+								]
+							},
+							"left": {
+								"type": "string",
+								"maxLength": 2000
+							},
+							"operator": {
+								"$ref": "#/components/schemas/ComparisonOperator"
+							},
+							"right": {
+								"type": "string",
+								"maxLength": 2000
+							}
+						},
+						"required": [
+							"type",
+							"left",
+							"operator"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"field_exists"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 500
+							}
+						},
+						"required": [
+							"type",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"field_equals"
+								]
+							},
+							"path": {
+								"type": "string",
+								"maxLength": 500
+							},
+							"expected": {}
+						},
+						"required": [
+							"type",
+							"path"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"enum": [
+									"response_schema"
+								]
+							},
+							"schema": {
+								"type": "object",
+								"additionalProperties": {}
+							}
+						},
+						"required": [
+							"type",
+							"schema"
+						]
+					}
+				]
+			},
+			"ComparisonOperator": {
+				"type": "string",
+				"enum": [
+					"equals",
+					"not_equals",
+					"is_null",
+					"is_not_null",
+					"is_undefined",
+					"is_defined",
+					"is_nullish",
+					"is_not_nullish",
+					"gt",
+					"gte",
+					"lt",
+					"lte",
+					"contains",
+					"not_contains",
+					"starts_with",
+					"ends_with",
+					"matches_regex",
+					"not_matches_regex",
+					"is_truthy",
+					"is_falsy",
+					"is_empty",
+					"is_not_empty",
+					"type_is"
+				]
+			},
+			"Capture": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"maxLength": 64,
+						"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+					},
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					}
+				},
+				"required": [
+					"name",
+					"path"
+				]
+			},
 			"ChatAppSaved": {
 				"type": "object",
 				"properties": {
@@ -7678,6 +8346,38 @@
 					"containerId",
 					"name",
 					"savedBy",
+					"at"
+				]
+			},
+			"ChatMonitorCreated": {
+				"type": "object",
+				"properties": {
+					"index": {
+						"type": "integer"
+					},
+					"monitor": {
+						"type": "string",
+						"enum": [
+							"flow",
+							"cron",
+							"environment"
+						]
+					},
+					"id": {
+						"type": "string"
+					},
+					"createdBy": {
+						"type": "string"
+					},
+					"at": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"index",
+					"monitor",
+					"id",
+					"createdBy",
 					"at"
 				]
 			},
@@ -11905,306 +12605,6 @@
 					"updatedAt"
 				]
 			},
-			"FlowStep": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"maxLength": 64
-					},
-					"name": {
-						"type": "string",
-						"maxLength": 200
-					},
-					"method": {
-						"$ref": "#/components/schemas/HttpMethod"
-					},
-					"url": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 4000
-					},
-					"headers": {
-						"type": "object",
-						"additionalProperties": {
-							"type": "string",
-							"maxLength": 8000
-						},
-						"default": {}
-					},
-					"bodyType": {
-						"type": "string",
-						"enum": [
-							"json",
-							"text",
-							"form"
-						],
-						"default": "json"
-					},
-					"body": {
-						"type": [
-							"string",
-							"null"
-						],
-						"maxLength": 200000,
-						"default": null
-					},
-					"bodyWrapped": {
-						"type": "boolean",
-						"default": false
-					},
-					"sensitiveBody": {
-						"type": "boolean",
-						"default": false
-					},
-					"assertions": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/Assertion"
-						},
-						"maxItems": 50,
-						"default": []
-					},
-					"logs": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"maxLength": 2000
-						},
-						"maxItems": 20,
-						"default": []
-					},
-					"timeoutMs": {
-						"type": "integer",
-						"minimum": 100,
-						"maximum": 120000,
-						"default": 15000
-					},
-					"retries": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 10,
-						"default": 0
-					},
-					"retryDelayMs": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 60000,
-						"default": 0
-					},
-					"runIf": {
-						"type": [
-							"string",
-							"null"
-						],
-						"maxLength": 2000,
-						"default": null
-					},
-					"alwaysRun": {
-						"type": "boolean",
-						"default": false
-					},
-					"captures": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/Capture"
-						},
-						"maxItems": 20,
-						"default": []
-					}
-				},
-				"required": [
-					"id",
-					"name",
-					"method",
-					"url"
-				]
-			},
-			"HttpMethod": {
-				"type": "string",
-				"enum": [
-					"GET",
-					"POST",
-					"PUT",
-					"PATCH",
-					"DELETE",
-					"HEAD",
-					"OPTIONS"
-				]
-			},
-			"Assertion": {
-				"oneOf": [
-					{
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"enum": [
-									"status_code"
-								]
-							},
-							"expected": {
-								"type": "integer"
-							}
-						},
-						"required": [
-							"type",
-							"expected"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"enum": [
-									"response_time"
-								]
-							},
-							"maxMs": {
-								"type": "integer",
-								"exclusiveMinimum": 0
-							}
-						},
-						"required": [
-							"type",
-							"maxMs"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"enum": [
-									"condition"
-								]
-							},
-							"left": {
-								"type": "string",
-								"maxLength": 2000
-							},
-							"operator": {
-								"$ref": "#/components/schemas/ComparisonOperator"
-							},
-							"right": {
-								"type": "string",
-								"maxLength": 2000
-							}
-						},
-						"required": [
-							"type",
-							"left",
-							"operator"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"enum": [
-									"field_exists"
-								]
-							},
-							"path": {
-								"type": "string",
-								"maxLength": 500
-							}
-						},
-						"required": [
-							"type",
-							"path"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"enum": [
-									"field_equals"
-								]
-							},
-							"path": {
-								"type": "string",
-								"maxLength": 500
-							},
-							"expected": {}
-						},
-						"required": [
-							"type",
-							"path"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"type": {
-								"type": "string",
-								"enum": [
-									"response_schema"
-								]
-							},
-							"schema": {
-								"type": "object",
-								"additionalProperties": {}
-							}
-						},
-						"required": [
-							"type",
-							"schema"
-						]
-					}
-				]
-			},
-			"ComparisonOperator": {
-				"type": "string",
-				"enum": [
-					"equals",
-					"not_equals",
-					"is_null",
-					"is_not_null",
-					"is_undefined",
-					"is_defined",
-					"is_nullish",
-					"is_not_nullish",
-					"gt",
-					"gte",
-					"lt",
-					"lte",
-					"contains",
-					"not_contains",
-					"starts_with",
-					"ends_with",
-					"matches_regex",
-					"not_matches_regex",
-					"is_truthy",
-					"is_falsy",
-					"is_empty",
-					"is_not_empty",
-					"type_is"
-				]
-			},
-			"Capture": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string",
-						"maxLength": 64,
-						"pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
-					},
-					"path": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 500
-					}
-				},
-				"required": [
-					"name",
-					"path"
-				]
-			},
 			"CreateFlowBody": {
 				"type": "object",
 				"properties": {
@@ -13308,6 +13708,1884 @@
 					"ok"
 				]
 			},
+			"StatusPageList": {
+				"type": "object",
+				"properties": {
+					"pages": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/StatusPage"
+						}
+					}
+				},
+				"required": [
+					"pages"
+				]
+			},
+			"StatusPage": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"slug": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"subscriptionsEnabled": {
+						"type": "boolean"
+					},
+					"autoIncidentMode": {
+						"$ref": "#/components/schemas/AutoIncidentMode"
+					},
+					"publicUrl": {
+						"type": "string"
+					},
+					"components": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/StatusComponent"
+						}
+					},
+					"subscribers": {
+						"type": "integer"
+					},
+					"openIncidents": {
+						"type": "integer"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"workspaceId",
+					"slug",
+					"title",
+					"description",
+					"published",
+					"subscriptionsEnabled",
+					"autoIncidentMode",
+					"publicUrl",
+					"components",
+					"subscribers",
+					"openIncidents",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"AutoIncidentMode": {
+				"type": "string",
+				"enum": [
+					"off",
+					"draft",
+					"publish"
+				]
+			},
+			"StatusComponent": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"pageId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"position": {
+						"type": "integer"
+					},
+					"flowIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"cronIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"state": {
+						"$ref": "#/components/schemas/ComponentState"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"pageId",
+					"name",
+					"description",
+					"position",
+					"flowIds",
+					"cronIds",
+					"state",
+					"createdAt"
+				]
+			},
+			"ComponentState": {
+				"type": "string",
+				"enum": [
+					"operational",
+					"degraded",
+					"down",
+					"maintenance",
+					"unknown"
+				]
+			},
+			"CreateStatusPageBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 120
+					},
+					"slug": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 48,
+						"pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 2000
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"subscriptionsEnabled": {
+						"type": "boolean"
+					},
+					"autoIncidentMode": {
+						"$ref": "#/components/schemas/AutoIncidentMode"
+					}
+				},
+				"required": [
+					"title"
+				]
+			},
+			"PatchStatusPageBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 120
+					},
+					"slug": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 48,
+						"pattern": "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 2000
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"subscriptionsEnabled": {
+						"type": "boolean"
+					},
+					"autoIncidentMode": {
+						"$ref": "#/components/schemas/AutoIncidentMode"
+					}
+				}
+			},
+			"CreateStatusComponentBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 120
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 500
+					},
+					"position": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000
+					},
+					"flowIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					},
+					"cronIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"PatchStatusComponentBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 120
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 500
+					},
+					"position": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 10000
+					},
+					"flowIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					},
+					"cronIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					}
+				}
+			},
+			"MaintenanceList": {
+				"type": "object",
+				"properties": {
+					"maintenance": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/MaintenanceWindow"
+						}
+					}
+				},
+				"required": [
+					"maintenance"
+				]
+			},
+			"MaintenanceWindow": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"pageId": {
+						"type": "string"
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"title": {
+						"type": "string"
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startsAt": {
+						"type": "string"
+					},
+					"endsAt": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string",
+						"enum": [
+							"scheduled",
+							"in_progress",
+							"completed"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"pageId",
+					"componentIds",
+					"title",
+					"body",
+					"startsAt",
+					"endsAt",
+					"state",
+					"createdAt"
+				]
+			},
+			"CreateMaintenanceBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 10000
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					},
+					"startsAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"endsAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"title",
+					"startsAt",
+					"endsAt"
+				]
+			},
+			"PatchMaintenanceBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 10000
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					},
+					"startsAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"endsAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				}
+			},
+			"StatusSubscriberList": {
+				"type": "object",
+				"properties": {
+					"subscribers": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/StatusSubscriber"
+						}
+					}
+				},
+				"required": [
+					"subscribers"
+				]
+			},
+			"StatusSubscriber": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"email": {
+						"type": "string"
+					},
+					"confirmed": {
+						"type": "boolean"
+					},
+					"confirmedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"email",
+					"confirmed",
+					"confirmedAt",
+					"createdAt"
+				]
+			},
+			"IncidentList": {
+				"type": "object",
+				"properties": {
+					"incidents": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Incident"
+						}
+					}
+				},
+				"required": [
+					"incidents"
+				]
+			},
+			"Incident": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"pageId": {
+						"type": "string"
+					},
+					"pageSlug": {
+						"type": "string"
+					},
+					"pageTitle": {
+						"type": "string"
+					},
+					"workspaceId": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"impact": {
+						"$ref": "#/components/schemas/IncidentImpact"
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"autoCreated": {
+						"type": "boolean"
+					},
+					"autoMonitorKeys": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"resolveProposedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"internalNote": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"resolvedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updates": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IncidentUpdate"
+						}
+					},
+					"hasPostmortem": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"pageId",
+					"pageSlug",
+					"pageTitle",
+					"workspaceId",
+					"title",
+					"status",
+					"impact",
+					"componentIds",
+					"published",
+					"autoCreated",
+					"autoMonitorKeys",
+					"resolveProposedAt",
+					"internalNote",
+					"startedAt",
+					"resolvedAt",
+					"updates",
+					"hasPostmortem",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"IncidentStatus": {
+				"type": "string",
+				"enum": [
+					"investigating",
+					"identified",
+					"monitoring",
+					"resolved"
+				]
+			},
+			"IncidentImpact": {
+				"type": "string",
+				"enum": [
+					"none",
+					"minor",
+					"major",
+					"critical"
+				]
+			},
+			"IncidentUpdate": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"body": {
+						"type": "string"
+					},
+					"createdBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"status",
+					"body",
+					"createdBy",
+					"createdAt"
+				]
+			},
+			"CreateIncidentBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"body": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 10000
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"impact": {
+						"$ref": "#/components/schemas/IncidentImpact"
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"startedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"title",
+					"body"
+				]
+			},
+			"PatchIncidentBody": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"impact": {
+						"$ref": "#/components/schemas/IncidentImpact"
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"maxLength": 64
+						},
+						"maxItems": 100
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"internalNote": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 10000
+					},
+					"startedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"dismissResolveProposal": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					}
+				}
+			},
+			"CreateIncidentUpdateBody": {
+				"type": "object",
+				"properties": {
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"body": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 10000
+					}
+				},
+				"required": [
+					"status",
+					"body"
+				]
+			},
+			"Postmortem": {
+				"type": "object",
+				"properties": {
+					"incidentId": {
+						"type": "string"
+					},
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"impact": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"rootCause": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"contributingFactors": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"resolution": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"lessons": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"actionItems": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PostmortemActionItem"
+						},
+						"maxItems": 100
+					},
+					"published": {
+						"type": "boolean"
+					},
+					"updatedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updatedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"markdown": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"incidentId",
+					"summary",
+					"impact",
+					"rootCause",
+					"contributingFactors",
+					"resolution",
+					"lessons",
+					"actionItems",
+					"published",
+					"updatedBy",
+					"updatedAt",
+					"markdown"
+				]
+			},
+			"PostmortemActionItem": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 500
+					},
+					"owner": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 200,
+						"default": null
+					},
+					"dueDate": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 32,
+						"default": null
+					},
+					"done": {
+						"type": "boolean",
+						"default": false
+					}
+				},
+				"required": [
+					"title"
+				]
+			},
+			"PutPostmortemBody": {
+				"type": "object",
+				"properties": {
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"impact": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"rootCause": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"contributingFactors": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"resolution": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"lessons": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 20000
+					},
+					"actionItems": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PostmortemActionItem"
+						},
+						"maxItems": 100
+					},
+					"published": {
+						"type": "boolean"
+					}
+				}
+			},
+			"IncidentDraft": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"incidentId": {
+						"type": "string"
+					},
+					"evidenceId": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/IncidentDraftKind"
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentDraftStatus"
+					},
+					"draft": {
+						"$ref": "#/components/schemas/IncidentDraftContent"
+					},
+					"dropped": {
+						"type": "integer"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"agent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"requestedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"reviewedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"reviewedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"incidentId",
+					"evidenceId",
+					"kind",
+					"status",
+					"draft",
+					"dropped",
+					"error",
+					"agent",
+					"model",
+					"requestedBy",
+					"reviewedBy",
+					"reviewedAt",
+					"createdAt"
+				]
+			},
+			"IncidentDraftKind": {
+				"type": "string",
+				"enum": [
+					"brief",
+					"postmortem"
+				]
+			},
+			"IncidentDraftStatus": {
+				"type": "string",
+				"enum": [
+					"pending",
+					"ready",
+					"error",
+					"reviewed",
+					"applied"
+				]
+			},
+			"IncidentDraftContent": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"observations": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CitedClaim"
+						}
+					},
+					"hypotheses": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/CitedClaim"
+						}
+					},
+					"summary": {
+						"type": "string"
+					},
+					"impact": {
+						"type": "string"
+					},
+					"rootCause": {
+						"type": "string"
+					},
+					"contributingFactors": {
+						"type": "string"
+					},
+					"resolution": {
+						"type": "string"
+					},
+					"lessons": {
+						"type": "string"
+					},
+					"actionItems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"owner": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"dueDate": {
+									"type": [
+										"string",
+										"null"
+									]
+								},
+								"done": {
+									"type": "boolean"
+								}
+							},
+							"required": [
+								"title",
+								"owner",
+								"dueDate",
+								"done"
+							]
+						}
+					}
+				},
+				"required": [
+					"observations",
+					"hypotheses"
+				]
+			},
+			"CitedClaim": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"citations": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"text",
+					"citations"
+				]
+			},
+			"CreateIncidentDraftBody": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"$ref": "#/components/schemas/IncidentDraftKind"
+					}
+				},
+				"required": [
+					"kind"
+				]
+			},
+			"IncidentDraftList": {
+				"type": "object",
+				"properties": {
+					"drafts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IncidentDraft"
+						}
+					}
+				},
+				"required": [
+					"drafts"
+				]
+			},
+			"IncidentDraftDetail": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"incidentId": {
+						"type": "string"
+					},
+					"evidenceId": {
+						"type": "string"
+					},
+					"kind": {
+						"$ref": "#/components/schemas/IncidentDraftKind"
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentDraftStatus"
+					},
+					"draft": {
+						"$ref": "#/components/schemas/IncidentDraftContent"
+					},
+					"dropped": {
+						"type": "integer"
+					},
+					"error": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"agent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"model": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"requestedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"reviewedBy": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"reviewedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string"
+					},
+					"evidence": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IncidentEvidenceItem"
+						}
+					}
+				},
+				"required": [
+					"id",
+					"incidentId",
+					"evidenceId",
+					"kind",
+					"status",
+					"draft",
+					"dropped",
+					"error",
+					"agent",
+					"model",
+					"requestedBy",
+					"reviewedBy",
+					"reviewedAt",
+					"createdAt",
+					"evidence"
+				]
+			},
+			"IncidentEvidenceItem": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"sourceType": {
+						"type": "string"
+					},
+					"sourceId": {
+						"type": "string"
+					},
+					"occurredAt": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"detail": {}
+				},
+				"required": [
+					"id",
+					"sourceType",
+					"sourceId",
+					"occurredAt",
+					"title"
+				]
+			},
+			"ApplyIncidentDraftBody": {
+				"type": "object",
+				"properties": {
+					"fields": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/IncidentDraftField"
+						},
+						"minItems": 1
+					}
+				},
+				"required": [
+					"fields"
+				]
+			},
+			"IncidentDraftField": {
+				"type": "string",
+				"enum": [
+					"summary",
+					"impact",
+					"rootCause",
+					"contributingFactors",
+					"resolution",
+					"lessons",
+					"actionItems"
+				]
+			},
+			"StatusSubscriptionAnswer": {
+				"type": "object",
+				"properties": {
+					"ok": {
+						"type": "boolean",
+						"enum": [
+							true
+						]
+					},
+					"page": {
+						"type": "object",
+						"properties": {
+							"slug": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"url": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"slug",
+							"title",
+							"url"
+						]
+					},
+					"message": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"ok",
+					"page",
+					"message"
+				]
+			},
+			"PublicStatusPage": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"$ref": "#/components/schemas/PublicStatusPageInfo"
+					},
+					"state": {
+						"$ref": "#/components/schemas/ComponentState"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"components": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicStatusComponent"
+						}
+					},
+					"incidents": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicIncident"
+						}
+					},
+					"recent": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicIncident"
+						}
+					},
+					"maintenance": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicMaintenance"
+						}
+					}
+				},
+				"required": [
+					"page",
+					"state",
+					"updatedAt",
+					"components",
+					"incidents",
+					"recent",
+					"maintenance"
+				]
+			},
+			"PublicStatusPageInfo": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"url": {
+						"type": "string"
+					},
+					"subscriptionsEnabled": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"slug",
+					"title",
+					"description",
+					"url",
+					"subscriptionsEnabled"
+				]
+			},
+			"PublicStatusComponent": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"state": {
+						"$ref": "#/components/schemas/ComponentState"
+					},
+					"uptime30d": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"uptime90d": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"days": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"date": {
+									"type": "string"
+								},
+								"state": {
+									"$ref": "#/components/schemas/StatusDayState"
+								}
+							},
+							"required": [
+								"date",
+								"state"
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"state",
+					"uptime30d",
+					"uptime90d",
+					"days"
+				]
+			},
+			"StatusDayState": {
+				"type": "string",
+				"enum": [
+					"operational",
+					"degraded",
+					"down",
+					"maintenance",
+					"nodata"
+				]
+			},
+			"PublicIncident": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"impact": {
+						"$ref": "#/components/schemas/IncidentImpact"
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"startedAt": {
+						"type": "string"
+					},
+					"resolvedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"updates": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicIncidentUpdate"
+						}
+					},
+					"postmortem": {
+						"$ref": "#/components/schemas/PublicPostmortem"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"status",
+					"impact",
+					"componentIds",
+					"startedAt",
+					"resolvedAt",
+					"updates",
+					"postmortem"
+				]
+			},
+			"PublicIncidentUpdate": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"status": {
+						"$ref": "#/components/schemas/IncidentStatus"
+					},
+					"body": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"status",
+					"body",
+					"createdAt"
+				]
+			},
+			"PublicPostmortem": {
+				"type": [
+					"object",
+					"null"
+				],
+				"properties": {
+					"summary": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"impact": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"rootCause": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"contributingFactors": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"resolution": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lessons": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"actionItems": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"done": {
+									"type": "boolean"
+								}
+							},
+							"required": [
+								"title",
+								"done"
+							]
+						}
+					},
+					"updatedAt": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"summary",
+					"impact",
+					"rootCause",
+					"contributingFactors",
+					"resolution",
+					"lessons",
+					"actionItems",
+					"updatedAt"
+				]
+			},
+			"PublicMaintenance": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"componentIds": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"startsAt": {
+						"type": "string"
+					},
+					"endsAt": {
+						"type": "string"
+					},
+					"active": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"body",
+					"componentIds",
+					"startsAt",
+					"endsAt",
+					"active"
+				]
+			},
+			"PublicStatusHistory": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"$ref": "#/components/schemas/PublicStatusPageInfo"
+					},
+					"components": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"id",
+								"name"
+							]
+						}
+					},
+					"incidents": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicIncident"
+						}
+					},
+					"maintenance": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/PublicMaintenance"
+						}
+					}
+				},
+				"required": [
+					"page",
+					"components",
+					"incidents",
+					"maintenance"
+				]
+			},
+			"PublicIncidentDetail": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"$ref": "#/components/schemas/PublicStatusPageInfo"
+					},
+					"components": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"name": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"id",
+								"name"
+							]
+						}
+					},
+					"incident": {
+						"$ref": "#/components/schemas/PublicIncident"
+					}
+				},
+				"required": [
+					"page",
+					"components",
+					"incident"
+				]
+			},
+			"StatusSummary": {
+				"type": "object",
+				"properties": {
+					"page": {
+						"type": "object",
+						"properties": {
+							"title": {
+								"type": "string"
+							},
+							"url": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"title",
+							"url"
+						]
+					},
+					"status": {
+						"$ref": "#/components/schemas/ComponentState"
+					},
+					"description": {
+						"type": "string"
+					},
+					"updatedAt": {
+						"type": "string"
+					},
+					"components": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"name": {
+									"type": "string"
+								},
+								"state": {
+									"$ref": "#/components/schemas/ComponentState"
+								},
+								"uptime30d": {
+									"type": [
+										"number",
+										"null"
+									]
+								},
+								"uptime90d": {
+									"type": [
+										"number",
+										"null"
+									]
+								}
+							},
+							"required": [
+								"name",
+								"state",
+								"uptime30d",
+								"uptime90d"
+							]
+						}
+					},
+					"activeIncidents": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"title": {
+									"type": "string"
+								},
+								"status": {
+									"$ref": "#/components/schemas/IncidentStatus"
+								},
+								"impact": {
+									"$ref": "#/components/schemas/IncidentImpact"
+								},
+								"startedAt": {
+									"type": "string"
+								},
+								"url": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"title",
+								"status",
+								"impact",
+								"startedAt",
+								"url"
+							]
+						}
+					},
+					"nextMaintenance": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"title": {
+								"type": "string"
+							},
+							"startsAt": {
+								"type": "string"
+							},
+							"endsAt": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"title",
+							"startsAt",
+							"endsAt"
+						]
+					}
+				},
+				"required": [
+					"page",
+					"status",
+					"description",
+					"updatedAt",
+					"components",
+					"activeIncidents",
+					"nextMaintenance"
+				]
+			},
+			"StatusSubscribeBody": {
+				"type": "object",
+				"properties": {
+					"email": {
+						"type": "string",
+						"maxLength": 254,
+						"format": "email"
+					}
+				},
+				"required": [
+					"email"
+				]
+			},
 			"InsightSourceList": {
 				"type": "object",
 				"properties": {
@@ -13804,6 +16082,50 @@
 					"position": {
 						"type": "integer",
 						"minimum": 0
+					}
+				}
+			},
+			"MonitorProposalCreated": {
+				"type": "object",
+				"properties": {
+					"monitor": {
+						"type": "string",
+						"enum": [
+							"flow",
+							"cron",
+							"environment"
+						]
+					},
+					"id": {
+						"type": "string"
+					},
+					"message": {
+						"$ref": "#/components/schemas/ChatMessage"
+					}
+				},
+				"required": [
+					"monitor",
+					"id",
+					"message"
+				]
+			},
+			"ConfirmMonitorProposalBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					},
+					"schedule": {
+						"type": [
+							"string",
+							"null"
+						],
+						"maxLength": 100
+					},
+					"active": {
+						"type": "boolean"
 					}
 				}
 			},
@@ -19186,6 +21508,434 @@
 					},
 					"401": {
 						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing": {
+			"get": {
+				"tags": [
+					"billing"
+				],
+				"summary": "The plan, seats in use and next charge (any member; owners manage it)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Billing"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A plan is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/checkout": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Start a subscription: a Stripe Checkout page (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BillingCheckoutBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BillingRedirect"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A plan is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/portal": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Payment method and invoices: Stripe's customer portal (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BillingRedirect"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A plan is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/orgs/{org}/billing/plan": {
+			"post": {
+				"tags": [
+					"billing"
+				],
+				"summary": "Change plan at once, with proration (owners)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"description": "Organization id or slug"
+						},
+						"required": true,
+						"description": "Organization id or slug",
+						"name": "org",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BillingPlanBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Billing"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"402": {
+						"description": "A plan is needed",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -48970,6 +51720,3650 @@
 				}
 			}
 		},
+		"/v1/workspaces/{ws}/status-pages": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "The workspace's status pages, with their components' state",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusPageList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Create a status page (unpublished until you publish it)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateStatusPageBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-pages/{id}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "One status page with its components",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"status"
+				],
+				"summary": "Change a page: title, address, published, subscriptions, auto-incidents",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchStatusPageBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"status"
+				],
+				"summary": "Delete a page with its incidents, maintenance and subscribers",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-pages/{id}/components": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Add a component made of flows and cron monitors of the page's workspace",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateStatusComponentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusComponent"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-components/{id}": {
+			"patch": {
+				"tags": [
+					"status"
+				],
+				"summary": "Change a component",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchStatusComponentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusComponent"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"status"
+				],
+				"summary": "Remove a component from its page",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-pages/{id}/maintenance": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "A page's maintenance windows, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MaintenanceList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Schedule maintenance; subscribers hear when it starts and ends",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateMaintenanceBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MaintenanceWindow"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/maintenance/{id}": {
+			"patch": {
+				"tags": [
+					"status"
+				],
+				"summary": "Change a maintenance window",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchMaintenanceBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MaintenanceWindow"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"status"
+				],
+				"summary": "Delete a maintenance window",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-pages/{id}/subscribers": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "A page's email subscribers (confirmed or waiting)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusSubscriberList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-subscribers/{id}": {
+			"delete": {
+				"tags": [
+					"status"
+				],
+				"summary": "Remove a subscriber",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/workspaces/{ws}/incidents": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "Incidents of every status page of the workspace, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "ws",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status-pages/{id}/incidents": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "A page's incidents, newest first (drafts included)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Open an incident with its first update; a published one emails subscribers",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateIncidentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Incident"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incidents/{id}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "One incident with its updates",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Incident"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"status"
+				],
+				"summary": "Change an incident: title, status, impact, components, published, internal note",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PatchIncidentBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Incident"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"status"
+				],
+				"summary": "Delete an incident",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incidents/{id}/updates": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Post an update; it sets the incident's status and emails subscribers when published",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateIncidentUpdateBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentUpdate"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incidents/{id}/postmortem": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "The incident's postmortem (empty until written), with a Markdown export",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Postmortem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"status"
+				],
+				"summary": "Write the postmortem; `published: true` shows it on the public incident page",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PutPostmortemBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Postmortem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incidents/{id}/postmortem/publish": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Publish the postmortem on the public incident page",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Postmortem"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incidents/{id}/drafts": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Draft a brief or a postmortem from the incident's evidence with your own agent; answers with the pending draft",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateIncidentDraftBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"202": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentDraft"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "The incident's AI drafts, newest first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentDraftList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incident-drafts/{id}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "One draft with the evidence it was written from",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentDraftDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incident-drafts/{id}/review": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Mark a ready draft as reviewed",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentDraft"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/incident-drafts/{id}/apply": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Copy the chosen fields of a draft into the postmortem (it stays unpublished)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ApplyIncidentDraftBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/IncidentDraft"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/confirm/{token}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "Confirm a subscription (the link in the confirmation email)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusSubscriptionAnswer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/unsubscribe/{token}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "Unsubscribe (the link in every update email)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusSubscriptionAnswer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "One-click unsubscribe from a mail client (List-Unsubscribe-Post)",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 16,
+							"maxLength": 128
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusSubscriptionAnswer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "A published page: components with their state, open incidents, maintenance and 90 days of history",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicStatusPage"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}/history": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "A published page's past incidents and maintenance",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicStatusHistory"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}/incidents/{id}": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "One published incident with its updates and published postmortem",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicIncidentDetail"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}/summary.json": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "A small machine-readable summary of a published page",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusSummary"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}/feed.atom": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "An Atom feed of a published page's incidents",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Atom feed",
+						"content": {
+							"application/atom+xml": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}/badge.svg": {
+			"get": {
+				"tags": [
+					"status"
+				],
+				"summary": "An SVG badge with the page's overall state",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "SVG badge",
+						"content": {
+							"image/svg+xml": {
+								"schema": {
+									"type": "string"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/status/{slug}/subscribe": {
+			"post": {
+				"tags": [
+					"status"
+				],
+				"summary": "Subscribe an email address; a confirmation email is sent first",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"required": true,
+						"name": "slug",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/StatusSubscribeBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/StatusSubscriptionAnswer"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/v1/workspaces/{ws}/insights/sources": {
 			"get": {
 				"tags": [
@@ -50211,6 +56605,238 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/messages/{messageId}/monitors/{index}": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Create a monitor the agent proposed in a chat (the card at `index`), as the person edited it. Once per card; 404 `action_not_found` when there is no monitor proposal there.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "messageId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0,
+							"maximum": 100
+						},
+						"required": false,
+						"name": "index",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmMonitorProposalBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/MonitorProposalCreated"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/chats/{id}/messages/{messageId}/monitors/{index}/skip": {
+			"post": {
+				"tags": [
+					"monitors"
+				],
+				"summary": "Skip a monitor the agent proposed: nothing is created, the card says so",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "messageId",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": [
+								"integer",
+								"null"
+							],
+							"minimum": 0,
+							"maximum": 100
+						},
+						"required": false,
+						"name": "index",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ChatMessage"
 								}
 							}
 						}

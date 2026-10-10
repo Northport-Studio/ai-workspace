@@ -25,6 +25,7 @@
  *   yard cron list | show <id> | create <file.json>
  *   yard env list | set <environment> <NAME> <value>|- [--secret] [--create]
  *   yard insight list | ask <board> "<question>"
+ *   yard incident list | show <inc_…> | update <inc_…> <status> "<text>" | postmortem <inc_…> [--brief]
  *
  * It holds no API key and makes no network call. It leaves a request in
  * `$YARD_RUN_DIR/cli/`, the runner relays it to Yard over its own link
@@ -118,6 +119,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  set a variable (- reads the value from stdin); --create makes the environment
   yard insight list                              insight boards and their sources
   yard insight ask <board> "<question>"          your agent writes one read-only SELECT; it runs and becomes a card
+  yard incident list                             incidents of the workspace's status pages
+  yard incident show <inc_…>                     one, with its updates and postmortem
+  yard incident update <inc_…> <investigating|identified|monitoring|resolved> "<text>"
+                                                 post an update (published incidents email subscribers)
+  yard incident postmortem <inc_…> [--brief]     draft a postmortem (or a brief) from the incident's evidence with
+                                                 your agent; claims without evidence are dropped. A person reviews and
+                                                 applies it in Monitors → Incidents; it is never published by this
 
 In a project's box the project is always that one. Options: --json.`;
 
@@ -942,6 +950,48 @@ if (group === "insight" || group === "insights") {
 		});
 	}
 	fail('usage: yard insight list | ask <board> "<question>"');
+}
+
+if (group === "incident" || group === "incidents") {
+	if ((command ?? "list") === "list") {
+		done(await ask({ op: "incidents.list" }), (d) => {
+			if (!d.incidents.length) return console.log("No incidents.");
+			table([["ID", "TITLE", "STATUS", "IMPACT", "STARTED"], ...d.incidents.map((i) => [i.id, i.title, `${i.status}${i.published ? "" : " (draft)"}`, i.impact, ago(i.startedAt)])]);
+		});
+	}
+	if (command === "show") {
+		if (!target) fail("usage: yard incident show <inc_…>");
+		done(await ask({ op: "incidents.show", id: target }), (d) => {
+			const i = d.incident;
+			console.log(`${i.title} (${i.id}) · ${i.status} · ${i.impact} impact${i.published ? "" : " · draft, not on the public page"}`);
+			for (const u of i.updates ?? []) console.log(`  ${u.createdAt} ${u.status}: ${u.body}`);
+			const pm = d.postmortem;
+			if (pm?.summary) console.log(`\nPostmortem${pm.published ? "" : " (not published)"}: ${pm.summary}`);
+		});
+	}
+	if (command === "update") {
+		const [, , id, status, text] = positional;
+		if (!id || !status || !text) fail('usage: yard incident update <inc_…> <investigating|identified|monitoring|resolved> "<text>"');
+		done(await ask({ op: "incidents.update", id, status, body: text }), (d) => console.log(`Posted: ${d.incident.title} is ${d.incident.status}.`));
+	}
+	if (command === "postmortem") {
+		if (!target) fail("usage: yard incident postmortem <inc_…> [--brief]");
+		const result = await followJob({ op: "incidents.postmortem", id: target, kind: own.includes("--brief") ? "brief" : "postmortem" }, "Drafting");
+		done(result, (d) => {
+			const draft = d.draft;
+			if (draft.status === "error") {
+				console.log(`The draft failed: ${draft.error}`);
+				process.exit(1);
+			}
+			const c = draft.draft ?? {};
+			for (const key of ["summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons"]) if (c[key]) console.log(`${key}: ${c[key]}`);
+			for (const o of c.observations ?? []) console.log(`observed: ${o.text} [${o.citations.join(", ")}]`);
+			for (const h of c.hypotheses ?? []) console.log(`hypothesis: ${h.text} [${h.citations.join(", ")}]`);
+			for (const a of c.actionItems ?? []) console.log(`action: ${a.title}`);
+			console.log(`\nDraft ${draft.id}${draft.dropped ? ` (${draft.dropped} claim${draft.dropped === 1 ? "" : "s"} without evidence dropped)` : ""}. A person reviews and applies it in Monitors → Incidents.`);
+		});
+	}
+	fail('usage: yard incident list | show <inc_…> | update <inc_…> <status> "<text>" | postmortem <inc_…> [--brief]');
 }
 
 if (group === "feedback") {

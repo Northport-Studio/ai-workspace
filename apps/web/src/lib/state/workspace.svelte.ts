@@ -1031,6 +1031,9 @@ export class WorkspaceSession {
 		fileDragType: FILE_DRAG_TYPE,
 		dropFile: (payload, at) => session.files.dropped(container, payload, at),
 		openFile: (path) => session.files.showFile(container ? { scope: "container", container } : { scope: "workspace" }, path),
+		get monitorsHref() {
+			return `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/monitors`;
+		},
 		linkToContainer: async (id, blockIds) => {
 			const containers = session.containerState;
 			if (!containers || !(await containers.link(id, blockIds, container ? null : session.sheetId))) throw new Error(containers?.error ?? "The blocks could not be linked.");

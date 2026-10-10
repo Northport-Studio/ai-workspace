@@ -4,6 +4,7 @@
  * a valid invite token.
  * Plain data so bun scripts can import it.
  */
+import { DEMO_BILLING_OVER_SEATS, DEMO_BILLING_TEAM5 } from "./billing-demo.ts";
 import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
@@ -1279,6 +1280,16 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-footer-menu-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='More'] [role='menuitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-more] button" }] },
 	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container?tab=spec", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1" }] },
 	{ id: "org-workspaces-mobile", only: "mobile", path: "/:org", waitFor: "[data-workspace-grid='cards'] [data-workspace]", needsStack: true, as: "alex" },
+	// Plans and billing (docs/public/features/billing.md): the demo stack does not bill, so the plan is answered from demo data.
+	{ id: "pricing", path: "/pricing", waitFor: "[data-plan-table]" },
+	{ id: "org-settings-billing-over-seats", path: "/:org/settings/billing", waitFor: "[data-billing-summary]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }] },
+	{ id: "org-settings-billing", path: "/:org/settings/billing", waitFor: "[data-billing-summary]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_TEAM5 }] },
+	{ id: "org-settings-members-billing", path: "/:org/settings/members", waitFor: "[data-page='settings-members'] [data-member-seat]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }] },
+	{ id: "org-over-seats", path: "/:org", waitFor: "[data-over-seats]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }] },
+	{ id: "workspace-over-seats", path: "/:org/w/:workspace", waitFor: "[data-over-seats]", needsStack: true, as: "alex", mocks: [{ path: "^/v1/orgs/[^/]+/billing$", body: DEMO_BILLING_OVER_SEATS }], steps: [{ waitFor: "[data-bid]" }] },	// Monitors (docs/public/features/monitors.md): the view on a workspace with none yet, and the catalog section.
+	{ id: "design-system-monitors", path: "/design-system?section=monitors", waitFor: "[data-component='FlowBlock'] [data-flow-pipeline]" },
+	{ id: "monitors-empty", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-monitors-flows]", needsStack: true, as: "alex" },
+	{ id: "monitors-environments-empty", path: "/:org/w/:workspace/monitors?section=environments", waitFor: "[data-view='monitors'] [data-monitors-environments]", needsStack: true, as: "alex" },
 ];
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */

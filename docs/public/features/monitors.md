@@ -16,6 +16,18 @@ covers:
   - apps/api/src/v1/monitor-proposals.ts
   - apps/runner/src/monitors.ts
   - docker/box/yard-check.ts
+  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/monitors/**
+  - apps/web/src/lib/monitors/**
+  - apps/web/src/lib/canvas/monitor-blocks.svelte.ts
+  - apps/web/src/lib/canvas/blocks/Flow.svelte
+  - apps/web/src/lib/canvas/blocks/Cron.svelte
+  - apps/web/src/lib/canvas/blocks/Insight.svelte
+  - apps/web/src/lib/canvas/blocks/Environment.svelte
+  - packages/shared/ui/monitors/**
+  - packages/shared/ui/canvas/FlowBlock.svelte
+  - packages/shared/ui/canvas/CronBlock.svelte
+  - packages/shared/ui/canvas/InsightBlock.svelte
+  - packages/shared/ui/canvas/EnvironmentBlock.svelte
 ---
 
 A workspace's **monitors** watch what your projects build once it runs:
@@ -55,7 +67,7 @@ headers, body) with:
 A flow runs on demand (**Run**), on a **schedule** (`30s`, `5m`, `1h` or a
 cron expression like `*/15 * * * *` in a timezone; at most every 30 seconds),
 or from outside through its **webhook URL** (`POST <api>/v1/hooks/flows/<token>`,
-for a deploy or CI). **Run step** in the editor runs one step on its own,
+for a deploy or CI). **Test this step** in the editor runs one step on its own,
 after the steps before it, without recording a run.
 
 Import a flow's steps from a `curl` command, a Postman collection or an
@@ -68,7 +80,7 @@ response (bodies kept up to 50 KB). A run is **inconclusive** when only the
 runner was at fault: it was offline, too old, or its own network could not
 reach anything. Inconclusive runs never count as downtime and never alert as a
 failure. Runs are kept 30 days unless the workspace sets another number of
-days (Monitors → Alerts → History).
+days (Monitors → Alerts → Run history).
 
 ### Your network or not {#network}
 
@@ -138,6 +150,51 @@ Email; on by default). Add channels under Monitors → Alerts: an email address,
 or a webhook. Slack and Discord webhook URLs get messages in their own format;
 any other URL gets JSON with the event, the monitor and a link. Webhooks are
 sent over https to public addresses only.
+
+## The Monitors view {#view}
+
+**Monitors** is the third view tab of a workspace, after Board and Files
+(key `3`, or **Go to monitors** in the command palette). Its row has a
+switcher for **Flows**, **Cron**, **Insights**, **Environments** and
+**Alerts**, and the one button that makes something new in that section; on a
+phone the view tabs are icons and the switcher is a menu. A link can name a
+section: `…/monitors?section=cron`.
+
+- **Flows** lists each flow with its status in words (Passing, Failing,
+  Paused, Inconclusive, Not run yet), schedule, environment, the last runs as
+  bars, response times as a line and when it last ran, with **Run** (or
+  **Resume** for a paused schedule). Filter by All, Failing or Paused, or find
+  one by name. **Import** reads steps from curl, Postman or OpenAPI.
+- **The flow editor** has the steps on the left (with the recent runs under
+  them), the open step in the middle with its tabs **Request**, **Checks**,
+  **Captures** and **Execution**, and the step's last answer on the right, its
+  body as a tree. Typing `{{` in a URL, header or body offers the
+  environment's variables (a secret says so, not its value), earlier captures
+  and steps. Edits save themselves a moment after you stop typing. The row has
+  the flow's environment, schedule and alerts, **…** (rename, pause, delete)
+  and **Run flow**; **← Flows** goes back to the list. A run opens on its own
+  page from the list of runs.
+- **A cron monitor** shows its executions as bars, their runtime as a line
+  with slow ones marked, the ping URL with **Copy** and snippets for curl,
+  crontab, Node and Python, and its schedule.
+- **An insight board** takes a question at the top (**Ask**) and shows each
+  answer as a card: a number with its trend, a line, bars or a table, with the
+  query under it. **Change card** shows it another way, moves or removes it.
+- **Environments** edits each environment's variables in place; **Alerts**
+  lists the channels (with **Send test**), the recent alerts and how long runs
+  are kept.
+
+## On the canvas {#canvas}
+
+**Add** on the board has **Flow…**, **Cron monitor…**, **Insight…** and
+**Environment…**: pick one of the workspace's, or name a new one and it is
+created. A flow block shows its steps as a pipeline with each step's last
+result, live while it runs, with **Run now**, the environment it runs in and
+**Open editor**; an environment block edits its variables in place, secrets
+shown as set. A connector from an environment block to a flow block sets the
+flow's environment, and changing it on the block redraws the connector.
+Deleting a monitor block asks whether the monitor goes too. Frames carry no
+meaning for monitors. See [the board](canvas.md#monitors-on-the-board).
 
 ## With agents {#agents}
 

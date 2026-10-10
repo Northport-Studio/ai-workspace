@@ -1,6 +1,7 @@
 /**
  * The canvas tools in the toolbar row above the board: Add (a dropdown with
- * Note, Upload files…, Link…, Repository…, Frame and Tree), Undo, Redo,
+ * Note, Upload files…, Link…, Repository…, Frame and Tree, then the monitors:
+ * Flow, Cron monitor, Insight and Environment), Undo, Redo,
  * Organize, Archived and Settings, the menus they open, and the keys that do
  * the same (registered with the hotkey registry while the canvas is on the
  * page). Every tooltip names its keys.
@@ -13,7 +14,7 @@ import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "upload" | "link" | "repo" | "group" | "tree";
+export type AddKind = "note" | "upload" | "link" | "repo" | "group" | "tree" | "flow" | "cron" | "insight" | "environment";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -54,7 +55,7 @@ export class CanvasToolbarState {
 		const editable = !canvas.readOnly;
 		const keys = (combo: string) => formatKeys(combo);
 		return [
-			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a frame or a tree", keys: keys(KEYS.addMenu) },
+			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a frame, a tree or a monitor", keys: keys(KEYS.addMenu) },
 			{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
 			{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
 			{ id: "organize", label: "Organize the board", icon: "broom", iconOnly: true, divider: true, title: "Organize the board", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
@@ -148,6 +149,7 @@ export class CanvasToolbarState {
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "group") canvas.addGroup();
 		else if (kind === "tree") canvas.addTree();
+		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind);
 		else this.connectRepo();
 	}
 

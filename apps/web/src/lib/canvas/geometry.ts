@@ -78,5 +78,10 @@ export const ESTIMATED_HEIGHT: Record<BlockType, number> = {
 	setup: 240,
 	mirror: 150,
 	tree: 240,
+	// Head, environment row, a few steps, the run row.
+	flow: 300,
+	cron: 190,
+	insight: 220,
+	environment: 220,
 };
 

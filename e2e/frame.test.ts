@@ -650,13 +650,13 @@ describe("a steady frame", () => {
 					expect(await nav.locator("[data-nav-menu='files']").count()).toBe(0);
 					expect(await nav.getByRole("link", { name: "Files", exact: true }).count()).toBe(0);
 				};
-				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["board", "files"]);
-				expect(await firstTabs()).toEqual(["board", "files"]);
+				expect(await page.locator("[data-view='canvas'] [data-canvas-topbar] > :first-child [data-view-tab]").evaluateAll((els) => els.map((el) => el.getAttribute("data-view-tab")))).toEqual(["board", "files", "monitors"]);
+				expect(await firstTabs()).toEqual(["board", "files", "monitors"]);
 				await topBar();
 				// Files opens under the same row.
 				await page.locator("[data-view-tab='files']").click();
 				await page.locator("[data-view='files']").waitFor(T);
-				expect(await firstTabs()).toEqual(["board", "files"]);
+				expect(await firstTabs()).toEqual(["board", "files", "monitors"]);
 				expect(await page.locator("[data-view-tab='files']").getAttribute("aria-current")).toBe("page");
 				await topBar();
 				// A project: its views, in the row under its header (and none in the header).

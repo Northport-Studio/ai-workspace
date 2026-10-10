@@ -41,6 +41,10 @@ import { registerMonitorEnvironmentRoutes } from "./monitors-environments.ts";
 import { registerMonitorFlowRoutes } from "./monitors-flows.ts";
 import { registerMonitorAlertRoutes } from "./monitors-alerts.ts";
 import { registerMonitorCronRoutes } from "./monitors-cron.ts";
+import { registerStatusPageRoutes } from "./status-pages.ts";
+import { registerIncidentRoutes } from "./incidents.ts";
+import { registerStatusPublicRoutes } from "./status-public.ts";
+import { registerBillingRoutes } from "./billing.ts";
 import { registerInsightRoutes } from "./insights.ts";
 import { registerMonitorProposalRoutes } from "./monitor-proposals.ts";
 
@@ -52,6 +56,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerApiKeyRoutes(v1, deps);
 	registerCliLoginRoutes(v1, deps);
 	registerInviteRoutes(v1, deps);
+	registerBillingRoutes(v1, deps);
 	registerRunnerRoutes(v1, deps);
 	registerPublicHostingRoutes(v1, deps);
 	registerRunnerReleaseRoutes(v1, deps);
@@ -79,6 +84,9 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerMonitorFlowRoutes(v1, deps);
 	registerMonitorAlertRoutes(v1, deps);
 	registerMonitorCronRoutes(v1, deps);
+	registerStatusPageRoutes(v1, deps);
+	registerIncidentRoutes(v1, deps);
+	registerStatusPublicRoutes(v1, deps);
 	registerInsightRoutes(v1, deps);
 	registerMonitorProposalRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);

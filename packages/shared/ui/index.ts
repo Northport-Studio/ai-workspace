@@ -9,3 +9,6 @@ export * from "./files.ts";
 export * from "./settings.ts";
 export * from "./conflicts.ts";
 export * from "./comments.ts";
+export * from "./monitors.ts";
+export * from "./billing.ts";
+export * from "./status.ts";

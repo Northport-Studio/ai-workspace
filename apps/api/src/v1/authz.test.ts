@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -505,6 +505,55 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/file": { policy: "ws.view", query: "path=uploads/a.png" },
 	"PUT /v1/workspaces/{ws}/uploads/{id}/content": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/conflicts/{id}/file": { policy: "ws.view", query: "side=ours" },
+
+	// Billing (docs/public/features/billing.md): any member reads the plan; only owners pay or change it (billing.test.ts).
+	"GET /v1/orgs/{org}/billing": { policy: "org.member" },
+	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.owner", body: { plan: "team5", interval: "month" } },
+	"POST /v1/orgs/{org}/billing/portal": { policy: "org.owner" },
+	"POST /v1/orgs/{org}/billing/plan": { policy: "org.owner", body: { plan: "team5", interval: "month" } },
+	// Status pages (docs/public/features/status-pages.md): viewers read, editors write; ids resolve through the page's workspace.
+	"GET /v1/workspaces/{ws}/status-pages": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/status-pages": { policy: "ws.edit", body: { title: "Another status page" } },
+	"GET /v1/status-pages/{id}": { policy: "ws.view" },
+	"PATCH /v1/status-pages/{id}": { policy: "ws.edit", body: { title: "Northport status" } },
+	"DELETE /v1/status-pages/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/status-pages/{id}/components": { policy: "ws.edit", body: { name: "Website" } },
+	"PATCH /v1/status-components/{id}": { policy: "ws.edit", body: { name: "API" } },
+	"DELETE /v1/status-components/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/incidents": { policy: "ws.view" },
+	"GET /v1/status-pages/{id}/incidents": { policy: "ws.view" },
+	"POST /v1/status-pages/{id}/incidents": { policy: "ws.edit", body: { title: "Slow search", body: "Searches are slow." } },
+	"GET /v1/incidents/{id}": { policy: "ws.view" },
+	"PATCH /v1/incidents/{id}": { policy: "ws.edit", body: { impact: "major" } },
+	"DELETE /v1/incidents/{id}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/incidents/{id}/updates": { policy: "ws.edit", body: { status: "identified", body: "Found the cause." } },
+	"GET /v1/incidents/{id}/postmortem": { policy: "ws.view" },
+	"PUT /v1/incidents/{id}/postmortem": { policy: "ws.edit", body: { summary: "Search was slow." } },
+	"POST /v1/incidents/{id}/postmortem/publish": { policy: "ws.edit" },
+	// No runner: an editor gets past the gate and is told the workspace cannot run it (409).
+	"POST /v1/incidents/{id}/drafts": { policy: "ws.edit", body: { kind: "brief" } },
+	"GET /v1/incidents/{id}/drafts": { policy: "ws.view" },
+	"GET /v1/incident-drafts/{id}": { policy: "ws.view" },
+	// The first editor reviews or applies the sample draft; the next is told it already was (409).
+	"POST /v1/incident-drafts/{id}/review": { policy: "ws.edit" },
+	"POST /v1/incident-drafts/{id}/apply": { policy: "ws.edit", body: { fields: ["summary"] } },
+	"GET /v1/status-pages/{id}/maintenance": { policy: "ws.view" },
+	"POST /v1/status-pages/{id}/maintenance": { policy: "ws.edit", body: { title: "Upgrade", startsAt: "2030-01-01T00:00:00Z", endsAt: "2030-01-01T01:00:00Z" } },
+	"PATCH /v1/maintenance/{id}": { policy: "ws.edit", body: { title: "Database upgrade" } },
+	"DELETE /v1/maintenance/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/status-pages/{id}/subscribers": { policy: "ws.view" },
+	"DELETE /v1/status-subscribers/{id}": { policy: "ws.edit", skipAllowed: true },
+	// Published pages are public; tokens in the links are the credential (status-pages.test.ts).
+	"GET /v1/status/{slug}": { policy: "public" },
+	"GET /v1/status/{slug}/history": { policy: "public" },
+	"GET /v1/status/{slug}/incidents/{id}": { policy: "public" },
+	"GET /v1/status/{slug}/summary.json": { policy: "public" },
+	"GET /v1/status/{slug}/feed.atom": { policy: "public" },
+	"GET /v1/status/{slug}/badge.svg": { policy: "public" },
+	"POST /v1/status/{slug}/subscribe": { policy: "public" },
+	"GET /v1/status/confirm/{token}": { policy: "public" },
+	"GET /v1/status/unsubscribe/{token}": { policy: "public" },
+	"POST /v1/status/unsubscribe/{token}": { policy: "public" },
 };
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */
@@ -513,6 +562,7 @@ const SELF_AUTHENTICATING = [
 	"GET /v1/github/oauth/callback", // single-use signed state
 	"POST /v1/github/webhook", // HMAC signature
 	"GET /v1/test/outbox", // only mounted with YARD_TEST_ENDPOINTS
+	"POST /v1/webhooks/stripe", // Stripe-Signature HMAC (billing.test.ts)
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
@@ -569,6 +619,13 @@ beforeAll(async () => {
 	const [icrd] = await db.insert(insightCard).values({ boardId: ibrd!.id, question: "Orders?", title: "Orders", sql: "select count(*) as value from orders", viz: "stat" }).returning();
 	ROUTES["POST /v1/workspaces/{ws}/insights/boards"]!.body = { name: "Sales", sourceId: isrc!.id };
 	const [mach] = await db.insert(monitorAlertChannel).values({ orgId: org.id, workspaceId: ws!.id, kind: "email", name: "On call", target: "oncall@northport.dev" }).returning();
+	const stp = await t.deps.status.createPage({ id: ws!.id, orgId: org.id }, { title: "Northport", published: true }, owner.id);
+	const stc = await t.deps.status.createComponent(stp, { name: "API", flowIds: [flw!.id], cronIds: [cmon!.id] });
+	const inc = await t.deps.status.createIncident(stp, { title: "API errors", body: "We see errors." }, owner.id);
+	const mnt = await t.deps.status.createMaintenance(stp, { title: "Upgrade", startsAt: "2030-01-01T00:00:00Z", endsAt: "2030-01-01T01:00:00Z" }, owner.id);
+	const [ssub] = await db.insert(statusSubscriber).values({ pageId: stp.id, email: "reader@example.com", unsubscribeTokenHash: "hash-of-a-token" }).returning();
+	const [iev] = await db.insert(incidentEvidence).values({ incidentId: inc.id, contentHash: "x", items: [] }).returning();
+	const [idrf] = await db.insert(incidentDraft).values({ incidentId: inc.id, evidenceId: iev!.id, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } }).returning();
 
 	Object.assign(ids, {
 		org: org.id,
@@ -620,6 +677,12 @@ beforeAll(async () => {
 		"id@repos": rp!.id,
 		"id@terminals": "trm_none",
 		"id@uploads": "upl_none",
+		"id@status-pages": stp.id,
+		"id@status-components": stc.id,
+		"id@incidents": inc.id,
+		"id@maintenance": mnt.id,
+		"id@status-subscribers": ssub!.id,
+		"id@incident-drafts": idrf!.id,
 	});
 });
 afterAll(() => t.close());
@@ -661,7 +724,7 @@ describe("authorization matrix", () => {
 		expect(unlisted).toEqual([]);
 		const stale = Object.keys(ROUTES).filter((key) => !documented.includes(key) && !key.endsWith("/file") && !key.endsWith("/content") && !key.endsWith("/{file}"));
 		expect(stale).toEqual([]);
-		expect(SELF_AUTHENTICATING).toHaveLength(4);
+		expect(SELF_AUTHENTICATING).toHaveLength(5);
 	});
 
 	test("people who must be refused are refused, with the status that gives nothing away", async () => {

@@ -11,9 +11,9 @@ import { listEnvironments, putVariable } from "./environments.ts";
  * it in one turn.
  */
 
-export type MonitorOp = Extract<BoxCliOp, { op: `monitors.${string}` | `insights.${string}` }>;
+export type MonitorOp = Extract<BoxCliOp, { op: `monitors.${string}` | `insights.${string}` | `incidents.${string}` }>;
 
-export const isMonitorOp = (op: BoxCliOp): op is MonitorOp => op.op.startsWith("monitors.") || op.op.startsWith("insights.");
+export const isMonitorOp = (op: BoxCliOp): op is MonitorOp => op.op.startsWith("monitors.") || op.op.startsWith("insights.") || op.op.startsWith("incidents.");
 
 interface Caller {
 	workspaceId: string;
@@ -43,6 +43,13 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 		const [env] = await db.select({ id: monitorEnvironment.id }).from(monitorEnvironment).where(and(eq(monitorEnvironment.workspaceId, caller.workspaceId), or(eq(monitorEnvironment.id, ref), eq(monitorEnvironment.name, ref))));
 		if (!env) throw new RequestError(404, "environment_not_found", `There is no environment ${ref} (yard env list shows them).`);
 		return env.id;
+	};
+	const incidentOf = async (id: string) => {
+		const row = await deps.status.incident(id);
+		if (!row || row.workspaceId !== caller.workspaceId) throw new RequestError(404, "incident_not_found", `There is no incident ${id} in this workspace (yard incident list shows them).`);
+		const page = await deps.status.page(row.pageId);
+		if (!page) throw new RequestError(404, "incident_not_found");
+		return { row, page };
 	};
 	const link = (path: string) => `${deps.env.PUBLIC_WEB_URL.replace(/\/+$/, "")}${path}`;
 
@@ -110,6 +117,35 @@ export async function monitorBoxOp(deps: AppDeps, caller: Caller, request: Monit
 			await putVariable(deps, env!, { name: request.name, value: request.value, secret: request.secret ?? false, userId: caller.userId });
 			deps.broker.publish(`ws:${caller.workspaceId}`, "monitor.changed", { workspaceId: caller.workspaceId, kind: "environment", id: env!.id });
 			return { environment: env!.name, name: request.name, secret: request.secret ?? false };
+		}
+		case "incidents.list":
+			return { incidents: await deps.status.listIncidents({ workspaceId: caller.workspaceId }, 50) };
+		case "incidents.show": {
+			const { row } = await incidentOf(request.id);
+			return { incident: await deps.status.incidentDto(row), postmortem: await deps.status.postmortemDto(row, await deps.status.postmortemRow(row.id)) };
+		}
+		case "incidents.update": {
+			mustEdit("post incident updates");
+			const { row, page } = await incidentOf(request.id);
+			await deps.status.addUpdate(row, page, { status: request.status, body: request.body }, caller.userId);
+			return { incident: await deps.status.incidentDto((await deps.status.incident(row.id))!) };
+		}
+		case "incidents.postmortem": {
+			if (request.job) return deps.testBaselines.job(request.job);
+			mustEdit("draft postmortems");
+			const { row, page } = await incidentOf(request.id);
+			const draft = await deps.status.drafts.request(row, page, request.kind ?? "postmortem", caller.userId);
+			// The draft is written in the background; wait for it here so the agent can read it in the same turn.
+			const work = (async () => {
+				const until = Date.now() + 120_000;
+				for (;;) {
+					const fresh = await deps.status.drafts.get(draft.id);
+					if (fresh && fresh.status !== "pending") return { draft: await deps.status.drafts.detail(fresh) };
+					if (Date.now() > until) throw new RequestError(504, "agent_timeout", "The draft is still being written; look at it in Monitors → Incidents.");
+					await new Promise((r) => setTimeout(r, 1000));
+				}
+			})();
+			return deps.testBaselines.start(work, ANSWER_WITHIN_MS);
 		}
 		case "insights.list":
 			return { boards: await monitors.insights.boards(caller.workspaceId), sources: await monitors.insights.sources(caller.workspaceId) };

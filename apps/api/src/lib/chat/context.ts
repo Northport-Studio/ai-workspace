@@ -9,7 +9,7 @@ const MISSING = "not checked out in this task (it is not one of the repositories
 /** Nodes of a tree block told to the agent; past this many the rest is counted. */
 const TREE_LIMIT = 80;
 
-const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE" };
+const KIND: Record<Block["type"], string> = { note: "NOTE", image: "IMAGE", file: "FILE", link: "LINK", repo: "REPO", code: "CODE", context: "GROUP", container: "PROJECT", chatlog: "CHAT LOG", setup: "SETUP", mirror: "MIRROR", tree: "TREE", flow: "FLOW", cron: "CRON MONITOR", insight: "INSIGHT BOARD", environment: "ENVIRONMENT" };
 
 export const titleOf = (block: Block): string => {
 	if (block.type === "code") return `${block.path}${block.from ? `:${block.from}-${block.to ?? block.from}` : ""}`;
@@ -88,6 +88,8 @@ export interface BuiltContext {
 	notes: { title: string; path: string; text: string }[];
 	/** The canvas has no blocks at all (not only none in this context). */
 	empty: boolean;
+	/** Monitor blocks picked as context: the engine adds their definitions (`describeMonitors`). */
+	monitors?: { type: "flow" | "cron" | "insight" | "environment"; id: string; title: string }[];
 }
 
 /**
@@ -181,6 +183,16 @@ export function buildContext(doc: Y.Doc, selected: string[], repoPath: (slug: st
 			case "container":
 				out.lines.push(`- ${KIND.container} “${title}” — ~/${block.slug}/ (a task in progress; read spec.md there for what it covers)${tag}`);
 				break;
+			case "flow":
+			case "cron":
+			case "insight":
+			case "environment": {
+				const id = block.type === "environment" ? block.environmentId : block.monitorId;
+				const how = block.type === "flow" ? `yard flow show ${id}` : block.type === "cron" ? `yard cron show ${id}` : block.type === "environment" ? "yard env list" : "yard insight list";
+				out.lines.push(`- ${KIND[block.type]} “${title}” — ${how}${inside}${tag}`);
+				if (!whole || pinned) (out.monitors ??= []).push({ type: block.type, id, title });
+				break;
+			}
 			case "tree": {
 				// The outline itself, indented as drawn, with what each node links to: short enough to read in full.
 				out.lines.push(`- ${KIND.tree} “${title}”${block.source ? ` — made from ${prefix}${block.source}` : ""}${inside}${tag}`);
