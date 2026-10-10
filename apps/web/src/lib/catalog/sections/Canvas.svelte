@@ -1127,11 +1127,12 @@
 	</div>
 </Demo>
 
-<Demo name="SelectionBar" note="nothing selected (the pinned blocks), nothing selected or pinned, with Start work without a spec (a project that skips the spec), one block, many blocks (truncated, with Group), disabled, on a project's canvas (Take into workspace, Group)" surface="canvas">
-	<SelectionBar count={0} pinned={2} summary="No selection, uses 2 pinned" oncreate={() => (lastAction = "create spec from the pinned blocks")} />
-	<SelectionBar count={0} summary="Start from instructions alone" oncreate={() => (lastAction = "create spec")} />
+<Demo name="SelectionBar" note="a selection on a board: Pin, Prototype, Create spec and the one primary, Start work; without Prototype; everything selected is pinned (Unpin); with a More menu (Frame, Show on sheet); with Group; disabled; where nothing starts work, Create spec is the primary; docked across a narrow board" surface="canvas">
+	<SelectionBar count={2} summary="Folder sharing requests, Support thread #4502" onpin={() => (lastAction = "pin")} onprototype={() => (lastAction = "prototype")} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
+	<SelectionBar count={1} summary="northport/atlas" onpin={() => (lastAction = "unpin")} pinLabel="Unpin" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
+	<SelectionBar count={3} summary="Header typo, UI rules, hannah-sketch.png" onpin={() => (lastAction = "pin")} actions={[{ id: "frame", label: "Frame" }, { id: "show-on-sheet", label: "Show on sheet", menu: true }]} onaction={(id) => (lastAction = `selection: ${id}`)} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
+	<SelectionBar docked count={2} summary="Header typo, UI rules" onpin={() => (lastAction = "pin")} oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "start work")} />
 	<SelectionBar count={2} summary="Header typo, UI rules" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
-	<SelectionBar count={1} summary="hannah-sketch.png" oncreate={() => (lastAction = "create spec")} onstart={() => (lastAction = "work")} />
 	<SelectionBar
 		count={4}
 		summary="Bulk select in the asset library, hannah-sketch.png, northport/atlas, Support thread #4471"

@@ -3,9 +3,10 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { isOrgAdmin } from "@yard/shared";
-	import { AvatarStack, Button, Drawer, Icon, IconButton, NavMenu, OfflineBanner, Spinner } from "@yard/shared/ui";
+	import { AvatarStack, Button, Drawer, Icon, IconButton, OfflineBanner, PlaceBar, Sheet, Spinner, type PlaceBarItem } from "@yard/shared/ui";
 	import { hub } from "#lib/realtime/hub.ts";
 	import ContainerDialogs from "#lib/container/ContainerDialogs.svelte";
+	import MonitorHost from "#lib/monitors/MonitorHost.svelte";
 	import { closeConnectRepos, CONNECT_REPOS_PARAM, connectReposReturn, openConnectRepos } from "#lib/repos/connect.ts";
 	import ConnectReposDialog from "#lib/repos/ConnectReposDialog.svelte";
 	import { auth } from "#lib/state/auth.svelte.ts";
@@ -13,10 +14,9 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { chatCover } from "#lib/state/layout.svelte.ts";
+	import { chatCover, chatDocks } from "#lib/state/layout.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import BoardTabs from "#lib/canvas/BoardTabs.svelte";
-	import SheetTabs from "#lib/canvas/SheetTabs.svelte";
 	import CanvasDock from "#lib/workspace/CanvasDock.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
 	import { githubResultText } from "#lib/state/github.svelte.ts";
@@ -25,7 +25,9 @@
 	import { closeSettings, openSettings, parseSettingsTab, PROJECT_PARAM, SETTINGS_PARAM } from "#lib/settings/tabs.ts";
 	import { provideSession, WorkspaceSession, type WorkspaceDto } from "#lib/state/workspace.svelte.ts";
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
-	import ContainersSidebar from "#lib/workspace/ContainersSidebar.svelte";
+	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
+	import { firstPlace, lastPlace, placeOf, rememberPlace, tabHref } from "#lib/workspace/places.ts";
+	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
 	import { PROVIDER_LABEL } from "#lib/state/buckets.svelte.ts";
@@ -38,7 +40,7 @@
 	import ArchivedWorkspace from "#lib/archived/ArchivedWorkspace.svelte";
 	import RecoverDialog from "#lib/workspace/RecoverDialog.svelte";
 	import { RecoverFlow } from "#lib/workspace/recover.svelte.ts";
-	import { projectTabs, viewSwitch, workspaceTabs } from "#lib/workspace/views.svelte.ts";
+	import { placeTabs, projectTabs, viewSwitch } from "#lib/workspace/views.svelte.ts";
 
 	let { children } = $props();
 
@@ -47,6 +49,8 @@
 	const slug = $derived(page.params.workspace ?? "");
 
 	let session = $state.raw<WorkspaceSession | null>(null);
+	/** How the workspace was arrived at: by its bare address (no place asked for yet), or already on a place. */
+	let arrival = $state<"bare" | "placed">("placed");
 	let shareOpen = $state(false);
 	// The settings dialog is open when the address says so (`?settings=resources`), on the tab it names.
 	const settingsTab = $derived(parseSettingsTab(page.url.searchParams.get(SETTINGS_PARAM)));
@@ -74,6 +78,8 @@
 			shareOpen = false;
 			const user = auth.user!;
 			const next = new WorkspaceSession(wantedOrg, wanted, { id: user.id, name: user.name, email: user.email });
+			// The bare workspace address asks for no place in particular: it opens where this person was last.
+			arrival = page.url.pathname.replace(/\/$/, "") === `/${wantedOrg}/w/${wanted}` && page.url.search === "" ? "bare" : "placed";
 			session = next;
 			void next.init();
 		});
@@ -113,11 +119,15 @@
 	const layout = $derived(session?.layout ?? null);
 	// While the workspace is being set up there is nothing to list or chat with: the setup message stands alone.
 	const settingUp = $derived(workspace?.status === "provisioning");
-	// The view tabs of the page on screen (Board · Files, or Spec · Context · Progress · Files · Git), for the keys 1–4.
 	const viewBase = $derived(`/${orgSlug}/w/${slug}`);
 	const containerSlug = $derived(page.params.container);
+	// The place on screen. The Monitors view and everything under it (a flow's editor, a run, an insight board) is one place.
+	const place = $derived(placeOf(page.url.pathname, viewBase));
+	/** The board tab that was open last, for everything that goes "to the board". */
+	const boardHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
+	// The keys 1 to 4: Pinned, the board, Files, Monitors; in a project, its own views.
 	$effect(() => {
-		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : place === "board" || place === "files" || place === "monitors" ? workspaceTabs(viewBase, session?.sheetId ?? null) : [];
+		viewSwitch.tabs = containerSlug ? projectTabs(viewBase, containerSlug) : placeTabs(viewBase, boardHref);
 	});
 	// Untracked: registering reads the table of keys it changes.
 	$effect(() => untrack(() => viewSwitch.bindKeys()));
@@ -125,29 +135,67 @@
 	const canTerminal = $derived(!!workspace && workspace.role !== "viewer" && workspace.status === "ready");
 	const panel = $derived(!layout || !workspace || workspace.status !== "ready" ? null : layout.panel === "terminal" && !canTerminal ? null : layout.panel);
 
-	// ── The frame: the projects sidebar beside the page, the bottom bar under it, the chat docked on that bar ──
-	const path = $derived(page.url.pathname.replace(/\/$/, ""));
-	// The Monitors view and everything under it (a flow's editor, a run, a cron monitor, an insight board) is one place.
-	const place = $derived<"board" | "files" | "monitors" | "project" | "other">(
-		containerSlug ? "project" : path === viewBase ? "board" : path === `${viewBase}/files` ? "files" : path === `${viewBase}/monitors` || path.startsWith(`${viewBase}/monitors/`) ? "monitors" : "other",
-	);
-	// One setting for every page: collapsed beside a project, it is collapsed on the board and the files too.
+	// ── The frame: the sidebar beside the page, the bottom bar under it, the chat beside or over it ──
+	// One setting for every page: collapsed beside a project, it is collapsed on a board and the files too.
 	const projectsOpen = $derived(!!layout && layout.sidebarOpen);
-	/** A narrow window has no room for the panel or its rail: the projects are a drawer from the top bar. */
+	/** A narrow window has no room for the sidebar or its rail: it is a drawer from the top bar. A phone has the places along the bottom instead. */
 	const drawerMode = $derived(viewport.narrow);
-	// Going somewhere (a project picked in the drawer, Back) closes the drawer.
+	/** A phone's Boards or Projects list, opened from the bottom bar. */
+	let phoneList = $state<"boards" | "projects" | null>(null);
+	// Going somewhere (a project picked in the drawer, a board in the list, Back) closes what was opened to get there.
 	$effect(() => {
 		void page.url.pathname;
+		void page.url.search;
 		untrack(() => {
 			if (layout?.drawer) layout.drawer = false;
+			phoneList = null;
 		});
 	});
-	/** The workspace's view and board on screen, for the sidebar's Workspace row to come back to. */
 	$effect(() => {
-		const href = place === "board" ? (session?.sheetId ? `${viewBase}?sheet=${encodeURIComponent(session.sheetId)}` : viewBase) : place === "files" ? `${viewBase}/files` : place === "monitors" ? `${viewBase}/monitors` : null;
-		if (href && session) untrack(() => (session!.workspaceHref = href));
+		if (!viewport.phone) phoneList = null;
 	});
-	const workspaceHref = $derived(session?.workspaceHref?.startsWith(viewBase) ? session.workspaceHref : viewBase);
+	/** The board tab on screen, for "the board" to come back to. */
+	$effect(() => {
+		if (place !== "board" || !session) return;
+		const href = tabHref(viewBase, session.sheetId);
+		untrack(() => (session!.workspaceHref = href));
+	});
+
+	// The workspace opens on the place this person visited last (kept per person per workspace in this browser).
+	$effect(() => {
+		if (arrival !== "bare" || !workspace || workspace.status !== "ready") return;
+		untrack(() => {
+			arrival = "placed";
+			// Still on the bare address: somewhere else was not asked for meanwhile.
+			if (page.url.pathname.replace(/\/$/, "") !== viewBase || page.url.search !== "") return;
+			const href = lastPlace(auth.user!.id, workspace.id, viewBase) ?? firstPlace(viewBase, workspace.quickStart);
+			if (href !== viewBase) void goto(href, { replaceState: true });
+		});
+	});
+	$effect(() => {
+		if (arrival !== "placed" || !workspace || workspace.status !== "ready" || place === "project" || place === "other") return;
+		// A page under Monitors (a flow, an insight board) may be gone next time: the list it belongs to is what is kept.
+		const href = place === "monitors" ? `${viewBase}/monitors` : `${page.url.pathname.replace(/\/$/, "")}${place === "board" && page.url.searchParams.get("sheet") ? `?sheet=${encodeURIComponent(page.url.searchParams.get("sheet")!)}` : ""}`;
+		untrack(() => rememberPlace(auth.user!.id, workspace.id, viewBase, href));
+	});
+
+	// Every pinned block of every tab: the tabs are followed as the list of boards changes, and the chat's context line is fed from them.
+	$effect(() => {
+		const current = session;
+		if (!current || workspace?.status !== "ready") return;
+		void current.sheets?.items;
+		void current.runnerOnline;
+		untrack(() => current.pinnedIndex.sync());
+	});
+	$effect(() => {
+		const current = session;
+		if (!current) return;
+		const refs = current.pinnedIndex.refs;
+		untrack(() => {
+			const now = current.pinned;
+			if (now.length !== refs.length || now.some((entry, i) => entry.id !== refs[i]!.id || entry.label !== refs[i]!.label || entry.repoId !== refs[i]!.repoId)) current.pinned = refs;
+		});
+	});
 	let frameEl = $state<HTMLElement>();
 	let frameWidth = $state(0);
 	let frameHeight = $state(0);
@@ -156,13 +204,33 @@
 	 * the bottom (the selection bar, a project's unsynced edits) centres left of it, so the chat never moves anything
 	 * else. A phone's chat is a sheet over everything.
 	 */
-	const cover = $derived(!layout || viewport.phone ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
-	/** The project whose board the bottom bar's tab opens. */
-	const projectBoardHref = $derived(containerSlug ? `${viewBase}/c/${containerSlug}?tab=context&board` : null);
-	const onProjectBoard = $derived(place === "project" && page.url.searchParams.get("tab") === "context" && page.url.searchParams.has("board"));
+	/** A wide window has the chat as a column at the right of the page, so it covers nothing. */
+	const chatDocked = $derived(chatDocks(viewport.width));
+	const cover = $derived(!layout || viewport.phone || chatDocked ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
+	/** The row the page shares with the sidebar and the docked chat. */
+	let rowWidth = $state(0);
+	let rowHeight = $state(0);
+	/** "Show the quick start" in the workspace menu: a hidden guide is shown again, and its page opens. */
+	async function showQuickStart() {
+		if (!session) return;
+		if (session.workspace?.quickStart.hiddenAt && session.workspace.role !== "viewer" && !(await session.setQuickStartHidden(false))) return;
+		void goto(`${viewBase}/start`);
+	}
+	/** What the chat's context line says about where the person is. */
+	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus }));
 	$effect(() =>
-		hotkeys.register([{ keys: "Mod+B", label: "Show or collapse the projects", group: "Workspace", run: () => (layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) }]),
+		hotkeys.register([
+			{ keys: "Mod+B", label: "Show or collapse the sidebar", group: "Workspace", run: () => void (viewport.phone ? (phoneList = phoneList ? null : "boards") : layout && viewport.narrow ? (layout.drawer = !layout.drawer) : layout?.toggleSidebar()) },
+		]),
 	);
+	const needsYou = $derived((session?.containers ?? []).filter((c) => c.agentState === "awaiting_input").length);
+	/** A phone's four places along the bottom. Boards and Projects open a list; the other two are pages. */
+	const phonePlaces = $derived<PlaceBarItem[]>([
+		{ id: "pinned", label: "Pinned", icon: "pin", href: `${viewBase}/pinned`, current: place === "pinned" },
+		{ id: "boards", label: "Boards", icon: "board", current: place === "board" },
+		{ id: "projects", label: "Projects", icon: "branch", current: place === "project", dot: needsYou ? `${needsYou} need you` : undefined },
+		{ id: "monitors", label: "Monitors", icon: "activity", href: `${viewBase}/monitors`, current: place === "monitors" },
+	]);
 
 	// The header's switchers: the person's organizations, and this organization's workspaces (kept live while a workspace is open).
 	const nav = new WorkspaceNav(
@@ -180,8 +248,6 @@
 			if (await auth.signOut()) await goto("/signin");
 		},
 	});
-	const base = $derived(`/${orgSlug}/w/${slug}`);
-	const needsYou = $derived((session?.containers ?? []).filter((c) => c.agentState === "awaiting_input").length);
 	$effect(() => {
 		if (org.org?.id) return nav.workspaces.watch();
 	});
@@ -256,37 +322,19 @@
 				{orgSlug}
 				org={org.org ? { id: org.org.id, name: org.org.name, role: org.org.role } : null}
 				{workspace}
+				workspaceActions={!settingUp && workspace.status === "ready" && !session.quickStart ? [{ id: "quick-start", label: "Show the quick start", icon: "check-circle" }] : []}
+				onworkspaceaction={(id) => id === "quick-start" && void showQuickStart()}
 				admin={orgAdmin}
-				links={[{ label: "Projects", href: session.containers[0] ? `${base}/c/${session.containers[0].slug}` : base, count: session.containers.length, current: place === "project" }]}
-				onsearch={() => palette.show()}
-				projects={drawerMode && !settingUp ? { count: session.containers.length, needsYou, open: layout.drawer, onopen: () => (layout.drawer = true) } : undefined}
-			>
-				{#snippet menus()}
-					<NavMenu
-						id="projects"
-						label="Projects"
-						count={needsYou || undefined}
-						countLabel="need you"
-						current={place === "project"}
-						open={nav.menu === "projects"}
-						ontoggle={(open) => nav.toggle("projects", open)}
-						groups={nav.projectMenuGroups(session!, base, containerSlug ?? null)}
-						actions={[
-							...(session!.canEdit ? [{ id: "new", label: "New project", icon: "plus" as const }, { id: "from-selection", label: "Start from selected blocks", icon: "board" as const }] : []),
-							{ id: "closed", label: "Closed projects", icon: "archive" as const },
+				links={settingUp
+					? []
+					: [
+							// A phone has Pinned and Monitors along the bottom: Files is reached from here.
+							...(viewport.phone ? [] : [{ label: "Pinned", href: `${viewBase}/pinned`, current: place === "pinned" }, { label: "Monitors", href: `${viewBase}/monitors`, current: place === "monitors" }]),
+							{ label: "Files", href: `${viewBase}/files`, current: place === "files" },
 						]}
-						description="A project is one change: a spec, an agent working in its own container, and a branch you review and push."
-						searchLabel="Find a project"
-						query={nav.queries.projects}
-						onquery={(q) => nav.setQuery("projects", q)}
-						empty="No open projects. Select blocks on the board and choose Write spec."
-						onaction={(action) => {
-							if (action.id === "new") session?.createSpec([], null);
-							if (action.id === "from-selection") session?.createSpec(session.contextBlocks, null);
-							if (action.id === "closed") void openSettings("projects");
-						}}
-					/>
-					{/snippet}
+				onsearch={() => palette.show()}
+				projects={drawerMode && !viewport.phone && !settingUp ? { count: session.containers.length, needsYou, open: layout.drawer, onopen: () => (layout.drawer = true) } : undefined}
+			>
 				{#snippet extra()}
 					<span class="hidden md:flex" data-presence><AvatarStack people={session!.everyone} /></span>
 					<!-- A phone has this as a row of the Menu panel instead (`menuRows`). -->
@@ -299,6 +347,12 @@
 					<button type="button" class="flex min-h-11 items-center gap-2 rounded-control border-none bg-transparent px-3 text-left text-body text-fg hover:bg-surface-hover" data-menu-settings onclick={() => (close(), openSettings("general"))}>
 						<Icon name="gear" size={16} class="text-fg-muted" />Workspace settings
 					</button>
+					<!-- A phone's top bar has room for the workspace switcher only: the organization is here. -->
+					<a href="/{orgSlug}" class="flex min-h-11 min-w-0 items-center gap-2 rounded-control px-3 text-body text-fg no-underline hover:bg-surface-hover" data-drawer-org onclick={() => close()}>
+						<Icon name="users" size={16} class="flex-none text-fg-muted" />
+						<span class="min-w-0 flex-1 truncate"><span class="text-fg-muted">Organisation</span> {org.org?.name ?? orgSlug}</span>
+						<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+					</a>
 				{/snippet}
 			</AppTopBar>
 
@@ -306,14 +360,17 @@
 				<OfflineBanner runnerName={workspace.runner?.name ?? "none"} lastSynced={relativeTime(workspace.lastSyncedAt) || undefined} storage={workspace.storageConnected && !!workspace.lastSyncedAt} />
 			{/if}
 
-			<div class="relative flex min-h-0 flex-1">
-				<!-- Beside the page on every page, so going from the board to a project and back changes only what is right of it. -->
+			<!-- A phone's footer sits over its bottom bars, so the places are the last thing on the screen. -->
+			{#snippet footer()}<WorkspaceFooter session={session!} terminal={canTerminal} />{/snippet}
+
+			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight} data-workspace-row>
+				<!-- Beside the page on every page, so going from a board to a project and back changes only what is right of it. -->
 				{#if !settingUp && !drawerMode}
-					<ContainersSidebar {session} open={projectsOpen} place="beside" {workspaceHref} onWorkspace={place === "board" || place === "files" || place === "monitors"} ontoggle={(open) => layout.setSidebar(open)} />
+					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} quickStart={session.quickStart} monitors={session.monitorsNav} ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
-					<!-- The page and the bottom bar under it; the chat panel stands on the bar's bottom edge. -->
+					<!-- The page and the bottom bar under it; a floating chat panel stands on the bar's bottom edge. -->
 					<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:this={frameEl} bind:clientWidth={frameWidth} bind:clientHeight={frameHeight} data-content-frame>
 						<div class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" style="--chat-cover:{cover}px" data-content>
 							{#if workspace.status === "provisioning"}
@@ -337,40 +394,40 @@
 							{/if}
 						</div>
 						{#if !settingUp}
-							<CanvasDock session={session!} {layout} {cover}>
-								{#snippet boards()}
-									{#if place === "project" && projectBoardHref}
-										<!-- A project has one board. -->
-										<SheetTabs tabs={[{ id: null, name: "Board", restricted: false, canEdit: false, canManage: false }]} active={onProjectBoard ? null : undefined} canCreate={false} onselect={() => void goto(projectBoardHref)} oncreate={() => {}} onrenamestart={() => {}} onrename={() => {}} onmove={() => {}} onaccess={() => {}} ondelete={() => {}} />
-									{:else}
-										<BoardTabs session={session!} onBoard={place === "board"} base={viewBase} />
-									{/if}
-								{/snippet}
-							</CanvasDock>
-							<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} />
+							{#if viewport.phone}{@render footer()}{/if}
+							<!-- The tabs of the open board. Other places have no tabs: the bar then only holds the chat button. -->
+							{#snippet boardTabs()}<BoardTabs session={session!} onBoard base={viewBase} />{/snippet}
+							<CanvasDock session={session!} {layout} {cover} boards={place === "board" ? boardTabs : undefined} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />
+							{#if !chatDocked}
+								<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} place={chatPlace} />
+							{/if}
 						{/if}
 					</div>
 
 					{#if panel}
 						<BottomArea {session} {panel} />
 					{/if}
-					<WorkspaceFooter {session} terminal={canTerminal} />
 				</div>
-			</div>
 
-			{#if drawerMode && layout.drawer && !settingUp}
-				<Drawer label="Projects" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
-					<ContainersSidebar {session} open place="drawer" {workspaceHref} onWorkspace={place === "board" || place === "files" || place === "monitors"} ontoggle={(open) => (layout.drawer = open)}>
-						{#snippet header()}
-							<!-- A phone's top bar has room for the workspace switcher only: the organization is here. -->
-							<a href="/{orgSlug}" class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body text-fg no-underline hover:bg-surface-hover" data-drawer-org>
-								<Icon name="users" size={16} class="flex-none text-fg-muted" />
-								<span class="min-w-0 flex-1 truncate"><span class="text-fg-muted">Organisation</span> {org.org?.name ?? orgSlug}</span>
-								<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
-							</a>
-						{/snippet}
-					</ContainersSidebar>
+				{#if chatDocked && !settingUp}
+					<ChatWindow {session} {layout} docked bounds={{ width: rowWidth, height: rowHeight }} place={chatPlace} />
+				{/if}
+			</div>
+			{#if viewport.phone && !settingUp}
+				<PlaceBar items={phonePlaces} onpick={(id, href) => (href ? void goto(href) : (phoneList = id === "boards" || id === "projects" ? id : null))} />
+			{:else}
+				{@render footer()}
+			{/if}
+
+			{#if drawerMode && !viewport.phone && layout.drawer && !settingUp}
+				<Drawer label="Workspace" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
+					<WorkspaceNavHost {session} open variant="drawer" base={viewBase} {place} quickStart={session.quickStart} monitors={session.monitorsNav} ontoggle={(open) => (layout.drawer = open)} />
 				</Drawer>
+			{/if}
+			{#if viewport.phone && phoneList && !settingUp}
+				<Sheet title={phoneList === "boards" ? "Boards" : "Projects"} data={{ "data-place-list": phoneList }} onclose={() => (phoneList = null)}>
+					<WorkspaceNavHost {session} open variant="sheet" only={phoneList} base={viewBase} {place} ontoggle={(open) => !open && (phoneList = null)} />
+				</Sheet>
 			{/if}
 			{#if shareOpen}
 				<ShareDialog {session} orgName={org.org?.name ?? orgSlug} onclose={() => (shareOpen = false)} />
@@ -401,6 +458,7 @@
 				</svelte:boundary>
 			{/if}
 			<ContainerDialogs {session} />
+			<MonitorHost {session} />
 			{#if connectReposOpen && org.org}
 				<ConnectReposDialog
 					orgId={org.org.id}

@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
-	 * A project's Progress tab: the plan from its progress file (phases, their steps and commits), and beside it the
-	 * spec's acceptance criteria, the last check the agent ran, and the agent's time. Read from what the project
-	 * already reports (`progress`, `criteria`); nothing new is asked of the API.
+	 * A project's plan and progress, under the text of its opened spec: the plan from its progress file (phases, their
+	 * steps and commits), then the spec's acceptance criteria, the last check the agent ran, and the agent's time.
+	 * Read from what the project already reports (`progress`, `criteria`); nothing new is asked of the API.
 	 */
 	import { Button, Icon, Status, type StatusTone } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
@@ -12,11 +12,9 @@
 		container: ContainerDto;
 		/** "Answer": the chat opens on the agent's question. */
 		onanswer: () => void;
-		/** The spec, where the criteria are written. */
-		onspec: () => void;
 	}
 
-	let { container, onanswer, onspec }: Props = $props();
+	let { container, onanswer }: Props = $props();
 
 	type Step = NonNullable<ContainerDto["progress"]>["phases"][number]["steps"][number];
 	const progress = $derived(container.progress);
@@ -51,11 +49,11 @@
 	const commits = (shas: Record<string, string>) => Object.entries(shas).map(([repo, sha]) => `${repo} ${sha.slice(0, 7)}`).join(", ");
 </script>
 
-<div class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-project-progress>
-	<div class="mx-auto grid w-full max-w-[1100px] grid-cols-1 gap-8 px-4 py-6 md:px-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+<div class="flex min-w-0 flex-col border-t border-line pt-5" data-project-progress>
+	<div class="grid w-full grid-cols-1 gap-6">
 		<section class="flex min-w-0 flex-col gap-4" aria-labelledby="progress-plan">
 			<div class="flex flex-col gap-2">
-				<h2 id="progress-plan" class="m-0 text-h3 font-bold">Plan</h2>
+				<h3 id="progress-plan" class="m-0 text-h3 font-bold">Plan</h3>
 				<p class="m-0 text-body" data-progress-headline>{headline}</p>
 				{#if steps.length}
 					<div class="flex h-2 gap-0.5" role="img" aria-label="{done} of {steps.length} steps done">
@@ -68,7 +66,7 @@
 			</div>
 
 			{#if phases.length === 0 && container.plan.length}
-				<ol class="m-0 flex list-none flex-col gap-1 rounded-panel border border-line bg-surface p-3">
+				<ol class="m-0 flex list-none flex-col gap-1 rounded-panel border border-line bg-surface p-3" data-plan-card data-plan-source="plan">
 					{#each container.plan as item, i (i)}
 						<li class="flex items-start gap-2 text-body"><Icon name={item.status === "completed" ? "check-circle" : item.status === "in_progress" ? "loader" : "circle"} size={18} class="mt-0.5 flex-none text-fg-muted" />{item.text}</li>
 					{/each}
@@ -102,9 +100,9 @@
 			{/each}
 		</section>
 
-		<aside class="flex flex-col gap-6">
-			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" aria-labelledby="progress-criteria">
-				<h2 id="progress-criteria" class="m-0 text-body font-bold">Acceptance criteria</h2>
+		<aside class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4 sm:col-span-2" aria-labelledby="progress-criteria">
+				<h3 id="progress-criteria" class="m-0 text-body font-bold">Acceptance criteria</h3>
 				{#if criteria.total === 0}
 					<p class="m-0 text-small text-fg-muted">The spec has no acceptance criteria.</p>
 				{:else}
@@ -117,12 +115,11 @@
 							<li class="flex items-start gap-2"><Icon name="circle" size={16} class="mt-0.5 flex-none text-fg-muted" label="Open" /><span>{item.text}{#if item.reason}<span class="block text-fg-muted">Open: {item.reason}</span>{/if}</span></li>
 						{/each}
 					</ul>
-					<Button variant="ghost" size="sm" class="self-start" onclick={onspec}>Open the spec</Button>
 				{/if}
 			</section>
 
 			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" aria-labelledby="progress-check">
-				<h2 id="progress-check" class="m-0 text-body font-bold">Last check</h2>
+				<h3 id="progress-check" class="m-0 text-body font-bold">Last check</h3>
 				{#if check}
 					<p class="m-0 break-all font-mono text-small">{check.command}</p>
 					<Status label={check.ok ? "Passed" : `Failed, exit code ${check.exitCode}`} tone={check.ok ? "ok" : "danger"} class="self-start" />
@@ -133,7 +130,7 @@
 			</section>
 
 			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" aria-labelledby="progress-time">
-				<h2 id="progress-time" class="m-0 text-body font-bold">Time</h2>
+				<h3 id="progress-time" class="m-0 text-body font-bold">Time</h3>
 				<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
 					<dt class="text-fg-muted">Started</dt>
 					<dd class="m-0">{relativeTime(container.createdAt)}</dd>

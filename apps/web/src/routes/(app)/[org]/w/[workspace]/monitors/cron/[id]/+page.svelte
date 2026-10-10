@@ -3,7 +3,13 @@
 	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, ConfirmDialog, EmptyState, HistoryBars, Icon, IconButton, LineChart, Menu, MenuDivider, MenuItem, PingUrl, Spinner, Status } from "@yard/shared/ui";
+	import { Button, ChangedFilesNotice, ConfirmDialog, EmptyState, HistoryBars, Icon, IconButton, LineChart, Menu, MenuDivider, MenuItem, PingUrl, Spinner, Status } from "@yard/shared/ui";
+	import { askAgentToCheck, changedFiles } from "#lib/monitors/changed.ts";
+	import { lastRanLine } from "#lib/monitors/draft-text.ts";
+	import LinkedFilesPanel from "#lib/monitors/LinkedFilesPanel.svelte";
+	import { monitorsOf } from "#lib/monitors/store.svelte.ts";
+	import { monitorUi } from "#lib/monitors/ui.svelte.ts";
+	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { CronDetailState } from "#lib/monitors/cron-detail.svelte.ts";
 	import { barTone, cronStatus, durationText, scheduleLabel } from "#lib/monitors/format.ts";
 	import MonitorsRow from "#lib/monitors/MonitorsRow.svelte";
@@ -26,7 +32,16 @@
 	$effect(() => untrack(() => shell.setView("monitors")));
 
 	const monitor = $derived(detail?.monitor ?? null);
-	const status = $derived(monitor ? cronStatus(monitor.active ? monitor.status : "paused") : null);
+	// Its linked files and whether it is a draft come from the workspace's list, which follows every change.
+	const session = useSession();
+	const store = $derived(monitorsOf(shell.workspace.id));
+	$effect(() => store.use(["cron"]));
+	const listed = $derived(store.cron.find((c) => c.id === page.params.id) ?? monitor);
+	const draft = $derived(!!listed && !listed.liveAt);
+	$effect(() => {
+		if (listed?.sources.length) untrack(() => store.checkLinkedFiles());
+	});
+	const status = $derived(monitor && !draft ? cronStatus(monitor.active ? monitor.status : "paused") : null);
 	const done = $derived([...(detail?.executions ?? [])].reverse());
 	const durations = $derived(done.filter((e) => e.durationMs !== null));
 	const median = $derived.by(() => {
@@ -61,11 +76,14 @@
 
 <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="cron-monitor">
 	<MonitorsRow {base} section="cron" back>
-		{#if monitor && status}
+		{#if monitor}
 			<h1 class="m-0 min-w-0 truncate text-body font-semibold">{monitor.name}</h1>
-			<span class="flex-none max-sm:hidden" data-cron-status={status.label}><Status label={status.label} tone={status.tone} /></span>
+			{#if draft}<span class="inline-flex h-6 flex-none items-center rounded-control bg-surface-hover px-2 text-small font-medium text-fg-muted" data-draft-word>Draft</span>{/if}
+			{#if status}<span class="flex-none max-sm:hidden" data-cron-status={status.label}><Status label={status.label} tone={status.tone} /></span>{/if}
 			<span class="ml-auto flex flex-none items-center gap-2">
-				{#if canEdit}<Button variant="secondary" size="sm" onclick={() => detail?.patch({ active: !monitor.active })}>{monitor.active ? "Pause" : "Resume"}</Button>{/if}
+				{#if draft}
+					<Button variant="secondary" size="sm" onclick={() => monitorUi.openDraft("cron", monitor.id)}>Open draft</Button>
+				{:else if canEdit}<Button variant="secondary" size="sm" onclick={() => detail?.patch({ active: !monitor.active })}>{monitor.active ? "Pause" : "Resume"}</Button>{/if}
 				<IconButton label="More" onclick={(e) => (moreAnchor = moreAnchor ? null : (e.currentTarget as HTMLElement))}><Icon name="dots" size={18} /></IconButton>
 			</span>
 		{/if}
@@ -78,6 +96,9 @@
 		{:else}
 			<div class="mx-auto grid w-full max-w-[1240px] grid-cols-[minmax(0,1fr)_380px] gap-6 p-6 max-lg:grid-cols-1 max-sm:p-4">
 				<div class="flex min-w-0 flex-col gap-6">
+					{#if listed && !draft}
+						<ChangedFilesNotice count={listed.changedCount} variant="page" files={changedFiles(listed.sources)} {canEdit} onask={() => askAgentToCheck(session, "cron", listed)} onconfirm={() => void store.confirmSources("cron", listed.id).catch((err: Error) => shell.toast(err.message, "error"))} />
+					{/if}
 					<section class="flex flex-col gap-3 rounded-panel border border-line p-5 max-sm:p-4">
 						<div class="flex flex-wrap items-baseline justify-between gap-2">
 							<h2 class="m-0 text-h3 font-semibold">Last {done.length || ""} executions</h2>
@@ -148,11 +169,12 @@
 							<dt class="text-fg-muted">Time zone</dt><dd class="m-0 text-fg">{monitor.timezone}</dd>
 							<dt class="text-fg-muted">Grace period</dt><dd class="m-0 text-fg">{durationText(monitor.graceSeconds * 1000)}</dd>
 							<dt class="text-fg-muted">Max runtime</dt><dd class="m-0 text-fg">{monitor.maxRuntimeSeconds ? `${durationText(monitor.maxRuntimeSeconds * 1000)}, then stuck` : "None"}</dd>
-							<dt class="text-fg-muted">Last ping</dt><dd class="m-0 text-fg">{monitor.lastPingAt ? relativeTime(monitor.lastPingAt) : "None"}</dd>
+							<dt class="text-fg-muted">Last run</dt><dd class="m-0 text-fg" data-cron-last-run>{draft ? "A draft does not run" : lastRanLine(monitor.lastPingAt, monitor.lastDurationMs).replace(/^Last ran /, "")}</dd>
 							<dt class="text-fg-muted">Next expected</dt><dd class="m-0 text-fg">{monitor.nextExpectedAt ? new Date(monitor.nextExpectedAt).toLocaleString() : "None"}</dd>
 							<dt class="text-fg-muted">Alerts</dt><dd class="m-0 text-fg">{monitor.alerts.enabled ? `After ${monitor.alerts.failThreshold} ${monitor.alerts.failThreshold === 1 ? "miss" : "misses"}` : "Off"}</dd>
 						</dl>
 					</section>
+					{#if listed}<LinkedFilesPanel {store} kind="cron" id={listed.id} sources={listed.sources} {canEdit} toast={(text, tone) => shell.toast(text, tone)} />{/if}
 				</aside>
 			</div>
 		{/if}

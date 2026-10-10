@@ -213,7 +213,7 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 			text: `${prNames(open)} can be merged, but ${count} in the spec. Continue working on ${openCriteria === 1 ? "it" : "them"}, or accept the project as it is, before merging.`,
 			actions: [
 				{ id: "push", label: "Push branch", reason: ON_GITHUB },
-				{ id: "merge-close", label: "Merge PRs & close project", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
+				{ id: "merge-close", label: "Merge PRs and finish", reason: `Merge PRs: ${count}: continue working or accept ${openCriteria === 1 ? "it" : "them"} first.` },
 				close,
 			],
 		};
@@ -223,7 +223,7 @@ function ladder(container: ContainerDto, openCriteria: number): DoneBar {
 			kind: "review",
 			head: "PRs open",
 			text: `${prNames(open)}: waiting for review. Merge when it is approved.`,
-			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs & close project", primary: true, more: [{ id: "merge", label: "Merge PRs only" }, QUEUE] }, close],
+			actions: [{ id: "push", label: "Push branch", reason: ON_GITHUB }, { id: "merge-close", label: "Merge PRs and finish", primary: true, more: [{ id: "merge", label: "Merge PRs only" }, QUEUE] }, close],
 		};
 	}
 	if (step === "merged" && pr.stage === "merged") {

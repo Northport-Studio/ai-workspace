@@ -49,3 +49,15 @@ export { default as FlowBlock, type FlowBlockStep } from "./canvas/FlowBlock.sve
 export { default as CronBlock } from "./canvas/CronBlock.svelte";
 export { default as InsightBlock } from "./canvas/InsightBlock.svelte";
 export { default as EnvironmentBlock } from "./canvas/EnvironmentBlock.svelte";
+export { default as BoardList, type ListGroup } from "./canvas/BoardList.svelte";
+export { default as ListRow, type ListItem } from "./canvas/ListRow.svelte";
+export { default as ListSection } from "./canvas/ListSection.svelte";
+export { default as BoardViewSwitch, type BoardView } from "./canvas/BoardViewSwitch.svelte";
+export { default as SpecBlock } from "./canvas/SpecBlock.svelte";
+export { default as SpecPanel, type SpecLink } from "./canvas/SpecPanel.svelte";
+export { default as AddMenu, type AddTile } from "./canvas/AddMenu.svelte";
+export { default as StatBlock, type StatAnswer, type StatProposal } from "./canvas/StatBlock.svelte";
+export { default as PrototypeBlock, type PrototypeTile } from "./canvas/PrototypeBlock.svelte";
+export { default as PrototypeForm } from "./canvas/PrototypeForm.svelte";
+export { default as PrototypeReview, type ReviewComment, type ReviewHistory, type ReviewScreen } from "./canvas/PrototypeReview.svelte";
+export { default as StatForm, STAT_SHOW_AS, type StatShowAs } from "./canvas/StatForm.svelte";

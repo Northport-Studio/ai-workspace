@@ -10,6 +10,8 @@ import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
+import { tabName } from "#lib/state/sheets.svelte.ts";
+import { tabHref } from "#lib/workspace/places.ts";
 import { flatten, rank, type PaletteCommand, type PaletteSection } from "./rank.ts";
 
 /** What the palette acts through: the session and the frame around it. */
@@ -93,6 +95,15 @@ export class CommandPalette {
 			commands.push({ id: `project:${container.id}`, section: "Projects", title: container.title, hint: "closed", keywords: "project closed", run: () => session.openContainer(container.id, container.slug) });
 		}
 
+		// ── Boards ─────────────────────────────────────────────────────
+		const sheets = session.sheets;
+		for (const board of sheets?.boards ?? []) {
+			const tabs = sheets!.tabsOf(board.id);
+			commands.push({ id: `board:${board.id}`, section: "Boards", title: board.name, hint: tabs.length > 1 ? `${tabs.length} tabs` : "board", keywords: "board canvas", run: () => void goto(tabHref(base, tabs[0]?.id ?? null)) });
+			// A board with several tabs: each tab is a place of its own.
+			if (tabs.length > 1) for (const tab of tabs) commands.push({ id: `tab:${tab.id ?? "first"}`, section: "Boards", title: `${board.name}: ${tabName(tab)}`, hint: "tab", keywords: "board tab sheet", run: () => void goto(tabHref(base, tab.id)) });
+		}
+
 		// ── Blocks of the workspace canvas ─────────────────────────────
 		for (const { block, title: name } of session.canvasBlocks ?? []) {
 			const title = titled(block, name);
@@ -125,9 +136,11 @@ export class CommandPalette {
 		action("share", "Share workspace", () => this.context.share(), { keywords: "invite people access" });
 		if (this.context.canTerminal()) action("terminal", "Open terminal", () => session.openTerminal(), { keywords: "shell console" });
 		const layout = session.layout;
-		action("sidebar", layout.leftOpen ? "Hide sidebar" : "Show sidebar", () => layout.toggleLeft(), { keywords: "projects panel left", suggested: false });
+		action("sidebar", layout.sidebarOpen ? "Collapse sidebar" : "Show sidebar", () => layout.toggleSidebar(), { keywords: "places boards projects panel left", suggested: false });
 		action("chat", layout.chat !== "minimised" ? "Minimise chat" : "Open chat", () => layout.toggleChat(), { keywords: "agent panel right", suggested: false });
-		action("canvas", "Go to the board", () => void goto(base), { keywords: "home", suggested: false });
+		action("pinned", "Go to Pinned", () => void goto(`${base}/pinned`), { keywords: "pins context always", suggested: false });
+		action("canvas", "Go to the board", () => void goto(session.workspaceHref?.startsWith(base) ? session.workspaceHref : base), { keywords: "home canvas", suggested: false });
+		action("files", "Go to files", () => void goto(`${base}/files`), { keywords: "workspace files folder uploads", suggested: false });
 		action("monitors", "Go to monitors", () => void goto(`${base}/monitors`), { keywords: "monitors flows checks uptime cron insights environments alerts", suggested: false });
 		action("shortcuts", "Keyboard shortcuts", () => void goto(HOTKEYS_DOCS), { keywords: "hotkeys keys help", suggested: false });
 		action("signout", "Sign out", () => this.context.signOut(), { keywords: "log out logout", suggested: false });

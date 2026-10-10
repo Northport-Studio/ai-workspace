@@ -92,6 +92,8 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 		if (ws.status === "error") throw new Error(`workspace failed to provision: ${ws.error}`);
 		await new Promise((r) => setTimeout(r, 50));
 	}
+	// A workspace its people have used for a while: its Quick start guide is put away (the workspace menu shows it again).
+	await call(apiUrl, origin, `/v1/workspaces/${created.id}/quick-start`, { method: "PUT", json: { hidden: true }, cookie: cookies.alex });
 
 	const socket = new HubSocket({ url: `${apiUrl.replace(/^http/, "ws")}/ws`, headers: { cookie: cookies.alex, origin } });
 	socket.start();

@@ -1,12 +1,12 @@
 /**
- * The canvas tools in the toolbar row above the board: Add (a dropdown with
- * Note, Upload files…, Link…, Repository…, Frame and Tree, then the monitors:
- * Flow, Cron monitor, Insight and Environment), Undo, Redo,
+ * The canvas tools in the toolbar row above the board: Add (one menu of
+ * tiles, each with a sentence on what it is: Note, upload or link;
+ * Repository; Prototype; Spec; Stat; Monitor; then Frame and Tree), Undo, Redo,
  * Organize, Archived and Settings, the menus they open, and the keys that do
  * the same (registered with the hotkey registry while the canvas is on the
  * page). Every tooltip names its keys.
  */
-import type { CanvasSettingsValue, CanvasTool } from "@yard/shared/ui";
+import type { AddTile, CanvasSettingsValue, CanvasTool } from "@yard/shared/ui";
 import { formatKeys, hotkeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
 import { canvasSettings, setCanvasSettings } from "./aids.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
@@ -14,7 +14,7 @@ import { canvasHasFocus } from "./gestures.ts";
 import type { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
-export type AddKind = "note" | "upload" | "link" | "repo" | "group" | "tree" | "flow" | "cron" | "insight" | "environment";
+export type AddKind = "note" | "upload" | "link" | "repo" | "group" | "tree" | "flow" | "cron" | "insight" | "environment" | "spec" | "prototype" | "stat" | "monitor";
 
 export interface ToolbarPage {
 	/** The canvas root: the keys are the canvas's while focus is in it (or nowhere). */
@@ -55,7 +55,7 @@ export class CanvasToolbarState {
 		const editable = !canvas.readOnly;
 		const keys = (combo: string) => formatKeys(combo);
 		return [
-			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a frame, a tree or a monitor", keys: keys(KEYS.addMenu) },
+			{ id: "add", label: "Add", icon: "plus", disabled: !editable, expanded: this.addOpen || this.repoMenu.open, title: "Add a note, files, a link, a repository, a spec or a monitor", keys: keys(KEYS.addMenu) },
 			{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, divider: true, title: canvas.history.undo ? `Undo ${canvas.history.undo}` : "Nothing to undo", disabled: !editable || !canvas.history.undo, keys: keys(KEYS.undo) },
 			{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: canvas.history.redo ? `Redo ${canvas.history.redo}` : "Nothing to redo", disabled: !editable || !canvas.history.redo, keys: keys(KEYS.redo) },
 			{ id: "organize", label: "Organize the board", icon: "broom", iconOnly: true, divider: true, title: "Organize the board", disabled: !editable || canvas.topLevel.length === 0, keys: keys(KEYS.organize) },
@@ -80,6 +80,39 @@ export class CanvasToolbarState {
 	get overflow(): CanvasTool[] {
 		return this.tools.filter((tool) => tool.id !== "add");
 	}
+
+	/**
+	 * The Add menu's tiles: what a board can hold, each with one sentence. Prototype and Stat show once the page can
+	 * make them (`host.addPrototype`, `host.addStat`); Monitor opens the page's drafting dialog when it has one
+	 * (`host.addMonitor`), and offers the kinds made by hand under it.
+	 */
+	get tiles(): AddTile[] {
+		const host = this.canvas.host;
+		const byHand = [
+			{ id: "flow", label: "Flow" },
+			{ id: "cron", label: "Cron monitor" },
+			{ id: "environment", label: "Environment" },
+			// Insight boards become stats: offered here until the board can add a stat.
+			...(host.addStat ? [] : [{ id: "insight", label: "Insight" }]),
+		];
+		return [
+			{ id: "note", name: "Note, upload or link", icon: "note", detail: "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+			{ id: "repo", name: "Repository", icon: "repo", detail: "A repository of this workspace, to read or to give projects as a worktree." },
+			...(host.addPrototype ? [{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." } satisfies AddTile] : []),
+			// A spec is made on a board; a project already is one.
+			...(host.container ? [] : [{ id: "spec", name: "Spec", icon: "file-text", detail: "A document for one piece of work. Link blocks to it, then make a project from it." } satisfies AddTile]),
+			...(host.addStat ? [{ id: "stat", name: "Stat", icon: "table", detail: "Ask a question of a database. It stays on the board as a number, graph or table." } satisfies AddTile] : []),
+			host.addMonitor
+				? { id: "monitor", name: "Monitor", icon: "activity", detail: "Draft flows, cron monitors and environments from a repository, or show one that is running.", more: byHand }
+				: { id: "monitor", name: "Monitor", icon: "activity", detail: "A flow, cron monitor or environment of this workspace, shown live on the board.", action: false, more: byHand },
+		];
+	}
+
+	/** Under the tiles: the kinds that only arrange what is there. */
+	readonly extras = [
+		{ id: "group", label: "Frame" },
+		{ id: "tree", label: "Tree" },
+	];
 
 	/** How many blocks the "Archived" list holds: only the workspace canvas archives. */
 	get archivedCount(): number {
@@ -150,6 +183,10 @@ export class CanvasToolbarState {
 		else if (kind === "group") canvas.addGroup();
 		else if (kind === "tree") canvas.addTree();
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind);
+		else if (kind === "spec") canvas.specs.add();
+		else if (kind === "prototype") canvas.host.addPrototype?.();
+		else if (kind === "stat") canvas.host.addStat?.();
+		else if (kind === "monitor") canvas.host.addMonitor?.();
 		else this.connectRepo();
 	}
 

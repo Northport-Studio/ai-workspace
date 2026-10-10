@@ -21,6 +21,7 @@
 		Popover,
 		Segmented,
 		SelectionChips,
+		TextField,
 		WorktreeChecklist,
 		type ComposerAttachment,
 		type ComposerCommand,
@@ -59,9 +60,16 @@
 		onclose: () => void;
 		/** The sheet the blocks are on (null: the first sheet, the workspace canvas). Its pinned blocks go in too. */
 		sheetId?: string | null;
+		/**
+		 * "Write spec" on a spec block: the project is made from that block. Its text is the spec and `blocks` are the
+		 * blocks it is connected to, so nothing is asked but the repositories and the model, with their defaults filled in.
+		 */
+		specBlock?: SpecRequest["specBlock"];
+		/** "Start work" on a selection: one line of instructions; the context, the repositories and the model are filled in and folded away. */
+		brief?: boolean;
 	}
 
-	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, oncreated, onclose }: Props = $props();
+	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, specBlock, brief = false, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -75,6 +83,9 @@
 		{ value: "direct", label: "Start right away" },
 	];
 	const title = $derived(direct ? "Start work" : "Write spec");
+	/** The short forms fold the context and the repositories away until "Change what it uses" is pressed. */
+	const short = $derived(brief && !specBlock);
+	let details = $state(false);
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
 	/** Repositories ticked, with the mode chosen for each. */
@@ -209,7 +220,8 @@
 	const empty = $derived(instructions.trim().length === 0);
 	/** With no text the person says so: the agent then works out the task from the context alone. */
 	let noInstructions = $state(false);
-	const canCreate = $derived((!empty || (hasContext && noInstructions)) && !uploading && !creating);
+	// A project made from a spec block has its task in the spec; one started from a selection may go from the selection alone.
+	const canCreate = $derived((!empty || !!specBlock || (hasContext && (noInstructions || short))) && !uploading && !creating);
 	/** Not started, the project needs no instructions yet: they can come with the first message or in spec.md. */
 	const canCreateIdle = $derived(!uploading && !creating);
 
@@ -237,6 +249,7 @@
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			...(sheetId && !from ? { sheetId } : {}),
+			...(specBlock ? { specBlockId: specBlock.id } : {}),
 			repos: [...ready].flatMap((repoId) => {
 				const mode = modeOf(repoId);
 				if (!mode) return [];
@@ -262,11 +275,36 @@
 	}
 </script>
 
-<Modal width={600} label={title} onclose={() => !creating && onclose()}>
+<Modal width={short && !details ? 520 : 600} label={title} onclose={() => !creating && onclose()}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="contents" data-dialog="create-spec" data-flow={chosen} onkeydown={keydown}>
-		<DialogHeader {title} description={from ? `Starts a new project from the canvas of "${from.title}", ${what}. "${from.title}" stays as it is.` : `Starts a new project ${what}. Linked blocks stay on the workspace canvas.`} />
+	<div class="contents" data-dialog="create-spec" data-flow={chosen} data-spec-mode={specBlock ? "block" : short ? "brief" : "full"} onkeydown={keydown}>
+		<DialogHeader
+			{title}
+			description={specBlock
+				? direct
+					? `Makes a project from the spec "${specBlock.title}" and starts working from it right away.`
+					: `Makes a project from the spec "${specBlock.title}". Its agent completes the spec (the plan, the criteria that are missing), then waits for you.`
+				: short
+					? "Makes a project from what you selected and starts working right away, without a spec."
+					: from
+						? `Starts a new project from the canvas of "${from.title}", ${what}. "${from.title}" stays as it is.`
+						: `Starts a new project ${what}. Linked blocks stay on the workspace canvas.`}
+		/>
 		<DialogBody>
+			{#if short}
+				<!-- One line is all that is asked: the selection is the context. -->
+				<div data-spec-brief>
+					<TextField label="What should be done?" value={instructions} placeholder="One line, e.g. Add bulk select to the asset grid. Leave empty to work from the selection alone." autofocus oninput={(value) => (instructions = value)} onenter={() => void create()} />
+				</div>
+				<div class="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] text-small text-fg-muted" data-spec-summary>
+					<span class="min-w-[200px] flex-1">
+						Uses {chips.length === 1 ? "the selected block" : `the ${chips.length} selected blocks`}{session.pinned.length ? ` and ${session.pinned.length} pinned` : ""}.
+						{repos.filter((repo) => repo.checked).length ? `Worktrees: ${repos.filter((repo) => repo.checked && repo.mode === "worktree").map((repo) => repo.name).join(", ") || "none"}.` : "No repository."}
+					</span>
+					<Button variant="ghost" size="sm" onclick={() => (details = !details)}><span data-spec-details>{details ? "Hide the details" : "Change what it uses"}</span></Button>
+				</div>
+			{/if}
+			{#if !short && !specBlock}
 			<!-- The chat's composer: attach, dictate, @files and /commands; its send button creates the project. The agent is picked in the footer. -->
 			<div data-spec-instructions>
 				<Composer
@@ -295,18 +333,22 @@
 					{direct ? "The agent starts working in the worktrees as soon as the project is set up. No spec." : "The agent writes spec.md for you to review, then you press Start work."}
 				</p>
 			</div>
+			{/if}
+			{#if !short || details}
 			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : pinnedOnly ? "pinned" : "selection"} data-spec-from={from?.slug}>
 				<SelectionChips
 					{chips}
-					label={chipsLabel}
-					emptyText={linked
+					label={specBlock ? "Context: the blocks linked to the spec" : chipsLabel}
+					emptyText={specBlock
+						? "No blocks are linked to the spec. Pinned blocks and the spec itself will be used."
+						: linked
 						? "No blocks are linked into it. The instructions alone will be used."
 						: pinnedOnly
 							? "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more."
 							: total === 0
 								? "No blocks named. Pinned blocks and the instructions will be used."
 								: "Every block was removed. Pinned blocks and the instructions will be used."}
-					onremove={(id) => (chips = chips.filter((chip) => chip.id !== id))}
+					onremove={specBlock ? undefined : (id) => (chips = chips.filter((chip) => chip.id !== id))}
 				/>
 				{#if from && total > 0}
 					<p class="m-0 text-small text-fg-muted" data-spec-from-note>
@@ -335,14 +377,15 @@
 			{#if source?.pull}
 				<p class="m-0 -mt-[4px] text-small text-fg-muted" data-spec-source="pull">The project works on {source.branch}, the branch of pull request #{source.pull.number}: what it pushes updates the pull request.</p>
 			{/if}
-			{#if empty && hasContext}
+			{/if}
+			{#if empty && hasContext && !short && !specBlock}
 				<!-- Required: an empty box is a choice, not a slip. -->
 				<label class="flex cursor-pointer items-start gap-[9px] text-small text-fg" data-spec-no-instructions>
 					<Checkbox checked={noInstructions} label="No instructions" onchange={(value) => (noInstructions = value)} />
 					<span>No instructions: the agent will work from the context only</span>
 				</label>
 			{/if}
-			{#if contextRepos.size > 0}
+			{#if contextRepos.size > 0 && (!short || details)}
 				<p class="m-0 -mt-[4px] text-small text-fg-muted" data-spec-repos-note>Repositories in the context are checked out into the project. "read-only" gives the agent the code without a branch to change.</p>
 			{/if}
 			{#if error}
@@ -365,8 +408,10 @@
 			</button>
 			<div class="flex min-w-0 flex-wrap items-center justify-end gap-[8px]">
 				<Button variant="ghost" size="sm" disabled={creating} onclick={() => onclose()}>Cancel</Button>
-				<Button variant="secondary" size="sm" disabled={!canCreateIdle} title="Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit." onclick={() => void create(false)}><span data-spec-idle>Create without starting</span></Button>
-				<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start work" : "Create project"}</Button>
+				{#if !short && !specBlock}
+					<Button variant="secondary" size="sm" disabled={!canCreateIdle} title="Sets the project up with its worktrees. The agent starts with the first chat message or spec.md edit." onclick={() => void create(false)}><span data-spec-idle>Create without starting</span></Button>
+				{/if}
+				<Button variant="primary" size="sm" class="!px-[15px]" loading={creating} disabled={!canCreate} onclick={() => void create()}>{direct ? "Start work" : specBlock ? "Write spec" : "Create project"}</Button>
 			</div>
 		</DialogFooter>
 	</div>

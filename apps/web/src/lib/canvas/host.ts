@@ -115,7 +115,43 @@ export interface CanvasHost {
 	 * gets only the pinned blocks. `flow` is `direct` for "Work →": a project that skips the spec.
 	 */
 	createSpec(blocks: Block[], flow?: "spec" | "direct"): void;
-	/** A project was opened ("Open chat" on its chat log). */
+	/**
+	 * "Write spec" on a spec block (or "Start work" in its panel, `flow` `direct`): the host confirms the repositories
+	 * and the model, then makes the project from the block (`POST /v1/workspaces/{ws}/containers` with `specBlockId`).
+	 * `links` are the blocks the spec is about, for the confirmation to name. Absent: the block only says its state.
+	 */
+	writeSpec?(block: Block, links: Block[], flow?: "spec" | "direct"): void;
+	/**
+	 * "Prototype" on a selection: the workspace agent mocks the change from these blocks, and a prototype block
+	 * appears connected to them. Absent: the selection bar has no "Prototype" button.
+	 */
+	startPrototype?(blockIds: string[]): void;
+	/** "Add", then "Prototype": asks what to mock and the page it starts from. Absent: the Add menu has no Prototype tile. */
+	addPrototype?(at?: { x: number; y: number }): void;
+	/** "Add", then "Stat": asks for the database and the question. Absent: the Add menu has no Stat tile. */
+	addStat?(at?: { x: number; y: number }): void;
+	/**
+	 * "Add", then "Monitor": the dialog that drafts monitors from repositories (or sets one up by hand). `repoIds`: the
+	 * repositories to tick ("Draft monitors" on a selection of repository blocks). Absent: the Monitor tile only offers
+	 * a flow, a cron monitor or an environment by hand.
+	 */
+	addMonitor?(at?: { x: number; y: number }, repoIds?: string[]): void;
+	/**
+	 * "Open its log" on a block an agent works on (a stat, a prototype): the block's own chat opens in the chat panel,
+	 * titled with the block's name. `sheetId` is the tab the block is on (null: the first), `kind` the block's type
+	 * (it picks the words of the chat's context line). Absent: the block does not offer its log.
+	 */
+	openBlockLog?(blockId: string, sheetId: string | null, title: string, kind?: string): void;
+	/**
+	 * A project's canvas: writes one message to the project's agent, in this person's chat of the project ("Refine" on
+	 * a prototype the project made). Resolves to whether it was sent. Absent on a board, where a block has its own chat.
+	 */
+	askAgent?(text: string, contextBlockIds?: string[]): Promise<boolean>;
+	/** A project's canvas: the project's agent is working right now. Absent means not known. */
+	readonly agentWorking?: boolean;
+	/** Where a file (or, `dir`, a folder) of this canvas's directory opens in the Files view. Absent: files are not linked. */
+	fileHref?(path: string, dir?: boolean): string;
+	/** A project was opened ("Open chat" on its chat log, "Open project" on a spec block). */
 	openContainer(containerId: string, slug: string): void;
 	/** "Ask the agent" on a block: start a chat message about it. */
 	askAbout(blockIds: string[]): void;
@@ -273,6 +309,10 @@ export interface CanvasProject {
 	prs: readonly { url: string; number: number; state: "open" | "closed" | "merged" }[];
 	/** Closed (archived, reopenable): its page is the archived one. */
 	closed: boolean;
+	/** The tone of `statusLabel`, for a spec block that shows it. Absent: neutral. */
+	tone?: "ok" | "warn" | "danger" | "info" | "neutral";
+	/** Its document can be opened (the runner has set it up). Absent: assumed so. A spec block reads the project's spec from it. */
+	openable?: boolean;
 }
 
 /** Live facts about a project, for the lists that show one (the sidebar). */

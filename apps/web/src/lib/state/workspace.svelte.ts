@@ -17,7 +17,8 @@ import { hub } from "#lib/realtime/hub.ts";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { ContainersState } from "./containers.svelte.ts";
-import { SheetsState } from "./sheets.svelte.ts";
+import { SheetsState, tabName } from "./sheets.svelte.ts";
+import { PinnedIndex } from "./pinned-index.svelte.ts";
 import { HistoryState } from "./history.svelte.ts";
 import { announceOfflineApplied } from "./offline-edits.ts";
 import { WorkspaceLayout } from "./layout.svelte.ts";
@@ -25,6 +26,8 @@ import { viewport } from "./viewport.svelte.ts";
 import { errorText } from "./nav.ts";
 import { toasts, type ToastAction } from "./toasts.svelte.ts";
 import { projectState } from "#lib/container/done-bar.ts";
+import { containerStatusInfo } from "@yard/shared/ui/app/container-status.ts";
+import { monitorUi } from "#lib/monitors/ui.svelte.ts";
 
 export type WorkspaceDto = components["schemas"]["Workspace"];
 export type WorkspacePatch = components["schemas"]["UpdateWorkspaceBody"];
@@ -53,6 +56,26 @@ export interface CanvasBinding {
 	/** Adds an empty note in the middle of the view, selected. */
 	addNote(): void;
 	addTree?(): void;
+	/** "Add", then "Stat": the form, for the tab that canvas shows. */
+	addStat?(at?: { x: number; y: number }): void;
+	/** "Prototype" on a selection of that canvas: the form, with those blocks as what it is made from. */
+	startPrototype?(blockIds: string[]): void;
+	/** "Add", then "Prototype": the form. */
+	addPrototype?(at?: { x: number; y: number }): void;
+}
+
+/** The tab on screen, for the sidebar's "On this tab": its blocks, and how to select and show one. */
+export interface OpenTab {
+	blocks(): readonly Block[];
+	titleOf(block: Block): string;
+	selected(): ReadonlySet<string>;
+	select(ids: string[]): void;
+	/** Selects the block and brings it into view (on the canvas, or in the list). */
+	show(id: string): void;
+	/** "Run all stats again" in the tab's menu: every approved stat of the tab, now. */
+	runStats?(): void;
+	/** A state word for a block ("Working", "Approve"), for its row in the sidebar's outline. */
+	stateOf?(block: Block): { label: string; tone: "ok" | "warn" | "danger" | "info" | "neutral" } | undefined;
 }
 
 type MountedRepo = { repoId: string; slug: string; title: string; branch: string };
@@ -81,6 +104,13 @@ export interface SpecRequest {
 	sheetId?: string | null;
 	/** The chat message and the index of the agent's spec action this was proposed by: its card says once it is created. */
 	fromChat?: SpecSource;
+	/**
+	 * "Write spec" on a spec block of the board: the project is made from that block (its text is the spec, the
+	 * blocks it is connected to are `blocks`). The dialog only confirms the repositories and the model.
+	 */
+	specBlock?: { id: string; title: string };
+	/** "Start work" on a selection of the board: the dialog asks for one line of instructions; the rest is filled in and folded away. */
+	brief?: boolean;
 }
 
 /** Where in a chat a project was proposed: a message and the index of its spec action. */
@@ -104,6 +134,8 @@ const firstLine = (markdown: string): string =>
 		.trim();
 
 const CANVAS_VIEW = "canvas";
+/** The view the Quick start page announces (`setView`): a chat message written there says so. */
+export const QUICK_START_VIEW = "start";
 /** How often provisioning is polled, in case its event was published before this tab subscribed. */
 const PROVISION_POLL_MS = 1500;
 /** How often the workspace is re-read while the tab is visible: a change of role is not announced over the socket. */
@@ -139,8 +171,8 @@ export class WorkspaceSession {
 	/** The canvas selection, for the chat's context chips. */
 	selection = $state.raw<Block[]>([]);
 	/**
-	 * The pinned blocks of the workspace canvas, as it last showed them: always part of the agent's context and of new
-	 * projects (the API adds them), so the chat's context line and "Create spec" name them. Kept when the canvas page is left.
+	 * The pinned blocks of every tab of every board (fed from `pinnedIndex`): always part of the agent's context and of
+	 * new projects (the API adds them), so the chat's context line and "Write spec" name them.
 	 */
 	pinned = $state.raw<{ id: string; label: string; repoId?: string }[]>([]);
 	/** Blocks on the workspace canvas, as the runner last counted them. */
@@ -164,14 +196,39 @@ export class WorkspaceSession {
 	/** Which chat the sidebar shows: null is the workspace's, otherwise the open container's. */
 	chatScope = $state.raw<ChatScope | null>(null);
 	/** One controller per chat, so each keeps its messages and its composer while another is shown. */
-	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId });
+	readonly chats = new ChatRegistry({ workspaceId: () => this.#id, user: () => this.user, sheetId: () => this.sheetId, place: () => (this.view === QUICK_START_VIEW ? "quick-start" : undefined) });
 	/** The sheets of the workspace canvas this person may open. Set once the row is known. */
 	sheets = $state.raw<SheetsState | null>(null);
 	/** The sheet the workspace canvas shows (`?sheet=<id>`); null is the first sheet, the workspace canvas itself. */
 	sheetId = $state<string | null>(null);
+	/** Every pinned block of the workspace, on whatever board and tab: what `pinned` is fed from, and what the Pinned page lists. */
+	readonly pinnedIndex = new PinnedIndex(hub, () => this.sheets);
+	/**
+	 * What the chat is about besides the place it is on, when the page says so (an opened stat, a prototype): its
+	 * `kind` picks the words of the chat's context line (`chatPlaceLabel` in `#lib/workspace/chat-place.ts`).
+	 */
+	chatFocus = $state.raw<{ kind: string; title?: string } | null>(null);
+	/** Quick start's progress, while there is something left to do: the sidebar then lists "Quick start, 2 of 5". Null hides the row. */
+	quickStart = $state.raw<{ done: number; total: number } | null>(null);
+	/**
+	 * "Open its log" was pressed on a block an agent works on (a stat, a prototype): the chat panel shows that block's
+	 * own chat, titled with the block's name, until it is closed there. `chatId` is null while the chat is fetched.
+	 */
+	blockLog = $state.raw<{ blockId: string; sheetId: string | null; title: string; kind: string; chatId: string | null; error: string | null } | null>(null);
+	/** Asked for away from the board (Quick start, the palette): done by the board page as soon as its tab can take it. */
+	boardRequest = $state.raw<"stat" | "spec" | "repo" | null>(null);
+	/**
+	 * "Draft monitors" on Quick start: the dialog that drafts monitors from the repositories onto the first board.
+	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
+	 */
+	draftMonitors: (() => void) | null = () => monitorUi.draftMonitors({ sheetId: null });
+	/** What the sidebar's Monitors row says at its right: how many there are, or a few words ("6 to merge"). */
+	monitorsNav = $state.raw<{ count?: number; note?: { label: string; tone?: "ok" | "warn" | "danger" | "info" | "neutral" } } | null>(null);
+	/** The tab the board page shows, while it does: what the sidebar's "On this tab" is drawn from. */
+	openTab = $state.raw<OpenTab | null>(null);
 	/** How many blocks the open board shows at its top level, for its tab in the bottom bar; undefined away from the board. */
 	boardCount = $state<number | undefined>(undefined);
-	/** Where the sidebar's Workspace row goes: the workspace's view (Board or Files) and board that were open last. */
+	/** The board tab that was open last in this page's life: where "the board" (the key 2, the palette) goes back to. */
 	workspaceHref = $state<string | null>(null);
 	/** "Show hidden" in the canvas toolbar: mirrors turned off on a sheet are drawn faded instead of not at all. */
 	showHidden = $state(false);
@@ -241,6 +298,19 @@ export class WorkspaceSession {
 			flow,
 		};
 	};
+	/**
+	 * "Write spec" (or, `direct`, "Start work") on a spec block of the open tab: the confirmation, with the blocks the
+	 * spec is about as its context. The project is made from the block when it is confirmed.
+	 */
+	writeSpec(block: Block, links: Block[], flow: ContainerFlow = "spec"): void {
+		this.specRequest = {
+			sheetId: this.sheetId,
+			blocks: links.filter(isContextual).map((link) => ({ id: link.id, label: this.titleOf(link) || "Untitled", ...(link.type === "repo" || link.type === "code" ? { repoId: link.repoId } : {}) })),
+			from: null,
+			flow,
+			specBlock: { id: block.id, title: this.titleOf(block) || "Untitled spec" },
+		};
+	}
 	/**
 	 * "New project from this" on a pull request or branch of a repo block: the dialog, with the block as context, the
 	 * repository checked out at that pull request's branch (or from that branch), and the intent's instructions.
@@ -427,7 +497,8 @@ export class WorkspaceSession {
 	}
 
 	titleOf(block: Block): string {
-		return this.#canvas?.titleOf(block) ?? blockTitle(block);
+		// Away from a canvas (the Pinned page) a pinned block is still called what its own tab calls it.
+		return this.#canvas?.titleOf(block) ?? this.pinnedIndex.titleOf(block.id) ?? blockTitle(block);
 	}
 
 	// ── Lifecycle ───────────────────────────────────────────────────────
@@ -463,6 +534,7 @@ export class WorkspaceSession {
 		if (this.#greeting) clearTimeout(this.#greeting);
 		this.#greeting = null;
 		this.#canvas = null;
+		this.pinnedIndex.destroy();
 		this.containerState?.dispose();
 		this.chats.dispose();
 		this.files.dispose();
@@ -511,6 +583,9 @@ export class WorkspaceSession {
 		// The row is re-read often; an identical copy must not look like a change to everything that reads it.
 		if (!before || JSON.stringify(before) !== JSON.stringify(ws)) this.workspace = ws;
 		this.blockCount = ws.blockCount;
+		// The sidebar's "Quick start, 2 of 5": until the guide is hidden or every step is done.
+		const guide = ws.quickStart && !ws.quickStart.hiddenAt && ws.quickStart.done < ws.quickStart.total ? { done: ws.quickStart.done, total: ws.quickStart.total } : null;
+		if (guide?.done !== this.quickStart?.done || guide?.total !== this.quickStart?.total) this.quickStart = guide;
 		const live = ws.status === "ready" && !!ws.runner?.online;
 		const wasLive = before?.status === "ready" && !!before.runner?.online;
 
@@ -868,6 +943,22 @@ export class WorkspaceSession {
 		return true;
 	}
 
+	/**
+	 * One message to a project's agent, in this person's chat of that project ("Refine" on a prototype the project
+	 * made). The chat opens so the work can be watched. Resolves to whether it was sent.
+	 */
+	async askProject(slug: string, text: string, contextBlockIds: string[] = []): Promise<boolean> {
+		const containerId = this.containers.find((c) => c.slug === slug)?.id;
+		if (!containerId) return false;
+		const tabs = this.chats.tabs(containerId);
+		if (!tabs.loaded) await tabs.load();
+		if (!tabs.mineId) return false;
+		tabs.select(tabs.mineId);
+		const sent = await this.chats.controller(tabs.mineId, containerId).send(text, { contextBlockIds });
+		if (sent) this.showAgentWork();
+		return sent;
+	}
+
 	/** "Ask the agent" on blocks: the chat opens with the question started. */
 	askAbout(blockIds: string[]): void {
 		const titles = blockIds.map((id) => this.selection.find((block) => block.id === id)).filter((block): block is Block => !!block).map((block) => this.titleOf(block));
@@ -900,12 +991,73 @@ export class WorkspaceSession {
 
 	/** The chat the sidebar shows, once the tabs know which. Its composer (draft, context, attachments) lives on the controller. */
 	get chat(): ChatController | null {
+		// A block's log, opened from the block, is shown in place of the workspace's chats until it is closed.
+		const log = this.chatScope ? null : this.blockLog;
+		if (log) return log.chatId ? this.chats.controller(log.chatId, null) : null;
 		const tabs = this.chatTabs;
 		return tabs.selectedId ? this.chats.controller(tabs.selectedId, tabs.containerId) : null;
 	}
 
+	/**
+	 * "Open its log" on a block an agent works on: the block's own chat (a workspace agent chat like any other, with
+	 * its messages and tool calls) opens in the chat panel, titled with the block's name. The chat is fetched by
+	 * `POST /v1/workspaces/{ws}/block-chats`, which answers the same chat every time: the log is there after a reload.
+	 * `kind` is the block's type (`stat`, `prototype`): the chat's context line says "this stat".
+	 */
+	async openBlockLog(blockId: string, sheetId: string | null, title: string, kind = "stat"): Promise<void> {
+		const same = this.blockLog?.blockId === blockId && (this.blockLog.sheetId ?? null) === (sheetId ?? null);
+		this.blockLog = { blockId, sheetId, title, kind, chatId: same ? (this.blockLog?.chatId ?? null) : null, error: null };
+		this.chatFocus = { kind, title };
+		if (this.layout.chat === "minimised") this.layout.setChat("open");
+		try {
+			const chat = await unwrap(api.POST("/v1/workspaces/{ws}/block-chats", { params: { path: { ws: this.#id } }, body: { blockId, sheetId, title: title.slice(0, 200) } }));
+			if (this.#disposed || this.blockLog?.blockId !== blockId) return;
+			// A chat already followed here is up to date (`adopt` then does nothing).
+			this.chats.controller(chat.id, null).adopt(chat);
+			this.blockLog = { ...this.blockLog, chatId: chat.id };
+		} catch (err) {
+			if (this.blockLog?.blockId === blockId) this.blockLog = { ...this.blockLog, error: errorText(err) };
+		}
+	}
+
+	/** The log's tab was closed, or another chat was picked: the workspace's chats are back. The block keeps its chat. */
+	closeBlockLog(): void {
+		if (!this.blockLog) return;
+		this.blockLog = null;
+		this.chatFocus = null;
+	}
+
+	/**
+	 * "Add", then "Stat": the form that asks for the database and the question, on the tab on screen. Away from the
+	 * board it opens on the first board, once that is shown.
+	 */
+	addStat(at?: { x: number; y: number }): void {
+		const canvas = this.#workspaceCanvas;
+		if (canvas?.addStat) return canvas.addStat(at);
+		this.onBoard("stat");
+	}
+
+	/** Does something on the first board (the repository picker, a new spec, the stat form) once it is on screen. */
+	onBoard(what: "stat" | "spec" | "repo"): void {
+		this.boardRequest = what;
+		void goto(`/${this.orgSlug}/w/${this.workspace?.slug ?? this.slug}`);
+	}
+
+	/** "Hide this guide" on Quick start, and "Show the quick start" in the workspace menu. */
+	async setQuickStartHidden(hidden: boolean): Promise<boolean> {
+		try {
+			this.#apply(await unwrap(api.PUT("/v1/workspaces/{ws}/quick-start", { params: { path: { ws: this.#id } }, body: { hidden } })));
+			return true;
+		} catch (err) {
+			this.toast(errorText(err), "error");
+			return false;
+		}
+	}
+
 	/** The container page says which chats go with it; `null` brings the workspace's back. */
 	setChatScope(scope: ChatScope | null): void {
+		// A block's log belongs to the board: a project's page shows the project's chats.
+		if (scope) this.closeBlockLog();
 		if ((scope?.containerId ?? null) === (this.chatScope?.containerId ?? null) && scope?.title === this.chatScope?.title) return;
 		// See the constructor: the tabs exist before anything derives from them.
 		this.chats.tabs(scope?.containerId ?? null);
@@ -944,7 +1096,7 @@ export class WorkspaceSession {
 		},
 		// The sheets this person may open, for "Show on sheet…" and for drawing mirrors. A project's canvas has none.
 		get sheets() {
-			return container ? undefined : (session.sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: sheet.name, docId: sheet.docId, canEdit: sheet.role !== "viewer" }));
+			return container ? undefined : (session.sheets?.items ?? []).map((sheet) => ({ id: sheet.id, name: tabName(sheet), docId: sheet.docId, canEdit: sheet.role !== "viewer" }));
 		},
 		get showHidden() {
 			return !container && session.showHidden;
@@ -993,7 +1145,25 @@ export class WorkspaceSession {
 		},
 		upload: (file, onProgress) => uploadFile(session.#id, file, { container: container ?? undefined, onProgress }),
 		toast: (text, tone, action) => session.toast(text, tone, action),
-		createSpec: (blocks, flow) => session.createSpec(blocks, container, undefined, flow),
+		createSpec: (blocks, flow) => {
+			session.createSpec(blocks, container, undefined, flow);
+			// "Start work" on a selection of a board asks for one line; the context and the repositories are filled in.
+			if (flow === "direct" && !container && session.specRequest) session.specRequest = { ...session.specRequest, brief: true };
+		},
+		writeSpec: container ? undefined : (block, links, flow) => session.writeSpec(block, links, flow),
+		// Stats are a board's: a project does not make them. A block's log opens in the workspace's chat panel.
+		addStat: container ? undefined : (at) => session.addStat(at),
+		// A prototype is started on a board, by the workspace agent in a chat of the block's own; a project's agent makes its own when asked in its chat.
+		startPrototype: container ? undefined : (blockIds) => session.#workspaceCanvas?.startPrototype?.(blockIds),
+		addPrototype: container ? undefined : (at) => session.#workspaceCanvas?.addPrototype?.(at),
+		askAgent: container ? (text, contextBlockIds) => session.askProject(container, text, contextBlockIds) : undefined,
+		get agentWorking() {
+			return container ? session.containers.find((c) => c.slug === container)?.agentState === "running" : undefined;
+		},
+		fileHref: (path, dir) => session.files.fileHref(container ? { scope: "container", container } : { scope: "workspace" }, path, dir),
+		openBlockLog: container ? undefined : (blockId, sheetId, title, kind) => void session.openBlockLog(blockId, sheetId, title, kind),
+		// "Add", then "Monitor", and "Draft monitors" on selected repositories: the drafting dialog, for the open tab.
+		addMonitor: container ? undefined : (_at, repoIds) => monitorUi.draftMonitors({ repoIds, sheetId: session.sheetId }),
 		openContainer: (id, slug) => session.openContainer(id, slug),
 		askAbout: (ids) => session.askAbout(ids),
 		loadMembers: async () => {
@@ -1010,7 +1180,10 @@ export class WorkspaceSession {
 			const state = session.containerState;
 			return [...(state?.items ?? []), ...(state?.closed ?? [])].map((item) => {
 				const { state: done, label, prs, closed } = projectState(item);
-				return { id: item.id, slug: item.slug, title: item.title, links: item.links ?? [], state: done, statusLabel: label, prs, closed };
+				// For a spec block that mirrors the project: the tone of its status word, and whether its document can be opened yet.
+				const tone = done === "done" ? ("ok" as const) : containerStatusInfo(item.status, { direct: item.flow === "direct", agentState: item.agentState }).tone;
+				const openable = item.status !== "creating" || item.agentState === "running" || item.agentState === "awaiting_input";
+				return { id: item.id, slug: item.slug, title: item.title, links: item.links ?? [], state: done, statusLabel: label, prs, closed, tone, openable };
 			});
 		},
 		loadRepos: () => session.loadRepos(),

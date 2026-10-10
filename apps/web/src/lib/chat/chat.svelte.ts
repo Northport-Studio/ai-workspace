@@ -49,6 +49,10 @@ export interface SendOptions extends AgentChoice {
 	contextBlockIds?: string[];
 	/** Paths of uploaded files. */
 	attachments?: string[];
+	/** The board tab the message is about, when it is not the open one ("Draft monitors" puts its drafts on a chosen tab). */
+	sheetId?: string | null;
+	/** "Draft monitors": the API writes the message from these (the fixed drafting instructions). */
+	draftMonitors?: { repos: string[]; kinds: ("flow" | "cron" | "environment")[]; note?: string };
 }
 
 /** The turn in progress, as far as this tab has seen it. */
@@ -113,6 +117,8 @@ export interface ChatHost {
 	user(): { id: string; name: string };
 	/** The sheet of the workspace canvas that is open: a workspace message takes its context from there. Null: the first sheet. */
 	sheetId?(): string | null;
+	/** The page a workspace message is written on, when the agent should know: Quick start (it can then do a step of the guide). */
+	place?(): "quick-start" | undefined;
 	/** A chat of this person's own was started from another one: it is shown, with the message on its way. */
 	forked?(chat: ChatDto): void;
 }
@@ -445,7 +451,7 @@ export class ChatController {
 			const item = await unwrap(
 				api.POST("/v1/chats/{id}/messages", {
 					params: { path: { id: this.id! } },
-					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: this.host.sheetId?.() ?? null, attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
+					body: { text: body, contextBlockIds: options.contextBlockIds ?? [], sheetId: options.sheetId !== undefined ? options.sheetId : (this.host.sheetId?.() ?? null), ...(options.draftMonitors ? { draftMonitors: options.draftMonitors } : {}), ...(this.host.place?.() && !this.containerId ? { place: this.host.place() } : {}), attachments: options.attachments ?? [], provider: options.provider, model: options.model || undefined, effort: options.effort || undefined },
 				}),
 			);
 			this.#pending = this.#pending.filter((pending) => pending.id !== entry.id);
@@ -943,7 +949,7 @@ export class ChatTabs {
 			if (this.#disposed) return false;
 			this.registry.controller(mine.id, this.containerId).adopt(mine);
 			this.mineId = mine.id;
-			const known = new Map(list.chats.map((chat) => [chat.id, chat]));
+			const known = new Map(list.chats.filter((chat) => !chat.blockId).map((chat) => [chat.id, chat]));
 			if (!known.has(mine.id)) known.set(mine.id, summaryOf(mine));
 			this.chats = [...known.values()];
 			this.#know(this.chats);
@@ -1080,6 +1086,8 @@ export class ChatTabs {
 	event(name: string, payload: unknown): void {
 		if (this.#disposed || !this.loaded) return;
 		const p = payload as { chatId?: string; id?: string; containerId?: string | null; status?: ChatStatus; createdAt?: string };
+		// A block's own chat (a stat's, a prototype's) is not a tab: it opens from its block ("Open its log").
+		if ((payload as { blockId?: string | null }).blockId) return;
 		if (name === "chat.created") {
 			const summary = payload as ChatSummaryDto;
 			if ((summary.containerId ?? null) !== this.containerId) return;
@@ -1132,7 +1140,10 @@ function summaryOf(chat: ChatDto): ChatSummaryDto {
 		containerId: chat.containerId,
 		owner: chat.owner,
 		forkedFrom: chat.forkedFrom,
-		title: first ? chatTitle(first.text) : null,
+		blockId: chat.blockId,
+		sheetId: chat.sheetId,
+		blockTitle: chat.blockTitle,
+		title: chat.blockId ? chat.blockTitle : first ? chatTitle(first.text) : null,
 		status: chat.status,
 		messages: last?.seq ?? 0,
 		lastActivityAt: last?.createdAt ?? new Date().toISOString(),

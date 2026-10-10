@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { tick, type Snippet } from "svelte";
+	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
 	import { organizeSummary } from "@yard/shared/canvas";
 	import {
+		AddMenu,
 		ArchivedList,
 		Button,
 		Checkbox,
@@ -43,6 +44,9 @@
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import ExpandOverlay from "./ExpandOverlay.svelte";
+	import BoardSpecPanel from "./BoardSpecPanel.svelte";
+	import BoardPrototypes from "./BoardPrototypes.svelte";
+	import { SPEC_PANEL_WIDTH } from "./spec-blocks.svelte.ts";
 	import { formatKeys, hotkeys, KEYS } from "#lib/hotkeys.svelte.ts";
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
@@ -60,9 +64,15 @@
 		heading?: Snippet;
 		/** The view tabs, first in the toolbar row (Board · Files, or a project's views). */
 		tabs?: Snippet;
+		/** Before the zoom control, at the right end of the toolbar row: the Canvas/List switch. */
+		end?: Snippet;
+		/** The tab as a list, laid over the canvas area: the toolbar, the selection bar and the dialogs stay as they are. */
+		list?: Snippet;
+		/** One line between the toolbar and the board (or its list): what the tab has to say ("4 draft monitors on this tab"). */
+		notice?: Snippet;
 	}
 
-	let { canvas, bar, heading, tabs }: Props = $props();
+	let { canvas, bar, heading, tabs, end, list, notice }: Props = $props();
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -91,7 +101,7 @@
 	/** Top centre, as the offline pill: beside the controls where there is room, under them where not. */
 	const pillTop = 14;
 	/** No block is on screen: offer the way back, once the press that took the view away has ended. */
-	const lost = $derived(canvas.lost && !canvas.pressing && !canvas.expanded);
+	const lost = $derived(canvas.lost && !canvas.pressing && !canvas.expanded && !list);
 
 	$effect(() => canvas.setSize(width, height));
 
@@ -111,7 +121,7 @@
 	const snap = $derived(snapGuides(canvas));
 	const guides = $derived(snap.guides);
 	/** The toolbar's "Archived (N)" list. */
-	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment" };
+	const KIND: Record<string, string> = { note: "Note", image: "Image", file: "File", link: "Link", repo: "Repository", code: "Code", context: "Group", mirror: "Shown from another sheet", chatlog: "Chat log", setup: "Setup", container: "Project", tree: "Tree", flow: "Flow", cron: "Cron monitor", insight: "Insight", environment: "Environment", spec: "Spec", prototype: "Prototype", stat: "Stat" };
 	const archivedItems = $derived<ArchivedItem[]>(
 		canvas.host.container ? [] : canvas.archived.map((block) => ({ id: block.id, title: canvas.titleOf(block), kind: KIND[block.type] ?? block.type, project: block.archived?.project, when: relativeTime(block.archived?.at) })),
 	);
@@ -127,6 +137,7 @@
 		{ kind: "repo", label: "Repository…", command: "add-repo", keys: KEYS.connectRepo, divider: true },
 		{ kind: "group", label: "Frame", command: "add-group", keys: KEYS.group },
 		{ kind: "tree", label: "Tree", command: "add-tree" },
+		{ kind: "spec", label: "Spec", command: "add-spec" },
 		// The workspace's monitors, behind a divider: each asks which one (or a name for a new one) before its block goes on.
 		{ kind: "flow", label: "Flow…", command: "add-flow", divider: true },
 		{ kind: "cron", label: "Cron monitor…", command: "add-cron" },
@@ -146,6 +157,7 @@
 		if (kind === "note") canvas.addNote(at);
 		else if (kind === "group") canvas.addGroup(at);
 		else if (kind === "tree") canvas.addTree(at);
+		else if (kind === "spec") canvas.specs.add({ at });
 		else if (kind === "flow" || kind === "cron" || kind === "insight" || kind === "environment") canvas.monitors.ask(kind, at);
 		else if (kind === "link") canvas.linkDialogOpen = true;
 		else if (kind === "repo") {
@@ -177,6 +189,13 @@
 		if (!repoMenu.open) root?.focus({ preventScroll: true });
 	}
 
+	// The repository picker was asked for from outside the canvas (a step of Quick start).
+	$effect(() => {
+		if (canvas.toolRequest !== "repo") return;
+		canvas.toolRequest = null;
+		untrack(() => toolbar.connectRepo());
+	});
+
 	// The menu belongs to someone who can edit: it goes when the canvas turns read-only under it.
 	$effect(() => {
 		if (canvas.readOnly && repoMenu.open) repoMenu.close();
@@ -206,15 +225,29 @@
 	}
 
 	const selected = $derived(canvas.contextualSelection);
+	/** The right-click menu's entries: a project's canvas has no spec blocks. */
+	const menuEntries = $derived(ADD_ENTRIES.filter((entry) => entry.kind !== "spec" || !canvas.host.container));
+	/** "Pin" for a selection that is not all pinned yet, "Unpin" for one that is. */
+	const pinnable = $derived(canvas.canPin ? selected : []);
+	const allPinned = $derived(pinnable.length > 0 && pinnable.every((block) => block.pinned));
+	/** The spec whose panel is open. */
+	const openSpec = $derived.by(() => {
+		const block = canvas.specs.openId ? canvas.byId.get(canvas.specs.openId) : undefined;
+		return block?.type === "spec" ? block : null;
+	});
+	const SPEC_PANEL = SPEC_PANEL_WIDTH;
 	/** "Show on sheet" for what is selected, when there is another sheet this person may change. */
 	const sheetActions = $derived([
 		// Several blocks go into a new frame, as Ctrl+G puts them.
 		...(!canvas.readOnly && canvas.groupableSelection.length >= 2 ? [{ id: "frame", label: "Frame" }] : []),
 		...(!canvas.readOnly && canvas.selection.size > 0 && canvas.otherSheets.length > 0 ? [{ id: "show-on-sheet", label: "Show on sheet", menu: true, expanded: !!canvas.sheetMenu }] : []),
+		// Only repositories are selected: the agent can draft monitors from them.
+		...(!canvas.readOnly && canvas.host.addMonitor && selected.length > 0 && selected.every((block) => block.type === "repo") ? [{ id: "draft-monitors", label: "Draft monitors", title: "The agent drafts flows, cron monitors and environments from these repositories" }] : []),
 	]);
 	function selectionAction(id: string, anchor: HTMLElement) {
 		if (id === "frame") canvas.groupSelection();
 		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
+		else if (id === "draft-monitors") canvas.host.addMonitor?.(undefined, selected.flatMap((block) => (block.type === "repo" ? [block.repoId] : [])));
 	}
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
 	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
@@ -324,10 +357,13 @@
 			<div class="flex min-w-[88px] shrink overflow-x-auto" data-view-row-tabs>{@render tabs()}</div>
 			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
 		{/if}
-		<div class="flex flex-none" data-canvas-mode-switch>
-			<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
-		</div>
-		<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+		<!-- Select and Hand are for the canvas: a list has no use for them. -->
+		{#if !list}
+			<div class="flex flex-none" data-canvas-mode-switch>
+				<ModeSwitch mode={canvas.mode} compact={viewport.phone} class={viewport.phone ? "border-none bg-transparent p-0" : ""} onchange={(mode) => canvas.setMode(mode)} />
+			</div>
+			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+		{/if}
 		<div class="flex flex-none" data-canvas-toolbar>
 			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
@@ -338,13 +374,15 @@
 				{#if status.tone === "busy"}<Spinner size={14} />{/if}{status.text}
 			</div>
 		{/if}
+		{#if end}<div class="flex flex-none" data-view-row-end>{@render end()}</div>{/if}
 		<!-- A phone zooms with a pinch, and "…" has Fit and 100%. -->
-		{#if !viewport.phone}
+		{#if !viewport.phone && !list}
 			<div class="flex flex-none" data-canvas-zoom>
 				<ZoomControl zoom={canvas.viewport.zoom} onzoomin={() => canvas.zoomIn()} onzoomout={() => canvas.zoomOut()} onreset={() => canvas.resetZoom()} onfit={() => canvas.fit()} />
 			</div>
 		{/if}
 	</div>
+	{#if notice}{@render notice()}{/if}
 	<!-- The canvas itself. An opened block lies over it; the canvas keeps its width. -->
 	<div class="relative flex min-h-0 flex-1">
 	<div bind:this={area} class="relative h-full min-w-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height} data-canvas-area>
@@ -383,6 +421,11 @@
 				<span data-presence-cursor={person.name}><PresenceCursor x={person.cursor.x} y={person.cursor.y} name={person.name} colorClass={person.color} /></span>
 			{/if}
 		{/each}
+
+		{#if list}
+			<!-- The same blocks as a list, over the canvas: under the selection bar, which works from either view. -->
+			<div class="absolute inset-0 z-[16] overflow-y-auto bg-bg" data-canvas-list data-scroll>{@render list()}</div>
+		{/if}
 
 		{#if canvas.marquee}
 			<Marquee x={canvas.marquee.x} y={canvas.marquee.y} width={canvas.marquee.w} height={canvas.marquee.h} />
@@ -427,7 +470,8 @@
 		{/if}
 
 		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
-		{#if bar || (!canvas.host.container && !docked)}
+		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
+		{#if bar || (!canvas.host.container && !docked && selected.length > 0 && !openSpec && !canvas.prototypes.opened)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
 				<div class="flex w-max max-w-full flex-col items-center gap-[8px]">
 					{#if bar}
@@ -440,7 +484,10 @@
 							disabled={canvas.readOnly}
 							actions={sheetActions}
 							onaction={selectionAction}
-							oncreate={() => canvas.host.createSpec(selected)}
+							onpin={pinnable.length ? () => canvas.setPinned(pinnable.map((block) => block.id), !allPinned) : undefined}
+							pinLabel={allPinned ? "Unpin" : "Pin"}
+							onprototype={canvas.host.startPrototype ? () => canvas.host.startPrototype?.(selected.map((block) => block.id)) : undefined}
+							oncreate={() => canvas.specs.createFrom(selected)}
 							onstart={() => canvas.host.createSpec(selected, "direct")}
 						/>
 					{/if}
@@ -474,9 +521,17 @@
 
 		<UploadDropzone visible={canvas.filesOver} hint="Images become image blocks. Other files become file blocks." />
 	</div>
+		{#if openSpec}
+			<!-- The opened spec: a panel along the right of the board, over it (the whole board where that would be too narrow). The board beside it stays usable: a block is pressed there to link it. -->
+			<div class={["absolute inset-y-0 z-30 flex", overlay ? "max-w-full" : "inset-x-0"]} style={overlay ? `right:var(--chat-cover, 0px);width:min(100%, ${SPEC_PANEL}px)` : undefined} data-expand-pane="spec" data-spec-pane={openSpec.id}>
+				{#key openSpec.id}<BoardSpecPanel {canvas} block={openSpec} variant={overlay ? "side" : "full"} />{/key}
+			</div>
+		{/if}
+		<!-- A prototype's review covers the board (its own footer has the next step), and "New prototype" hangs from the Add button. -->
+		<BoardPrototypes {canvas} />
 	</div>
 
-	{#if docked}
+	{#if docked && selected.length > 0 && !openSpec && !canvas.prototypes.opened}
 		<!-- A narrow board: the selection bar is a strip across the bottom, right above the chat bar, never a card over the board. -->
 		<div class="relative z-20 flex flex-none" data-canvas-selection-bar="docked">
 			<SelectionBar
@@ -487,7 +542,10 @@
 				disabled={canvas.readOnly}
 				actions={sheetActions}
 				onaction={selectionAction}
-				oncreate={() => canvas.host.createSpec(selected)}
+				onpin={pinnable.length ? () => canvas.setPinned(pinnable.map((block) => block.id), !allPinned) : undefined}
+				pinLabel={allPinned ? "Unpin" : "Pin"}
+				onprototype={canvas.host.startPrototype ? () => canvas.host.startPrototype?.(selected.map((block) => block.id)) : undefined}
+				oncreate={() => canvas.specs.createFrom(selected)}
 				onstart={() => canvas.host.createSpec(selected, "direct")}
 			/>
 		</div>
@@ -517,12 +575,10 @@
 {/if}
 
 {#if toolbar.addOpen && toolbar.anchor}
-	<Menu anchor={toolbar.anchor} placement="bottom-start" width={236} label="Add" onclose={() => (toolbar.addOpen = false)}>
-		{#each ADD_ENTRIES as entry (entry.kind)}
-			{#if entry.divider}<MenuDivider />{/if}
-			<MenuItem disabled={canvas.readOnly} onselect={() => toolbar.add(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-add={entry.kind}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
-		{/each}
-	</Menu>
+	<!-- One menu for everything a board can hold: a tile each, with one sentence on what it is. -->
+	<Popover anchor={toolbar.anchor} placement="bottom-start" width={400} padding={0} maxHeight={640} label="Add to the board" onclose={() => (toolbar.addOpen = false)}>
+		<AddMenu tiles={toolbar.tiles} extras={toolbar.extras} disabled={canvas.readOnly} onadd={(id) => toolbar.add(id as AddKind)} />
+	</Popover>
 {/if}
 
 {#if canvas.comments.open}
@@ -580,7 +636,7 @@
 {#if canvas.canvasMenu && menuPoint}
 	<Menu anchor={menuPoint} placement="bottom-start" width={236} label="Canvas" onclose={canvasMenuClosed}>
 		<!-- The same Add entries as the toolbar's Add menu, in the same order; what they add goes where the menu was opened. -->
-		{#each ADD_ENTRIES as entry (entry.kind)}
+		{#each menuEntries as entry (entry.kind)}
 			{#if entry.divider}<MenuDivider />{/if}
 			<MenuItem disabled={canvas.readOnly} onselect={() => addHere(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-canvas-command={entry.command}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
 		{/each}
@@ -712,7 +768,7 @@
 				{/each}
 			{/if}
 		{:else if canvas.projects.every((project) => project.closed)}
-			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. “Write spec” or “Start work without a spec” starts one from the blocks you select.</span>
+			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. Select blocks and press “Start work”, or make one from a spec block.</span>
 		{:else}
 			{#if choices.link.length}
 				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Link {menuWhat} into</span>

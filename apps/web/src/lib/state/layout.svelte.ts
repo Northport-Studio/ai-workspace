@@ -9,7 +9,8 @@ export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 520;
 export const PANEL_MIN = 120;
 export { OVERLAY_BELOW };
-const COMPACT_BELOW = 1150;
+/** Under this width the page has no room for a column beside it: the chat floats over the page instead of docking. */
+export const COMPACT_BELOW = 1150;
 
 export type PanelKind = "terminal" | "git";
 
@@ -30,6 +31,20 @@ export interface ChatSize {
 	width?: number;
 	height?: number;
 	expandedWidth?: number;
+	/** Its width as a column beside the page (a window of `COMPACT_BELOW` and wider). */
+	dockWidth?: number;
+}
+
+/** The chat as a column at the right of the page: what a new browser starts with, and how far its left edge is dragged. */
+export const CHAT_DOCK = { width: 360, min: 320, max: 640 } as const;
+
+/** The chat is a column beside the page, not a panel over it: the window is wide enough for both. */
+export const chatDocks = (windowWidth: number): boolean => windowWidth >= COMPACT_BELOW;
+
+/** How wide the docked chat column is drawn: the chosen width or the default, never more than two fifths of the row it shares with the page. */
+export function chatDockWidth(rowWidth: number, size: ChatSize = {}): number {
+	const most = Math.max(CHAT_DOCK.min, Math.min(CHAT_DOCK.max, Math.floor(rowWidth * 0.4)));
+	return Math.max(CHAT_DOCK.min, Math.min(size.dockWidth ?? CHAT_DOCK.width, most));
 }
 
 /**
@@ -60,6 +75,7 @@ function readChatSize(stored: unknown): ChatSize {
 	part("width", CHAT_PANEL.min.width);
 	part("height", CHAT_PANEL.min.height);
 	part("expandedWidth", CHAT_PANEL.min.width);
+	part("dockWidth", CHAT_DOCK.min);
 	return size;
 }
 
@@ -165,7 +181,7 @@ export class WorkspaceLayout {
 
 	/** The chat panel is being dragged to a size (whole pixels, at least the minimum); `endChatResize` keeps it. */
 	resizeChat(part: keyof ChatSize, size: number): void {
-		const min = part === "height" ? CHAT_PANEL.min.height : CHAT_PANEL.min.width;
+		const min = part === "height" ? CHAT_PANEL.min.height : part === "dockWidth" ? CHAT_DOCK.min : CHAT_PANEL.min.width;
 		this.chatSize = { ...this.chatSize, [part]: Math.max(min, Math.round(size)) };
 	}
 

@@ -58,7 +58,7 @@
 		</div>
 		<label class="flex cursor-pointer items-center gap-[9px] text-small text-fg">
 			<Checkbox checked={closeAfter} label="Close projects after merging" onchange={(checked) => (closeAfter = checked)} />
-			<span>Close projects after merging <span class="text-fg-muted">(they can be reopened from Closed)</span></span>
+			<span>Close projects after merging <span class="text-fg-muted">(they stay readable under Done and can be reopened)</span></span>
 		</label>
 		<p class="m-0 text-small text-fg-muted" data-queue-ci={waitForChecks ? "wait" : "no-wait"}>
 			{waitForChecks ? "Waits for every CI check to pass before merging; a failing check stops that project and the queue goes on." : "Merges as soon as GitHub allows it, without waiting for CI checks."}

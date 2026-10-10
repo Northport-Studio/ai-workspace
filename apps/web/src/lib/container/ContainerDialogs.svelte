@@ -4,7 +4,7 @@
 	 * and the confirms before a project is closed (archived, reopenable) or deleted for good.
 	 */
 	import { goto } from "$app/navigation";
-	import { ConfirmDialog } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal } from "@yard/shared/ui";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { closeBody } from "./close-dialog.ts";
@@ -26,6 +26,9 @@
 	let closeRefusal = $state<string | null>(null);
 
 	/** What the confirm says: two sentences, and a line about the agent or GitHub only when it applies. */
+	/** A project with monitors nobody merged is being closed or deleted: merge them, or let them go with it. */
+	const outputs = $derived(containers?.outputsQuestion ?? null);
+	const outputsTitle = $derived(outputs ? ((containers?.byId(outputs.id) ?? containers?.closed.find((item) => item.id === outputs.id))?.title ?? "This project") : "");
 	const closeText = $derived(closing ? closeBody(containers?.byId(closing.id) ?? null) : "");
 
 	const workspaceHref = () => `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`;
@@ -34,7 +37,13 @@
 		// Proposed on a chat's spec card: that card (and only that one) says it was created.
 		const source = session.specRequest?.fromChat;
 		if (source) session.specCreated(source, container);
+		const fromBlock = !!session.specRequest?.specBlock;
 		session.specRequest = null;
+		if (fromBlock) {
+			// Made from a spec block: the board stays open, and the block shows the project's status and opens it.
+			session.toast(container.flow === "direct" ? `Project "${container.title}" made: its agent starts working from the spec.` : `Project "${container.title}" made: its agent completes the spec, then waits for you.`, "default", { label: "Open project", run: () => session.openContainer(container.id, container.slug) });
+			return;
+		}
 		const next = container.unstarted ? "the agent starts with your first message or spec.md edit" : container.flow === "direct" ? "the agent starts working once it is set up" : "the agent is writing spec.md";
 		session.toast(`Project "${container.title}" created: ${next}`);
 		// Every new project opens on its default view, Spec.
@@ -56,6 +65,9 @@
 			if (session.view === target.slug) void goto(workspaceHref());
 		} else if (containers.errorCode === "unpushed_changes" || containers.errorCode === "runner_offline") {
 			refusal = containers.error;
+		} else if (containers.errorCode === "outputs_cancelled") {
+			// Asked what happens to its unmerged monitors, the person chose neither: the project stays.
+			cancel();
 		} else {
 			cancel();
 			session.toast(containers.error ?? "The project could not be deleted.", "error");
@@ -73,10 +85,12 @@
 		const ok = await containers.close(target.id, closeRefusal !== null);
 		if (ok) {
 			cancelClose();
-			// Whoever closed it is done with it: back to the workspace canvas. The project is under "Closed" in the sidebar.
-			session.containerClosed(target.slug, `Closed "${target.title}". Reopen it from Closed in the sidebar.`);
+			// Whoever closed it is done with it: back to the board. The project is under "Done" in the sidebar, readable and reopenable.
+			session.containerClosed(target.slug, `Closed "${target.title}". It is under Done in the sidebar, to read or reopen.`);
 		} else if (containers.errorCode === "unpushed_changes") {
 			closeRefusal = containers.error;
+		} else if (containers.errorCode === "outputs_cancelled") {
+			cancelClose();
 		} else {
 			cancelClose();
 			session.toast(containers.error ?? "The project could not be closed.", "error");
@@ -85,7 +99,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} specBlock={session.specRequest.specBlock} brief={session.specRequest.brief} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}
@@ -116,4 +130,19 @@
 		onconfirm={remove}
 		oncancel={cancel}
 	/>
+{/if}
+
+{#if outputs}
+	<!-- Over the confirm that asked: the same press goes on with the answer. -->
+	<Modal width={520} label="Unmerged monitors" sheet onclose={() => outputs.answer(null)} data-unmerged-outputs={outputs.action}>
+		<DialogHeader title={`"${outputsTitle}" made monitors that are not merged`} description={outputs.message} />
+		<DialogBody>
+			<p class="m-0 text-body text-fg">Merging turns the ready ones on in the workspace and puts their blocks on a board tab. Ones that still need values cannot be merged: they are deleted with the project either way.</p>
+		</DialogBody>
+		<DialogFooter>
+			<Button variant="secondary" onclick={() => outputs.answer(null)}>Cancel</Button>
+			<Button variant="secondary" onclick={() => outputs.answer("delete")}>Delete them with the project</Button>
+			<Button variant="primary" onclick={() => outputs.answer("merge")}>Merge them into the workspace</Button>
+		</DialogFooter>
+	</Modal>
 {/if}

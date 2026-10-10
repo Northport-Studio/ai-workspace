@@ -6,13 +6,13 @@
 
 	interface Props {
 		view: MonitorsViewState;
-		/** A flow, a cron monitor, a board, a status page or an incident was made: the page opens it. */
-		oncreated: (kind: "flow" | "cron" | "board" | "page" | "incident", id: string) => void;
+		/** A flow, a cron monitor, a status page or an incident was made: the page opens it. */
+		oncreated: (kind: "flow" | "cron" | "page" | "incident", id: string) => void;
 	}
 
 	let { view, oncreated }: Props = $props();
 	const kind = $derived(view.dialog?.kind ?? null);
-	const done = (k: "flow" | "cron" | "board" | "page" | "incident") => (id: string | null) => id && oncreated(k, id);
+	const done = (k: "flow" | "cron" | "page" | "incident") => (id: string | null) => id && oncreated(k, id);
 	const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 	const slugError = $derived(view.slug.trim() && !SLUG.test(view.slug.trim()) ? "Lowercase letters, digits and dashes, not starting or ending with a dash." : null);
 	const PLACEHOLDER = {
@@ -92,30 +92,9 @@
 			<Button variant="primary" loading={view.busy} disabled={!view.name.trim()} onclick={() => void view.createEnvironment()}>Create environment</Button>
 		</DialogFooter>
 	</Modal>
-{:else if kind === "board"}
-	<Modal width={480} label="New insight board" sheet onclose={() => view.close()} data-monitor-dialog="board">
-		<DialogHeader title="New insight board" description="A board asks one database questions and keeps the answers as cards." />
-		<DialogBody>
-			{#if view.sources.length}
-				<TextField label="Name" value={view.name} placeholder="Shop health" autofocus oninput={(v) => (view.name = v)} />
-				<Select label="Database" value={view.sourceId} options={view.sources.map((s) => ({ value: s.id, label: s.name, hint: s.display }))} full onchange={(v) => (view.sourceId = v)} />
-			{:else}
-				<p class="m-0 text-body text-fg-muted">Connect a database first. Its address and password are sealed, and queries run read-only on this workspace's runner.</p>
-			{/if}
-			{#if view.error}<span class="text-small text-danger-text" role="alert">{view.error}</span>{/if}
-		</DialogBody>
-		<DialogFooter>
-			<Button variant="secondary" onclick={() => view.close()}>Cancel</Button>
-			{#if view.sources.length}
-				<Button variant="primary" loading={view.busy} disabled={!view.name.trim() || !view.sourceId} onclick={() => void view.createBoard().then(done("board"))}>Create board</Button>
-			{:else}
-				<Button variant="primary" onclick={() => view.open("source")}>Connect a database</Button>
-			{/if}
-		</DialogFooter>
-	</Modal>
 {:else if kind === "source"}
 	<Modal width={520} label="Connect a database" sheet onclose={() => view.close()} data-monitor-dialog="source">
-		<DialogHeader title="Connect a database" description="A Postgres database to ask questions of. Use a read-only user: queries are checked as one SELECT and run in a read-only transaction as well." />
+		<DialogHeader title="Connect a database" description="A PostgreSQL database for stats to ask. Use a read-only user: queries are checked as one SELECT and run in a read-only transaction as well." />
 		<DialogBody>
 			<TextField label="Name" value={view.name} placeholder="shop-replica" autofocus oninput={(v) => (view.name = v)} />
 			<TextField label="Connection URL" type="password" value={view.url} mono placeholder="postgres://reader:…@db.example.com:5432/shop" oninput={(v) => (view.url = v)} />

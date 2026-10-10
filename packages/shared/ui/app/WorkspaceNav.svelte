@@ -1,0 +1,254 @@
+<script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+	import type { StatusTone } from "../Status.svelte";
+
+	/** A place of the workspace at the top of the sidebar: Quick start, Pinned, Monitors, Files. */
+	export interface NavPlace {
+		id: string;
+		label: string;
+		icon: IconName;
+		href: string;
+		current?: boolean;
+		/** How many it holds, at the right: 9. */
+		count?: number | string;
+		/** A few words at the right in place of the count, with a tone: "6 to merge", "2 of 5". */
+		note?: { label: string; tone?: StatusTone };
+	}
+
+	/** A board in the sidebar. Its tabs are in the bottom bar. */
+	export interface NavBoard {
+		id: string;
+		name: string;
+		href: string;
+		current?: boolean;
+		/** Tabs it has, shown when it has more than one. */
+		tabs?: number;
+		/** Rename and move are offered in its menu. */
+		canEdit?: boolean;
+		/** Delete is offered in its menu (never for the first board). */
+		canDelete?: boolean;
+	}
+</script>
+
+<script lang="ts">
+	import type { Snippet } from "svelte";
+	import { tick } from "svelte";
+	import Menu from "../controls/Menu.svelte";
+	import MenuDivider from "../controls/MenuDivider.svelte";
+	import MenuItem from "../controls/MenuItem.svelte";
+	import Icon from "../Icon.svelte";
+	import IconButton from "../IconButton.svelte";
+
+	interface Props {
+		/** Open (the lists), or collapsed to a rail of icons. */
+		open: boolean;
+		/** `beside` the page; a `drawer` over it (always open); a `sheet` on a phone that shows one section only. */
+		variant?: "beside" | "drawer" | "sheet";
+		/** A phone's sheet: only this section. */
+		only?: "boards" | "projects";
+		places: NavPlace[];
+		boards: NavBoard[];
+		/** "+" beside Boards. */
+		onaddboard?: () => void;
+		/** The board whose name is being typed in its row. */
+		renamingBoard?: string | null;
+		onboardrenamestart?: (id: string) => void;
+		/** Enter or leaving the field: the new name, or null to keep the old one. */
+		onboardrename?: (id: string, name: string | null) => void;
+		onboardmove?: (id: string, by: -1 | 1) => void;
+		onboarddelete?: (id: string) => void;
+		/** A place or a board was clicked without a modifier key: the host goes there (and closes a drawer). */
+		onnavigate: (href: string) => void;
+		/** Open projects, after the Projects heading. */
+		projectCount: number;
+		/** "+" beside Projects. */
+		onaddproject?: () => void;
+		/** The Projects section's rows (`SidebarContainerRow`s, the merge queue, the done ones). */
+		projects: Snippet;
+		/** The rail's project icons, one per open project. */
+		railProjects?: Snippet;
+		/** "On this tab": the open tab's blocks as a tree. Left out away from a board. */
+		outline?: Snippet;
+		/** How many blocks the open tab has, beside "On this tab". */
+		outlineCount?: number;
+		/** At the top of a drawer: what the top bar has no room for. */
+		header?: Snippet;
+		ontoggle: (open: boolean) => void;
+		/** The keys that collapse and show it, for the button's tooltip. */
+		toggleKeys?: string;
+	}
+
+	let { open, variant = "beside", only, places, boards, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardmove, onboarddelete, onnavigate, projectCount, onaddproject, projects, railProjects, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
+
+	const roomy = $derived(variant !== "beside");
+	const row = $derived(roomy ? "min-h-11" : "min-h-9");
+	/** The board whose menu is open, and the button it hangs from. */
+	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
+	const menuBoard = $derived(menu ? boards.find((board) => board.id === menu!.id) : undefined);
+	let input = $state<HTMLInputElement | null>(null);
+
+	$effect(() => {
+		if (!renamingBoard) return;
+		void tick().then(() => (input?.focus(), input?.select()));
+	});
+
+	/** A plain click goes there in place; with a modifier the browser opens the link its own way. */
+	function go(event: MouseEvent, href: string) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		event.preventDefault();
+		onnavigate(href);
+	}
+
+	function choose(run: ((id: string) => void) | undefined) {
+		const id = menu?.id;
+		menu = null;
+		if (id) run?.(id);
+	}
+
+	function renameKey(event: KeyboardEvent, id: string) {
+		if (event.key === "Enter") (event.preventDefault(), onboardrename?.(id, (event.currentTarget as HTMLInputElement).value.trim() || null));
+		else if (event.key === "Escape") (event.preventDefault(), onboardrename?.(id, null));
+	}
+
+	const TONE: Record<StatusTone, string> = { ok: "text-ok-text", warn: "text-warn-text", danger: "text-danger-text", info: "text-info-text", neutral: "text-fg-muted" };
+	const LINK = "flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-body text-fg no-underline";
+</script>
+
+{#snippet boardRows()}
+	{#each boards as board (board.id)}
+		<div class={["group/board relative flex items-center rounded-control", board.current ? "bg-accent-subtle" : "hover:bg-surface-hover"]} data-nav-board={board.id} data-current={board.current ? "" : undefined}>
+			{#if renamingBoard === board.id}
+				<input
+					bind:this={input}
+					class="m-1 min-w-0 flex-1 rounded-control border border-focus bg-surface px-2 py-1 text-body text-fg"
+					value={board.name}
+					maxlength={60}
+					aria-label="Board name"
+					data-nav-board-rename
+					onkeydown={(event) => renameKey(event, board.id)}
+					onblur={(event) => onboardrename?.(board.id, (event.currentTarget as HTMLInputElement).value.trim() || null)}
+				/>
+			{:else}
+				<a href={board.href} class={[LINK, row, board.current && "font-semibold"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
+					<Icon name="board" size={16} class={board.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+					<span class="min-w-0 flex-1 truncate" title={board.name}>{board.name}</span>
+					{#if board.tabs !== undefined && board.tabs > 1}<span class="flex-none text-small font-normal text-fg-muted" title="{board.tabs} tabs" data-nav-board-tabs>{board.tabs}</span>{/if}
+				</a>
+				{#if board.canEdit || board.canDelete}
+					<button
+						type="button"
+						class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7", menu?.id === board.id ? "visible" : "invisible focus-visible:visible group-hover/board:visible [@media(hover:none)]:visible"]}
+						aria-label="Board {board.name}: more"
+						aria-haspopup="menu"
+						aria-expanded={menu?.id === board.id}
+						data-nav-board-menu
+						onclick={(event) => (menu = menu?.id === board.id ? null : { id: board.id, anchor: event.currentTarget })}
+					>
+						<Icon name="dots" size={16} />
+					</button>
+				{/if}
+			{/if}
+		</div>
+	{/each}
+{/snippet}
+
+{#snippet heading(label: string, count: number | undefined, add: (() => void) | undefined, addLabel: string, mark: string)}
+	<div class="flex items-center gap-1 pl-2 pr-1 pt-3">
+		<h2 class="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-small font-semibold text-fg-muted">{label}{#if count !== undefined}<span class="font-normal" data-nav-count>{count}</span>{/if}</h2>
+		{#if add}<span class="flex" {...{ [mark]: "" }}><IconButton label={addLabel} size={roomy ? 44 : 28} onclick={add}><Icon name="plus" size={16} /></IconButton></span>{/if}
+	</div>
+{/snippet}
+
+{#if !open && variant === "beside"}
+	<!-- Collapsed: a rail. The places, one icon per board, then one status icon per project. -->
+	<nav aria-label="Workspace" class="flex w-14 flex-none flex-col items-center gap-1 overflow-y-auto border-r border-line bg-surface py-2" data-sidebar="left" data-projects-panel="rail" data-workspace-nav="rail">
+		<IconButton label="Show the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(true)}><Icon name="panel-left" size={20} /></IconButton>
+		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+		{#each places as place (place.id)}
+			<a href={place.href} class={["relative grid size-10 flex-none place-items-center rounded-control no-underline", place.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label={place.label} data-tip={place.label} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
+				<Icon name={place.icon} size={20} />
+			</a>
+		{/each}
+		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+		{#each boards as board (board.id)}
+			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} onclick={(event) => go(event, board.href)}>
+				<Icon name="board" size={20} />
+			</a>
+		{/each}
+		{#if railProjects}
+			<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+			{@render railProjects()}
+		{/if}
+		{#if onaddproject}
+			<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
+			<IconButton label="New project" onclick={onaddproject}><Icon name="plus" size={20} /></IconButton>
+		{/if}
+	</nav>
+{:else}
+	<aside
+		aria-label={only === "boards" ? "Boards" : only === "projects" ? "Projects" : "Workspace"}
+		class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", variant === "beside" ? "w-[272px] max-w-[calc(100vw-24px)] border-r border-line" : "h-full w-full"]}
+		data-sidebar="left"
+		data-projects-panel={variant === "beside" ? "open" : "drawer"}
+		data-workspace-nav={only ?? "open"}
+	>
+		{#if header}<div class="flex flex-none items-center border-b border-line px-2 py-2" data-sidebar-header>{@render header()}</div>{/if}
+		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-3 pt-2" data-nav-scroll>
+			{#if !only}
+				<nav aria-label="Places" class="flex flex-none flex-col gap-0.5" data-sidebar-section="nav">
+					{#each places as place, index (place.id)}
+						<div class="flex items-center gap-1">
+							<a href={place.href} class={[LINK, row, place.current ? "bg-accent-subtle font-semibold" : "hover:bg-surface-hover"]} aria-current={place.current ? "page" : undefined} data-sidebar-nav={place.id} onclick={(event) => go(event, place.href)}>
+								<Icon name={place.icon} size={16} class={place.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+								<span class="min-w-0 flex-1 truncate">{place.label}</span>
+								{#if place.note}<span class={["flex-none text-small font-normal", TONE[place.note.tone ?? "neutral"]]} data-nav-note>{place.note.label}</span>
+								{:else if place.count !== undefined}<span class="flex-none text-small font-normal text-fg-muted" data-nav-count>{place.count}</span>{/if}
+							</a>
+							{#if index === 0 && variant === "beside"}
+								<IconButton label="Collapse the sidebar" shortcut={toggleKeys} onclick={() => ontoggle(false)}><Icon name="panel-left" size={16} /></IconButton>
+							{:else if index === 0 && variant === "drawer"}
+								<IconButton label="Close" size={44} onclick={() => ontoggle(false)}><Icon name="close" size={20} /></IconButton>
+							{/if}
+						</div>
+					{/each}
+				</nav>
+			{/if}
+
+			{#if !only || only === "boards"}
+				<section class="flex flex-none flex-col gap-0.5" aria-label="Boards" data-sidebar-section="boards">
+					{@render heading("Boards", undefined, onaddboard, "New board", "data-new-board")}
+					{@render boardRows()}
+				</section>
+			{/if}
+
+			{#if !only || only === "projects"}
+				<section class="flex flex-none flex-col gap-1" aria-label="Projects" data-sidebar-section="projects" data-open="true">
+					{@render heading("Projects", projectCount, onaddproject, "New project", "data-new-project")}
+					{@render projects()}
+				</section>
+			{/if}
+
+			{#if outline && !only}
+				<section class="mt-3 flex flex-none flex-col gap-0.5 border-t border-line" aria-label="On this tab" data-sidebar-section="outline">
+					{@render heading("On this tab", outlineCount, undefined, "", "data-none")}
+					{@render outline()}
+				</section>
+			{/if}
+		</div>
+	</aside>
+{/if}
+
+{#if menu && menuBoard}
+	{@const at = boards.findIndex((board) => board.id === menuBoard.id)}
+	<Menu anchor={menu.anchor} placement="bottom-end" width={190} label={`Board ${menuBoard.name}`} onclose={() => (menu = null)}>
+		{#if menuBoard.canEdit}
+			<MenuItem onselect={() => choose(onboardrenamestart)}><span data-board-command="rename">Rename</span></MenuItem>
+			<MenuItem disabled={at <= 0} onselect={() => choose((id) => onboardmove?.(id, -1))}><span data-board-command="up">Move up</span></MenuItem>
+			<MenuItem disabled={at >= boards.length - 1} onselect={() => choose((id) => onboardmove?.(id, 1))}><span data-board-command="down">Move down</span></MenuItem>
+		{/if}
+		{#if menuBoard.canDelete}
+			{#if menuBoard.canEdit}<MenuDivider />{/if}
+			<MenuItem tone="danger" onselect={() => choose(onboarddelete)}><span data-board-command="delete">Delete</span></MenuItem>
+		{/if}
+	</Menu>
+{/if}
