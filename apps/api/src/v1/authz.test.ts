@@ -482,6 +482,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/apps/config/{repo}/{name}/promote": { policy: "ws.edit" },
 	"POST /v1/chats/{id}/messages/{messageId}/apps/{index}": { policy: "ws.edit", body: { layer: "workspace", name: "web", spec: appSpec } },
 	"POST /v1/chats/{id}/messages/{messageId}/apps/{index}/skip": { policy: "ws.edit" },
+	"POST /v1/chats/{id}/messages/{messageId}/monitors/{index}": { policy: "ws.edit", body: {} },
+	"POST /v1/chats/{id}/messages/{messageId}/monitors/{index}/skip": { policy: "ws.edit" },
 	"GET /v1/containers/{id}/apps/env": { policy: "ws.view" },
 	"PUT /v1/containers/{id}/apps/env": { policy: "ws.edit", body: { entries: [{ name: "LOG_LEVEL", value: "debug" }] } },
 	"GET /v1/workspaces/{ws}/apps": { policy: "ws.view" },

@@ -224,6 +224,22 @@ When asked to set up apps (a web front end, an API, a worker, a database that ru
 - Do not write files, do not run \`yard app config set\`, do not create a project or a spec card for app setup, and do not start apps.
 - In the reply, say which env values and secrets the person still has to set (in the Env panel of the workspace settings' Apps tab).`;
 
+const MONITORS_ACTION = `# Monitors
+
+The workspace has monitors that run on its runner: flows (multi-step HTTP checks with assertions), cron monitors (a job pings a URL) and environments (variables such as \`HOST\` that flows read as \`{{env.HOST}}\`). \`yard flow|cron|env|insight\` work with them directly (\`yard flow --help\` lists the commands); \`yard-canvas monitor <id>\` puts one on the canvas.
+
+- When asked to build or fix a check, do it: \`yard flow create <file.json>\`, \`yard flow run <id>\` (it prints every step and why a failing one failed), fix the step with \`yard flow update <id> <file.json>\`, run it again until it passes or the failure is the target's.
+- Templates: \`{{env.X}}\`, \`{{steps.0.body.id}}\` (an earlier step's response), \`{{captures.token}}\` (a step's \`"captures": [{ "name": "token", "path": "body.token" }]\`), \`{{response.body.x}}\` in assertions. Assertions: \`status_code\`, \`response_time\`, \`field_exists\`, \`field_equals\`, \`condition\` (\`{ "left": "{{response.body.count}}", "operator": "gt", "right": "0" }\`), \`response_schema\`.
+- Secrets (tokens, passwords) never go in a step or a file: set them with \`yard env set <environment> <NAME> - --secret\` from stdin when you have them, else ask the person to set them, and use \`{{env.NAME}}\`.
+- When asked to suggest monitors rather than create them, end the reply with one \`monitor\` action per monitor; the person confirms each card:
+
+\`\`\`json chat-actions
+[{ "kind": "monitor", "monitor": "flow", "name": "Checkout API", "why": "the checkout endpoint the web app calls", "schedule": "5m", "environment": "production",
+   "steps": [{ "id": "s1", "name": "Health", "method": "GET", "url": "{{env.HOST}}/health", "assertions": [{ "type": "status_code", "expected": 200 }] }] },
+ { "kind": "monitor", "monitor": "cron", "name": "Nightly backup", "schedule": "0 3 * * *", "graceSeconds": 600 },
+ { "kind": "monitor", "monitor": "environment", "name": "production", "variables": [{ "name": "HOST", "value": "https://api.example.com" }], "secrets": ["API_TOKEN"] }]
+\`\`\``;
+
 /** `auto`: the workspace pushes (and opens pull requests) by itself, so what the agent leaves uncommitted matters. */
 const rules = (auto?: { pr: boolean }) => `- Do not add Co-Authored-By trailers or any tool attribution to commits, pull requests or files.
 - ${
@@ -463,7 +479,7 @@ export function buildPrompt(input: PromptInput): string {
 	const context = contextSection(input.context, input.attachments, whole, noContext);
 	const history = [historySection(input.history, input.handover), backgroundSection(input.background)].filter(Boolean).join("\n\n");
 	const environment = environmentSection(input.environment);
-	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION, APPS_ACTION];
+	const parts: string[] = input.container ? [head, layout, REFERENCES, TOOLS, WORKTREES, CANVAS, ACTIONS, MONITORS_ACTION, environment] : [head, layout, TOOLS, CANVAS, ACTIONS, environment, SPEC_ACTION, APPS_ACTION, MONITORS_ACTION];
 
 	if (input.mode === "spec-draft") {
 		parts.push(`# What to do now

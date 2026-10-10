@@ -320,6 +320,9 @@ export interface ChatMessageMeta {
 	appsSaved?: { index: number; layer: "workspace" | "project"; containerId: string | null; name: string; savedBy: string; at: string }[];
 	/** Indexes of app actions the person skipped. */
 	appsSkipped?: number[];
+	/** Monitors created from this message's monitor actions, and the indexes skipped. */
+	monitorsCreated?: { index: number; monitor: "flow" | "cron" | "environment"; id: string; createdBy: string; at: string }[];
+	monitorsSkipped?: number[];
 	/** `interrupted`: cut off by its runner going away and not carried on by itself; Resume continues it. */
 	error?: { message: string; auth: boolean; interrupted?: boolean };
 	cancelled?: boolean;

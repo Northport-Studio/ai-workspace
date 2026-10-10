@@ -42,6 +42,7 @@ import { registerMonitorFlowRoutes } from "./monitors-flows.ts";
 import { registerMonitorAlertRoutes } from "./monitors-alerts.ts";
 import { registerMonitorCronRoutes } from "./monitors-cron.ts";
 import { registerInsightRoutes } from "./insights.ts";
+import { registerMonitorProposalRoutes } from "./monitor-proposals.ts";
 
 /** One file per resource, each exporting `register<X>Routes(v1, deps)`. */
 export function installV1Routes(v1: App, deps: AppDeps): void {
@@ -79,6 +80,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerMonitorAlertRoutes(v1, deps);
 	registerMonitorCronRoutes(v1, deps);
 	registerInsightRoutes(v1, deps);
+	registerMonitorProposalRoutes(v1, deps);
 	registerConflictRoutes(v1, deps);
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
