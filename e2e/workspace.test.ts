@@ -126,7 +126,7 @@ describe("the workspace frame", () => {
 	);
 
 	test(
-		"the projects panel opens beside the board and collapses; the chat is docked on the bottom bar, opens, expands and minimises but never moves; both stay that way across a reload",
+		"the projects panel opens beside the board and collapses; the chat is docked on the bottom bar, opens, expands, resizes and minimises but never moves; both stay that way across a reload",
 		journey("workspace-sidebars", pages, async () => {
 			const board = () => boxOf(alex.locator("[data-canvas]").first());
 			const chatBox = () => boxOf(alex.locator("[data-chat-window='open'], [data-chat-window='expanded']").first());
@@ -150,26 +150,32 @@ describe("the workspace frame", () => {
 			await alex.keyboard.press("Control+b");
 			await panel.waitFor(T);
 
-			// The chat stands on the bottom bar at the right, open: 340px wide, with nothing to resize it by.
+			// The chat stands on the bottom bar at the right, open: 440px wide. The bar holds no chat items meanwhile.
 			const chat = alex.locator("[data-chat-window='open']");
 			await chat.waitFor(T);
 			const dock = await boxOf(alex.locator("[data-canvas-dock]"));
 			const start = await chatBox();
-			expect(Math.round(start.width)).toBe(340);
+			expect(Math.round(start.width)).toBe(440);
+			expect(Math.round(start.height)).toBe(480);
+			expect(await alex.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(0);
+			const cover = () => alex.locator("[data-content]").evaluate((el) => Math.round(parseFloat(getComputedStyle(el).getPropertyValue("--chat-cover"))));
+			expect(await cover()).toBe(456);
+			// The board tabs stop short of the panel.
+			const boardTabs = await boxOf(alex.locator("[data-canvas-dock] [data-dock-boards]"));
+			expect(boardTabs.x + boardTabs.width).toBeLessThanOrEqual(start.x + 1);
 			expect(Math.abs(start.y + start.height - (dock.y + dock.height))).toBeLessThanOrEqual(1);
 			expect(dock.x + dock.width - (start.x + start.width)).toBeLessThanOrEqual(16);
-			expect(await chat.getByRole("slider").count()).toBe(0);
 			// Its head does not move it.
 			const head = await boxOf(chat.locator("[data-chat-header]"));
 			await drag(alex, { x: head.x + 60, y: head.y + head.height / 2 }, { x: head.x - 100, y: head.y - 120 });
 			expect(await chatBox()).toEqual(start);
-			// Expanded: 560px wide, from just under the toolbar row down to the bottom edge.
+			// Expanded: 640px wide, from just under the toolbar row down to the bottom edge.
 			await chat.locator("[data-chat-header]").getByRole("button", { name: "Expand chat" }).click();
 			const expanded = alex.locator("[data-chat-window='expanded']");
 			await expanded.waitFor(T);
 			const wide = await chatBox();
 			const row = await boxOf(alex.locator("[data-canvas-topbar]"));
-			expect(Math.round(wide.width)).toBe(560);
+			expect(Math.round(wide.width)).toBe(640);
 			expect(wide.y).toBeGreaterThanOrEqual(row.y + row.height);
 			expect(wide.y - (row.y + row.height)).toBeLessThanOrEqual(12);
 			expect(Math.abs(wide.y + wide.height - (dock.y + dock.height))).toBeLessThanOrEqual(1);
@@ -179,16 +185,111 @@ describe("the workspace frame", () => {
 			await chat.waitFor(T);
 			expect(await chatBox()).toEqual(start);
 
-			// Minimised it is its tab in the bottom bar; that is kept too, and Ctrl+Shift+J opens it again.
+			// It resizes by its left edge, its top edge and its top-left corner; its bottom-right corner stays where it is.
+			const right = start.x + start.width;
+			const bottom = start.y + start.height;
+			const size = async () => {
+				const box = await chatBox();
+				expect(Math.abs(box.x + box.width - right)).toBeLessThanOrEqual(1);
+				expect(Math.abs(box.y + box.height - bottom)).toBeLessThanOrEqual(1);
+				return [Math.round(box.width), Math.round(box.height)];
+			};
+			const handle = (part: "left" | "top" | "corner") => chat.locator(`[data-chat-resize='${part}']`);
+			const pull = async (part: "left" | "top" | "corner", dx: number, dy: number) => {
+				const box = await boxOf(handle(part));
+				const from = { x: box.x + Math.min(2, box.width / 2), y: part === "left" ? box.y + box.height / 2 : box.y + Math.min(2, box.height / 2) };
+				if (part === "top") from.x = box.x + box.width / 2;
+				await alex.mouse.move(from.x, from.y);
+				await alex.mouse.down();
+				await alex.mouse.move(from.x + dx, from.y + dy, { steps: 8 });
+				await alex.mouse.up();
+			};
+			expect(await Promise.all((["left", "top", "corner"] as const).map((part) => handle(part).getAttribute("aria-label")))).toEqual(["Resize chat width", "Resize chat height", "Resize chat"]);
+			await pull("left", -60, 0);
+			expect(await size()).toEqual([500, 480]);
+			// The room the canvas keeps free follows the width.
+			expect(await cover()).toBe(516);
+			expect(await covered(alex)).toEqual([]);
+			await pull("top", 0, -40);
+			expect(await size()).toEqual([500, 520]);
+			await pull("corner", 80, 100);
+			expect(await size()).toEqual([420, 420]);
+			// Never smaller than 320 by 320, never larger than the frame.
+			await pull("corner", 600, 600);
+			expect(await size()).toEqual([320, 320]);
+			await pull("corner", -3000, -3000);
+			const frame = await boxOf(alex.locator("[data-content]"));
+			const largest = await size();
+			expect(largest).toEqual([Math.round(frame.width) - 16, Number(await handle("top").getAttribute("aria-valuemax"))]);
+			expect(largest[1]!).toBeGreaterThan(700);
+			expect((await chatBox()).y).toBeGreaterThanOrEqual(0);
+			await pull("corner", 3000, 3000);
+			await pull("corner", -100, -60);
+			expect(await size()).toEqual([420, 380]);
+			// The size is kept for this browser.
+			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:workspace-frame") ?? "{}").chatSize)).toEqual({ width: 420, height: 380 });
+			await reload(alex);
+			await chat.waitFor(T);
+			expect(await size()).toEqual([420, 380]);
+			// The keyboard: each handle takes focus, and the arrows move its edge by 16px.
+			await handle("left").focus();
+			await alex.keyboard.press("ArrowLeft");
+			expect(await size()).toEqual([436, 380]);
+			expect(await handle("left").getAttribute("aria-valuenow")).toBe("436");
+			await handle("top").focus();
+			await alex.keyboard.press("ArrowUp");
+			await alex.keyboard.press("ArrowUp");
+			await alex.keyboard.press("ArrowDown");
+			expect(await size()).toEqual([436, 396]);
+			await handle("corner").focus();
+			await alex.keyboard.press("ArrowRight");
+			await alex.keyboard.press("ArrowDown");
+			expect(await size()).toEqual([420, 380]);
+			expect(await handle("corner").getAttribute("aria-valuetext")).toBe("420 by 380 pixels");
+			// Expanded keeps its full height; only its left edge is there, and it changes the expanded width alone.
+			await chat.locator("[data-chat-header]").getByRole("button", { name: "Expand chat" }).click();
+			await expanded.waitFor(T);
+			expect(await expanded.locator("[data-chat-resize]").evaluateAll((els) => els.map((el) => el.getAttribute("data-chat-resize")))).toEqual(["left"]);
+			const wideBefore = await chatBox();
+			expect(Math.round(wideBefore.width)).toBe(640);
+			const edge = await boxOf(expanded.locator("[data-chat-resize='left']"));
+			await drag(alex, { x: edge.x + 2, y: edge.y + edge.height / 2 }, { x: edge.x + 2 - 80, y: edge.y + edge.height / 2 });
+			const wideAfter = await chatBox();
+			expect(Math.round(wideAfter.width)).toBe(720);
+			expect(await cover()).toBe(736);
+			expect(await covered(alex)).toEqual([]);
+			expect([wideAfter.y, wideAfter.height]).toEqual([wideBefore.y, wideBefore.height]);
+			await expanded.locator("[data-chat-header]").getByRole("button", { name: "Shrink chat" }).click();
+			await chat.waitFor(T);
+			expect(await size()).toEqual([420, 380]);
+			// A double-click on a handle gives the default size back, expanded too.
+			await handle("left").dblclick();
+			expect(await size()).toEqual([440, 480]);
+			expect(await alex.evaluate(() => JSON.parse(localStorage.getItem("yard:workspace-frame") ?? "{}").chatSize)).toBeUndefined();
+
+			// Minimised it is one chat button at the right end of the bottom bar, which says what the agent is doing; that is kept too, and Ctrl+Shift+J opens it again.
 			await chat.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
 			const bar = alex.locator("[data-canvas-dock] [data-chat-window='minimised'] [data-chat-bar]");
 			await bar.waitFor(T);
 			await reload(alex);
 			await bar.waitFor(T);
 			expect(await alex.locator("[data-sidebar='right']").count()).toBe(0);
+			expect(await alex.locator("[data-canvas-dock] [data-chat-bar]").count()).toBe(1);
+			expect(await bar.getByRole("button").getAttribute("aria-label")).toBe("Open chat: Workspace agent is ready");
+			expect(await bar.innerText()).toContain("Ready");
+			const button = await boxOf(bar);
+			expect(dock.x + dock.width - (button.x + button.width)).toBeLessThanOrEqual(16);
+			expect(await cover()).toBe(0);
 			await alex.keyboard.press("Control+Shift+J");
 			await chat.waitFor(T);
-			// Its tab opens it too.
+			// The header has one way to put it away: its ×, which says the shortcut. Ctrl+Shift+J minimises too.
+			expect(await chat.locator("[data-chat-header]").getByRole("button", { name: /Minimise chat|Close chat/ }).count()).toBe(1);
+			expect(await chat.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).getAttribute("data-tip")).toMatch(/^Minimise chat \(.+J\)$/);
+			await alex.keyboard.press("Control+Shift+J");
+			await bar.waitFor(T);
+			await alex.keyboard.press("Control+Shift+J");
+			await chat.waitFor(T);
+			// The bar's button opens it too.
 			await chat.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
 			await bar.getByRole("button", { name: /^Open chat/ }).click();
 			await chat.waitFor(T);

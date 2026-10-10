@@ -916,10 +916,14 @@ describe("the workspace chat", () => {
 	test(
 		"the chat shows what the conversation used, and the owner's plan limits as the turn reports them; someone else sees the tokens only",
 		journey("chat-usage", pages, async () => {
-			const meter = alex.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			// The usage is a ring in the composer, before the send buttons; the header shows none.
+			const meter = alex.locator(`${SIDEBAR} [data-composer-toolbar] [data-usage-meter]`);
 			await send(alex, "@@limits 42 18\n@@sleep 2500\n@@say measured");
-			// While the turn still runs, the windows the CLI reported are in the header.
-			await until("the 5-hour and weekly windows", () => meter.innerText().catch(() => ""), (text) => text.includes("5h 42%") && text.includes("wk 18%"));
+			// While the turn still runs, the windows the CLI reported are in the ring: it fills with the fuller one.
+			await until("the 5-hour and weekly windows", () => meter.getAttribute("aria-label").catch(() => ""), (text) => !!text && text.includes("5h 42%") && text.includes("wk 18%"));
+			expect(await meter.getAttribute("data-usage-percent")).toBe("42");
+			expect(await meter.getAttribute("data-usage-meter")).toBe("ok");
+			expect(await alex.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`).count()).toBe(0);
 			expect(await alex.locator(`${SIDEBAR}[data-chat-status='running']`).count()).toBe(1);
 			await status(alex, "idle");
 			await meter.click();
@@ -933,10 +937,11 @@ describe("the workspace chat", () => {
 
 			const hannah = (other = await open("hannah"));
 			await hannah.click(`${SIDEBAR} [data-chat-tab]:has-text('Alex Kim')`);
-			const theirs = hannah.locator(`${SIDEBAR} [data-chat-header] [data-usage-meter]`);
+			const theirs = hannah.locator(`${SIDEBAR} [data-composer-toolbar] [data-usage-meter]`);
 			await theirs.waitFor(T);
-			expect(await theirs.innerText()).toContain("tok");
-			expect(await theirs.innerText()).not.toContain("5h");
+			expect(await theirs.getAttribute("aria-label")).toContain("tok");
+			expect(await theirs.getAttribute("aria-label")).not.toContain("5h");
+			expect(await theirs.getAttribute("data-usage-percent")).toBe("0");
 			await hannah.context().close();
 			other = undefined;
 		}),

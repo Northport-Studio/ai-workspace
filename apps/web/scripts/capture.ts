@@ -144,6 +144,10 @@ for (const target of targets) {
 		try {
 			await page.goto(baseUrl + path, { waitUntil: "networkidle" });
 			for (const step of target.steps ?? []) {
+				if (step.store) {
+					await page.evaluate(([key, value]) => localStorage.setItem(key, value), step.store);
+					await page.reload({ waitUntil: "networkidle" });
+				}
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
 				if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
 				if (step.clickIfVisible && (await page.locator(step.clickIfVisible).first().isVisible())) await page.click(step.clickIfVisible);

@@ -609,10 +609,17 @@ describe("a steady frame", () => {
 				expect(await sidebar.locator("[data-sidebar-section='boards'], [data-board-item]").count()).toBe(0);
 				expect(await sidebar.getByText("Files", { exact: true }).count()).toBe(0);
 
-				// The bottom bar: the boards on its left, the chats on its right.
+				// The bottom bar: the boards on its left and, while the chat is minimised, the one chat button on its right.
 				const dock = page.locator("[data-canvas-dock]");
-				const [boards, chats] = [await box(page, "[data-canvas-dock] [data-dock-boards]"), await box(page, "[data-canvas-dock] [data-dock-chats]")];
+				await page.locator("[data-chat-window='open']").waitFor(T);
+				expect(await dock.locator("[data-chat-bar]").count()).toBe(0);
+				expect(await dock.getByRole("button", { name: /chat/i }).count()).toBe(0);
+				await page.locator("[data-chat-header]").getByRole("button", { name: "Minimise chat" }).click();
+				const [boards, chats] = [await box(page, "[data-canvas-dock] [data-dock-boards]"), await box(page, "[data-canvas-dock] [data-chat-bar]")];
 				expect(boards.x).toBeLessThan(chats.x);
+				expect(await dock.locator("[data-chat-bar]").count()).toBe(1);
+				await dock.getByRole("button", { name: "Open chat" }).click();
+				await page.locator("[data-chat-window='open']").waitFor(T);
 				expect(Math.round((await box(page, "[data-canvas-dock]")).height)).toBe(40);
 				await dock.getByRole("button", { name: "New board" }).click();
 				const added = await until("a new board, opened", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => !!sheet && sheet !== "first");

@@ -5,10 +5,12 @@ description: Talk to the workspace agent and project agents, with your own chats
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-10-09
+updated: 2026-10-10
 covers:
   - apps/web/src/lib/chat/**
   - apps/web/src/lib/workspace/ChatSidebar.svelte
+  - apps/web/src/lib/workspace/ChatWindow.svelte
+  - apps/web/src/lib/workspace/CanvasDock.svelte
   - packages/shared/ui/app/Composer.svelte
   - packages/shared/ui/app/ContextChips.svelte
   - packages/shared/ui/app/ChatTabs.svelte
@@ -25,23 +27,37 @@ covers:
 ---
 
 The chat is docked on the bar under the board, the Files view and every
-project page, like the chats of a messenger. Each chat is a tab on the right
-of that bar, with a dot while its agent works and a count of messages you
-have not seen; **+** starts a new chat of your own. A tab opens its chat as
-a panel standing on the bar's bottom edge at the right, 340px wide; the
-panel's header takes the tab's place, and the other chats' tabs sit to its
-left. One chat is open at a time: opening another tab shows that one in the
-panel. **Expand** in its header makes it 560px wide, from just under the
-toolbar row to the bottom, and **Shrink** brings it back. **Minimise** (or
-`⇧⌘J`, `Ctrl+Shift+J` elsewhere) takes it back to its tab, and the same key
-opens it again; **Close** closes a chat of your own (it asks first when the
-chat has a conversation). The panel is never moved or resized by hand.
-Whether it is open, expanded or minimised is kept per browser. The header's
-**…** menu holds **Clear conversation** and **Start my own chat from this
-one**.
+project page. Open, it is a panel standing on the bar's bottom edge at the
+right, 440px wide. Your chats and everyone else's are tabs inside the
+panel, under its header: the open one is outlined, a dot shows a chat whose
+agent is working, and **+** starts a new chat of your own. One chat is open
+at a time.
 
-On a phone the chat tabs are icons with their counts, and always in view.
-Tap one to open the chat as a full-screen sheet with the tabs and the
+The header has two buttons. **Expand** (a square) makes the panel 640px
+wide, from just under the toolbar row to the bottom; **Shrink** (two
+squares) brings it back. The **×** minimises the panel (so does `⇧⌘J`,
+`Ctrl+Shift+J` elsewhere, which also opens it again). It never closes a
+chat: for that, use the × on the chat's tab (see
+[below](#several-conversations-and-clearing-one)). The header's **…** menu
+holds **Clear conversation** and **Start my own chat from this one**.
+
+While the panel is minimised, the bar shows one chat button at its right
+end. It names the agent, says what it is doing (**Working**, **Waiting for
+your answer** or **Ready**) and counts the messages you have not seen, in
+all chats together. Press it to open the panel. While the panel is open the
+bar shows the board tabs only.
+
+To resize the panel, drag its left edge, its top edge or its top-left
+corner. It stays in the bottom right corner, is never smaller than 320 by
+320px and never larger than the page. Expanded, only the left edge
+resizes, and that width is kept separately. The handles also take the
+keyboard: Tab to one, then the arrow keys move its edge 16px at a time.
+Double-click a handle (or press `Home` on it) to go back to the default
+size. The size, and whether the panel is open, expanded or minimised, are
+kept per browser.
+
+On a phone the bar's chat button is an icon with the count, and always in
+view. Tap it to open the chat as a full-screen sheet with the tabs and the
 composer; the composer stays above the keyboard while you type, and the sheet
 stays open after you send so you see the reply. **Close chat** at the top
 right takes you back.
@@ -89,7 +105,7 @@ You can have several chats of your own, in the workspace and in each
 project. Each is a separate conversation: the agent in one knows nothing
 of what was said in the others, and they can work at the same time.
 
-- **New chat** (the **+** after the tabs, or `/new`) opens an empty chat
+- **New chat** (the **+** before the tabs, or `/new`) opens an empty chat
   in a new tab.
 - **Clear conversation** (in the chat's **…** menu, or `/clear`)
   empties the chat you are looking at. Yard asks first; after that the
@@ -157,7 +173,7 @@ they are.
 inside the composer, so the chat above it and **Send** stay in view. A chat runs one message at
 a time. While the agent works, **Send** becomes **Stop**, and once you type
 something (or attach a file) a **Queue** button appears next to it; on a
-phone it is an arrow. **Queue** or `Enter` puts the message in a **Queued**
+phone or in a narrow panel it is an arrow. **Queue** or `Enter` puts the message in a **Queued**
 list above the composer and leaves the running turn alone. Queued messages
 start one at a time, in the order they were sent, when the turn ends, also
 after **Stop**. Take one back with ×, or all of yours with **Clear all**
@@ -242,19 +258,20 @@ is back**; the chat then waits for its owner to press **Resume**.
 
 ## AI usage
 
-The chat's top row shows how much AI the conversation has used: its tokens,
-and the cost when the agent reports one (Claude Code does). Press it for the
-details: input, output and prompt-cache tokens, the number of turns, and the
-cost. Resting on a reply shows what that one turn used.
+A ring in the composer, before **Send**, shows the AI usage. Press it for
+the details: what the conversation used (input, output and prompt-cache
+tokens, the number of turns, and the cost when the agent reports one, as
+Claude Code does). Resting on a reply shows what that one turn used. The
+ring appears once the conversation has used something.
 
 When your agent account reports its plan limits (a Claude subscription: the
-5-hour and weekly windows), the top row shows how much of each window is
-used instead, and the details show each window's bar and when it resets.
+5-hour and weekly windows), the ring fills with the window that is closest
+to its limit, and the details show each window's bar and when it resets.
 They update while a turn runs, and are as of the last turn: Yard does not
-ask the provider between turns. The indicator turns accent above 80% and red
+ask the provider between turns. The ring turns yellow above 80% and red
 when a window is used up. Only you see your plan limits; someone reading
-your chat sees its tokens and cost. Accounts on an API key, Codex and Cursor
-show tokens (and cost when reported) only. See
+your chat sees its tokens and cost, and an empty ring. Accounts on an API
+key, Codex and Cursor show tokens (and cost when reported) only. See
 [agents](agents.md#plan-limits).
 
 ## Replies
