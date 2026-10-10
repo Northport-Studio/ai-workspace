@@ -62,7 +62,6 @@ below (the number in brackets is how those checks refer to it).
 - **(122)** Groups as canvases of their own. A group on the workspace canvas shows its blocks as a small canvas (fit to its content) that can be panned and zoomed inside the frame; blocks can be dragged into and out of it from the main canvas. Opening it shows the group's canvas full size with a big centred header naming it ("Group · UI rules") and a way back; adding blocks happens there, not in the small view. The same for org contexts (step 130)
 - **(123)** A hub at the centre of the canvas. A fixed card at 0,0 that cannot be selected, moved or deleted: the workspace's name, its projects and their stages, hosted apps, the runner's health and quick actions (Create spec, Add, Invite) and short guides for a new workspace. Lists open as menus, popovers or dialogs, never as blocks on the canvas. Organize leaves room around it
 - **(124)** Leaving a full-screen view. The Files, Git and file views, and the expanded block, get a back button in their own header ("← Canvas") that returns to the canvas of the workspace or project they belong to. The header's "← Workspace" in a project goes, or becomes explicit ("Leave project"), so going back to a canvas never closes a project by surprise
-- **(125)** The project view without the split. The project's canvas fills the page with a card in its top right: title, stage, criteria met, the agent's latest step and status, branches and pull requests, and "Open spec" (the spec as a panel or full page). The card updates live and collapses to a chip on a phone
 - **(126)** One health indicator and an action history in the footer. "API … ms · runner … ms" becomes one dot with a word (Healthy / Slow / Runner offline) that opens a popover: round trips to the API and the runner, the runner's name, version and last seen, the socket's state and reconnects, storage sync. Next to it, "History" opens the canvas's undo and redo steps as a list (who, what, when; your steps and others' marked), where a step can be undone, or the canvas taken back to it, as one new step. The history is kept per canvas for the session, and from the workspace history commits beyond that
 
 ### Agents that share a workspace
@@ -199,9 +198,6 @@ Asked for in one list; not built yet unless said. Bugs from the same list
 (lost workspaces after restarts, 502 on fetch, `[[code:…]]` outside Yard)
 and workspace logos and read-only repositories were done in that round.
 
-- **The project view as an overlay** — no split of canvas and spec: the
-  project opens as a larger overlay that can be closed. Overlaps "The
-  project view without the split" (125) above.
 - **Ordered lists in note previews** — `1.` `2.` `3.` lists show as bullets
   in a note's preview on the canvas (each list item is its own block).
 - **Folder previews in chat** — the file chips and hover cards of the chat
@@ -293,12 +289,6 @@ what is still open.
   and Hand get pointer-shaped icons. *Open:* how a paste into another
   workspace on another runner moves the files (through the bucket, or
   runner to runner as moving a workspace does).
-- **A list view beside the canvas (121)** — the same document as grouped,
-  filterable lists, for phones and for people who would rather pick than
-  arrange; a per-person setting with a per-workspace override, Lists by
-  default on small screens. Both views share the selection, so the chat and
-  Create spec work the same from either. *Open:* whether Organize's "by
-  type" sections and the list sections should be one definition.
 - **Nested canvases (122)** — a group is a small canvas that can be panned
   inside its frame and opened full size (with a big centred header naming
   it); blocks move in and out by dragging. The model already has `parent`;
@@ -312,9 +302,6 @@ what is still open.
 - **Getting back to the canvas (124)** — full-screen views get their own
   "← Canvas"; the project header's "← Workspace" stops being the way back,
   because pressing it closed the project when people meant to leave a file.
-- **The project view (125)** — the canvas fills the page and a live status
-  card in the top right carries the project's state and "Open spec",
-  replacing today's split of canvas and spec.
 - **Footer: health and history (126)** — the separate API and runner
   latencies become one health indicator with a popover of the details, and
   a History button lists the canvas's undo and redo steps (yours and
