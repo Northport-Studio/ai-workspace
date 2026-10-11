@@ -35,6 +35,11 @@ export class FeedbackInbox {
 	/** The entry or action in flight. */
 	busy = $state<string | null>(null);
 
+	/** The entries ticked to make one project or prototype from, by id. Only entries of the list that is shown. */
+	selection = $state.raw<ReadonlySet<string>>(new Set());
+	/** The ticked entries, in the order the list shows them. */
+	readonly selected = $derived(this.entries?.filter((e) => this.selection.has(e.id)) ?? []);
+
 	form = $state.raw<FeedbackForm | null>(null);
 	settingsLoaded = $state(false);
 
@@ -68,6 +73,7 @@ export class FeedbackInbox {
 			// A slow answer for the list that was left is dropped.
 			if (view !== this.view) return;
 			this.entries = found.entries as FeedbackEntry[];
+			this.#keepSelected();
 			this.counts = { inbox: found.inbox, archived: found.archived };
 			this.error = null;
 		} catch (err) {
@@ -90,7 +96,26 @@ export class FeedbackInbox {
 		this.view = view;
 		this.entries = null;
 		this.error = null;
+		this.selection = new Set();
 		void this.load();
+	}
+
+	toggle(id: string, on: boolean): void {
+		const next = new Set(this.selection);
+		if (on) next.add(id);
+		else next.delete(id);
+		this.selection = next;
+	}
+
+	clearSelection(): void {
+		if (this.selection.size) this.selection = new Set();
+	}
+
+	/** An entry that left the list (archived, deleted, gone after a reload) is no longer selected. */
+	#keepSelected(): void {
+		if (this.selection.size === 0) return;
+		const here = new Set(this.entries?.map((e) => e.id));
+		this.selection = new Set([...this.selection].filter((id) => here.has(id)));
 	}
 
 	async #run(key: string, work: () => Promise<void>): Promise<boolean> {
@@ -118,6 +143,7 @@ export class FeedbackInbox {
 		return this.#run(id, async () => {
 			await unwrap(api.PATCH("/v1/feedback-entries/{id}", { params: { path: { id } }, body: { archived } }));
 			this.entries = this.entries?.filter((e) => e.id !== id) ?? null;
+			this.#keepSelected();
 			this.counts = { inbox: this.counts.inbox + (archived ? -1 : 1), archived: this.counts.archived + (archived ? 1 : -1) };
 			this.#host.toast(archived ? "Archived" : "Moved back to the inbox");
 		});
@@ -127,6 +153,7 @@ export class FeedbackInbox {
 		return this.#run(id, async () => {
 			await unwrap(api.DELETE("/v1/feedback-entries/{id}", { params: { path: { id } } }));
 			this.entries = this.entries?.filter((e) => e.id !== id) ?? null;
+			this.#keepSelected();
 			this.counts = this.view === "inbox" ? { ...this.counts, inbox: this.counts.inbox - 1 } : { ...this.counts, archived: this.counts.archived - 1 };
 			this.#host.toast("Deleted");
 		});

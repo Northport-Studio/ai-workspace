@@ -305,7 +305,7 @@ export const RULES: readonly Rule[] = [
 	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
 	{
-		why: "a workspace's Feedback page, its hosted form, what is made from an entry (Prototype, Write spec, Start work, and the links it keeps), and Admin, Feedback, where Yard's in-app feedback is sent to a workspace",
+		why: "a workspace's Feedback page, its hosted form, what is made from an entry or from several selected ones (Prototype, Write spec, Start work, and the links they keep), and Admin, Feedback, where Yard's in-app feedback is sent to a workspace",
 		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/routes/(app)/admin/feedback/**", "apps/web/src/lib/feedback/{inbox.svelte.ts,made.ts}", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
 		run: ["feedback"],
 	},
