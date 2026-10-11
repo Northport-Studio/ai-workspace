@@ -44,7 +44,7 @@
 		view?.open(kind);
 	}
 
-	function created(kind: "flow" | "cron" | "board" | "page" | "incident", id: string) {
+	function created(kind: "health" | "flow" | "cron" | "board" | "page" | "incident", id: string) {
 		if (kind === "flow") void goto(`${base}/monitors/flows/${id}/edit`);
 		else if (kind === "cron") void goto(`${base}/monitors/cron/${id}`);
 	}

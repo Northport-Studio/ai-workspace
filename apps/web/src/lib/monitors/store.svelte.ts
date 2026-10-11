@@ -76,6 +76,8 @@ export class WorkspaceMonitors {
 	readonly #wanted = new Set<MonitorKind>();
 	readonly #flowUsers = new Map<string, number>();
 	readonly #boardUsers = new Map<string, number>();
+	/** Which run the kept step results of a flow are of, by flow id. */
+	readonly #stepsOf = new Map<string, string>();
 	/** Called after a run of a flow finished (the flow editor reloads its runs). */
 	readonly #finished = new Set<(flowId: string, run: FlowRunSummary) => void>();
 
@@ -207,14 +209,30 @@ export class WorkspaceMonitors {
 
 	/** A finished run: the lists and the blocks show it at once, without waiting for a reload. */
 	#landed(flowId: string, run: FlowRunSummary, steps: StepResult[] | null): void {
+		if (this.#tryOut(flowId, run)) return;
 		const health = run.status === "passed" ? "passing" : run.status === "inconclusive" ? "unknown" : run.status === "running" ? undefined : "failing";
 		this.flows = this.flows.map((f) =>
 			f.id === flowId ? { ...f, lastRun: run, health: health ?? f.health, recent: [...f.recent, { status: run.status, responseTimeMs: run.responseTimeMs, at: run.startedAt }].slice(-RECENT) } : f,
 		);
 		const detail = this.details.get(flowId);
 		if (detail) this.details.set(flowId, { ...detail, lastRun: run, health: health ?? detail.health });
-		if (steps?.length) this.lastSteps.set(flowId, steps);
-		else if (this.#flowUsers.has(flowId)) void this.#loadLastSteps(flowId, run.id);
+		if (steps?.length) {
+			this.lastSteps.set(flowId, steps);
+			this.#stepsOf.set(flowId, run.id);
+		} else if (this.#flowUsers.has(flowId)) void this.loadLastSteps(flowId, run.id);
+	}
+
+	/**
+	 * A run by hand with another environment than the flow's own (its stored one, else the default) is a try-out
+	 * ("Run with"): the API does not count it, and neither do the lists here. Not known while the environments are
+	 * unread and the flow names none: then the run counts until the list is read again.
+	 */
+	#tryOut(flowId: string, run: FlowRunSummary): boolean {
+		if (run.triggeredBy !== "manual" && run.triggeredBy !== "agent") return false;
+		const flow = this.flow(flowId) ?? this.details.get(flowId);
+		if (!flow) return false;
+		const own = flow.environmentId ?? (this.loaded.has("environments") ? (this.environments.find((env) => env.isDefault)?.id ?? null) : undefined);
+		return own !== undefined && (run.environmentId ?? null) !== own;
 	}
 
 	async load(kind: MonitorKind): Promise<void> {
@@ -241,7 +259,7 @@ export class WorkspaceMonitors {
 		try {
 			const flow = (await unwrap(api.GET("/v1/monitors/flows/{id}", { params: { path: { id } } }))) as Flow;
 			this.details.set(id, flow);
-			if (flow.lastRun && !this.lastSteps.has(id)) void this.#loadLastSteps(id, flow.lastRun.id);
+			if (flow.lastRun) void this.loadLastSteps(id, flow.lastRun.id);
 			return flow;
 		} catch (err) {
 			// Gone, or not this workspace's: the block says it is missing. Anything else (offline) leaves what was there.
@@ -250,11 +268,15 @@ export class WorkspaceMonitors {
 		}
 	}
 
-	async #loadLastSteps(flowId: string, runId: string): Promise<void> {
+	/** Reads what each step of a flow's run answered into `lastSteps` (once per run): the canvas pipeline, and a failing check on the Monitors page. */
+	async loadLastSteps(flowId: string, runId: string): Promise<void> {
+		if (this.#stepsOf.get(flowId) === runId) return;
+		this.#stepsOf.set(flowId, runId);
 		try {
 			const run = await unwrap(api.GET("/v1/monitors/runs/{id}", { params: { path: { id: runId } } }));
-			this.lastSteps.set(flowId, run.steps as StepResult[]);
+			if (this.#stepsOf.get(flowId) === runId) this.lastSteps.set(flowId, run.steps as StepResult[]);
 		} catch {
+			if (this.#stepsOf.get(flowId) === runId) this.#stepsOf.delete(flowId);
 			// The pipeline shows the steps without their results.
 		}
 	}
@@ -393,7 +415,10 @@ export class WorkspaceMonitors {
 		this.flows = this.flows.filter((f) => f.id !== id);
 	}
 
-	/** Runs a flow now; answers when it finished, with its steps. `environmentId` overrides the flow's for this run. */
+	/**
+	 * Runs a flow now; answers when it finished, with its steps. `environmentId` overrides the flow's for this run:
+	 * with another environment than its own the run is a try-out, which changes nothing the lists say about the flow.
+	 */
 	async runFlow(id: string, environmentId?: string | null): Promise<FlowRunDetail> {
 		this.live.set(id, this.live.get(id) ?? { runId: "", steps: [] });
 		try {
