@@ -966,6 +966,7 @@
 				{/if}
 			{/snippet}
 			{#snippet right()}
+				<FooterButton label="northport-gpu-01" icon="server" mono onclick={() => {}} />
 				<FooterButton label="Healthy" dot="green" onclick={() => {}} />
 			{/snippet}
 		</FooterBar>

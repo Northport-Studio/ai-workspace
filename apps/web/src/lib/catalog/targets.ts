@@ -1432,6 +1432,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ hover: "[data-investigation-bar]" },
 		],
 	},
+	// The footer's runner button: the organisation's runners, and where they are managed. A phone has "Runners" in the footer's "…".
+	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },
 ];
 
 /** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */
