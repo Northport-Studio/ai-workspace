@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, Icon, IconButton, ListRow, ListSection, PlaceBar, SidebarContainerRow, WorkspaceNav, type BoardView, type ListGroup, type ListItem, type NavBoard, type NavPlace } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, Icon, IconButton, ListRow, ListSection, PlaceBar, SidebarContainerRow, WorkspaceNav, type BoardView, type ListGroup, type ListItem, type NavBoard, type NavFootRow, type NavPlace } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// WorkspaceNav
@@ -8,16 +8,22 @@
 	let renaming = $state<string | null>(null);
 	let navNote = $state("nothing yet");
 	let boardNames = $state<Record<string, string>>({ dev: "Dev", stats: "Stats", support: "Support threads" });
-	const places = $derived<NavPlace[]>([
-		{ id: "start", label: "Quick start", icon: "check-circle", href: "#start", current: current === "start", note: { label: "2 of 5" } },
-		{ id: "pinned", label: "Pinned", icon: "pin", href: "#pinned", current: current === "pinned", count: 9 },
-		{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: current === "monitors", note: { label: "6 to merge", tone: "warn" } },
-		{ id: "files", label: "Files", icon: "folder", href: "#files", current: current === "files" },
+	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" }]);
+	const work = $derived<NavPlace[]>([
+		{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: current === "projects", note: { label: "1 needs you", tone: "warn" } },
+		{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: current === "monitors", note: { label: "1 failing", tone: "danger" } },
+		{ id: "insights", label: "Insights", icon: "table", href: "#insights", current: current === "insights" },
+		{ id: "apps", label: "Apps", icon: "globe", href: "#apps", current: current === "apps", count: 3 },
 	]);
+	const foot: NavFootRow[] = [
+		{ id: "repositories", label: "Repositories", icon: "repo", count: 1 },
+		{ id: "people", label: "People", icon: "users", count: 3 },
+		{ id: "settings", label: "Settings", icon: "gear" },
+	];
 	const boards = $derived<NavBoard[]>([
 		{ id: "dev", name: boardNames.dev!, href: "#board:dev", current: current === "board:dev", tabs: 4, canEdit: true },
 		{ id: "stats", name: boardNames.stats!, href: "#board:stats", current: current === "board:stats", tabs: 1, canEdit: true, canDelete: true },
-		{ id: "support", name: boardNames.support!, href: "#board:support", current: current === "board:support", tabs: 2, canEdit: true, canDelete: true },
+		{ id: "support", name: boardNames.support!, href: "#board:support", current: current === "board:support", tabs: 2, canEdit: true, canDelete: true, rows: [{ id: "inv1", label: "Why do sign-ins fail on Safari?", icon: "search", href: "#inv1", current: current === "inv1", running: true }] },
 	]);
 	const outline: ListItem[] = [
 		{ id: "spec", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } },
@@ -95,7 +101,7 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace: the places with a count or a few words, the boards with + and a menu on each row (Rename, Move, Delete; never Delete on the first), the projects with + (rows are SidebarContainerRow, with the merge queue and the done ones folded under them), and the open tab's blocks as a tree; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace: Home, the boards with + and a menu on each row (Rename, Move, Delete; never Delete on the first) and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}
@@ -112,33 +118,18 @@
 					onboardmove={(id, by) => (navNote = `move ${id} ${by}`)}
 					onboarddelete={(id) => (navNote = `delete ${id}`)}
 					onnavigate={(href) => (current = href.slice(1))}
-					projectCount={3}
-					onaddproject={() => (navNote = "new project")}
+					{work}
+					{foot}
+					onfoot={(id) => (navNote = id)}
+					runner={{ label: "Runner connected", tone: "ok", title: "runner-hel-1" }}
 					ontoggle={(open) => (navOpen = open)}
 					toggleKeys="Ctrl B"
 					outline={current.startsWith("board:") ? tree : undefined}
 					outlineCount={9}
-				>
-					{#snippet projects()}
-						<SidebarContainerRow title="Bulk select for assets" status="ready" agentState="awaiting_input" additions={42} deletions={7} active={false} onselect={() => (navNote = "project")} />
-						<SidebarContainerRow title="Monitors for atlas" status="done" agentState="idle" additions={120} deletions={3} active={false} criteria={{ done: 4, total: 4 }} onselect={() => (navNote = "project")} />
-						<SidebarContainerRow title="Folder permissions" status="ready" agentState="running" additions={12} deletions={1} active={false} progress={{ done: 3, total: 9, source: "plan" }} onselect={() => (navNote = "project")} />
-						<button type="button" class="flex min-h-9 w-full items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-body text-fg hover:bg-surface-hover"><Icon name="chevron-right" size={16} class="text-fg-muted" /><span class="flex-1">Done</span><span class="text-small text-fg-muted">12</span></button>
-					{/snippet}
-					{#snippet railProjects()}
-						<span class="grid size-10 place-items-center text-warn-text"><Icon name="alert" size={16} label="Bulk select for assets: Needs input" /></span>
-						<span class="grid size-10 place-items-center text-ok-text"><Icon name="check-circle" size={16} label="Monitors for atlas: Done" /></span>
-					{/snippet}
-				</WorkspaceNav>
+				/>
 			</div>
 			<div class="flex border border-line">
-				<WorkspaceNav open={false} {places} {boards} onnavigate={(href) => (current = href.slice(1))} projectCount={3} onaddproject={() => {}} ontoggle={() => {}}>
-					{#snippet projects()}{/snippet}
-					{#snippet railProjects()}
-						<span class="grid size-10 place-items-center text-warn-text"><Icon name="alert" size={16} label="Bulk select for assets: Needs input" /></span>
-						<span class="grid size-10 place-items-center text-ok-text"><Icon name="check-circle" size={16} label="Monitors for atlas: Done" /></span>
-					{/snippet}
-				</WorkspaceNav>
+				<WorkspaceNav open={false} {places} {boards} {work} {foot} runner={{ label: "Runner offline", tone: "danger" }} onnavigate={(href) => (current = href.slice(1))} ontoggle={() => {}} />
 			</div>
 		</div>
 	{/snippet}

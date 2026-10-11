@@ -2,7 +2,7 @@
 	/*
 	 * What any page of a workspace can ask the monitors for (`monitorUi`): the "Draft monitors" dialog, the dialogs
 	 * that set a monitor up by hand, and a draft opened with "Needs you" beside it. Mounted once by the workspace
-	 * layout. It also keeps the sidebar's Monitors count: what waits for a person.
+	 * layout. It also keeps what the sidebar's Monitors row says: how many checks fail, else how many wait for a person.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -25,11 +25,13 @@
 	const view = $derived(store ? new MonitorsViewState(store, (text, tone) => session.toast(text, tone)) : null);
 	const base = $derived(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}`);
 
-	// The sidebar's Monitors row: how many drafts and unmerged monitors wait for a person.
-	$effect(() => store?.use(["waiting"]));
+	// The sidebar's Monitors row: how many checks fail; with none failing, how many drafts and unmerged monitors wait.
+	$effect(() => store?.use(["waiting", "flows", "cron"]));
+	const failing = $derived(store ? store.flows.filter((flow) => !!flow.liveAt && flow.active && flow.health === "failing").length + store.cron.filter((monitor) => !!monitor.liveAt && (monitor.status === "failed" || monitor.status === "late" || monitor.status === "stuck")).length : 0);
 	$effect(() => {
 		const count = store?.waiting?.count ?? 0;
-		untrack(() => (session.monitorsNav = count > 0 ? { note: { label: `${count} waiting`, tone: "warn" } } : null));
+		const failed = failing;
+		untrack(() => (session.monitorsNav = failed > 0 ? { note: { label: `${failed} failing`, tone: "danger" } } : count > 0 ? { note: { label: `${count} waiting`, tone: "warn" } } : null));
 	});
 	// Another workspace: nothing of this one stays open.
 	$effect(() => {

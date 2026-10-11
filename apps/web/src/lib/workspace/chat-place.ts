@@ -28,6 +28,10 @@ const PLACE: Record<WorkspacePlace, string> = {
 	files: "pinned",
 	monitors: "pinned",
 	start: "pinned",
+	home: "pinned",
+	projects: "pinned",
+	insights: "the stats on this page",
+	apps: "pinned",
 	other: "pinned",
 };
 

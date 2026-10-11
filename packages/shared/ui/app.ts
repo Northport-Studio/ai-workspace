@@ -60,6 +60,6 @@ export { default as DomainStatus } from "./app/DomainStatus.svelte";
 export { default as EnvEditor, envProblem, type EnvRow } from "./app/EnvEditor.svelte";
 export { default as LogView, type LogLine } from "./app/LogView.svelte";
 export { default as ViewTabs, type ViewTab } from "./app/ViewTabs.svelte";
-export { default as WorkspaceNav, type NavBoard, type NavPlace } from "./app/WorkspaceNav.svelte";
+export { default as WorkspaceNav, type NavBoard, type NavBoardRow, type NavFootRow, type NavPlace } from "./app/WorkspaceNav.svelte";
 export { default as PlaceBar, type PlaceBarItem } from "./app/PlaceBar.svelte";
 export { default as QuickStartRow } from "./app/QuickStartRow.svelte";

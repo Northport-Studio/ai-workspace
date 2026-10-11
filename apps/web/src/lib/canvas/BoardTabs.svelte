@@ -1,6 +1,6 @@
 <script lang="ts">
 	/*
-	 * The tabs of the open board, on the left of the bottom bar: pick one, "+" for a new one, double-click to rename,
+	 * The tabs of the open board, first in the row at the top of the board: pick one, "+" for a new one, double-click to rename,
 	 * and each tab's menu for its access, order and deleting. The boards themselves are in the sidebar.
 	 */
 	import { goto } from "$app/navigation";

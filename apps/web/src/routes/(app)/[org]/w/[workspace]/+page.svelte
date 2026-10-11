@@ -6,6 +6,7 @@
 	import { boardViews } from "#lib/canvas/board-view.svelte.ts";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { listGroups } from "#lib/canvas/list-rows.ts";
+	import BoardTabs from "#lib/canvas/BoardTabs.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import TabDraftsLine from "#lib/monitors/TabDraftsLine.svelte";
@@ -15,6 +16,7 @@
 	import { projectStatus } from "#lib/workspace/project-groups.ts";
 
 	const session = useSession();
+	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
 	let canvas = $state.raw<CanvasState | null>(null);
 
 	// The server decides at subscription time whether a document accepts edits from this person.
@@ -200,26 +202,28 @@
 </script>
 
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-board-view={view} data-sheet={session.sheetId ?? "first"}>
+	{#if viewport.phone}
+		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
+		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row data-no-clip="board tabs"><h1 class="sr-only">{board?.name ?? "Board"}</h1><BoardTabs {session} onBoard {base} /></div>
+	{/if}
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->
 		{#key canvas}
 			{#if canvas}
 				{@const state = canvas}
-				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={viewport.phone || barWidth >= 860 || view === "list" ? heading : undefined} end={viewport.phone ? undefined : viewSwitch} />
+				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} />
 				{#snippet drafts()}<TabDraftsLine canvas={state} sheetId={session.sheetId} />{/snippet}
 				{#snippet heading()}
 					<!-- A phone has no room for the name beside the tools: the switch alone, as icons. -->
 					{#if viewport.phone}
 						<BoardViewSwitch {view} compact onchange={setView} />
 					{:else}
-						<h1 class="m-0 flex min-w-0 items-baseline gap-2 px-2 text-body font-semibold" data-board-heading>
-							<span class="truncate">{board?.name ?? "Board"}</span>
-							{#if several && tab}<span class="truncate font-normal text-fg-muted">{tabName(tab)}</span>{/if}
-						</h1>
+						<h1 class="sr-only" data-board-heading>{board?.name ?? "Board"}{several && tab ? `, ${tabName(tab)}` : ""}</h1>
+						<BoardTabs {session} onBoard {base} />
 					{/if}
 				{/snippet}
 				<StatDialogs canvas={state} />
-				{#snippet viewSwitch()}<BoardViewSwitch {view} compact={barWidth < 940 && view === "canvas"} onchange={setView} />{/snippet}
+				{#snippet viewSwitch()}<BoardViewSwitch {view} compact={barWidth < 1040 && view === "canvas"} onchange={setView} />{/snippet}
 				{#snippet list()}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
 					<div bind:this={listEl} class="mx-auto flex w-full max-w-[960px] flex-col gap-4 px-6 pb-28 pt-6 max-sm:px-4 max-sm:pt-4" data-board-list-view onkeydown={listKeys}>

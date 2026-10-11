@@ -41,6 +41,8 @@ export interface CaptureTarget {
 	 * shows it (not the full page), into `apps/web/static/marketing/<name>-<theme>.png`.
 	 */
 	marketing?: string;
+	/** The browser has no first place of its own: the bare workspace address opens Home, as for someone new. */
+	home?: boolean;
 }
 
 export const VIEWPORTS = [
@@ -1374,6 +1376,12 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-project-sections", path: "/design-system?section=container", waitFor: "[data-component='ProjectSections'] [data-project-sections] [data-spec-bar='done']", steps: [{ hover: "[data-component='ProjectSections'][data-theme-copy='light']" }] },
 	// The databases stats ask, on the Monitors page (the old Insights address opens the section): name, address, how many stats use each.
 	{ id: "monitors-databases", path: "/:org/w/:workspace/monitors?section=insights", waitFor: "[data-view='monitors'] [data-monitors-group='databases'][data-open='true'] [data-database-row]", needsStack: true, as: "alex", mocks: STAT_MOCKS },
+	// The simpler workspace: one sidebar of places, and a page for each. The tabs of a board are along its top.
+	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
+	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },
+	{ id: "workspace-insights", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex" },
+	{ id: "workspace-apps", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] h1", needsStack: true, as: "alex" },
+	{ id: "workspace-settings-repositories", path: "/:org/w/:workspace/projects?settings=repositories", waitFor: "[data-settings-panel='repositories'] [data-repositories], [data-settings-panel='repositories'] [data-repositories-empty]", needsStack: true, as: "alex" },
 ];
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */

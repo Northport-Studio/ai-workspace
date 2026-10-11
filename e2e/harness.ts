@@ -64,6 +64,8 @@ async function launchBrowser(apiUrl: string): Promise<Browser> {
 		const newContext = browser.newContext.bind(browser);
 		browser.newContext = async (options = {}) => {
 			const context = await newContext({ locale: "en-US", timezoneId: "UTC", ...options });
+			// The bare workspace address opens Home for a browser that has not been here; the journeys open it for the board.
+			await context.addInitScript(() => localStorage.setItem("yard:first-place", "board"));
 			context.on("page", (page) => recordPage(page, apiUrl));
 			return context;
 		};

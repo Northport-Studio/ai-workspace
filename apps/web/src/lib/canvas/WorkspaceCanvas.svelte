@@ -70,9 +70,11 @@
 		list?: Snippet;
 		/** One line between the toolbar and the board (or its list): what the tab has to say ("4 draft monitors on this tab"). */
 		notice?: Snippet;
+		/** A board: its tabs stay at the left and the tools, the Canvas/List switch and zoom are together at the right. */
+		toolsRight?: boolean;
 	}
 
-	let { canvas, bar, heading, tabs, end, list, notice }: Props = $props();
+	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false }: Props = $props();
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -354,8 +356,8 @@
 	<div class={["flex flex-none items-center gap-1 border-b border-line bg-bg px-2", viewport.phone ? "h-14 overflow-hidden" : "h-12 overflow-x-auto"]} data-canvas-topbar data-view-row data-no-clip={viewport.phone ? "canvas toolbar" : undefined} data-tap-region={viewport.phone ? "canvas toolbar" : undefined}>
 		{#if tabs}
 			<!-- Where the row is short of room (a project's six views on a phone) the tabs scroll sideways; the tools never do. -->
-			<div class="flex min-w-[88px] shrink overflow-x-auto" data-view-row-tabs>{@render tabs()}</div>
-			<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>
+			<div class={["flex min-w-[88px] shrink overflow-x-auto", toolsRight && "h-full self-stretch"]} data-view-row-tabs>{@render tabs()}</div>
+			{#if toolsRight}<span class="min-w-2 flex-1"></span>{:else}<span class="mx-1 h-6 w-px flex-none bg-line" aria-hidden="true"></span>{/if}
 		{/if}
 		<!-- Select and Hand are for the canvas: a list has no use for them. -->
 		{#if !list}
@@ -368,7 +370,7 @@
 			<CanvasToolbar tools={viewport.phone ? toolbar.phoneTools : toolbar.tools} large={viewport.phone} ontool={(id) => toolbar.tool(id)} class="border-none bg-transparent p-0" />
 		</div>
 		{#if heading}<div class="flex flex-none">{@render heading()}</div>{/if}
-		<span class="min-w-2 flex-1"></span>
+		{#if !toolsRight || !tabs}<span class="min-w-2 flex-1"></span>{/if}
 		{#if status}
 			<div class="flex h-8 flex-none items-center gap-2 px-2 text-small font-medium text-fg-muted" role="status" data-canvas-status={status.tone}>
 				{#if status.tone === "busy"}<Spinner size={14} />{/if}{status.text}
