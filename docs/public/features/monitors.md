@@ -5,7 +5,7 @@ description: Flows that check your APIs step by step, cron monitors for schedule
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - packages/monitors/src/*.ts
   - packages/shared/src/contract/monitors.ts
@@ -181,15 +181,22 @@ runs, what is failing, or what waits to be turned on or merged. Links from
 before still work: `…/monitors?section=cron` opens Running,
 `?section=environments` and `?section=alerts` open those sections.
 
-**New monitor** opens **Draft monitors**: tick the repositories, what to look
-for (API routes and OpenAPI documents as flows, scheduled jobs as cron
-monitors, env example files as environments), the board tab the drafts go on,
-and one optional line. The workspace's agent reads the code and puts the
-drafts on that tab; see [Drafts](#drafts). The chat shows what you asked for
-as one sentence ("Draft monitors for atlas: flows and cron monitors, on Dev,
-tab Monitors.") with your line under it. **Set one up by hand** in the same
-dialog makes a flow (also from curl, Postman or OpenAPI), a cron monitor or
-an environment that runs at once.
+The page has two buttons. **Set up monitors** has the workspace's agent do
+it: tick the repositories, what to look for (API routes and OpenAPI documents
+as flows, scheduled jobs as cron monitors, env example files as
+environments), the board tab the drafts go on, and one optional line. The
+agent reads the code and puts the drafts on that tab for you to review, edit
+and turn on; see [Drafts](#drafts). It is told which monitors the workspace
+already has, drafts included, with what each checks and the files it was
+written from, so it drafts only what is missing and says at the end what it
+left out and what an existing monitor lacks. In the dialog, a repository
+that monitors were already written from says so ("Has 2 flows, 1 cron
+monitor"). The chat shows what you asked for as one sentence ("Draft
+monitors for atlas: flows and cron monitors, on Dev, tab Monitors.") with
+your line under it.
+
+**New monitor** makes one by hand: a flow (also from curl, Postman or
+OpenAPI), a cron monitor or an environment that runs at once.
 
 - **A flow's page** has **Edit steps** and **Run now** in its title bar at
   every width. Under it: the notice when a linked file changed, its
@@ -264,7 +271,7 @@ files needs a runner on 0.23.0 or newer.
 
 ## On the canvas {#canvas}
 
-**Add**, then **Monitor** on a board opens **Draft monitors** for that tab;
+**Add**, then **Monitor** on a board opens **Set up monitors** for that tab;
 so does **Draft monitors** in the **…** menu of a selection of repository
 blocks, with those repositories ticked. Under the Monitor tile, **Flow**,
 **Cron monitor** and **Environment** put one of the workspace's on the board,

@@ -14,7 +14,7 @@ import { redact } from "../redact.ts";
 import { pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
-import { describeMonitors, monitorLine, monitorRefs } from "../monitors/context.ts";
+import { describeMonitors, existingMonitorLines, monitorLine, monitorRefs } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
 import { buildContext, wantedMirrors } from "./context.ts";
 import { readQuickStart } from "../quick-start.ts";
@@ -1208,7 +1208,7 @@ export class ChatEngine {
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
 				block,
 				quickStart,
-				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null } } : {}),
+				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
 				context,
 				attachments: item.attachments,
 				history,

@@ -7,7 +7,7 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, keepShot, openCanvas, WIDE } from "./helpers.ts";
 
 /**
- * Monitors in the web app, set up by hand: "New monitor", then "Set one up by hand" makes an environment and a flow
+ * Monitors in the web app, set up by hand: "New monitor", then the kind, makes an environment and a flow
  * that run at once. The flow is written in the editor (`{{env.HOST}}` completed from the environment) and run against
  * a stand-in server: it passes, the server goes down, it fails, and the one Monitors list says so under Running. Then
  * the flow on the board: an agent puts it and a second environment there (`yard-canvas monitor`) and connects them,
@@ -71,10 +71,9 @@ async function homeOf(): Promise<string> {
 	return dirname(dirname(dirname(meta!)));
 }
 
-/** "New monitor", then "Set one up by hand", then the kind: the dialogs that make a monitor that runs at once. */
+/** "New monitor", then the kind: the dialogs that make a monitor that runs at once. */
 async function byHand(page: Page, kind: "flow" | "cron" | "environment") {
 	await page.getByRole("button", { name: "New monitor" }).click();
-	await page.locator("[data-draft-monitors-dialog]").getByRole("button", { name: "Set one up by hand" }).click();
 	await page.locator(`[data-by-hand='${kind}']`).click();
 	await page.locator(`[data-monitor-dialog='${kind}']`).waitFor({ timeout: 10_000 });
 }
@@ -83,7 +82,12 @@ describe("monitors", () => {
 	test(
 		"New monitor, by hand: an environment and a flow that run at once; the flow passes, then fails, and the list says so under Running",
 		journey("monitors", () => [alex], async () => {
-			// One primary button on the page, and the three filters.
+			// Two ways in: "New monitor" by hand, and the one primary button, "Set up monitors", for the agent. Then the three filters.
+			await alex.locator("[data-view='monitors']").getByRole("button", { name: "Set up monitors" }).click();
+			const setup = alex.locator("[data-draft-monitors-dialog]");
+			await setup.getByRole("heading", { name: "Set up monitors from your repositories" }).waitFor({ timeout: 10_000 });
+			await setup.getByRole("button", { name: "Cancel" }).click();
+			await setup.waitFor({ state: "detached" });
 			expect(await alex.locator("[data-monitors-filters]:visible [role='tab']").allInnerTexts()).toEqual(["Running 0", "Failing 0", "Drafts 0"]);
 
 			// An environment with the stand-in's address.

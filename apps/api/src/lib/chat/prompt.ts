@@ -293,6 +293,8 @@ export interface DraftMonitorsInput {
 	sheetId: string | null;
 	/** One optional line from the person ("skip the admin routes"). */
 	note?: string | null;
+	/** What the workspace already has, one line per monitor (`existingMonitorLines`); empty or absent: nothing yet. */
+	existing?: string[];
 }
 
 const DRAFT_KINDS: Record<DraftMonitorKind, { find: string; make: (sheet: string) => string }> = {
@@ -335,20 +337,28 @@ export function draftMonitorsInstructions(input: DraftMonitorsInput): string {
 	const kinds = draftKinds(input.kinds);
 	const sheet = input.sheetId ? ` --sheet ${input.sheetId}` : "";
 	const names = repos.map((repo) => `\`repos/${repo}\``).join(", ");
+	const existing = input.existing ?? [];
 	const lines = [
 		"# Draft monitors",
 		"",
 		`The message below was sent from the “Draft monitors” dialog: draft monitors for ${repos.join(", ")}: ${kinds.map((kind) => DRAFT_NOUNS[kind]).join(", ")}. The chat shows only that one sentence; this is what to do for it.`,
 		"",
 		`1. Read ${names} under \`~/workspace\`. They are read-only copies: change nothing in them.`,
-		"2. Look for:",
+		...(existing.length
+			? [
+					"2. The workspace already has these monitors (a draft counts: someone is still reviewing it):",
+					...existing.map((line) => `   ${line}`),
+					"   Draft nothing a second time. Leave out a surface, a job or an env file that one of them already checks (the same file, the same requests, the same schedule), and never change, run or delete an existing monitor here. A flow you draft uses an existing environment's variables (`{{env.NAME}}`) instead of a second environment for the same values. Where an existing monitor misses something you found (a new route on a surface it checks, a variable its environment lacks), draft nothing for it: name it at the end with what it lacks.",
+				]
+			: ["2. The workspace has no monitors yet: everything you find is new."]),
+		"3. Look for:",
 		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].find}`),
-		"3. Create each one as a draft on this tab:",
+		"4. Create each one as a draft on this tab:",
 		...kinds.map((kind) => `   - ${DRAFT_KINDS[kind].make(sheet)}`),
 		"   Give one `--source <repo>:<path>` for EVERY file a monitor was written from (the route, the OpenAPI document, the env example), also when they are in different repositories. A draft does not run and does not alert until a person turns it on.",
-		"4. Take values from the repository where it states them (a host in an env example). Never put the value of a secret anywhere: not in a step, a file, a command or this chat. Name it only: `yard env set <environment> <NAME> --secret --create --draft" + sheet + "` creates it empty, and steps use `{{env.NAME}}`. The person types it under \"Needs you\".",
-		"5. Do not run the drafts, do not turn them on, and do not propose `monitor` cards for them: the blocks on the tab are the proposal.",
-		"6. End by saying what you drafted, by kind and name, which are ready to turn on, and which values each of the others still needs.",
+		"5. Take values from the repository where it states them (a host in an env example). Never put the value of a secret anywhere: not in a step, a file, a command or this chat. Name it only: `yard env set <environment> <NAME> --secret --create --draft" + sheet + "` creates it empty, and steps use `{{env.NAME}}`. The person types it under \"Needs you\".",
+		"6. Do not run the drafts, do not turn them on, and do not propose `monitor` cards for them: the blocks on the tab are the proposal.",
+		`7. End by saying what you drafted, by kind and name, which are ready to turn on, and which values each of the others still needs${existing.length ? ". Then say what you left out because a monitor already covers it, and what an existing monitor lacks" : ""}.`,
 	];
 	const note = input.note?.trim();
 	if (note) lines.push("", `The person added a line of their own (it is in the message too). Follow it: ${note}`);

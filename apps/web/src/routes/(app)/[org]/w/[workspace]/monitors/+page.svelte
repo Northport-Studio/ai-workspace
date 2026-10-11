@@ -2,13 +2,14 @@
 	/*
 	 * The workspace's Monitors: one list. What waits for a person first (drafts on boards, monitors projects have not
 	 * merged), then what runs, the environments, the databases stats ask, and alerts, status pages and incidents under one heading. Drafts are
-	 * made on boards ("New monitor" opens the same dialog), so this page is where they are found and turned on.
+	 * made on boards ("Set up monitors" opens the same dialog the boards have), so this page is where they are found and
+	 * turned on. "New monitor" is the other way in: one flow, cron monitor or environment made by hand, live at once.
 	 */
 	import { tick, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { CronMonitor, FlowListItem } from "@yard/shared/contract";
-	import { Button, EmptyState, Icon, ListSection, MonitorRow, Segmented } from "@yard/shared/ui";
+	import { Button, EmptyState, Icon, ListSection, Menu, MenuItem, MonitorRow, Segmented } from "@yard/shared/ui";
 	import { api, unwrap } from "#lib/api.ts";
 	import AlertsSection from "#lib/monitors/AlertsSection.svelte";
 	import DatabasesSection from "#lib/monitors/DatabasesSection.svelte";
@@ -119,6 +120,13 @@
 
 	// ── Actions ─────────────────────────────────────────────────────────
 	let busy = $state<string | null>(null);
+	/** "New monitor" is open: the kinds that are made by hand. */
+	let newAnchor = $state<HTMLElement | null>(null);
+
+	function byHand(kind: "flow" | "import" | "cron" | "environment") {
+		newAnchor = null;
+		view.open(kind);
+	}
 
 	async function run(flow: FlowListItem) {
 		try {
@@ -191,7 +199,8 @@
 		</span>
 		{#if canEdit}
 			<span class="ml-auto flex flex-none items-center gap-2">
-				<Button variant="primary" size="sm" onclick={() => monitorUi.draftMonitors()}><Icon name="plus" size={16} />New monitor</Button>
+				<Button variant="secondary" size="sm" onclick={(event) => (newAnchor = newAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} /><span>New<span class="max-sm:sr-only">&nbsp;monitor</span></span></Button>
+				<Button variant="primary" size="sm" onclick={() => monitorUi.draftMonitors()}>Set up monitors</Button>
 			</span>
 		{/if}
 	</MonitorsRow>
@@ -218,7 +227,7 @@
 			{:else}
 				{#if nothing}
 					<EmptyState title="No monitors yet" size="page">
-						<span data-monitors-state="empty">A flow checks an API with a few HTTP requests, a cron monitor waits for a job to report, and an environment holds the values they use. "New monitor" has the agent draft them from your repositories onto a board; nothing runs until you turn a draft on.</span>
+						<span data-monitors-state="empty">A flow checks an API with a few HTTP requests, a cron monitor waits for a job to report, and an environment holds the values they use. "Set up monitors" has the agent draft them from your repositories onto a board for you to review; nothing runs until you turn a draft on. "New monitor" makes one by hand.</span>
 					</EmptyState>
 				{/if}
 
@@ -232,7 +241,7 @@
 								{/snippet}
 							</MonitorRow>
 						{:else}
-							<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts on a board. "New monitor" has the agent draft some from your repositories.</p>
+							<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts on a board. "Set up monitors" has the agent draft some from your repositories.</p>
 						{/each}
 					</ListSection>
 				{/if}
@@ -268,7 +277,7 @@
 							<MonitorRow kind="Cron" name={monitor.name} href="{base}/monitors/cron/{monitor.id}" detail={cronLine(monitor)} note={lastRanLine(monitor.lastPingAt, monitor.lastDurationMs)} changed={monitor.changedCount} status={cronStatus(monitor.active ? monitor.status : "paused")} data={{ "data-cron-row": monitor.id, "data-cron-name": monitor.name }} />
 						{/each}
 						{#if shownFlows.length + shownCrons.length === 0}
-							<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="running">{filter === "failing" ? "Nothing is failing." : "Nothing runs yet. Turn on a draft, or set a monitor up by hand from \"New monitor\"."}</p>
+							<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="running">{filter === "failing" ? "Nothing is failing." : "Nothing runs yet. Turn on a draft, or make a monitor by hand with \"New monitor\"."}</p>
 						{/if}
 					</ListSection>
 				{/if}
@@ -310,5 +319,14 @@
 		</div>
 	</div>
 </div>
+
+{#if newAnchor}
+	<Menu anchor={newAnchor} placement="bottom-end" width={260} label="New monitor" onclose={() => (newAnchor = null)}>
+		<MenuItem onselect={() => byHand("flow")}><span data-by-hand="flow">Flow</span></MenuItem>
+		<MenuItem onselect={() => byHand("import")}><span data-by-hand="import">Flow, imported from curl or OpenAPI</span></MenuItem>
+		<MenuItem onselect={() => byHand("cron")}><span data-by-hand="cron">Cron monitor</span></MenuItem>
+		<MenuItem onselect={() => byHand("environment")}><span data-by-hand="environment">Environment</span></MenuItem>
+	</Menu>
+{/if}
 
 <MonitorDialogs {view} oncreated={created} />
