@@ -95,6 +95,13 @@ describe("prototypes", () => {
 			expect((await review().locator("[data-prototype-page]").innerText()).trim()).toBe(`${DIR}/round-1/bulk-bar.html`);
 			expect(await review().locator("[data-prototype-page-open]").getAttribute("target")).toBe("_blank");
 			expect(await review().getByRole("button", { name: /approve|reject/i }).count()).toBe(0);
+			// The open screen can be looked into: zoomed, moved, and fitted again.
+			const zoom = () => review().locator("[data-zoom-image]").getAttribute("data-zoom");
+			expect(await zoom()).toBe("100");
+			await review().locator("[data-zoom-in]").click();
+			await until("the picture is zoomed", zoom, (percent) => percent === "150");
+			await review().locator("[data-zoom-frame]").dblclick();
+			await until("the picture fits again", zoom, (percent) => percent === "100");
 			await review().locator("[data-prototype-add] textarea").fill("Say how many assets are selected.");
 			await review().locator("[data-prototype-add]").getByRole("button", { name: "Comment" }).click();
 			await until("the comment is listed", () => review().locator("[data-prototype-comments] [data-prototype-comment]").count(), (n) => n === 1);

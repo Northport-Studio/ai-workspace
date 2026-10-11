@@ -106,7 +106,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeReview" note="the opened prototype: the screens with their open comments, the open screen large with its page, its comments (the author edits or deletes their own), the field, and under them the comments a round was made from; the round switch shows an earlier round read-only; one column on a phone; a round being made; the agent's question with Answer" column>
+<Demo name="PrototypeReview" note="the opened prototype: the screens with their open comments, the open screen large with its page (the picture zooms with its buttons, a pinch, Ctrl or ⌘ and the wheel or a double click, and is dragged once zoomed), its comments (the author edits or deletes their own), the field, and under them the comments a round was made from; the round switch shows an earlier round read-only; one column on a phone; a round being made; the agent's question with Answer" column>
 	{#snippet children(theme)}
 		<div class="h-[640px] w-full overflow-hidden rounded-panel border border-line" data-demo="review">
 			<PrototypeReview

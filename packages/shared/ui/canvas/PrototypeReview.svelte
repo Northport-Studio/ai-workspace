@@ -44,6 +44,7 @@
 	import Spinner from "../Spinner.svelte";
 	import Tag from "../Tag.svelte";
 	import TextArea from "../TextArea.svelte";
+	import ZoomImage from "./ZoomImage.svelte";
 
 	interface Props {
 		title: string;
@@ -227,9 +228,13 @@
 {/snippet}
 
 {#snippet picture(screen: ReviewScreen, large: boolean)}
-	<span class={cx("block overflow-hidden rounded-control border border-line bg-bg-subtle", large ? "w-full" : "aspect-[16/10] w-full")}>
-		<img src={screen.src} alt="The screen {screen.name}" draggable="false" class={cx("block w-full", large ? "max-h-[62vh] object-contain object-left-top" : "size-full object-cover object-top")} />
-	</span>
+	{#if large}
+		<ZoomImage src={screen.src} alt="The screen {screen.name}" fit="max-h-[62vh] object-contain object-left-top" />
+	{:else}
+		<span class="block aspect-[16/10] w-full overflow-hidden rounded-control border border-line bg-bg-subtle">
+			<img src={screen.src} alt="The screen {screen.name}" draggable="false" class="block size-full object-cover object-top" />
+		</span>
+	{/if}
 {/snippet}
 
 {#snippet heading(screen: ReviewScreen)}
@@ -307,7 +312,7 @@
 			{#each screens as screen (screen.id)}
 				{@const active = screen.id === open?.id}
 				<article class="flex min-w-0 flex-col gap-2.5 border-b border-line py-4 last:border-b-0" data-prototype-review-screen={screen.id}>
-					{@render picture(screen, false)}
+					{@render picture(screen, active)}
 					<div class="flex min-w-0 items-center gap-2">
 						<h2 class="m-0 min-w-0 flex-1 break-words text-body font-semibold">{screen.name}</h2>
 						{#if screen.comments > 0 && !readOnly}<span class="inline-flex flex-none items-center gap-1 text-small" data-prototype-review-count={screen.comments}><Icon name="comment" size={16} class="text-fg-muted" />{screen.comments}</span>{/if}
