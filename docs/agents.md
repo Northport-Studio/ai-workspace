@@ -273,9 +273,13 @@ and `done → ready | draft`; anything else is refused
   so `refresh()` restores it after a missed event. The API stores it in
   `container.progress` and publishes `container.progress` to the
   workspace. Start and Retry clear `plan` (the CLI's to-do list of one
-  turn) but never `progress`. The sidebar counts the file's steps first,
-  then `plan`, then the criteria (`containerProgress()` in
-  `apps/web/src/lib/state/containers.svelte.ts`).
+  turn) but never `progress`. The web counts in one place, `projectPlan()`
+  in `apps/web/src/lib/container/progress.ts`: the file's steps first,
+  then `plan`, each as done, in progress (`[~]`, several at once) and
+  total (`tallySteps`). A project's row, its Progress card, the plan under
+  its spec and the working strip all read it; the row falls back to the
+  criteria (`containerProgress()`). `current_phase` is parsed but nothing
+  is drawn from it.
 - **Done**: the bar under the spec always names the next step
   (`apps/web/src/lib/container/done-bar.ts`). With commits: Push, Open PRs
   and Merge, which act with the GitHub token of the person who presses

@@ -9,7 +9,7 @@
 	import { untrack } from "svelte";
 	import { isContextual } from "@yard/shared/canvas";
 	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, SpecActionBar, Spinner } from "@yard/shared/ui";
-	import { summarizeProgress } from "@yard/shared";
+	import { planCurrent, planLine, projectPlan } from "./progress.ts";
 	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
@@ -69,12 +69,12 @@
 	const inBackground = $derived(working && container.agentState === "background");
 	/** What the agent is doing right now, when it says. */
 	const live = $derived(activityLine(container));
-	const currentStep = $derived(container.plan.findIndex((step) => step.status !== "completed"));
-	// The agent's progress file, when it keeps one: its steps by phase, kept across turns. The CLI's to-do list is the fallback.
-	const file = $derived(container.progress && summarizeProgress(container.progress).total > 0 ? container.progress : null);
-	const fileSummary = $derived(file ? summarizeProgress(file) : null);
-	const fileStepText = $derived(fileSummary ? `${fileSummary.phase ? `Phase ${fileSummary.phase.current}/${fileSummary.phase.total}, step` : "Step"} ${Math.min(fileSummary.total, fileSummary.done + 1)}/${fileSummary.total}: ${live ?? fileSummary.current?.text ?? ""}` : null);
-	const stepText = $derived(fileStepText ?? (container.status === "done" ? (live ?? "Working on your message") : container.plan.length === 0 ? (live ?? "Reading the spec") : `Step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length}: ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
+	// The project's plan (`projectPlan`: its progress file, else the CLI's to-do list), counted as everywhere else: how many steps are done and how many are in progress, not one "current" step.
+	// A done project's follow-up turn only counts against its progress file: a to-do list there is that one message's.
+	const found = $derived(projectPlan(container));
+	const plan = $derived(found && (found.source === "file" || container.status !== "done") ? found : null);
+	const doing = $derived(plan ? (live ?? planCurrent(plan)) : live);
+	const stepText = $derived(plan ? `${planLine(plan)}${doing ? `: ${doing}` : ""}` : (live ?? (container.status === "done" ? "Working on your message" : "Reading the spec")));
 	// "12 min" moves on while the pane stays open: no server event says a minute has passed.
 	let now = $state(Date.now());
 	$effect(() => {

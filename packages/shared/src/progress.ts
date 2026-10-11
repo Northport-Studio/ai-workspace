@@ -46,7 +46,7 @@ export interface ProgressPhase {
 
 export interface ProjectProgress {
 	state: ProgressState | null;
-	/** 1-based, as written in the frontmatter. */
+	/** 1-based, as written in the frontmatter. Nothing is drawn from it: where the work is comes from the steps' marks (`tallySteps`). */
 	currentPhase: number | null;
 	updated: string | null;
 	lastAction: string | null;
@@ -152,31 +152,44 @@ function parse(text: string): ProjectProgress | null {
 	return { state, currentPhase, updated, lastAction, phases: kept };
 }
 
-/** Where the work in a progress file stands, counted across all phases. */
-export interface ProgressSummary {
+/**
+ * How many of a list of steps are done, being worked on and blocked, of how many. Every count and every bar of a
+ * project's progress (its sidebar row, its Progress card, the plan under its spec) comes from this one function,
+ * so they cannot disagree. Several steps can be in progress at once: an agent hands work to others.
+ */
+export interface StepTally {
 	done: number;
+	/** Steps marked `[~]`: being worked on right now. */
+	active: number;
+	/** Steps marked `[!]`. They are not done and nobody works on them: they count as left. */
+	blocked: number;
 	total: number;
-	/** The step being worked on (`[~]`), else the first one not done. */
+}
+
+export function tallySteps(steps: readonly { status: ProgressStepStatus }[]): StepTally {
+	const tally: StepTally = { done: 0, active: 0, blocked: 0, total: steps.length };
+	for (const step of steps) {
+		if (step.status === "done") tally.done++;
+		else if (step.status === "in_progress") tally.active++;
+		else if (step.status === "blocked") tally.blocked++;
+	}
+	return tally;
+}
+
+/** Where the work in a progress file stands, counted across all phases. */
+export interface ProgressSummary extends StepTally {
+	/** The steps being worked on (`[~]`), in the file's order. */
+	working: ProgressStep[];
+	/** The first step being worked on, else the first one not done. */
 	current: ProgressStep | null;
-	/** Only when the file has phases (headings): which one is current, 1-based, of how many. */
-	phase: { current: number; total: number; title: string } | null;
 	/** `state: blocked`, or a step marked `[!]`. */
-	blocked: boolean;
+	stuck: boolean;
 }
 
 export function summarizeProgress(progress: ProjectProgress): ProgressSummary {
 	const steps = progress.phases.flatMap((phase) => phase.steps);
-	const done = steps.filter((step) => step.status === "done").length;
-	const current = steps.find((step) => step.status === "in_progress") ?? steps.find((step) => step.status !== "done") ?? null;
-	const blocked = progress.state === "blocked" || steps.some((step) => step.status === "blocked");
-	const titled = progress.phases.filter((phase) => phase.title !== null);
-	let phase: ProgressSummary["phase"] = null;
-	if (titled.length > 0) {
-		const holding = current ? titled.findIndex((p) => p.steps.includes(current)) : -1;
-		const written = progress.currentPhase !== null && progress.currentPhase <= titled.length ? progress.currentPhase - 1 : -1;
-		// The step being worked on says where the work is; the frontmatter is the fallback (it may lag behind).
-		const index = holding >= 0 ? holding : written >= 0 ? written : progress.state === "done" || done === steps.length ? titled.length - 1 : 0;
-		phase = { current: index + 1, total: titled.length, title: titled[index]!.title! };
-	}
-	return { done, total: steps.length, current, phase, blocked };
+	const tally = tallySteps(steps);
+	const working = steps.filter((step) => step.status === "in_progress");
+	const current = working[0] ?? steps.find((step) => step.status !== "done") ?? null;
+	return { ...tally, working, current, stuck: progress.state === "blocked" || tally.blocked > 0 };
 }

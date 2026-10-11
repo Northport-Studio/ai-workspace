@@ -13,16 +13,29 @@ type PlanStep = ContainerDto["plan"][number];
 export const stepText = (step: PlanStep): string => ((step as { text?: string }).text ?? (step as { content?: string }).content ?? "").trim();
 
 /**
- * The working step while the agent runs: the progress file's step, else the plan's task, "writing spec.md" / "setting up"
- * while the project is created, else the live line without the `cd <dir> &&` of a command. A live line that is only a
- * `cd` gives way to the newest finished step that says more, else "working". Null while the agent does not run.
+ * The steps being worked on as one line: the step itself, or for several at once (an agent that handed work to
+ * others) all of them, "Stored width, Journeys, Docs". How many there are is in the count beside it. Null for none.
+ */
+export function workingLine(texts: string[]): string | null {
+	const named = texts.map((text) => text.trim()).filter(Boolean);
+	return named.length > 0 ? named.join(", ") : null;
+}
+
+/**
+ * The working step while the agent runs: the progress file's steps in progress (else its first one not done), else
+ * the plan's task, "writing spec.md" / "setting up" while the project is created, else the live line without the
+ * `cd <dir> &&` of a command. A live line that is only a `cd` gives way to the newest finished step that says more,
+ * else "working". Null while the agent does not run.
  */
 export function workingCaption(container: ContainerDto): string | null {
 	if (container.agentState !== "running") return null;
+	const started = container.status === "ready" || container.status === "done";
 	const plan = container.plan ?? [];
-	const at = container.status === "ready" || container.status === "done" ? (plan.find((step) => step.status === "in_progress") ?? plan.find((step) => step.status !== "completed")) : undefined;
-	const file = container.progress && (container.status === "ready" || container.status === "done") ? summarizeProgress(container.progress).current?.text : undefined;
-	return file || (at && stepText(at)) || (container.status === "creating" ? (container.flow === "direct" ? "Setting up" : "Writing spec.md") : activityCaption(container.activity));
+	const next = plan.find((step) => step.status !== "completed");
+	const at = started ? (workingLine(plan.filter((step) => step.status === "in_progress").map(stepText)) ?? (next && stepText(next))) : undefined;
+	const summary = container.progress && started ? summarizeProgress(container.progress) : null;
+	const file = summary ? (workingLine(summary.working.map((step) => step.text)) ?? summary.current?.text) : undefined;
+	return file || at || (container.status === "creating" ? (container.flow === "direct" ? "Setting up" : "Writing spec.md") : activityCaption(container.activity));
 }
 
 /** The agent's live line as a row says it; when it says nothing (a bare `cd`), the newest finished step that does. */

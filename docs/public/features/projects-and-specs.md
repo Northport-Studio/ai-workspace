@@ -199,10 +199,13 @@ Then the cards, in two columns when there is room:
 - **Spec**: the spec's goal, and how many acceptance criteria are met.
   **Open the spec** shows the whole text beside the cards, to read and edit,
   with the plan and the progress under it.
-- **Progress**: the plan's steps around the one the agent is on, each
-  marked done, in progress, not started or **Needs your answer**, with "4 of
-  9 steps done". **Show N more steps** lists them all; **Plan and progress**
-  opens the spec at its plan.
+- **Progress**: one bar for the whole plan: the steps done in green, the
+  ones in progress in blue, and what is left, with the numbers under it
+  ("5 done, 42%", "3 in progress, 25%", "4 left"). Then the steps being
+  worked on (several at once when the agent hands work to other agents)
+  and those around them, each marked done, in progress, not started or
+  **Needs your answer**. **Show N more steps** lists them all; **Plan and
+  progress** opens the spec at its plan.
 - **App**: the project's apps that were started, each with its address, its
   state and a link to open it. The card is not shown while none is started.
 - **Context**: what the agent works from, see
@@ -336,9 +339,15 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   (or Retry, or a follow-up in the chat) continue where the work stopped,
   and another agent can pick it up;
 - **Plan and progress** on the Progress card opens the spec at its plan:
-  those steps grouped by phase, with each phase's count ("3/5 done") and the
-  commit that finished it (without a progress file, the agent's own task
-  list), then the acceptance criteria, the last check and the time;
+  "5 of 12 steps done, 3 in progress." and the same bar as on the card,
+  then those steps grouped by phase, with each phase's count ("3/5 done",
+  "0/4 done, 2 in progress") and the commit that finished it (without a
+  progress file, the agent's own task list), then the acceptance criteria,
+  the last check and the time. No phase is singled out as the current one:
+  the phases with work under way are open;
+- the project's row, its Progress card, the plan under its spec and the
+  line beside **Agent working** all count the same steps, so they always
+  show the same numbers;
 - a progress bar on the Spec card counts the acceptance criteria ticked
   in `spec.md`. The
   agent ticks a criterion only once it is met and verified; one it cannot
@@ -347,11 +356,13 @@ request on GitHub and offers **Archive note**, which puts the block away. See
   because of the base branch shows **Blocked by base branch** instead, and
   is ticked by Yard once the base is fixed
   ([test baselines](test-baselines.md#blocked));
-- the project's row on the Projects page shows how far it is: while the agent works, the steps
-  done across all phases (`4/9 steps, 44%`), with **Phase 2/4: <the step
-  it is on>** under it; without a progress file, the agent's task list
-  (`4/6 tasks`). Once the project is done it counts the criteria
-  (`9/10 criteria`). A blocked step turns the bar and caption amber. The
+- the project's row on the Projects page shows how far it is with the same
+  bar: green for the steps done across all phases, blue for the ones in
+  progress, the rest left, and under the status the numbers
+  (`5/12 steps done, 3 in progress`), then the steps being worked on;
+  without a progress file, the agent's task list (`4/6 tasks done`). Once
+  the project is done it counts the criteria (`9/10 criteria done`). A
+  blocked step or an open question turns the bar and caption amber. The
   row also says what the agent is doing: **Working**
   while the agent runs, **Stopped** if it stopped before finishing, and
   **Failed** in red if it stopped with an error (for example when the runner
