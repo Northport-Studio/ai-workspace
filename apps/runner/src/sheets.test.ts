@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds, noteFragmentName, readBlocks } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
-import type { Sheet } from "@yard/shared/contract";
+import type { Board, Sheet } from "@yard/shared/contract";
 import { DocProvider, HubSocket, type HubEvent } from "@yard/shared/realtime";
 import * as Y from "yjs";
 import type { TestRunner } from "./testing/harness.ts";
@@ -60,14 +60,14 @@ describe("sheets", () => {
 	let dev: Sheet;
 
 	test("the workspace canvas is the first sheet; a new one appears for everyone at once and keeps its own blocks", async () => {
-		expect(await sheets(hannah)).toMatchObject([{ id: null, name: "Canvas", docId: docIds.workspace(wsId), access: "workspace" }]);
+		expect(await sheets(hannah)).toMatchObject([{ id: null, name: "Canvas", docId: docIds.workspace(wsId), role: "editor" }]);
 		const seen: HubEvent[] = [];
 		let ready = false;
 		hub(hannah).subscribe(`ws:${wsId}`, (e) => seen.push(e), { onReady: () => (ready = true) });
 		await until(() => ready, 5000, "subscribed");
 
 		dev = await alex.json<Sheet>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Dev" } });
-		expect(dev).toMatchObject({ name: "Dev", docId: `sheet:${wsId}:${dev.id}`, access: "workspace", role: "owner", canManage: true });
+		expect(dev).toMatchObject({ name: "Dev", docId: `sheet:${wsId}:${dev.id}`, role: "owner", canManage: true });
 		await until(() => seen.some((e) => e.name === "sheets.changed"), 5000, "the event");
 		expect((await sheets(hannah)).map((s) => s.name)).toEqual(["Canvas", "Dev"]);
 
@@ -105,17 +105,17 @@ describe("sheets", () => {
 		expect(existsSync(join(home, "sheets", second.id!))).toBe(false);
 	});
 
-	test("a restricted sheet: hidden from people not on its list, its document refused to them, open to owners", async () => {
-		const leadership = await alex.json<Sheet>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Leadership" } });
+	test("a restricted board: its tabs hidden from people not on its list, their documents refused to them, open to owners", async () => {
+		const { board, sheet: leadership } = await alex.json<{ board: Board; sheet: Sheet }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Leadership", tab: "Leadership" } });
 		// Hannah has it open when it is restricted: she is dropped from it.
 		const before = open(hannah, leadership.docId);
 		await before.provider.whenSynced(8000);
-		await alex.json(`/v1/sheets/${leadership.id}`, { method: "PATCH", json: { access: "restricted" } });
+		await alex.json(`/v1/boards/${board.id}`, { method: "PATCH", json: { access: "restricted" } });
 		await until(() => before.provider.state === "unavailable", 8000, "dropped from the sheet");
 		expect(before.provider.errorCode).toBe("forbidden");
 
 		expect((await sheets(hannah)).map((s) => s.name)).not.toContain("Leadership");
-		for (const path of [`/v1/sheets/${leadership.id}/members`]) expect((await hannah.request(path)).status).toBe(404);
+		for (const path of [`/v1/boards/${board.id}/members`]) expect((await hannah.request(path)).status).toBe(404);
 		expect((await hannah.request(`/v1/sheets/${leadership.id}`, { method: "PATCH", json: { name: "Mine now" } })).status).toBe(404);
 		// Subscribing to its channel directly gets what an unknown channel gets.
 		const direct = open(hannah, leadership.docId);
@@ -124,10 +124,11 @@ describe("sheets", () => {
 		// The owner always has it.
 		const owner = open(alex, leadership.docId);
 		await owner.provider.whenSynced(8000);
-		expect((await sheets(alex)).find((s) => s.id === leadership.id)).toMatchObject({ access: "restricted", role: "owner", canManage: true });
+		expect((await sheets(alex)).find((s) => s.id === leadership.id)).toMatchObject({ role: "owner", canManage: true });
+		expect((await alex.json<{ boards: Board[] }>(`/v1/workspaces/${wsId}/sheets`)).boards.find((b) => b.id === board.id)).toMatchObject({ access: "restricted", role: "owner", canManage: true });
 
 		// On the list as a viewer: she sees it, and what she types there is dropped even though she edits the workspace.
-		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
+		await alex.json(`/v1/boards/${board.id}/members/${hannah.id}`, { method: "PUT", json: { role: "viewer" } });
 		expect((await sheets(hannah)).find((s) => s.id === leadership.id)).toMatchObject({ role: "viewer", canManage: false });
 		const viewer = open(hannah, leadership.docId);
 		await viewer.provider.whenSynced(8000);
@@ -139,7 +140,7 @@ describe("sheets", () => {
 		expect(await stack.api.deps.rooms.read(leadership.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === ignored.id))).toBe(false);
 
 		// Taken off the list again while it is open: dropped.
-		await alex.json(`/v1/sheets/${leadership.id}/members/${hannah.id}`, { method: "DELETE" });
+		await alex.json(`/v1/boards/${board.id}/members/${hannah.id}`, { method: "DELETE" });
 		await until(() => viewer.provider.state === "unavailable", 8000, "dropped again");
 	});
 
@@ -167,13 +168,13 @@ describe("sheets", () => {
 		// Asked from Dev itself, its own document gives its pins: they are not read twice.
 		expect((await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, dev.docId)).some((tab) => tab.sheetId === dev.id)).toBe(false);
 
-		// A restricted tab's pins are for the people on its list only.
-		const secret = await alex.json<Sheet>(`/v1/workspaces/${wsId}/sheets`, { json: { name: "Secret" } });
+		// A restricted board's pins are for the people on its list only.
+		const { board: closed, sheet: secret } = await alex.json<{ board: Board; sheet: Sheet }>(`/v1/workspaces/${wsId}/boards`, { json: { name: "Secret", tab: "Secret" } });
 		const theirs = open(alex, secret.docId);
 		await theirs.provider.whenSynced(8000);
 		const plan = addBlock(theirs.doc, { type: "note", x: 0, y: 0, title: "Layoffs", pinned: true });
 		await until(() => rooms.read(secret.docId, runner.runnerId, (doc) => readBlocks(doc).some((b) => b.id === plan.id)), 8000, "the server has it");
-		await alex.json(`/v1/sheets/${secret.id}`, { method: "PATCH", json: { access: "restricted" } });
+		await alex.json(`/v1/boards/${closed.id}`, { method: "PATCH", json: { access: "restricted" } });
 		const ids = (tabs: Awaited<ReturnType<typeof pinnedElsewhere>>) => tabs.flatMap((tab) => tab.pins.map((pin) => pin.block.id));
 		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, hannah.id, wsId, first))).not.toContain(plan.id);
 		expect(ids(await pinnedElsewhere(db, rooms, runner.runnerId, alex.id, wsId, first))).toContain(plan.id);

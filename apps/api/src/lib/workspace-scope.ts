@@ -4,7 +4,7 @@ import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
 import type { AuthContext } from "../auth/session.ts";
 import type { Db } from "../db/client.ts";
-import { canvasSheet, canvasSheetMember, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasBoard, canvasBoardMember, canvasSheet, org, orgMember, runner, workspace, workspaceMember } from "../db/schema/index.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type ApiKeyAuth, roleThroughKey } from "./api-keys.ts";
 import { overSeatsRefusal, seatLimited } from "./billing.ts";
@@ -58,12 +58,21 @@ export async function workspaceAccess(db: Db, userId: string, workspaceId: strin
 }
 
 export type SheetRow = typeof canvasSheet.$inferSelect;
+export type BoardRow = typeof canvasBoard.$inferSelect;
 
 export interface SheetScope extends Omit<WorkspaceScope, "auth"> {
 	sheet: SheetRow;
-	/** What the person may do on this sheet. */
+	/** What the person may do on this sheet: their role on its board. */
 	sheetRole: WorkspaceRole;
-	/** May change its name, place, access and members, or delete it. */
+	/** May delete it: workspace owners, and whoever made it while they may still edit its board. */
+	canManage: boolean;
+}
+
+export interface BoardScope extends Omit<WorkspaceScope, "auth"> {
+	board: BoardRow;
+	/** What the person may do on this board and its tabs. */
+	boardRole: WorkspaceRole;
+	/** May change its icon, access and members, or delete it. */
 	canManage: boolean;
 }
 
@@ -71,57 +80,108 @@ export interface SheetScope extends Omit<WorkspaceScope, "auth"> {
 const lower = (a: WorkspaceRole, b: WorkspaceRole): WorkspaceRole => (a === "viewer" || b === "viewer" ? "viewer" : a === "editor" || b === "editor" ? "editor" : "owner");
 
 /**
- * What a person's workspace standing makes of one sheet. Workspace owners (org owners and admins among them) always
- * have it, as owners. A sheet open to the workspace is what the workspace is to them. A restricted one needs a member
- * row (its creator counts as an editor of it), and gives the lower of the workspace role and the sheet role. Null:
- * the sheet is not theirs to see.
+ * What a person's workspace standing makes of one board, and so of every tab of it. Workspace owners (org owners and
+ * admins among them) always have it, as owners. A board open to the workspace is what the workspace is to them. A
+ * restricted one needs a member row (whoever restricts a board is put on its list), and gives the lower of the
+ * workspace role and the role on the list. Null: the board is not theirs to see.
  */
-export function sheetRoleFor(ws: { role: WorkspaceRole; userId: string }, sheet: Pick<SheetRow, "access" | "createdBy">, member: WorkspaceRole | null): { role: WorkspaceRole; canManage: boolean } | null {
+export function boardRoleFor(ws: { role: WorkspaceRole; userId: string }, board: Pick<BoardRow, "access" | "createdBy">, member: WorkspaceRole | null): { role: WorkspaceRole; canManage: boolean } | null {
 	if (ws.role === "owner") return { role: "owner", canManage: true };
-	const creator = sheet.createdBy === ws.userId;
-	if (sheet.access === "workspace") return { role: ws.role, canManage: creator && canEditWorkspace(ws.role) };
-	const own = member ?? (creator ? "editor" : null);
-	if (!own) return null;
-	return { role: lower(ws.role, own), canManage: creator && canEditWorkspace(ws.role) };
+	const creator = board.createdBy === ws.userId;
+	if (board.access === "workspace") return { role: ws.role, canManage: creator && canEditWorkspace(ws.role) };
+	if (!member) return null;
+	const role = lower(ws.role, member);
+	return { role, canManage: creator && canEditWorkspace(role) };
+}
+
+/** A sheet from before boards has none until `ensureBoards` gives it one: it is open to the workspace, like the board it gets. */
+const NO_BOARD = { access: "workspace", createdBy: null } as const;
+
+/** A sheet's standing from its board's: the same role; deleting it takes an owner, or its creator while they may edit. */
+const sheetStanding = (userId: string, sheet: Pick<SheetRow, "createdBy">, board: { role: WorkspaceRole }) => ({ role: board.role, canManage: board.role === "owner" || (sheet.createdBy === userId && canEditWorkspace(board.role)) });
+
+/**
+ * A user's standing on one board (see `boardRoleFor`), or null when they may not see it: no access to its workspace,
+ * not on a restricted board's list, or no such board.
+ */
+export async function boardAccess(db: Db, userId: string, boardId: string, key?: ApiKeyAuth): Promise<BoardScope | null> {
+	const [board] = await db.select().from(canvasBoard).where(eq(canvasBoard.id, boardId));
+	if (!board) return null;
+	const ws = await workspaceAccess(db, userId, board.workspaceId, key);
+	if (!ws) return null;
+	const [member] = board.access === "restricted" ? await db.select({ role: canvasBoardMember.role }).from(canvasBoardMember).where(and(eq(canvasBoardMember.boardId, board.id), eq(canvasBoardMember.userId, userId))) : [];
+	const standing = boardRoleFor({ role: ws.role, userId }, board, member?.role ?? null);
+	return standing ? { ...ws, board, boardRole: standing.role, canManage: standing.canManage } : null;
 }
 
 /**
- * A user's standing on one sheet (see `sheetRoleFor`), or null when they may not see it: no access to its
- * workspace, not on a restricted sheet's list, or no such sheet. The first sheet has no row: it is the workspace.
+ * A user's standing on one sheet, which is their standing on its board, or null when they may not see it: no access
+ * to its workspace, not on its restricted board's list, or no such sheet. The first sheet has no row: it is the workspace.
  */
 export async function sheetAccess(db: Db, userId: string, sheetId: string, key?: ApiKeyAuth): Promise<SheetScope | null> {
 	const [sheet] = await db.select().from(canvasSheet).where(eq(canvasSheet.id, sheetId));
 	if (!sheet) return null;
-	const ws = await workspaceAccess(db, userId, sheet.workspaceId, key);
-	if (!ws) return null;
-	const [member] = sheet.access === "restricted" ? await db.select({ role: canvasSheetMember.role }).from(canvasSheetMember).where(and(eq(canvasSheetMember.sheetId, sheet.id), eq(canvasSheetMember.userId, userId))) : [];
-	const standing = sheetRoleFor({ role: ws.role, userId }, sheet, member?.role ?? null);
-	return standing ? { ...ws, sheet, sheetRole: standing.role, canManage: standing.canManage } : null;
+	if (!sheet.boardId) {
+		const ws = await workspaceAccess(db, userId, sheet.workspaceId, key);
+		const standing = ws && boardRoleFor({ role: ws.role, userId }, NO_BOARD, null);
+		if (!ws || !standing) return null;
+		const mine = sheetStanding(userId, sheet, standing);
+		return { ...ws, sheet, sheetRole: mine.role, canManage: mine.canManage };
+	}
+	const access = await boardAccess(db, userId, sheet.boardId, key);
+	if (!access) return null;
+	const { board: _board, boardRole, canManage: _canManage, ...ws } = access;
+	const mine = sheetStanding(userId, sheet, { role: boardRole });
+	return { ...ws, sheet, sheetRole: mine.role, canManage: mine.canManage };
 }
 
-/** The sheets of a workspace a person may see, in tab order, each with their standing on it. */
+/** The boards of a workspace a person may see, in sidebar order, each with their standing on it. */
+export async function visibleBoards(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }): Promise<{ board: BoardRow; role: WorkspaceRole; canManage: boolean }[]> {
+	const rows = await db.select().from(canvasBoard).where(eq(canvasBoard.workspaceId, ws.workspaceId)).orderBy(canvasBoard.position, canvasBoard.createdAt);
+	const mine = new Map(
+		(await db.select({ boardId: canvasBoardMember.boardId, role: canvasBoardMember.role }).from(canvasBoardMember).innerJoin(canvasBoard, eq(canvasBoard.id, canvasBoardMember.boardId)).where(and(eq(canvasBoard.workspaceId, ws.workspaceId), eq(canvasBoardMember.userId, userId)))).map((r) => [r.boardId, r.role]),
+	);
+	return rows.flatMap((board) => {
+		const standing = boardRoleFor({ role: ws.role, userId }, board, mine.get(board.id) ?? null);
+		return standing ? [{ board, ...standing }] : [];
+	});
+}
+
+/** The sheets of a workspace a person may see (the tabs of the boards they may see), in tab order, each with their standing on it. */
 export async function visibleSheets(db: Db, userId: string, ws: { workspaceId: string; role: WorkspaceRole }): Promise<{ sheet: SheetRow; role: WorkspaceRole; canManage: boolean }[]> {
 	const rows = await db.select().from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.workspaceId)).orderBy(canvasSheet.position, canvasSheet.createdAt);
-	const mine = new Map(
-		(await db.select({ sheetId: canvasSheetMember.sheetId, role: canvasSheetMember.role }).from(canvasSheetMember).innerJoin(canvasSheet, eq(canvasSheet.id, canvasSheetMember.sheetId)).where(and(eq(canvasSheet.workspaceId, ws.workspaceId), eq(canvasSheetMember.userId, userId)))).map((r) => [r.sheetId, r.role]),
-	);
+	const boards = new Map((await visibleBoards(db, userId, ws)).map((b) => [b.board.id, b]));
 	return rows.flatMap((sheet) => {
-		const standing = sheetRoleFor({ role: ws.role, userId }, sheet, mine.get(sheet.id) ?? null);
-		return standing ? [{ sheet, ...standing }] : [];
+		const board = sheet.boardId ? boards.get(sheet.boardId) : boardRoleFor({ role: ws.role, userId }, NO_BOARD, null);
+		return board ? [{ sheet, ...sheetStanding(userId, sheet, board) }] : [];
 	});
 }
 
 /**
  * The caller's access to a sheet, like `requireWorkspace`: none at all is a 404, the same as a sheet that does not
- * exist; too little for the action is a 403. `manage` is renaming, moving, access, members and deleting.
+ * exist; too little for the action is a 403. `manage` is deleting it.
  */
 export async function requireSheet(c: Context<AppEnv>, sheetId: string, need: "view" | "edit" | "manage" = "view"): Promise<SheetScope & { auth: AuthContext }> {
 	const auth = requireAuth(c);
 	const access = await sheetAccess(c.get("deps").db, auth.user.id, sheetId, auth.apiKey);
 	if (!access) throw notFound("sheet_not_found");
 	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.sheetRole) : access.canManage)) throw overSeatsRefusal(access.org, smallestPlanFor(await seatCount(c, access.org.id)));
-	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this sheet.");
-	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this sheet can change it.");
+	if (need === "edit" && !canEditWorkspace(access.sheetRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
+	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this tab can delete it.");
+	return { auth, ...access };
+}
+
+/**
+ * The caller's access to a board, like `requireSheet`: none at all is a 404, the same as a board that does not exist.
+ * `manage` is its icon, access, members and deleting it.
+ */
+export async function requireBoard(c: Context<AppEnv>, boardId: string, need: "view" | "edit" | "manage" = "view"): Promise<BoardScope & { auth: AuthContext }> {
+	const auth = requireAuth(c);
+	const access = await boardAccess(c.get("deps").db, auth.user.id, boardId, auth.apiKey);
+	if (!access) throw notFound("board_not_found");
+	if (need !== "view" && access.seatLimited && !(need === "edit" ? canEditWorkspace(access.boardRole) : access.canManage)) throw overSeatsRefusal(access.org, smallestPlanFor(await seatCount(c, access.org.id)));
+	if (need === "edit" && !canEditWorkspace(access.boardRole)) throw new RequestError(403, "forbidden", "You have view-only access to this board.");
+	if (need === "manage" && !access.canManage) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this board can change it.");
 	return { auth, ...access };
 }
 

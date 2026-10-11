@@ -2,17 +2,18 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, docIds, noteFragmentName } from "@yard/shared/canvas";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { canvasSheet, canvasSheetMember, workspace, workspaceMember } from "../db/schema/index.ts";
+import { canvasBoard, canvasBoardMember, canvasSheet, workspace, workspaceMember } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import { resolveMirrors } from "./sheets.ts";
-import { sheetAccess, sheetRoleFor } from "./workspace-scope.ts";
+import { boardRoleFor, sheetAccess, visibleSheets } from "./workspace-scope.ts";
 
 let t: TestApp;
 const people = {} as Record<"owner" | "admin" | "editor" | "viewer" | "listed" | "outsider", TestUser>;
 let wsId: string;
 let open: string;
 let restricted: string;
+let alsoRestricted: string;
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -36,10 +37,23 @@ beforeAll(async () => {
 		{ workspaceId: wsId, userId: people.viewer.id, role: "viewer" },
 		{ workspaceId: wsId, userId: people.listed.id, role: "viewer" },
 	]);
-	open = (await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Creative", createdBy: people.editor.id }).returning())[0]!.id;
-	restricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, name: "Leadership", access: "restricted", createdBy: people.editor.id }).returning())[0]!.id;
-	// On the list as an editor, but only a viewer of the workspace.
-	await db.insert(canvasSheetMember).values({ sheetId: restricted, userId: people.listed.id, role: "editor" });
+	const [creative, leadership] = await db
+		.insert(canvasBoard)
+		.values([
+			{ workspaceId: wsId, name: "Creative", position: 1, createdBy: people.editor.id },
+			{ workspaceId: wsId, name: "Leadership", position: 2, access: "restricted", createdBy: people.editor.id },
+		])
+		.returning();
+	open = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: creative!.id, name: "Creative", createdBy: people.editor.id }).returning())[0]!.id;
+	// Two tabs of the restricted board: who may open them is the board's to say, for both alike.
+	restricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: leadership!.id, name: "Plans", position: 1, createdBy: people.editor.id }).returning())[0]!.id;
+	alsoRestricted = (await db.insert(canvasSheet).values({ workspaceId: wsId, boardId: leadership!.id, name: "Numbers", position: 2, createdBy: people.owner.id }).returning())[0]!.id;
+	await db.insert(canvasBoardMember).values([
+		// Whoever restricts a board is put on its list.
+		{ boardId: leadership!.id, userId: people.editor.id, role: "editor" },
+		// On the list as an editor, but only a viewer of the workspace.
+		{ boardId: leadership!.id, userId: people.listed.id, role: "editor" },
+	]);
 });
 afterAll(() => t.close());
 
@@ -49,7 +63,7 @@ const standing = async (who: keyof typeof people, sheet: string) => {
 };
 
 describe("sheetAccess", () => {
-	test("a sheet open to the workspace is what the workspace is to each person", async () => {
+	test("a tab of a board open to the workspace is what the workspace is to each person", async () => {
 		expect(await standing("owner", open)).toEqual({ role: "owner", canManage: true });
 		expect(await standing("admin", open)).toEqual({ role: "owner", canManage: true });
 		// Its creator manages it; another editor works on it.
@@ -58,26 +72,36 @@ describe("sheetAccess", () => {
 		expect(await standing("outsider", open)).toBeNull();
 	});
 
-	test("a restricted sheet: owners and org admins always, others only from its list, at the lower of the two roles", async () => {
+	test("the tabs of a restricted board: owners and org admins always, others only from the board's list, at the lower of the two roles", async () => {
 		expect(await standing("owner", restricted)).toEqual({ role: "owner", canManage: true });
 		expect(await standing("admin", restricted)).toEqual({ role: "owner", canManage: true });
 		// Not on the list.
 		expect(await standing("viewer", restricted)).toBeNull();
 		expect(await standing("outsider", restricted)).toBeNull();
-		// An editor of the sheet who only views the workspace views the sheet.
+		// An editor of the board who only views the workspace views its tabs.
 		expect(await standing("listed", restricted)).toEqual({ role: "viewer", canManage: false });
-		// Its creator stays on it.
+		// On the list: the tab they made is theirs to delete, another person's is not.
 		expect(await standing("editor", restricted)).toEqual({ role: "editor", canManage: true });
+		expect(await standing("editor", alsoRestricted)).toEqual({ role: "editor", canManage: false });
+		// Every tab of the board alike, whoever made it.
+		expect(await standing("viewer", alsoRestricted)).toBeNull();
+		expect(await standing("listed", alsoRestricted)).toEqual({ role: "viewer", canManage: false });
+		const seen = async (who: keyof typeof people, role: "editor" | "viewer") => (await visibleSheets(t.deps.db, people[who].id, { workspaceId: wsId, role })).map((s) => s.sheet.id);
+		expect(await seen("viewer", "viewer")).toEqual([open]);
+		expect(await seen("listed", "viewer")).toEqual([open, restricted, alsoRestricted]);
 		expect(await sheetAccess(t.deps.db, people.owner.id, "sht_0000000000000000000000000z")).toBeNull();
 	});
 
-	test("the rule itself, for a sheet viewer who edits the workspace", () => {
-		expect(sheetRoleFor({ role: "editor", userId: "u" }, { access: "restricted", createdBy: null }, "viewer")).toEqual({ role: "viewer", canManage: false });
-		expect(sheetRoleFor({ role: "editor", userId: "u" }, { access: "restricted", createdBy: null }, null)).toBeNull();
-		expect(sheetRoleFor({ role: "owner", userId: "u" }, { access: "restricted", createdBy: null }, null)).toEqual({ role: "owner", canManage: true });
+	test("the rule itself, for a board viewer who edits the workspace", () => {
+		expect(boardRoleFor({ role: "editor", userId: "u" }, { access: "restricted", createdBy: null }, "viewer")).toEqual({ role: "viewer", canManage: false });
+		expect(boardRoleFor({ role: "editor", userId: "u" }, { access: "restricted", createdBy: null }, null)).toBeNull();
+		// Having made a restricted board is not being on its list.
+		expect(boardRoleFor({ role: "editor", userId: "u" }, { access: "restricted", createdBy: "u" }, null)).toBeNull();
+		expect(boardRoleFor({ role: "editor", userId: "u" }, { access: "restricted", createdBy: "u" }, "editor")).toEqual({ role: "editor", canManage: true });
+		expect(boardRoleFor({ role: "owner", userId: "u" }, { access: "restricted", createdBy: null }, null)).toEqual({ role: "owner", canManage: true });
 	});
 
-	test("a mirror of a sheet the person may not open tells nothing; one of a sheet they may is read from there", async () => {
+	test("a mirror of a tab the person may not open tells nothing; one of a sheet they may is read from there", async () => {
 		const secretDoc = new Y.Doc();
 		const secret = addBlock(secretDoc, { type: "note", x: 0, y: 0, title: "Secret plan" });
 		applyMarkdownToFragment(secretDoc.getXmlFragment(noteFragmentName(secret.id)), "# Secret plan\n\nAcquire Atlas.\n", "t");

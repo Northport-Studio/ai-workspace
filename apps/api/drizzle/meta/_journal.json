@@ -414,6 +414,13 @@
       "when": 1791717724830,
       "tag": "0058_long_dexter_bennett",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1791730934277,
+      "tag": "0059_faulty_raider",
+      "breakpoints": true
     }
   ]
 }
