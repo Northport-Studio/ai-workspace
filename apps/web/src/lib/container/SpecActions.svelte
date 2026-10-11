@@ -15,6 +15,7 @@
 	import type { ContainerView } from "./view.svelte.ts";
 	import { api, unwrap } from "#lib/api.ts";
 	import { baseName, operationName } from "./git-ladder.ts";
+	import { startSentence } from "./project-page.ts";
 	import { filesToResolve } from "#lib/code/resolve-files.ts";
 	import QueueMergeDialog from "#lib/workspace/QueueMergeDialog.svelte";
 	import { openSettings } from "#lib/settings/tabs.ts";
@@ -26,9 +27,14 @@
 		container: ContainerDto;
 		/** "View merged PRs", "Review changes": the page shows its Git view, on the worktree `repo` when one is meant. */
 		ongit: (repo?: string) => void;
+		/**
+		 * The foot of the spec's own page instead of a section's footer: while the spec waits for its review, the sentence
+		 * about what starting does, "Discard" and the one primary "Start work", as a bar under the page.
+		 */
+		foot?: boolean;
 	}
 
-	let { session, view, container, ongit }: Props = $props();
+	let { session, view, container, ongit, foot = false }: Props = $props();
 
 	const containers = $derived(session.containerState!);
 	const canvas = $derived(view?.canvas ?? null);
@@ -240,7 +246,7 @@
 	<!-- One column: what holds the next step back (a failure, a conflict, open criteria), then the step itself. -->
 	<div class="flex min-w-0 flex-col" data-spec-actions data-spec-footer={container.status}>
 		{#if failure}
-			<div class="px-4 pt-3">
+			<div class={foot ? "border-t border-line px-6 pt-3 max-sm:px-4" : "px-4 pt-3"}>
 				<Banner tone="red">
 					{failure.text}
 					{#if failure.code === "github_not_connected"}<a href="/account#github" class="underline hover:text-fg">Connect GitHub under Account</a>{/if}
@@ -252,6 +258,12 @@
 			{#if working}
 				<div class="flex items-center gap-2.5 px-4 py-3 text-body text-fg" data-working-line={container.agentState}><Spinner /><span><b class="font-bold text-fg">Agent working:</b> {barText}</span></div>
 			{/if}
+		{:else if container.status === "draft" && foot}
+			<footer class={["flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-bg-subtle px-6 py-3 max-sm:px-4", !failure && "border-t border-line"]} data-spec-foot>
+				<p class="m-0 min-w-0 flex-1 basis-[240px] text-small text-fg-muted" data-spec-foot-text>{startSentence(container.repos)}</p>
+				<Button variant="ghost" disabled={busy} onclick={() => session.deleteContainer(container.id, container.slug)}>Discard</Button>
+				<span class="flex max-sm:flex-1 [&>*]:max-sm:w-full"><Button variant="primary" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Start work</Button></span>
+			</footer>
 		{:else if container.status === "draft"}
 			<SpecActionBar flat state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
 		{:else if working}

@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { components } from "@yard/shared/client";
-import { contextCount, criteriaCount, moreLine, pinnedLine, planSteps, specOutline, worktreeLine, worktreesCount } from "./project-page.ts";
+import { contextCount, criteriaCount, gitLadder, moreLine, pinnedLine, planRows, planSteps, planWindow, projectStage, specOutline, startedLine, startSentence, stepsDone, worktreeLine, worktreesCount } from "./project-page.ts";
 
 type Repo = components["schemas"]["ContainerRepo"];
 
@@ -83,5 +83,102 @@ describe("the Context section", () => {
 		expect(contextCount(0, 0)).toBe("Nothing linked");
 		expect(pinnedLine(9, 1)).toBe("9 items, 1 left out");
 		expect(pinnedLine(1, 0)).toBe("1 item");
+	});
+});
+
+describe("where the project is", () => {
+	const pr = (state: "open" | "merged" | "closed") => ({ number: 12, url: "https://github.com/northport/atlas/pull/12", state, mergeable: "mergeable" as const, draft: false });
+	const at = (status: string, agentState: string, repos: Repo[] = []) => projectStage({ status, agentState, repos } as Parameters<typeof projectStage>[0]);
+
+	test("a spec that is written or reviewed is at Spec", () => {
+		expect(at("creating", "running")).toBe(0);
+		expect(at("draft", "idle", [repo()])).toBe(0);
+	});
+
+	test("started work is at Work, whatever the agent does, and a done project the agent is at again too", () => {
+		expect(at("ready", "running", [repo()])).toBe(1);
+		expect(at("ready", "error", [repo({ commits: 2 })])).toBe(1);
+		expect(at("ready", "awaiting_input")).toBe(1);
+		expect(at("done", "running", [repo({ commits: 2, pushed: true, pr: pr("open") })])).toBe(1);
+		expect(at("done", "background", [repo({ commits: 2 })])).toBe(1);
+	});
+
+	test("done with something to commit, push, open or merge is at Review", () => {
+		expect(at("done", "idle", [repo({ dirty: 3 })])).toBe(2);
+		expect(at("done", "idle", [repo({ commits: 2 })])).toBe(2);
+		expect(at("done", "idle", [repo({ commits: 2, pushed: true })])).toBe(2);
+		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("open") })])).toBe(2);
+		// One of two pull requests is merged: the other still waits.
+		expect(at("done", "idle", [repo({ commits: 1, pushed: true, pr: pr("merged") }), repo({ slug: "api", commits: 1, pushed: true, pr: pr("open") })])).toBe(2);
+		// New commits after a merge are pushed and opened again.
+		expect(at("done", "idle", [repo({ commits: 1, pushed: true, pr: pr("closed") })])).toBe(2);
+	});
+
+	test("every pull request merged is at Merged; a read-only checkout does not count", () => {
+		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("merged") })])).toBe(3);
+		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "docs", mode: "readonly" })])).toBe(3);
+		expect(at("done", "idle", [repo({ commits: 2, pushed: true, pr: pr("merged") }), repo({ slug: "api" })])).toBe(3);
+	});
+
+	test("done with nothing to push stays at Work", () => {
+		expect(at("done", "idle")).toBe(1);
+		expect(at("done", "idle", [repo()])).toBe(1);
+		expect(at("done", "idle", [repo({ mode: "readonly", commits: 3 })])).toBe(1);
+	});
+});
+
+describe("the project page's lines", () => {
+	test("how it started names only what is known", () => {
+		expect(startedLine({ by: "Henrik", blocks: 2, board: "Dev", when: "3h ago" })).toBe("Started by Henrik from 2 blocks on the board Dev, 3h ago.");
+		expect(startedLine({ by: "Henrik", blocks: 1, when: "3h ago" })).toBe("Started by Henrik from 1 block, 3h ago.");
+		expect(startedLine({ by: null, blocks: 0, board: "Dev", when: "yesterday" })).toBe("Started on the board Dev, yesterday.");
+		expect(startedLine({ when: "yesterday" })).toBe("Started, yesterday.");
+		expect(startedLine({})).toBe("");
+	});
+
+	test("the spec's foot names the repositories the agent gets a branch of", () => {
+		expect(startSentence([repo()])).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
+		expect(startSentence([repo(), repo({ slug: "api" }), repo({ slug: "docs", mode: "readonly" })])).toContain("its own branch of atlas and api.");
+		expect(startSentence([repo({ mode: "readonly" })])).toContain("works in the project's own files.");
+	});
+
+	test("the plan's steps come from the progress file, else the to-do list, and fold around the step being worked on", () => {
+		const plan = Array.from({ length: 9 }, (_, i) => ({ text: `Step ${i + 1}`, status: i < 4 ? "completed" : i === 4 ? "in_progress" : "pending" })) as Parameters<typeof planRows>[0]["plan"];
+		const rows = planRows({ progress: null, plan });
+		expect(rows.map((row) => row.state)).toEqual(["done", "done", "done", "done", "current", "later", "later", "later", "later"]);
+		expect(planWindow(rows)).toMatchObject({ more: 3, rows: [{ text: "Step 1" }, {}, {}, {}, {}, { text: "Step 6" }] });
+		const late = rows.map((row, i) => ({ ...row, state: i < 8 ? ("done" as const) : ("current" as const) }));
+		expect(planWindow(late).rows.map((row) => row.text)).toEqual(["Step 4", "Step 5", "Step 6", "Step 7", "Step 8", "Step 9"]);
+		expect(planWindow(rows.slice(0, 5))).toMatchObject({ more: 0 });
+		const filed = planRows({ plan, progress: { state: null, currentPhase: 1, updated: null, lastAction: null, phases: [{ title: null, steps: [{ n: 1, text: "Read", status: "done", note: null, commit: null }, { n: 2, text: "Ask", status: "blocked", note: null, commit: null }] }] } });
+		expect(filed).toEqual([{ text: "Read", state: "done" }, { text: "Ask", state: "blocked" }]);
+		expect(stepsDone(4, 9)).toBe("4 of 9 steps done");
+		expect(stepsDone(0, 0)).toBe("");
+	});
+});
+
+describe("the Git card's steps", () => {
+	const open = { number: 12, url: "https://github.com/northport/atlas/pull/12", state: "open" as const, mergeable: "mergeable" as const, draft: false };
+	const states = (repos: Repo[], active = true) => gitLadder(repos, active).map((step) => `${step.id}:${step.state}`);
+
+	test("no worktree, no steps", () => {
+		expect(gitLadder([], true)).toEqual([]);
+		expect(gitLadder([repo({ mode: "readonly" })], true)).toEqual([]);
+	});
+
+	test("the first step that is not done is the current one", () => {
+		expect(states([repo({ commits: 3 })])).toEqual(["push:current", "pr:later", "merge:later"]);
+		expect(gitLadder([repo({ commits: 3 })], true)[0]).toMatchObject({ title: "Push the branch", sub: "3 commits not pushed yet" });
+		expect(states([repo({ commits: 3, pushed: true })])).toEqual(["push:done", "pr:current", "merge:later"]);
+		expect(gitLadder([repo({ commits: 3, pushed: true })], true)[1]!.sub).toBe("Into main, once the branch is pushed");
+		expect(states([repo({ commits: 3, pushed: true, pr: open })])).toEqual(["push:done", "pr:done", "merge:current"]);
+		expect(states([repo({ commits: 3, pushed: true, pr: { ...open, state: "merged" } })])).toEqual(["push:done", "pr:done", "merge:done"]);
+	});
+
+	test("uncommitted files come first, and while the agent works every step waits", () => {
+		expect(states([repo({ dirty: 2, commits: 1 })])).toEqual(["commit:current", "push:later", "pr:later", "merge:later"]);
+		expect(states([repo({ commits: 3 })], false)).toEqual(["push:later", "pr:later", "merge:later"]);
+		// New commits on a branch whose pull request is open: push is the step again.
+		expect(states([repo({ commits: 3, pushed: true, unpushed: 1, pr: open })])).toEqual(["push:current", "pr:later", "merge:later"]);
 	});
 });
