@@ -711,6 +711,7 @@ runner can change these settings. Runners before 0.12.0 have no load gate:
 update them first.
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
+| `RUNNER_HOUSEKEEPING_PING_URL` | unset | The ping URL of a cron monitor. The runner calls it after each hourly clean-up of deleted and archived files, and `<url>/fail` when the clean-up failed. |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
 | `RUNNER_AUTO_UPDATE` | off | Install newer builds by itself, between jobs. |
 | `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | see [Hosting](#hosting) | The machine's hosting settings, as `yard runner hosting set` saves them. |
