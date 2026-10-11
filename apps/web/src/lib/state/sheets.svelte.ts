@@ -123,6 +123,12 @@ export class SheetsState {
 		await this.load();
 	}
 
+	/** Sets a board's icon in the sidebar. Shown at once; the list read afterwards has what the server kept. */
+	async setBoardIcon(id: string, icon: NonNullable<BoardDto["icon"]>): Promise<void> {
+		this.boards = this.boards.map((board) => (board.id === id ? { ...board, icon } : board));
+		await unwrap(api.PATCH("/v1/boards/{id}", { params: { path: { id } }, body: { icon } })).finally(() => this.load());
+	}
+
 	/** Moves a board one place up (-1) or down (+1) in the sidebar. */
 	async moveBoard(id: string, by: -1 | 1): Promise<void> {
 		const at = this.boards.findIndex((board) => board.id === id);

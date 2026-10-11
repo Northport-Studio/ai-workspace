@@ -96,7 +96,7 @@
 				const item = investigationOf(sheet, sheets);
 				return item ? [{ id: item.sheetId, label: item.title, icon: "search" as const, href: tabHref(base, item.sheetId), current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running" }] : [];
 			});
-			return { id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id && !rows.some((row) => row.current), tabs: tabs.length - rows.length, canEdit: manage, canDelete: manage && !board.first, rows };
+			return { id: board.id, name: board.name, icon: board.icon ?? undefined, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id && !rows.some((row) => row.current), tabs: tabs.length - rows.length, canEdit: manage, canDelete: manage && !board.first, rows };
 		}),
 	);
 	let renamingBoard = $state<string | null>(null);
@@ -206,6 +206,7 @@
 	{renamingBoard}
 	onboardrenamestart={(id) => (renamingBoard = id)}
 	onboardrename={(id, name) => void renameBoard(id, name)}
+	onboardicon={(id, icon) => void sheets?.setBoardIcon(id, icon).catch((err) => session.toast(errorText(err), "error"))}
 	onboardmove={(id, by) => void sheets?.moveBoard(id, by).catch((err) => session.toast(errorText(err), "error"))}
 	onboarddelete={(id) => {
 		const board = sheets?.boards.find((b) => b.id === id);

@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, compareVersions, notFound, RequestError } from "@yard/shared";
 import { docIds } from "@yard/shared/canvas";
-import { Board, CreateBoardBody, CreatedBoard, CreateSheetBody, Ok, SetSheetMemberBody, Sheet, SheetList, SheetMembers, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
+import { Board, BoardIcon, CreateBoardBody, CreatedBoard, CreateSheetBody, Ok, SetSheetMemberBody, Sheet, SheetList, SheetMembers, UpdateBoardBody, UpdateSheetBody } from "@yard/shared/contract";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { canvasBoard, canvasSheet, canvasSheetMember, container, orgMember, runner, user } from "../db/schema/index.ts";
@@ -23,7 +23,7 @@ const create = createRoute({ method: "post", path: "/workspaces/{ws}/sheets", ta
 const update = createRoute({ method: "patch", path: "/sheets/{id}", tags, summary: "Rename a sheet, move it, or change who may open it", request: { params: IdParam, body: jsonBody(UpdateSheetBody) }, responses: { 200: jsonRes(Sheet), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/sheets/{id}", tags, summary: "Delete a sheet (its files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const createBoard = createRoute({ method: "post", path: "/workspaces/{ws}/boards", tags, summary: "Add a board, with its first tab", request: { params: WsParam, body: jsonBody(CreateBoardBody) }, responses: { 200: jsonRes(CreatedBoard), ...errorResponses } });
-const updateBoard = createRoute({ method: "patch", path: "/boards/{id}", tags, summary: "Rename a board or move it", request: { params: IdParam, body: jsonBody(UpdateBoardBody) }, responses: { 200: jsonRes(Board), ...errorResponses } });
+const updateBoard = createRoute({ method: "patch", path: "/boards/{id}", tags, summary: "Rename a board, change its icon or move it", request: { params: IdParam, body: jsonBody(UpdateBoardBody) }, responses: { 200: jsonRes(Board), ...errorResponses } });
 const removeBoard = createRoute({ method: "delete", path: "/boards/{id}", tags, summary: "Delete a board with its tabs (their files are archived in the workspace's history)", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const members = createRoute({ method: "get", path: "/sheets/{id}/members", tags, summary: "Who is on a sheet's list", request: { params: IdParam }, responses: { 200: jsonRes(SheetMembers), ...errorResponses } });
 const setMember = createRoute({ method: "put", path: "/sheets/{id}/members/{user}", tags, summary: "Put someone on a sheet's list, or change their role there", request: { params: IdParam.extend({ user: z.string() }), body: jsonBody(SetSheetMemberBody) }, responses: { 200: jsonRes(SheetMembers), ...errorResponses } });
@@ -59,7 +59,7 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 
 	/** Renaming, moving and deleting a board: workspace owners, and whoever made it while they may still edit. */
 	const boardManage = (who: { role: z.infer<typeof Sheet>["role"]; userId: string }, board: BoardRow) => who.role === "owner" || (board.createdBy === who.userId && canEditWorkspace(who.role));
-	const boardDto = (board: BoardRow, who: { role: z.infer<typeof Sheet>["role"]; userId: string }): z.infer<typeof Board> => ({ id: board.id, name: board.name, first: board.first, canManage: boardManage(who, board) });
+	const boardDto = (board: BoardRow, who: { role: z.infer<typeof Sheet>["role"]; userId: string }): z.infer<typeof Board> => ({ id: board.id, name: board.name, icon: BoardIcon.safeParse(board.icon).data ?? null, first: board.first, canManage: boardManage(who, board) });
 
 	/** What adding a sheet needs: a runner that keeps sheets, the `sheets` directory free, and room for one more. */
 	const sheetRoom = async (scope: Awaited<ReturnType<typeof requireWorkspace>>) => {
@@ -203,6 +203,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(updateBoard, async (c) => {
 		const body = c.req.valid("json");
 		const { scope, board } = await requireBoard(c, c.req.valid("param").id, "edit");
+		// The sidebar offers "Change icon" to whoever may manage the board; the route holds the same line.
+		if (body.icon !== undefined && !boardManage({ role: scope.role, userId: scope.auth.user.id }, board)) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this board can change its icon.");
 		let next = board;
 		await db.transaction(async (tx) => {
 			if (body.position !== undefined) {
@@ -210,7 +212,9 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 				others.splice(Math.min(body.position, others.length), 0, board.id);
 				for (const [i, id] of others.entries()) await tx.update(canvasBoard).set({ position: i }).where(eq(canvasBoard.id, id));
 			}
-			const [updated] = body.name !== undefined ? await tx.update(canvasBoard).set({ name: body.name }).where(eq(canvasBoard.id, board.id)).returning() : await tx.select().from(canvasBoard).where(eq(canvasBoard.id, board.id));
+			// The default icon is kept as null, so a board that never chose one follows the default if it changes.
+			const set = { ...(body.name !== undefined ? { name: body.name } : {}), ...(body.icon !== undefined ? { icon: body.icon === "board" ? null : body.icon } : {}) };
+			const [updated] = Object.keys(set).length ? await tx.update(canvasBoard).set(set).where(eq(canvasBoard.id, board.id)).returning() : await tx.select().from(canvasBoard).where(eq(canvasBoard.id, board.id));
 			next = updated!;
 		});
 		changed(board.workspaceId);

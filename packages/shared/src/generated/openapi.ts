@@ -15039,7 +15039,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a board or move it */
+        /** Rename a board, change its icon or move it */
         patch: {
             parameters: {
                 query?: never;
@@ -46776,9 +46776,12 @@ export interface components {
         Board: {
             id: string;
             name: string;
+            icon: components["schemas"]["BoardIcon"];
             first: boolean;
             canManage: boolean;
         };
+        /** @enum {string|null} */
+        BoardIcon: "board" | "grid" | "layers" | "list" | "table" | "note" | "pencil" | "image" | "code" | "terminal" | "branch" | "activity" | "monitor" | "server" | "globe" | "chat" | "megaphone" | "mail" | "users" | "folder" | "pin" | "bell" | "key" | "home" | null;
         CreateSheetBody: {
             name: string;
             boardId?: string;
@@ -46799,6 +46802,7 @@ export interface components {
         };
         UpdateBoardBody: {
             name?: string;
+            icon?: components["schemas"]["BoardIcon"];
             position?: number;
         };
         SheetMembers: {

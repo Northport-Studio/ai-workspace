@@ -1,0 +1,1 @@
+ALTER TABLE "canvas_board" ADD COLUMN "icon" text;

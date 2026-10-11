@@ -96,8 +96,10 @@ Every workspace page has the same frame: the top bar, the sidebar at the
 left, the page, the chat, and the footer.
 
 - The sidebar (`WorkspaceNav`) is the one list of places, in this order:
-  Home; "Boards" with "+", one row per board with its tab count (shown when
-  it has more than one), and each open investigation as a row indented under
+  Home; "Boards" with "+", one row per board with its icon (the board icon,
+  or one of 24 picked under "Change icon" in the row's menu: a grid six to a
+  row, the current one marked, no colour) and its tab count (shown when it
+  has more than one), and each open investigation as a row indented under
   its board, with a search icon and a dot while it runs; "Work" with
   Projects ("2 need you", in the warning colour), Monitors ("1 failing" in
   the danger colour, else "3 waiting" in the warning colour, else nothing),

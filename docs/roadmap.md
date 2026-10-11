@@ -367,6 +367,11 @@ what is still open.
 
 ## Next: in the product
 
+- **Boards: the API is looser than the sidebar for rename and move.**
+  `PATCH /v1/boards/{id}` takes `name` and `position` from anyone who may
+  edit the workspace, while the sidebar offers Rename and Move only to
+  workspace owners and whoever made the board (as the route's own comment
+  says). `icon` is held to that line; `name` and `position` are not yet.
 - **Honest done, what is left.** A tick made by editing spec.md by hand (not
   with `yard criteria tick`) is not stored on the API, so a runner that
   rebuilds spec.md from an older state still loses it. GitHub's
