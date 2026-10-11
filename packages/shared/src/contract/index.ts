@@ -19,3 +19,4 @@ export * from "./public-hosting.ts";
 export * from "./monitors.ts";
 export * from "./status.ts";
 export * from "./billing.ts";
+export * from "./feedback.ts";

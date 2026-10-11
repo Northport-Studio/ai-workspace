@@ -68,6 +68,7 @@
 		{ id: "monitors", label: "Monitors", icon: "activity", href: `${base}/monitors`, current: place === "monitors", count: monitors?.count, note: monitors?.note },
 		{ id: "insights", label: "Insights", icon: "table", href: `${base}/insights`, current: place === "insights" },
 		{ id: "apps", label: "Apps", icon: "globe", href: `${base}/apps`, current: place === "apps", count: apps || undefined },
+		{ id: "feedback", label: "Feedback", icon: "feedback", href: `${base}/feedback`, current: place === "feedback" },
 	]);
 	const foot = $derived<NavFootRow[]>([
 		{ id: "repositories", label: "Repositories", icon: "repo", count: workspace.repoCount || undefined },

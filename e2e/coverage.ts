@@ -287,6 +287,11 @@ export const RULES: readonly Rule[] = [
 	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
 	{
+		why: "a workspace's Feedback page, its hosted form and the connection to Yard's in-app feedback (the API tests cover the routes)",
+		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
+		run: ["feedback"],
+	},
+	{
 		why: "storage buckets: the settings page and the bucket choice when a workspace is made",
 		paths: ["apps/web/src/lib/state/buckets.svelte.ts", "apps/web/src/lib/settings/BucketsPanel.svelte", "apps/api/src/v1/buckets.ts", "apps/api/src/lib/storage-migration.ts"],
 		run: ["settings", "org"],

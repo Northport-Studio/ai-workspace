@@ -18,6 +18,7 @@ import { registerContainerRoutes } from "./containers.ts";
 import { registerMergeQueueRoutes } from "./merge-queue.ts";
 import { registerConflictRoutes } from "./conflicts.ts";
 import { registerNotificationRoutes } from "./notifications.ts";
+import { registerFeedbackInboxRoutes } from "./feedback-inbox.ts";
 import { registerFeedbackRoutes } from "./feedback.ts";
 import { registerTwoFactorRoutes } from "./two-factor.ts";
 import { registerFsRoutes } from "./fs.ts";
@@ -97,6 +98,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerCommentRoutes(v1, deps);
 	registerNotificationRoutes(v1, deps);
 	registerFeedbackRoutes(v1, deps);
+	registerFeedbackInboxRoutes(v1, deps);
 	registerTwoFactorRoutes(v1, deps);
 	registerScreenRoutes(v1, deps);
 	registerDirectRoutes(v1, deps);

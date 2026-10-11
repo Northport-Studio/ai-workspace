@@ -244,6 +244,7 @@
 	const morePlaces = $derived([
 		{ id: "insights", label: "Insights", icon: "table" as const, href: `${viewBase}/insights` },
 		{ id: "apps", label: "Apps", icon: "globe" as const, href: `${viewBase}/apps` },
+		{ id: "feedback", label: "Feedback", icon: "feedback" as const, href: `${viewBase}/feedback` },
 		{ id: "pinned", label: "Pinned", icon: "pin" as const, href: `${viewBase}/pinned` },
 		{ id: "files", label: "Files", icon: "folder" as const, href: `${viewBase}/files` },
 	]);
