@@ -247,9 +247,10 @@ the workspace already has, drafts included, with what each checks and the
 files it was written from, so it drafts only what is missing and says at the
 end what it left out and what an existing monitor lacks. In the dialog, a
 repository that monitors were already written from says so ("Has 2 flows, 1
-cron monitor"). The chat shows what you asked for as one sentence ("Draft
-monitors for atlas: flows and cron monitors, on Dev, tab Monitors.") with
-your line under it.
+cron monitor"). The request starts a chat of its own (your empty chat if you
+have one, else a new tab), which shows what you asked for as one sentence
+("Draft monitors for atlas: flows and cron monitors, on Dev, tab Monitors.")
+with your line under it.
 
 - **A flow's page** has **Edit steps** and **Run now** in its title bar at
   every width. Under it: the notice when a linked file changed, its

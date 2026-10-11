@@ -1,10 +1,10 @@
 <script lang="ts">
 	/*
 	 * "Set up monitors": which repositories, what to look for, the tab the drafts go on, and one optional line. It starts
-	 * a turn of the workspace agent on that tab. The chat shows one sentence (the API writes it: what was asked and
-	 * where it goes, with the optional line); the fixed drafting instructions go to the agent with the turn, with the
-	 * monitors the workspace already has, so it drafts only what is missing. Each repository says here what was already
-	 * written from it. Nothing runs until a person turns a draft on.
+	 * a turn of the workspace agent on that tab, in a chat of its own. The chat shows one sentence (the API writes it:
+	 * what was asked and where it goes, with the optional line); the fixed drafting instructions go to the agent with
+	 * the turn, with the monitors the workspace already has, so it drafts only what is missing. Each repository says
+	 * here what was already written from it. Nothing runs until a person turns a draft on.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -81,12 +81,10 @@
 		const sheetId = tab === FIRST ? null : tab;
 		const place = tabs.find((option) => option.value === tab)?.label ?? "the board";
 		try {
-			// A normal message in this person's own workspace chat, on the chosen tab.
-			const chats = session.chats.tabs(null);
-			if (!chats.loaded) await chats.load();
-			if (!chats.mineId) throw new Error("Your chat in this workspace could not be opened.");
-			chats.select(chats.mineId);
-			const chat = session.chats.controller(chats.mineId, null);
+			// A chat of its own in the workspace (this person's empty chat, else a new tab), on the chosen tab.
+			const chatId = await session.chats.tabs(null).fresh();
+			if (!chatId) throw new Error("A chat for the drafts could not be opened.");
+			const chat = session.chats.controller(chatId, null);
 			const sent = await chat.send("Draft monitors", { sheetId, draftMonitors: { repos: repos.filter((repo) => picked.has(repo.id)).map((repo) => repo.slug), kinds: [...kinds], ...(note.trim() ? { note: note.trim() } : {}) } });
 			if (!sent) throw new Error(chat.problem?.message ?? "The agent could not be asked.");
 			onclose();
