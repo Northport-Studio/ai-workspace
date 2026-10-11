@@ -167,7 +167,7 @@ describe("a workspace's feedback", () => {
 	);
 
 	test(
-		"Admin, Feedback sends Yard's in-app feedback to a workspace: connect with a confirmation, the inbox is brought along, an entry opens in the workspace at its place and shows what was made from it, and the workspace page has no row for it",
+		"Admin, Feedback sends Yard's in-app feedback to a workspace: connect and move with a confirmation, the inbox is brought along, an entry opens in the workspace at its place and shows what was made from it, and the workspace page has no row for it",
 		journey("feedback-admin", () => [admin], async () => {
 			await claimAdmin();
 			await e2e.api("hannah", "/v1/feedback", { json: { kind: "bug", title: "The spec page loses my place after a reload" } });
@@ -181,7 +181,7 @@ describe("a workspace's feedback", () => {
 			expect(await confirm.innerText()).toContain("What is in this inbox now is brought along");
 			await confirm.getByRole("button", { name: "Connect" }).click();
 			await toast(admin, /Connected\. 1 from this inbox was brought along\./).waitFor(T);
-			const connected = admin.locator(`[data-admin-feedback-workspace='${e2e.seeded.workspace!.id}']`);
+			let connected = admin.locator(`[data-admin-feedback-workspace='${e2e.seeded.workspace!.id}']`);
 			await connected.getByRole("button", { name: "Disconnect" }).waitFor(T);
 			await connected.getByRole("link", { name: "Open its feedback" }).waitFor();
 
@@ -204,6 +204,21 @@ describe("a workspace's feedback", () => {
 			expect(await admin.locator("[data-view='feedback']").innerText()).not.toContain("admin inbox only");
 
 			await admin.goBack();
+
+			// Another workspace chosen while one is connected: Move here, and the dialog says where it stops arriving.
+			const other = await e2e.api<{ id: string }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`, { json: { name: "Billing portal", runnerId: e2e.seeded.runners.online.id } });
+			await admin.reload();
+			await connected.getByRole("combobox", { name: "Workspace" }).click(T);
+			await admin.getByRole("option", { name: /Billing portal/ }).click();
+			await connected.locator("[data-admin-feedback-connect] button", { hasText: "Move here" }).click();
+			expect(await admin.getByRole("dialog").innerText()).toContain("It stops arriving in Asset library.");
+			await admin.getByRole("dialog").getByRole("button", { name: "Move here" }).click();
+			connected = admin.locator(`[data-admin-feedback-workspace='${other.id}']`);
+			await connected.getByRole("link", { name: "Open its feedback" }).waitFor(T);
+			// The item now names its copy in the new workspace, where nothing was made from it yet.
+			const moved = (await e2e.api<{ entries: { id: string; title: string }[] }>("alex", `/v1/workspaces/${other.id}/feedback`)).entries.find((e) => e.title === copy.title)!;
+			await admin.locator(`[data-feedback-open-in-workspace] a[href$='entry=${moved.id}']`).waitFor(T);
+			expect(await admin.locator("[data-feedback-made]").count()).toBe(0);
 			await connected.getByRole("button", { name: "Disconnect" }).click(T);
 			await toast(admin, "Disconnected. What already arrived stays in the workspace.").waitFor(T);
 			await admin.locator("[data-admin-feedback-workspace='']").waitFor(T);

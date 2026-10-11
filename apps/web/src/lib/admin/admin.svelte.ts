@@ -165,6 +165,8 @@ export class AdminState {
 			this.feedbackWorkspace = next.workspace;
 			imported = next.imported;
 		});
+		// Each item names its copy in the connected workspace: read them again for the new one (or none).
+		if (imported !== null) void this.loadFeedback();
 		return imported;
 	}
 
