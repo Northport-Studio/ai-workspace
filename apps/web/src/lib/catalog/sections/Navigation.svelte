@@ -28,8 +28,8 @@
 	];
 	const boards = $derived<NavBoard[]>([
 		{ id: "dev", name: boardNames.dev!, icon: boardIcons.dev, href: "#board:dev", current: current === "board:dev", tabs: 4, canEdit: true },
-		{ id: "stats", name: boardNames.stats!, icon: boardIcons.stats, href: "#board:stats", current: current === "board:stats", tabs: 1, canEdit: true, canDelete: true },
-		{ id: "support", name: boardNames.support!, icon: boardIcons.support, href: "#board:support", current: current === "board:support", tabs: 2, canEdit: true, canDelete: true, rows: [{ id: "inv1", label: "Why do sign-ins fail on Safari?", icon: "search", href: "#inv1", current: current === "inv1", running: true }] },
+		{ id: "stats", name: boardNames.stats!, icon: boardIcons.stats, href: "#board:stats", current: current === "board:stats", tabs: 1, canEdit: true, canDelete: true, restricted: true, canAccess: true },
+		{ id: "support", name: boardNames.support!, icon: boardIcons.support, href: "#board:support", current: current === "board:support", tabs: 2, canEdit: true, canDelete: true, canAccess: true, rows: [{ id: "inv1", label: "Why do sign-ins fail on Safari?", icon: "search", href: "#inv1", current: current === "inv1", running: true }] },
 	]);
 	const outline: ListItem[] = [
 		{ id: "spec", title: "Add bulk select to the asset library", icon: "file-text", state: { label: "Draft", tone: "neutral" } },
@@ -117,7 +117,7 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace (the second one is one level in, from the Projects row: Back, the place's name as a link to its page, then its projects; its right edge is dragged to resize it, and the rows wrap where it is narrow): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Delete; never Delete on the first), each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace (the second one is one level in, from the Projects row: Back, the place's name as a link to its page, then its projects; its right edge is dragged to resize it, and the rows wrap where it is narrow): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Access, Delete; never Access or Delete on the first), a lock on a board only some people can open, each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}
@@ -133,6 +133,7 @@
 					onboardrename={(id, name) => ((renaming = null), name && (boardNames = { ...boardNames, [id]: name }))}
 					onboardicon={(id, icon) => ((boardIcons = { ...boardIcons, [id]: icon }), (navNote = `icon of ${id}: ${icon}`))}
 					onboardmove={(id, by) => (navNote = `move ${id} ${by}`)}
+					onboardaccess={(id) => (navNote = `access of ${id}`)}
 					onboarddelete={(id) => (navNote = `delete ${id}`)}
 					onnavigate={(href) => (current = href.slice(1))}
 					{work}

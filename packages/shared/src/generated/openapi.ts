@@ -14861,7 +14861,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a sheet, move it, or change who may open it */
+        /** Rename a sheet or move it */
         patch: {
             parameters: {
                 query?: never;
@@ -15129,7 +15129,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename a board, change its icon or move it */
+        /** Rename a board, change its icon, move it, or change who may open it */
         patch: {
             parameters: {
                 query?: never;
@@ -15212,14 +15212,14 @@ export interface paths {
         };
         trace?: never;
     };
-    "/v1/sheets/{id}/members": {
+    "/v1/boards/{id}/members": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Who is on a sheet's list */
+        /** Who is on a board's list */
         get: {
             parameters: {
                 query?: never;
@@ -15237,7 +15237,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SheetMembers"];
+                        "application/json": components["schemas"]["BoardMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -15304,7 +15304,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/sheets/{id}/members/{user}": {
+    "/v1/boards/{id}/members/{user}": {
         parameters: {
             query?: never;
             header?: never;
@@ -15312,7 +15312,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put someone on a sheet's list, or change their role there */
+        /** Put someone on a board's list, or change their role there */
         put: {
             parameters: {
                 query?: never;
@@ -15325,7 +15325,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json": components["schemas"]["SetSheetMemberBody"];
+                    "application/json": components["schemas"]["SetBoardMemberBody"];
                 };
             };
             responses: {
@@ -15335,7 +15335,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SheetMembers"];
+                        "application/json": components["schemas"]["BoardMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -15395,7 +15395,7 @@ export interface paths {
             };
         };
         post?: never;
-        /** Take someone off a sheet's list */
+        /** Take someone off a board's list */
         delete: {
             parameters: {
                 query?: never;
@@ -15414,7 +15414,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SheetMembers"];
+                        "application/json": components["schemas"]["BoardMembers"];
                     };
                 };
                 /** @description Invalid request */
@@ -47928,8 +47928,6 @@ export interface components {
             boardId: string;
             docId: string;
             /** @enum {string} */
-            access: "workspace" | "restricted";
-            /** @enum {string} */
             role: "owner" | "editor" | "viewer";
             canManage: boolean;
             createdBy: {
@@ -47954,6 +47952,10 @@ export interface components {
             name: string;
             icon: components["schemas"]["BoardIcon"];
             first: boolean;
+            /** @enum {string} */
+            access: "workspace" | "restricted";
+            /** @enum {string} */
+            role: "owner" | "editor" | "viewer";
             canManage: boolean;
         };
         /** @enum {string|null} */
@@ -47965,8 +47967,6 @@ export interface components {
         UpdateSheetBody: {
             name?: string;
             position?: number;
-            /** @enum {string} */
-            access?: "workspace" | "restricted";
         };
         CreatedBoard: {
             board: components["schemas"]["Board"];
@@ -47980,20 +47980,22 @@ export interface components {
             name?: string;
             icon?: components["schemas"]["BoardIcon"];
             position?: number;
+            /** @enum {string} */
+            access?: "workspace" | "restricted";
         };
-        SheetMembers: {
+        BoardMembers: {
             /** @enum {string} */
             access: "workspace" | "restricted";
-            members: components["schemas"]["SheetMember"][];
+            members: components["schemas"]["BoardMember"][];
         };
-        SheetMember: {
+        BoardMember: {
             userId: string;
             name: string;
             email: string;
             /** @enum {string} */
             role: "editor" | "viewer";
         };
-        SetSheetMemberBody: {
+        SetBoardMemberBody: {
             /** @enum {string} */
             role: "editor" | "viewer";
         };

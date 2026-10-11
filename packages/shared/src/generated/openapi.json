@@ -5135,13 +5135,6 @@
 					"docId": {
 						"type": "string"
 					},
-					"access": {
-						"type": "string",
-						"enum": [
-							"workspace",
-							"restricted"
-						]
-					},
 					"role": {
 						"type": "string",
 						"enum": [
@@ -5187,7 +5180,6 @@
 					"name",
 					"boardId",
 					"docId",
-					"access",
 					"role",
 					"canManage",
 					"createdBy",
@@ -5261,6 +5253,21 @@
 					"first": {
 						"type": "boolean"
 					},
+					"access": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"restricted"
+						]
+					},
+					"role": {
+						"type": "string",
+						"enum": [
+							"owner",
+							"editor",
+							"viewer"
+						]
+					},
 					"canManage": {
 						"type": "boolean"
 					}
@@ -5270,6 +5277,8 @@
 					"name",
 					"icon",
 					"first",
+					"access",
+					"role",
 					"canManage"
 				]
 			},
@@ -5334,13 +5343,6 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 1000
-					},
-					"access": {
-						"type": "string",
-						"enum": [
-							"workspace",
-							"restricted"
-						]
 					}
 				}
 			},
@@ -5392,10 +5394,17 @@
 						"type": "integer",
 						"minimum": 0,
 						"maximum": 1000
+					},
+					"access": {
+						"type": "string",
+						"enum": [
+							"workspace",
+							"restricted"
+						]
 					}
 				}
 			},
-			"SheetMembers": {
+			"BoardMembers": {
 				"type": "object",
 				"properties": {
 					"access": {
@@ -5408,7 +5417,7 @@
 					"members": {
 						"type": "array",
 						"items": {
-							"$ref": "#/components/schemas/SheetMember"
+							"$ref": "#/components/schemas/BoardMember"
 						}
 					}
 				},
@@ -5417,7 +5426,7 @@
 					"members"
 				]
 			},
-			"SheetMember": {
+			"BoardMember": {
 				"type": "object",
 				"properties": {
 					"userId": {
@@ -5444,7 +5453,7 @@
 					"role"
 				]
 			},
-			"SetSheetMemberBody": {
+			"SetBoardMemberBody": {
 				"type": "object",
 				"properties": {
 					"role": {
@@ -36491,7 +36500,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Rename a sheet, move it, or change who may open it",
+				"summary": "Rename a sheet or move it",
 				"parameters": [
 					{
 						"schema": {
@@ -36779,7 +36788,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Rename a board, change its icon or move it",
+				"summary": "Rename a board, change its icon, move it, or change who may open it",
 				"parameters": [
 					{
 						"schema": {
@@ -36962,12 +36971,12 @@
 				}
 			}
 		},
-		"/v1/sheets/{id}/members": {
+		"/v1/boards/{id}/members": {
 			"get": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "Who is on a sheet's list",
+				"summary": "Who is on a board's list",
 				"parameters": [
 					{
 						"schema": {
@@ -36984,7 +36993,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/SheetMembers"
+									"$ref": "#/components/schemas/BoardMembers"
 								}
 							}
 						}
@@ -37052,12 +37061,12 @@
 				}
 			}
 		},
-		"/v1/sheets/{id}/members/{user}": {
+		"/v1/boards/{id}/members/{user}": {
 			"put": {
 				"tags": [
 					"sheets"
 				],
-				"summary": "Put someone on a sheet's list, or change their role there",
+				"summary": "Put someone on a board's list, or change their role there",
 				"parameters": [
 					{
 						"schema": {
@@ -37081,7 +37090,7 @@
 					"content": {
 						"application/json": {
 							"schema": {
-								"$ref": "#/components/schemas/SetSheetMemberBody"
+								"$ref": "#/components/schemas/SetBoardMemberBody"
 							}
 						}
 					}
@@ -37092,7 +37101,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/SheetMembers"
+									"$ref": "#/components/schemas/BoardMembers"
 								}
 							}
 						}
@@ -37163,7 +37172,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Take someone off a sheet's list",
+				"summary": "Take someone off a board's list",
 				"parameters": [
 					{
 						"schema": {
@@ -37188,7 +37197,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/SheetMembers"
+									"$ref": "#/components/schemas/BoardMembers"
 								}
 							}
 						}

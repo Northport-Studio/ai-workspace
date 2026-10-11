@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-/** Who may open a sheet: everyone with access to the workspace, or only the people on its list (and workspace owners). */
-export const SheetAccess = z.enum(["workspace", "restricted"]);
-export type SheetAccess = z.infer<typeof SheetAccess>;
+/** Who may open a board, every tab of it alike: everyone with access to the workspace, or only the people on its list (and workspace owners). */
+export const BoardAccess = z.enum(["workspace", "restricted"]);
+export type BoardAccess = z.infer<typeof BoardAccess>;
 
 /** `tab`: an ordinary tab. `investigation`: a tab an agent posts its findings onto, with a chat of its own. */
 export const SheetKind = z.enum(["tab", "investigation"]);
@@ -31,7 +31,7 @@ export type SheetInvestigation = z.infer<typeof SheetInvestigation>;
 
 /**
  * A sheet of a workspace canvas, as the person asking may see it. The first sheet is the workspace canvas itself:
- * its `id` is null and it cannot be renamed, moved, restricted or deleted.
+ * its `id` is null and it cannot be renamed, moved or deleted. Who may open a sheet is its board's to say.
  */
 export const Sheet = z
 	.object({
@@ -41,10 +41,9 @@ export const Sheet = z
 		boardId: z.string(),
 		/** Its collaborative document: `ws:<workspaceId>` for the first sheet, `sheet:<workspaceId>:<id>` for the others. */
 		docId: z.string(),
-		access: SheetAccess,
-		/** What this person may do on it. */
+		/** What this person may do on it: their role on its board. */
 		role: z.enum(["owner", "editor", "viewer"]),
-		/** May rename it, move it, change who has access and delete it. */
+		/** May delete it. */
 		canManage: z.boolean(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
 		kind: SheetKind,
@@ -64,7 +63,7 @@ export type BoardIcon = z.infer<typeof BoardIcon>;
 
 /**
  * A board: a named set of sheets, which are its tabs. The `first` board holds the workspace canvas as its first tab
- * and cannot be deleted.
+ * and cannot be deleted or restricted.
  */
 export const Board = z
 	.object({
@@ -73,13 +72,16 @@ export const Board = z
 		/** Its icon in the sidebar; null is the default one (`board`). */
 		icon: BoardIcon.nullable(),
 		first: z.boolean(),
-		/** May rename it, move it and delete it. */
+		access: BoardAccess,
+		/** What this person may do on it and on its tabs. */
+		role: z.enum(["owner", "editor", "viewer"]),
+		/** May change its icon, who has access, and delete it. */
 		canManage: z.boolean(),
 	})
 	.meta({ id: "Board" });
 export type Board = z.infer<typeof Board>;
 
-/** The sheets in tab order, and the boards they belong to in sidebar order (only boards with a sheet this person may open, and the first). */
+/** The sheets in tab order, and the boards they belong to in sidebar order (only the boards this person may open). */
 export const SheetList = z.object({ sheets: z.array(Sheet), boards: z.array(Board) }).meta({ id: "SheetList" });
 
 /** A new tab: of the board `boardId`, or of the first board when left out. */
@@ -95,6 +97,7 @@ export const UpdateBoardBody = z
 		icon: BoardIcon.nullable().optional(),
 		/** Its place among the boards, from 0. */
 		position: z.number().int().min(0).max(1000).optional(),
+		access: BoardAccess.optional(),
 	})
 	.meta({ id: "UpdateBoardBody" });
 
@@ -103,10 +106,10 @@ export const UpdateSheetBody = z
 		name: z.string().trim().min(1).max(60).optional(),
 		/** Its place among the tabs of its board (after the workspace canvas, on the first board), from 0. */
 		position: z.number().int().min(0).max(1000).optional(),
-		access: SheetAccess.optional(),
 	})
 	.meta({ id: "UpdateSheetBody" });
 
-export const SheetMember = z.object({ userId: z.string(), name: z.string(), email: z.string(), role: z.enum(["editor", "viewer"]) }).meta({ id: "SheetMember" });
-export const SheetMembers = z.object({ access: SheetAccess, members: z.array(SheetMember) }).meta({ id: "SheetMembers" });
-export const SetSheetMemberBody = z.object({ role: z.enum(["editor", "viewer"]) }).meta({ id: "SetSheetMemberBody" });
+export const BoardMember = z.object({ userId: z.string(), name: z.string(), email: z.string(), role: z.enum(["editor", "viewer"]) }).meta({ id: "BoardMember" });
+export const BoardMembers = z.object({ access: BoardAccess, members: z.array(BoardMember) }).meta({ id: "BoardMembers" });
+export type BoardMembers = z.infer<typeof BoardMembers>;
+export const SetBoardMemberBody = z.object({ role: z.enum(["editor", "viewer"]) }).meta({ id: "SetBoardMemberBody" });

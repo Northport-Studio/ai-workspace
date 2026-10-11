@@ -1,14 +1,13 @@
 <script lang="ts">
 	/*
 	 * The tabs of the open board, first in the row at the top of the board: pick one, "+" for a new one, double-click to rename,
-	 * and each tab's menu for its access, order and deleting. The boards themselves are in the sidebar.
+	 * and each tab's menu for its name, order and deleting. The boards themselves, and who may open each, are in the sidebar.
 	 */
 	import { goto } from "$app/navigation";
 	import { ConfirmDialog } from "@yard/shared/ui";
 	import { errorText } from "#lib/state/nav.ts";
-	import { SheetAccessState, tabName } from "#lib/state/sheets.svelte.ts";
+	import { tabName } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
-	import SheetAccessDialog from "./SheetAccessDialog.svelte";
 	import SheetTabs, { type SheetTab } from "./SheetTabs.svelte";
 
 	interface Props {
@@ -26,12 +25,11 @@
 	const board = $derived(sheets?.boardOf(session.sheetId) ?? sheets?.firstBoard);
 	const tabs = $derived<SheetTab[]>(
 		board && sheets?.items.length
-			? sheets.tabsOf(board.id).map((sheet) => ({ id: sheet.id, name: tabName(sheet), restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit, investigation: sheet.kind === "investigation" }))
-			: [{ id: null, name: tabName({ id: null, name: "" }), restricted: false, canEdit: false, canManage: false }],
+			? sheets.tabsOf(board.id).map((sheet) => ({ id: sheet.id, name: tabName(sheet), canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit, investigation: sheet.kind === "investigation" }))
+			: [{ id: null, name: tabName({ id: null, name: "" }), canEdit: false, canManage: false }],
 	);
 	let renaming = $state<string | null>(null);
 	let creating = $state(false);
-	let access = $state.raw<SheetAccessState | null>(null);
 	let deleting = $state.raw<{ id: string; name: string; last: boolean } | null>(null);
 	let deleteBusy = $state(false);
 
@@ -62,13 +60,6 @@
 		await sheets!.rename(id, name).catch((err) => session.toast(errorText(err), "error"));
 	}
 
-	function openAccess(id: string) {
-		if (!sheets) return;
-		const state = new SheetAccessState(sheets, id);
-		void state.load();
-		access = state;
-	}
-
 	async function remove() {
 		const doomed = deleting;
 		if (!doomed || !sheets) return;
@@ -97,15 +88,10 @@
 	onrenamestart={(id) => (renaming = id)}
 	onrename={(id, name) => void rename(id, name)}
 	onmove={(id, by) => void sheets?.move(id, by).catch((err) => session.toast(errorText(err), "error"))}
-	onaccess={openAccess}
 	ondelete={(id) => (deleting = { id, name: sheets?.byId(id)?.name ?? "this tab", last: tabs.length === 1 })}
 	count={onBoard ? session.boardCount : undefined}
 	onrunstats={onBoard && session.canEdit && session.openTab?.runStats && session.openTab.blocks().some((block) => block.type === "stat") ? () => session.openTab?.runStats?.() : undefined}
 />
-
-{#if access}
-	<SheetAccessDialog {access} onclose={() => (access = null)} />
-{/if}
 
 {#if deleting}
 	<ConfirmDialog

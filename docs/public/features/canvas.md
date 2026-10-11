@@ -304,7 +304,8 @@ restore or archive.
 A workspace can have several **boards**: one for Creative, one for Dev, one
 for Leadership. The boards are rows of the sidebar, under **Boards**, each
 with the number of its tabs; **+** beside the heading adds one, and a
-board's menu renames, moves or deletes it. The first one, **Board**, is the
+board's menu renames, moves or deletes it and sets who can open it
+(**Access**). A lock marks a board only some people can open. The first one, **Board**, is the
 board the workspace always had.
 
 **Change icon** in a board's menu opens a grid of 24 icons; pick one and the
@@ -317,8 +318,8 @@ A board has **tabs**, like the sheets of a spreadsheet. They are at the left
 of the row above the board.
 
 - **+** adds a tab. Double-click a tab to rename it; its menu moves it
-  left or right, sets who can open it (**Access**) and deletes it.
-- A lock marks a tab only some people can open. A search icon marks an
+  left or right and deletes it.
+- A search icon marks an
   [investigation](investigations.md)'s tab; an investigation is also a row
   under its board in the sidebar.
 - **Find on all boards** at the right of the tabs searches every board.
@@ -338,9 +339,10 @@ of the row above the board.
 - **Turn off on this board** hides such a block on one tab only.
   **Show hidden** in the toolbar draws hidden blocks, faded, so you can turn
   one back on.
-- A tab can be limited to some people (see [Sharing and
-  roles](sharing-and-roles.md#boards)). A block of it shown on a tab
-  someone else can open reads **No access** to them, without its title.
+- A board can be limited to some people, with all its tabs (see [Sharing
+  and roles](sharing-and-roles.md#boards)); a tab has no access of its own.
+  A block of such a board shown on a tab someone else can open reads **No
+  access** to them, without its title.
 
 Under the places, the sidebar lists what is **On this tab** as a tree. A
 click selects that block and brings it into view.

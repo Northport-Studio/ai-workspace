@@ -8,7 +8,7 @@ order: 12
 updated: 2026-10-11
 covers:
   - packages/shared/src/roles.ts
-  - apps/web/src/lib/canvas/SheetAccessDialog.svelte
+  - apps/web/src/lib/workspace/BoardAccessDialog.svelte
   - apps/api/src/v1/sheets.ts
   - apps/web/src/lib/workspace/ShareDialog.svelte
   - apps/web/src/lib/state/share.svelte.ts
@@ -91,14 +91,18 @@ people get their role in this order:
 ## Boards
 
 Each [board](canvas.md#board-tabs) of the workspace is open to everyone in
-the workspace, or, from its tab's **Access…**, to **Only these people**:
+the workspace, or, from **Access** in its menu in the sidebar, to **Only
+these people**. It is set on the board and holds for every tab of it; a tab
+has no access of its own. The first board, which holds the workspace's own
+canvas, is always open to everyone in the workspace.
 
 - Workspace owners (and so organization owners and admins) can always open
   every board.
 - Everyone else needs to be on the board's list, as an **Editor** or a
   **Viewer**. Their role on the board is never more than their role in the
   workspace: a workspace viewer listed as an editor still only views it.
-- People not on the list do not see the board's tab, and blocks of it shown
+- People not on the list do not see the board or any of its tabs, a link to
+  one of them opens the first board instead, and blocks of it shown
   on other boards read **No access** to them. Their chats are not given its
   content either.
 - Workspace owners and whoever made the board change its access and list,

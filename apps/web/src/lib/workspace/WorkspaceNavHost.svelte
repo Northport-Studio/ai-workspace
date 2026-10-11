@@ -14,8 +14,10 @@
 	import { formatKeys } from "#lib/hotkeys.svelte.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { errorText } from "#lib/state/nav.ts";
+	import { BoardAccessState } from "#lib/state/sheets.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { investigationOf } from "./investigations.ts";
+	import BoardAccessDialog from "./BoardAccessDialog.svelte";
 	import type { NavLevel } from "./nav-level.svelte.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 	import ProjectsList from "./ProjectsList.svelte";
@@ -105,13 +107,21 @@
 				const item = investigationOf(sheet, sheets);
 				return item ? [{ id: item.sheetId, label: item.title, icon: "search" as const, href: tabHref(base, item.sheetId), current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running" }] : [];
 			});
-			return { id: board.id, name: board.name, icon: board.icon ?? undefined, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id && !rows.some((row) => row.current), tabs: tabs.length - rows.length, canEdit: manage, canDelete: manage && !board.first, rows };
+			return { id: board.id, name: board.name, icon: board.icon ?? undefined, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id && !rows.some((row) => row.current), tabs: tabs.length - rows.length, canEdit: manage, canDelete: manage && !board.first, restricted: board.access === "restricted", canAccess: !board.first && (manage || board.access === "restricted"), rows };
 		}),
 	);
 	let renamingBoard = $state<string | null>(null);
 	let creatingBoard = $state(false);
 	let deletingBoard = $state.raw<{ id: string; name: string; tabs: number } | null>(null);
 	let deleteBusy = $state(false);
+	let access = $state.raw<BoardAccessState | null>(null);
+
+	function openAccess(id: string) {
+		if (!sheets) return;
+		const state = new BoardAccessState(sheets, id);
+		void state.load();
+		access = state;
+	}
 
 	async function addBoard() {
 		if (!sheets || creatingBoard) return;
@@ -217,6 +227,7 @@
 	onboardrename={(id, name) => void renameBoard(id, name)}
 	onboardicon={(id, icon) => void sheets?.setBoardIcon(id, icon).catch((err) => session.toast(errorText(err), "error"))}
 	onboardmove={(id, by) => void sheets?.moveBoard(id, by).catch((err) => session.toast(errorText(err), "error"))}
+	onboardaccess={openAccess}
 	onboarddelete={(id) => {
 		const board = sheets?.boards.find((b) => b.id === id);
 		if (board) deletingBoard = { id, name: board.name, tabs: sheets!.tabsOf(id).length };
@@ -248,6 +259,10 @@
 		<p class="m-0 px-2 py-1 text-small text-fg-muted" data-tab-outline="empty">Nothing on this tab yet.</p>
 	{/if}
 {/snippet}
+
+{#if access}
+	<BoardAccessDialog {access} onclose={() => (access = null)} />
+{/if}
 
 {#if deletingBoard}
 	<ConfirmDialog

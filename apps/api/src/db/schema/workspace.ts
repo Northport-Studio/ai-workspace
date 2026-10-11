@@ -92,7 +92,8 @@ export const workspaceMember = pgTable(
 
 /**
  * A board: a named set of sheets, shown in the sidebar. Its sheets are its tabs. The `first` board of a workspace
- * holds the workspace canvas itself as its first tab (that sheet has no row); it cannot be deleted.
+ * holds the workspace canvas itself as its first tab (that sheet has no row); it cannot be deleted or restricted.
+ * `restricted`: only workspace owners and the people in `canvas_board_member` may open it, every tab of it alike.
  */
 export const canvasBoard = pgTable(
 	"canvas_board",
@@ -107,6 +108,7 @@ export const canvasBoard = pgTable(
 		/** Order in the sidebar. */
 		position: integer("position").notNull().default(0),
 		first: boolean("first").notNull().default(false),
+		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 	},
@@ -116,7 +118,7 @@ export const canvasBoard = pgTable(
 /**
  * A sheet of a workspace canvas other than the first (the first is the workspace canvas itself and has no row). Its
  * blocks are a document of their own, `sheet:<workspaceId>:<id>`, kept on the runner under `~/sheets/<id>/`.
- * `restricted`: only workspace owners and the people in `canvas_sheet_member` may open it.
+ * Who may open it is its board's to say (`canvas_board.access`).
  */
 export const canvasSheet = pgTable(
 	"canvas_sheet",
@@ -130,7 +132,6 @@ export const canvasSheet = pgTable(
 		name: text("name").notNull(),
 		/** Order of the tabs, after the first sheet. */
 		position: integer("position").notNull().default(0),
-		access: text("access", { enum: ["workspace", "restricted"] }).notNull().default("workspace"),
 		/**
 		 * `investigation`: a tab an agent posts what it found onto, answering `question` in the chat `chatId` (a chat bound
 		 * to this tab: `chat.sheet_id` with no `block_id`). `state` follows that chat's turns: `running` while one works,
@@ -150,18 +151,18 @@ export const canvasSheet = pgTable(
 	(t) => [index("canvas_sheet_workspace_idx").on(t.workspaceId, t.position)],
 );
 
-/** Who may open a restricted sheet, and whether they may change it there. */
-export const canvasSheetMember = pgTable(
-	"canvas_sheet_member",
+/** Who may open a restricted board, and whether they may change its tabs. */
+export const canvasBoardMember = pgTable(
+	"canvas_board_member",
 	{
-		sheetId: text("sheet_id")
+		boardId: text("board_id")
 			.notNull()
-			.references(() => canvasSheet.id, { onDelete: "cascade" }),
+			.references(() => canvasBoard.id, { onDelete: "cascade" }),
 		userId: text("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		role: text("role", { enum: ["editor", "viewer"] }).notNull(),
 		createdAt: createdAt(),
 	},
-	(t) => [primaryKey({ columns: [t.sheetId, t.userId] })],
+	(t) => [primaryKey({ columns: [t.boardId, t.userId] })],
 );

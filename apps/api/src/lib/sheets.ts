@@ -6,7 +6,7 @@ import { compareVersions, RequestError } from "@yard/shared";
 import { canvasBoard, canvasSheet, container, runner } from "../db/schema/index.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 import { pinnedOf, type PinnedElsewhere, type ResolvedMirror } from "./chat/context.ts";
-import { sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
+import { type BoardRow, sheetAccess, visibleSheets, workspaceAccess } from "./workspace-scope.ts";
 
 /** What the first sheet (the workspace canvas itself) is called. */
 export const FIRST_SHEET_NAME = "Canvas";
@@ -14,7 +14,7 @@ export const FIRST_SHEET_NAME = "Canvas";
 /** What the first board is called until someone renames it. */
 export const FIRST_BOARD_NAME = "Board";
 
-export type BoardRow = typeof canvasBoard.$inferSelect;
+export type { BoardRow };
 
 /** Runners from this version on keep sheets (`DocRef.sheet`, `doc.archive`). An older one would open the workspace canvas instead. */
 export const MIN_SHEETS_VERSION = "0.11.0";

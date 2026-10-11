@@ -98,12 +98,14 @@ and `ctr:<workspaceId>:<slug>` for a project's canvas (`docIds` and
 **Sheets.** A workspace canvas has tabs: the first sheet is the canvas it
 always had (no row, no migration); every other sheet is a `canvas_sheet` row
 and a document of its own, kept by the runner under `~/sheets/<id>/`. A
-document is synced to its subscribers whole, so a sheet restricted to some
-people (`access = restricted`, the list in `canvas_sheet_member`) is a
-separate document: the hub subscribes only people `sheetAccess` lets in
+document is synced to its subscribers whole, and each sheet is a separate
+document. Who may open is set on the board, never on a tab: a board
+restricted to some people (`canvas_board.access = restricted`, the list in
+`canvas_board_member`; never the first board) closes every sheet of it, and
+the hub subscribes only people `sheetAccess` lets in
 (`apps/api/src/lib/workspace-scope.ts`: workspace owners always; everyone
-else needs a row, and gets the lower of their workspace role and their sheet
-role), `DocRooms.recheck` drops or downgrades whoever has it open when that
+else needs a row for the sheet's board, and gets the lower of their
+workspace role and their board role), `DocRooms.recheck` drops or downgrades whoever has it open when that
 changes, and `GET /v1/workspaces/{ws}/sheets` lists only what the caller may
 see. A block shown on another sheet is a `mirror` block there: its own place
 and size, its content read live from `source` (the source block in its own
