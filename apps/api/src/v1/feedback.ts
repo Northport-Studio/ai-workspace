@@ -1,12 +1,13 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { Feedback, FeedbackBody } from "@yard/shared/contract";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { chat, chatMessage, container, feedback, orgMember, user } from "../db/schema/index.ts";
+import { chat, chatMessage, container, feedback, feedbackEntry, orgMember, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 import { storeFeedback } from "../lib/feedback.ts";
+import { connectedWorkspace, madeOf } from "../lib/feedback-inbox.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["feedback"];
@@ -75,9 +76,15 @@ export function registerFeedbackRoutes(v1: App, deps: AppDeps): void {
 			.where(archived === "true" ? isNotNull(feedback.archivedAt) : isNull(feedback.archivedAt))
 			.orderBy(desc(archived === "true" ? feedback.archivedAt : feedback.createdAt))
 			.limit(500);
+		// With a workspace connected, each item names its copy there and what was made from it.
+		const ws = await connectedWorkspace(deps);
+		const ids = rows.map(({ f }) => f.id);
+		const copies = ws && ids.length ? await db.select({ id: feedbackEntry.id, feedbackId: feedbackEntry.feedbackId, made: feedbackEntry.made }).from(feedbackEntry).where(and(eq(feedbackEntry.workspaceId, ws.id), inArray(feedbackEntry.feedbackId, ids))) : [];
+		const made = await madeOf(deps, copies);
+		const entries = new Map(copies.map((copy) => [copy.feedbackId, { id: copy.id, made: made.get(copy.id) ?? [] }]));
 		return c.json(
 			{
-				feedback: rows.map(({ f, author }) => ({ id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, status: f.status, archivedAt: f.archivedAt?.toISOString() ?? null, context: f.context ?? null, createdAt: f.createdAt.toISOString() })),
+				feedback: rows.map(({ f, author }) => ({ entry: entries.get(f.id) ?? null, id: f.id, kind: f.kind, title: f.title, body: f.body, author: author?.id ? author : null, workspaceId: f.workspaceId, chatId: f.chatId, messageId: f.messageId, status: f.status, archivedAt: f.archivedAt?.toISOString() ?? null, context: f.context ?? null, createdAt: f.createdAt.toISOString() })),
 			},
 			200,
 		);

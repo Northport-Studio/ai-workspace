@@ -461,6 +461,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/feedback": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/feedback": { policy: "ws.edit", body: { title: "Export to CSV" } },
 	"PATCH /v1/feedback-entries/{id}": { policy: "ws.edit", body: { status: "seen" } },
+	"POST /v1/feedback-entries/{id}/links": { policy: "ws.edit", body: { kind: "prototype", id: "blk_prototype", title: "Bulk download" } },
 	"DELETE /v1/feedback-entries/{id}": { policy: "ws.edit", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/feedback/settings": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/feedback/form": { policy: "ws.edit", body: { title: "Tell us what you think" } },

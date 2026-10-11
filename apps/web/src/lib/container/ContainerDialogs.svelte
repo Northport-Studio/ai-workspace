@@ -5,6 +5,7 @@
 	 */
 	import { goto } from "$app/navigation";
 	import { Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, Modal } from "@yard/shared/ui";
+	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { closeBody } from "./close-dialog.ts";
@@ -38,6 +39,9 @@
 		const source = session.specRequest?.fromChat;
 		if (source) session.specCreated(source, container);
 		const fromBlock = !!session.specRequest?.specBlock;
+		// Made from feedback entries: each lists the project.
+		const entryIds = session.specRequest?.feedbackEntryIds ?? [];
+		if (entryIds.length) void recordFeedbackLinks(entryIds, { kind: "project", id: container.id }).then((ok) => ok || session.toast(`The project was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error"));
 		session.specRequest = null;
 		if (fromBlock && container.flow === "direct") {
 			// "Start work" on a spec block: the board stays open, and the block shows the project's status and opens it.
@@ -105,7 +109,7 @@
 </script>
 
 {#if session.specRequest && containers}
-	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} specBlock={session.specRequest.specBlock} brief={session.specRequest.brief} oncreated={created} onclose={() => (session.specRequest = null)} />
+	<CreateSpecDialog {session} blocks={session.specRequest.blocks} fromChat={session.specRequest.fromChat} from={session.specRequest.from} sheetId={session.specRequest.sheetId ?? null} linked={session.specRequest.linked} flow={session.specRequest.flow} initialInstructions={session.specRequest.instructions} initialRepos={session.specRequest.repos} initialAttachments={session.specRequest.attachments} source={session.specRequest.source} specBlock={session.specRequest.specBlock} brief={session.specRequest.brief} contextLabel={session.specRequest.feedbackEntryIds?.length ? "Context for this feedback" : undefined} oncreated={created} onclose={() => (session.specRequest = null)} />
 {/if}
 
 {#if session.takeFilesRequest && containers}

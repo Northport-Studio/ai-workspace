@@ -13,6 +13,7 @@ covers:
   - apps/api/src/db/schema/feedback.ts
   - packages/shared/src/contract/feedback.ts
   - apps/web/src/lib/feedback/inbox.svelte.ts
+  - apps/web/src/lib/feedback/made.ts
   - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/feedback/**
 ---
 
@@ -28,8 +29,8 @@ itself, see [feedback](feedback.md).
 ## Open it
 
 In a workspace, choose **Feedback** in the sidebar. Everyone who can open
-the workspace can read the entries. Marking, archiving, deleting and the
-setup need edit access.
+the workspace can read the entries. Marking, archiving, deleting, making
+something from an entry and the setup need edit access.
 
 ## Work through the inbox
 
@@ -43,6 +44,63 @@ when, and the page it was sent from when that is known.
   **Unarchive** brings it back.
 - **Delete** removes it for everyone in the workspace. This cannot be
   undone.
+
+## Make something from an entry {#actions}
+
+Each entry has three buttons that turn it into work. Nothing is made on
+the first click: each opens a step where you check the request and choose
+what the agent should read.
+
+| Button | What opens | What it makes |
+| --- | --- | --- |
+| **Prototype** | The context picker, with the request above the boards | A [prototype](prototypes.md) block on a board |
+| **Write spec** | The project dialog on **Spec first** | A [project](projects-and-specs.md) whose agent drafts spec.md and waits for you |
+| **Start work** | The project dialog on **Start right away** | A project whose agent starts on it at once |
+
+The request is filled in from the entry: its title, its text, then one
+line saying who sent it, its kind and the page it was sent from. The
+sender's email address is only put in when they gave no name. A report
+about the environment adds the runner's details. Change the text as you
+like before you confirm.
+
+- In the project dialog, **Edit context** adds blocks from any board and
+  tab. You also choose the repositories, attach files, pick the model and
+  can still switch between **Spec first** and **Start right away**.
+  **Cancel** makes nothing.
+- For a prototype, select the blocks it should be made from and choose
+  **Build prototype**. It is made on the tab most of those blocks are on
+  and joined to the ones on that tab; with none selected, on the first
+  tab of the first board.
+
+Your pinned blocks go along, as with every request.
+
+The entry then lists what was made from it, with who made it and when:
+**Project: Export over 10 MB**, **Prototype on Board 1**. Each is a link
+to the project or to the block on its board. Something deleted since is
+listed as removed. An entry that was **New** becomes **Seen**; it is
+never marked done or archived for you. The buttons stay, so an entry can
+lead to a prototype first and a project after.
+
+## Make one thing from several entries {#several}
+
+When several entries ask for the same thing, or belong in one piece of
+work, tick the checkbox in front of each. A bar appears under the list
+with the number selected and the same three buttons: **Prototype**,
+**Write spec** and **Start work**. Each opens the same step as on a single
+entry, for all the selected entries together, and makes one prototype or
+one project.
+
+The request starts with a line saying how many entries it holds, then
+lists them, numbered in the order of the list, each as it would read
+alone. When the entries are too long to fit together, their texts are
+shortened evenly; the titles and the sender lines stay. A prototype's
+request holds 2,000 characters, a project's 20,000. Change the text as
+you like before you confirm.
+
+Every selected entry then lists what was made, and each that was **New**
+becomes **Seen**. **Clear** unticks them all. The selection is for the
+list you are looking at: it is dropped when you switch between **Inbox**
+and **Archived**.
 
 ## The hosted form
 
@@ -102,14 +160,24 @@ agent's suggestion card or `yard feedback` goes to the admin inbox. An
 instance admin can have it arrive in a workspace as well, and work on it
 there next to the feedback from their own form and API.
 
-1. Open the Feedback page of the workspace it should go to. You need edit
-   access to it.
-2. Next to **Yard's in-app feedback**, choose **Connect** and confirm.
+1. Open **Admin**, then **Feedback**.
+2. Under **Also send to a workspace**, choose the workspace it should go
+   to. The list has the workspaces you have edit access to.
+3. Choose **Connect** and confirm.
+
+Only instance admins see this setting. A workspace's own Feedback page
+does not show or change it.
 
 From then on every new item also arrives in that workspace, labelled
 **Yard app**, with the sender's name and email address, the page, and the
 runner's details when it has them. What is in the admin inbox at that
 moment is brought along; what is archived there stays there.
+
+In the admin inbox, each item then has **Open in workspace**, which opens
+the workspace's Feedback page at that entry. Projects and prototypes are
+made there, with the [buttons on the entry](#actions); the admin inbox
+lists what was made from an item as links, so you see it is being worked
+on.
 
 An item has one state: marking or archiving it in the workspace does the
 same in the admin inbox, and the other way round. Deleting the entry in
@@ -117,5 +185,5 @@ the workspace leaves the item in the admin inbox.
 
 Everyone who can open the workspace can read these entries, so choose a
 workspace whose members may see who sent what. Only one workspace is
-connected at a time: connecting another moves it. **Disconnect** stops new
-items arriving; the entries already there stay.
+connected at a time: choosing another and **Move here** moves it.
+**Disconnect** stops new items arriving; the entries already there stay.

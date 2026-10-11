@@ -219,23 +219,23 @@ export class PrototypeBlocks {
 	}
 
 	/** The request field's "Build prototype": the same as filling the form and pressing "Make the prototype". */
-	async request(what: string, blockIds: string[]): Promise<void> {
-		if (this.canvas.readOnly) return this.canvas.refused();
+	async request(what: string, blockIds: string[]): Promise<{ id: string; title: string } | null> {
+		if (this.canvas.readOnly) return (this.canvas.refused(), null);
 		const links = blockIds.flatMap((id) => this.canvas.byId.get(id) ?? []).filter((block) => isContextual(block) && block.type !== "prototype");
 		this.form = { at: undefined, links: links.map((block) => block.id), what, from: "", phone: false, busy: false, error: null };
-		await this.submit();
+		return this.submit();
 	}
 
 	/**
 	 * "Make the prototype": the block appears at once, working, connected by thin lines to what it is made from; then
 	 * its own chat gets the request as its first message.
 	 */
-	async submit(): Promise<void> {
+	async submit(): Promise<{ id: string; title: string } | null> {
 		const form = this.form;
 		const canvas = this.canvas;
-		if (!form || form.busy) return;
+		if (!form || form.busy) return null;
 		const what = form.what.trim();
-		if (what.length < 3) return;
+		if (what.length < 3) return null;
 		const links = form.links.flatMap((id) => canvas.byId.get(id) ?? []);
 		const w = DEFAULT_WIDTH.prototype;
 		const measure = (block: Block) => canvas.rectOf(block).h;
@@ -253,12 +253,13 @@ export class PrototypeBlocks {
 			// From the prototype, so the lines are drawn thin: "this is about that".
 			for (const other of links) connectBlocks(doc, id, other.id, { by, byId }, origin);
 		}, "add prototype");
-		if (!made) return;
+		if (!made) return null;
 		this.form = null;
 		canvas.select([id]);
 		canvas.revealBlock(id);
 		const text = prototypeRequestMessage({ what, from, phone: form.phone, blocks: links.map((block) => canvas.titleOf(block) || "Untitled") });
 		await this.#ask(made, text, links.map((block) => block.id));
+		return { id, title };
 	}
 
 	/** "Ask again" on a prototype whose first round never arrived: the same request, sent again. */

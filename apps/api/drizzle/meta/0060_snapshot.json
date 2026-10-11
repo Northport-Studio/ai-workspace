@@ -1,5 +1,5 @@
 {
-  "id": "1d47f55e-9e0f-4f28-a978-a4c17f2095d8",
+  "id": "aa02f58b-2422-49ec-9311-c953a48e8249",
   "prevId": "5da98acf-5fad-452d-8dce-21a9ff8dbf97",
   "version": "7",
   "dialect": "postgresql",
@@ -8355,151 +8355,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.test_run_result": {
-      "name": "test_run_result",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "container_id": {
-          "name": "container_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "repo": {
-          "name": "repo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "command": {
-          "name": "command",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "finished": {
-          "name": "finished",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "run": {
-          "name": "run",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "test_run_result_command_idx": {
-          "name": "test_run_result_command_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "repo",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "command",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "test_run_result_container_idx": {
-          "name": "test_run_result_container_idx",
-          "columns": [
-            {
-              "expression": "container_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ended_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "test_run_result_workspace_id_workspace_id_fk": {
-          "name": "test_run_result_workspace_id_workspace_id_fk",
-          "tableFrom": "test_run_result",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "test_run_result_container_id_container_id_fk": {
-          "name": "test_run_result_container_id_container_id_fk",
-          "tableFrom": "test_run_result",
-          "tableTo": "container",
-          "columnsFrom": [
-            "container_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.cron_execution": {
       "name": "cron_execution",
       "schema": "",
@@ -12253,6 +12108,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "made": {
+          "name": "made",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
         },
         "created_at": {
           "name": "created_at",

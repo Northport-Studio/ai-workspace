@@ -5,7 +5,7 @@
 	 * monitors, the stats). Right: the tabs of the chosen board and the tab as it is now, small and read-only; a click
 	 * picks a block and a drag draws a box around several. The foot lists what is in the context.
 	 */
-	import { untrack } from "svelte";
+	import { untrack, type Snippet } from "svelte";
 	import { docIds, isContextual, type Block } from "@yard/shared/canvas";
 	import { Button, Checkbox, DialogFooter, DialogHeader, Icon, IconButton, Modal, Spinner } from "@yard/shared/ui";
 	import CanvasBlock from "#lib/canvas/CanvasBlock.svelte";
@@ -30,11 +30,13 @@
 		/** The primary button's words for a count: "Use 4 blocks". */
 		confirm: (count: number) => string;
 		busy?: boolean;
+		/** Shown between the heading and the boards: what the blocks are picked for (the request a prototype is asked with). */
+		above?: Snippet;
 		onconfirm: (refs: ContextRef[]) => void;
 		onclose: () => void;
 	}
 
-	let { session, title, description = "Select the blocks the agent should read. Your pinned blocks are in by default.", initial, taken = [], takenLabel = "In project", confirm, busy = false, onconfirm, onclose }: Props = $props();
+	let { session, title, description = "Select the blocks the agent should read. Your pinned blocks are in by default.", initial, taken = [], takenLabel = "In project", confirm, busy = false, above, onconfirm, onclose }: Props = $props();
 
 	const sheets = $derived(session.sheets);
 	const boards = $derived(sheets?.boards ?? []);
@@ -126,6 +128,7 @@
 <Modal width={1080} height={660} sheet label={title} onclose={() => !busy && onclose()}>
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="context-picker">
 		<DialogHeader {title} {description} />
+		{#if above}<div class="flex-none px-5 pb-3" data-picker-above>{@render above()}</div>{/if}
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">
 			<nav aria-label="Where to pick from" class="flex w-[212px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line p-2 max-sm:max-h-[168px] max-sm:w-full max-sm:border-b max-sm:border-r-0" data-picker-places>
 				<h3 class="m-0 px-2 pb-1 pt-2 text-small font-semibold text-fg-muted">Boards</h3>

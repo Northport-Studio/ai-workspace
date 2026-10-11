@@ -1,9 +1,10 @@
 import { notFound, randomToken, RequestError, slugify } from "@yard/shared";
-import { FEEDBACK_SLUG_PATTERN, type CreateFeedbackEntryBody, type FeedbackConnection, type FeedbackEntry, type FeedbackForm, type FeedbackSource, type PublicFeedbackForm, type SaveFeedbackFormBody } from "@yard/shared/contract";
-import { and, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { FEEDBACK_SLUG_PATTERN, type AddFeedbackLinkBody, type CreateFeedbackEntryBody, type FeedbackConnection, type FeedbackEntry, type FeedbackLink, type FeedbackForm, type FeedbackSource, type PublicFeedbackForm, type SaveFeedbackFormBody } from "@yard/shared/contract";
+import { and, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.ts";
-import { feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, container, feedback, feedbackEntry, feedbackForm, org, setting, user, workspace } from "../db/schema/index.ts";
+import type { FeedbackMade } from "../db/schema/feedback.ts";
 import type { AppDeps } from "../deps.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { type Need, requireWorkspace, type WorkspaceScope } from "./workspace-scope.ts";
@@ -23,7 +24,40 @@ export const isValidFeedbackSlug = (slug: string): boolean => FEEDBACK_SLUG_PATT
 
 export const feedbackFormUrl = (apiUrl: string, slug: string): string => `${apiUrl}/feedback/${encodeURIComponent(slug)}`;
 
-export const entryDto = (row: EntryRow): FeedbackEntry => ({
+/**
+ * What was made from these entries, as it is now: a project by its current title and address, and `removed` for a
+ * project that was deleted or a prototype whose tab is gone. Answers one list per entry id.
+ */
+export async function madeOf(deps: Deps, rows: Pick<EntryRow, "id" | "made">[]): Promise<Map<string, FeedbackLink[]>> {
+	const all = rows.flatMap((row) => row.made);
+	const projectIds = [...new Set(all.filter((m) => m.kind === "project").map((m) => m.id))];
+	const sheetIds = [...new Set(all.flatMap((m) => (m.kind === "prototype" && m.sheetId ? [m.sheetId] : [])))];
+	const projects = new Map((projectIds.length ? await deps.db.select({ id: container.id, slug: container.slug, title: container.title }).from(container).where(inArray(container.id, projectIds)) : []).map((p) => [p.id, p]));
+	const sheets = new Set((sheetIds.length ? await deps.db.select({ id: canvasSheet.id }).from(canvasSheet).where(inArray(canvasSheet.id, sheetIds)) : []).map((s) => s.id));
+	const link = (m: FeedbackMade): FeedbackLink => {
+		const project = m.kind === "project" ? projects.get(m.id) : undefined;
+		return {
+			kind: m.kind,
+			id: m.id,
+			title: project?.title ?? m.title,
+			slug: project?.slug ?? null,
+			sheetId: m.kind === "prototype" ? (m.sheetId ?? null) : null,
+			board: m.kind === "prototype" ? (m.board ?? null) : null,
+			by: { id: m.byId, name: m.byName },
+			at: m.at,
+			removed: m.kind === "project" ? !project : !!m.sheetId && !sheets.has(m.sheetId),
+		};
+	};
+	return new Map(rows.map((row) => [row.id, row.made.map(link)]));
+}
+
+export const entryDtos = async (deps: Deps, rows: EntryRow[]): Promise<FeedbackEntry[]> => {
+	const made = await madeOf(deps, rows);
+	return rows.map((row) => entryShape(row, made.get(row.id) ?? []));
+};
+export const entryDto = async (deps: Deps, row: EntryRow): Promise<FeedbackEntry> => (await entryDtos(deps, [row]))[0]!;
+
+const entryShape = (row: EntryRow, made: FeedbackLink[]): FeedbackEntry => ({
 	id: row.id,
 	source: row.source,
 	kind: row.kind,
@@ -35,6 +69,7 @@ export const entryDto = (row: EntryRow): FeedbackEntry => ({
 	status: row.status,
 	archivedAt: row.archivedAt?.toISOString() ?? null,
 	context: row.context ?? null,
+	made,
 	createdAt: row.createdAt.toISOString(),
 });
 
@@ -64,7 +99,7 @@ export async function listEntries(deps: Deps, workspaceId: string, archived: boo
 		.orderBy(desc(archived ? feedbackEntry.archivedAt : feedbackEntry.createdAt))
 		.limit(500);
 	const n = async (where: ReturnType<typeof isNull>) => (await db.select({ n: count() }).from(feedbackEntry).where(and(eq(feedbackEntry.workspaceId, workspaceId), where)))[0]?.n ?? 0;
-	return { entries: rows.map(entryDto), inbox: await n(isNull(feedbackEntry.archivedAt)), archived: await n(isNotNull(feedbackEntry.archivedAt)) };
+	return { entries: await entryDtos(deps, rows), inbox: await n(isNull(feedbackEntry.archivedAt)), archived: await n(isNotNull(feedbackEntry.archivedAt)) };
 }
 
 export async function addEntry(deps: Deps, ws: { id: string; orgId: string }, source: FeedbackSource, body: CreateFeedbackEntryBody): Promise<EntryRow> {
@@ -81,6 +116,38 @@ export async function updateEntry(deps: Deps, row: EntryRow, change: { status?: 
 	const [next] = await deps.db.update(feedbackEntry).set(set).where(eq(feedbackEntry.id, row.id)).returning();
 	if (row.feedbackId) await deps.db.update(feedback).set(set).where(eq(feedback.id, row.feedbackId));
 	return next!;
+}
+
+/** How many things an entry lists as made from it; the oldest are dropped past this. */
+const MADE_MAX = 50;
+
+/**
+ * Records a project or a prototype block made from an entry, and marks a new entry seen: someone has read it. The
+ * project must be one of the entry's workspace, the prototype's tab too. Naming the same thing twice keeps one.
+ */
+export async function addEntryLink(deps: Deps, row: EntryRow, body: AddFeedbackLinkBody, by: { id: string; name: string }): Promise<EntryRow> {
+	const { db } = deps;
+	let made: FeedbackMade;
+	if (body.kind === "project") {
+		const [project] = await db.select({ id: container.id, title: container.title }).from(container).where(and(eq(container.id, body.id), eq(container.workspaceId, row.workspaceId)));
+		if (!project) throw notFound("container_not_found");
+		made = { kind: "project", id: project.id, title: project.title, byId: by.id, byName: by.name, at: new Date().toISOString() };
+	} else {
+		// The first tab has no row of its own: it is the first board's.
+		const [place] = body.sheetId
+			? await db.select({ board: canvasBoard.name }).from(canvasSheet).leftJoin(canvasBoard, eq(canvasBoard.id, canvasSheet.boardId)).where(and(eq(canvasSheet.id, body.sheetId), eq(canvasSheet.workspaceId, row.workspaceId)))
+			: await db.select({ board: canvasBoard.name }).from(canvasBoard).where(and(eq(canvasBoard.workspaceId, row.workspaceId), eq(canvasBoard.first, true)));
+		if (body.sheetId && !place) throw notFound("sheet_not_found");
+		made = { kind: "prototype", id: body.id, title: body.title || "Prototype", sheetId: body.sheetId, board: place?.board ?? null, byId: by.id, byName: by.name, at: new Date().toISOString() };
+	}
+	if (row.made.some((m) => m.kind === made.kind && m.id === made.id)) return row;
+	// Appended in one statement, so two people acting on the same entry both stay on the list.
+	const [next] = await db
+		.update(feedbackEntry)
+		.set({ made: sql`(select coalesce(jsonb_agg(m.v order by m.n), '[]'::jsonb) from (select v, n from jsonb_array_elements(${feedbackEntry.made} || ${JSON.stringify([made])}::jsonb) with ordinality as e(v, n) order by n desc limit ${MADE_MAX}) m)` })
+		.where(eq(feedbackEntry.id, row.id))
+		.returning();
+	return next!.status === "new" ? updateEntry(deps, next!, { status: "seen" }) : next!;
 }
 
 /** The other direction: an instance admin marked the in-app feedback in the admin inbox. */

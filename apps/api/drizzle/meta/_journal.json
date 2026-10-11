@@ -425,8 +425,15 @@
     {
       "idx": 60,
       "version": "7",
+      "when": 1791732577692,
+      "tag": "0060_fuzzy_archangel",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
       "when": 1791737358698,
-      "tag": "0060_blushing_bloodaxe",
+      "tag": "0061_blushing_bloodaxe",
       "breakpoints": true
     }
   ]

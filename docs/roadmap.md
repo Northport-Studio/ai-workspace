@@ -228,8 +228,15 @@ The sidebar of places, Home with the request field, the context picker, investig
   that arrives meanwhile shows after a reload. It needs a workspace event on `addEntry`, and a count on the
   sidebar's Feedback entry.
 - **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
-- **From an entry to work.** "Make a project from this" and "Put on the board" for an entry, and entries as chat
-  context for the workspace agent.
+- **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
+  board" (the entry as a block), entries as chat context for the workspace agent, acting on several entries at
+  once, and telling the sender what became of their feedback.
+- **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
+  (a prototype block is only connected to blocks of its own tab). Say so in the picker, or link them as context.
+- **A link added while the page is open.** The entry's "made from it" list is read with the inbox: after making a
+  project and coming back with the browser's Back button, the list shows it only once the page is read again.
+- **The admin inbox's "Open in workspace" for an admin who is not in that workspace** answers the workspace's
+  "not found" page. Hide the link, or say why.
 - **Search, and a filter by source, kind and state.** The list shows the newest 500.
 - **More than one form per workspace, and fields of your own** (a choice, a rating, a file). One form with fixed
   fields today.
@@ -660,7 +667,8 @@ each with the command to run.
 
 ### Round of 2026-10-11 — a workspace's feedback
 
-- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: open a workspace's Feedback page, choose **Connect** next to "Yard's in-app feedback" and confirm; the toast says how many were brought along and they are in the inbox labelled "Yard app". Send one with the Feedback button: it is in both. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. `/admin/feedback` names the workspace with a link. Covered by `feedback-inbox.test.ts` on the API; the page's row is only captured with demo answers (`bun run capture --stack --target workspace-feedback`).
+- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: under "Also send to a workspace", choose another workspace while one is connected and **Move here**: the dialog says it stops arriving in the old one, and new items arrive only in the new one. Send one with the Feedback button: it is in both inboxes. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. Connect, the toast, "Open in workspace", Move here and Disconnect are covered by `e2e/feedback.test.ts` (`feedback-admin`); what a move does to the old workspace's entries is covered on the API by `feedback-inbox.test.ts`.
+- **An entry's actions with a real agent.** On the workspace Feedback page, **Write spec** and **Start work** on an entry with a repository ticked and a model chosen: the agent's first message is the entry's text, and the entry lists the project. **Prototype** with blocks from two tabs: the block is made on the tab with most of them. `e2e/feedback.test.ts` (`feedback-actions`) covers the dialogs, the links and New becoming Seen with the scripted agent.
 - **The hosted form on a deployed API.** Open a published form's link on a phone and in dark mode, send with an invalid email address (the form comes back with what was typed), then send eleven times from one address: the eleventh says "Too many messages from here". Behind a proxy, check the limit counts the visitor's address, not the proxy's.
 
 ### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure

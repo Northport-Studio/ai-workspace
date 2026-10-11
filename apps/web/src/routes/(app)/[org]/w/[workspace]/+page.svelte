@@ -12,6 +12,7 @@
 	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
 	import { investigationOf } from "#lib/workspace/investigations.ts";
 	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
+	import { recordFeedbackLinks } from "#lib/feedback/made.ts";
 	import { hotkeys } from "#lib/hotkeys.svelte.ts";
 	import { RequestDraft, selectionRefs } from "#lib/workspace/request.svelte.ts";
 	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
@@ -208,9 +209,16 @@
 		const state = canvas;
 		const wanted = session.prototypeRequest;
 		if (!wanted || !state || state.sync !== "synced") return;
+		// Asked for from another page with blocks to link: the tab's blocks have to be here first, or the lines are lost.
+		if (wanted.links.length > 0 && state.blocks.length === 0) return;
 		untrack(() => {
 			session.prototypeRequest = null;
-			void state.prototypes.request(wanted.what, wanted.links);
+			const sheetId = session.sheetId;
+			void state.prototypes.request(wanted.what, wanted.links).then(async (made) => {
+				// Asked for from feedback entries: each lists the block.
+				const entryIds = wanted.feedbackEntryIds ?? [];
+				if (made && entryIds.length && !(await recordFeedbackLinks(entryIds, { kind: "prototype", id: made.id, sheetId, title: made.title }))) session.toast(`The prototype was made, but the feedback ${entryIds.length > 1 ? "entries" : "entry"} could not be told about it.`, "error");
+			});
 		});
 	});
 
