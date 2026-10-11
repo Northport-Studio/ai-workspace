@@ -4,7 +4,8 @@
  * can see the workspace; the `Public*` and `Submit*` shapes are what anyone may read about and send to a published form.
  */
 import { z } from "zod";
-import { FeedbackContext } from "./agent.ts";
+import { BlockId } from "../canvas/model.ts";
+import { FeedbackContext, FeedbackLink } from "./agent.ts";
 
 export const FeedbackKind = z.enum(["feature", "bug", "other"]).meta({ id: "FeedbackKind" });
 export type FeedbackKind = z.infer<typeof FeedbackKind>;
@@ -38,6 +39,8 @@ export const FeedbackEntry = z
 		archivedAt: z.string().nullable(),
 		/** In-app feedback only: the app version, window size, and for environment reports the runner. */
 		context: FeedbackContext.nullable(),
+		/** What was made from it: projects and prototype blocks, oldest first. */
+		made: z.array(FeedbackLink),
 		createdAt: z.string(),
 	})
 	.meta({ id: "FeedbackEntry" });
@@ -62,6 +65,18 @@ export const PatchFeedbackEntryBody = z
 	.object({ status: FeedbackStatus.optional(), archived: z.boolean().optional() })
 	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
 	.meta({ id: "PatchFeedbackEntryBody" });
+
+/**
+ * What `POST /v1/feedback-entries/{id}/links` takes, after something was made from the entry: a project of the
+ * workspace (`id`), or a prototype block (`id`, the tab it is on and what it is called).
+ */
+export const AddFeedbackLinkBody = z
+	.discriminatedUnion("kind", [
+		z.object({ kind: z.literal("project"), id: z.string().max(64) }),
+		z.object({ kind: z.literal("prototype"), id: BlockId, sheetId: z.string().max(40).nullable().default(null), title: Text(140).default("") }),
+	])
+	.meta({ id: "AddFeedbackLinkBody" });
+export type AddFeedbackLinkBody = z.infer<typeof AddFeedbackLinkBody>;
 
 export const FeedbackForm = z
 	.object({

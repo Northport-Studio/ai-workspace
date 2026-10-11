@@ -421,6 +421,13 @@
       "when": 1791730147477,
       "tag": "0059_watery_havok",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1791732577692,
+      "tag": "0060_fuzzy_archangel",
+      "breakpoints": true
     }
   ]
 }

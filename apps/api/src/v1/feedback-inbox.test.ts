@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { feedback, feedbackEntry, user, workspace } from "../db/schema/index.ts";
+import { container, feedback, feedbackEntry, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -48,6 +48,35 @@ describe("entries", () => {
 		const archived = await json<{ entries: { id: string; status: string; email: string }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback?archived=true`));
 		expect(archived.entries).toMatchObject([{ id: made.id, status: "done", email: "sam@customer.example" }]);
 		expect((await alex.delete(`/v1/feedback-entries/${made.id}`)).status).toBe(200);
+	});
+});
+
+describe("what was made from an entry", () => {
+	test("a project and a prototype are kept on the entry, a new entry becomes seen, and nothing of another workspace is linked", async () => {
+		const { db } = t.deps;
+		const entry = await json<{ id: string; status: string; made: unknown[] }>(await alex.post(`/v1/workspaces/${wsId}/feedback`, { kind: "feature", title: "Keep folder structure when exporting" }));
+		expect(entry).toMatchObject({ status: "new", made: [] });
+		const [project] = await db.insert(container).values({ workspaceId: wsId, slug: "keep-folders", title: "Keep folders", instructions: "", status: "draft", createdBy: alex.id }).returning();
+		const [foreign] = await db.insert(container).values({ workspaceId: elsewhereWs, slug: "side-work", title: "Side work", instructions: "", status: "draft", createdBy: outsider.id }).returning();
+
+		expect((await outsider.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "project", id: project!.id })).status).toBe(404);
+		expect((await json(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "project", id: foreign!.id }))).code).toBe("container_not_found");
+		expect((await json(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "prototype", id: "blk_proto", sheetId: "sht_00000000000000000000000000" }))).code).toBe("sheet_not_found");
+
+		const first = await json<{ status: string; made: { kind: string; title: string; by: { name: string } }[] }>(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "prototype", id: "blk_proto", title: "Folder export" }));
+		expect(first).toMatchObject({ status: "seen", made: [{ kind: "prototype", title: "Folder export", sheetId: null, removed: false, by: { name: "Alex Kim" } }] });
+		// Done stays done, and the same thing is listed once.
+		await alex.patch(`/v1/feedback-entries/${entry.id}`, { status: "done" });
+		await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "project", id: project!.id });
+		const again = await json<{ status: string; made: { kind: string }[] }>(await alex.post(`/v1/feedback-entries/${entry.id}/links`, { kind: "project", id: project!.id }));
+		expect(again.status).toBe("done");
+		expect(again.made.map((m) => m.kind)).toEqual(["prototype", "project"]);
+
+		// A deleted project stays on the list, as removed.
+		await db.delete(container).where(eq(container.id, project!.id));
+		const listed = await json<{ entries: { id: string; made: { kind: string; title: string; removed: boolean }[] }[] }>(await alex.get(`/v1/workspaces/${wsId}/feedback`));
+		expect(listed.entries.find((e) => e.id === entry.id)!.made).toMatchObject([{ kind: "prototype", removed: false }, { kind: "project", title: "Keep folders", removed: true }]);
+		await alex.delete(`/v1/feedback-entries/${entry.id}`);
 	});
 });
 
@@ -138,7 +167,16 @@ describe("Yard's in-app feedback, connected to a workspace", () => {
 		const [entry] = await db.select().from(feedbackEntry).where(eq(feedbackEntry.id, mirrored.id));
 		expect(entry).toMatchObject({ status: "seen", archivedAt: null });
 
+		// What is made from the entry in the workspace is listed on it there and, read only, in the admin inbox.
+		const [project] = await db.insert(container).values({ workspaceId: wsId, slug: "after-connecting", title: "Sent after connecting", instructions: "", status: "draft", createdBy: alex.id }).returning();
+		const linked = await json<{ made: { kind: string; id: string; slug: string; removed: boolean }[] }>(await alex.post(`/v1/feedback-entries/${mirrored.id}/links`, { kind: "project", id: project!.id }));
+		expect(linked.made).toMatchObject([{ kind: "project", id: project!.id, slug: "after-connecting", removed: false }]);
+		const inAdmin = await json<{ feedback: { id: string; entry: { id: string; made: { id: string }[] } | null }[] }>(await alex.get("/v1/admin/feedback"));
+		expect(inAdmin.feedback.find((f) => f.id === after)!.entry).toMatchObject({ id: mirrored.id, made: [{ id: project!.id }] });
+		expect(inAdmin.feedback.find((f) => f.id === before)!.entry!.made).toEqual([]);
+
 		await alex.put("/v1/admin/feedback/connection", { workspaceId: null });
+		expect((await json<{ feedback: { entry: unknown }[] }>(await alex.get("/v1/admin/feedback"))).feedback.every((f) => f.entry === null)).toBe(true);
 		await outsider.post("/v1/feedback", { kind: "other", title: "Sent after disconnecting" });
 		expect(await db.select().from(feedbackEntry).where(eq(feedbackEntry.source, "yard"))).toHaveLength(2);
 	});

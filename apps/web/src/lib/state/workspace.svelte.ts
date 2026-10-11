@@ -113,6 +113,8 @@ export interface SpecRequest {
 	specBlock?: { id: string; title: string };
 	/** "Start work" on a selection of the board: the dialog asks for one line of instructions; the rest is filled in and folded away. */
 	brief?: boolean;
+	/** "Write spec" or "Start work" on a feedback entry: the entry then lists the project that was made. */
+	feedbackEntryId?: string;
 }
 
 /** Where in a chat a project was proposed: a message and the index of its spec action. */
@@ -224,7 +226,7 @@ export class WorkspaceSession {
 	/** The page on screen has its chat as part of it (`PageWithChat`): how the frame draws the chat. Null on other pages. */
 	chatPin = $state.raw<ChatPin | null>(null);
 	/** A prototype asked for with the request field: made on the open tab (from Home, on the first tab once it is open). */
-	prototypeRequest = $state.raw<{ what: string; links: string[] } | null>(null);
+	prototypeRequest = $state.raw<{ what: string; links: string[]; /** The feedback entry it was asked for from: the entry then lists the block. */ feedbackEntryId?: string } | null>(null);
 	/**
 	 * "Draft monitors" on Quick start: the dialog that drafts monitors from the repositories onto the first board.
 	 * Set by whoever owns that dialog; while absent, Quick start links to the Monitors page instead.
