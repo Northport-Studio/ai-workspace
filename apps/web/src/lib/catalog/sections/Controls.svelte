@@ -449,6 +449,8 @@
 		<StageTracker stages={STAGES} current={stage} />
 		<Button variant="secondary" size="sm" onclick={() => (stage = (stage + 1) % 4)}>Advance</Button>
 	</div>
+	<!-- As bars across a page: where a project is, under its name. -->
+	<div class="w-full max-w-[640px]"><StageTracker variant="bars" stages={["Spec", "Work", "Review", "Merged"]} current={stage} /></div>
 </Demo>
 
 <Demo name="EmptyState" note="dashed hint; optional title and action; page size on organization pages" surface="deep">

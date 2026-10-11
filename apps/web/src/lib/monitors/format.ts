@@ -75,6 +75,26 @@ export function scheduleLabel(schedule: string | null | undefined): string {
 	return `Every ${n} ${many}`;
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/**
+ * A schedule inside a sentence: `1m` → "every minute", `5m` → "every 5 minutes", `1h` → "every hour", `0 3 * * *` →
+ * "every day at 03:00", `0 8 * * 1` → "every Monday at 08:00"; another cron expression as it is; none → "on demand".
+ */
+export function schedulePhrase(schedule: string | null | undefined): string {
+	const text = schedule?.trim();
+	if (!text) return "on demand";
+	const simple = /^(\d+)\s*([smhd])$/.exec(text);
+	if (simple) {
+		const n = Number(simple[1]);
+		const unit = { s: "second", m: "minute", h: "hour", d: "day" }[simple[2]!]!;
+		return n === 1 ? `every ${unit}` : `every ${n} ${unit}s`;
+	}
+	const cron = /^(\d{1,2}) (\d{1,2}) \* \* (\*|[0-7])$/.exec(text);
+	if (cron) return `every ${cron[3] === "*" ? "day" : WEEKDAYS[Number(cron[3])]} at ${cron[2]!.padStart(2, "0")}:${cron[1]!.padStart(2, "0")}`;
+	return `on ${text}`;
+}
+
 /** The schedules the editor offers; anything else (a cron expression) can be typed. */
 export const SCHEDULES: { value: string; label: string }[] = [
 	{ value: "", label: "On demand" },

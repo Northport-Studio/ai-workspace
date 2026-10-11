@@ -1,4 +1,7 @@
 <script lang="ts">
+	import type { ChatPin } from "./chat-pin.ts";
+	import { homeRequest } from "#lib/workspace/home.svelte.ts";
+	import { selectionRefs } from "#lib/workspace/request.svelte.ts";
 	import { onMount, untrack } from "svelte";
 	import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -39,9 +42,13 @@
 		ontogglefull?: () => void;
 		/** Where the person is, as the context line says it after "Context: " ("this project", "pinned, and what you select"). */
 		place?: string;
+		/** The page has this chat as part of it: its own title, and (as a column) no way to put it away. */
+		pin?: ChatPin | null;
+		/** A fixed column of the page: there is no minimise button. */
+		fixed?: boolean;
 	}
 
-	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place }: Props = $props();
+	let { session, onminimise, shortcut, sheet = false, headless = false, expanded = false, ontogglefull, place, pin = null, fixed = false }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const scope = $derived(session.chatScope);
@@ -150,7 +157,7 @@
 					const found = session.chatScope ? session.containerState?.byId(session.chatScope.containerId) : null;
 					return found ? { id: found.id, slug: found.slug, title: found.title } : null;
 				},
-				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void openSettings("apps")),
+				openApps: (project) => (project ? session.openContainer(project.id, project.slug, "apps") : void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/apps`)),
 				monitorsBase: () => `/${session.orgSlug}/w/${session.workspace?.slug ?? ""}/monitors`,
 				navigate: (href) => void goto(href),
 			}),
@@ -208,7 +215,8 @@
 	// The canvas selection is the chat's context. A page change empties the selection (its canvas goes away);
 	// that is not the person deselecting, so the chips of each chat stay until the selection changes again.
 	let navigating = false;
-	let keepOnEmpty = false;
+	// True from the start: a column that is drawn anew (a page with its own chat was left) finds the selection empty too.
+	let keepOnEmpty = true;
 	beforeNavigate(() => {
 		navigating = true;
 	});
@@ -230,7 +238,9 @@
 	// directory: the container's (with its worktrees), or the workspace home.
 	const scopeContainer = $derived(scope ? (session.containerState?.byId(scope.containerId) ?? null) : null);
 	// A container chat without its container (deleted, or not loaded yet) has no directory to look in.
-	const files = $derived(scope && !scopeContainer ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
+	// Nor has one the runner is still setting up: its directory and worktrees are asked for once its agent is at work.
+	const scopeReady = $derived(!scopeContainer || scopeContainer.status !== "creating" || scopeContainer.agentState === "running" || scopeContainer.agentState === "awaiting_input");
+	const files = $derived(scope && (!scopeContainer || !scopeReady) ? null : chatFilesOf(workspace.id, scopeContainer?.slug ?? null));
 	const worktrees = $derived((scopeContainer?.repos ?? []).filter((repo) => repo.mode === "worktree" && !repo.worktreeRemoved).map((repo) => repo.slug).join("\n"));
 	$effect(() => {
 		const current = files;
@@ -342,7 +352,9 @@
 
 	const intro = $derived(
 		log
-			? `The agent of "${log.title}". It works on this block only. What it does shows here.`
+			? log.kind === "investigation"
+				? "This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here."
+				: `The agent of "${log.title}". It works on this block only. What it does shows here.`
 			: scope
 			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
 			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",
@@ -375,6 +387,7 @@
 	const canClear = $derived(canAct && !!chat?.mine);
 
 	function removeChip(id: string) {
+		if (pin?.chips?.some((chip) => chip.id === id)) return pin.onremovechip?.(id);
 		chat?.removeContext(id);
 		session.deselect(id);
 	}
@@ -399,14 +412,12 @@
 		];
 	});
 
-	/** `/spec …`: what follows the command becomes the new project's instructions. */
+	/** `/spec …`: Home's request field set to a spec, with what follows the command as its text and the selection as context. */
 	function specFromDraft() {
 		if (!chat) return;
-		const text = chat.draft.trim();
-		const blocks = session.contextBlocks;
-		session.createSpec(blocks, blocks.length > 0 ? (session.openContainerDto?.slug ?? null) : null);
-		if (session.specRequest && text) session.specRequest = { ...session.specRequest, instructions: text };
+		homeRequest.ask("spec", chat.draft.trim() || undefined, selectionRefs(session));
 		chat.draft = "";
+		void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/home`);
 	}
 
 	function clearComposer() {
@@ -439,8 +450,10 @@
 	<!-- The head names the agent and holds the panel's buttons. It does not move the panel. -->
 	<div class={["flex flex-none items-center gap-1 border-b border-line py-1.5 pl-4 pr-2", sheet && "min-h-14"]} bind:clientHeight={headHeight} data-chat-header>
 		{#if chat?.running}<span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true" data-chat-live></span>{/if}
-		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={log ? `Log of ${log.title}` : scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope data-chat-log={log?.blockId}>{log ? log.title : scope ? "Project agent" : "Workspace agent"}</h2>
+		<h2 class="m-0 min-w-0 truncate text-body font-bold" title={log ? `Log of ${log.title}` : scope ? `Project agent: ${scope.title}` : `Workspace agent: ${workspace.name}`} data-chat-scope data-chat-log={log?.blockId}>{pin?.title ?? (log ? log.title : scope ? "Project agent" : "Workspace agent")}</h2>
+		{#if pin?.mark}<span class="flex-none rounded-control border border-line px-1.5 text-small text-fg-muted" data-chat-mark>{pin.mark}</span>{/if}
 		<span class="min-w-2 flex-1"></span>
+		{#if pin?.status && !log}<span class="flex flex-none pr-1" data-chat-pin-status><Status variant="plain" label={pin.status.label} tone={pin.status.tone} /></span>{/if}
 		{#if (canStartOwn || canClear) && !log}
 			<span data-chat-more><IconButton label="More chat actions" active={!!moreAnchor} onclick={(event) => (moreAnchor = moreAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="dots" size={20} /></IconButton></span>
 		{/if}
@@ -449,13 +462,13 @@
 		{/if}
 		{#if sheet}
 			<IconButton label="Close chat" size={44} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
-		{:else}
+		{:else if !fixed}
 			<!-- The × puts the panel away, whatever chat it shows. A chat is closed for good by the × on its tab below. -->
 			<IconButton label="Minimise chat" {shortcut} onclick={onminimise}><Icon name="close" size={20} /></IconButton>
 		{/if}
 	</div>
 
-	{#if tabList.length > 1 || (canAct && tabList.length > 0)}
+	{#if !pin?.single && (tabList.length > 1 || (canAct && tabList.length > 0))}
 		<div class="flex-none" bind:clientHeight={tabsHeight}>
 			<ChatTabs tabs={tabList} selected={log ? LOG_TAB : tabs.selectedId} busy={tabs.working} onselect={selectTab} onclose={canAct ? closeTab : undefined} onnew={canAct ? () => void tabs.create() : undefined} />
 		</div>
@@ -513,11 +526,15 @@
 					<IconButton label="Got it" size={24} onclick={dismissContinueNote}><Icon name="close" size={16} /></IconButton>
 				</p>
 			{/if}
-			<ContextChips chips={[...chat.monitors, ...chat.context]} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			<ContextChips chips={[...(pin?.chips ?? []), ...chat.monitors, ...chat.context]} emptyText={scope ? `Whole project${pinnedText}. Select cards to focus.` : noneText} pinned={session.pinned.length} {place} onremove={removeChip} />
+			{#if pin?.oneditcontext && !blocked}
+				<button type="button" class="flex min-h-8 flex-none items-center gap-1.5 self-start rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover max-sm:min-h-11" data-chat-edit-context onclick={pin.oneditcontext}><Icon name="sliders" size={16} class="text-fg-muted" />Edit context</button>
+			{/if}
 		</div>
 		<Composer
 			value={chat.draft}
-			placeholder={blocked ? "Chat is read-only" : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
+			sendLabel={pin?.sendLabel}
+			placeholder={blocked ? "Chat is read-only" : pin?.placeholder ? pin.placeholder : log ? (log.kind === "stat" ? "Change the question or the query" : log.kind === "prototype" ? "Ask, or tell the agent what to change in the prototype" : "Tell this block's agent what to change") : chat.mine && !scope && session.view === "start" ? "Ask how something works, or tell the agent to do a step" : chat.mine ? "Ask about the workspace or the open project…" : `Continue ${chat.owner?.name ?? "their"}'s chat…`}
 			working={chat.running && blocked === null}
 			disabled={blocked !== null}
 			busy={chat.live?.queuedReason === "load" ? "Runner busy" : null}

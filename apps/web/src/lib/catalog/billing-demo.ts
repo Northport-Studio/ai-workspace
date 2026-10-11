@@ -34,6 +34,6 @@ export const DEMO_BILLING_TEAM5 = {
 	overSeats: false,
 	upgradeTo: null,
 	renewsAt: "2027-10-10T09:00:00.000Z",
-	nextChargeCents: 9990,
+	nextChargeCents: 19990,
 	hasCustomer: true,
 };

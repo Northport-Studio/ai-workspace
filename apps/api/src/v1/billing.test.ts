@@ -1,5 +1,6 @@
 /**
- * Plans and seats (docs/public/features/billing.md): only people who can edit take a seat, viewers are free, an org
+ * Plans and seats (docs/public/features/billing.md): only people who can edit take a seat, viewers are free on a team
+ * plan and refused on Solo, an org
  * over its seats is read-only for everyone but its keeper, and Stripe's signed webhook is what sets the plan.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -12,6 +13,8 @@ import { body, createTestApp, type TestApp, type TestUser } from "../testing/har
 
 const SECRET = "whsec_test_secret";
 const PRICES = {
+	STRIPE_PRICE_TEAM2_MONTH: "price_team2_m",
+	STRIPE_PRICE_TEAM2_YEAR: "price_team2_y",
 	STRIPE_PRICE_TEAM5_MONTH: "price_team5_m",
 	STRIPE_PRICE_TEAM5_YEAR: "price_team5_y",
 	STRIPE_PRICE_TEAM10_MONTH: "price_team10_m",
@@ -114,21 +117,23 @@ async function tryWrites(person: TestUser, w: { ws: { id: string }; chatId: stri
 
 const refused = (s: number) => s === 401 || s === 402 || s === 403 || s === 404;
 
-describe("seats on Solo", () => {
-	test("a second editor cannot be invited, accept an invite, or be promoted from viewer (402 naming Team 5); viewers are unlimited", async () => {
+describe("seats and viewers", () => {
+	test("a second editor cannot be invited, accept an invite, or be promoted from viewer (402 naming Team 2)", async () => {
 		const { owner, orgId } = await newOrg(t);
 		const res = await owner.post(`/v1/orgs/${orgId}/invites`, { email: "sam@northport.dev", role: "member" });
 		expect(res.status).toBe(402);
 		const err = await body(res);
-		expect(err).toMatchObject({ code: "plan_required", plan: "team5" });
-		expect(err.error).toContain("Team 5 (€9.99/month)");
+		expect(err).toMatchObject({ code: "plan_required", plan: "team2" });
+		expect(err.error).toContain("Team 2 (€9.99/month)");
 		expect((await owner.post(`/v1/orgs/${orgId}/invites`, { role: "admin" })).status).toBe(402);
 
-		// Any number of viewers, by email or link.
+		// Any number of viewers on a team plan, by email or link.
+		await setPlan(t, orgId, "team2");
 		const viewers = [await join(t, owner, orgId, "viewer"), await join(t, owner, orgId, "viewer"), await join(t, owner, orgId, "viewer")];
 		expect((await owner.post(`/v1/orgs/${orgId}/invites`, { role: "viewer" })).status).toBe(200);
 
 		// Promoting a viewer takes a seat: checked like an invite.
+		await join(t, owner, orgId, "member"); // the second seat
 		const promote = await owner.patch(`/v1/orgs/${orgId}/members/${viewers[0]!.id}`, { role: "member" });
 		expect(promote.status).toBe(402);
 		expect(await body(promote)).toMatchObject({ code: "plan_required", plan: "team5" });
@@ -136,18 +141,67 @@ describe("seats on Solo", () => {
 		// An editor invite made while there was room cannot be accepted once there is none.
 		await setPlan(t, orgId, "team5");
 		const invite = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { email: "late@northport.dev", role: "member" }));
-		await setPlan(t, orgId, "free", "ended");
+		await setPlan(t, orgId, "team2");
 		const late = await t.signUp("late@northport.dev");
 		const accepted = await late.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
 		expect(accepted.status).toBe(402);
 		expect(await body(accepted)).toMatchObject({ code: "plan_required", plan: "team5" });
 		const billing = await body(await owner.get(`/v1/orgs/${orgId}/billing`));
-		expect(billing).toMatchObject({ plan: "free", seats: { used: 1, included: 1 }, overSeats: false, upgradeTo: "team5" });
+		expect(billing).toMatchObject({ plan: "team2", seats: { used: 2, included: 2 }, overSeats: false, upgradeTo: "team5" });
 		expect(billing.viewers).toHaveLength(3);
+	}, 60_000);
+
+	test("Solo has no viewers: none can be invited, accept an invite or be made from an editor, and any it has put it over its plan", async () => {
+		const { owner, orgId } = await newOrg(t);
+		for (const invite of [{ email: "reader@northport.dev", role: "viewer" }, { role: "viewer" }]) {
+			const res = await owner.post(`/v1/orgs/${orgId}/invites`, invite);
+			expect(res.status).toBe(402);
+			const err = await body(res);
+			expect(err).toMatchObject({ code: "plan_required", plan: "team2" });
+			expect(err.error).toContain("Solo is for one person and has no viewers");
+			expect(err.error).toContain("Team 2 (€9.99/month)");
+		}
+		expect((await body(await owner.get(`/v1/orgs/${orgId}/billing`))).pendingInvites).toBe(0);
+
+		// A viewer invite made on a team plan cannot be accepted once the org is on Solo again.
+		await setPlan(t, orgId, "team2");
+		const invite = await body(await owner.post(`/v1/orgs/${orgId}/invites`, { email: "reader@northport.dev", role: "viewer" }));
+		const sam = await join(t, owner, orgId, "member");
+		await setPlan(t, orgId, "free", "ended");
+		const reader = await t.signUp("reader@northport.dev");
+		const accepted = await reader.post(`/v1/invites/${invite.url.split("/invite/")[1]}/accept`, {});
+		expect(accepted.status).toBe(402);
+		expect(await body(accepted)).toMatchObject({ code: "plan_required", plan: "team2" });
+
+		// Over seats with two editors: making the second a viewer is no way out on Solo.
+		const demote = await owner.patch(`/v1/orgs/${orgId}/members/${sam.id}`, { role: "viewer" });
+		expect(demote.status).toBe(402);
+		expect(await body(demote)).toMatchObject({ code: "plan_required", plan: "team2" });
+		expect((await owner.delete(`/v1/orgs/${orgId}/members/${sam.id}`)).status).toBeLessThan(300);
+
+		// A viewer from a team plan that ended: they keep reading, the owner keeps full access, and the org takes no invites.
+		await filler(t, orgId, 1, "viewer");
+		const w = await workspaceOf(t, orgId, owner.id);
+		const billing = await body(await owner.get(`/v1/orgs/${orgId}/billing`));
+		expect(billing).toMatchObject({ plan: "free", seats: { used: 1, included: 1 }, overSeats: true, readOnly: false, fits: "team2" });
+		const own = await tryWrites(owner, w);
+		expect([own.write, own.run, own.turn].some(refused)).toBe(false);
+		const none = await owner.post(`/v1/orgs/${orgId}/invites`, { role: "member" });
+		expect(none.status).toBe(402);
+		expect((await body(none)).plan).toBe("team2");
+		expect(await t.deps.billing.notifyOverSeats()).toBeGreaterThanOrEqual(1);
+		expect(t.lastEmail(owner.email)).toContain("1 viewer");
+
+		// Solo cannot be chosen while there are viewers.
+		await setPlan(t, orgId, "team2");
+		const solo = await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "free" });
+		expect(solo.status).toBe(409);
+		expect((await body(solo)).error).toContain("has 1 viewer. Remove 1 person first.");
 	}, 60_000);
 
 	test("a viewer gets 403 on writes, runs and agent turns, also where the workspace gives everyone edit", async () => {
 		const { owner, orgId } = await newOrg(t);
+		await setPlan(t, orgId, "team2");
 		const viewer = await join(t, owner, orgId, "viewer");
 		const w = await workspaceOf(t, orgId, owner.id);
 		expect(w.ws.orgAccess).toBe("edit");
@@ -161,10 +215,16 @@ describe("seats on Solo", () => {
 });
 
 describe("plan sizes", () => {
-	test("Team 5 allows 5 editors, Team 10 allows 10, Business has no limit", async () => {
+	test("Team 2 allows 2 editors, Team 5 allows 5, Team 10 allows 10, Business has no limit", async () => {
 		const { owner, orgId } = await newOrg(t);
+		await setPlan(t, orgId, "team2");
+		await join(t, owner, orgId, "member"); // the second
+		const third = await owner.post(`/v1/orgs/${orgId}/invites`, { email: "third@northport.dev", role: "member" });
+		expect(third.status).toBe(402);
+		expect((await body(third)).plan).toBe("team5");
+
 		await setPlan(t, orgId, "team5");
-		await filler(t, orgId, 3);
+		await filler(t, orgId, 2);
 		await join(t, owner, orgId, "member"); // the fifth
 		const sixth = await owner.post(`/v1/orgs/${orgId}/invites`, { email: "sixth@northport.dev", role: "member" });
 		expect(sixth.status).toBe(402);
@@ -197,7 +257,7 @@ describe("plan sizes", () => {
 });
 
 describe("over seats", () => {
-	test("an org of three with no plan: the owner keeps full access, the others are read-only until Team 5 or viewers", async () => {
+	test("an org of three with no plan: the owner keeps full access, the others are read-only until Team 5", async () => {
 		const { db } = t.deps;
 		// An org from before billing: three people who can edit, added without invites.
 		const { owner, orgId } = await newOrg(t);
@@ -261,7 +321,7 @@ describe("over seats", () => {
 		const lifted = await tryWrites(sam, w);
 		expect([lifted.write, lifted.run, lifted.turn].some(refused)).toBe(false);
 		const billing = await body(await owner.get(`/v1/orgs/${orgId}/billing`));
-		expect(billing).toMatchObject({ plan: "team5", overSeats: false, seats: { used: 3, included: 5 }, nextChargeCents: 999 });
+		expect(billing).toMatchObject({ plan: "team5", overSeats: false, seats: { used: 3, included: 5 }, nextChargeCents: 1999 });
 		expect(billing.renewsAt).not.toBeNull();
 
 		// A failed payment keeps full access while Stripe retries.
@@ -275,16 +335,20 @@ describe("over seats", () => {
 		await t.request("/v1/webhooks/stripe", { method: "POST", body: ended, headers: { "stripe-signature": sign(ended) }, origin: null });
 		expect((await tryWrites(sam, w)).turn).toBe(402);
 
-		// Making the other two viewers lifts it too: viewers never count.
-		for (const person of [sam, alex]) expect((await owner.patch(`/v1/orgs/${orgId}/members/${person.id}`, { role: "viewer" })).status).toBe(200);
-		expect(await body(await owner.get(`/v1/orgs/${orgId}/billing`))).toMatchObject({ plan: "free", overSeats: false, seats: { used: 1, included: 1 } });
+		// On a team plan too small for them, making people viewers lifts it too: viewers never count there.
+		await setPlan(t, orgId, "team2");
+		expect((await tryWrites(sam, w)).turn).toBe(402);
+		expect((await owner.patch(`/v1/orgs/${orgId}/members/${sam.id}`, { role: "viewer" })).status).toBe(200);
+		expect(await body(await owner.get(`/v1/orgs/${orgId}/billing`))).toMatchObject({ plan: "team2", overSeats: false, seats: { used: 2, included: 2 } });
 		expect(await tryWrites(sam, w)).toEqual({ write: 403, run: 403, turn: 403 });
+		expect([(await tryWrites(alex, w)).turn].some(refused)).toBe(false);
 	}, 60_000);
 });
 
 describe("Stripe", () => {
 	test("checkout makes a customer and a subscription session with Stripe Tax; the portal opens for owners only", async () => {
 		const { owner, orgId } = await newOrg(t);
+		await setPlan(t, orgId, "team2", "none");
 		const admin = await join(t, owner, orgId, "viewer");
 		calls.length = 0;
 		const res = await owner.post(`/v1/orgs/${orgId}/billing/checkout`, { plan: "team10", interval: "year" });
@@ -308,7 +372,7 @@ describe("Stripe", () => {
 		expect((await t.deps.db.select().from(org).where(eq(org.id, orgId)))[0]).toMatchObject({ plan: "business", billingStatus: "active", stripeCustomerId: "cus_done" });
 	});
 
-	test("a plan with fewer seats than editors is refused with how many to remove; viewers never count; a change is prorated at once", async () => {
+	test("a plan with fewer seats than editors is refused with how many to remove; viewers only count for Solo; a change is prorated at once", async () => {
 		const { owner, orgId } = await newOrg(t);
 		const { db } = t.deps;
 		await db.update(org).set({ plan: "team10", planInterval: "month", billingStatus: "active", stripeCustomerId: "cus_change", stripeSubscriptionId: "sub_change" }).where(eq(org.id, orgId));
@@ -321,7 +385,7 @@ describe("Stripe", () => {
 		const why = await body(tooSmall);
 		expect(why.code).toBe("plan_too_small");
 		expect(why.error).toContain("Remove 1 person");
-		expect((await body(await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "free" }))).error).toContain("Remove 5 people");
+		expect((await body(await owner.post(`/v1/orgs/${orgId}/billing/plan`, { plan: "free" }))).error).toContain("has 6 who can edit and 8 viewers. Remove 13 people first.");
 
 		const [one] = await db.select().from(orgMember).where(eq(orgMember.orgId, orgId)).then((rows) => rows.filter((r) => r.role === "member"));
 		expect((await owner.patch(`/v1/orgs/${orgId}/members/${one!.userId}`, { role: "viewer" })).status).toBe(200);

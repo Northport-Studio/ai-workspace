@@ -4,7 +4,7 @@ slug: index
 description: Yard is a shared board for a product team, with coding agents that work in their own containers and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/marketing/content.ts
   - docs/architecture.md
@@ -13,9 +13,11 @@ covers:
 Yard is a shared workspace for everyone working on a product. Each workspace
 is a **board** where people put notes, images, files, links and
 repositories, and edit them together in real time. When a piece of it is
-ready to build, you select the blocks that describe it and start a
-**project**: a coding agent gets that context, works in its own container
-and ends with pull requests for someone to review.
+ready to build, you select the blocks that describe it, say what you want
+and choose what comes back: a **project** whose coding agent gets that
+context, works in its own container and ends with pull requests for someone
+to review, a spec to edit first, a prototype, or an investigation that
+answers a question on a board tab.
 
 ## The parts
 
@@ -63,7 +65,10 @@ and ends with pull requests for someone to review.
   contexts](features/groups-and-contexts.md), [history](features/history.md),
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),
-  [storage](features/storage.md) and [feedback](features/feedback.md).
+  [storage](features/storage.md), [feedback](features/feedback.md),
+  [investigations](features/investigations.md),
+  [prototypes](features/prototypes.md), [monitors](features/monitors.md),
+  [stats and Insights](features/stats.md) and [apps](features/apps.md).
 - **Tutorials:** [board basics](tutorials/canvas-basics.md), [your first
   project](tutorials/first-project.md) and [pointing an agent at
   blocks](tutorials/pointing-agents.md), each with a demo you can try on the

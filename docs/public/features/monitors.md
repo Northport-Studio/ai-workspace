@@ -1,7 +1,7 @@
 ---
 title: Monitors
 slug: features/monitors
-description: Flows that check your APIs step by step, cron monitors for scheduled jobs, environments and the alerts behind them, all running on your own runner.
+description: Health checks for any address, flows that check your APIs step by step, cron monitors for scheduled jobs, environments and the alerts behind them, all running on your own runner.
 section: How-to
 group: Run a project
 order: 20
@@ -31,8 +31,11 @@ covers:
   - apps/api/src/lib/chat/prompt.ts
 ---
 
-A workspace's **monitors** watch what your projects build once it runs:
+A workspace's **monitors** are checks that run against any address your
+runner can reach: what your projects build, or a service you only use.
 
+- **Health checks** ask one address and expect an answer. A health check is
+  a flow with one `GET` step.
 - **Flows** are multi-step HTTP checks: log in, call an endpoint with the
   token you got back, check what it answered.
 - **Cron monitors** expect a ping from a scheduled job and tell you when it is
@@ -42,10 +45,10 @@ A workspace's **monitors** watch what your projects build once it runs:
 
 Monitors belong to a workspace and run on **its runner**, in the same box as
 its agents: requests to your services and queries to your database come from
-your machine, never from Yard's servers. The usual way to get them is to ask
-for them on a board: the agent drafts them from your repositories, and
-nothing runs until you turn a draft on. **Monitors** in the sidebar lists
-what runs and what waits for you.
+your machine, never from Yard's servers. A check is written by hand, from a
+repository (the agent drafts it, and nothing runs until you turn the draft
+on) or from an OpenAPI file. **Monitors** in the sidebar lists what runs and
+what waits for you.
 
 ## Flows {#flows}
 
@@ -71,8 +74,9 @@ or from outside through its **webhook URL** (`POST <api>/v1/hooks/flows/<token>`
 for a deploy or CI). **Test this step** in the editor runs one step on its own,
 after the steps before it, without recording a run.
 
-Import a flow's steps from a `curl` command, a Postman collection or an
-OpenAPI document; bare `{{name}}` variables become `{{env.name}}`.
+Import a flow's steps from an OpenAPI document, a Postman collection or a
+`curl` command: choose a file or paste the text. Bare `{{name}}` variables
+become `{{env.name}}`.
 
 ### What a run says
 
@@ -95,7 +99,30 @@ also after a redirect.
 
 An environment (`production`, `staging`) is a set of variables. A flow runs
 with its own environment, or the workspace's default one; switching it on the
-flow's block or in the editor changes the values the next run uses.
+flow's block or in the flow editor changes the values the next run uses.
+
+The **environment editor** is the right column of the Monitors page (under
+the checks on a narrow window):
+
+- A list picks the environment, with **Default** beside the default one.
+  **New** makes another. The **…** menu has **Rename**, **Make default** and
+  **Delete**; checks that ran in a deleted environment run in the default
+  one.
+- Each variable is a row: its name, its value and a button to remove it. A
+  secret that is set reads **Secret, set** with **Replace**; its value is
+  never shown. A variable that drafts read and nobody has set yet is a field
+  to fill in, marked "Needs you: 3 drafts read it".
+- **Add a variable** takes a name and a value. Tick **Secret: kept on your
+  runner, never shown again** before **Add** for a password or a token.
+- Under the variables: "Used by 4 checks and 2 drafts", and the other
+  environments as links.
+
+**Run with**, over the list of checks, runs every listed flow once with
+another environment and shows those results in the list, with a line that
+says so. The flows keep their own environment, and these runs are try-outs:
+they do not count for a check's status, its history or its alerts. Choose
+the first entry of the list to see the checks in their own environment
+again.
 
 A **secret** variable is sealed as soon as it is saved. Yard never shows its
 value again, not in the app, not to agents and not in run results: the runner
@@ -129,13 +156,14 @@ approve it, and the block shows the answer. Every insight board from before
 is a tab of the board "Stats"; a block that showed one on another board says
 so and has **Open tab**. See [Stats](stats.md).
 
-The databases stats ask are listed on the Monitors page under **Databases**
-(`…/monitors?section=insights` opens it): each with its name, its address
-without the password, and how many stats use it. **Rename** changes the name,
-**Read tables again** reads its tables and columns anew (after a migration),
-and **Remove** deletes it from Yard together with the queries and results of
-the stats that use it; the database itself is not touched. **Connect a
-database** adds one.
+The databases stats ask are on the **Insights** page, under **Sources**
+(the old address `…/monitors?section=insights` opens Insights): each with
+its name, its address without the password, and how many stats use it.
+**Rename** changes the name, **Read tables again** reads its tables and
+columns anew (after a migration), and **Remove** deletes it from Yard
+together with the queries and results of the stats that use it; the database
+itself is not touched. **Add source** connects one. See
+[the Insights page](stats.md#insights).
 
 ## Alerts {#alerts}
 
@@ -154,49 +182,74 @@ sent over https to public addresses only.
 
 ## The Monitors view {#view}
 
-**Monitors** is a place in the workspace's sidebar (key `4`, or **Go to
-monitors** in the command palette). Beside it the sidebar says how many
-monitors wait for you: drafts on boards and monitors a project has not
-merged. The page is one list:
+**Monitors** is a place in the workspace's sidebar, under **Work** (key `4`,
+or **Go to monitors** in the command palette). Beside it the sidebar says
+"2 failing" when checks fail; otherwise "3 waiting" when drafts on boards or
+monitors of a project wait for you; otherwise nothing.
 
-- **Drafts on boards**: one row per board tab that has drafts, with how many
-  there are of each kind and how many are ready, **Open board**, and
-  **Turn on N** for the ready ones.
-- **Waiting in projects**: one row per project with monitors it has not
-  merged, with **Open project** and **Merge N**.
-- **Running**: every flow and cron monitor that is turned on. A flow says its
-  status in words (Passing, Failing, Paused, Inconclusive, Not run yet), its
-  schedule and environment, when it last ran, its last runs as bars, and has
-  **Run now**. A cron monitor says its schedule and when its job last ran and
-  how long it took. A monitor whose linked files changed says so in a blue
-  chip.
-- **Environments**: each environment's variables, edited in place, and its
-  linked files.
-- **Alerts, status pages and incidents**: the channels (with **Send test**),
-  the recent alerts and how long runs are kept, the status pages and their
-  incidents.
+From a window 1150px wide the page has two columns: the checks at the left
+and the [environment editor](#environments) at the right. Below that the
+editor is under the checks.
 
-**Running**, **Failing** and **Drafts** at the top narrow the list to what
-runs, what is failing, or what waits to be turned on or merged. Links from
-before still work: `…/monitors?section=cron` opens Running,
-`?section=environments` and `?section=alerts` open those sections.
+- The header says "Checks that run on your runner against any address. 6
+  passing, 1 failing." It has two buttons: **New monitor** opens a menu of
+  the ways to write one yourself (by hand, or from an OpenAPI file), and
+  **Set up monitors**, the one filled button, has the agent draft them from
+  your repositories. Under them, **A check can be** offers all three ways:
+  - **Written by hand** opens one dialog with **Health check**, **API flow**
+    and **Cron**. A health check asks for a name, a method, an address (any
+    address, or one built from the environment: `{{env.HOST}}/health`) and
+    **Every N minutes**. It passes when the answer is 200 and runs from the
+    moment you add it. An API flow is named there and gets its steps in the
+    flow editor. A cron monitor asks for its schedule, time zone and grace
+    period.
+  - **Written from a repository** opens **Set up monitors** (below).
+  - **Written from an OpenAPI file** opens the import dialog: choose a file
+    or paste it, **Read steps**, then **Create flow**. It also reads a
+    Postman collection or a curl command.
+- **Drafts** are announced in one line: "The agent wrote 3 draft checks from
+  atlas. They do not run until you turn them on." **Review drafts** shows
+  them: **Drafts on boards**, one row per board tab, with **Open board** and
+  **Turn on N** for the ready ones, and **Waiting in projects**, one row per
+  project with monitors it has not merged, with **Open project** and
+  **Merge N**.
+- **Checks** is one list of flows and cron monitors. Each row has its kind
+  (**Health check**, **API flow** or **Cron**), its name, one line in mono
+  with its request or number of steps and its schedule ("GET
+  api.example.com/health, every 5 min"), where it came from (the repository
+  or file it was written from, else "Written by hand") and its status:
+  Passing, Failing, Paused, Inconclusive or Not run yet. A check whose
+  linked files changed says so in blue. The name opens the check's page.
+- **A failing flow** reads "Failing at step 3" and unfolds to its steps,
+  each with what it answered in the last run ("200, token kept", "Expected
+  201, got 500", "Not run"). Under them: "Failing since Monday 08:00, 12
+  runs.", **Open last run** and **Investigate**, which asks an agent why it
+  fails and opens the [investigation](investigations.md)'s tab.
+- **Running**, **Failing** and **Drafts**, each with its count, narrow the
+  list to what runs, what is failing, or what waits to be turned on or
+  merged. **Run with** is at the right of the same row (see
+  [environments](#environments)).
+- **Alerts, status pages and incidents** is a folded section at the foot:
+  the channels (with **Send test**), the recent alerts and how long runs are
+  kept, the status pages and their incidents.
 
-The page has two buttons. **Set up monitors** has the workspace's agent do
-it: tick the repositories, what to look for (API routes and OpenAPI documents
-as flows, scheduled jobs as cron monitors, env example files as
-environments), the board tab the drafts go on, and one optional line. The
-agent reads the code and puts the drafts on that tab for you to review, edit
-and turn on; see [Drafts](#drafts). It is told which monitors the workspace
-already has, drafts included, with what each checks and the files it was
-written from, so it drafts only what is missing and says at the end what it
-left out and what an existing monitor lacks. In the dialog, a repository
-that monitors were already written from says so ("Has 2 flows, 1 cron
-monitor"). The chat shows what you asked for as one sentence ("Draft
+Links from before still work: `…/monitors?section=cron` opens the list,
+`?section=environments` goes to the editor and `?section=alerts` opens the
+foot.
+
+**Set up monitors** (also from **Written from a repository**) has the
+workspace's agent do it: tick the repositories, what to look for (API routes
+and OpenAPI documents as flows, scheduled jobs as cron monitors, env example
+files as environments), the board tab the drafts go on, and one optional
+line. The agent reads the code and puts the drafts on that tab for you to
+review, edit and turn on; see [Drafts](#drafts). It is told which monitors
+the workspace already has, drafts included, with what each checks and the
+files it was written from, so it drafts only what is missing and says at the
+end what it left out and what an existing monitor lacks. In the dialog, a
+repository that monitors were already written from says so ("Has 2 flows, 1
+cron monitor"). The chat shows what you asked for as one sentence ("Draft
 monitors for atlas: flows and cron monitors, on Dev, tab Monitors.") with
 your line under it.
-
-**New monitor** makes one by hand: a flow (also from curl, Postman or
-OpenAPI), a cron monitor or an environment that runs at once.
 
 - **A flow's page** has **Edit steps** and **Run now** in its title bar at
   every width. Under it: the notice when a linked file changed, its
@@ -220,7 +273,7 @@ OpenAPI), a cron monitor or an environment that runs at once.
 
 ## Drafts {#drafts}
 
-A monitor you make by hand runs at once. One an agent makes for you starts as
+A check you write by hand, or read from a file, runs at once. One an agent makes for you starts as
 a **draft**: it does not run on a schedule, sends no alerts, and has no ping
 or webhook URL until you turn it on.
 

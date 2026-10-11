@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until, type Who } from "./harness.ts";
-import { journey, setRole, showProjects, TOP, toFirstBoard } from "./helpers.ts";
+import { journey, setRole, TOP, toFirstBoard, viaPalette } from "./helpers.ts";
 
 /**
  * The chat sidebar and the notifications menu, with the scripted agent
@@ -71,6 +71,11 @@ async function sample(page: Page, forMs: number): Promise<number[]> {
 		await new Promise((r) => setTimeout(r, 40));
 	}
 	return seen;
+}
+/** To the seeded project from anywhere in the workspace, without a page in between: by its name in the command palette. */
+async function toProject(page: Page) {
+	await viaPalette(page, "Bulk select for assets");
+	await page.waitForURL(new RegExp(`/c/${e2e.seeded.container!.slug}`), T);
 }
 /** Back to the workspace board from anywhere in it: the first board, through the sidebar's Workspace row. */
 async function toBoard(page: Page) {
@@ -529,7 +534,6 @@ describe("the workspace chat", () => {
 			await toBoard(alex);
 			await alex.waitForURL((url) => !url.pathname.includes("/c/"), T);
 			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid] .paper-doc", T);
-			await showProjects(alex);
 			await scopeIs("workspace");
 			await alex.click(`${TOP}:has-text('Open questions')`, { position: { x: 120, y: 14 } });
 			const chips = alex.locator(`${SIDEBAR} [aria-label$=' from context']`);
@@ -540,7 +544,7 @@ describe("the workspace chat", () => {
 			await alex.waitForSelector(`${SIDEBAR} [role='progressbar']`, { state: "detached", ...T });
 
 			// The container has its own chat, with its own (empty) draft.
-			await alex.click("[data-sidebar='left'] >> text=Bulk select for assets");
+			await toProject(alex);
 			await alex.waitForURL(/\/c\//, T);
 			await scopeIs("container");
 			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("");
@@ -554,7 +558,7 @@ describe("the workspace chat", () => {
 			expect(await chips.count()).toBe(1);
 			expect(await alex.locator(`${SIDEBAR} [aria-label='Remove notes.txt']`).count()).toBe(1);
 
-			await alex.click("[data-sidebar='left'] >> text=Bulk select for assets");
+			await toProject(alex);
 			await scopeIs("container");
 			expect(await alex.inputValue(`${SIDEBAR} textarea`)).toBe("container draft");
 			await alex.fill(`${SIDEBAR} textarea`, "");
@@ -720,7 +724,7 @@ describe("the workspace chat", () => {
 			// Something else is selected on the canvas. Pressing a block on a card shows it, and the selection stays.
 			await alex.locator(`${TOP}[data-bid="${other}"]`).click({ position: { x: 40, y: 12 } });
 			const bar = alex.locator("[data-canvas-selection-bar]");
-			await until("one block selected", () => bar.innerText(), (t) => t.includes("1 block selected"));
+			await until("one block selected", () => bar.locator("[data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "1 selected");
 			const selection = await bar.innerText();
 			await first.locator(`[data-chat-action-item='${a}']`).click();
 			expect(await bar.innerText()).toBe(selection);
@@ -850,7 +854,8 @@ describe("the workspace chat", () => {
 			const container = e2e.seeded.container!;
 			await alex.goto(`${base}/c/${container.slug}`, { waitUntil: "domcontentloaded" });
 			await alex.waitForSelector(`${SIDEBAR}[data-chat-status='idle'] textarea:not([disabled])`, T);
-			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").innerText(), (text) => text.includes("Project agent"));
+			// (On a project's page the head reads as that page names it; its title says whose agent it is.)
+			await until("the container's chat is shown", () => alex.locator("[data-chat-scope]").getAttribute("title"), (text) => !!text?.startsWith("Project agent"));
 			await send(alex, "@@write test.md\n# Test\n\nMade by the agent.\n@@end\n@@append atlas/yard-notes.md A note in the worktree.\n@@say test.md now exists at the root of the task directory, laid out as the spec describes. The worktree has `atlas/yard-notes.md`, and `example.com` is not a file.");
 			const made = alex.locator("[data-chat-message='agent']").filter({ hasText: "now exists at the root of the task directory" }).last();
 			await until("the file names become links", () => links(made).allInnerTexts(), (names) => names.length === 2, 20_000);

@@ -105,6 +105,39 @@ describe("a canvas opens where it was left, or fitted, never on empty space", ()
 	);
 });
 
+describe("a sideways swipe on the canvas stays on the page", () => {
+	test(
+		"the wheel going sideways pans over the canvas and goes nowhere over its toolbar, so the browser never takes it for Back",
+		journey("canvas-view-swipe", () => [alex], async () => {
+			await openWorkspace();
+			// What the browser is left with: a wheel nobody cancelled is its to turn into Back or Forward.
+			await alex.evaluate(() => {
+				const seen: boolean[] = [];
+				(window as unknown as { wheels: boolean[] }).wheels = seen;
+				window.addEventListener("wheel", (event) => seen.push(event.defaultPrevented));
+			});
+			const wheels = () => alex.evaluate(() => (window as unknown as { wheels: boolean[] }).wheels.splice(0));
+
+			const before = await viewIn(alex, WORKSPACE);
+			await pan(alex, WORKSPACE, -200, 0);
+			await until("panned sideways", () => viewIn(alex, WORKSPACE), (v) => Math.abs(v.x - before.x - 200) <= 1 && Math.abs(v.y - before.y) <= 1);
+			expect(await wheels()).toEqual([true, true, true, true]);
+
+			// Over the toolbar there is nothing to pan or scroll: the swipe is taken all the same.
+			const bar = (await alex.locator(`${WORKSPACE} [data-canvas-toolbar]`).first().boundingBox())!;
+			await alex.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+			await alex.mouse.wheel(-120, 0);
+			await until("the wheel arrived", wheels, (seen) => seen.length > 0).then((seen) => expect(seen).toEqual([true]));
+			expect(await alex.evaluate(() => document.documentElement.style.getPropertyValue("overscroll-behavior-x"))).toBe("none");
+
+			// A page without a canvas keeps the browser's swipe.
+			await openProject();
+			expect(await alex.evaluate(() => document.documentElement.style.getPropertyValue("overscroll-behavior-x"))).toBe("");
+		}),
+		60_000,
+	);
+});
+
 test("the journeys logged no errors", () => {
 	expect(e2e.errors).toEqual([]);
 });

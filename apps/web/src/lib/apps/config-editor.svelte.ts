@@ -46,6 +46,28 @@ function compact(spec: AppSpecInput): Record<string, unknown> {
 	return out;
 }
 
+export type AppKind = "service" | "static" | "dockerfile" | "database";
+
+/** The fields most apps set, as the form over the JSON shows them. Empty text is "not set". */
+export interface CommonFields {
+	kind: AppKind;
+	/** The folder in the repository the app lives in. */
+	workdir: string;
+	build: string;
+	start: string;
+	/** `static`: the directory to publish. */
+	publishDir: string;
+	/** `dockerfile`: the file, when it is not `Dockerfile`. */
+	file: string;
+	/** `database`: postgres, mysql or redis. */
+	engine: string;
+	/** The first port, as typed. */
+	port: string;
+}
+
+const KINDS: AppKind[] = ["service", "static", "dockerfile", "database"];
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
 export class ConfigEditor {
 	readonly layer: ConfigLayer;
 	readonly isNew: boolean;
@@ -65,6 +87,71 @@ export class ConfigEditor {
 		this.repo = options.repo || this.repos[0] || "";
 		this.name = options.name;
 		this.text = JSON.stringify(compact(options.spec ?? STARTER_SPEC), null, 2);
+	}
+
+	/** The JSON as an object, or null while it does not parse as one. */
+	#object(): Record<string, unknown> | null {
+		try {
+			const json = JSON.parse(this.text) as unknown;
+			return json && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** The common fields as the JSON has them; null while the JSON does not parse, and the form waits. */
+	get fields(): CommonFields | null {
+		const json = this.#object();
+		if (!json) return null;
+		const ports = Array.isArray(json.ports) ? (json.ports as { port?: unknown }[]) : [];
+		return {
+			kind: KINDS.includes(json.kind as AppKind) ? (json.kind as AppKind) : "service",
+			workdir: text(json.workdir),
+			build: text(json.build),
+			start: text(json.start),
+			publishDir: text(json.publishDir),
+			file: text(json.file),
+			engine: text(json.engine),
+			port: typeof ports[0]?.port === "number" ? String(ports[0].port) : "",
+		};
+	}
+
+	/**
+	 * Writes one field of the form into the JSON; everything else in it stays as typed. A kind brings what it needs
+	 * (a database its engine and no commands) so the form never leaves a spec the API refuses for a missing part.
+	 */
+	setField<K extends keyof CommonFields>(key: K, value: CommonFields[K]): void {
+		const json = this.#object();
+		if (!json) return;
+		const put = (name: string, v: string) => {
+			if (v.trim()) json[name] = v;
+			else delete json[name];
+		};
+		if (key === "kind") {
+			json.kind = value;
+			if (value === "database") {
+				json.engine = text(json.engine) || "postgres";
+				for (const gone of ["workdir", "build", "start", "publishDir", "file", "ports", "setup"]) delete json[gone];
+			} else {
+				delete json.engine;
+				delete json.version;
+				if (!Array.isArray(json.ports) || json.ports.length === 0) json.ports = [{ name: "web", port: 3000 }];
+				if (value === "service") json.start = text(json.start) || "bun run start";
+				else delete json.start;
+				if (value === "static") json.publishDir = text(json.publishDir) || "dist";
+				else delete json.publishDir;
+				if (value !== "dockerfile") delete json.file;
+			}
+		} else if (key === "port") {
+			const ports = Array.isArray(json.ports) ? [...(json.ports as Record<string, unknown>[])] : [];
+			const port = Number(value);
+			if (!String(value).trim()) ports.shift();
+			else if (Number.isInteger(port) && port > 0) ports[0] = { name: "web", ...(ports[0] ?? {}), port };
+			if (ports.length) json.ports = ports;
+			else delete json.ports;
+		} else put(key, String(value));
+		this.text = JSON.stringify(json, null, 2);
+		this.error = null;
 	}
 
 	/** The spec as typed, or why it is not one. */

@@ -21,7 +21,7 @@ import { Hosting } from "./index.ts";
 import { AppLogs, RING_LINES } from "./logs.ts";
 import { migrateOldHostingConfig } from "./migrate.ts";
 import { missingPaths, readTar, storeSource } from "./preflight.ts";
-import { allowedHost, appRouteConfig, appRoutes } from "./proxy.ts";
+import { allowedHost, appRouteConfig, appRoutes, hostingConfig } from "./proxy.ts";
 import { loadPersistedConfig, savePersistedConfig } from "../persist.ts";
 
 const until = async (fn: () => boolean, ms = 5000, what = "a condition") => {
@@ -68,7 +68,7 @@ const rpc = (registry: RpcRegistry) => async (method: string, params: unknown): 
 };
 
 const local = (over: Partial<HostingLocal> = {}): HostingLocal => ({ listen: "127.0.0.1:0", cert: null, key: null, acmeEmail: null, dnsTokenFile: null, webUrl: null, tunnelPort: 7481, ...over });
-const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", tls: "off", maxApps: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
+const settings = (over: Partial<HostingSettings> = {}): HostingSettings => ({ enabled: true, domain: "preview.test", domains: [], tls: "off", maxApps: null, webUrl: "https://yard.test", public: null, edge: null, ...over });
 
 function hostingWith(docker: Docker, api: FakeApi, dir = mkdtempSync(join(tmpdir(), "yard-hosting-"))) {
 	const registry = new RpcRegistry();
@@ -364,6 +364,20 @@ describe("hosting in proxy mode", () => {
 		expect(allowedHost({ host: "a.b.yrd.test", edge: true }, s)).toBe(false);
 		expect(allowedHost({ host: "web-x.yrd.test", edge: false }, s)).toBe(false);
 		expect(allowedHost({ host: "web-x.preview.test", edge: false }, { domain: null, edge: null })).toBe(false);
+	});
+
+	test("a second verified domain is routed too, each with its own wildcard certificate and the runner's pages", () => {
+		const s = { domain: "preview.test", domains: ["preview.test", "apps.example.test"], edge: null, tls: "dns01" as const };
+		expect(allowedHost({ host: "web-ws.apps.example.test", edge: false }, s)).toBe(true);
+		expect(allowedHost({ host: "web-ws.other.test", edge: false }, s)).toBe(false);
+		// An older API sends no list: only the default domain is served, as before.
+		expect(allowedHost({ host: "web-ws.apps.example.test", edge: false }, { domain: "preview.test", edge: null })).toBe(false);
+		const route = { router: "yard-hin-1-web", host: "web-ws.apps.example.test", port: 3000, team: true, edge: false, url: "http://yard-app-hin-1:3000" };
+		const routers = (appRouteConfig([route], s) as { http: { routers: Record<string, { tls?: { domains?: { main: string }[] } }> } }).http.routers;
+		expect(routers["yard-hin-1-web"]!.tls!.domains).toEqual([{ main: "apps.example.test", sans: ["*.apps.example.test"] }] as never);
+		const own = (hostingConfig({ ...s, listen: "0.0.0.0:443", edgeServer: null, tunnelPort: 7481, daemonUrl: "http://10.0.0.1:1", authPath: "/a", edgeAuthPath: "/e" }) as { http: { routers: Record<string, { rule: string }> } }).http.routers;
+		expect(own["yard-hosting"]!.rule).toContain("yard.preview.test");
+		expect(own["yard-hosting-1"]!.rule).toContain("yard.apps.example.test");
 	});
 });
 

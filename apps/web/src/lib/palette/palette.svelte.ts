@@ -5,6 +5,8 @@
  */
 import { openAccount } from "#lib/account/tabs.ts";
 import { goto } from "$app/navigation";
+import { homeRequest } from "#lib/workspace/home.svelte.ts";
+import { selectionRefs } from "#lib/workspace/request.svelte.ts";
 import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
@@ -168,13 +170,10 @@ export class CommandPalette {
 		return commands;
 	}
 
-	/** "Write spec": from the selected blocks, or from the pinned ones when nothing is selected. */
+	/** "Write spec": Home's request field with the kind set; what is selected on a board goes along as context. */
 	#createSpec(session: WorkspaceSession): void {
-		const selected = session.contextBlocks;
-		if (selected.length > 0) return session.createSpec(selected, session.openContainerDto?.slug ?? null);
-		const byId = new Map((session.canvasBlocks ?? []).map(({ block }) => [block.id, block]));
-		const pinned = session.pinned.map((entry) => byId.get(entry.id)).filter((block): block is Block => !!block);
-		session.createSpec(pinned);
+		homeRequest.ask("spec", undefined, selectionRefs(session));
+		void goto(`/${this.context.orgSlug()}/w/${session.workspace?.slug ?? session.slug}/home`);
 	}
 }
 

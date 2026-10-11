@@ -24,13 +24,13 @@ let alex: Page;
 beforeAll(async () => {
 	e2e = await startE2E();
 	alex = await openCanvas(e2e, "alex");
-	// The projects panel starts as a rail on the board: its rows are what this journey reads.
+	// Projects are listed on the Projects page: its rows are what this journey reads.
 	await showProjects(alex);
 }, 120_000);
 afterAll(() => e2e?.stop());
 
 const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
-const row = (slug: string) => alex.locator(`[data-sidebar='left'] [data-container-row='${slug}']`);
+const row = (slug: string) => alex.locator(`[data-view='projects'] [data-container-row='${slug}']`);
 
 describe("criteria ticks kept on the API", () => {
 	test(

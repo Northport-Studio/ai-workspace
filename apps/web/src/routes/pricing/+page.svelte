@@ -38,7 +38,7 @@
 			<section class="flex flex-col gap-6 pb-12 pt-12 md:pt-16" aria-labelledby="pricing">
 				<h1 id="pricing" class="m-0 text-h1 font-bold md:text-display">Pricing</h1>
 				<p class="m-0 max-w-[64ch] text-reading text-fg-muted">{PRICING.lead}</p>
-				<PlanTable {plans} note="{VAT_NOTE} Pending invites don't count; only people who joined and can edit do." />
+				<PlanTable {plans} note="{VAT_NOTE} Pending invites don't count; only people who joined and can edit do. Viewers are free on every team plan; Solo is for one person." />
 				<div class="flex flex-wrap gap-3">
 					<Button variant="primary" size="lg" href={signedIn ? "/app" : ACCESS_CTA.href}>{signedIn ? "Open the app" : ACCESS_CTA.label}</Button>
 					<Button variant="secondary" size="lg" href="/docs/features/billing">Read how plans work</Button>

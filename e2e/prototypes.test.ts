@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, keepShot, openCanvas, selectionOf, TOP, WIDE } from "./helpers.ts";
+import { boardRequest, byId, journey, keepShot, openCanvas, requestFromBoard, selectionOf, TOP, WIDE } from "./helpers.ts";
 
 /**
  * A prototype, from a selection to a project: "Prototype" on a selected block puts a prototype block on the tab that
@@ -20,7 +20,6 @@ type Ctr = { id: string; slug: string; title: string; status: string; links: str
 const containers = async () => (await e2e.api<{ containers: Ctr[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/containers`)).containers;
 const T = { timeout: 15_000 };
 const DIR = "prototypes/bulk-select-in-the-asset-library";
-const bar = (page: Page) => page.locator("[data-canvas-selection-bar]");
 const block = () => byId(alex, proto).locator("[data-prototype-block]");
 const review = () => alex.locator("[data-prototype-review]");
 const state = () => block().getAttribute("data-prototype-state");
@@ -36,19 +35,17 @@ afterAll(() => e2e?.stop());
 
 describe("prototypes", () => {
 	test(
-		"Prototype on a selection: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
+		"Build prototype on a selection, from the request field: the block appears at once, working, joined to the selected block by a thin line; then it shows the gallery, and the files are in Files",
 		journey("prototype-make", () => [alex], async () => {
 			await byId(alex, brief).locator("[data-note-head]").click();
 			await until("one block selected", () => selectionOf(alex), (ids) => ids.length === 1);
 			const before = await alex.locator(TOP).count();
-			await bar(alex).getByRole("button", { name: "Prototype", exact: true }).click();
-			// The small form: what to mock, the page it starts from, and the phone size.
-			const form = alex.locator("[data-add-prototype] [data-prototype-form]");
-			await form.waitFor(T);
-			expect(await form.locator("[data-prototype-form-blocks]").innerText()).toContain("the selected block");
-			await form.locator("[data-prototype-form-what] textarea").fill("Bulk select in the asset library");
-			await form.locator("[data-prototype-form-from] input").fill("app.northport.dev/assets");
-			await form.getByRole("button", { name: "Make the prototype" }).click();
+			// The request field has the selected block as its context; "Prototype" is one of its four kinds. No form, no dialog.
+			const field = boardRequest(alex);
+			await field.waitFor(T);
+			expect(await field.locator("[data-request-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-request-chip")))).toEqual([brief]);
+			await requestFromBoard(alex, "prototype", "Bulk select in the asset library");
+			expect(await alex.locator("[data-dialog], [data-add-prototype]").count()).toBe(0);
 
 			await until("the prototype block is on the board", () => alex.locator(TOP).count(), (n) => n === before + 1);
 			proto = (await alex.locator(`${TOP}:has([data-prototype-block])`).getAttribute("data-bid"))!;

@@ -2,13 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, blockAction, startE2E, until } from "./harness.ts";
-import { byId, CANVAS_READY, grip, journey, openCanvas, posOf, selectionOf, showProjects, TOP, WIDE } from "./helpers.ts";
+import { byId, CANVAS_READY, grip, journey, openCanvas, posOf, selectionOf, showProjects, TOP, viaPalette, WIDE } from "./helpers.ts";
 
 /**
  * Boards and their tabs (sheets): more canvases in one workspace. A board is a row of the sidebar; its tabs are along the
- * bottom. Alex adds a tab, Hannah sees it arrive; a note of the first tab is shown on the new one (a mirror at a place of
+ * top of the board. Alex adds a tab, Hannah sees it arrive; a note of the first tab is shown on the new one (a mirror at a place of
  * its own, with the same text), and the tabs switch between them. Then a second board with a tab of its own, the same
- * tab as a list, and the Pinned page with what is pinned on either board. One journey: each test builds on the one before.
+ * tab as a list, the Pinned page with what is pinned on either board, and an icon for the board. One journey: each test builds on the one before.
  */
 let e2e: E2E;
 let alex: Page;
@@ -216,7 +216,7 @@ describe("sheets", () => {
 			await name.press("Enter");
 			await until("the new board is the open one", () => nav.locator("[data-nav-board][data-current]").innerText().catch(() => ""), (t) => t.includes("Support"));
 			await until("Hannah has it in her sidebar", () => hannah.locator("[data-workspace-nav='open'] [data-nav-board]").allInnerTexts(), (names) => names.some((n) => n.includes("Support")));
-			// The bottom bar holds this board's tabs only.
+			// The board's top row holds this board's tabs only.
 			await until("its one tab", () => tabNames(alex), (names) => names.join() === "Tab 1");
 			const support = new URL(alex.url()).searchParams.get("sheet")!;
 			expect(support).toMatch(/^sht_/);
@@ -243,7 +243,8 @@ describe("sheets", () => {
 			await until("the list's pick is the canvas's selection", () => selectionOf(alex), (ids) => ids.join() === first);
 			await list.locator(`[data-list-row='${second}']`).click({ modifiers: ["ControlOrMeta"] });
 			await until("both are selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await alex.locator("[data-canvas-selection-bar]").getByText("2 blocks selected").waitFor({ timeout: 10_000 });
+			await until("the request field counts both", () => alex.locator("[data-board-request] [data-selection-count]").innerText().catch(() => ""), (t) => t.trim() === "2 selected", 10_000);
+			expect(await alex.locator("[data-board-request] [data-request-field='bar'] [data-request-chip]").count()).toBe(2);
 			const chat = alex.locator("[data-sidebar='right']");
 			expect(await chat.locator("[data-context-place]").innerText()).toBe("Context: pinned, and what you select");
 			await until("the chat's context has both", () => chat.locator("[data-chat-composer-area]").innerText(), (t) => t.includes("Thread 4471") && t.includes("Thread 4502"));
@@ -258,13 +259,12 @@ describe("sheets", () => {
 			doc.update(first, { pinned: true });
 			const main = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${e2e.seeded.workspace!.id}` });
 			main.update(brief, { pinned: true });
-			await showProjects(alex, "boards");
-			await until("the sidebar counts both pins", () => alex.locator("[data-sidebar-nav='pinned'] [data-nav-count]").innerText().catch(() => ""), (t) => t === "2", 15_000);
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='pinned']").click();
+			// Pinned is not a row of the sidebar: the command palette goes there.
+			await viaPalette(alex, "Go to Pinned");
 			const pinned = alex.locator("[data-view='pinned']");
 			await until("both pins are listed with their board", () => pinned.locator("[data-list-row]").allInnerTexts(), (rows) => rows.some((r) => r.includes("Thread 4471") && r.includes("On Support")) && rows.some((r) => r.includes("Bulk select") && r.includes("On Board")), 15_000);
 			expect(new URL(alex.url()).pathname.endsWith("/pinned")).toBe(true);
-			expect(await alex.locator("[data-canvas-dock] [data-sheet-tabs]").count()).toBe(0);
+			expect(await alex.locator("[data-sheet-tabs]").count()).toBe(0);
 			await shot(alex, "sheets-pinned");
 			// The chat says what it works from here; the pin of the other board is in it wherever Alex is.
 			expect(await alex.locator("[data-sidebar='right'] [data-context-place]").innerText()).toContain("everything pinned");
@@ -273,7 +273,7 @@ describe("sheets", () => {
 			await pinned.locator(`[data-unpin='${first}'] button`).click();
 			await until("the row is gone", () => pinned.locator(`[data-list-row='${first}']`).count(), (n) => n === 0);
 			await until("the block is not pinned any more", async () => (doc.blocks() as { id: string; pinned?: boolean }[]).find((b) => b.id === first)?.pinned, (v) => !v);
-			await until("the sidebar counts one", () => alex.locator("[data-sidebar-nav='pinned'] [data-nav-count]").innerText().catch(() => ""), (t) => t === "1");
+			await until("one pin is left", () => pinned.locator("[data-list-row]").count(), (n) => n === 1);
 			main.update(brief, { pinned: undefined });
 			await pinned.locator("[data-pinned-state='empty']").waitFor({ timeout: 10_000 });
 			await pinned.getByRole("link", { name: "Open a board" }).click();
@@ -282,5 +282,97 @@ describe("sheets", () => {
 			main.close();
 		}),
 		180_000,
+	);
+
+	test(
+		"“Change icon” in a board's menu sets its icon in the row and on the rail, for everyone and across a reload; the picker works from the keyboard; who may not rename a board is not offered it",
+		journey("sheets-board-icon", both, async () => {
+			await showProjects(alex, "boards");
+			await showProjects(hannah, "boards");
+			const nav = alex.locator("[data-workspace-nav='open']");
+			const row = nav.locator("[data-nav-board]").filter({ hasText: "Support" });
+			const picker = alex.getByRole("dialog", { name: "Icon of board Support" });
+			const icon = () => row.getAttribute("data-nav-board-icon");
+			const pick = async () => {
+				await row.hover();
+				await row.locator("[data-nav-board-menu]").click();
+				await alex.getByRole("menuitem", { name: "Change icon" }).click();
+				await picker.waitFor({ timeout: 10_000 });
+			};
+			// A board starts with the board icon, marked in the picker. Escape closes it and nothing changes.
+			expect(await icon()).toBe("board");
+			await pick();
+			expect(await picker.getByRole("radio").count()).toBe(24);
+			expect(await picker.getByRole("radio", { checked: true }).getAttribute("data-board-icon")).toBe("board");
+			await alex.keyboard.press("ArrowRight");
+			await alex.keyboard.press("Escape");
+			await picker.waitFor({ state: "hidden", timeout: 10_000 });
+			expect(await icon()).toBe("board");
+
+			// A click picks: the row has it at once, and so has Hannah's sidebar, without a reload.
+			await pick();
+			await shot(alex, "sheets-board-icon-picker");
+			await picker.getByRole("radio", { name: "Chat" }).click();
+			await picker.waitFor({ state: "hidden", timeout: 10_000 });
+			await until("the row has the icon", icon, (v) => v === "chat");
+			const hers = hannah.locator("[data-workspace-nav='open'] [data-nav-board]").filter({ hasText: "Support" });
+			await until("Hannah sees it", () => hers.getAttribute("data-nav-board-icon"), (v) => v === "chat");
+			// Hannah did not make the board and does not own the workspace: no menu on it, so no "Change icon".
+			expect(await hers.locator("[data-nav-board-menu]").count()).toBe(0);
+			// The first board keeps the default one.
+			expect(await nav.locator("[data-nav-board]").first().getAttribute("data-nav-board-icon")).toBe("board");
+			await shot(alex, "sheets-board-icon");
+
+			// By keyboard alone: the menu from its button, the grid with the arrows (six to a row), Enter picks, and focus
+			// is back on the button.
+			await row.locator("[data-nav-board-menu]").focus();
+			await alex.keyboard.press("Enter");
+			await alex.getByRole("menuitem", { name: "Change icon" }).focus();
+			await alex.keyboard.press("Enter");
+			await picker.waitFor({ timeout: 10_000 });
+			await until("focus is on the current icon", () => alex.evaluate(() => document.activeElement?.getAttribute("data-board-icon")), (v) => v === "chat");
+			await alex.keyboard.press("ArrowRight");
+			await alex.keyboard.press("ArrowDown");
+			await until("the arrows moved through the grid", () => alex.evaluate(() => document.activeElement?.getAttribute("data-board-icon")), (v) => v === "key");
+			await alex.keyboard.press("Enter");
+			await until("the row has the icon", icon, (v) => v === "key");
+			await until("focus is back on the board's button", () => alex.evaluate(() => document.activeElement?.hasAttribute("data-nav-board-menu")), (v) => v === true);
+
+			// It lasts: a reload has it, and the collapsed rail shows it.
+			await alex.reload();
+			await showProjects(alex, "boards");
+			await until("still there after a reload", icon, (v) => v === "key");
+			const support = (await row.getAttribute("data-nav-board"))!;
+			await alex.getByRole("button", { name: "Collapse the sidebar" }).click();
+			await until("the rail has it", () => alex.locator(`[data-projects-panel='rail'] [data-nav-board='${support}']`).getAttribute("data-nav-board-icon"), (v) => v === "key");
+			await shot(alex, "sheets-board-icon-rail");
+			await showProjects(alex, "boards");
+
+			// On a phone the picker fits the screen and every icon is a 44px target.
+			const phone = await e2e.open("alex", "/:org/w/:workspace", { width: 390, height: 844 });
+			await showProjects(phone, "boards");
+			const small = phone.locator("[data-nav-board]").filter({ hasText: "Support" });
+			await small.locator("[data-nav-board-menu]").click();
+			await phone.getByRole("menuitem", { name: "Change icon" }).click();
+			const sheet = phone.getByRole("dialog", { name: "Icon of board Support" });
+			await sheet.waitFor({ timeout: 10_000 });
+			const panel = (await sheet.boundingBox())!;
+			expect(panel.x >= 0 && panel.x + panel.width <= 390 && panel.y >= 0 && panel.y + panel.height <= 844).toBe(true);
+			const targets = await sheet.getByRole("radio").evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => Math.min(r.width, r.height)));
+			expect(targets.length).toBe(24);
+			expect(Math.min(...targets)).toBeGreaterThanOrEqual(44);
+			await shot(phone, "sheets-board-icon-phone");
+			await sheet.getByRole("radio", { name: "Mail" }).click();
+			await until("picked on the phone", () => small.getAttribute("data-nav-board-icon"), (v) => v === "mail");
+			await until("and on the other window", icon, (v) => v === "mail");
+			await phone.close();
+
+			// The default icon again brings the board back to it.
+			await pick();
+			await picker.getByRole("radio", { name: "Board" }).click();
+			await until("back to the board icon", icon, (v) => v === "board");
+			await until("for Hannah too", () => hers.getAttribute("data-nav-board-icon"), (v) => v === "board");
+		}),
+		120_000,
 	);
 });

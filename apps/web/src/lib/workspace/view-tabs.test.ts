@@ -5,11 +5,11 @@ import { placeTabs, projectPageHref, projectRedirect, projectSectionOf, projectT
 const BASE = "/acme/w/atlas";
 
 describe("view tabs", () => {
-	test("the keys 1 to 4 go to Pinned, the board tab that was open last, Files and Monitors", () => {
+	test("the keys 1 to 4 go to Home, the board tab that was open last, Projects and Monitors", () => {
 		expect(placeTabs(BASE, `${BASE}?sheet=sht_1`).map((tab) => [tab.label, tab.href, tab.key])).toEqual([
-			["Pinned", `${BASE}/pinned`, "1"],
+			["Home", `${BASE}/home`, "1"],
 			["Board", `${BASE}?sheet=sht_1`, "2"],
-			["Files", `${BASE}/files`, "3"],
+			["Projects", `${BASE}/projects`, "3"],
 			["Monitors", `${BASE}/monitors`, "4"],
 		]);
 		expect(placeTabs(BASE)[1]!.href).toBe(BASE);

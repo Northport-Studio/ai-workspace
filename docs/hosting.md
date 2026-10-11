@@ -5,6 +5,11 @@ a socket server, a static site, a database. Hosting gives the team a URL for
 that worktree's current state, so a change can be looked at (or tapped
 through on a phone) without checking the branch out.
 
+Besides a project's preview, a workspace has **apps of its own**: the same
+configs, run from the workspace's own copy of each repository as it is on the
+base branch, under `<app>-<workspace>.<domain>`. They are on the workspace's
+**Apps** page ([Apps of the workspace](#apps-of-the-workspace)).
+
 Hosting is a **feature of a runner**. It is turned on and configured in that
 runner's settings in Yard (Settings → Runners → the runner → **Hosting**),
 and the runner then sets up the routing on its own machine: Traefik, routes
@@ -51,7 +56,7 @@ are reset.
 **Which runner runs a workspace's apps** (`hostingRunnerFor` in
 `apps/api/src/lib/apps/lifecycle.ts`):
 
-1. the runner chosen in the workspace's Apps settings
+1. the runner chosen under "Hosted on" on the workspace's Apps page
    (`PUT /v1/workspaces/{ws}/apps/settings` `{ runnerId }`), if it may host
    for that workspace;
 2. else the workspace's own runner, if hosting is on there;
@@ -94,9 +99,35 @@ the hosting one).
 
 ## Domains
 
-A runner's hosting serves apps under one domain of its own, say
+A runner's hosting serves apps under domains of its own, say
 `apps.example.com`, once Yard has seen proof that the runner's admins
-control it. Code: `apps/api/src/lib/hosting-domains.ts`.
+control each. Code: `apps/api/src/lib/hosting-domains.ts`.
+
+**Several domains.** A runner can have more than one: every `hosting_domain`
+row of the runner that is verified (or in its grace period) serves apps
+(`Hosting.usableDomains`), and `runner.hosting_domain` names the **default**,
+the one used when a workspace chose nothing. Without a default the runner
+serves no domain of its own. `POST …/hosting/domains` `{ domain }` adds one
+(pending until verified; the first becomes the default),
+`DELETE …/hosting/domains/{domain}` gives one up (the default's place goes to
+the next verified one), and `POST …/hosting/verify` checks every one that is
+not verified yet. The runner is told all of them
+(`HostingSettings.domains`, the default first) and routes a host under any,
+with that domain's own wildcard certificate under `dns01`. A runner older than
+0.24.0 routes its default only: the API refuses a second domain for it with
+`409 runner_update_required`. A domain a runner had before and replaced is
+still a row of that runner, so it is served again until it is removed.
+
+**Which domain a workspace's apps are under** (`Apps.addressing`):
+`workspace.apps_domain` when it is still on offer, that domain alone. With no
+choice, the hosting runner's default, and a name on the edge as well when the
+runner gives those out. What is on offer
+(`GET /v1/workspaces/{ws}/apps/settings` → `domains[]`): each usable domain of
+the runner that hosts (`reach: "direct"`, `proxiedBy: null`), and the edge's
+domain when that runner has free subdomains on (`reach` `tunnel` or `direct`
+by its public mode, `proxiedBy` the edge runner: the domain belongs to another
+runner than the one hosting, which passes every request on). Two customer
+runners do not proxy for each other: only the edge forwards.
 
 **Records** shown in the Hosting section, to create at the DNS provider:
 
@@ -131,9 +162,12 @@ now. Until a domain is verified it produces no app URLs.
 verified without DNS (`POST /v1/admin/runners/{id}/hosting/domain/vouch`,
 method `admin`, audited). It is meant for the edge.
 
-App URLs: `<app>[-<port>]-<project>-<repo>.<domain>`, one per public port
-(`hostsOf` / `plannedHosts`), only under a verified domain or one still in
-its grace period.
+App URLs, one per public port (`hostsOf` / `plannedHosts`), only under a
+verified domain or one still in its grace period:
+`<app>[-<port>]-<project>-<repo>.<domain>` for a project's preview, and
+`<app>[-<port>]-<workspace>.<domain>` for an app of the workspace itself
+(`<app>-<repo>-<workspace>` when two repositories of the workspace have an app
+of that name).
 
 The domain should be a different registrable domain from Yard's own (or at
 least not a parent of the Yard cookie domain), so app code served from it can
@@ -361,7 +395,41 @@ secret `app:NAME`; `{{app.<name>.url}}` to a sibling app's URL.
 
 One environment per project worktree, started from the project's **Apps**
 tab or by the agent, stopped when the project closes, deleted (with its
-volumes) when the project is deleted.
+volumes) when the project is deleted. The workspace's Apps page lists the
+ones that are not stopped.
+
+## Apps of the workspace
+
+An instance with no project: `hosted_instance.container_id` null and
+`workspace_id` set, one per workspace, repository and app. It reads the
+workspace layer over the org defaults (never a project's own layer) and is
+keyed by the workspace's id where a preview is keyed by its project's: the
+network `yard-net-<workspace>`, the volumes, the database credentials
+(`hosted_db_credential.workspace_id`) and its names on the edge
+(`public_host.workspace_id`, asking for `<app>-<workspace>` first).
+
+- **Source.** The workspace's runner packs `repos/<repo>`, the workspace's own
+  copy, which is read-only and sits on the base branch
+  (`container.sourceArchive` and `container.pathsExist` with `slug: null`,
+  runner 0.24.0). An older runner cannot: the list says so in `blocked` and a
+  start answers `409 runner_update_required`. An app whose folder is not on
+  the base branch yet is "not on this branch", as in a project.
+- **Routes** mirror a project's: `GET /v1/workspaces/{ws}/apps/view` (the
+  apps with their instances, and `previews`), `POST …/apps/{repo}/{name}/start|stop|restart|reset`,
+  `POST …/apps/start|stop|reset`, `GET …/apps/{repo}/{name}/logs`, and
+  `GET …/apps/running` (the sidebar's count).
+- **Events.** `app.status` goes to the workspace's channel with
+  `containerId: null`. A project's instance is announced there too (with its
+  `containerId`), so the page's list of previews follows. Log lines of a
+  workspace app are not broadcast: the page reads `…/logs?since=` while the
+  log is open.
+- **Who can open it.** A `team` app of the workspace opens for whoever can
+  open the workspace (`mintTicket` / `checkTicket` find the workspace through
+  the instance).
+- **Who can open a preview.** `workspace.apps_preview_visibility` (`team` or
+  `public`, "Who can open them" on the page) is the default for the hosts of
+  a preview at its next start: a port's own `visibility` wins, then an app
+  that says `public`, then this.
 
 ## Source and builds
 
@@ -414,7 +482,7 @@ reaches an app domain. `public` is per port (`ports[].visibility`).
 
 ## Generated with AI
 
-**Set up apps** (workspace settings → Apps, or a project's empty Apps tab)
+**Set up apps** (the workspace's Apps page, or a project's empty Apps tab)
 opens the workspace chat: the agent reads the repositories and proposes each
 app as an editable chat card. A person confirms each card and picks **This
 project** or **Whole workspace**; apps kept in a project show an "Only in this
@@ -432,13 +500,15 @@ prompt templates is open work in the [roadmap](roadmap.md).
 | | `org` | `public_readable_names`, `public_suspended_at`, `public_suspended_reason` |
 | | `app_config` | id `app_…`; scope org / workspace / container, the owner ids, repo, name, `spec` (an `AppSpec`), `disabled` |
 | | `app_env` | id `aen_…`; scope workspace / container, optional repo and app, name, value (null when secret), `secret` |
-| | `hosted_instance` | id `hin_…`; project, repo, app name, `runner_id`, subdomain, state, source sha, `urls` (one per public port), error, started by, last activity |
-| | `hosted_db_credential` | id `hdc_…`; per project, repo and database app; sealed in `secret` (`app-db:<id>`) |
+| | `hosted_instance` | id `hin_…`; project (or `workspace_id` with no project: an app of the workspace itself), repo, app name, `runner_id`, subdomain, state, source sha, `urls` (one per public port), error, started by, last activity |
+| | `hosted_db_credential` | id `hdc_…`; per project (or workspace), repo and database app; sealed in `secret` (`app-db:<id>`) |
 | | `workspace.apps_runner_id` | the runner a workspace's apps run on; null: chosen as above |
+| | `workspace.apps_domain`, `workspace.apps_preview_visibility` | the domain its apps are under (null: the runner's default), and who can open a preview started from now on |
 | Routes | `GET\|PUT /v1/orgs/{org}/runners/{id}/hosting`, `POST …/hosting/verify` | org admins; the same under `/v1/me/runners/{id}/…` (owner) and `/v1/admin/runners/{id}/…` (instance admins, official runners) |
 | | `PUT /v1/admin/runners/{id}/hosting/edge`, `POST /v1/admin/runners/{id}/hosting/domain/vouch` | instance admins |
 | | `GET /v1/admin/public-hosting`, `PUT …/limits`, `POST …/labels/{label}/suspend\|unsuspend`, `POST …/orgs/{org}/suspend\|unsuspend` | instance admins, audited (`apps/api/src/v1/public-hosting.ts`) |
-| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`), `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | as before |
+| | `POST …/hosting/domains`, `DELETE …/hosting/domains/{domain}` | another domain for a runner, and giving one up; under the same three prefixes |
+| | `/v1/containers/{id}/apps…`, `/v1/workspaces/{ws}/apps…` (incl. `settings`, `view`, `running` and the lifecycle of the workspace's own apps), `/v1/orgs/{org}/repos/{repo}/apps…`, `POST /v1/hosted/auth/ticket` | |
 | Methods (API → runner) | `hosting.configure`, `edge.labels`, `app.start`, `app.restart`, `app.stop`, `app.reset`, `app.network.remove`, `app.status`, `app.logs`, `app.preflight`, `app.db.tables`, `app.db.rows`, `app.db.query` | `hostingMethods`, merged into the runner link's methods; also `container.sourceArchive`, `container.pathsExist` |
 | Methods (runner → API) | `auth.check`, `hosting.edgeTicket`, `tunnel.authorize` | `hostingApiMethods` |
 | Events (runner → API) | `app.status`, `app.log`, `hosting.state`, `edge.usage` | `hostingEvents` |
@@ -446,7 +516,7 @@ prompt templates is open work in the [roadmap](roadmap.md).
 | Tunnel | `wss://edge.<edge domain>/__yard/tunnel`, subprotocol `yard-tunnel.<ticket>` | frames in `protocol/tunnel.ts` |
 | Docker names | `yard-proxy` (container and network), `yard-app-<instance>`, `yard-net-<project>`, `yard-vol-<project>-<repo>-<app>` | `hostedNames` |
 | Files on the runner | `<data>/hosting/` (proxy config, sources, logs, `hosting.json`: the last settings minus the edge key, and state, for the CLI) | |
-| UI | runner settings → **Hosting**; admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); workspace settings → **Apps**; `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners |
+| UI | runner settings → **Hosting** (with "More domains"); admin runner settings → **Public edge**; **Admin → Public hosting**; the project's **Apps** tab ("Runs on"); the workspace's **Apps** page (its own apps, "Hosted on", Domain, Project previews, Environment); `/open-app` | the Hosters pages are gone; their old URLs redirect to Runners. The Apps tab of workspace settings moved to the Apps page |
 | Id prefixes | `hdm`, `phn`, `app`, `aen`, `hin`, `hdc` | |
 
 ## Migration from hosters

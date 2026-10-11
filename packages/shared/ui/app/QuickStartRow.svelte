@@ -2,10 +2,11 @@
 	import type { Snippet } from "svelte";
 	import Button from "../Button.svelte";
 	import Icon from "../Icon.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		title: string;
-		/** Which step it is ("repo", "pin"), for whoever looks the row up. */
+		/** Which step it is ("repo", "invite"), for whoever looks the row up. */
 		step?: string;
 		/** One sentence: what the step is, or what the workspace holds once it is done. */
 		children: Snippet;
@@ -23,20 +24,21 @@
 	let { title, step, children, done = false, action, primary = false, busy = false, disabled = false, onaction }: Props = $props();
 </script>
 
-<!-- One step of the guide: a mark, what it is, and the one place it is done. -->
-<li class="flex min-w-0 items-start gap-3 border-b border-line py-4 last:border-b-0 max-sm:flex-wrap" data-quick-start-row={step ?? ""} data-done={done ? "" : undefined}>
-	{#if done}
-		<span class="mt-0.5 grid size-[22px] flex-none place-items-center rounded-full bg-ok-bg text-ok-text" role="img" aria-label="Done"><Icon name="check" size={14} /></span>
-	{:else}
-		<span class="mt-0.5 size-[22px] flex-none rounded-full border border-line-strong bg-surface" role="img" aria-label="Not done yet"></span>
-	{/if}
-	<div class="flex min-w-0 flex-1 flex-col gap-0.5 max-sm:basis-[calc(100%-34px)]">
-		<h2 class={["m-0 text-body font-semibold", done ? "text-fg-muted" : "text-fg"]}>{title}</h2>
-		<p class="m-0 max-w-[60ch] text-body text-fg-muted">{@render children()}</p>
+<!--
+	One step of the guide, as a row of a bordered list (`GettingStartedGuide` draws the list): a mark, what it is, and
+	the one place it is done. A done row says "Done" where its button was.
+-->
+<li class="flex min-h-[52px] min-w-0 items-center gap-3 px-4 py-1.5 max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-3" data-quick-start-row={step ?? ""} data-done={done ? "" : undefined} data-primary={primary && !done ? "" : undefined}>
+	<span class={["flex-none", done ? "text-ok" : "text-fg-muted"]} role="img" aria-label={done ? "Done" : "Not done yet"}><Icon name={done ? "check-circle" : "circle"} size={20} /></span>
+	<div class="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-32px)]">
+		<h3 class={["m-0 text-body font-medium", done ? "text-fg-muted" : "text-fg"]}>{title}</h3>
+		<p class="m-0 text-small text-fg-muted">{@render children()}</p>
 	</div>
-	{#if action && onaction && !done}
-		<div class="flex-none max-sm:w-full max-sm:pl-[34px]">
-			<Button variant={primary ? "primary" : "secondary"} class="max-sm:w-full" loading={busy} {disabled} onclick={() => onaction()}>{action}</Button>
+	{#if done}
+		<div class="flex flex-none items-center max-sm:hidden" aria-hidden="true"><Status label="Done" tone="ok" variant="plain" /></div>
+	{:else if action && onaction}
+		<div class="flex flex-none items-center max-sm:w-full max-sm:pl-8">
+			<Button variant={primary ? "primary" : "secondary"} size={primary ? "lg" : "sm"} class="max-sm:h-11 max-sm:w-full max-sm:text-body" loading={busy} {disabled} onclick={() => onaction()}>{action}</Button>
 		</div>
 	{/if}
 </li>

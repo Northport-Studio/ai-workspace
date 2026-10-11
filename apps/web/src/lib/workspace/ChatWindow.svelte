@@ -11,12 +11,14 @@
 	 * On a wide window (`docked`) it is a column at the right of the page instead: nothing lies under it, its left edge
 	 * resizes it, and minimising it leaves the chat button in the bottom bar as everywhere else.
 	 */
+	import { untrack } from "svelte";
 	import { afterNavigate } from "$app/navigation";
 	import { formatKeys, hotkeys } from "#lib/hotkeys.svelte.ts";
-	import { Sheet } from "@yard/shared/ui";
+	import { Icon, IconButton, Sheet } from "@yard/shared/ui";
 	import { CHAT_DOCK, CHAT_PANEL, chatDockWidth, chatWidth, type WorkspaceLayout } from "#lib/state/layout.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ChatPin } from "./chat-pin.ts";
 	import ChatSidebar from "./ChatSidebar.svelte";
 
 	interface Props {
@@ -30,9 +32,21 @@
 		docked?: boolean;
 		/** What the chat's context line says after "Context: " (`chatPlaceLabel`). */
 		place?: string;
+		/** The page has its chat as part of it (`PageWithChat`): docked it is a fixed column that cannot be put away, else a sheet. */
+		pin?: ChatPin | null;
 	}
 
-	let { session, layout, bounds, frame, docked = false, place }: Props = $props();
+	let { session, layout, bounds, frame, docked = false, place, pin = null }: Props = $props();
+	/** The pinned column's tab: the chat, or the page's context list. */
+	const pinTab = $derived(pin?.context ? session.chatPinTab : "chat");
+	$effect(() => {
+		if (!pin?.context && session.chatPinTab !== "chat") session.chatPinTab = "chat";
+	});
+	// A page with its chat as a sheet (below the docking width) opens on the page, not under the sheet: the chat button brings it up.
+	const sheetPinned = $derived(!!pin && !docked && !viewport.phone);
+	$effect(() => {
+		if (sheetPinned) untrack(() => layout.chat !== "minimised" && layout.setChat("minimised"));
+	});
 
 	const KEYS = "Mod+Shift+J";
 	const shortcut = formatKeys(KEYS);
@@ -136,23 +150,7 @@
 	});
 </script>
 
-{#if viewport.phone}
-	{#if minimised}
-		<!-- The chat button is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
-		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
-	{:else}
-		{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
-		<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
-			<ChatSidebar {session} {shortcut} {place} sheet onminimise={() => layout.setChat("minimised")} />
-		</Sheet>
-	{/if}
-{:else if minimised}
-	<!-- Only the chat button, in the bottom bar. The chat keeps loading and following its agent behind it. -->
-	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
-{:else if docked}
-	<!-- A column of the page's row: the page ends where it starts, so nothing is ever under it. -->
-	<aside bind:this={windowEl} aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-surface" style="width:{width}px" data-chat-window="open" data-chat-docked>
-		<ChatSidebar {session} {shortcut} {place} onminimise={() => layout.setChat("minimised")} />
+{#snippet edge()}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 		<div
 			role="separator"
@@ -173,6 +171,48 @@
 			ondblclick={() => layout.resetChatSize()}
 			onkeydown={(event) => keydown(event, "left")}
 		></div>
+{/snippet}
+
+{#snippet pinTabs(closable = false)}
+	{#if pin?.context}
+		<div class="flex h-10 flex-none items-stretch gap-1 border-b border-line px-2" role="tablist" aria-label="Chat and context" data-chat-pin-tabs>
+			{#each [{ id: "chat" as const, label: "Chat" }, { id: "context" as const, label: `Context ${pin.context.count}` }] as tab (tab.id)}
+				<button type="button" role="tab" aria-selected={pinTab === tab.id} class={["relative flex items-center border-none bg-transparent px-3 text-body", pinTab === tab.id ? "font-semibold text-fg after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent" : "text-fg-muted hover:text-fg"]} data-chat-pin-tab={tab.id} onclick={() => (session.chatPinTab = tab.id)}>{tab.label}</button>
+			{/each}
+			<!-- A sheet's close button is in the chat's head: on the Context tab, where that is hidden, it is here. -->
+			{#if closable && pinTab === "context"}<span class="flex-1"></span><span class="flex items-center"><IconButton label="Close" size={44} onclick={() => layout.setChat("minimised")}><Icon name="close" size={20} /></IconButton></span>{/if}
+		</div>
+	{/if}
+{/snippet}
+
+{#if viewport.phone || (pin && !docked)}
+	{#if minimised}
+		<!-- The chat button is in the bottom bar; this keeps the chat loaded and following its agent behind it. -->
+		<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
+	{:else}
+		{@const agentName = session.chatScope ? "Project agent" : "Workspace agent"}
+		<Sheet title={agentName} bare data={{ "data-chat-sheet": "", "data-chat-window": "open" }} onclose={() => layout.setChat("minimised")}>
+			{@render pinTabs(true)}
+			<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} sheet onminimise={() => layout.setChat("minimised")} /></div>
+			{#if pin?.context && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pin.context.body()}</div>{/if}
+		</Sheet>
+	{/if}
+{:else if docked && pin}
+	<!-- Part of the page: a column that is always there. Its left edge resizes it. -->
+	<aside bind:this={windowEl} aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-surface" style="width:{width}px" data-chat-window="open" data-chat-docked data-chat-pinned>
+		{@render pinTabs()}
+		<div class={["flex min-h-0 flex-1 flex-col", pinTab === "context" && "hidden"]}><ChatSidebar {session} {shortcut} {place} {pin} fixed onminimise={() => {}} /></div>
+		{#if pin.context && pinTab === "context"}<div class="min-h-0 flex-1 overflow-y-auto" data-chat-pin-context>{@render pin.context.body()}</div>{/if}
+		{@render edge()}
+	</aside>
+{:else if minimised}
+	<!-- Only the chat button, in the bottom bar. The chat keeps loading and following its agent behind it. -->
+	<ChatSidebar {session} {shortcut} headless onminimise={() => layout.setChat("minimised")} />
+{:else if docked}
+	<!-- A column of the page's row: the page ends where it starts, so nothing is ever under it. -->
+	<aside bind:this={windowEl} aria-label="Chat" class="relative flex min-h-0 flex-none flex-col border-l border-line bg-surface" style="width:{width}px" data-chat-window="open" data-chat-docked>
+		<ChatSidebar {session} {shortcut} {place} onminimise={() => layout.setChat("minimised")} />
+		{@render edge()}
 	</aside>
 {:else}
 	<section

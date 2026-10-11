@@ -24,6 +24,7 @@
 		GitActionBar,
 		GitOperationDialog,
 		ListSection,
+		PageCard,
 		ProjectRow,
 		ProjectSpecSummary,
 		Status,
@@ -399,6 +400,23 @@
 		<div class="overflow-hidden rounded-panel border border-line bg-surface"><ProjectSpecSummary title="" loading /></div>
 		<div class="overflow-hidden rounded-panel border border-line bg-surface"><ProjectSpecSummary title="Bulk select for assets" error="spec.md cannot be opened right now: the runner is offline." /></div>
 		<div class="overflow-hidden rounded-panel border border-line bg-surface"><ProjectSpecSummary title="Bulk select for assets" empty="The spec is empty. Open it and write what should be built." onopen={() => (lastAction = "open spec")} /></div>
+	</div>
+</Demo>
+
+<Demo name="PageCard" note="one card of a page made of cards (a project's page): a heading with what it counts or offers at its right, then padded content; flush for rows that reach the card's edges, with a picture and the kind read out" column>
+	<div class="grid w-full grid-cols-1 items-start gap-4 sm:grid-cols-2">
+		<PageCard title="Spec">
+			{#snippet aside()}<a href="#PageCard" class="text-accent-text underline underline-offset-2">Open the spec</a>{/snippet}
+			<p class="m-0 text-body">People select a batch of assets, then delete them or move them to a folder.</p>
+			<CriteriaProgress done={2} total={6} />
+		</PageCard>
+		<PageCard title="Context" flush>
+			{#snippet aside()}<Button variant="ghost" size="sm">Add from a board</Button><Button variant="ghost" size="sm">Attach</Button>{/snippet}
+			<ProjectRow icon="note" kind="Note" title="Bulk select in the asset library" sub="On Dev, tab Context" onopen={() => {}} />
+			<ProjectRow icon="repo" title="northport/atlas" mono sub="main, as a worktree" />
+			<ProjectRow icon="file" title="panel-widths.pdf" mono sub="Attached by Alex, 1h ago" />
+			<p class="m-0 px-4 py-2 text-small text-fg-muted">The agent reads what you add at its next step.</p>
+		</PageCard>
 	</div>
 </Demo>
 

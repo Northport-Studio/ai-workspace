@@ -102,7 +102,7 @@
 		try {
 			const mounted = await session.canvasHost.addRepo(option.id, { wait: false });
 			const done = index.pinRepo(mounted, { by: session.user.name, byId: session.user.id });
-			if (done === null) session.toast(`${option.label} is in the workspace, but it could not be pinned from here. Pin its block on a board.`, "error");
+			if (done === null) session.toast(`${option.label} could not be pinned from here. Add it to a board and pin its block there.`, "error");
 			else session.toast(done === "already" ? `${option.label} is pinned already.` : done === "added" ? `Pinned ${option.label}. Its block is on the first board.` : `Pinned ${option.label}.`);
 		} catch (err) {
 			session.toast(errorText(err), "error");
@@ -132,7 +132,7 @@
 					<p class="m-0 max-w-[60ch] text-body text-fg-muted">What every chat and every new project in this workspace starts with. Pin a block on any board and it shows up here.</p>
 				</div>
 				{#if canEdit && entries.length > 0}
-					<Button variant="secondary" size="md" onclick={() => session.createSpec([], null)}><Icon name="plus" size={16} />New project</Button>
+					<Button variant="secondary" size="md" onclick={() => void goto(`${base}/home`)}><Icon name="plus" size={16} />New project</Button>
 				{/if}
 			</header>
 

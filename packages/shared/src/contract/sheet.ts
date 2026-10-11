@@ -4,6 +4,31 @@ import { z } from "zod";
 export const SheetAccess = z.enum(["workspace", "restricted"]);
 export type SheetAccess = z.infer<typeof SheetAccess>;
 
+/** `tab`: an ordinary tab. `investigation`: a tab an agent posts its findings onto, with a chat of its own. */
+export const SheetKind = z.enum(["tab", "investigation"]);
+export type SheetKind = z.infer<typeof SheetKind>;
+
+/** `running`: its agent works (or waits to). `finished`: the last turn ended with blocks on the tab. `failed`: it did not; `error` says why. */
+export const InvestigationState = z.enum(["running", "finished", "failed"]);
+export type InvestigationState = z.infer<typeof InvestigationState>;
+
+/** What an investigation tab carries: the question, the chat it is answered in, and how that stands. */
+export const SheetInvestigation = z
+	.object({
+		question: z.string(),
+		/** The investigation's own chat (bound to the tab); null only when the chat is gone. */
+		chatId: z.string().nullable(),
+		state: InvestigationState,
+		/** When the last turn ended (finished or failed); null while the first one runs. */
+		finishedAt: z.string().nullable(),
+		/** Why it failed, in words; null otherwise. */
+		error: z.string().nullable(),
+		/** The blocks on the tab when its last turn ended; null while the first one runs. */
+		blocksPosted: z.number().int().nullable(),
+	})
+	.meta({ id: "SheetInvestigation" });
+export type SheetInvestigation = z.infer<typeof SheetInvestigation>;
+
 /**
  * A sheet of a workspace canvas, as the person asking may see it. The first sheet is the workspace canvas itself:
  * its `id` is null and it cannot be renamed, moved, restricted or deleted.
@@ -22,9 +47,20 @@ export const Sheet = z
 		/** May rename it, move it, change who has access and delete it. */
 		canManage: z.boolean(),
 		createdBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		kind: SheetKind,
+		/** Set on an investigation tab, null on every other. */
+		investigation: SheetInvestigation.nullable(),
 	})
 	.meta({ id: "Sheet" });
 export type Sheet = z.infer<typeof Sheet>;
+
+/**
+ * The icons a board may carry in the sidebar, by their name in the UI's icon set (`packages/shared/ui/icons.ts`).
+ * `board` is the one a board has until another is chosen.
+ */
+export const BOARD_ICONS = ["board", "grid", "layers", "list", "table", "note", "pencil", "image", "code", "terminal", "branch", "activity", "monitor", "server", "globe", "chat", "megaphone", "mail", "users", "folder", "pin", "bell", "key", "home"] as const;
+export const BoardIcon = z.enum(BOARD_ICONS).meta({ id: "BoardIcon" });
+export type BoardIcon = z.infer<typeof BoardIcon>;
 
 /**
  * A board: a named set of sheets, which are its tabs. The `first` board holds the workspace canvas as its first tab
@@ -34,6 +70,8 @@ export const Board = z
 	.object({
 		id: z.string(),
 		name: z.string(),
+		/** Its icon in the sidebar; null is the default one (`board`). */
+		icon: BoardIcon.nullable(),
 		first: z.boolean(),
 		/** May rename it, move it and delete it. */
 		canManage: z.boolean(),
@@ -53,6 +91,8 @@ export const CreatedBoard = z.object({ board: Board, sheet: Sheet }).meta({ id: 
 export const UpdateBoardBody = z
 	.object({
 		name: z.string().trim().min(1).max(60).optional(),
+		/** Its icon in the sidebar; null goes back to the default one. */
+		icon: BoardIcon.nullable().optional(),
 		/** Its place among the boards, from 0. */
 		position: z.number().int().min(0).max(1000).optional(),
 	})

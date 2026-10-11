@@ -58,13 +58,16 @@ One column, at most 1080px wide, 18px text.
   has an orange underline and `aria-current`.
 - Right: Search (⌘K, the command palette), Notifications, the account menu
   (Account settings, Appearance, Sign out). Workspace pages add who is here,
-  Feedback, Workspace settings and Share.
+  Feedback and "Invite" (the share dialog). Workspace settings are in the
+  sidebar, not here.
 - Every menu: a search field (`/`), cards for the items as filled tiles
   (status, one line of detail, the current one darker with "Open"), a side
   column of actions and one sentence on what the menu is for. Opens on click,
   Enter or Space; arrow keys move; Escape closes and returns focus. One open
   at a time.
 - On a phone the menus fold into one "Menu" button; Search moves into it.
+  In a workspace "Menu" also lists Insights, Apps, Pinned, Files,
+  Repositories and Workspace settings.
 
 ## Organisation home (`/{org}`)
 
@@ -87,36 +90,147 @@ up to 640px, tables with 14px cells, 44px rows and sentence-case headers.
 Account → Appearance: Theme (System, Light, Dark) and Text size (Default,
 Large), kept per browser.
 
-## Workspace
+## Workspace shell
 
-- The top bar, then one toolbar row: Select and Hand, Note, Upload, Link,
-  More, Undo and Redo, organise and board settings, zoom on the right.
+Every workspace page has the same frame: the top bar, the sidebar at the
+left, the page, the chat, and the footer.
+
+- The sidebar (`WorkspaceNav`) is the one list of places, in this order:
+  Home; "Boards" with "+", one row per board with its icon (the board icon,
+  or one of 24 picked under "Change icon" in the row's menu: a grid six to a
+  row, the current one marked, no colour) and its tab count (shown when it
+  has more than one), and each open investigation as a row indented under
+  its board, with a search icon and a dot while it runs; "Work" with
+  Projects ("2 need you", in the warning colour), Monitors ("1 failing" in
+  the danger colour, else "3 waiting" in the warning colour, else nothing),
+  Insights and Apps (the number of running apps). At the foot: Repositories
+  and People with their counts, Settings, and one line for the runner,
+  "Runner connected" or "Runner offline". The open place is filled and
+  `aria-current`. Projects are not rows of the sidebar. Collapsed it is a
+  rail of icons (⌘B); under 900px it is a drawer.
+- On a board, "On this tab" follows the places: the open tab's outline as a
+  tree; a click selects the block and brings it into view.
+- Repositories and Settings open the workspace settings dialog on their tab
+  (General, Repositories, Runner, Resources, Processes, Projects, Access,
+  Field access); People opens the share dialog.
+- A bare workspace address opens the place the person was on last (kept per
+  browser), else Home. Keys 1 to 4: Home, the board, Projects, Monitors.
+- The chat is a column at the right from 1150px, a panel on the bottom bar
+  below that, a sheet on a phone. Its context line names the place
+  ("Context: this project", "Context: this stat"). A block's own log opens
+  in the same panel, titled with the block.
+- A page with its chat (`PageWithChat`: the spec page, the project page, an
+  investigation's tab, Insights) has the chat as a fixed column from 1150px:
+  no minimise button, never floating, resized by its left edge. Below
+  1150px it is a sheet opened from the chat button. Such a page has no chat
+  button while the column shows.
+- Footer: the commit and branch, unsaved changes, Files, Git, Terminal, then
+  the runner and "Connected".
+- On a phone: a bottom bar of four places (Home, Boards, Projects, Monitors)
+  with the chat button above it; "Boards" opens the list of boards. Every
+  tab opens as a list and nothing scrolls sideways.
+- Files: only the workspace folder (prototypes are under `prototypes/`), with
+  a note that repository files are in each project's Files view.
+
+## Home (`/home`)
+
+One column up to 880px.
+
+- With the guide hidden or complete: the heading "What do you want to do?",
+  the request field in its `cards` layout (below), then two lists.
+- "Needs you": projects waiting for an answer (`WorkRow` with "The agent asks
+  a question" and "Answer") and done ones waiting for a review ("3 of 5
+  criteria done", +/− counts, "Review"). Answers first. Empty: "Nothing waits
+  for you."
+- "In progress": working projects ("4 of 9 steps done", +/− counts, "Open")
+  and running investigations ("Investigating", "Posts to a tab of the board
+  Dev", "Open"). Empty: "Nothing is running right now."
+- Loading: one line with a spinner, "Loading what is under way." With both
+  lists empty the page shows only the field.
+- While the guide is open, Home is the guide (`GettingStartedGuide`): "Get
+  started with <workspace>", "Ten small things a workspace does. Do one of
+  each, in any order.", "2 of 10 done" and "Hide the guide". Three groups of
+  `QuickStartRow`s: "Bring things in" (Connect a repository, Add context,
+  Invite someone), "Ask for something" (Work now, Write a spec, Prototype,
+  Investigate, with "The same field every time. You choose what comes
+  back."), "Keep it running" (Add a monitor, Read your numbers, Host an
+  app). A row is done from what the workspace holds; a done row has no
+  button; only the first open row's button is primary. A row of "Ask for
+  something" brings the request field up over the guide with that kind
+  chosen. With the runner offline the rows that need it are off, and one
+  line says why. Never a modal. `/start` redirects here.
+
+## The request field (`RequestField`)
+
+The same component on Home and on a board.
+
+- "Context": chips of kind and title, a pin on pinned ones, each with a
+  remove button; then "Edit context". On Home the chips are the pinned
+  blocks ("Your pinned blocks"); empty: "Nothing pinned yet. Pick blocks
+  with Edit context." On a board they are the selection, followed by "and 2
+  pinned".
+- The text field (grows up to 40% of the height), then attached files as
+  chips with their upload percentage.
+- "What you get", a radio group of four: Work now, Write a spec, Prototype,
+  Investigate. `cards` (Home): four `OptionCard`s in a row, each with its
+  sentence; two per row under 1024px, one on a phone. `bar` (board): one
+  segmented row, with the chosen kind's sentence under the field.
+- The model button, Attach, Dictate, and the one primary button, whose word
+  follows the kind: "Start work", "Write spec", "Build prototype",
+  "Investigate". Off until there is text; ⌘/Ctrl+Enter presses it. No dialog
+  follows.
+- Blocked (the runner is offline, a viewer): the reason replaces the
+  sentence, in the warning colour on Home.
+
+## Context picker (`ContextPickerDialog`)
+
+A dialog, 1080 by 660; a sheet on a phone. "Context for this request" from
+the request field, "Add from a board" from a project, "Context for this
+question" from Insights.
+
+- Left (212px): "Boards", each with "2 selected" when blocks of it are
+  chosen; "Whole things": Pinned blocks, Repositories, Monitors, Insights,
+  each with its count.
+- Right, for a board: its tabs (each with its count chosen), "Click a block,
+  or drag a box around several", "Select all 12" (then "Clear these"), and
+  the tab small and read-only on the dotted canvas. A chosen block has the
+  2px focus outline; a drag draws a box; zoom and "Fit" at the bottom right.
+  Blocks already in a project are faded with "In project". Empty: "This tab
+  is empty."
+- Right, for a whole thing: rows with a checkbox, the kind and "On Dev, tab
+  Context".
+- Foot: "In context" chips (or "Nothing yet"), Cancel, and the primary "Use
+  4 blocks" ("Add 4 blocks" for a project).
+
+## Board
+
+- One row at the top of the board: the board's tabs (the open one with an
+  orange line and `aria-selected`, a lock on a private one, a search icon on
+  an investigation, "+" for a new tab, "Find on all boards"), then Select
+  and Hand, "Add", Undo and Redo, organise and board settings, the
+  Canvas/List switch and zoom at the right. On a phone the tabs are a row of
+  their own above the tools and scroll sideways. Nothing is docked at the
+  bottom but the chat button.
 - The board: flat blocks with a 1px border, a kind `Tag`, author and time;
   previews of the content (images, PDFs, CSV sheets as tables, links with
   their picture or quote, code with path and lines, notes in full).
   Repository blocks choose what new projects get: Worktree or Read-only.
   Selection is a 2px focus outline; connectors are 1.5px lines. "N more" on
   an edge pans to blocks past it.
-- The sidebar (`WorkspaceNav`) is the one list of places: Quick start (with
-  "2 of 5", until hidden or complete), Pinned, Monitors (with what waits),
-  Files, then the sections Boards and Projects, each with "+". A project row
-  carries its status word; finished ones are folded under "Done, N" and the
-  merge queue is a row of the Projects section. Under the places, "On this
-  tab" is the open tab's outline as a tree; a click selects the block and
-  brings it into view. Collapsed it is a rail of icons (⌘B). There is no row
-  of view tabs and no Projects menu in the top bar.
-- Tabs of the open board along the bottom: the open one with an orange line
-  on top and its block count, a lock on a private one, "+" for a new tab and
-  "Find on all boards". Boards themselves are in the sidebar.
-- A tab has a Canvas/List switch in its bar. The list (`BoardList`) is the
-  same blocks in collapsible sections (Specs, Prototypes with their screens,
-  Repositories, Groups with their blocks, Notes and files, Links, Stats,
-  Monitors) with the canvas's own selection. List is the default under 900px.
+- The list (`BoardList`) is the same blocks in collapsible sections (Specs,
+  Prototypes with their screens, Repositories, Groups with their blocks,
+  Notes and files, Links, Stats, Monitors) with the canvas's own selection.
+  List is the default under 900px.
 - "Add" is one menu of tiles, each with a sentence: Note, upload or link;
   Repository; Prototype; Spec; Stat; Monitor.
-- The selection bar floats at the bottom: what is selected in a sentence,
-  Pin, Prototype, Create spec and the one primary, "Start work". On a phone
-  it is one row: the count, "More" (which holds the others) and the primary.
+- The request field floats at the bottom
+  centre (up to 760px wide, with the overlay shadow) while blocks are
+  selected, in its `bar` layout, with the selection as chips. "R" opens it
+  with nothing selected, with a close button. Over it, at the right: "3
+  selected" and "More", a menu with Pin (or Unpin), Frame, Show on sheet and
+  Draft monitors. Under 900px it is a strip across the bottom of the board,
+  above the chat button; on a phone the four kinds are two by two. It is not
+  shown to viewers, or while a spec or a prototype is opened.
 - Spec block: title, first paragraph, first picture, a count line, and a
   footer with the state and one button ("Write spec", then the project's
   status word and "Open project"). Its connectors are thinner and unlabelled.
@@ -134,67 +248,236 @@ Large), kept per browser.
   from, and "Turn on" (Ready) or "Needs N values" with "Open". A tab with
   drafts has one line above the canvas with "Turn on N ready". Changed linked
   files are a line in the information colour, never warning or error.
-- The chat is a column at the right from 1150px, a sheet below that. Its
-  context line names the place ("Context: this project", "Context: this
-  stat"). A block's own log opens in the same panel, titled with the block.
-- On a phone: a bottom bar of four places (Pinned, Boards, Projects,
-  Monitors) with the chat field above it; Files is in "Menu". Every tab opens
-  as a list and nothing scrolls sideways.
-- Footer: the commit and branch, unsaved changes, Git, Terminal, then the
-  runner and "Connected".
-- Files: only the workspace folder (prototypes are under `prototypes/`), with
-  a note that repository files are in each project's Files view.
+
+## An investigation's tab
+
+A board tab with a bar over the canvas and its own chat at the right.
+
+- `InvestigationBar`, one row under the tab row. Running: "Investigating" in
+  the information colour and the agent's last step (before the first step:
+  "The agent reads the repositories and posts what it finds to this tab.").
+  Finished: "Finished" in green, "5 blocks posted. Use them for:" and three
+  secondary buttons, "Start work", "Write spec", "Build prototype"; their
+  tooltips end "with this tab as context". Failed: "Stopped" in red, what
+  happened, and "Ask again". Viewers get no buttons.
+- The canvas: the repository block it read, the notes "Answer", "What it
+  found" and "Open questions" (a checklist), and code excerpts joined to the
+  repository block. They are ordinary blocks; selecting some opens the
+  request field.
+- The chat (`PageWithChat`): headed by the question with the mark
+  "Investigation", one chat and no chat tabs, placeholder "Ask a follow-up
+  question. The agent adds to this tab." A reply ends with "Suggested next
+  step" cards (`ChatActionCard`): a title, one sentence, and the same three
+  buttons, the suggested one first and primary.
 
 ## Pinned (`/pinned`)
 
 `BoardList` over the pins of every tab of every board: each row with its
 board, who edited and when, and Unpin; "Add a repository" in the header.
-Empty: two sentences on what pinning does, and "Open a board".
+Empty: two sentences on what pinning does, and "Open a board". Reached from
+the command palette and a phone's "Menu"; it is not a row of the sidebar.
+
+## Projects (`/projects`)
+
+One column up to 820px.
+
+- Header: "Projects", "5 open, 2 need you. Each one is an agent in its own
+  branch, with its spec and its chat.", and the primary "New project", which
+  opens Home.
+- "Find a project" once there are more than three.
+- Groups in this order, each a small muted heading over its rows: Needs you,
+  Ready for review, Running, Drafts. A row carries the project's status
+  word, its progress and +/−, and one button ("Start work" on a draft,
+  "Resume" on a stopped one). ⌘/Ctrl-click and Shift-click select several;
+  a bar under the list then offers "Queue for merge".
+- "Merge queue" with its count and Pause (or "Merge queue paused" and
+  Resume), unfolding to the queued projects.
+- "Done", folded, with its count.
 
 ## Monitors (`/monitors`)
 
-One list: "Drafts on boards" (a row per tab, "Open board", "Turn on N"),
-"Waiting in projects" (a row per project, "Open project", "Merge N"),
-Running, Environments, Databases, and "Alerts, status pages and incidents".
-Filters Running, Failing, Drafts. A flow's page keeps "Run now" beside "Edit
-steps" at every width, with "Last run" and, when its code changed,
-`ChangedFilesNotice` with "Ask the agent to check" and "Still correct".
+Two columns from 1150px: the checks at the left, the environment editor
+(380px) at the right. Below that the editor is under the checks.
 
-## Quick start (`/start`)
+- Header: "Monitors", "Checks that run on your runner against any address. 6
+  passing, 1 failing.", the secondary "New monitor" (a menu of the two ways
+  without the agent) and the primary "Set up monitors" (the agent's dialog).
+  Under them "A check can be" with three secondary buttons: "Written by
+  hand", "Written from a repository", "Written from an OpenAPI file".
+- "Write a check by hand": one dialog with a segmented "Health check, API
+  flow, Cron" and a sentence on the chosen kind. Health check: Name, Method,
+  Address, "Every N minutes", and "Add health check".
+- Drafts: one `Banner` in the information colour, "The agent wrote 3 draft
+  checks from atlas. They do not run until you turn them on." with "Review
+  drafts".
+- "Checks" with a segmented filter "Running 7, Failing 1, Drafts 3" and, at
+  the right, "Run with" and a `Select` of environments. One bordered list of
+  `CheckRow`s: a kind tag (Health check, API flow, Cron), the name, one mono
+  line ("GET api.example.com/health, every 5 min", "4 steps, every 15 min",
+  "Expects a ping every day"), where it came from (a repository, a file in
+  mono, or "Written by hand") and one `Status`.
+- A failing flow reads "Failing at step 3" and unfolds to its steps
+  (`StepRow`, each with its answer: "200, token kept", "Expected 201, got
+  500", "Not run"), then "Failing since Monday 08:00, 12 runs.", "Open last
+  run" and "Investigate".
+- After "Run with": one line, "These are the results of one run with
+  staging. The checks keep their own environment".
+- The Drafts filter shows two `ListSection`s: "Drafts on boards" (a row per
+  tab, "Open board", "Turn on N") and "Waiting in projects" (a row per
+  project, "Open project", "Merge N").
+- Empty: "No checks yet" and three sentences on the kinds and the ways.
+- The environment editor (`EnvironmentEditor`): "Environment", one sentence,
+  the environment `Select` (the default one marked), "New" and a "…" menu
+  (Rename, Make default, Delete). The variables as rows (`EnvVarList`): name
+  in mono, value, remove; a set secret reads "Secret, set" with "Replace";
+  an unset one is a field with "Needs you: 3 drafts read it". "Add a
+  variable": name, value, "Secret: kept on your runner, never shown again",
+  Add. Then "Used by 4 checks and 2 drafts. Other environments: staging."
+  Empty: "No environment yet." with "New environment".
+- "Alerts, status pages and incidents" is a folded `ListSection` at the
+  foot.
+- A flow's page keeps "Run now" beside "Edit steps" at every width, with
+  "Last run" and, when its code changed, `ChangedFilesNotice` with "Ask the
+  agent to check" and "Still correct".
 
-Five rows, each a title, one sentence and one button; a row is done from
-what the workspace holds. "Hide this guide" at the foot. Never a modal.
+## Insights (`/insights`)
 
-## Project (`/c/{project}`)
+`PageWithChat`: the page at the left (up to 1000px, laid out by its own
+width), the chat as a fixed column at the right.
 
-- One page of collapsible sections, built from the list's section
-  (`ListSection`) with `ProjectRow` rows, in a 960px column. No canvas and no
-  floating or footer action bar anywhere on the page.
-- Header: the name (renamed in place), a "Project" tag and one `Status`;
-  at the right the links Files, Git, Terminal and Apps, then "More". On a
-  phone the links are in "More".
-- Spec: title, goal, the first three criteria as read-only checkboxes, what
-  is left out ("3 more criteria and a plan in 4 steps.") and "Open the spec";
-  `CriteriaProgress` once work started. At the right of the heading, where it
-  came from ("From Dev, tab Context"). Its footer is `SpecActionBar` (flat) in
-  every state: review (Discard, Start work), working and needs input (Stop),
-  stopped (Back to draft, Mark done, Resume) and done (the `doneBar()` ladder,
-  with a conflict or open criteria as a card above it). One primary button,
-  44px; full width on a phone.
-- The opened spec (`?open=spec`): `SpecPanel` along the right of the page (the
-  whole page under 960px), the block editor at 18px with a 72ch measure, the
-  plan and progress under the text.
-- Worktrees: one row per repository: name and branch (mono), changes, the one
-  state that needs a look, the pull request, "Git". A read-only one has a
-  lock, "Read-only, on main" and "Make writable". "Add a repository" in the
-  heading.
-- Context: one row per linked block (kind tag, title, "On Dev, tab Context",
-  who and when, unlink), then "From Pinned, N items", which unfolds to the
-  pinned blocks with "Leave out" / "Include". "Add from a board" in the
-  heading.
-- Made by this project: the monitors with "Merge N into the workspace", and
-  prototypes. Not drawn while there are none.
-- A finished project: the same sections read-only, "Finished 2 days ago" as
+- Header: "Insights", "Numbers from your own data. Queries run on your
+  runner, so the data stays with you.", then "Field access" (ghost, with a
+  lock) and "Add source" (secondary).
+- The stats as cards that wrap (`StatBlock` in every state of the board's
+  stat block, with its source line and a "…" button): a number takes a
+  narrow card, a graph a wide one, a table the full width. A bar graph of
+  steps in order is drawn with horizontal bars.
+- A table's header marks "Only people" columns with a lock, and its foot
+  says "Columns with a lock are shown to you and never sent to the AI."
+- The stat menu (`StatMenu`): "Edit the query"; "What the AI may read" with
+  one sentence and one row per result column (`ColumnAccessList`: name,
+  type, "Detected as personal" where it is, and a `Select` of "AI can read"
+  and "Only people"); "All tables in Settings". A stat without a result
+  says its columns are listed after its first run.
+- "Sources" under the cards: each database with Rename, Read tables again
+  and Remove, and "Add a stat" in the heading.
+- Empty: "No source yet" with the primary "Add source"; with a source and no
+  stat, "No stat yet" with the primary "Add a stat". Loading: two skeleton
+  cards.
+- The chat: "Ask about Insights" with the mark "This board", the chip
+  "Stats: This board", "Edit context", the placeholder "Ask about these
+  numbers, or ask for a new stat" and the button "Ask". An answer that read
+  stats ends with "Read: … Not read: …, which are set to "Only people"."
+- Field access (workspace settings, tab "Field access"): "What the AI may
+  read" with one paragraph, then a section per source with "Read tables
+  again". Each table is a row that unfolds (name in mono, a summary, and a
+  switch under "AI may see the table"; off: "The AI is not told it exists")
+  to its columns in the same `ColumnAccessList`. Empty: "No source
+  connected" with "Open Insights". Viewers read it and cannot change it.
+
+## Apps (`/apps`)
+
+One column up to 1000px.
+
+- Header: "Apps", "Run what a repository contains on your runner. Every app
+  gets a name under the runner's domain, so there is no DNS to set up per
+  app.", and the primary "Add app" (`ConfigDialog`: a form for the common
+  fields over "Everything, as JSON").
+- One section per repository: its name, "Hosted on <runner>" (a `Select` on
+  the first section when there is a choice) and a "…" menu (Add app here,
+  Save as org default, Set up with the agent). Its apps are `AppRow`s in the
+  `line` layout: name, "Service, port 5173", where it runs from, the address
+  in mono with an open link or "Internal only, no address", the state, Start
+  or Stop, and a menu (Restart, Logs, Edit, Reset, Remove).
+- Empty: "No apps yet", two sentences and "Set up with the agent".
+- "Domain", with "Addresses are {app}-{workspace}.{domain}": radio rows
+  (`DomainOptionRow`), each with the domain in mono, the runner it is set up
+  on, "Reached at the runner directly" or "Reached through a Yard tunnel",
+  and "Direct" in green or "Proxied by <runner>" in the warning colour. A
+  chosen domain of another runner adds a line on the warning background that
+  names both runners and says the extra hop can make the apps slower. Foot:
+  one sentence and "Open runner settings".
+- "Project previews" with "Who can open them" (`Select`: Team sign-in,
+  Anyone with the link): one `AppRow` per open project that runs a preview,
+  linking to the project. Empty: one sentence.
+- "Environment": "Values every app and preview starts with", in `EnvEditor`.
+- An older runner: one amber `Banner` that says which runner to update, with
+  "Open runner settings".
+
+## Spec page (`/c/{project}`, while the spec is written or reviewed)
+
+A project made with "Write a spec" opens here until work starts.
+`PageWithChat`: the spec at the left, the project's chat at the right.
+
+- Header: "Projects / <name>" (the name is renamed in place), one `Status`
+  ("Writing spec" in the information colour, then "Spec to review" in the
+  warning colour), at the right "Planned by the agent 2 minutes ago. Saved."
+  and "More", which holds Files, Git, Terminal and Apps here.
+- The request as a small card: the avatar, "Your request, 2 minutes ago",
+  the text (cut to three lines with "Show all of it") and "4 in context".
+- The spec in the block editor at 18px with a 72ch measure. While it is
+  written, what the agent is doing right now.
+- The chat column has two tabs, "Chat" and "Context 4". Context lists the
+  linked blocks (`ProjectRow`: kind tag, title, where it is from, remove),
+  "From Pinned" with "Choose", attached files ("Attached by Alex, 1 hour
+  ago"), with "Add from a board" and "Attach" at its head and "The agent
+  reads what you add at its next step." under it; then "Repositories" with
+  "Add a repository". The chat's placeholder is "Say what to change in the
+  spec".
+- Foot, a bar on `bg-subtle`: "Nothing is built until you start. The agent
+  then works in its own branch of <repository>.", Discard (ghost) and the
+  one primary, "Start work"; full width on a phone.
+
+## Project (`/c/{project}`, once started)
+
+`PageWithChat`: the page at the left (up to 1280px), the project's agent
+chat at the right. No canvas and no floating action bar.
+
+- Header: the name (`text-h1`, renamed in place) and one `Status`; at the
+  right the links Files, Git (with the pull request numbers), Terminal and
+  Apps, then "More". On a phone the links are in "More". Under the name:
+  "Started by Alex on the board Dev, 3 hours ago." and "Open the board".
+- `StageTracker` (bars): Spec, Work, Review, Merged. Review is a done
+  project with something to commit, push, open or merge; Merged is every
+  pull request merged.
+- While the work is not done, one bordered row with what moves it on
+  (`SpecActionBar`, flat): working ("Agent working: <step>", Stop), needs
+  input (Stop, "Answer the agent"), stopped (Back to draft, Mark done,
+  Resume). One primary button.
+- Cards (`PageCard`) in two columns where the page's own column is 720px or
+  wider, else one. Left: Spec, Progress, App. Right: Context, Changes, Git.
+  - Spec: the goal (up to six lines), `CriteriaProgress`, "Open the spec".
+  - Progress: "4 of 9 steps done"; the plan's steps around the current one,
+    each with an icon and a word (Done, In progress, Needs your answer, Not
+    started); "Show 5 more steps" and "Plan and progress".
+  - App (only with a started app): the address in mono, the state, an open
+    link; "Open Apps" when there are several.
+  - Context: the linked blocks, "From Pinned", attached files and the
+    repositories ("main, as a worktree", "main, read-only"); "Add from a
+    board" and "Attach" in the heading; "The agent reads what you add at
+    its next step." Empty: "Nothing is linked."
+  - Changes: the file count and +/−, the three most changed files in mono
+    with their +/−, "Review all 12 files" to the Git view. Empty: "No
+    changes yet."
+  - Git: the branch in mono, then the steps "Commit the changes" (only when
+    files are uncommitted), "Push the branch", "Open a pull request" and
+    "Merge", each with one line of state and a done, next or later icon.
+    Before the work is done: "These steps open when the work is done." Once
+    done, the `doneBar()` ladder under the steps holds the page's one
+    primary button, with a conflict or open criteria as a card above it.
+- Under the cards, sections (`ListSection`): Worktrees, one row per
+  repository (name and branch in mono, changes, the one state that needs a
+  look, the pull request, "Git"; a read-only one has "Make writable"), with
+  "Add a repository"; and "Made by this project" (monitors with "Merge N
+  into the workspace", prototypes), not drawn while there are none.
+- The chat: headed "Agent" with the project's status at the right;
+  placeholder "Steer the agent, or ask about the work". Steer and Stop are
+  the composer's.
+- The opened spec (`?open=spec`): `SpecPanel` along the right of the page,
+  beside the cards (the whole page where that would be too narrow), the
+  block editor at 18px with a 72ch measure, the plan and progress under the
+  text.
+- A finished project: its sections read-only, "Finished 2 days ago" as
   its status and "Reopen" as the one primary button in the header.
 - Files, Git and Apps are views: "Project page" at the top left of their
   toolbar row leads back.

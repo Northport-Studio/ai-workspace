@@ -20,3 +20,6 @@ export { default as LinkedFiles, type LinkedFile } from "./monitors/LinkedFiles.
 export { default as MonitorOutputs, type MonitorOutputItem } from "./monitors/MonitorOutputs.svelte";
 export { default as MonitorRow } from "./monitors/MonitorRow.svelte";
 export { default as NeedsYou, type KnownValue, type MissingValue } from "./monitors/NeedsYou.svelte";
+export { default as CheckRow } from "./monitors/CheckRow.svelte";
+export { default as ColumnAccessList, COLUMN_ACCESS_OPTIONS, type AccessColumn, type ColumnAccess } from "./monitors/ColumnAccessList.svelte";
+export { default as StatMenu } from "./monitors/StatMenu.svelte";

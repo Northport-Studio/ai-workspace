@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { browserPath, type E2E, startE2E, until } from "./harness.ts";
-import { journey, toast } from "./helpers.ts";
+import { journey, projectForm, projectPage, specTab, toast } from "./helpers.ts";
 
 /**
  * Screenshot in a container: the runner opens a browser inside the box,
@@ -28,6 +28,10 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	page = await e2e.open("alex", "/:org/w/:workspace/c/:container");
 	// The project's page, where the picture is listed: a row under Context, once what the project links has been read.
+	// The seeded project's spec is still a draft: its page is the spec, and Context is the tab beside its chat (drawn
+	// only while that tab is on, so it stays on for this journey).
+	await projectPage(page);
+	if ((await projectForm(page)) === "spec") await specTab(page, "context");
 	await page.waitForSelector("[data-project-section='context'] [data-context-block]", { timeout: 20_000 });
 }, 120_000);
 afterAll(() => e2e?.stop());
@@ -86,7 +90,7 @@ test.skipIf(!canCapture)(
 		const name = shot!.text.match(/screenshot-\d{8}-\d{6}\.png/)![0];
 		const row = page.locator(`${IMAGES}[data-context-block="${shot!.id}"]`);
 		expect(await row.locator("[data-project-row-kind]").innerText()).toBe("Image");
-		expect(await row.locator("[data-project-row-meta]").innerText()).toContain("Made in this project");
+		expect(await row.locator("[data-project-row-sub]").innerText()).toContain("Made in this project");
 		// Opened from its row, it is loaded at the size that was asked for.
 		await row.locator("[data-project-row-open]").click();
 		const picture = page.locator("[data-expand-pane] img").first();

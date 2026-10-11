@@ -49,7 +49,20 @@ export const appsApi = {
 	workspaceEnv: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } } })),
 	putWorkspaceEnv: (ws: string, entries: EnvEntryInput[]) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/env", { params: { path: { ws } }, body: { entries } })),
 	settings: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } } })),
-	putSettings: (ws: string, runnerId: string | null) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: { runnerId } })),
+	/** Only the fields given change: the runner the apps run on, the domain their addresses are under, who can open new previews. */
+	putSettings: (ws: string, patch: { runnerId?: string | null; domain?: string | null; previewVisibility?: "team" | "public" }) => unwrap(api.PUT("/v1/workspaces/{ws}/apps/settings", { params: { path: { ws } }, body: patch })),
+
+	// ── A workspace's own apps (run from its copy of each repository) ──
+	workspaceView: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/view", { params: { path: { ws } } })),
+	workspaceRunning: (ws: string) => unwrap(api.GET("/v1/workspaces/{ws}/apps/running", { params: { path: { ws } } })),
+	workspaceAction: (ws: string, repo: string, name: string, kind: AppAction, keepData?: boolean) => {
+		const init = { params: { path: { ws, repo, name } }, body: action(keepData) };
+		if (kind === "start") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/start", init));
+		if (kind === "stop") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/stop", init));
+		if (kind === "restart") return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/restart", init));
+		return unwrap(api.POST("/v1/workspaces/{ws}/apps/{repo}/{name}/reset", init));
+	},
+	workspaceLogs: (ws: string, repo: string, name: string, since = 0) => unwrap(api.GET("/v1/workspaces/{ws}/apps/{repo}/{name}/logs", { params: { path: { ws, repo, name }, query: { since } } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────
 	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput }) =>

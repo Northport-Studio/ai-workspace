@@ -93,7 +93,7 @@ export const CreateInviteBody = z
 	.object({
 		/** Omit to create a link anyone with it can use. */
 		email: Email.optional(),
-		/** `viewer` reads everything and writes nothing; viewers are free on every plan, so inviting them is never limited. */
+		/** `viewer` reads everything and writes nothing; viewers are free on every team plan; Solo has none, so there the invite is refused with `402 plan_required`. */
 		role: z.enum(["admin", "member", "viewer"]).default("member"),
 		maxUses: z.number().int().min(1).max(500).optional(),
 	})

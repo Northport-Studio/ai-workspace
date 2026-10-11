@@ -53,4 +53,37 @@ describe("the repository block", () => {
 		}),
 		120_000,
 	);
+
+	test(
+		"a repository is added to and removed from a board: the workspace's copy comes and goes with its block, and undo brings both back",
+		journey("repo-board", () => [page], async () => {
+			const name = "northport/design-system";
+			const copies = async () => (await e2e.api<{ repos: { repo: { fullName: string } }[] }>("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/repos`)).repos.map((r) => r.repo.fullName);
+			const block = page.locator(TOP).filter({ has: page.getByText("Repository", { exact: true }) }).filter({ hasText: name });
+			// Connected to the organization, on no board: the workspace has no copy of it.
+			expect(await copies()).not.toContain(name);
+
+			await page.locator("[aria-label='Canvas tools'] [data-tool='add']").click();
+			await page.locator("[data-add-menu] [data-add='repo']").click();
+			await page.locator(`[data-repo-option='${name}']`).click();
+			await block.first().waitFor({ timeout: 15_000 });
+			await until("the workspace has a copy", copies, (names) => names.includes(name), 15_000);
+
+			// Its block goes: the confirmation says the repository itself stays, and the copy is given back a moment later.
+			await page.keyboard.press("Delete");
+			const dialog = page.getByRole("dialog").filter({ hasText: "Delete" });
+			expect(await dialog.innerText()).toContain("it stays connected to the organization");
+			await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+			await until("the block is gone", () => block.count(), (n) => n === 0);
+			await until("the copy is given back", copies, (names) => !names.includes(name), 30_000);
+			// atlas is still on the board: nothing else went.
+			expect(await copies()).toContain("northport/atlas");
+
+			// Undo: the block is back, and so is the copy, without anyone adding it again.
+			await page.keyboard.press("Control+z");
+			await block.first().waitFor({ timeout: 10_000 });
+			await until("the copy is back", copies, (names) => names.includes(name), 20_000);
+		}),
+		120_000,
+	);
 });

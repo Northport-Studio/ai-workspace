@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { cronMonitor, flow, flowRun, flowStepResult, insightBoard, insightCard, monitorEnvironment, monitorEnvVar, monitorSource, repo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
+import { forAgent, resultText } from "./insights.ts";
 import { varIsSet } from "./pending.ts";
 import { sourceChanged } from "./sources.ts";
 
@@ -133,4 +134,51 @@ export async function existingMonitorLines(deps: Pick<AppDeps, "db">, workspaceI
 		...capped(crons, "cron monitors", (row) => `- Cron monitor “${row.name}” (${row.id}), ${state(row)}: schedule ${row.schedule} (${row.timezone})${from("cron", row.id)}`),
 		...capped(envs, "environments", (row) => `- Environment “${row.name}” (${row.id}), ${state(row)}: ${vars.filter((v) => v.environmentId === row.id).map((v) => v.name).join(", ") || "no variables"}${from("environment", row.id)}`),
 	];
+}
+
+/** Stats given to one turn at most. */
+const STATS_PER_TURN = 30;
+
+/** What a turn was given of the workspace's stats, for the line the API adds under its answer. */
+export interface StatsRead {
+	/** The titles of the stats that were read. */
+	read: string[];
+	/** The names of the columns whose values were left out ("Only people"), each once. */
+	withheld: string[];
+}
+
+/**
+ * The stats a message brings as context (Insights): for each, its title, its approved query and its last result as
+ * `forAgent` gives it, so no value of an "Only people" column is in the text. `open`: the tabs the sender may open
+ * (the first tab is always theirs); a stat on another tab, or of another workspace, is left out. Only approved stats
+ * are described: a proposed one has no result.
+ */
+export async function describeStats(deps: Pick<AppDeps, "monitors">, workspaceId: string, open: ReadonlySet<string>, wanted: { statIds?: string[]; allStats?: boolean }): Promise<{ notes: { title: string; path: string; text: string }[]; lines: string[]; refs: { id: string; type: "stat"; title: string }[]; read: StatsRead } | null> {
+	const ids = new Set(wanted.statIds ?? []);
+	if (!wanted.allStats && !ids.size) return null;
+	const mine = (await deps.monitors.insights.stats(workspaceId)).filter((card) => (card.sheetId === null || open.has(card.sheetId)) && card.status === "approved" && (wanted.allStats || ids.has(card.id)));
+	const stats = mine.slice(0, STATS_PER_TURN).map(forAgent);
+	const withheld = new Set<string>();
+	const notes = stats.map((stat) => {
+		for (const name of stat.withheld) withheld.add(name);
+		const from = [stat.sourceName, stat.tables.join(", ")].filter(Boolean).join(": ");
+		return { title: `Stat ${stat.title}`, path: "yard insight list", text: [`Stat “${stat.title}” (${stat.id}), shown as ${stat.viz}${from ? `, from ${from}` : ""}.`, `Question: ${stat.question}`, "Approved query:", stat.sql, "", resultText(stat)].join("\n") };
+	});
+	return {
+		notes,
+		lines: stats.map((stat) => `- STAT “${stat.title}” — its query and last result are under notes (given with the message)`),
+		refs: stats.map((stat) => ({ id: stat.id, type: "stat" as const, title: stat.title })),
+		read: { read: stats.map((stat) => stat.title), withheld: [...withheld] },
+	};
+}
+
+/**
+ * The line the API puts under an answer of a turn that was given stats. The model does not write it and cannot change
+ * it: it says what the turn was given, not what the model says it used.
+ */
+export function statsReadLine(read: StatsRead): string {
+	if (!read.read.length) return "";
+	const list = (items: string[]) => (items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+	const first = `Read: ${list(read.read)}.`;
+	return read.withheld.length ? `${first} Not read: ${list(read.withheld)}, which ${read.withheld.length === 1 ? "is" : "are"} set to "Only people".` : first;
 }

@@ -2,9 +2,9 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { Ok, PublicHostingOverview, PutEdgeLimitsBody, SuspendBody } from "@yard/shared/contract";
 import { EdgeLimits } from "@yard/shared/protocol";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { container, hostedInstance, org, publicHost, repo, runner } from "../db/schema/index.ts";
+import { container, hostedInstance, org, publicHost, repo, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -30,12 +30,14 @@ export function registerPublicHostingRoutes(v1: App, deps: AppDeps): void {
 		const edge = await hosting.edgeRow();
 		const edgeDomain = edge ? await hosting.usableDomain(edge) : null;
 		const rows = await db
-			.select({ h: publicHost, o: org, ctr: container, repoSlug: repo.slug, inst: hostedInstance, r: runner })
+			.select({ h: publicHost, o: org, ctr: container, ws: workspace, repoSlug: repo.slug, inst: hostedInstance, r: runner })
 			.from(publicHost)
 			.innerJoin(org, eq(org.id, publicHost.orgId))
-			.innerJoin(container, eq(container.id, publicHost.containerId))
+			// A workspace's own app has a label with no project.
+			.leftJoin(container, eq(container.id, publicHost.containerId))
+			.leftJoin(workspace, eq(workspace.id, publicHost.workspaceId))
 			.innerJoin(repo, eq(repo.id, publicHost.repoId))
-			.leftJoin(hostedInstance, and(eq(hostedInstance.containerId, publicHost.containerId), eq(hostedInstance.repoId, publicHost.repoId), eq(hostedInstance.appName, publicHost.appName)))
+			.leftJoin(hostedInstance, and(sql`${hostedInstance.containerId} is not distinct from ${publicHost.containerId}`, sql`${hostedInstance.workspaceId} is not distinct from ${publicHost.workspaceId}`, eq(hostedInstance.repoId, publicHost.repoId), eq(hostedInstance.appName, publicHost.appName)))
 			.leftJoin(runner, eq(runner.id, hostedInstance.runnerId))
 			.orderBy(publicHost.createdAt);
 		const orgIds = [...new Set(rows.map((r) => r.o.id))];
@@ -50,7 +52,7 @@ export function registerPublicHostingRoutes(v1: App, deps: AppDeps): void {
 					label: x.h.label,
 					url: `${https ? "https" : "http"}://${x.h.label}.${edgeDomain ?? "edge"}`,
 					org: { id: x.o.id, name: x.o.name, slug: x.o.slug },
-					project: { id: x.ctr.id, slug: x.ctr.slug, title: x.ctr.title },
+					project: x.ctr ? { id: x.ctr.id, slug: x.ctr.slug, title: x.ctr.title } : { id: x.ws?.id ?? "", slug: x.ws?.slug ?? "", title: `${x.ws?.name ?? "A workspace"} (the workspace's own app)` },
 					repo: x.repoSlug,
 					app: x.h.appName,
 					port: x.h.port,

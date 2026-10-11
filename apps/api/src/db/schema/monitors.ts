@@ -1,4 +1,4 @@
-import type { FlowStep, InsightMapping, InsightProposal, InsightResult, InsightTable, MonitorAlertSettings, StepResult } from "@yard/shared/contract";
+import type { FlowStep, InsightMapping, InsightProposal, InsightResult, MonitorAlertSettings, StepResult } from "@yard/shared/contract";
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
@@ -74,6 +74,8 @@ export type AlertState = {
 	/** Set once the threshold was crossed and an alert went out; cleared by the recovery alert. */
 	alerting: boolean;
 	lastAlertAt: string | null;
+	/** Flows: when the first run of the current fail streak started. Absent on rows written before it was kept. */
+	failingSince?: string | null;
 };
 export const EMPTY_ALERT_STATE: AlertState = { failStreak: 0, alerting: false, lastAlertAt: null };
 
@@ -256,6 +258,17 @@ export const monitorSource = pgTable(
 	(t) => [uniqueIndex("monitor_source_uniq").on(t.monitorKind, t.monitorId, t.repoId, t.path), index("monitor_source_workspace_idx").on(t.workspaceId), index("monitor_source_repo_idx").on(t.workspaceId, t.repoId)],
 );
 
+/**
+ * A source's table as it is stored. Rows from before field access have `visible` only, per table and per column; a
+ * column's `access` is there once it was decided (at introspection, or by a person). Read through `normalizeTables`.
+ */
+export interface StoredInsightTable {
+	schema: string;
+	name: string;
+	visible?: boolean;
+	columns: { name: string; type: string; nullable: boolean; visible?: boolean; access?: "ai" | "people"; detected?: "personal" | null }[];
+}
+
 /** A Postgres database insights ask questions of. The URL is sealed in `secret` (`insight-source:<id>`). */
 export const insightSource = pgTable(
 	"insight_source",
@@ -272,8 +285,8 @@ export const insightSource = pgTable(
 		display: text("display").notNull(),
 		sslMode: text("ssl_mode", { enum: ["disable", "require", "verify-full"] }).notNull().default("require"),
 		allowSelfSigned: boolean("allow_self_signed").notNull().default(false),
-		/** The tables and columns introspected, each marked visible to the model or not. */
-		tableStructure: jsonb("table_structure").$type<InsightTable[]>().notNull().default([]),
+		/** The tables and columns introspected, each with who gets its values (`access`). Rows from before field access have only `visible`: read them through `normalizeTables`. */
+		tableStructure: jsonb("table_structure").$type<StoredInsightTable[]>().notNull().default([]),
 		introspectedAt: ts("introspected_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
@@ -338,6 +351,8 @@ export const insightCard = pgTable(
 		refreshMinutes: integer("refresh_minutes"),
 		lastRunAt: ts("last_run_at"),
 		position: integer("position").notNull().default(0),
+		/** Field access, this stat's own choice per result column (name to `ai` or `people`); a column without one follows its source column. */
+		columnAccess: jsonb("column_access").$type<Record<string, "ai" | "people">>().notNull().default({}),
 		/** Which agent and model wrote the SQL. */
 		agent: text("agent"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),

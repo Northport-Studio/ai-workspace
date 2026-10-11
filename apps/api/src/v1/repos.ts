@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type GithubRef, githubUrlOf, parseGithubUrl, RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, Repo, WorkspaceRepo, RepoBranches, RepoPulls, SetRepoBranchBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
+import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, ReleaseRepoResult, Repo, WorkspaceRepo, RepoBranches, RepoPulls, SetRepoBranchBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
 import { and, eq, isNull } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { githubInstallation, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
@@ -34,6 +34,7 @@ const pulls = createRoute({ method: "get", path: "/workspaces/{ws}/repos/{id}/pu
 const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/branch", tags, summary: "Read the repository at another branch, and start projects from it", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoBranchBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const peek = createRoute({ method: "get", path: "/workspaces/{ws}/github/peek", tags, summary: "What a GitHub address of a mounted repository is about (for link cards)", request: { params: WsParam, query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(GithubPeek), ...errorResponses } });
 const setReadOnly = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/read-only", tags, summary: "Mark a repository read-only in this workspace (a reference), or allow edits again", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoReadOnlyBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const release = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/release", tags, summary: "A repository left the boards: remove the workspace's copy, unless a board still shows it or a project works in it", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(ReleaseRepoResult), ...errorResponses } });
 const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 /** Link cards are looked up again at most this often per person and address. */
@@ -134,8 +135,18 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(disconnect, async (c) => {
 		const { org: orgRef, id } = c.req.valid("param");
 		const scope = await requireOrgAdmin(c, orgRef);
-		const [inUse] = await db.select({ w: workspaceRepo.workspaceId }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id)));
-		if (inUse) throw new RequestError(409, "repo_in_use", "Remove this repository from its workspaces first.");
+		const [found] = await db.select().from(repo).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id)));
+		if (!found) throw new RequestError(404, "repo_not_found");
+		// Nobody manages a workspace's copy by hand: one that no board shows and no project works in goes with the repository.
+		const users = await db.select({ id: workspace.id, name: workspace.name, runnerId: workspace.runnerId }).from(workspaceRepo).innerJoin(workspace, eq(workspace.id, workspaceRepo.workspaceId)).where(eq(workspaceRepo.repoId, found.id));
+		for (const ws of users) {
+			const outcome = await repos.release(ws, found).catch((err) => {
+				if (err instanceof RequestError && err.code === "runner_offline") throw new RequestError(409, "repo_in_use", `“${ws.name}” may still have this repository on a board, and its runner is offline. Try again when it is back.`);
+				throw err;
+			});
+			if (outcome.kept === "on_board") throw new RequestError(409, "repo_in_use", `This repository is on a board in “${ws.name}”. Remove it from that board first.`);
+			if (outcome.kept === "in_use") throw new RequestError(409, "repo_in_use", `A project in “${ws.name}” still works in this repository. Close or delete that project first.`);
+		}
 		const [row] = await db.delete(repo).where(and(eq(repo.id, id), eq(repo.orgId, scope.org.id))).returning({ id: repo.id });
 		if (!row) throw new RequestError(404, "repo_not_found");
 		return c.json({ ok: true as const }, 200);
@@ -253,6 +264,16 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		// Everything that shows the repository (its block, the Create spec dialog, the agent's prompt) reads it again.
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId), 200);
+	});
+
+	v1.openapi(release, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const current = await mountedRow(scope.workspace.id, id);
+		// Gone already (someone else removed the last block at the same moment).
+		if (!current) return c.json({ released: true, kept: null, message: null }, 200);
+		requireLive(scope, (rid) => links.isOnline(rid));
+		return c.json(await repos.release(scope.workspace, current.repo), 200);
 	});
 
 	v1.openapi(unmount, async (c) => {
