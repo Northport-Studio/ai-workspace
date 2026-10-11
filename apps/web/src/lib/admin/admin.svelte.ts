@@ -1,5 +1,7 @@
+import { canEditWorkspace } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
 
 type S = components["schemas"];
@@ -52,8 +54,10 @@ export class AdminState {
 	feedback = $state.raw<FeedbackItem[] | null>(null);
 	/** Which feedback is listed: the inbox or what was archived. */
 	feedbackView = $state<"inbox" | "archived">("inbox");
-	/** The workspace in-app feedback also goes to, when an admin connected one on its Feedback page. */
+	/** The workspace in-app feedback also goes to, when one is connected. */
 	feedbackWorkspace = $state.raw<S["FeedbackConnection"]["workspace"]>(null);
+	/** The workspaces in-app feedback can be sent to: the ones this admin can edit. Null until they are read. */
+	feedbackTargets = $state.raw<{ id: string; name: string; org: string }[] | null>(null);
 	email = $state.raw<{ transport: string; delivers: boolean; emails: S["EmailEvent"][] } | null>(null);
 	audit = $state.raw<S["AuditEvent"][] | null>(null);
 	system = $state.raw<S["AdminSystem"] | null>(null);
@@ -106,6 +110,12 @@ export class AdminState {
 			if (view === this.feedbackView) this.feedback = feedback as FeedbackItem[];
 			this.feedbackWorkspace = (await unwrap(api.GET("/v1/admin/feedback/connection"))).workspace;
 		});
+	/** Asked organization by organization: the API only connects a workspace the admin can edit. */
+	loadFeedbackTargets = () =>
+		this.#try(async () => {
+			const lists = await Promise.all(auth.orgs.map(async (org) => ({ org, workspaces: (await unwrap(api.GET("/v1/orgs/{org}/workspaces", { params: { path: { org: org.id } } }))).workspaces })));
+			this.feedbackTargets = lists.flatMap(({ org, workspaces }) => workspaces.filter((w) => canEditWorkspace(w.role)).map((w) => ({ id: w.id, name: w.name, org: org.name })));
+		});
 	loadEmail = () => this.#try(async () => void (this.email = await unwrap(api.GET("/v1/admin/email"))));
 	loadAudit = () => this.#try(async () => void (this.audit = (await unwrap(api.GET("/v1/admin/audit"))).events));
 	loadSystem = () => this.#try(async () => void (this.system = await unwrap(api.GET("/v1/admin/system"))));
@@ -145,6 +155,17 @@ export class AdminState {
 			await unwrap(api.PATCH("/v1/admin/feedback/{id}", { params: { path: { id } }, body: { archived } }));
 			this.feedback = this.feedback?.filter((f) => f.id !== id) ?? null;
 		});
+	}
+
+	/** Sends in-app feedback to a workspace as well (moving it from another), or to none. Answers how many were brought along, null when it failed. */
+	async setFeedbackWorkspace(workspaceId: string | null): Promise<number | null> {
+		let imported: number | null = null;
+		await this.#run("feedback-connection", async () => {
+			const next = await unwrap(api.PUT("/v1/admin/feedback/connection", { body: { workspaceId } }));
+			this.feedbackWorkspace = next.workspace;
+			imported = next.imported;
+		});
+		return imported;
 	}
 
 	showFeedback(view: "inbox" | "archived"): void {

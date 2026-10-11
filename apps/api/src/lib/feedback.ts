@@ -19,7 +19,7 @@ export async function feedbackRunnerOf(deps: Pick<AppDeps, "db" | "links">, work
  * Stores feedback for instance admins and forwards it to FEEDBACK_WEBHOOK_URL when that is set (a Slack or Discord
  * incoming webhook, or anything that takes a JSON POST). Ids must already be checked against the sender. The
  * workspace's runner goes with anything sent from a workspace: an environment gap is fixed from it, not on the machine.
- * When an instance admin connected a workspace (Feedback, "Yard's in-app feedback"), a copy lands in that workspace's feedback.
+ * When an instance admin connected a workspace (Admin, Feedback, "Also send to a workspace"), a copy lands in that workspace's feedback.
  */
 export async function storeFeedback(
 	deps: Pick<AppDeps, "db" | "links" | "env">,

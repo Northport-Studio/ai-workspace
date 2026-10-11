@@ -25,5 +25,4 @@ const FORM = { id: "fbf_demo", slug: "asset-library", title: "Asset library feed
 export const DEMO_FEEDBACK_MOCKS = [
 	{ path: "^/v1/workspaces/[^/]+/feedback$", method: "GET" as const, body: { entries: ENTRIES, inbox: ENTRIES.length, archived: 7 } },
 	{ path: "^/v1/workspaces/[^/]+/feedback/settings$", method: "GET" as const, body: { form: FORM, yardConnected: true } },
-	{ path: "^/v1/admin/feedback/connection$", method: "GET" as const, body: { workspace: null } },
 ];

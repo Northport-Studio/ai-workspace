@@ -7,15 +7,12 @@ type S = components["schemas"];
 export type FeedbackEntry = S["FeedbackEntry"];
 export type FeedbackForm = S["FeedbackForm"];
 export type FeedbackEmailField = S["FeedbackEmailField"];
-export type FeedbackConnection = S["FeedbackConnection"];
 export type FeedbackView = "inbox" | "archived";
 
 interface Host {
 	workspaceId: string;
 	workspaceName: string;
 	canEdit: () => boolean;
-	/** An instance admin: the one who may bring Yard's in-app feedback into a workspace. */
-	isInstanceAdmin: () => boolean;
 	toast: (text: string, tone?: "default" | "error") => void;
 }
 
@@ -28,8 +25,7 @@ export interface FormDraft {
 }
 
 /**
- * A workspace's Feedback page: the inbox and the archive, the hosted form's setup, and whether Yard's own in-app
- * feedback arrives here. One instance per page.
+ * A workspace's Feedback page: the inbox and the archive, and the hosted form's setup. One instance per page.
  */
 export class FeedbackInbox {
 	view = $state<FeedbackView>("inbox");
@@ -40,9 +36,6 @@ export class FeedbackInbox {
 	busy = $state<string | null>(null);
 
 	form = $state.raw<FeedbackForm | null>(null);
-	yardConnected = $state(false);
-	/** Instance admins only: where Yard's in-app feedback goes now. */
-	connection = $state.raw<FeedbackConnection["workspace"]>(null);
 	settingsLoaded = $state(false);
 
 	/** The form dialog's fields while it is open. */
@@ -57,10 +50,6 @@ export class FeedbackInbox {
 
 	get canEdit(): boolean {
 		return this.#host.canEdit();
-	}
-
-	get isInstanceAdmin(): boolean {
-		return this.#host.isInstanceAdmin();
 	}
 
 	/** Where an API key sends entries. */
@@ -90,8 +79,6 @@ export class FeedbackInbox {
 		try {
 			const found = await unwrap(api.GET("/v1/workspaces/{ws}/feedback/settings", { params: { path: { ws: this.#host.workspaceId } } }));
 			this.form = found.form;
-			this.yardConnected = found.yardConnected;
-			if (this.isInstanceAdmin) this.connection = (await unwrap(api.GET("/v1/admin/feedback/connection"))).workspace;
 			this.settingsLoaded = true;
 		} catch (err) {
 			this.#host.toast(errorText(err), "error");
@@ -177,18 +164,5 @@ export class FeedbackInbox {
 
 	async copy(text: string, what: string): Promise<void> {
 		this.#host.toast((await copyText(text)) ? `Copied ${what}` : "Could not copy. Select the text and copy it yourself.", "default");
-	}
-
-	// ── Yard's in-app feedback ──────────────────────────────────────────
-	connectYard(on: boolean): Promise<boolean> {
-		return this.#run("connection", async () => {
-			const next = await unwrap(api.PUT("/v1/admin/feedback/connection", { body: { workspaceId: on ? this.#host.workspaceId : null } }));
-			this.connection = next.workspace;
-			this.yardConnected = next.workspace?.id === this.#host.workspaceId;
-			if (on) {
-				this.#host.toast(next.imported ? `Connected. ${next.imported} from the admin inbox ${next.imported === 1 ? "was" : "were"} brought along.` : "Connected");
-				await this.load();
-			} else this.#host.toast("Disconnected. What already arrived stays here.");
-		});
 	}
 }

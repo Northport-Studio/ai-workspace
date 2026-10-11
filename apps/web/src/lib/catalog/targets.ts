@@ -289,6 +289,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],
 	},
+	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace] button", needsStack: true, as: "alex" },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
@@ -1440,7 +1441,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	// A workspace's Feedback page: the inbox with entries from every source (demo answers), as it is before anything is set up, and the form's dialog.
-	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ waitFor: "[data-feedback-source-row='yard']" }] },
+	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS },
 	{ id: "workspace-feedback-empty", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-source-row='form']", needsStack: true, as: "alex" },
 	{ id: "workspace-feedback-form", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='form']", needsStack: true, as: "alex", steps: [{ click: "[data-feedback-edit-form] button" }] },
 ];

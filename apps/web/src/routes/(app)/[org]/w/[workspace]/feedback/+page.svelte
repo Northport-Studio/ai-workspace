@@ -1,14 +1,13 @@
 <script lang="ts">
 	/*
 	 * Feedback: what people sent this workspace through its hosted form and the API, and (when an instance admin
-	 * connected it) through Yard's own Feedback button. The inbox first; where feedback comes from below it.
+	 * sends it here, under Admin, Feedback) through Yard's own Feedback button. The inbox first; where feedback comes from below it.
 	 */
 	import { untrack } from "svelte";
 	import { page } from "$app/state";
 	import { feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry } from "#lib/feedback/inbox.svelte.ts";
-	import { auth } from "#lib/state/auth.svelte.ts";
 	import { useSession } from "#lib/state/workspace.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -17,7 +16,7 @@
 	$effect(() => untrack(() => session.setView("feedback")));
 
 	// svelte-ignore state_referenced_locally
-	const inbox = new FeedbackInbox({ workspaceId: workspace.id, workspaceName: workspace.name, canEdit: () => session.canEdit, isInstanceAdmin: () => auth.user?.isAdmin ?? false, toast: (text, tone) => session.toast(text, tone) });
+	const inbox = new FeedbackInbox({ workspaceId: workspace.id, workspaceName: workspace.name, canEdit: () => session.canEdit, toast: (text, tone) => session.toast(text, tone) });
 	$effect(() => {
 		void workspace.id;
 		untrack(() => void inbox.start());
@@ -41,7 +40,6 @@
 
 	let deleting = $state<FeedbackEntry | null>(null);
 	let apiOpen = $state(false);
-	let connecting = $state(false);
 	const example = $derived(`curl -X POST ${inbox.apiUrl} \\
   -H "Authorization: Bearer $YARD_API_KEY" \\
   -H "Content-Type: application/json" \\
@@ -139,30 +137,6 @@
 							</div>
 							<Button variant="secondary" size="sm" onclick={() => (apiOpen = true)}>Show request</Button>
 						</div>
-						{#if inbox.isInstanceAdmin || inbox.yardConnected}
-							<div class={ROW} data-feedback-source-row="yard" data-feedback-yard-connected={inbox.yardConnected}>
-								<div class="flex min-w-0 flex-1 basis-[280px] flex-col gap-0.5">
-									<span class="text-body font-medium text-fg">Yard's in-app feedback</span>
-									<span class="text-small text-fg-muted">
-										{#if inbox.yardConnected}
-											What people send with the Feedback button, an agent's suggestion card or <code class="font-mono">yard feedback</code> on this instance arrives here.
-										{:else if inbox.connection}
-											It goes to the workspace {inbox.connection.name} now. Connecting it here moves it.
-										{:else}
-											What people on this instance send with the Feedback button and from the chat. It is in the admin inbox only for now.
-										{/if}
-									</span>
-								</div>
-								<Status label={inbox.yardConnected ? "Connected" : "Not connected"} tone={inbox.yardConnected ? "ok" : "neutral"} variant="plain" />
-								{#if inbox.isInstanceAdmin && inbox.canEdit}
-									{#if inbox.yardConnected}
-										<Button variant="secondary" size="sm" loading={inbox.busy === "connection"} onclick={() => void inbox.connectYard(false)}>Disconnect</Button>
-									{:else}
-										<span data-feedback-connect><Button variant="secondary" size="sm" onclick={() => (connecting = true)}>Connect</Button></span>
-									{/if}
-								{/if}
-							</div>
-						{/if}
 					</div>
 				{/if}
 			</section>
@@ -214,17 +188,6 @@
 		</DialogBody>
 		<DialogFooter><Button variant="secondary" onclick={() => (apiOpen = false)}>Close</Button></DialogFooter>
 	</Modal>
-{/if}
-
-{#if connecting}
-	<ConfirmDialog
-		title="Connect Yard's in-app feedback to {workspace.name}?"
-		body={`Everything people on this instance send with the Feedback button, an agent's suggestion card or yard feedback will also arrive here, with the sender's name and email address. Everyone who can open ${workspace.name} can read it. What is in the admin inbox now is brought along, and marking or archiving an entry here does the same there.${inbox.connection && !inbox.yardConnected ? ` It stops arriving in ${inbox.connection.name}.` : ""}`}
-		confirmLabel="Connect"
-		busy={inbox.busy === "connection"}
-		onconfirm={() => void inbox.connectYard(true).then(() => (connecting = false))}
-		oncancel={() => (connecting = false)}
-	/>
 {/if}
 
 {#if deleting}

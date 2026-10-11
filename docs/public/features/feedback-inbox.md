@@ -102,9 +102,13 @@ agent's suggestion card or `yard feedback` goes to the admin inbox. An
 instance admin can have it arrive in a workspace as well, and work on it
 there next to the feedback from their own form and API.
 
-1. Open the Feedback page of the workspace it should go to. You need edit
-   access to it.
-2. Next to **Yard's in-app feedback**, choose **Connect** and confirm.
+1. Open **Admin**, then **Feedback**.
+2. Under **Also send to a workspace**, choose the workspace it should go
+   to. The list has the workspaces you have edit access to.
+3. Choose **Connect** and confirm.
+
+Only instance admins see this setting. A workspace's own Feedback page
+does not show or change it.
 
 From then on every new item also arrives in that workspace, labelled
 **Yard app**, with the sender's name and email address, the page, and the
@@ -117,5 +121,5 @@ the workspace leaves the item in the admin inbox.
 
 Everyone who can open the workspace can read these entries, so choose a
 workspace whose members may see who sent what. Only one workspace is
-connected at a time: connecting another moves it. **Disconnect** stops new
-items arriving; the entries already there stay.
+connected at a time: choosing another and **Move here** moves it.
+**Disconnect** stops new items arriving; the entries already there stay.

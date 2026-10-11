@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { Button, EmptyState, Segmented, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
+	import { Button, ConfirmDialog, EmptyState, Segmented, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
 	import { feedbackRunnerLine } from "@yard/shared";
 	import { admin } from "#lib/admin/admin.svelte.ts";
+	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
-	onMount(() => void admin.loadFeedback());
+	onMount(() => {
+		void admin.loadFeedback();
+		void admin.loadFeedbackTargets();
+	});
 	const KIND = { feature: "Idea", bug: "Problem", other: "Other" } as Record<string, string>;
 	const STATUS = { new: { label: "New", tone: "info" }, seen: { label: "Seen", tone: "neutral" }, done: { label: "Done", tone: "ok" } } as const;
 	const VIEWS = [
@@ -13,17 +17,54 @@
 		{ value: "archived", label: "Archived" },
 	];
 	const archivedView = $derived(admin.feedbackView === "archived");
+
+	// Where in-app feedback also goes. The connected workspace is listed even when this admin cannot edit it.
+	const connected = $derived(admin.feedbackWorkspace);
+	const targets = $derived.by(() => {
+		const options = (admin.feedbackTargets ?? []).map((w) => ({ value: w.id, label: w.name, hint: w.org }));
+		return connected && !options.some((o) => o.value === connected.id) ? [{ value: connected.id, label: connected.name }, ...options] : options;
+	});
+	let picked = $state<string | null>(null);
+	const target = $derived(targets.find((o) => o.value === (picked ?? connected?.id)) ?? null);
+	let confirming = $state(false);
+
+	async function connect() {
+		if (!target) return;
+		const imported = await admin.setFeedbackWorkspace(target.value);
+		confirming = false;
+		if (imported === null) return toasts.show(admin.error ?? "Could not change that", "error");
+		picked = null;
+		toasts.show(imported ? `Connected. ${imported} from this inbox ${imported === 1 ? "was" : "were"} brought along.` : "Connected");
+	}
+
+	async function disconnect() {
+		if ((await admin.setFeedbackWorkspace(null)) === null) return toasts.show(admin.error ?? "Could not change that", "error");
+		picked = null;
+		toasts.show("Disconnected. What already arrived stays in the workspace.");
+	}
 </script>
 
 <SettingsHeading first title="Feedback" description="What people sent from the app. Mark it seen when you have read it, done when it is dealt with, and archive it to clear it from the inbox." />
-<p class="m-0 mb-[12px] text-body text-fg-muted" data-admin-feedback-workspace={admin.feedbackWorkspace?.id ?? ""}>
-	{#if admin.feedbackWorkspace}
-		{@const ws = admin.feedbackWorkspace}
-		New feedback also arrives in the workspace {ws.name}, and an entry marked there is marked here. <a class="text-accent-text" href="/{ws.orgSlug}/w/{ws.slug}/feedback">Open its feedback</a>
-	{:else}
-		To work on these in a workspace, next to feedback from your own form and API, open that workspace's Feedback page and connect Yard's in-app feedback.
-	{/if}
-</p>
+<div class="mb-[12px]" data-admin-feedback-workspace={connected?.id ?? ""}>
+	<SettingRow
+		label="Also send to a workspace"
+		description={connected
+			? `New feedback also arrives in the workspace ${connected.name}, labelled Yard app, and an entry marked there is marked here.`
+			: targets.length === 0 && admin.feedbackTargets
+				? "New feedback can also arrive in a workspace's Feedback page. You need edit access to a workspace to choose one."
+				: "New feedback can also arrive in a workspace's Feedback page, next to what its own form and API bring in. It is in this inbox only for now."}
+	>
+		{#if connected}<Button variant="ghost" size="sm" href="/{connected.orgSlug}/w/{connected.slug}/feedback">Open its feedback</Button>{/if}
+		{#if targets.length > 0}
+			<Select label="Workspace" hideLabel placeholder="Choose a workspace" value={target?.value ?? ""} options={targets} disabled={admin.busy !== null} onchange={(v) => (picked = v)} />
+		{/if}
+		{#if target && target.value !== connected?.id}
+			<span data-admin-feedback-connect><Button variant="primary" size="sm" disabled={admin.busy !== null} onclick={() => (confirming = true)}>{connected ? "Move here" : "Connect"}</Button></span>
+		{:else if connected}
+			<Button variant="secondary" size="sm" loading={admin.busy === "feedback-connection"} disabled={admin.busy !== null} onclick={() => void disconnect()}>Disconnect</Button>
+		{/if}
+	</SettingRow>
+</div>
 <div class="mb-[12px]"><Segmented label="Feedback lists" items={VIEWS} value={admin.feedbackView} onchange={(v) => admin.showFeedback(v as "inbox" | "archived")} /></div>
 {#if !admin.feedback}
 	<Skeleton width={240} />
@@ -60,4 +101,15 @@
 			</article>
 		{/each}
 	</div>
+{/if}
+
+{#if confirming && target}
+	<ConfirmDialog
+		title="Send Yard's in-app feedback to {target.label}?"
+		body={`Everything people on this instance send with the Feedback button, an agent's suggestion card or yard feedback will also arrive there, with the sender's name and email address. Everyone who can open ${target.label} can read it. What is in this inbox now is brought along, and marking or archiving an entry there does the same here.${connected ? ` It stops arriving in ${connected.name}.` : ""}`}
+		confirmLabel={connected ? "Move here" : "Connect"}
+		busy={admin.busy === "feedback-connection"}
+		onconfirm={() => void connect()}
+		oncancel={() => (confirming = false)}
+	/>
 {/if}
