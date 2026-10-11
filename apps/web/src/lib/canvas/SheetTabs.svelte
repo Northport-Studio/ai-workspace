@@ -9,6 +9,8 @@
 		canEdit: boolean;
 		/** Access and delete are offered. */
 		canManage: boolean;
+		/** An investigation's tab: a search icon before its name. */
+		investigation?: boolean;
 	}
 </script>
 
@@ -128,6 +130,7 @@
 						oncontextmenu={(event) => hasMenu(tab) && openMenu(event, tab.id ?? FIRST)}
 						onkeydown={(event) => hasMenu(tab) && tabKeydown(event, tab.id ?? FIRST)}
 					>
+						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
 						{#if tab.restricted}<span class="text-fg-muted" title="Only some people can open this tab" data-sheet-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
 						{tab.name}
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}

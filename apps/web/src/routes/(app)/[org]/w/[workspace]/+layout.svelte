@@ -26,7 +26,9 @@
 	import BottomArea from "#lib/workspace/BottomArea.svelte";
 	import { chatPlaceLabel } from "#lib/workspace/chat-place.ts";
 	import { firstPlace, lastPlace, placeOf, rememberPlace, tabHref } from "#lib/workspace/places.ts";
+	import { shareRequest } from "#lib/workspace/home.svelte.ts";
 	import { PeopleCount } from "#lib/workspace/people.svelte.ts";
+	import { RunningApps } from "#lib/apps/running.svelte.ts";
 	import WorkspaceNavHost from "#lib/workspace/WorkspaceNavHost.svelte";
 	import { WorkspaceNav } from "#lib/workspace/nav.svelte.ts";
 	import NewWorkspaceDialog from "#lib/workspace/NewWorkspaceDialog.svelte";
@@ -214,7 +216,7 @@
 	async function showQuickStart() {
 		if (!session) return;
 		if (session.workspace?.quickStart.hiddenAt && session.workspace.role !== "viewer" && !(await session.setQuickStartHidden(false))) return;
-		void goto(`${viewBase}/start`);
+		void goto(`${viewBase}/home`);
 	}
 	/** What the chat's context line says about where the person is. */
 	const chatPlace = $derived(chatPlaceLabel({ place, project: !!session?.chatScope, focus: session?.chatFocus }));
@@ -238,6 +240,20 @@
 		{ id: "pinned", label: "Pinned", icon: "pin" as const, href: `${viewBase}/pinned` },
 		{ id: "files", label: "Files", icon: "folder" as const, href: `${viewBase}/files` },
 	]);
+	// A page asked for the share dialog (the guide's "Invite").
+	$effect(() => {
+		if (!shareRequest.open) return;
+		untrack(() => {
+			shareRequest.open = false;
+			shareOpen = true;
+		});
+	});
+	// "Apps" in the sidebar says how many of the workspace's own apps run.
+	const runningApps = new RunningApps();
+	$effect(() => {
+		const id = workspace?.status === "ready" ? workspace.id : null;
+		if (id) return untrack(() => runningApps.follow(id));
+	});
 	// "People" in the sidebar says how many can open the workspace.
 	const people = new PeopleCount();
 	$effect(() => {
@@ -378,7 +394,7 @@
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight} data-workspace-row>
 				<!-- Beside the page on every page, so going from a board to a project and back changes only what is right of it. -->
 				{#if !settingUp && !drawerMode}
-					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} monitors={session.monitorsNav} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} />
+					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">
@@ -407,9 +423,10 @@
 						</div>
 						{#if !settingUp}
 							{#if viewport.phone}{@render footer()}{/if}
-							<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />
+							<!-- A page with its chat as a fixed column has no chat button: the chat is always there. -->
+							{#if !(chatDocked && session.chatPin)}<CanvasDock session={session!} {layout} prompt={place === "pinned" ? "Ask about what is pinned" : place === "project" ? "Ask the project agent" : undefined} />{/if}
 							{#if !chatDocked}
-								<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} place={chatPlace} />
+								<ChatWindow {session} {layout} bounds={{ width: frameWidth, height: frameHeight }} frame={frameEl} place={chatPlace} pin={session.chatPin} />
 							{/if}
 						{/if}
 					</div>
@@ -420,7 +437,7 @@
 				</div>
 
 				{#if chatDocked && !settingUp}
-					<ChatWindow {session} {layout} docked bounds={{ width: rowWidth, height: rowHeight }} place={chatPlace} />
+					<ChatWindow {session} {layout} docked bounds={{ width: rowWidth, height: rowHeight }} place={chatPlace} pin={session.chatPin} />
 				{/if}
 			</div>
 			{#if viewport.phone && !settingUp}
@@ -431,7 +448,7 @@
 
 			{#if drawerMode && !viewport.phone && layout.drawer && !settingUp}
 				<Drawer label="Workspace" data={{ "data-projects-drawer": "" }} onclose={() => (layout.drawer = false)}>
-					<WorkspaceNavHost {session} open variant="drawer" base={viewBase} {place} monitors={session.monitorsNav} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => (layout.drawer = open)} />
+					<WorkspaceNavHost {session} open variant="drawer" base={viewBase} {place} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => (layout.drawer = open)} />
 				</Drawer>
 			{/if}
 			{#if viewport.phone && phoneList && !settingUp}

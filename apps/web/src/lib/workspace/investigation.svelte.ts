@@ -1,0 +1,50 @@
+/**
+ * Going on from the investigation on screen: "Start work", "Write spec" and "Build prototype" in the bar over its tab
+ * and on the agent's "Suggested next step" card make their result with the tab's blocks as context. The board page
+ * says which investigation is open (`open`); the card in the chat reads it from here.
+ */
+import { api, unwrap } from "#lib/api.ts";
+import { errorText } from "#lib/state/nav.ts";
+import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+
+export type ContinueAs = "work" | "spec" | "prototype";
+
+export const CONTINUE: { as: ContinueAs; label: string; hint: string }[] = [
+	{ as: "work", label: "Start work", hint: "An agent starts at once, with this tab as context" },
+	{ as: "spec", label: "Write spec", hint: "A plan to edit first, with this tab as context" },
+	{ as: "prototype", label: "Build prototype", hint: "Screens to review, with this tab as context" },
+];
+
+class InvestigationUi {
+	/** The investigation whose tab is on screen. */
+	open = $state.raw<{ session: WorkspaceSession; sheetId: string } | null>(null);
+	/** What is being made right now: `<sheetId>:<as>`. */
+	busy = $state<string | null>(null);
+	error = $state<string | null>(null);
+
+	/** Makes the project or the prototype, then shows it. `suggestion` is the title of the agent's card it follows. */
+	async continueAs(as: ContinueAs, suggestion?: string): Promise<boolean> {
+		const at = this.open;
+		if (!at || this.busy) return false;
+		this.busy = `${at.sheetId}:${as}`;
+		this.error = null;
+		try {
+			const made = await unwrap(api.POST("/v1/investigations/{id}/continue", { params: { path: { id: at.sheetId } }, body: { as, ...(suggestion ? { suggestion } : {}) } }));
+			if (made.kind === "project") at.session.openContainer(made.container.id, made.container.slug);
+			else {
+				// The prototype block is on this tab: it is selected and brought into view.
+				at.session.showOnCanvasLater(made.blockId);
+				at.session.toast("The prototype is on this tab. Its screens appear on the block as the agent makes them.");
+			}
+			return true;
+		} catch (err) {
+			this.error = errorText(err);
+			at.session.toast(this.error, "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+}
+
+export const investigationUi = new InvestigationUi();

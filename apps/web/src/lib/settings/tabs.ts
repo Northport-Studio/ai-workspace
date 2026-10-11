@@ -12,7 +12,7 @@ export const SETTINGS_TABS = [
 	{ value: "processes", label: "Processes" },
 	{ value: "projects", label: "Projects" },
 	{ value: "access", label: "Access" },
-	{ value: "apps", label: "Apps" },
+	{ value: "field-access", label: "Field access" },
 ] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]["value"];

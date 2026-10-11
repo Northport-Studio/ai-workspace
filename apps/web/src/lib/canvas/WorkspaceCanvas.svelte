@@ -31,7 +31,6 @@
 		Popover,
 		PresenceCursor,
 		RepoPicker,
-		SelectionBar,
 		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
@@ -72,9 +71,15 @@
 		notice?: Snippet;
 		/** A board: its tabs stay at the left and the tools, the Canvas/List switch and zoom are together at the right. */
 		toolsRight?: boolean;
+		/**
+		 * A board's request field: it takes the selection bar's place while blocks are selected (`requestOpen` shows it
+		 * with nothing selected), and the selection's other actions (Pin, Frame, Show on sheet) are in "More" over it.
+		 */
+		request?: Snippet;
+		requestOpen?: boolean;
 	}
 
-	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false }: Props = $props();
+	let { canvas, bar, heading, tabs, end, list, notice, toolsRight = false, request, requestOpen = false }: Props = $props();
 
 	/** The delete dialog's "Delete the monitor too": off each time it opens. */
 	let deleteMonitors = $state(false);
@@ -250,6 +255,15 @@
 		if (id === "frame") canvas.groupSelection();
 		else if (id === "show-on-sheet") canvas.openSheetMenu([...canvas.selection], anchor);
 		else if (id === "draft-monitors") canvas.host.addMonitor?.(undefined, selected.flatMap((block) => (block.type === "repo" ? [block.repoId] : [])));
+	}
+	/** The selection's "More" menu over the request field, and the button it hangs from. */
+	let moreAnchor = $state<HTMLElement | null>(null);
+	const moreEntries = $derived([...(pinnable.length ? [{ id: "pin", label: allPinned ? "Unpin" : "Pin" }] : []), ...sheetActions.map((action) => ({ id: action.id, label: action.label }))]);
+	function more(id: string) {
+		const anchor = moreAnchor;
+		moreAnchor = null;
+		if (id === "pin") canvas.setPinned(pinnable.map((block) => block.id), !allPinned);
+		else if (anchor) selectionAction(id, anchor);
 	}
 	/** With nothing selected a spec, a project and a chat message start from the pinned blocks alone (the API adds them). */
 	const pinnedCount = $derived(canvas.pinned.filter((block) => !block.parent).length);
@@ -473,25 +487,13 @@
 
 		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
 		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
-		{#if bar || (!canvas.host.container && !docked && selected.length > 0 && !openSpec && !canvas.prototypes.opened)}
+		{#if bar || (request && !canvas.host.container && !docked && (selected.length > 0 || requestOpen) && !openSpec && !canvas.prototypes.opened)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
-				<div class="flex w-max max-w-full flex-col items-center gap-[8px]">
+				<div class={["flex max-w-full flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max"]}>
 					{#if bar}
 						{@render bar()}
-					{:else}
-						<SelectionBar
-							count={selected.length}
-							pinned={pinnedCount}
-							{summary}
-							disabled={canvas.readOnly}
-							actions={sheetActions}
-							onaction={selectionAction}
-							onpin={pinnable.length ? () => canvas.setPinned(pinnable.map((block) => block.id), !allPinned) : undefined}
-							pinLabel={allPinned ? "Unpin" : "Pin"}
-							onprototype={canvas.host.startPrototype ? () => canvas.host.startPrototype?.(selected.map((block) => block.id)) : undefined}
-							oncreate={() => canvas.specs.createFrom(selected)}
-							onstart={() => canvas.host.createSpec(selected, "direct")}
-						/>
+					{:else if request}
+						{@render requestBar()}
 					{/if}
 				</div>
 			</div>
@@ -533,25 +535,9 @@
 		<BoardPrototypes {canvas} />
 	</div>
 
-	{#if docked && selected.length > 0 && !openSpec && !canvas.prototypes.opened}
-		<!-- A narrow board: the selection bar is a strip across the bottom, right above the chat bar, never a card over the board. -->
-		<div class="relative z-20 flex flex-none" data-canvas-selection-bar="docked">
-			<SelectionBar
-				docked
-				compact={viewport.phone}
-				count={selected.length}
-				pinned={pinnedCount}
-				{summary}
-				disabled={canvas.readOnly}
-				actions={sheetActions}
-				onaction={selectionAction}
-				onpin={pinnable.length ? () => canvas.setPinned(pinnable.map((block) => block.id), !allPinned) : undefined}
-				pinLabel={allPinned ? "Unpin" : "Pin"}
-				onprototype={canvas.host.startPrototype ? () => canvas.host.startPrototype?.(selected.map((block) => block.id)) : undefined}
-				oncreate={() => canvas.specs.createFrom(selected)}
-				onstart={() => canvas.host.createSpec(selected, "direct")}
-			/>
-		</div>
+	{#if docked && request && (selected.length > 0 || requestOpen) && !openSpec && !canvas.prototypes.opened}
+		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
+		<div class="relative z-20 flex flex-none flex-col border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
 	{/if}
 
 	{#if canvas.expanded}
@@ -563,6 +549,26 @@
 
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
+
+{#snippet requestBar()}
+	<div class="pointer-events-auto flex w-full flex-col gap-1" data-board-request>
+		{#if selected.length > 0 && moreEntries.length > 0 && !canvas.readOnly}
+			<div class="flex items-center justify-end gap-2">
+				<span class="rounded-control bg-surface px-2 py-1 text-small text-fg-muted shadow-overlay" data-selection-count>{selected.length} selected</span>
+				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-small font-medium text-fg shadow-overlay hover:bg-surface-hover max-sm:h-11" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
+			</div>
+		{/if}
+		{@render request?.()}
+	</div>
+{/snippet}
+
+{#if moreAnchor}
+	<Menu anchor={moreAnchor} placement="top-end" width={200} label="More for the selection" onclose={() => (moreAnchor = null)}>
+		{#each moreEntries as entry (entry.id)}
+			<MenuItem onselect={() => more(entry.id)}><span data-selection-action={entry.id}>{entry.label}</span></MenuItem>
+		{/each}
+	</Menu>
+{/if}
 
 {#if toolbar.overflowOpen && toolbar.anchor}
 	<Menu anchor={toolbar.anchor} placement="bottom-start" width={260} label="More tools" onclose={() => (toolbar.overflowOpen = false)}>

@@ -14,6 +14,7 @@
 	import { openSettings } from "#lib/settings/tabs.ts";
 	import { errorText } from "#lib/state/nav.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import { investigationOf } from "./investigations.ts";
 	import { tabHref, type WorkspacePlace } from "./places.ts";
 
 	interface Props {
@@ -90,7 +91,12 @@
 			const remembered = lastTab[board.id];
 			const tab = tabs.find((sheet) => sheet.id === remembered) ?? tabs[0];
 			const manage = canEdit && board.canManage;
-			return { id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id, tabs: tabs.length, canEdit: manage, canDelete: manage && !board.first };
+			// An investigation is a tab of its board: it is a row of its own under the board, and the board's count is of its other tabs.
+			const rows = tabs.flatMap((sheet) => {
+				const item = investigationOf(sheet, sheets);
+				return item ? [{ id: item.sheetId, label: item.title, icon: "search" as const, href: tabHref(base, item.sheetId), current: place === "board" && session.sheetId === item.sheetId, running: item.state === "running" }] : [];
+			});
+			return { id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id && !rows.some((row) => row.current), tabs: tabs.length - rows.length, canEdit: manage, canDelete: manage && !board.first, rows };
 		}),
 	);
 	let renamingBoard = $state<string | null>(null);

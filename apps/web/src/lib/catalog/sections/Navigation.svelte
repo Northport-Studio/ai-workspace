@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BoardList, BoardViewSwitch, Icon, IconButton, ListRow, ListSection, PlaceBar, SidebarContainerRow, WorkspaceNav, type BoardView, type ListGroup, type ListItem, type NavBoard, type NavFootRow, type NavPlace } from "@yard/shared/ui";
+	import { BoardList, BoardViewSwitch, Icon, IconButton, ListRow, ListSection, PlaceBar, InvestigationBar, RequestField, WorkRow, WorkspaceNav, type BoardView, type ListGroup, type ListItem, type NavBoard, type NavFootRow, type NavPlace, type RequestChip, type RequestKind } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 
 	// WorkspaceNav
@@ -36,8 +36,18 @@
 	];
 	let outlinePicked = $state("folders");
 
+	// RequestField
+	let requestText = $state("");
+	let requestKind = $state<RequestKind>("work");
+	let barKind = $state<RequestKind>("spec");
+	let requestChips = $state.raw<RequestChip[]>([
+		{ id: "atlas", kind: "Repository", title: "northport/atlas", pinned: true },
+		{ id: "rules", kind: "Group", title: "UI rules", pinned: true },
+	]);
+	let requestNote = $state("nothing yet");
+
 	// PlaceBar
-	let phonePlace = $state("pinned");
+	let phonePlace = $state("home");
 
 	// BoardList
 	const sections: ListGroup[] = [
@@ -150,13 +160,86 @@
 	<div class="w-[390px] border border-line">
 		<PlaceBar
 			items={[
-				{ id: "pinned", label: "Pinned", icon: "pin", href: "#pinned", current: phonePlace === "pinned" },
+				{ id: "home", label: "Home", icon: "home", href: "#home", current: phonePlace === "home" },
 				{ id: "boards", label: "Boards", icon: "board", current: phonePlace === "boards" },
-				{ id: "projects", label: "Projects", icon: "branch", current: phonePlace === "projects", dot: "1 needs you" },
+				{ id: "projects", label: "Projects", icon: "layers", href: "#projects", current: phonePlace === "projects", dot: "1 needs you" },
 				{ id: "monitors", label: "Monitors", icon: "activity", href: "#monitors", current: phonePlace === "monitors" },
 			]}
 			onpick={(id) => (phonePlace = id)}
 		/>
+	</div>
+</Demo>
+
+<Demo name="RequestField" note="the one field a request is made with: the context as chips (a pin on pinned ones), the text, what comes back, and one primary button whose word follows the choice. cards is Home's layout; bar is the board's, with the chosen kind's sentence under it and a file attached for this request only; last: {requestNote}" surface="deep" column>
+	<div class="flex w-full max-w-[880px] flex-col gap-6">
+		<RequestField
+			layout="cards"
+			value={requestText}
+			placeholder="Fix the overlap in the sign-in dialog. Plan the onboarding flow. Find out why sign-in is slow."
+			chips={requestChips}
+			chipsNote="Your pinned blocks"
+			kind={requestKind}
+			modelLabel="Claude Opus, High"
+			oninput={(value) => (requestText = value)}
+			onkind={(kind) => (requestKind = kind)}
+			onsubmit={() => (requestNote = `sent as ${requestKind}`)}
+			onremovechip={(id) => (requestChips = requestChips.filter((chip) => chip.id !== id))}
+			oneditcontext={() => (requestNote = "edit context")}
+			onattach={(files) => (requestNote = `attach ${files.length}`)}
+			onpickmodel={() => (requestNote = "pick model")}
+			dictation={{ listening: false, supported: true, ontoggle: () => (requestNote = "dictate") }}
+		/>
+		<div class="w-full max-w-[760px]">
+			<RequestField
+				layout="bar"
+				value="The two runner messages overlap in the sign-in dialog. Show one at a time."
+				placeholder="Say what should happen with the selection."
+				chips={[
+					{ id: "n1", kind: "Note", title: "Fix signin dialog" },
+					{ id: "i1", kind: "Image", title: "signin-overlap.png" },
+				]}
+				chipsNote="and 2 pinned"
+				kind={barKind}
+				attachments={[{ id: "a1", name: "console.log" }]}
+				oninput={() => {}}
+				onkind={(kind) => (barKind = kind)}
+				onsubmit={() => (requestNote = `sent as ${barKind}`)}
+				onremovechip={() => {}}
+				oneditcontext={() => (requestNote = "edit context")}
+				onattach={() => {}}
+				onremoveattachment={() => {}}
+				dictation={{ listening: false, supported: true, ontoggle: () => {} }}
+				onclose={() => (requestNote = "closed")}
+			/>
+		</div>
+	</div>
+</Demo>
+
+<Demo name="WorkRow" note="what is under way or waits for a person, as Home lists it under Needs you and In progress: the name, the status with one line of detail, the size of the change and one action" surface="deep" column>
+	<div class="flex w-full max-w-[820px] flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+		<WorkRow title="Merge queue API rate limit" href="#p1" status={{ label: "Needs input", tone: "warn" }} detail="The agent asks which limit applies per organisation" action="Answer" prominent onopen={() => (requestNote = "answer")} />
+		<WorkRow title="Emails sent should look like the app" href="#p2" status={{ label: "Ready for review", tone: "ok" }} detail="6 of 6 criteria done" additions={418} deletions={203} action="Review" prominent onopen={() => (requestNote = "review")} />
+		<WorkRow title="Rework the docked chat panel" href="#p3" status={{ label: "Working", tone: "info" }} detail="4 of 9 steps done" additions={212} deletions={87} action="Open" onopen={() => (requestNote = "open")} />
+		<WorkRow title="Slow sign-in" href="#i1" status={{ label: "Investigating", tone: "info" }} detail="Posts to a tab of the board Dev" action="Open" onopen={() => (requestNote = "open")} />
+	</div>
+</Demo>
+
+<Demo name="InvestigationBar" note="the bar over an investigation's tab: Investigating with the agent's last step; Finished with the number of blocks posted and what they can be used for; stopped with what happened and Ask again" surface="deep" column>
+	<div class="flex w-full max-w-[880px] flex-col gap-3">
+		<div class="border border-line"><InvestigationBar state="running" step="Reading apps/api/src/auth/session.ts" /></div>
+		<div class="border border-line">
+			<InvestigationBar
+				state="finished"
+				blocks={6}
+				actions={[
+					{ id: "work", label: "Start work", hint: "An agent starts at once, with this tab as context" },
+					{ id: "spec", label: "Write spec", hint: "A plan to edit first, with this tab as context" },
+					{ id: "prototype", label: "Build prototype", hint: "Screens to review, with this tab as context" },
+				]}
+				onaction={(id) => (requestNote = `continue as ${id}`)}
+			/>
+		</div>
+		<div class="border border-line"><InvestigationBar state="failed" error="The runner went offline while the agent was reading the repository." onaskagain={() => (requestNote = "ask again")} /></div>
 	</div>
 </Demo>
 

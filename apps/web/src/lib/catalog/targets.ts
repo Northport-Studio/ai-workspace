@@ -7,7 +7,9 @@
 import { DEMO_BILLING_OVER_SEATS, DEMO_BILLING_TEAM5 } from "./billing-demo.ts";
 import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER_HOSTING } from "./hosting-demo.ts";
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
-import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
+import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
+import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
+import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
 	id: string;
@@ -664,8 +666,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ click: "[data-sidebar='left'] [data-sidebar-nav='pinned']:visible, [data-place-bar] [data-place='pinned']" },
 		],
 	},
-	// The project page: Spec with the next step as its footer, Worktrees, Context. (`container-progress`: the plan, under the opened spec.)
-	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-page] [data-spec-summary-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-section='worktrees'] [data-worktree-row]" }, { waitFor: "[data-project-section='context'] :is([data-project-row], [data-context-state='empty'])" }] },
+	// A spec that waits for its review, as its own page: the request, the spec in the editor, its chat at the right (a sheet on a phone) and "Start work" at the foot. Then the chat's "Context N" tab: the linked blocks and the repositories. (`container-progress`: the plan, under the spec.)
+	{ id: "container-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1", needsStack: true, as: "alex", steps: [{ waitFor: "[data-spec-foot] button:text-is('Start work')" }, { waitFor: "[data-spec-request]" }] },
+	{ id: "container-spec-context", path: "/:org/w/:workspace/c/:container", waitFor: "[data-chat-pin-context] [data-project-section='worktrees'] [data-worktree-row]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-form='spec'] [data-spec-pane] [data-spec-editor] .paper-doc h1" }, { clickIfVisible: "[data-chat-bar-phone] [data-chat-bar]" }, { click: "[data-chat-pin-tab='context']" }, { waitFor: "[data-chat-pin-context] [data-project-section='context'] :is([data-project-row], [data-context-state='empty'])" }] },
 	{ id: "container-progress", path: "/:org/w/:workspace/c/:container?tab=progress", waitFor: "[data-project-progress]", needsStack: true, as: "alex" },
 	{ id: "org-menu-runners", only: "desktop", path: "/:org", waitFor: "[data-nav-panel='runners'] [data-nav-item]", needsStack: true, as: "alex", steps: [{ click: "[data-nav-menu='runners']" }] },
 	{ id: "account-appearance", path: "/account/appearance", waitFor: "[data-account-section='appearance'] input[type='radio']", needsStack: true, as: "alex" },
@@ -961,7 +964,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		needsStack: true,
 		as: "alex",
 		// "Terminal" is a link of the project's header; a phone has it in the header's menu.
-		steps: [{ waitFor: "[data-view='container'] [data-spec-summary]" }, { clickIfVisible: "[data-project-header]:not(:has([data-project-links])) [aria-label='More']" }, { click: "[data-project-header] [data-view-tab='terminal']:visible, [role='menuitem']:has-text('Terminal')" }],
+		steps: [{ waitFor: "[data-view='container'] :is([data-spec-summary], [data-spec-pane])" }, { clickIfVisible: "[data-project-header]:not(:has([data-project-links])) [aria-label='More']" }, { click: "[data-project-header] [data-view-tab='terminal']:visible, [role='menuitem']:has-text('Terminal')" }],
 	},
 
 	// Containers. `:container` is the seeded "Bulk select for assets" (a drafted spec, one worktree). The last two start the
@@ -1314,7 +1317,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		mocks: APPS_MOCKS(DEMO_PROJECT_APPS),
 		steps: [{ waitFor: "[data-app-row]" }, { click: "[data-apps-view] button:text-is('Env')" }],
 	},
-	{ id: "workspace-settings-apps", path: "/:org/w/:workspace?settings=apps", waitFor: "[data-settings-apps] [data-env-editor]", needsStack: true, as: "alex", mocks: APPS_MOCKS(DEMO_PROJECT_APPS) },
 	// A project's Git tab with its worktree collapsed from the chevron before the repository's name.
 	{
 		id: "workspace-git-collapsed",
@@ -1346,7 +1348,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "workspace-boards-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-place-list='boards'] [data-nav-board]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-place='boards']" }] },
 	{ id: "workspace-chat-sheet-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[data-chat-sheet] textarea:not([disabled])", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-chat-bar-phone] [data-chat-bar]" }] },
 	{ id: "workspace-footer-menu-mobile", only: "mobile", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='More'] [role='menuitem']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-more] button" }] },
-	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-page] [data-spec-summary-title]" }] },
+	{ id: "container-header-mobile", only: "mobile", path: "/:org/w/:workspace/c/:container", waitFor: "[data-project-header] [data-project-title]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-project-page] :is([data-spec-summary], [data-spec-pane])" }] },
 	{ id: "org-workspaces-mobile", only: "mobile", path: "/:org", waitFor: "[data-workspace-grid='cards'] [data-workspace]", needsStack: true, as: "alex" },
 	// Plans and billing (docs/public/features/billing.md): the demo stack does not bill, so the plan is answered from demo data.
 	{ id: "pricing", path: "/pricing", waitFor: "[data-plan-table]" },
@@ -1359,7 +1361,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "monitors-empty", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-monitors-list] [data-monitors-state='empty']", needsStack: true, as: "alex" },
 	{ id: "monitors-alerts", path: "/:org/w/:workspace/monitors?section=alerts", waitFor: "[data-view='monitors'] [data-monitors-group='alerts'][data-open='true'] [data-monitors-alerts]", needsStack: true, as: "alex" },
 	// Drafts on boards, the workspace merge and linked files: the Draft monitors dialog on the Monitors page, and the catalogue's samples of the draft blocks, "Needs you", the changed-files notice, the outputs list and the rows of the Monitors list.
-	{ id: "monitors-draft-dialog", path: "/:org/w/:workspace/monitors", waitFor: "[data-draft-monitors-dialog] [data-draft-repo]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-view='monitors'] [data-monitors-list]" }, { click: "[data-view='monitors'] [data-monitors-row] button:has-text('New monitor')" }] },
+	{ id: "monitors-draft-dialog", path: "/:org/w/:workspace/monitors", waitFor: "[data-draft-monitors-dialog] [data-draft-repo]", needsStack: true, as: "alex", steps: [{ waitFor: "[data-view='monitors'] [data-monitors-list]" }, { click: "[data-view='monitors'] [data-check-way='repository'] button" }] },
 	{ id: "design-system-monitor-drafts", path: "/design-system?section=monitors", waitFor: "[data-component='FlowBlock'] [data-flow-block][data-draft] [data-draft-footer]" },
 	{ id: "design-system-needs-you", path: "/design-system?section=monitors", waitFor: "[data-component='NeedsYou'] [data-needs-you]", steps: [{ hover: "[data-component='NeedsYou'][data-theme-copy='light']" }] },
 	{ id: "design-system-changed-files", path: "/design-system?section=monitors", waitFor: "[data-component='ChangedFilesNotice'] [data-changed-list]", steps: [{ hover: "[data-component='ChangedFilesNotice'][data-theme-copy='light']" }] },
@@ -1370,19 +1372,58 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-stats", path: "/design-system?section=stats", waitFor: "[data-component='StatBlock'] [data-stat-block], #StatBlock [data-stat-block]" },
 	{ id: "design-system-prototypes", path: "/design-system?section=prototypes", waitFor: "[data-component='PrototypeReview'] [data-prototype-review]", steps: [{ waitFor: "[data-component='PrototypeBlock'] [data-demo='gallery'] [data-prototype-screens]" }] },
 	{ id: "workspace-add-stat", path: "/:org/w/:workspace", waitFor: "[data-add-stat] [data-stat-form]", needsStack: true, as: "alex", mocks: STAT_MOCKS, steps: [{ waitFor: "[data-bid]" }, { click: "[aria-label='Canvas tools'] [data-tool='add']" }, { click: "[data-add-menu] [data-add='stat']" }, { waitFor: "[data-add-stat] [data-stat-form-source]" }, { fill: ["[data-add-stat] textarea", "How much storage does each plan use?"] }] },
-	{ id: "workspace-quick-start", path: "/:org/w/:workspace/start", waitFor: "[data-view='start'] [data-quick-start-row='stats']", needsStack: true, as: "alex", mocks: [{ path: "^/v1/workspaces/[^/]+/insights/sources$", method: "GET", body: { sources: [] } }] },
+	// The guide's old address: it lands on Home, where the guide is now.
+	{ id: "workspace-quick-start", path: "/:org/w/:workspace/start", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex" },
 	// The project page (docs/public/features/projects-and-specs.md): the project sections in the catalogue. The page itself is
 	// `container-context` (review), `container-working`, `container-done`; a finished one is `project-closed`.
 	{ id: "design-system-project-sections", path: "/design-system?section=container", waitFor: "[data-component='ProjectSections'] [data-project-sections] [data-spec-bar='done']", steps: [{ hover: "[data-component='ProjectSections'][data-theme-copy='light']" }] },
 	// The databases stats ask, on the Monitors page (the old Insights address opens the section): name, address, how many stats use each.
-	{ id: "monitors-databases", path: "/:org/w/:workspace/monitors?section=insights", waitFor: "[data-view='monitors'] [data-monitors-group='databases'][data-open='true'] [data-database-row]", needsStack: true, as: "alex", mocks: STAT_MOCKS },
+	{ id: "monitors-databases", path: "/:org/w/:workspace/monitors?section=insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex", mocks: STAT_MOCKS },
 	// The simpler workspace: one sidebar of places, and a page for each. The tabs of a board are along its top.
 	{ id: "workspace-home", path: "/:org/w/:workspace", waitFor: "[data-view='home'] h1", needsStack: true, as: "alex", home: true },
 	{ id: "workspace-projects", path: "/:org/w/:workspace/projects", waitFor: "[data-view='projects'] [data-projects-list]", needsStack: true, as: "alex" },
 	{ id: "workspace-insights", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-apps", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] h1", needsStack: true, as: "alex" },
 	{ id: "workspace-settings-repositories", path: "/:org/w/:workspace/projects?settings=repositories", waitFor: "[data-settings-panel='repositories'] [data-repositories], [data-settings-panel='repositories'] [data-repositories-empty]", needsStack: true, as: "alex" },
+	// Getting started, one of each: the guide Home shows while it is open, in the catalogue (a member's, then a viewer's with the runner offline).
+	{ id: "design-system-getting-started", path: "/design-system?section=stats#GettingStartedGuide", waitFor: "[data-component='GettingStartedGuide'] [data-quick-start-row='app']", steps: [{ hover: "[data-component='GettingStartedGuide'] [data-quick-start-row='invite']" }] },
+		// The request field: on Home with the pinned blocks as context, on a board with the selection, and "Edit context".
+	{ id: "workspace-home-sidebar", path: "/:org/w/:workspace/home", waitFor: "[data-workspace-nav='open'] [data-sidebar-section='foot']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
+	{ id: "workspace-board-request", path: "/:org/w/:workspace", waitFor: "[data-board-request] [data-request-field='bar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-bid] >> nth=0" }] },
+	{ id: "workspace-context-picker", path: "/:org/w/:workspace/home", waitFor: "[data-dialog='context-picker'] [data-pick-block]", needsStack: true, as: "alex", steps: [{ click: "[data-request-edit-context] button" }] },
+	{ id: "design-system-request-field", path: "/design-system?section=navigation", waitFor: "[data-component='RequestField'] [data-request-field='bar']" },
+	// Monitors for any address: the checks with a failing flow unfolded to its steps and the environment editor beside them (under them on a phone), "Written by hand" and the file import as dialogs, the drafts behind "Review drafts", and the editor with a secret and a variable being added.
+	{ id: "monitors-checks", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-flow-name='Sign in and create a workspace'] [data-check-details] [data-step-row='3']", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-view='monitors'] [data-flow-name='API is up'] [data-monitor-detail]:has-text('GET')" }, { waitFor: "[data-environment='production'] [data-env-needs='API_KEY']" }] },
+	{ id: "monitors-checks-wide", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'] [data-flow-name='Sign in and create a workspace'] [data-check-details] [data-step-row='3']", needsStack: true, as: "alex", only: "desktop", mocks: DEMO_MONITORS_MOCKS, steps: [{ store: ["yard:workspace-frame", JSON.stringify({ chat: "minimised", sidebarOpen: true })] }, { waitFor: "[data-view='monitors'] [data-flow-name='API is up'] [data-monitor-detail]:has-text('GET')" }, { waitFor: "[data-environment='production'] [data-env-needs='API_KEY']" }] },
+	{ id: "monitors-by-hand", path: "/:org/w/:workspace/monitors", waitFor: "[data-monitor-dialog='hand'][data-hand-kind='health']", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-view='monitors'] [data-checks]" }, { click: "[data-view='monitors'] [data-check-way='hand'] button" }, { fill: ["[data-monitor-dialog='hand'] input >> nth=0", "Public site loads"] }, { fill: ["[data-monitor-dialog='hand'] input >> nth=1", "useyard.app"] }] },
+	{ id: "monitors-from-file", path: "/:org/w/:workspace/monitors", waitFor: "[data-monitor-dialog='import'][data-import-format='openapi']", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-view='monitors'] [data-checks]" }, { click: "[data-view='monitors'] [data-check-way='openapi'] button" }] },
+	{ id: "monitors-drafts", path: "/:org/w/:workspace/monitors", waitFor: "[data-view='monitors'][data-monitors-filter='drafts'] [data-monitors-group='drafts'] [data-drafts-tab]", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ click: "[data-view='monitors'] [data-drafts-banner] button" }] },
+	{ id: "monitors-environment", path: "/:org/w/:workspace/monitors", waitFor: "[data-environment-editor] [data-environment='production'] [data-secret-state]", needsStack: true, as: "alex", mocks: DEMO_MONITORS_MOCKS, steps: [{ waitFor: "[data-environment='production'] [data-env-needs='API_KEY']" }, { fill: ["[data-environment-editor] [data-env-add] input[aria-label='New variable name']", "SIGNING_KEY"] }, { fill: ["[data-environment-editor] [data-env-add] input[aria-label='New variable value']", "whsec_demo"] }, { click: "[data-environment-editor] [data-env-add] [role='checkbox']" }, { hover: "[data-environment-editor] [data-environment-used]" }] },
+	{ id: "design-system-check-rows", path: "/design-system?section=monitors", waitFor: "[data-component='CheckRow'] [data-check-row] [data-step-row]", steps: [{ hover: "[data-component='CheckRow'][data-theme-copy='light']" }] },
+	// Insights with field access: the stats as cards (a funnel as bars on their side, a number, a table whose "Only people" columns carry a lock), nothing connected yet, a source with no stat, a stat's "more" menu with what the AI may read per column, and the Field access tab of the settings.
+	{ id: "insights-stats", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] [data-insight-stat] [data-insight-column='email'][data-insight-locked]", needsStack: true, as: "alex", mocks: DEMO_INSIGHTS_MOCKS, steps: [{ waitFor: "[data-view='insights'] [data-insight-bars='horizontal']" }] },
+	{ id: "insights-empty", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] [data-insights-empty='no-source']", needsStack: true, as: "alex" },
+	{ id: "insights-no-stat", path: "/:org/w/:workspace/insights", waitFor: "[data-view='insights'] [data-insights-empty='no-stat']", needsStack: true, as: "alex", mocks: DEMO_INSIGHTS_NO_STAT_MOCKS },
+	{ id: "insights-stat-menu", path: "/:org/w/:workspace/insights", waitFor: "[data-stat-menu] [data-column='email'][data-column-value='people']", needsStack: true, as: "alex", mocks: DEMO_INSIGHTS_MOCKS, steps: [{ click: "[data-insight-stat-title='Newest customers'] [data-insight-more] button" }] },
+	{ id: "settings-field-access", path: "/:org/w/:workspace/insights?settings=field-access", waitFor: "[data-settings-panel='field-access'] [data-field-access-table='users'] [data-column='email']", needsStack: true, as: "alex", mocks: DEMO_INSIGHTS_MOCKS },
+	{ id: "design-system-field-access", path: "/design-system?section=stats#ColumnAccessList", waitFor: "[data-component='ColumnAccessList'] [data-column-access], #ColumnAccessList [data-column-access]", steps: [{ waitFor: "[data-demo='insights-cards'] [data-insight-bars='horizontal']" }] },
+	// A select inside a menu: picking "Only people" for a column keeps the stat's menu open and changes that row.
+	{ id: "design-system-stat-menu", path: "/design-system?section=stats#StatMenu", waitFor: "[data-stat-menu] [data-column='plan'][data-column-value='people']", steps: [{ click: "[data-demo='stat-menu-open'] button" }, { click: "[data-stat-menu] [data-column='plan'] [role='combobox']" }, { click: "[role='listbox'] [role='option']:has-text('Only people')" }] },
+	// Apps under the runner's domain: the workspace's own apps of one repository with two domains (the chosen one another runner's, with the warning) and a project's preview; before the first app; "Add app" with its form over the JSON. The stack has no runner with hosting, so the routes are answered with demo data; `workspace-apps` above is the page as the stack really has it.
+	{ id: "apps-page", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] [data-apps-proxied]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [SIDEBAR_OPEN, { waitFor: "[data-view='apps'] [data-app-row='atlas/db']" }] },
+	{ id: "apps-page-empty", path: "/:org/w/:workspace/apps", waitFor: "[data-view='apps'] [data-apps-empty]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, 0), steps: [{ waitFor: "[data-view='apps'] [data-domain-option='apps.example.com']" }] },
+	{ id: "apps-page-add", path: "/:org/w/:workspace/apps", waitFor: "[data-dialog='app-config'] [data-app-form]", needsStack: true, as: "alex", mocks: APPS_PAGE_MOCKS(DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_SETTINGS, 3), steps: [{ waitFor: "[data-view='apps'] [data-app-row='atlas/db']" }, { click: "[data-add-app] button" }] },
 ];
+
+/** The workspace's Apps page, answered from the demo data: its own apps and previews, its settings, and the sidebar's count. */
+function APPS_PAGE_MOCKS(view: unknown, settings: unknown, running: number): Mocks {
+	return [
+		{ path: "^/v1/workspaces/[^/]+/apps/view$", body: view },
+		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: settings },
+		{ path: "^/v1/workspaces/[^/]+/apps/running$", body: { running } },
+		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
+	];
+}
 
 /** The apps routes, answered from the demo data; `apps` is what the project's list says. */
 function APPS_MOCKS(apps: unknown): Mocks {
@@ -1393,8 +1434,8 @@ function APPS_MOCKS(apps: unknown): Mocks {
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/tables$", body: DEMO_TABLES },
 		{ path: "^/v1/containers/[^/]+/apps/[^/]+/[^/]+/db/rows$", body: DEMO_ROWS },
 		{ path: "^/v1/workspaces/[^/]+/apps/env$", body: DEMO_WORKSPACE_ENV },
-		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { runnerId: null, runners: [{ id: "rnr_preview01", name: "preview-01", domain: "preview.northport.dev", edgeDomain: "yrd.sh", online: true, kind: "org" }] } },
+		{ path: "^/v1/workspaces/[^/]+/apps/settings$", body: { runnerId: null, runners: [{ id: "rnr_preview01", name: "preview-01", domain: "preview.northport.dev", edgeDomain: "yrd.sh", online: true, kind: "org" }], hostedOn: { id: "rnr_preview01", name: "preview-01" }, domain: "preview.northport.dev", domains: [{ domain: "preview.northport.dev", runnerId: "rnr_preview01", runnerName: "preview-01", reach: "direct", proxiedBy: null }], previewVisibility: "team" } },
 		{ path: "^/v1/workspaces/[^/]+/apps$", body: { configs: DEMO_WORKSPACE_CONFIGS } },
 		{ path: "^/v1/orgs/[^/]+/repos/[^/]+/apps$", body: { configs: DEMO_ORG_CONFIGS } },
-	];
+];
 }

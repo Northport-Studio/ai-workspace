@@ -6,7 +6,15 @@
 	import { boardViews } from "#lib/canvas/board-view.svelte.ts";
 	import { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 	import { listGroups } from "#lib/canvas/list-rows.ts";
+	import { activityText } from "@yard/shared/chat";
+	import { InvestigationBar } from "@yard/shared/ui";
 	import BoardTabs from "#lib/canvas/BoardTabs.svelte";
+	import { CONTINUE, investigationUi, type ContinueAs } from "#lib/workspace/investigation.svelte.ts";
+	import { investigationOf } from "#lib/workspace/investigations.ts";
+	import PageWithChat from "#lib/workspace/PageWithChat.svelte";
+	import { hotkeys } from "#lib/hotkeys.svelte.ts";
+	import { RequestDraft, selectionRefs } from "#lib/workspace/request.svelte.ts";
+	import RequestFieldHost from "#lib/workspace/RequestFieldHost.svelte";
 	import StatDialogs from "#lib/canvas/StatDialogs.svelte";
 	import WorkspaceCanvas from "#lib/canvas/WorkspaceCanvas.svelte";
 	import TabDraftsLine from "#lib/monitors/TabDraftsLine.svelte";
@@ -185,6 +193,53 @@
 		});
 	});
 
+	// "Build prototype" in the request field: made here once the tab's document can take it.
+	$effect(() => {
+		const state = canvas;
+		const wanted = session.prototypeRequest;
+		if (!wanted || !state || state.sync !== "synced") return;
+		untrack(() => {
+			session.prototypeRequest = null;
+			void state.prototypes.request(wanted.what, wanted.links);
+		});
+	});
+
+	// The request field of this board: the selection is its context, with what "Edit context" adds. "R" opens it with nothing selected.
+	// svelte-ignore state_referenced_locally
+	const draft = new RequestDraft({ session, base: () => base, showPinned: false, selection: () => selectionRefs(session), deselect: (id) => canvas?.select([...canvas.selection].filter((other) => other !== id)) });
+	let requesting = $state(false);
+	$effect(() =>
+		hotkeys.register([{ keys: "R", label: "New request", group: "Board", when: () => !!canvas && !canvas.readOnly, run: () => void (requesting = true) }]),
+	);
+
+	// ── An investigation's tab: its own chat is the column at the right, and a bar over the canvas says how it stands ──
+	const investigation = $derived(investigationOf(session.sheet, session.sheets));
+	const investigationKey = $derived(investigation ? `${investigation.sheetId}:${investigation.chatId ?? ""}` : null);
+	$effect(() => {
+		if (!investigationKey) return;
+		untrack(() => {
+			const open = investigation!;
+			session.openInvestigationChat(open.sheetId, open.chatId, open.title);
+			investigationUi.open = { session, sheetId: open.sheetId };
+		});
+		return () => {
+			session.closeBlockLog();
+			investigationUi.open = null;
+		};
+	});
+	/** What the agent is doing right now, for the bar. */
+	const investigationStep = $derived.by(() => {
+		const last = investigation?.state === "running" ? session.chat?.live?.activity.at(-1) : undefined;
+		return last ? activityText(last) : null;
+	});
+	/** "Ask again" on a failed investigation: the question goes to the same chat once more. */
+	function askAgain() {
+		const chat = session.chat;
+		if (!chat || !investigation) return;
+		chat.draft = investigation.title;
+		chat.submit();
+	}
+
 	// The open board's tab in the bottom bar says how many blocks it shows.
 	$effect(() => {
 		const count = canvas?.topLevel.length;
@@ -201,7 +256,11 @@
 	const several = $derived(!!board && (session.sheets?.tabsOf(board.id).length ?? 0) > 1);
 </script>
 
-<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-board-view={view} data-sheet={session.sheetId ?? "first"}>
+{#if investigation}
+	<PageWithChat {session} title={investigation.title} mark="Investigation" placeholder="Ask a follow-up question. The agent adds to this tab." single>{#snippet children()}{/snippet}</PageWithChat>
+{/if}
+
+<div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
 		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row data-no-clip="board tabs"><h1 class="sr-only">{board?.name ?? "Board"}</h1><BoardTabs {session} onBoard {base} /></div>
@@ -211,8 +270,25 @@
 		{#key canvas}
 			{#if canvas}
 				{@const state = canvas}
-				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} />
-				{#snippet drafts()}<TabDraftsLine canvas={state} sheetId={session.sheetId} />{/snippet}
+				<WorkspaceCanvas {canvas} notice={drafts} list={view === "list" ? list : undefined} tabs={heading} toolsRight={!viewport.phone} end={viewport.phone ? undefined : viewSwitch} request={session.workspace?.role === "viewer" ? undefined : requestField} requestOpen={requesting} />
+				{#snippet requestField()}
+					<RequestFieldHost {session} {draft} layout="bar" placeholder={state.contextualSelection.length ? "Say what should happen with the selection." : "Say what you want. Select blocks to give it context."} autofocus={requesting && state.contextualSelection.length === 0} onclose={state.contextualSelection.length === 0 ? () => (requesting = false) : undefined} onsent={() => ((requesting = false), state.select([]))} />
+				{/snippet}
+				{#snippet drafts()}
+					{#if investigation}
+						<InvestigationBar
+							state={investigation.state}
+							step={investigationStep}
+							blocks={investigation.blocksPosted ?? state.topLevel.length}
+							error={investigation.error}
+							actions={session.canEdit ? CONTINUE.map((item) => ({ id: item.as, label: item.label, hint: item.hint })) : []}
+							busy={investigationUi.busy?.startsWith(`${investigation.sheetId}:`) ? investigationUi.busy.split(":")[1] : null}
+							onaction={(id) => void investigationUi.continueAs(id as ContinueAs)}
+							onaskagain={session.canEdit ? askAgain : undefined}
+						/>
+					{/if}
+					<TabDraftsLine canvas={state} sheetId={session.sheetId} />
+				{/snippet}
 				{#snippet heading()}
 					<!-- A phone has no room for the name beside the tools: the switch alone, as icons. -->
 					{#if viewport.phone}

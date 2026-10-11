@@ -6,7 +6,7 @@
 	interface Props {
 		/** What it is, as a picture (a worktree, a lock for a read-only one, a pin) … */
 		icon?: IconName;
-		/** … or as a word in a small tag ("Note", "Link", "Code"). */
+		/** … or as a word in a small tag ("Note", "Link", "Code"). With both, the picture shows and the word is read out. */
 		kind?: string;
 		title: string;
 		/** The title is a path, a repository or a file name. */
@@ -40,7 +40,10 @@
 <div class={["flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0 py-1.5 pr-3", sub ? "min-h-14" : "min-h-12"]} style="padding-left:{12 + depth * 28}px" data-project-row data-depth={depth} data-muted={muted ? "" : undefined} {...data}>
 	{#snippet lead()}
 		{#if folds}<Icon name={expanded ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />{/if}
-		{#if kind}
+		{#if kind && icon}
+			<!-- Both: the picture shows, the word is what a screen reader says before the title. -->
+			<Icon name={icon} size={16} class="flex-none text-fg-muted" /><span class="sr-only" data-project-row-kind>{kind}</span>
+		{:else if kind}
 			<span class="flex-none rounded-control border border-line bg-surface px-2 py-0.5 text-small font-normal text-fg-muted" data-project-row-kind>{kind}</span>
 		{:else if icon}
 			<Icon name={icon} size={16} class="flex-none text-fg-muted" />

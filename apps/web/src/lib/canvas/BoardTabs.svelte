@@ -26,7 +26,7 @@
 	const board = $derived(sheets?.boardOf(session.sheetId) ?? sheets?.firstBoard);
 	const tabs = $derived<SheetTab[]>(
 		board && sheets?.items.length
-			? sheets.tabsOf(board.id).map((sheet) => ({ id: sheet.id, name: tabName(sheet), restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit }))
+			? sheets.tabsOf(board.id).map((sheet) => ({ id: sheet.id, name: tabName(sheet), restricted: sheet.access === "restricted", canEdit: sheet.id !== null && sheet.role !== "viewer" && session.canEdit, canManage: sheet.canManage && session.canEdit, investigation: sheet.kind === "investigation" }))
 			: [{ id: null, name: tabName({ id: null, name: "" }), restricted: false, canEdit: false, canManage: false }],
 	);
 	let renaming = $state<string | null>(null);

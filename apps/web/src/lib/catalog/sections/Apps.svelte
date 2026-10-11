@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { AppProposalCard, AppRow, DbTableView, EnvEditor, LogView, type AppProposalLayer, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
+	import { AppProposalCard, AppRow, DbTableView, DomainOptionRow, EnvEditor, LogView, type AppProposalLayer, type AppProposalSpec, type DbTableItem, type EnvRow } from "@yard/shared/ui";
 	import Demo from "../Demo.svelte";
 	import { DEMO_ENV, DEMO_LOGS, DEMO_ROWS, DEMO_TABLES } from "../apps-demo.ts";
 
 	let event = $state("");
+	let domain = $state("yrd.sh");
 	const say = (text: string) => () => (event = text);
 
 	let logLines = $state(DEMO_LOGS.lines.map((line) => ({ ...line, stream: line.stream as "build" | "run" | "system" })));
@@ -32,6 +33,23 @@
 		<AppRow name="emails" repo="atlas" kind="service" detail="apps/emails/, bun run dev, :3030" state={null} missing={["apps/emails"]} source="workspace" onstart={say("start emails")} onlogs={say("logs emails")} onedit={say("edit emails")} />
 		<AppRow name="docs" repo="atlas" kind="static" detail="publishes site/dist" state="stopped" source="project" busy="promote" onstart={say("start docs")} onlogs={say("logs docs")} onedit={say("edit docs")} onpromote={say("promote docs")} />
 		<AppRow name="web" repo="design-system" kind="dockerfile" detail="Dockerfile, :8080" state="running" source="workspace" readOnly urls={[{ port: "web", url: "https://web-bulk-select-design-system.preview.northport.dev", visibility: "team" }]} />
+	</div>
+</Demo>
+
+<Demo name="AppRow" note="as rows of a list (the workspace's Apps page): running with its address; a database, internal only; stopped; failed; a project's preview, read only" surface="paper" column>
+	<div class="flex max-w-[1000px] flex-col divide-y divide-line rounded-panel border border-line bg-surface" data-demo="app-lines">
+		<AppRow layout="line" name="web" repo="ai-workspace" kind="service" summary="Service, port 5173" detail="apps/web: bun run dev" state="running" source="workspace" urls={[{ port: "web", url: "https://web-useyard.apps.example.com", visibility: "team" }]} onstop={say("stop web")} onrestart={say("restart web")} onlogs={say("logs web")} onreset={say("reset web")} onedit={say("edit web")} onremove={say("remove web")} />
+		<AppRow layout="line" name="db" repo="ai-workspace" kind="database" summary="Database, Postgres 16" detail="postgres:16" state="running" source="workspace" onstop={say("stop db")} onlogs={say("logs db")} onedit={say("edit db")} />
+		<AppRow layout="line" name="api" repo="ai-workspace" kind="service" summary="Service, port 8787" detail="apps/api: bun run start" state="stopped" source="workspace" urls={[{ port: "api", url: "https://api-useyard.apps.example.com", visibility: "team" }]} onstart={say("start api")} onlogs={say("logs api")} onedit={say("edit api")} />
+		<AppRow layout="line" name="worker" repo="ai-workspace" kind="service" summary="Service" detail="apps/worker: bun run worker" internal state="error" error="error: Cannot find module './jobs/index.ts'" source="workspace" onstart={say("start worker")} onlogs={say("logs worker")} />
+		<AppRow layout="line" name="Rework the docked chat panel" href="#project" repo="ai-workspace" kind="service" summary="Its branch, web only" state="running" source="workspace" readOnly urls={[{ port: "web", url: "https://web-docked-chat-ai-workspace.apps.example.com", visibility: "public" }]} />
+	</div>
+</Demo>
+
+<Demo name="DomainOptionRow" note="the domains a workspace's apps can be served under: the edge's, which another runner proxies, chosen; the hosting runner's own" surface="paper" column>
+	<div role="radiogroup" aria-label="Domain for this workspace's apps" class="flex max-w-[1000px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+		<DomainOptionRow domain="yrd.sh" runner="runner-1" reach="tunnel" proxiedBy="runner-1" selected={domain === "yrd.sh"} onselect={() => (domain = "yrd.sh")} />
+		<DomainOptionRow domain="apps.example.com" runner="runner-2" reach="direct" selected={domain === "apps.example.com"} onselect={() => (domain = "apps.example.com")} />
 	</div>
 </Demo>
 
