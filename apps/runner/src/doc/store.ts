@@ -642,7 +642,8 @@ export class DocStore {
 	 * `yard-canvas prototype <dir>`: the prototype block of the folder `dir`, made or brought up to its manifest
 	 * (`prototype.json`): title, the current round's screens, the earlier rounds, the sources. Every page and picture
 	 * the manifest names must be there. When the round is a new one, the comments that were sent for it become its
-	 * history (`roundArrived`); one written meanwhile stays open. The block is connected to each `links` block and
+	 * history (`roundArrived`); one written meanwhile stays open. Without `block`, the block that shows `dir` is the
+	 * one, else the only block that has no prototype yet, else a new one. The block is connected to each `links` block and
 	 * to the blocks the manifest says it was made from.
 	 */
 	private prototype(entry: CanvasDoc, req: Extract<CanvasRequest, { op: "prototype" }>): CanvasResult {
@@ -666,7 +667,10 @@ export class DocStore {
 		if (unknown.length) return { ok: false, error: `nothing on this canvas is ${unknown.join(", ")}` };
 		const named = req.block ? blocks.find((b) => b.id === req.block) : undefined;
 		if (req.block && named?.type !== "prototype") return { ok: false, error: `${req.block} is not a prototype block on this canvas` };
-		const existing = (named ?? blocks.find((b) => b.type === "prototype" && b.dir === req.dir)) as BlockOf<"prototype"> | undefined;
+		// Asked without `--block`: the block that shows the folder, else the one block still waiting for its prototype
+		// (what "Prototype" put on the board), so the request it came from is filled instead of left empty beside a second.
+		const waiting = blocks.filter((b) => b.type === "prototype" && !b.dir && b.screens.length === 0);
+		const existing = (named ?? blocks.find((b) => b.type === "prototype" && b.dir === req.dir) ?? (waiting.length === 1 ? waiting[0] : undefined)) as BlockOf<"prototype"> | undefined;
 		const measure = this.measure(entry);
 		let block: Block | null;
 		let used = 0;

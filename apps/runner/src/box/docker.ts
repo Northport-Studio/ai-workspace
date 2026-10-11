@@ -1,10 +1,13 @@
 import { chownSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
 import { USER_HOME_DIR } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { dataDirProblem } from "../data-dir-mount.ts";
+import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
+import { BOX_TOOLS_MARKER, boxContextHash, materializeBoxTools } from "./context.ts";
 import { type BoxDriver, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, runInBox } from "./driver.ts";
 import { DOCKER_HOST, DOCKER_SOCKET_DIR } from "./docker-sidecar.ts";
 import { cgroupMemoryScript, parseCgroupMemory } from "./oom.ts";
@@ -177,6 +180,10 @@ export function buildExecArgs(spec: BoxSpec, argv: string[], options: ExecOption
 export class DockerDriver implements BoxDriver {
 	readonly name = "docker" as const;
 	readonly toolsDir = "/opt/yard";
+	/** Box id → the container whose tools were checked (and brought up to date) by this process. */
+	private readonly toolsChecked = new Map<string, string>();
+	/** This runner's tools, written out once for `docker cp`. */
+	private toolsCopy: Promise<string> | null = null;
 
 	constructor(
 		private readonly image: string,
@@ -237,18 +244,19 @@ export class DockerDriver implements BoxDriver {
 		// The workspace is mounted at `~/workspace` inside that home: made here for the same reason, or Docker creates the
 		// mount point as root and a move of this workspace to another runner cannot unpack it there.
 		ensureDir(spec.home, `${USER_HOME_DIR}/workspace`, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
-		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}|{{.HostConfig.Memory}}', containerName(spec.id)]);
+		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}|{{.HostConfig.Memory}}|{{.Id}}|{{index .Config.Labels "yard.box-context"}}', containerName(spec.id)]);
 		if (state.code === 0) {
-			const [running, layout, shape, image, owner, memory] = state.stdout.trim().split("|");
+			const [running, layout, shape, image, owner, memory, container, context] = state.stdout.trim().split("|");
 			// Another runner on this Docker host has a box by this name: it is that runner's, with that runner's files mounted.
 			if (this.foreign(owner)) throw new RpcError("box_owned_elsewhere", "Another runner on this machine has a box for this workspace. Two runners must not serve the same workspace.");
 			if (layout === BOX_LAYOUT) {
-				// A running box keeps what it was started with until it stops; changed limits and a rebuilt image apply from its next start.
-				if (running === "true") return;
+				// A running box keeps what it was started with until it stops; changed limits and a rebuilt image apply from its
+				// next start. Its tools do not wait for that: agents are told to use the commands this runner knows.
+				if (running === "true") return this.syncTools(spec, container ?? "", context ?? "");
 				// A limit raised for a check run (`docker update`) and never put back counts as another shape.
 				if (shape === boxShape(spec) && Number(memory ?? 0) === memoryBytes(spec) && (await this.isCurrentImage(image ?? ""))) {
 					const started = await this.exec0(["docker", "start", containerName(spec.id)]);
-					if (started.code === 0) return;
+					if (started.code === 0) return this.syncTools(spec, container ?? "", context ?? "");
 				}
 			}
 			// Left over from an older runner, made with other settings or from an older image, or it will not start: make a new one. Nothing is lost, the files live in the mounted home.
@@ -262,6 +270,35 @@ export class DockerDriver implements BoxDriver {
 				throw new RpcError("box_mounts_unseen", dataDirNotOnHost(spec.runDir, this.dataDir || dirname(dirname(spec.runDir))));
 			}
 			throw new Error(`could not start box ${spec.id}: ${run.stderr.trim()}`);
+		}
+		// The image may itself be older than this runner: its rebuild runs in the background and can fail, and a
+		// registry or GPU image is never rebuilt here.
+		const made = await this.exec0(["docker", "inspect", "-f", '{{.Id}}|{{index .Config.Labels "yard.box-context"}}', containerName(spec.id)]);
+		const [container, context] = made.stdout.trim().split("|");
+		if (made.code === 0) await this.syncTools(spec, container ?? "", context ?? "");
+	}
+
+	/**
+	 * Brings the tools in a running box (`/opt/yard`: yard-canvas, yard, yard-shot…) up to this runner's own copies
+	 * when the box's image was built from another context: `docker cp`, which needs no restart and nothing from the
+	 * box. `context` is the image's `yard.box-context` label; tools copied in earlier say theirs in the marker file.
+	 * Asked once per container and runner process, and never fatal: the box works, with the tools it has.
+	 */
+	private async syncTools(spec: BoxSpec, container: string, context: string): Promise<void> {
+		if (!container || this.toolsChecked.get(spec.id) === container) return;
+		this.toolsChecked.set(spec.id, container);
+		try {
+			const current = await boxContextHash();
+			if (context.trim() === current) return;
+			const marker = await this.exec0(["docker", "exec", containerName(spec.id), "cat", `${this.toolsDir}/${BOX_TOOLS_MARKER}`]);
+			if (marker.code === 0 && marker.stdout.trim() === current) return;
+			this.toolsCopy ??= materializeBoxTools(join(this.dataDir || tmpdir(), "box-tools"));
+			const from = await this.toolsCopy;
+			const copied = await this.exec0(["docker", "cp", `${from}/.`, `${containerName(spec.id)}:${this.toolsDir}/`]);
+			if (copied.code !== 0) throw new Error(copied.stderr.trim() || `docker cp exited ${copied.code}`);
+			log.info("box_tools_updated", { box: spec.id, context: current, note: "the box's image is older than this runner; its tools were replaced" });
+		} catch (err) {
+			log.warn("box_tools_update_failed", { box: spec.id, error: err instanceof Error ? err.message : String(err) });
 		}
 	}
 

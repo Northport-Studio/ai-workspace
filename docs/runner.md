@@ -627,6 +627,7 @@ the POSIX account and the container id.
 ```
 <dataDir>/config.json           enrolment (API URL and token) and the chosen mode, mode 0600
 <dataDir>/box/                  the box image's build context, written by `setup`
+<dataDir>/box-tools/            the runner's own box tools, written when a box from an older image needs them
 <dataDir>/tools/                direct mode only: the helper scripts boxes get from their image
 <dataDir>/logs/runner.log       output when installed as a service on macOS
 <dataDir>/runner.pid            the running runner's pid, start time and host or container: one runner per data directory
@@ -899,6 +900,19 @@ image; a stopped box made from an older image is replaced the next time it
 starts (its files live in the mounted home, so nothing is lost). Registry
 images are used as published, and a GPU image is rebuilt only by
 `yard runner setup --rebuild`.
+
+The tools do not wait for that. A running box is never restarted for an
+update, and an image may stay behind (a registry or GPU image, a build that
+failed), while agents are told to use the commands the current runner knows.
+So whenever the runner makes sure a box runs, it compares the box's
+`yard.box-context` label with its own: when they differ, it copies its own
+tools (`yard`, `yard-canvas`, `yard-shot`, `yard-check` and the helper
+scripts) into the box's `/opt/yard` with `docker cp` and leaves the hash in
+`/opt/yard/.context`, so this happens once per box and context. The log says
+`box_tools_updated`, or `box_tools_update_failed` when Docker refused; the
+box then works with the tools it has. Only those files are replaced: a tool
+that is new as a command (a new name in `/opt/yard/bin`), or a new system
+package, still needs the image.
 
 ## GPU and desktop machines
 

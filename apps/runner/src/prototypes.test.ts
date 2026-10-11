@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { addBlock, type BlockOf, connectBlocks, docIds, getBlock, noteFragmentName, pendingComments, prototypeRefineMessage, prototypeRequestMessage, prototypeSpecMarkdown, readBlocks, readEdges, sendForRefine, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
+import { addBlock, type BlockOf, connectBlocks, deleteBlocks, docIds, getBlock, noteFragmentName, pendingComments, prototypeRefineMessage, prototypeRequestMessage, prototypeSpecMarkdown, readBlocks, readEdges, sendForRefine, SPEC_FRAGMENT, updateBlock } from "@yard/shared/canvas";
 import type { Container } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { startFakeGithub, type FakeGithub } from "@yard/shared/testing";
@@ -132,6 +132,34 @@ describe("prototypes", () => {
 		expect((await ask("p3", { op: "prototype", dir: "prototypes/../canvas" })).ok).toBe(false);
 		expect((await rooms().read(board(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype")).toHaveLength(1);
 		rmSync(join(home(), "prototypes/broken"), { recursive: true, force: true });
+	}, 60_000);
+
+	test("asked without --block, the command fills the one block still waiting for its prototype instead of adding a second", async () => {
+		const requests = join(home(), ".yard/run/canvas");
+		mkdirSync(requests, { recursive: true });
+		const ask = async (name: string, request: Record<string, unknown>) => {
+			writeFileSync(join(requests, `${name}.json`), JSON.stringify(request));
+			await until(() => existsSync(join(requests, `${name}.result.json`)), 20_000, "the runner's answer");
+			return JSON.parse(readFileSync(join(requests, `${name}.result.json`), "utf8")) as { ok: boolean; blockId?: string; existing?: boolean; error?: string };
+		};
+		const folder = (slug: string) => {
+			mkdirSync(join(home(), `prototypes/${slug}/round-1/shots`), { recursive: true });
+			writeFileSync(join(home(), `prototypes/${slug}/round-1/shots/a.png`), "png");
+			writeFileSync(join(home(), `prototypes/${slug}/prototype.json`), JSON.stringify({ title: slug, rounds: [{ round: 1, screens: [{ id: "a", name: "A", image: "round-1/shots/a.png", capture: true }] }] }));
+		};
+		const empty = () => rooms().edit(board(), runner.runnerId, (doc) => addBlock(doc, { type: "prototype", x: 900, y: 0, title: "Garden theme", request: { what: "Garden theme" } }).id);
+		const waiting = await empty();
+		folder("garden-theme");
+		expect(await ask("w1", { op: "prototype", dir: "prototypes/garden-theme" })).toMatchObject({ ok: true, blockId: waiting, existing: true });
+		expect(await proto(waiting)).toMatchObject({ dir: "prototypes/garden-theme", round: 1 });
+		// Two blocks waiting: which one is meant cannot be told, so the folder gets a block of its own.
+		const [a, b] = [await empty(), await empty()];
+		folder("other-theme");
+		const made = await ask("w2", { op: "prototype", dir: "prototypes/other-theme" });
+		expect(made).toMatchObject({ ok: true, existing: false });
+		expect([a, b, waiting]).not.toContain(made.blockId);
+		await rooms().edit(board(), runner.runnerId, (doc) => void deleteBlocks(doc, [waiting, a, b, made.blockId!]));
+		for (const slug of ["garden-theme", "other-theme"]) rmSync(join(home(), `prototypes/${slug}`), { recursive: true, force: true });
 	}, 60_000);
 
 	test("Start work on a prototype: the project has the round's pages in its directory and context, and the open comments in its first instructions", async () => {
