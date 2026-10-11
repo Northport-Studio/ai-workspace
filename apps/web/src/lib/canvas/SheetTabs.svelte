@@ -122,7 +122,8 @@
 						type="button"
 						role="tab"
 						aria-selected={selected}
-						class="flex h-full items-center gap-1.5 whitespace-nowrap border-none bg-transparent p-0 text-inherit [font:inherit]"
+						class="flex h-full max-w-[240px] items-center gap-1.5 overflow-hidden whitespace-nowrap border-none bg-transparent p-0 text-inherit [font:inherit] max-sm:max-w-[170px]"
+						title={tab.name.length > 24 ? tab.name : undefined}
 						onclick={() => !selected && onselect(tab.id)}
 						ondblclick={() => tab.id && tab.canEdit && onrenamestart(tab.id)}
 						aria-haspopup={hasMenu(tab) ? "menu" : undefined}
@@ -132,7 +133,7 @@
 					>
 						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
 						{#if tab.restricted}<span class="text-fg-muted" title="Only some people can open this tab" data-sheet-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
-						<span class="max-w-[220px] truncate max-sm:max-w-[160px]" title={tab.name}>{tab.name}</span>
+						{tab.name}
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
 					</button>
 					{#if hasMenu(tab)}

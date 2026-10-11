@@ -261,6 +261,9 @@
 	// The request field comes up once the press that selected a block is over: appearing under the pointer mid-press, it
 	// would take the click meant for a button inside that block.
 	let pressing = $state(false);
+	let pressTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Longer than the pause between the clicks of a double-click. */
+	const REQUEST_DELAY_MS = 350;
 	let requestShown = $state(false);
 	const requestWanted = $derived(!!request && (selected.length > 0 || requestOpen));
 	$effect(() => {
@@ -573,18 +576,29 @@
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Upload files to the canvas" data-canvas-upload onchange={filesChosen} oncancel={filesCancelled} />
 </div>
 
-<!-- The click of a press is dispatched right after its pointerup: the field waits one task, so it never lands under that click. -->
-<svelte:window onpointerdown={() => (pressing = true)} onpointerup={() => setTimeout(() => (pressing = false), 0)} onpointercancel={() => (pressing = false)} />
+<!-- The field waits for the press to be over, and a moment longer: a click or the second click of a double-click (which opens a block) must not land on it. -->
+<svelte:window
+	onpointerdown={() => {
+		clearTimeout(pressTimer);
+		pressing = true;
+	}}
+	onpointerup={() => {
+		clearTimeout(pressTimer);
+		pressTimer = setTimeout(() => (pressing = false), REQUEST_DELAY_MS);
+	}}
+	onpointercancel={() => (pressing = false)}
+/>
 
 {#snippet requestBar()}
-	<div class="pointer-events-auto flex w-full flex-col gap-1" data-board-request>
+	<!-- Only the field and the two pills take the pointer: the row the pills stand in is as wide as the field, and a block under its empty part must stay clickable. -->
+	<div class="pointer-events-none flex w-full flex-col gap-1" data-board-request>
 		{#if selected.length > 0 && moreEntries.length > 0 && !canvas.readOnly}
-			<div class="flex items-center justify-end gap-2">
+			<div class="flex items-center justify-end gap-2 [&>*]:pointer-events-auto">
 				<span class="rounded-control bg-surface px-2 py-1 text-small text-fg-muted shadow-overlay" data-selection-count>{selected.length} selected</span>
 				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 text-small font-medium text-fg shadow-overlay hover:bg-surface-hover max-sm:h-11" aria-haspopup="menu" aria-expanded={moreAnchor !== null} data-selection-more onclick={(event) => (moreAnchor = moreAnchor ? null : event.currentTarget)}>More<Icon name="chevron-down" size={16} /></button>
 			</div>
 		{/if}
-		{@render request?.()}
+		<div class="pointer-events-auto">{@render request?.()}</div>
 	</div>
 {/snippet}
 
