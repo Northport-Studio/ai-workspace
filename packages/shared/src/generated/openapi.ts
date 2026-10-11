@@ -43062,6 +43062,102 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/feedback-entries/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a project or a prototype block made from an entry; a new entry becomes seen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddFeedbackLinkBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FeedbackEntry"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/feedback/settings": {
         parameters: {
             query?: never;
@@ -50963,7 +51059,26 @@ export interface components {
             status: "new" | "seen" | "done";
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
+            entry: {
+                id: string;
+                made: components["schemas"]["FeedbackLink"][];
+            } | null;
             createdAt: string;
+        };
+        FeedbackLink: {
+            /** @enum {string} */
+            kind: "project" | "prototype";
+            id: string;
+            title: string;
+            slug: string | null;
+            sheetId: string | null;
+            board: string | null;
+            by: {
+                id: string;
+                name: string;
+            } | null;
+            at: string;
+            removed: boolean;
         };
         FeedbackEntryList: {
             entries: components["schemas"]["FeedbackEntry"][];
@@ -50982,6 +51097,7 @@ export interface components {
             status: components["schemas"]["FeedbackStatus"];
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
+            made: components["schemas"]["FeedbackLink"][];
             createdAt: string;
         };
         /** @enum {string} */
@@ -51003,6 +51119,19 @@ export interface components {
         PatchFeedbackEntryBody: {
             status?: components["schemas"]["FeedbackStatus"];
             archived?: boolean;
+        };
+        AddFeedbackLinkBody: {
+            /** @enum {string} */
+            kind: "project";
+            id: string;
+        } | {
+            /** @enum {string} */
+            kind: "prototype";
+            id: string;
+            /** @default null */
+            sheetId: string | null;
+            /** @default  */
+            title: string;
         };
         FeedbackSettings: {
             form: components["schemas"]["FeedbackForm"];

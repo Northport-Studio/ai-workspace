@@ -6,6 +6,18 @@ import { user } from "./auth.ts";
 import { org } from "./org.ts";
 import { workspace } from "./workspace.ts";
 
+/** A project or a prototype block made from an entry, as stored on it. */
+export interface FeedbackMade {
+	kind: "project" | "prototype";
+	id: string;
+	title: string;
+	sheetId?: string | null;
+	board?: string | null;
+	byId: string;
+	byName: string;
+	at: string;
+}
+
 /**
  * A workspace's feedback (docs/public/features/feedback-inbox.md): its hosted form, and the entries that arrive
  * through the form, the API and, when an instance admin connects it, Yard's own in-app feedback (`feedback`).
@@ -55,6 +67,8 @@ export const feedbackEntry = pgTable(
 		/** The in-app feedback this entry mirrors (`source: yard`); status and archiving are kept the same on both. */
 		feedbackId: text("feedback_id").references(() => feedback.id, { onDelete: "set null" }),
 		context: jsonb("context").$type<FeedbackContext>(),
+		/** What was made from it, oldest first. Titles are as they were then; a project's is read fresh when it still exists. */
+		made: jsonb("made").$type<FeedbackMade[]>().notNull().default([]),
 		createdAt: createdAt(),
 	},
 	(t) => [index("feedback_entry_workspace_idx").on(t.workspaceId, t.createdAt), uniqueIndex("feedback_entry_mirror_idx").on(t.workspaceId, t.feedbackId)],

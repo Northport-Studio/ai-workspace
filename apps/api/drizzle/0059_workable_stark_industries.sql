@@ -1,0 +1,1 @@
+ALTER TABLE "feedback_entry" ADD COLUMN "made" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -19251,6 +19251,27 @@
 							}
 						]
 					},
+					"entry": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"made": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/FeedbackLink"
+								}
+							}
+						},
+						"required": [
+							"id",
+							"made"
+						]
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -19267,7 +19288,79 @@
 					"status",
 					"archivedAt",
 					"context",
+					"entry",
 					"createdAt"
+				]
+			},
+			"FeedbackLink": {
+				"type": "object",
+				"properties": {
+					"kind": {
+						"type": "string",
+						"enum": [
+							"project",
+							"prototype"
+						]
+					},
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"slug": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"sheetId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"board": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"by": {
+						"type": [
+							"object",
+							"null"
+						],
+						"properties": {
+							"id": {
+								"type": "string"
+							},
+							"name": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"id",
+							"name"
+						]
+					},
+					"at": {
+						"type": "string"
+					},
+					"removed": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kind",
+					"id",
+					"title",
+					"slug",
+					"sheetId",
+					"board",
+					"by",
+					"at",
+					"removed"
 				]
 			},
 			"FeedbackEntryList": {
@@ -19350,6 +19443,12 @@
 							}
 						]
 					},
+					"made": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FeedbackLink"
+						}
+					},
 					"createdAt": {
 						"type": "string"
 					}
@@ -19366,6 +19465,7 @@
 					"status",
 					"archivedAt",
 					"context",
+					"made",
 					"createdAt"
 				]
 			},
@@ -19437,6 +19537,61 @@
 						"type": "boolean"
 					}
 				}
+			},
+			"AddFeedbackLinkBody": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"project"
+								]
+							},
+							"id": {
+								"type": "string",
+								"maxLength": 64
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"prototype"
+								]
+							},
+							"id": {
+								"type": "string",
+								"pattern": "^[A-Za-z0-9_-]{1,64}$"
+							},
+							"sheetId": {
+								"type": [
+									"string",
+									"null"
+								],
+								"maxLength": 40,
+								"default": null
+							},
+							"title": {
+								"type": "string",
+								"maxLength": 140,
+								"default": ""
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					}
+				]
 			},
 			"FeedbackSettings": {
 				"type": "object",
@@ -67115,6 +67270,106 @@
 							"application/json": {
 								"schema": {
 									"$ref": "#/components/schemas/Ok"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid request",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Not allowed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Conflict",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many attempts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorBody"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/v1/feedback-entries/{id}/links": {
+			"post": {
+				"tags": [
+					"feedback"
+				],
+				"summary": "Record a project or a prototype block made from an entry; a new entry becomes seen",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddFeedbackLinkBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/FeedbackEntry"
 								}
 							}
 						}

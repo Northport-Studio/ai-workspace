@@ -245,6 +245,28 @@ export const FeedbackBody = z
 		context: FeedbackContext.optional(),
 	})
 	.meta({ id: "FeedbackBody" });
+/**
+ * Something made from a feedback entry in its workspace: a project, or a prototype block on a board. `removed`: the
+ * project was deleted, or the tab the prototype was on is gone.
+ */
+export const FeedbackLink = z
+	.object({
+		kind: z.enum(["project", "prototype"]),
+		/** The project's id, or the prototype block's. */
+		id: z.string(),
+		title: z.string(),
+		/** A project's slug, for its address. */
+		slug: z.string().nullable(),
+		/** A prototype's tab (null: the first tab) and the board it is on. */
+		sheetId: z.string().nullable(),
+		board: z.string().nullable(),
+		by: z.object({ id: z.string(), name: z.string() }).nullable(),
+		at: z.string(),
+		removed: z.boolean(),
+	})
+	.meta({ id: "FeedbackLink" });
+export type FeedbackLink = z.infer<typeof FeedbackLink>;
+
 export const Feedback = z
 	.object({
 		id: z.string(),
@@ -259,6 +281,8 @@ export const Feedback = z
 		/** Put away by an instance admin; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		context: FeedbackContext.nullable(),
+		/** Its copy in the connected workspace's feedback, with what was made from it there; null when no workspace is connected or it never arrived there. */
+		entry: z.object({ id: z.string(), made: z.array(FeedbackLink) }).nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Feedback" });
