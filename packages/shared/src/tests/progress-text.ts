@@ -185,14 +185,15 @@ export function testRunStateWord(run: Pick<TestRunLike, "state" | "failed">): st
 export const failureLine = (f: ProgressFailure): string => (f.file && f.name ? `${f.file} › ${f.name}` : f.file || f.name || "A test");
 
 /**
- * Several runs as the status line names them: the oldest one still running, and "+1 more" for the others. Null when
- * none runs.
+ * Several runs as the status line names them: the oldest one still running, and "+1 more" for the others (and for
+ * `others`: work running beside them that is no test run). Null when none runs.
  */
-export function testRunsCaption(runs: TestRunLike[], now: number): string | null {
+export function testRunsCaption(runs: TestRunLike[], now: number, others = 0): string | null {
 	const running = runs.filter((r) => r.state === "running").sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 	const first = running[0];
 	if (!first) return null;
-	return `${testRunLine(first, now)}${running.length > 1 ? `, +${running.length - 1} more` : ""}`;
+	const more = running.length - 1 + others;
+	return `${testRunLine(first, now)}${more > 0 ? `, +${more} more` : ""}`;
 }
 
 /** Any run still going has a failing test. */

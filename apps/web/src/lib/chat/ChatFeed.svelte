@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { BackgroundWorkList, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
@@ -42,9 +43,11 @@
 		notice?: Snippet;
 		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
 		runnerOnline?: boolean;
+		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
+		testRuns?: TestRunDto[];
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [] }: Props = $props();
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
 	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
@@ -169,7 +172,18 @@
 	/** The clock running subagents and background work count their time by: ticks only while one runs. */
 	let now = $state(Date.now());
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
-	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0);
+	/** The project's test runs, with the background processes that are a test command started without `yard run`. */
+	const runs = $derived(projectTestRuns({ testRuns, background: chat.background }));
+	/** Each background process, as a test run when it is one. */
+	const backgroundRows = $derived(chat.background.map((p): BackgroundRow => ({ ...p, test: runs.find((run) => run.processId === p.id) })));
+	/** Test runs that are no background process of this chat: those of the agent's own turn, and those that ended. */
+	const testRows = $derived(
+		runs
+			.filter((run) => !chat.background.some((p) => p.id === run.processId))
+			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, stoppable: false })),
+	);
+	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
+	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0 || testsRunning > 0);
 	$effect(() => {
 		if (!ticking) return;
 		now = Date.now();
@@ -366,13 +380,20 @@
 				<!-- What the agent left running in the box, under its last reply: it picks the result up once all of it ended. -->
 				<div data-chat-background={backgroundRunning > 0 ? "running" : "ended"}>
 					<BackgroundWorkList
-						processes={chat.background}
+						processes={backgroundRows}
 						{now}
 						title={backgroundRunning > 0 ? `In background (${backgroundRunning})` : "Background work ended"}
 						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
 						stopping={chat.stoppingBackground}
 						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
 					/>
+				</div>
+			{/if}
+
+			{#if testRows.length > 0}
+				<!-- Test runs of the agent's own turn while they go, and the last ones that ended: each keeps its result. -->
+				<div data-chat-tests={testsRunning > 0 ? "running" : "ended"}>
+					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} />
 				</div>
 			{/if}
 

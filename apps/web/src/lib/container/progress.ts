@@ -3,12 +3,15 @@
  * Plain logic, so it can be tested on its own.
  */
 import { tallySteps, type ProgressStepStatus, type StepTally } from "@yard/shared";
+import { isTestCommand, testRunLabel, testRunsCaption, testRunsFailing } from "@yard/shared/tests";
 import type { components } from "@yard/shared/client";
 import { openCriteriaCount } from "@yard/shared/ui/app/container-status.ts";
 import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
 import { stepText, workingLine } from "./working-steps.ts";
 
 type ContainerDto = components["schemas"]["Container"];
+export type TestRunDto = components["schemas"]["TestRun"];
+type BackgroundDto = components["schemas"]["ChatBackgroundProcess"];
 
 /** One step of a project's plan, whichever list it comes from. */
 export interface PlanStep {
@@ -83,11 +86,75 @@ function ranFor(startedAt: string, now: number): string {
 }
 
 /**
- * The work the agent left running in the box, in a few words: "In background: bun run e2e · 12 min", and "+1 more"
- * for the others (the oldest is named). Null while nothing runs in the background.
+ * A background process that is a test command but was not started through `yard run`, as a test run: nothing of it
+ * can be counted and its output cannot be read, so it only says that it runs and for how long.
+ */
+function unreadRun(process: BackgroundDto): TestRunDto {
+	return {
+		id: `process:${process.id}`,
+		command: process.command,
+		label: testRunLabel(process.command),
+		repo: null,
+		origin: "agent",
+		processId: process.id,
+		source: "activity",
+		tool: null,
+		unit: "tests",
+		passed: 0,
+		failed: 0,
+		skipped: 0,
+		total: null,
+		totalKind: null,
+		current: null,
+		failures: [],
+		lastLine: null,
+		startedAt: process.startedAt,
+		lastReportAt: null,
+		state: process.state === "running" ? "running" : "stopped",
+		endedAt: process.endedAt ?? null,
+		exitCode: null,
+	};
+}
+
+/**
+ * A project's test runs: those Yard follows (`yard run`, a comparison), and the background processes that are a test
+ * command started without it, in the activity-only form. Running ones first, the oldest first.
+ */
+export function projectTestRuns(container: Pick<ContainerDto, "testRuns" | "background">): TestRunDto[] {
+	const followed = container.testRuns ?? [];
+	const known = new Set(followed.map((run) => run.processId));
+	const unread = (container.background ?? []).filter((p) => p.state === "running" && !known.has(p.id) && isTestCommand(p.command)).map(unreadRun);
+	const all = [...followed, ...unread];
+	const running = all.filter((run) => run.state === "running").sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+	return [...running, ...all.filter((run) => run.state !== "running")];
+}
+
+/**
+ * The test runs going in a project as one line: "e2e: 42 of 118, 2 failed, 6 min", and "+1 more" for the others (the
+ * oldest is named). Null while none runs.
+ */
+export function testCaption(container: Pick<ContainerDto, "testRuns" | "background">, now = Date.now()): string | null {
+	const runs = projectTestRuns(container);
+	// Background work that is no test run is counted with the others: "+1 more".
+	const tests = new Set(runs.map((run) => run.processId));
+	const others = (container.background ?? []).filter((p) => p.state === "running" && !tests.has(p.id)).length;
+	return testRunsCaption(runs, now, others);
+}
+
+/** A test run that is still going has a failing test: the status line turns to the failing colour (it says "failed"). */
+export function testsFailing(container: Pick<ContainerDto, "testRuns" | "background">): boolean {
+	return testRunsFailing(projectTestRuns(container));
+}
+
+/**
+ * The work the agent left running in the box, in a few words: a test run with how far it is ("e2e: 42 of 118, 2
+ * failed, 6 min"), else "In background: bun run dev, 12 min", and "+1 more" for the others (the oldest is named).
+ * Null while nothing runs in the background.
  */
 export function backgroundCaption(container: ContainerDto, now = Date.now()): string | null {
 	if (container.agentState !== "background") return null;
+	const tests = testCaption(container, now);
+	if (tests) return tests;
 	const running = (container.background ?? []).filter((p) => p.state === "running");
 	const first = running[0];
 	if (!first) return "In background";
@@ -99,6 +166,9 @@ export function backgroundCaption(container: ContainerDto, now = Date.now()): st
 export function agentLine(container: ContainerDto): string | null {
 	if (container.agentState === "background") return backgroundCaption(container);
 	if (container.agentState !== "running") return null;
+	// A test run going during the agent's own turn: how far it is says more than the command the agent is waiting on.
+	const tests = testCaption(container);
+	if (tests) return tests;
 	const live = activityLine(container);
 	if (container.status === "creating") return live ?? (container.flow === "direct" ? "Setting up" : "Agent writing spec.md");
 	if (container.status === "done") return live ? `${live}, was done` : "Agent working, was done";

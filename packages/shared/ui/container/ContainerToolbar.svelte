@@ -21,6 +21,8 @@
 		statusTitle?: string;
 		/** Agent line, e.g. "Agent running, step 3 of 6". Hidden when empty. */
 		agentText?: string;
+		/** A test of a run still going failed: the agent line, which says how many failed, takes the failing colour. */
+		agentFailing?: boolean;
 		additions: number;
 		deletions: number;
 		/** Worktrees, e.g. "atlas @ ctr/bulk-select": in the tooltip of the line counts. */
@@ -41,7 +43,7 @@
 		onmenu?: (anchor: HTMLElement) => void;
 	}
 
-	let { title, status, direct = false, agentState, criteria = null, statusTitle, agentText, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, class: klass = "", onmenu }: Props = $props();
+	let { title, status, direct = false, agentState, criteria = null, statusTitle, agentText, agentFailing = false, additions, deletions, worktrees, onback, ontitle, renaming = false, onrenameend, renameHint, class: klass = "", onmenu }: Props = $props();
 
 	let titleInput = $state<HTMLInputElement | null>(null);
 	let editing = $state(false);
@@ -107,8 +109,8 @@
 	{/if}
 	<span class="flex flex-none" data-status-pill={info.kind}><Status tone={info.tone} label={info.label} title={statusTitle} /></span>
 	{#if agentText}
-		<span class="flex min-w-0 max-w-[220px] items-center gap-1.5 whitespace-nowrap text-small text-info-text" title={agentText}>
-			<Icon name="loader" size={14} class="flex-none" /><span class="min-w-0 truncate">{agentText}</span>
+		<span class={cx("flex min-w-0 max-w-[220px] items-center gap-1.5 whitespace-nowrap text-small", agentFailing ? "text-danger-text" : "text-info-text")} title={agentText} data-agent-line data-failing={agentFailing || undefined}>
+			<Icon name={agentFailing ? "x-circle" : "loader"} size={14} class="flex-none" /><span class="min-w-0 truncate">{agentText}</span>
 		</span>
 	{/if}
 	<span class="flex-none whitespace-nowrap text-small tabular-nums" title={lines} data-project-lines>
