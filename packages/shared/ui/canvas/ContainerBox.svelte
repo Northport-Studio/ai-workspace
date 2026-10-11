@@ -26,6 +26,8 @@
 		status: ContainerBoxStatus;
 		/** Agent activity line, shown while an agent runs. */
 		agentText?: string;
+		/** A test of a run still going failed: the agent line, which says how many failed, takes the failing colour. */
+		agentFailing?: boolean;
 		/** What the agent is doing: with the status it decides the pill ("Working" only while it runs, a done project's agent at it again included; "Needs input", "Failed", "Stopped" otherwise). */
 		agentState: ContainerAgentState;
 		/** The project skips the spec: it reads "Setting up" while it is created. */
@@ -49,6 +51,7 @@
 		title,
 		status,
 		agentText,
+		agentFailing = false,
 		agentState,
 		direct = false,
 		criteria = null,
@@ -79,7 +82,7 @@
 		<Tag>Project</Tag>
 		<span class="min-w-[100px] flex-1 truncate text-body font-semibold">{title}</span>
 		<Status label={info.label} tone={info.tone} />
-		{#if agentText}<span class="min-w-0 truncate text-small text-fg-muted">{agentText}</span>{/if}
+		{#if agentText}<span class={cx("min-w-0 truncate text-small", agentFailing ? "text-danger-text" : "text-fg-muted")} data-failing={agentFailing || undefined}>{agentText}</span>{/if}
 		<span class="text-small tabular-nums" title="{additions} lines added, {deletions} removed">
 			<span class="text-ok-text">+{additions}</span>
 			<span class="text-danger-text">−{deletions}</span>

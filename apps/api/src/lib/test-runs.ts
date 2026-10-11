@@ -1,0 +1,143 @@
+import type { TestRun } from "@yard/shared/contract";
+import { testRunFinished, testRunLine } from "@yard/shared/tests";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { container, testRunResult, workspace } from "../db/schema/index.ts";
+import type { AppDeps } from "../deps.ts";
+
+/** At most this many ended runs are kept per project, in memory and in what a project lists. */
+const KEEP_ENDED = 5;
+/** An ended run older than this is not listed with a project any more. */
+const LIST_FOR_MS = 12 * 3_600_000;
+/** A run that is said to be going but was not heard of for this long is taken out: its runner went away. */
+const LOST_AFTER_MS = 15 * 60_000;
+
+interface Held {
+	run: TestRun;
+	/** When the runner last reported it. */
+	at: number;
+}
+
+/**
+ * Test runs in progress, as runners report them (`tests.progress`): commands agents run through `yard run`, and the
+ * suites of `yard tests compare` and of baselines. Runs still going live in memory, by project (or by workspace for a
+ * baseline, which runs in the workspace's box); a run that ended is stored, so a project's list keeps its result and
+ * the next run of the same command in the same repository has a total to estimate from when its tool announces none.
+ */
+export class TestRuns {
+	/** By `<workspace>:<container id, or empty>`, then by run id. */
+	readonly #held = new Map<string, Map<string, Held>>();
+	/** The estimated total of a run, looked up once when it was first seen. Null: there is no earlier run. */
+	readonly #estimates = new Map<string, Promise<number | null>>();
+	/** Projects whose ended runs were read from the database since this process started. */
+	readonly #loaded = new Set<string>();
+	/** A project's runs changed (`containerId` null: a baseline's, of the workspace). */
+	readonly changed: ((workspaceId: string, containerId: string | null, runs: TestRun[], run: TestRun) => void)[] = [];
+
+	constructor(private readonly deps: AppDeps) {}
+
+	install(): void {
+		this.deps.links.on("tests.progress", (runnerId, p) => this.onProgress(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "test_progress_failed", error: String(err instanceof Error ? err.message : err) }))));
+	}
+
+	async onProgress(runnerId: string, p: { workspaceId: string; container: string | null; run: TestRun }): Promise<void> {
+		const { db } = this.deps;
+		// Routed by the row, never by what the runner names: a runner only speaks for its own workspaces.
+		const [ws] = await db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, p.workspaceId));
+		if (ws?.runnerId !== runnerId) return;
+		let containerId: string | null = null;
+		if (p.container) {
+			const [row] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, p.workspaceId), eq(container.slug, p.container)));
+			if (!row) return;
+			containerId = row.id;
+		}
+		const key = `${p.workspaceId}:${containerId ?? ""}`;
+		if (containerId) await this.#load(p.workspaceId, containerId);
+		const run = await this.#withEstimate(p.workspaceId, p.run);
+		const held = this.#held.get(key) ?? new Map<string, Held>();
+		this.#held.set(key, held);
+		const before = held.get(run.id)?.run;
+		// A late report of a run that already ended changes nothing.
+		if (before && before.state !== "running") return;
+		held.set(run.id, { run, at: Date.now() });
+		if (run.state !== "running") {
+			this.#estimates.delete(run.id);
+			const finished = run.source !== "activity" && run.unit === "tests" && (run.state === "passed" || run.state === "failed") ? testRunFinished(run) : null;
+			await db.insert(testRunResult).values({ workspaceId: p.workspaceId, containerId, repo: run.repo ?? "", command: run.command, finished: finished || null, run, endedAt: new Date(run.endedAt ?? Date.now()) });
+		}
+		this.#trim(held);
+		const runs = this.#list(held);
+		for (const fn of this.changed) fn(p.workspaceId, containerId, runs, run);
+	}
+
+	/** A total the tool did not announce: that of the last run of the same command in the same repository that ran to its end. */
+	async #withEstimate(workspaceId: string, run: TestRun): Promise<TestRun> {
+		if (run.total !== null || run.source === "activity" || run.unit !== "tests") return run;
+		let lookup = this.#estimates.get(run.id);
+		if (!lookup) {
+			lookup = this.deps.db
+				.select({ finished: testRunResult.finished })
+				.from(testRunResult)
+				.where(and(eq(testRunResult.workspaceId, workspaceId), eq(testRunResult.repo, run.repo ?? ""), eq(testRunResult.command, run.command), isNotNull(testRunResult.finished)))
+				.orderBy(desc(testRunResult.endedAt))
+				.limit(1)
+				.then(([row]) => row?.finished ?? null);
+			this.#estimates.set(run.id, lookup);
+		}
+		const total = await lookup.catch(() => null);
+		// A run that ended knows its own total: nothing is estimated for it.
+		return total && run.state === "running" ? { ...run, total, totalKind: "estimate" } : run;
+	}
+
+	/** Runs that ended go, oldest first, past `KEEP_ENDED`; a run not heard of for long is dropped as lost. */
+	#trim(held: Map<string, Held>): void {
+		const now = Date.now();
+		for (const [id, h] of held) if (h.run.state === "running" && now - h.at > LOST_AFTER_MS) held.delete(id);
+		const ended = [...held.values()].filter((h) => h.run.state !== "running").sort((a, b) => Date.parse(b.run.endedAt ?? "") - Date.parse(a.run.endedAt ?? ""));
+		for (const h of ended.slice(KEEP_ENDED)) held.delete(h.run.id);
+	}
+
+	/** Running ones first, oldest first; then those that ended, the latest first. */
+	#list(held: Map<string, Held>): TestRun[] {
+		const now = Date.now();
+		const runs = [...held.values()].filter((h) => h.run.state !== "running" || now - h.at <= LOST_AFTER_MS).map((h) => h.run);
+		const running = runs.filter((r) => r.state === "running").sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+		const ended = runs.filter((r) => r.state !== "running" && now - Date.parse(r.endedAt ?? r.startedAt) <= LIST_FOR_MS).sort((a, b) => Date.parse(b.endedAt ?? "") - Date.parse(a.endedAt ?? ""));
+		return [...running, ...ended];
+	}
+
+	/** The ended runs a project keeps, read once per process: after a restart its list still has them. */
+	async #load(workspaceId: string, containerId: string): Promise<void> {
+		const key = `${workspaceId}:${containerId}`;
+		if (this.#loaded.has(key)) return;
+		this.#loaded.add(key);
+		const rows = await this.deps.db.select({ run: testRunResult.run }).from(testRunResult).where(eq(testRunResult.containerId, containerId)).orderBy(desc(testRunResult.endedAt)).limit(KEEP_ENDED);
+		const held = this.#held.get(key) ?? new Map<string, Held>();
+		this.#held.set(key, held);
+		for (const { run } of rows) if (!held.has(run.id)) held.set(run.id, { run, at: Date.parse(run.endedAt ?? run.startedAt) });
+	}
+
+	/** A project's test runs: those going, then the last ones that ended. */
+	async forContainer(workspaceId: string, containerId: string): Promise<TestRun[]> {
+		await this.#load(workspaceId, containerId);
+		return this.#list(this.#held.get(`${workspaceId}:${containerId}`) ?? new Map());
+	}
+
+	/** A project's runs that are going now, from memory alone. */
+	running(workspaceId: string, containerId: string): TestRun[] {
+		return this.#list(this.#held.get(`${workspaceId}:${containerId}`) ?? new Map()).filter((r) => r.state === "running");
+	}
+
+	/** The commands of a baseline being taken for a repository, as far as they are. */
+	forBaseline(workspaceId: string, repo: string): TestRun[] {
+		return this.#list(this.#held.get(`${workspaceId}:`) ?? new Map()).filter((r) => r.origin === "baseline" && r.repo === repo && r.state === "running");
+	}
+
+	/** Forgets a project's runs (it was deleted; the stored ones go with its row). */
+	forget(workspaceId: string, containerId: string): void {
+		this.#held.delete(`${workspaceId}:${containerId}`);
+		this.#loaded.delete(`${workspaceId}:${containerId}`);
+	}
+}
+
+/** Runs still going as lines for the `yard` command: "e2e: 42 of 118, 2 failed, 6 min". */
+export const progressLines = (runs: TestRun[], now = Date.now()): string[] => runs.filter((r) => r.state === "running").map((r) => testRunLine(r, now));

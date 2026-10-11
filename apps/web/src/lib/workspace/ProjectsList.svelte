@@ -8,7 +8,7 @@
 	import { Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { backgroundCaption, containerProgress, statusCriteria, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GROUP_HEADING, groupProjects } from "./project-groups.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -180,7 +180,8 @@
 						active={session.view === container.slug}
 						{progress}
 						blocked={progress?.blocked}
-						caption={backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
+						caption={(agentAtWork(container) ? testCaption(container) : null) ?? backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
+						failing={agentAtWork(container) && testsFailing(container)}
 						{busy}
 						selected={selection.has(container.id)}
 						queue={queueCaption(container)}

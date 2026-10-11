@@ -132,7 +132,7 @@ afterAll(async () => {
 
 describe("test baselines", () => {
 	test("without a test config there is no baseline, and Yard asks for one", async () => {
-		expect(await baselineView()).toEqual({ baseline: null, configured: false });
+		expect(await baselineView()).toEqual({ baseline: null, configured: false, progress: [] });
 		const res = await yard("tests", "compare", "atlas");
 		expect(res.code).not.toBe(0);
 		expect(res.err).toContain("Yard has no test config for atlas");
@@ -167,6 +167,10 @@ describe("test baselines", () => {
 		expect(broken.out).toContain("Also fail on main (2):   tests/math.test.ts › broken on main");
 		expect(broken.out).toContain("src/bad.ts › TS2322: Type 'string' is not assignable to type 'number'.");
 		expect(broken.out).toContain("Fixed vs. main (0)");
+		// The run was told command by command while it went: the project keeps each one's result, read from its output.
+		const told = (await container()).testRuns.filter((r) => r.origin === "compare");
+		expect(told.find((r) => r.label === "unit")).toMatchObject({ repo: "atlas", command: `${BUN} test ./tests`, state: "failed", tool: "bun-test", source: "output", passed: 1, failed: 2, total: 3, totalKind: "exact" });
+		expect(told.find((r) => r.label === "types")).toMatchObject({ state: "failed", source: "activity", passed: 0, failed: 0, total: null });
 		// --cached reads that run again without running anything.
 		const before = runs.length;
 		const cached = JSON.parse((await yard("tests", "compare", "atlas", "--cached", "--json")).out);
@@ -248,5 +252,28 @@ describe("test baselines", () => {
 		const compared = await yard("tests", "compare", "atlas");
 		expect(compared.code).not.toBe(0);
 		expect(compared.err).toContain("No baseline for atlas");
+	}, 90_000);
+	test("a baseline that takes long says how far each command is while it runs, in the command's output and in the API", async () => {
+		// A suite in a tool's own words (TAP here), slow enough for the `yard` command to be told to wait.
+		const slow = 'echo "TAP version 13"; echo "1..3"; echo "ok 1 - one"; echo "not ok 2 - two"; sleep 24; echo "ok 3 - three"';
+		await alex.json(`/v1/workspaces/${wsId}/repos/atlas/tests/config`, { method: "PUT", json: { setup: null, commands: [{ name: "e2e", run: slow, format: "bun-test", timeoutMin: 5 }] } });
+		const events: { repo: string; progress?: { label: string; passed: number }[] }[] = [];
+		stack.api.deps.broker.subscribe(`ws:${wsId}`, {
+			send: (text: string) => {
+				const event = JSON.parse(text) as { name: string; payload: (typeof events)[number] };
+				if (event.name === "tests.baseline") events.push(event.payload);
+			},
+		} as never);
+		const res = yard("tests", "baseline", "atlas");
+		await until(async () => (await baselineView()).progress[0]?.failed === 1, 20_000, "the running command's counts");
+		const { baseline, progress } = await baselineView();
+		expect(baseline!.status).toBe("running");
+		expect(progress).toMatchObject([{ label: "e2e", origin: "baseline", repo: "atlas", state: "running", tool: "tap", passed: 1, failed: 1, total: 3, totalKind: "exact", failures: [{ name: "two" }] }]);
+		expect(events.some((e) => e.repo === "atlas" && e.progress?.[0]?.label === "e2e" && e.progress[0].passed === 1)).toBe(true);
+		const done = await res;
+		expect(done.err).toContain("Taking the baseline of atlas…");
+		expect(done.err).toMatch(/ {2}e2e: 2 of 3, 1 failed, \d+ s/);
+		// Over: nothing is said to run any more.
+		expect((await baselineView()).progress).toEqual([]);
 	}, 90_000);
 });

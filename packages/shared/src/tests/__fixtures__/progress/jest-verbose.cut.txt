@@ -1,0 +1,8 @@
+FAIL jt/text.test.js
+  ✓ top level passes
+  text
+    ✓ joins (2 ms)
+    ✓ trims (302 ms)
+    ✕ splits (12 ms)
+
+  ● text › splits

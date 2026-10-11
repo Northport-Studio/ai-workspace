@@ -329,6 +329,8 @@ export interface ContainerInfo {
 	criteria: { done: number; total: number; accepted: boolean };
 	direct: boolean;
 	agentText: string | null;
+	/** A test of a run still going failed: the agent line takes the failing colour. */
+	agentFailing: boolean;
 	additions: number;
 	deletions: number;
 	worktrees: number;

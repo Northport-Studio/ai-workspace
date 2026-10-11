@@ -5,7 +5,7 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-10-09
+updated: 2026-10-11
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/v1/tests.ts
@@ -128,3 +128,12 @@ projects are not re-checked.
 
 Test runs need runner 0.18.0 or newer. An older runner answers "update the
 runner to use test baselines".
+
+## While a baseline or a comparison runs {#progress}
+
+Each command reports how far it is while it runs, read from its output as
+for any [test run](test-progress.md). The repository block says `Taking test
+baseline at a1b2c3d, e2e: 42 of 118`, and `yard tests baseline` and
+`yard tests compare` print a line such as `e2e: 42 of 118, 2 failed, 6 min`
+whenever it moved on. A comparison's commands are also listed with the
+project's test runs.

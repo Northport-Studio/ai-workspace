@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
+	import { AgentAccountRow, Avatar, Drawer, Sheet, FeedbackDialog, FilePeek, GithubPeek, GithubPill, type FeedbackKind, AgentAddPanel, AgentLoginPanel, ConnectionCard, RepoRow, type AgentLoginView, CommandPalette, type CommandPaletteSection, NavMenu, type NavMenuAction, type NavMenuGroup, TopNav, AuthShell, AvatarStack, BottomPanel, Button, CardRow, ChatActionCard, ChatActivity, SubagentList, type SubagentRow, BackgroundWorkList, type BackgroundRow, type BackgroundTestRun, SubagentThread, ChatForkConfirm, ChatMessage, ChatTabs, type ChatTab, Composer, ComposerSuggest, DictationButton, type ComposerCommand, ContextChips, FeatureCard, FooterBar, FooterButton, GitPanelRow, HealthCard, HistoryList, IconButton, Icon, MarketingNav, MemberRow, ModelPicker, ModeSwitch, NotificationItem, OfflineBanner, PageHeader, Status, Tag, QuestionsCard, RunnerDeviceChange, DnsRecordList, DomainStatus, IntegrationCard, RunnerRow, SavePanel, SidebarClosedRow, SidebarContainerRow, SidebarSectionLabel, TextField, UsageMeter, type UsageTotals, type UsageWindow, UserBadge, ViewTabs, containerStatusInfo, type ContainerAgentState, type ActivityStep, type ComposerAttachment, type HealthTab, type ContainerStatus, type PickerAgent, type Question, type QuestionAnswer, type ViewTab } from "@yard/shared/ui";
 	import "#lib/code/highlight.css";
 	import Demo from "../Demo.svelte";
 
@@ -219,6 +219,31 @@
 		{ id: "evc_1:4125", command: "docker compose up postgres", state: "stopped", startedAt: "2026-10-05T09:48:30Z", endedAt: "2026-10-05T09:58:00Z", stoppedBy: "Hannah Lee" },
 	];
 	let backgroundStopping = $state<string[]>(["evc_1:4302"]);
+	// Test runs: how far each is, read from its output (or its progress file), and how each ended.
+	const testRun = (over: Partial<BackgroundTestRun>): BackgroundTestRun => ({
+		command: "bun run e2e", label: "e2e", source: "output", unit: "tests", passed: 40, failed: 0, skipped: 0, total: 118, totalKind: "exact", current: null, failures: [], lastLine: null,
+		startedAt: "2026-10-05T09:56:00Z", lastReportAt: "2026-10-05T10:01:55Z", state: "running", endedAt: null, exitCode: null,
+		...over,
+	});
+	const testRows: BackgroundRow[] = [
+		{ id: "evc_2:510", command: "bun run e2e", state: "running", startedAt: "2026-10-05T09:56:00Z", test: testRun({ failed: 2, current: "e2e/checkout.spec.ts > checkout > pays by card", failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }, { file: "e2e/sign-in.spec.ts", name: "sign-in > sends a magic link to an address with a plus sign in it" }] }) },
+		{ id: "evc_2:511", command: "bun test packages/shared", state: "running", startedAt: "2026-10-05T09:59:30Z", test: testRun({ command: "bun test packages/shared", label: "bun test", passed: 312, total: 870, totalKind: "estimate", current: "src/tests/progress.test.ts", startedAt: "2026-10-05T09:59:30Z" }) },
+		{ id: "evc_2:512", command: "go test ./...", state: "running", startedAt: "2026-10-05T10:00:10Z", test: testRun({ command: "go test ./...", label: "go test", unit: "packages", passed: 7, total: null, totalKind: null, current: "example.com/atlas/billing", startedAt: "2026-10-05T10:00:10Z" }) },
+		{ id: "evc_2:513", command: "./scripts/smoke.sh staging", state: "running", startedAt: "2026-10-05T09:58:00Z", test: testRun({ command: "./scripts/smoke.sh staging", label: "smoke.sh", source: "activity", passed: 0, total: null, totalKind: null, lastLine: "waiting for https://staging.northport.dev/health", lastReportAt: "2026-10-05T10:01:40Z", startedAt: "2026-10-05T09:58:00Z" }) },
+		{ id: "evc_2:514", command: "pytest tests/integration", state: "running", startedAt: "2026-10-05T09:50:00Z", test: testRun({ command: "pytest tests/integration", label: "pytest", passed: 64, total: 210, lastReportAt: "2026-10-05T09:57:40Z", current: "tests/integration/test_export.py", startedAt: "2026-10-05T09:50:00Z" }) },
+		{ id: "evc_2:515", command: "npx playwright test", state: "running", startedAt: "2026-10-05T09:54:00Z", test: testRun({ command: "npx playwright test", label: "playwright", source: "activity", passed: 0, total: null, totalKind: null, lastReportAt: null, startedAt: "2026-10-05T09:54:00Z" }) },
+	];
+	const testEnded = (id: string, command: string, state: BackgroundTestRun["state"], over: Partial<BackgroundTestRun> = {}): BackgroundRow => ({
+		id, command, state: state === "stopped" ? "stopped" : "exited", startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:54:00Z", stoppable: false,
+		test: testRun({ command, state, startedAt: "2026-10-05T09:40:00Z", endedAt: "2026-10-05T09:54:00Z", ...over }),
+	});
+	const testEndedRows: BackgroundRow[] = [
+		testEnded("test:1", "bun run e2e", "passed", { passed: 118, exitCode: 0 }),
+		testEnded("test:2", "bun run e2e", "failed", { passed: 115, failed: 3, exitCode: 1, failures: [{ file: "e2e/cart.spec.ts", name: "cart > empties the cart after an order" }, { file: "e2e/export.spec.ts", name: "export > writes a CSV" }, { file: "e2e/sign-in.spec.ts", name: "sign-in > sends a magic link" }] }),
+		testEnded("test:3", "bun run e2e", "stopped", { passed: 42 }),
+		testEnded("test:4", "bun run e2e", "timed_out", { passed: 97 }),
+		testEnded("test:5", "bun run e2e", "oom", { passed: 61, exitCode: 137 }),
+	];
 	let subagentOpened = $state("None");
 	let subagentStepsOpen = $state(true);
 	const subagentSteps: ActivityStep[] = [
@@ -506,7 +531,8 @@
 		<SidebarContainerRow title="Fix the header typo (no spec)" status="creating" direct agentState="running" additions={0} deletions={0} active={false} caption="setting up" onselect={() => {}} />
 		<SidebarContainerRow title="Being renamed" status="draft" agentState="idle" additions={0} deletions={0} active={false} renaming renameHint="The folder and branch keep the name being-renamed" onrename={() => {}} onselect={() => {}} />
 		<div class="h-[26px]"></div>
-		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="In background: bun run e2e, 12 min, 1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
+		<SidebarContainerRow title="Slow suite, in the background" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="e2e: 42 of 118, 6 min, +1 more" onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
+		<SidebarContainerRow title="Slow suite, a test failed" status="ready" agentState="background" additions={96} deletions={7} active={false} progress={{ done: 5, total: 5, source: "plan" }} caption="e2e: 42 of 118, 2 failed, 6 min" failing onselect={() => {}} onstop={() => (rowMenu = "stop Slow suite")} />
 		<SidebarContainerRow title="Done, and the agent is at it again" status="done" agentState="running" additions={212} deletions={38} active={false} progress={{ done: 6, total: 6, source: "criteria" }} caption="Editing done-bar.ts" onselect={() => {}} />
 		<SidebarContainerRow title="Progress file, three steps at once" status="ready" agentState="running" additions={148} deletions={12} active={false} progress={{ done: 5, active: 3, total: 12, source: "file" }} caption="Stored width, per browser, Journeys for the docked panel, Update the design docs" onselect={() => {}} />
 		<SidebarContainerRow title="Blocked on a question" status="ready" agentState="awaiting_input" additions={64} deletions={3} active={false} progress={{ done: 4, active: 1, total: 9, source: "file" }} blocked caption="Migration: which column type?" onselect={() => {}} />
@@ -603,6 +629,11 @@
 	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]">
 		<BackgroundWorkList processes={backgroundRows} now={subagentNow} title="In background (2)" note="The agent picks up the result once these end." stopping={backgroundStopping} onstop={(id) => (backgroundStopping = [...backgroundStopping, id])} />
 		<BackgroundWorkList processes={backgroundRows.slice(2)} now={subagentNow} title="Background work (ended)" />
+	</div>
+	<!-- Test runs: a bar only with a total (exact, or "about" from the last run), failures that open to their names, a run gone quiet, output nobody can count, and each way a run ends. -->
+	<div class="flex w-[360px] max-w-full flex-col gap-[14px] rounded-panel bg-surface p-[14px]" data-demo="test-runs">
+		<BackgroundWorkList processes={testRows} now={subagentNow} title="In background (6)" note="The agent picks up the result once these end." open={["evc_2:510"]} onstop={() => {}} />
+		<BackgroundWorkList processes={testEndedRows} now={subagentNow} title="Test runs" />
 	</div>
 </Demo>
 

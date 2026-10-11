@@ -5,6 +5,8 @@ import { OOM_EXIT, type ParseResult, type RunOutput, type TestFormat, outputLine
 
 export * from "./types.ts";
 export * from "./compare.ts";
+export * from "./progress.ts";
+export * from "./progress-text.ts";
 export { parseBunTest, parsePlaywright, parseTsc };
 
 /**

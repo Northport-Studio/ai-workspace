@@ -1,0 +1,30 @@
+It looks like this is your first time using Cypress: 16.1.1
+
+[STARTED] [16:33:08]  Verifying Cypress can run /home/dev/app/16.1.1/Cypress
+[COMPLETED] [16:33:09]  Verified Cypress!       /home/dev/app/16.1.1/Cypress
+
+Opening Cypress...
+
+====================================================================================================
+
+  (Run Starting)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Cypress:        16.1.1                                                                         │
+  │ Browser:        Electron 146 (headless) (deprecated)                                           │
+  │ Node Version:   v22.23.3 (/usr/bin/node)                                                       │
+  │ Specs:          2 found (math.cy.js, text.cy.js)                                               │
+  │ Searched:       cypress/e2e/**/*.cy.{js,jsx,ts,tsx}                                            │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Warning: The Electron browser is deprecated as a test browser and will be removed in a future version of Cypress.
+
+Switch to Chrome or another installed browser to avoid a breaking change when you upgrade.
+
+Read more about supported browsers: https://on.cypress.io/launching-browsers
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  math.cy.js                                                                      (1 of 2)
+

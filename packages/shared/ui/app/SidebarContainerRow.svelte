@@ -35,6 +35,8 @@
 		progress?: { done: number; active?: number; total: number; source?: "file" | "plan" | "criteria" } | null;
 		/** One line under the numbers while the agent works: what it is on, every step of several at once ("Stored width, Journeys, Docs"). */
 		caption?: string;
+		/** A test of a run still going failed: the caption, which says how many failed, takes the failing colour. */
+		failing?: boolean;
 		/** The agent is blocked on a question: the bar and the caption turn yellow. */
 		blocked?: boolean;
 		/** A request for this project is in flight: its quick actions wait. */
@@ -78,6 +80,7 @@
 		active,
 		progress = null,
 		caption,
+		failing = false,
 		blocked = false,
 		busy = false,
 		selected = false,
@@ -202,8 +205,8 @@
 			</span>
 		{/if}
 		{#if caption}
-			<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined}>
-				{#if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
+			<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
+				{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{:else if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
 				<span class="min-w-0 truncate" title={caption}>{caption}</span>
 			</span>
 		{/if}

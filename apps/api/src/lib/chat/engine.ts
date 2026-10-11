@@ -1331,6 +1331,7 @@ export class ChatEngine {
 				...(fromProject && !item.resumesTurnId ? { fromProject: { slug: fromProject.slug, title: fromProject.title } } : {}),
 				environment,
 				background: runningBackground(row.background).map((p) => ({ command: p.command, startedAt: p.startedAt })),
+				...(ctr ? { testRuns: await this.deps.testRuns.forContainer(ws.id, ctr.id) } : {}),
 			});
 			// The work it picks up is done with: ended and stopped entries go; anything still running stays followed.
 			if (item.resumesTurnId && item.text) await this.setBackground(row, runningBackground(row.background));

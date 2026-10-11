@@ -1,0 +1,66 @@
+
+Running 8 tests using 2 workers
+
+(node:1233) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:1239) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/math.spec.ts:3:6 › math › adds (7ms)
+  ✓  3 tests/math.spec.ts:4:6 › math › subtracts (9ms)
+  ✓  2 tests/text.spec.ts:3:6 › text › joins (10ms)
+  ✘  4 tests/math.spec.ts:5:6 › math › multiplies (4ms)
+  -  6 tests/math.spec.ts:6:7 › math › divides
+  ✓  5 tests/text.spec.ts:4:6 › text › trims (307ms)
+  ✘  7 tests/text.spec.ts:5:6 › text › splits (7ms)
+(node:1257) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  8 tests/text.spec.ts:7:5 › top level passes (5ms)
+
+
+  1) tests/math.spec.ts:5:6 › math › multiplies ────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 7
+    Received: 6
+
+      3 | 	test("adds", () => { expect(1 + 1).toBe(2); });
+      4 | 	test("subtracts", () => { expect(3 - 1).toBe(2); });
+    > 5 | 	test("multiplies", () => { expect(2 * 3).toBe(7); });
+        | 	                                         ^
+      6 | 	test.skip("divides", () => { expect(4 / 2).toBe(2); });
+      7 | });
+      8 |
+        at /home/dev/app/tests/math.spec.ts:5:43
+
+    Error Context: test-results/math-math-multiplies/error-context.md
+
+  2) tests/text.spec.ts:5:6 › text › splits ────────────────────────────────────────────────────────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 1
+
+      Array [
+        "a",
+    -   "c",
+    +   "b",
+      ]
+
+      3 | 	test("joins", () => { expect(["a", "b"].join("")).toBe("ab"); });
+      4 | 	test("trims", async () => { await new Promise((r) => setTimeout(r, 300)); expect(" a ".trim()).toBe("a"); });
+    > 5 | 	test("splits", () => { expect("a,b".split(",")).toEqual(["a", "c"]); });
+        | 	                                                ^
+      6 | });
+      7 | test("top level passes", () => { expect(true).toBe(true); });
+      8 |
+        at /home/dev/app/tests/text.spec.ts:5:50
+
+    Error Context: test-results/text-text-splits/error-context.md
+
+  2 failed
+    tests/math.spec.ts:5:6 › math › multiplies ─────────────────────────────────────────────────────
+    tests/text.spec.ts:5:6 › text › splits ─────────────────────────────────────────────────────────
+  1 skipped
+  5 passed (1.2s)

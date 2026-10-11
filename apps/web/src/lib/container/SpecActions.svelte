@@ -10,7 +10,7 @@
 	import { isContextual } from "@yard/shared/canvas";
 	import { Banner, Button, Icon, ConfirmDialog, criteriaSentence, ConflictCard, GitOperationDialog, Menu, MenuDivider, MenuItem, OpenCriteriaCard, SpecActionBar, Spinner } from "@yard/shared/ui";
 	import { planCurrent, planLine, projectPlan } from "./progress.ts";
-	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, prStage, statusCriteria, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
+	import { activityLine, agentAtWork, backgroundCaption, doneBar, openCriteria, projectTestRuns, prStage, statusCriteria, testCaption, testsFailing, type ContainerDto, type DoneAction } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { ContainerView } from "./view.svelte.ts";
 	import { api, unwrap } from "#lib/api.ts";
@@ -76,16 +76,21 @@
 	const plan = $derived(found && (found.source === "file" || container.status === "ready") ? found : null);
 	const doing = $derived(plan ? (live ?? planCurrent(plan)) : live);
 	const stepText = $derived(plan ? `${planLine(plan)}${doing ? `: ${doing}` : ""}` : (live ?? (container.status !== "ready" ? "Working on your message" : "Reading the spec")));
+	/** A test run is going: its line counts time, and says when it has gone quiet. */
+	const testing = $derived(working && projectTestRuns(container).some((run) => run.state === "running"));
 	// "12 min" moves on while the pane stays open: no server event says a minute has passed.
 	let now = $state(Date.now());
 	$effect(() => {
-		if (!inBackground) return;
+		if (!inBackground && !testing) return;
 		now = Date.now();
-		const timer = setInterval(() => (now = Date.now()), 60_000);
+		const timer = setInterval(() => (now = Date.now()), testing ? 10_000 : 60_000);
 		return () => clearInterval(timer);
 	});
 	/** What the working bar says: the work left running in the box while only that runs, else the step the agent is on. */
-	const barText = $derived((inBackground ? backgroundCaption(container, now) : null) ?? stepText);
+	// A test run that is going says how far it is, during the agent's own turn too.
+	const testText = $derived(working ? testCaption(container, now) : null);
+	const failing = $derived(working && testsFailing(container));
+	const barText = $derived(testText ?? (inBackground ? backgroundCaption(container, now) : null) ?? stepText);
 
 	// ── Done ────────────────────────────────────────────────────────────
 	const pr = $derived(prStage(container));
@@ -257,7 +262,7 @@
 		{/if}
 		{#if !canEdit}
 			{#if working}
-				<div class="flex items-center gap-2.5 px-4 py-3 text-body text-fg" data-working-line={container.agentState}><Spinner /><span><b class="font-bold text-fg">Agent working:</b> {barText}</span></div>
+				<div class="flex items-center gap-2.5 px-4 py-3 text-body text-fg" data-working-line={container.agentState}><Spinner /><span><b class="font-bold text-fg">Agent working:</b> <span class={failing ? "text-danger-text" : undefined}>{barText}</span></span></div>
 			{/if}
 		{:else if container.status === "draft" && !working && foot}
 			<footer class={["flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-bg-subtle px-6 py-3 max-sm:px-4", !failure && "border-t border-line"]} data-spec-foot>
@@ -270,7 +275,7 @@
 		{:else if working}
 			<!-- Also a done project whose agent is at it again, and work it left running in the box: nothing is merged or closed while files change. -->
 			<div class={foot && !failure ? "border-t border-line" : undefined} data-working-bar={container.status} data-working-agent={container.agentState}>
-				<SpecActionBar flat state="working" stepText={barText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "ready" ? "Stopped, back to draft" : "Stopped")} />
+				<SpecActionBar flat state="working" stepText={barText} {failing} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "ready" ? "Stopped, back to draft" : "Stopped")} />
 			</div>
 		{:else if container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")}
 			<SpecActionBar flat state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped, back to draft")} />
