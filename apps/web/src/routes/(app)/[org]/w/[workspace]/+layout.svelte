@@ -14,7 +14,7 @@
 	import { CommandPalette } from "#lib/palette/palette.svelte.ts";
 	import PaletteHost from "#lib/palette/PaletteHost.svelte";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
-	import { chatCover, chatDocks } from "#lib/state/layout.svelte.ts";
+	import { chatCover, chatDocks, NAV_SIDEBAR, navSidebarWidth } from "#lib/state/layout.svelte.ts";
 	import AppTopBar from "#lib/workspace/AppTopBar.svelte";
 	import CanvasDock from "#lib/workspace/CanvasDock.svelte";
 	import ChatWindow from "#lib/workspace/ChatWindow.svelte";
@@ -220,6 +220,8 @@
 	const cover = $derived(!layout || viewport.phone || chatDocked ? 0 : chatCover(layout.chat, frameWidth, layout.chatSize));
 	/** The row the page shares with the sidebar and the docked chat. */
 	let rowWidth = $state(0);
+	/** The sidebar's right edge is dragged to resize it; the layout keeps the width asked for and fits it to the window. */
+	const sidebarResize = $derived(layout ? { min: NAV_SIDEBAR.min, max: navSidebarWidth(rowWidth, NAV_SIDEBAR.max), onresize: (width: number) => layout.resizeSidebar(width), onend: () => layout.endSidebarResize(), onreset: () => layout.resetSidebarWidth() } : undefined);
 	let rowHeight = $state(0);
 	/** "Show the quick start" in the workspace menu: a hidden guide is shown again, and its page opens. */
 	async function showQuickStart() {
@@ -409,7 +411,7 @@
 			<div class="relative flex min-h-0 flex-1" bind:clientWidth={rowWidth} bind:clientHeight={rowHeight} data-workspace-row>
 				<!-- Beside the page on every page, so going from a board to a project and back changes only what is right of it. -->
 				{#if !settingUp && !drawerMode}
-					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} level={navLevel} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} />
+					<WorkspaceNavHost {session} open={projectsOpen} variant="beside" base={viewBase} {place} level={navLevel} monitors={session.monitorsNav} apps={runningApps.count} people={people.count} onpeople={() => (shareOpen = true)} ontoggle={(open) => layout.setSidebar(open)} width={navSidebarWidth(rowWidth, layout.sidebarWidth)} resize={sidebarResize} />
 				{/if}
 
 				<div class="relative flex min-w-0 flex-1 flex-col">

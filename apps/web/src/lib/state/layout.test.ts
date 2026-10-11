@@ -10,10 +10,12 @@ import type * as Layout from "./layout.svelte.ts";
 
 let chatWidth: typeof Layout.chatWidth;
 let chatCover: typeof Layout.chatCover;
+let navSidebarWidth: typeof Layout.navSidebarWidth;
+let NAV_SIDEBAR: typeof Layout.NAV_SIDEBAR;
 let CHAT_PANEL: typeof Layout.CHAT_PANEL;
 
 beforeAll(async () => {
-	({ chatWidth, chatCover, CHAT_PANEL } = await import("./layout.svelte.ts"));
+	({ chatWidth, chatCover, CHAT_PANEL, navSidebarWidth, NAV_SIDEBAR } = await import("./layout.svelte.ts"));
 });
 
 describe("the chat panel's width", () => {
@@ -49,5 +51,23 @@ describe("the chat panel's width", () => {
 		// Narrower than the minimum itself: the view wins.
 		expect(chatWidth("open", 300)).toBe(300 - 2 * CHAT_PANEL.margin);
 		expect(chatWidth("open", 10)).toBe(0);
+	});
+});
+
+describe("the left sidebar's width", () => {
+	test("the default, or what it was dragged to, within its bounds", () => {
+		expect(navSidebarWidth(1440)).toBe(NAV_SIDEBAR.width);
+		expect(navSidebarWidth(1440, 360)).toBe(360);
+		expect(navSidebarWidth(1440, 100)).toBe(NAV_SIDEBAR.min);
+		expect(navSidebarWidth(2400, 900)).toBe(NAV_SIDEBAR.max);
+	});
+
+	test("never more than a third of the row, never under the minimum", () => {
+		expect(navSidebarWidth(1200, 480)).toBe(400);
+		expect(navSidebarWidth(900, 480)).toBe(300);
+		expect(navSidebarWidth(500, 480)).toBe(NAV_SIDEBAR.min);
+		// The row is not measured yet: the width asked for is drawn as it is.
+		expect(navSidebarWidth(0)).toBe(NAV_SIDEBAR.width);
+		expect(navSidebarWidth(0, 360)).toBe(360);
 	});
 });

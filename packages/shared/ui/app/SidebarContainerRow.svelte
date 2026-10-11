@@ -179,12 +179,14 @@
 				{/each}
 			</span>
 		{/if}
-		<span class="flex items-center gap-2 whitespace-nowrap text-small text-fg-muted">
-			<span class="inline-flex min-w-0" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} /></span>
+		<!-- One line where the row is wide enough; in a narrow sidebar the lines changed go under the status, whole. -->
+		<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-small text-fg-muted">
+			<span class="inline-flex min-w-0 max-w-full" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} class="min-w-0 shrink" /></span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-muted">Was done</span>{/if}
-			<span class="flex-1"></span>
-			<span class="font-mono text-ok-text" aria-label="{additions} lines added">+{additions}</span>
-			<span class="font-mono text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
+			<span class="ml-auto flex flex-none gap-2 font-mono" data-row-lines>
+				<span class="text-ok-text" aria-label="{additions} lines added">+{additions}</span>
+				<span class="text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
+			</span>
 		</span>
 		{#if total > 0}
 			<!-- The same numbers the bar draws, on a line of their own: the status line has no room for them. -->
@@ -193,10 +195,10 @@
 			</span>
 		{/if}
 		{#if queue}
-			<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
-				<Icon name="pull-request" size={14} class="flex-none text-fg-muted" />
-				<span class="flex-none text-fg-muted">Merge queue:</span>
-				<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0" />
+			<!-- "Merge queue:" and its state share a line where they fit; the state goes under it in a narrow sidebar. -->
+			<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
+				<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="pull-request" size={14} class="flex-none" />Merge queue:</span>
+				<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0 shrink" />
 			</span>
 		{/if}
 		{#if caption}

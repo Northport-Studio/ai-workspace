@@ -124,11 +124,15 @@ every page:
   **Settings**, and the runner's state, "Runner connected" or "Runner
   offline".
 
-The arrow at the end of the **Projects** row lists the projects in the
-sidebar itself, in place of the places: each project is a card under
+The **Projects** row lists the projects in the sidebar itself, in place of
+the places, and **Projects** at the top of that list opens the Projects
+page: each project is a card under
 **Needs you**, **Ready for review**, **Running** or **Drafts**. The arrow
 at the top left goes back to the places. Opening a project shows this list
 by itself.
+
+Drag the sidebar's right edge to make it wider or narrower; a double click
+on the edge gives the default width back.
 
 `⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
 again, and the choice is kept across reloads. The keys `1` to `4` go to
