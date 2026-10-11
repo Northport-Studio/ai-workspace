@@ -6,7 +6,6 @@
  */
 import { SvelteMap } from "svelte/reactivity";
 import type { TestBaselineView, TestRun } from "@yard/shared/contract";
-import { hasCounts, testRunCount } from "@yard/shared/tests";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
@@ -82,29 +81,4 @@ class TestBaselines {
 
 export const testBaselines = new TestBaselines();
 
-/** A baseline's running commands in a few words: "e2e: 42 of 118, 2 failed"; a command without counts is only named. */
-export function baselineProgress(runs: TestRun[]): string {
-	return runs
-		.filter((run) => run.state === "running")
-		.map((run) => (hasCounts(run) ? `${run.label}: ${testRunCount(run)}${run.failed ? `, ${run.failed} failed` : ""}` : `${run.label} running`))
-		.join("; ");
-}
-
-/**
- * The line a repo block shows: `Baseline a1b2c3d, 2h old, 14 failing`, while one is taken the command that runs and
- * its counts (`Taking test baseline at a1b2c3d, e2e: 42 of 118`), or why there is none.
- */
-export function baselineLine(view: TestBaselineView | undefined, now: number): { text: string; tone: "plain" | "warn" | "busy" } | null {
-	const b = view?.baseline;
-	if (!view || !view.configured) return null;
-	if (!b) return { text: "No test baseline yet", tone: "plain" };
-	const sha = b.sha.slice(0, 7);
-	if (b.status === "running") {
-		const far = baselineProgress(view.progress ?? []);
-		return { text: far ? `Taking test baseline at ${sha}, ${far}` : `Taking test baseline at ${sha}…`, tone: "busy" };
-	}
-	if (b.status === "failed") return { text: `No test baseline at ${sha}: ${b.error ?? "it failed"}`, tone: "warn" };
-	const s = Math.max(0, Math.round((now - Date.parse(b.finishedAt ?? b.startedAt)) / 1000));
-	const age = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m old` : s < 86_400 ? `${Math.floor(s / 3600)}h old` : `${Math.floor(s / 86_400)}d old`;
-	return { text: `Baseline ${sha}, ${age}, ${b.failures.length} failing${b.stale ? ", stale" : ""}`, tone: b.stale ? "warn" : "plain" };
-}
+export { baselineLine, baselineProgress } from "./baseline-line.ts";
