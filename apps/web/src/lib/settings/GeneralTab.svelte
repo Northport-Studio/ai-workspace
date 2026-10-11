@@ -1,6 +1,8 @@
 <script lang="ts">
 	/* General: what the workspace is called, the model its agents start with, what happens to worktrees, what runs by itself, and archiving it. */
 	import { Avatar, Button, ConfirmDialog, DangerRow, Icon, Menu, MenuItem, Popover, RepoPicker, Select, SettingsSection, TextField, ToggleRow } from "@yard/shared/ui";
+	import { page } from "$app/state";
+	import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 	import { WorkspaceLogo } from "./logo.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
@@ -18,7 +20,8 @@
 	const workspace = $derived(session.workspace!);
 	const canManage = $derived(session.isOwner);
 	const remote = $derived(form.remoteShown);
-	const reposHref = $derived(`/${session.orgSlug}/settings/repositories`);
+	// The organization settings dialog, on Repositories, over this one.
+	const reposHref = $derived(orgSettingsUrl(page.url.href, "repositories"));
 	/** The "Choose repository" button, which the list hangs from. */
 	let remoteAnchor = $state<HTMLElement | null>(null);
 

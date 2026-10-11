@@ -750,10 +750,6 @@ describe("the workspace frame", () => {
 				await menuOf(page).waitFor(T);
 				return menuOf(page);
 			};
-			const back = async () => {
-				await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}`, { waitUntil: "domcontentloaded" });
-				await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			};
 
 			// The avatar is the last thing in the top bar.
 			const last = await alex.locator("[data-top-nav] > div").last().locator("button").last().getAttribute("aria-label");
@@ -788,8 +784,12 @@ describe("the workspace frame", () => {
 			}
 			menu = await open(alex);
 			await menu.getByRole("menuitem", { name: "Organisation settings" }).click();
-			await alex.waitForURL((url) => url.pathname === `/${org}/settings` || url.pathname.startsWith(`/${org}/settings/`), T);
-			await back();
+			// The organization's settings are a dialog over the workspace too, on General.
+			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && url.searchParams.get("org-settings") === "general", T);
+			await alex.locator("[data-dialog='org-settings'][data-org-settings-section='general'] [data-page='settings-general']").waitFor(T);
+			await alex.getByRole("button", { name: "Close organization settings" }).click();
+			await alex.locator("[data-dialog='org-settings']").waitFor({ state: "detached", ...T });
+			await alex.waitForURL((url) => url.pathname === `/${org}/w/${slug}` && !url.searchParams.has("org-settings"), T);
 
 			// A member who is not an admin of the organization has no "Organisation settings".
 			menu = await open(hannah);

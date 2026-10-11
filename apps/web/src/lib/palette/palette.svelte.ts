@@ -11,6 +11,7 @@ import type { Block } from "@yard/shared/canvas";
 import { openConnectRepos } from "#lib/repos/connect.ts";
 import { ACCOUNT_SECTIONS, SETTINGS_SECTIONS } from "#lib/state/settings-sections.ts";
 import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { openOrgSettings } from "#lib/org-settings/tabs.ts";
 import { openSettings, SETTINGS_TABS } from "#lib/settings/tabs.ts";
 import { tabName } from "#lib/state/sheets.svelte.ts";
 import { tabHref } from "#lib/workspace/places.ts";
@@ -118,7 +119,7 @@ export class CommandPalette {
 		}
 		if (this.context.orgAdmin()) {
 			for (const page of SETTINGS_SECTIONS) {
-				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organization settings: ${page.label}`, keywords: "organization org settings", run: () => void goto(`/${orgSlug}/settings/${page.id}`) });
+				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organization settings: ${page.label}`, keywords: "organization org settings", run: () => void openOrgSettings(page.id) });
 			}
 		}
 		for (const page of ACCOUNT_SECTIONS) {
@@ -157,7 +158,7 @@ export class CommandPalette {
 		});
 		if (this.context.orgAdmin()) {
 			for (const page of SETTINGS_SECTIONS) {
-				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organisation settings: ${page.label}`, keywords: "organization org settings", run: () => void goto(`/${orgSlug}/settings/${page.id}`) });
+				commands.push({ id: `org-settings:${page.id}`, section: "Settings", title: `Organisation settings: ${page.label}`, keywords: "organization org settings", run: () => void openOrgSettings(page.id) });
 			}
 		}
 		for (const page of ACCOUNT_SECTIONS) {

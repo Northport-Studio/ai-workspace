@@ -5,10 +5,10 @@ description: Connect outside services such as Mistral with your own key or your 
 section: How-to
 group: Connect and configure
 order: 18
-updated: 2026-10-08
+updated: 2026-10-11
 covers:
   - apps/web/src/routes/(app)/account/integrations/**
-  - apps/web/src/routes/(app)/*/settings/integrations/**
+  - apps/web/src/lib/org-settings/IntegrationsSection.svelte
   - apps/web/src/lib/integrations/**
   - apps/web/src/lib/settings/IntegrationsPanel.svelte
   - apps/web/src/lib/chat/dictation.svelte.ts

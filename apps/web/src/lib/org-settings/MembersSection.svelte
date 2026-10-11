@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Members: who is in, their roles, invitations and the email domains that may join. */
 	import { goto } from "$app/navigation";
 	import { planById, smallestPlanFor, takesSeat, type OrgRole, type PlanId } from "@yard/shared";
 	import { Banner, Button, ChipListField, ConfirmDialog, Select, SettingRow, SettingsHeading, SettingsPanel, Tag, TextField, type SelectOption } from "@yard/shared/ui";
@@ -7,7 +8,7 @@
 	import { emailDomain, getOrgState, MAX_EMAIL_DOMAINS, type InviteRole, type Member } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { upgradeText } from "#lib/state/billing.svelte.ts";
-	import OneTimeLink from "../../../OneTimeLink.svelte";
+	import OneTimeLink from "../../routes/(app)/OneTimeLink.svelte";
 
 	const orgState = getOrgState();
 	const org = $derived(orgState.org);
@@ -183,8 +184,6 @@
 		await goto("/app");
 	}
 </script>
-
-<svelte:head><title>Members · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#if org}
 	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-members">

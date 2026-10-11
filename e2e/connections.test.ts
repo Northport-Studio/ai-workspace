@@ -150,7 +150,8 @@ describe("GitHub and repositories", () => {
 		try {
 			await page.waitForSelector("text=Connect your GitHub account", T);
 			await page.getByRole("button", { name: "Connect GitHub" }).click();
-			await page.waitForURL((u) => u.pathname === `/${org}/settings/repositories` && !u.search, T);
+			// Back from GitHub on the page the dialog was open over, on the same section, with the result taken off the address.
+			await page.waitForURL((u) => u.pathname === `/${org}` && u.searchParams.get("org-settings") === "repositories" && !u.searchParams.has("github"), T);
 			await page.waitForSelector("text=GitHub account connected", T);
 			await page.waitForSelector("[data-repo-add] li", T);
 			await page.fill("input[name='repo-search']", "billing");

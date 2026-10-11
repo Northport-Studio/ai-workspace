@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Organization settings, Repositories: the GitHub App, your own GitHub account and the repositories connected. */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
@@ -12,6 +13,7 @@
 	import { pendingSetup } from "#lib/state/setup.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import GithubAccount from "#lib/repos/GithubAccount.svelte";
+	import { orgSettingsUrl } from "./tabs.ts";
 
 	const orgState = getOrgState();
 	const org = $derived(orgState.org);
@@ -40,7 +42,10 @@
 	$effect(() => {
 		const result = page.url.searchParams.get("github");
 		if (!result) return;
-		const path = page.url.pathname;
+		// Only the result goes: the address still says which page is open and that this dialog is.
+		const url = new URL(page.url.href);
+		url.searchParams.delete("github");
+		const path = `${url.pathname}${url.search}${url.hash}`;
 		const slug = page.params.org;
 		untrack(() => {
 			// The setup wizard sent the browser to install the App: hand the result back to it.
@@ -81,8 +86,14 @@
 		} else toasts.show(github.error ?? "Could not remove the installation", "error");
 	}
 
+	// GitHub sends the browser back to the page this dialog is open over; an address too long for it, to the section's own.
+	const back = $derived.by(() => {
+		const here = orgSettingsUrl(page.url.href, "repositories");
+		return here.length <= 300 ? here : `/${org?.slug ?? ""}/settings/repositories`;
+	});
+
 	async function reconnect() {
-		if (!(await github.connect(`/${org?.slug ?? ""}/settings/repositories`))) toasts.show(github.error ?? "Could not reach GitHub", "error");
+		if (!(await github.connect(back))) toasts.show(github.error ?? "Could not reach GitHub", "error");
 	}
 
 	async function confirmDisconnect() {
@@ -98,8 +109,6 @@
 		}
 	}
 </script>
-
-<svelte:head><title>Repositories · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#snippet skeletonRows(count: number)}
 	<SettingsPanel variant="list" aria-busy="true" aria-label="Loading">
@@ -154,7 +163,7 @@
 		{/if}
 
 		<SettingsHeading title="Your GitHub account" description="Commits, pushes and pull requests are made as you." />
-		<GithubAccount {github} next="/{org.slug}/settings/repositories" />
+		<GithubAccount {github} next={back} />
 
 		<SettingsHeading title="Connected repositories" description="Add these to a board in any workspace of {org.name}. Boards read them; writable worktrees are only created inside a project." />
 		{#if repos.error && !repos.loaded}

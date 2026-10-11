@@ -163,10 +163,11 @@ describe("organization", () => {
 			// Members do not see it.
 			const hannah = await open("hannah", "/:org/settings/usage");
 			await hannah.waitForSelector("text=Only admins can see what the organization's workspaces use", T);
-			expect(await hannah.locator("[data-settings-nav='usage']").count()).toBe(1);
+			expect(await hannah.locator("[data-dialog='org-settings'] [role='tab'][data-tab='usage']").count()).toBe(1);
 			const members = await open("hannah", "/:org/settings/members");
 			await members.waitForSelector("[data-page='settings-members']", T);
-			expect(await members.locator("[data-settings-nav='usage']").count()).toBe(0);
+			expect(await members.locator("[data-dialog='org-settings'] [role='tab'][data-tab='members']").count()).toBe(1);
+			expect(await members.locator("[data-dialog='org-settings'] [role='tab'][data-tab='usage']").count()).toBe(0);
 		} catch (err) {
 			await snapshotFailure("org-usage", pages.slice(-3));
 			throw err;

@@ -674,7 +674,9 @@ describe("the workspace chat", () => {
 
 			if (!usable) {
 				await storage.getByRole("button", { name: "Set up storage" }).click();
-				await alex.waitForURL(new RegExp(`/${e2e.seeded.org.slug}/settings/storage$`), T);
+				// Storage is a section of the organization settings dialog, opened over the workspace.
+				await alex.waitForURL((url) => url.pathname.startsWith(`/${e2e.seeded.org.slug}/w/`) && url.searchParams.get("org-settings") === "storage", T);
+				await alex.locator("[data-dialog='org-settings'][data-org-settings-section='storage'] [data-page='settings-storage']").waitFor(T);
 				await alex.goBack({ waitUntil: "domcontentloaded" });
 				await alex.waitForSelector(`${SIDEBAR} textarea`, T);
 			}

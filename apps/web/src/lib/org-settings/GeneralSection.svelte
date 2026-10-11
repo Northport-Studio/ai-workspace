@@ -1,10 +1,12 @@
 <script lang="ts">
+	/* Organization settings, General: the name, the URL, what agents and apps do by default, and deleting it. */
 	import { goto } from "$app/navigation";
 	import { Button, DialogBody, DialogFooter, DialogHeader, Modal, SettingRow, SettingsHeading, TextField, Toggle } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { LAST_ORG_KEY } from "#lib/state/nav.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
+	import { orgSettingsUrl } from "./tabs.ts";
 
 	const orgState = getOrgState();
 	const org = $derived(orgState.org);
@@ -52,7 +54,8 @@
 		toasts.show(field === "name" ? "Organization renamed" : "URL changed");
 		// The switcher and `/app` read the org list from the session.
 		await auth.refresh();
-		if (field === "slug" && orgState.org) await goto(`/${orgState.org.slug}/settings/general`, { replaceState: true });
+		// The address of every page of the organization changed: its home, with this section still open.
+		if (field === "slug" && orgState.org) await goto(orgSettingsUrl(`/${orgState.org.slug}`, "general"), { replaceState: true });
 	}
 
 	let savingFeedback = $state(false);
@@ -96,8 +99,6 @@
 		await goto("/app");
 	}
 </script>
-
-<svelte:head><title>General · Settings · {org?.name ?? "Yard"}</title></svelte:head>
 
 {#snippet editor(field: "name" | "slug")}
 	<form
