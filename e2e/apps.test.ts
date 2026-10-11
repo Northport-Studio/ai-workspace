@@ -9,7 +9,8 @@ import { journey } from "./helpers.ts";
  * elsewhere showing up live in two open tabs, a project-only app and its
  * promotion, the team-app sign-in page refusing a host that is not an app of
  * yours, and a runner's Hosting settings with the DNS records of its domain.
- * "Set up apps" goes to the workspace chat: the scripted agent proposes two
+ * "Set up apps" (a project's empty Apps view) and "Set up with the agent" (the workspace's Apps page, e2e/apps-page.test.ts
+ * has the page itself) go to the workspace chat: the scripted agent proposes two
  * apps as cards, one is edited and saved to the workspace, the other to the
  * project, which then says it has an app of its own until it is promoted.
  * Starting apps needs Docker on a runner; that is covered by
@@ -193,12 +194,16 @@ describe("apps", () => {
 	);
 
 	test(
-		"Set up with the agent in the workspace settings asks in the workspace chat; a skipped card says so after a reload",
+		"Set up with the agent on the Apps page (a repository's menu) asks in the workspace chat; a skipped card says so after a reload",
 		journey("apps-setup-settings", () => [alex], async () => {
 			const before = await projectCount();
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace?settings=apps")}`, { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-apps-setup]").getByRole("button", { name: "Set up with the agent" }).click();
-			await alex.waitForURL((url) => !url.searchParams.has("settings"), T);
+			// The workspace settings have no Apps tab any more: the workspace's apps are a page of their own.
+			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/apps")}`, { waitUntil: "domcontentloaded" });
+			await alex.locator("[data-view='apps'][data-apps-loaded='true'] [data-apps-repo='atlas']").waitFor(T);
+			await alex.locator("[data-apps-repo='atlas']").getByRole("button", { name: "More for atlas" }).click();
+			await alex.locator("[data-repo-command='agent']").click();
+			// It stays on the Apps page: the chat opens beside it.
+			expect(new URL(alex.url()).pathname.endsWith("/apps")).toBe(true);
 			// The same chat as before: this setup's cards come after the first one's.
 			await alex.waitForFunction(() => document.querySelectorAll("[data-chat-action-kind='app']").length >= 4, undefined, { timeout: 60_000 });
 			const db = dbCard(alex);

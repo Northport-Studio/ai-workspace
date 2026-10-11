@@ -225,9 +225,11 @@ export const RULES: readonly Rule[] = [
 		run: ["connections", "chat", "chat-people", "spec-flow"],
 	},
 	{
-		why: "apps in projects: the Apps tab, app settings, the team-app sign-in page, and their API",
+		why: "apps: a project's Apps tab, the workspace's Apps page (its apps, domain and project previews), the team-app sign-in page, and their API",
 		paths: [
 			"apps/web/src/lib/apps/**",
+			"apps/web/src/routes/(app)/*/w/*/apps/**",
+			"packages/shared/ui/app/DomainOptionRow.svelte",
 			"apps/web/src/routes/(app)/open-app/**",
 			"packages/shared/ui/app/AppRow.svelte",
 			"packages/shared/ui/app/LogView.svelte",
@@ -238,7 +240,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/v1/app-env.ts",
 			"apps/api/src/lib/apps/**",
 		],
-		run: ["apps", "settings"],
+		run: ["apps", "apps-page", "settings"],
 	},
 	{
 		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",
@@ -272,7 +274,7 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "a runner's Hosting settings (the section on the runners page, its domain's records) and the old Hosters links that redirect to it",
 		paths: ["apps/web/src/lib/state/runner-hosting.svelte.ts", "apps/web/src/lib/runners/RunnerHostingSettings.svelte", "packages/shared/ui/app/DnsRecordList.svelte", "packages/shared/ui/app/DomainStatus.svelte", "apps/web/src/routes/(app)/*/hosters/**", "apps/api/src/lib/hosting-domains.ts", "apps/api/src/lib/hosting.ts"],
-		run: ["apps", "org"],
+		run: ["apps", "apps-page", "org"],
 	},
 	{ why: "Admin → Public hosting (no journey of its own: the smoke journey proves the app still loads; hosting-edge.test.ts covers the API)", paths: ["apps/web/src/routes/(app)/admin/public-hosting/**", "apps/web/src/routes/(app)/admin/hosters/**", "apps/web/src/lib/admin/public-hosting.svelte.ts", "apps/api/src/v1/public-hosting.ts"], run: ["smoke"] },
 	{ why: "hosting on the runner: apps, the proxy, the tunnel and the edge (full-stack tests cover them)", paths: ["apps/runner/src/hosting/**", "apps/runner/src/cli/hosting.ts", "apps/runner/src/cli/hoster.ts"], run: "none" },
@@ -482,6 +484,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/monitors/**",
 			"apps/runner/src/monitors.ts",
 			"packages/monitors/**",
+			"docker/box/yard-check.{ts,js}",
 			"packages/shared/src/contract/monitors.ts",
 			"apps/web/src/lib/canvas/blocks/{Flow,Cron,Environment}.svelte",
 			"apps/api/src/lib/chat/prompt.ts",

@@ -4,7 +4,7 @@ import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, journey, openCanvas, selectionOf, TOP, WIDE } from "./helpers.ts";
+import { boardRequest, byId, journey, openCanvas, selectionOf, showProjects, TOP, WIDE } from "./helpers.ts";
 
 /**
  * Home: where a workspace opens for a browser that has not been here, with the request field first.
@@ -475,6 +475,65 @@ describe("the request field on a board", () => {
 			expect(await page.locator(TOP, { hasText: "requirements.txt" }).count()).toBe(0);
 		}),
 		180_000,
+	);
+});
+
+describe("the sidebar", () => {
+	const nav = (page: Page, id: string) => page.locator(`[data-sidebar='left'] [data-sidebar-nav='${id}']`).first();
+	const note = (page: Page, id: string) => nav(page, id).locator("[data-nav-note]");
+	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
+
+	test(
+		"every row opens its place and is marked there; Projects says how many need you and Monitors how many fail, and nothing otherwise",
+		journey("home-sidebar", () => [alex], async () => {
+			await toHome(alex);
+			await showProjects(alex, "boards");
+			// Each row opens its place, and is the one marked as the page there.
+			const places: [string, string][] = [
+				["projects", "[data-view='projects'] [data-projects-list]"],
+				["monitors", "[data-view='monitors']"],
+				["insights", "[data-view='insights']"],
+				["apps", "[data-view='apps']"],
+				["board", "[data-view='canvas'] [data-canvas]"],
+				["home", "[data-view='home']"],
+			];
+			for (const [id, view] of places) {
+				await nav(alex, id).click();
+				await alex.locator(view).first().waitFor(T);
+				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-sidebar-nav][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-sidebar-nav"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
+			}
+
+			// Nothing waits for an answer: the Projects row says nothing. (What only waits for a review is on Home, not here.)
+			const answer = async (id: string) => {
+				const { chatId } = await e2e.api<{ chatId: string }>("alex", `/v1/containers/${id}`);
+				await e2e.api("alex", `/v1/chats/${chatId}/messages`, { json: { text: "The first one.", provider: "fake" } });
+				await until("the question is answered", async () => (await containers()).find((c) => c.id === id)?.agentState ?? null, (state) => state !== "awaiting_input" && state !== "running", 60_000);
+			};
+			for (const waiting of (await containers()).filter((c) => c.agentState === "awaiting_input")) await answer(waiting.id);
+			await note(alex, "projects").waitFor({ state: "detached", ...T });
+			// One project asks a question.
+			const asks = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws}/containers`, { json: { instructions: "Rename the import\n@@ask Which name? | load | read", start: true, flow: "direct", blockIds: [], repos: [] } });
+			await until("the agent asked", async () => (await containers()).find((c) => c.id === asks.id)?.agentState ?? null, (state) => state === "awaiting_input", 90_000);
+			await until("the Projects note", () => noteText(alex, "projects"), (text) => text === "1 needs you", 20_000);
+			// Answered, nothing waits any more.
+			await answer(asks.id);
+			await note(alex, "projects").waitFor({ state: "detached", ...T });
+
+			// No check fails and nothing waits: the Monitors row says nothing.
+			expect(await noteText(alex, "monitors")).toBe("");
+			// A live flow whose last run failed.
+			const flow = await e2e.api<{ id: string; liveAt: string | null }>("alex", `/v1/workspaces/${ws}/monitors/flows`, {
+				json: { name: "API is up", active: true, steps: [{ id: "s1", name: "Health", method: "GET", url: "http://127.0.0.1:9/health", timeoutMs: 2000 }] },
+			});
+			if (!flow.liveAt) await e2e.api("alex", `/v1/monitors/flows/${flow.id}/turn-on`, { json: {} });
+			await e2e.api("alex", `/v1/monitors/flows/${flow.id}/run`, { json: {} }).catch(() => {});
+			await until("the flow's run failed", async () => (await e2e.api<{ flows: { id: string; lastRun: { status: string } | null }[] }>("alex", `/v1/workspaces/${ws}/monitors/flows`)).flows.find((f) => f.id === flow.id)?.lastRun?.status ?? null, (state) => state === "failed", 30_000);
+			await until("the Monitors note", () => noteText(alex, "monitors"), (text) => text === "1 failing", 20_000);
+			// Paused, it is not a check that fails any more.
+			await e2e.api("alex", `/v1/monitors/flows/${flow.id}`, { method: "PATCH", json: { active: false } });
+			await note(alex, "monitors").waitFor({ state: "detached", ...T });
+		}),
+		240_000,
 	);
 });
 

@@ -352,7 +352,9 @@
 
 	const intro = $derived(
 		log
-			? `The agent of "${log.title}". It works on this block only. What it does shows here.`
+			? log.kind === "investigation"
+				? "This investigation's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here."
+				: `The agent of "${log.title}". It works on this block only. What it does shows here.`
 			: scope
 			? `Project agent for "${scope.title}". I work only inside this project's worktrees.`
 			: "Workspace agent. I can edit workspace files, arrange the canvas, or research the repos. Each project has its own agent and chat.",

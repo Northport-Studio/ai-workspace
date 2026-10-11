@@ -263,7 +263,7 @@
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={barWidth} data-view="canvas" data-investigation={investigation?.state} data-board-view={view} data-sheet={session.sheetId ?? "first"}>
 	{#if viewport.phone}
 		<!-- A phone's tool row has no room for the tabs: they are a row of their own over it, and scroll sideways. -->
-		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row data-no-clip="board tabs"><h1 class="sr-only">{board?.name ?? "Board"}</h1><BoardTabs {session} onBoard {base} /></div>
+		<div class="flex h-11 flex-none items-stretch overflow-x-auto border-b border-line bg-bg px-2" data-board-tabs-row><h1 class="sr-only">{board?.name ?? "Board"}</h1><BoardTabs {session} onBoard {base} /></div>
 	{/if}
 	<div class="relative min-h-0 min-w-0 flex-1">
 		<!-- Keyed: the canvas component binds its gestures to the state it was created with. -->

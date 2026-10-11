@@ -132,7 +132,7 @@
 					>
 						{#if tab.investigation}<span class="text-fg-muted" title="Investigation" data-sheet-investigation><Icon name="search" size={14} label="Investigation" /></span>{/if}
 						{#if tab.restricted}<span class="text-fg-muted" title="Only some people can open this tab" data-sheet-locked><Icon name="lock" size={14} label="Private" /></span>{/if}
-						{tab.name}
+						<span class="max-w-[220px] truncate max-sm:max-w-[160px]" title={tab.name}>{tab.name}</span>
 						{#if selected && count !== undefined}<span class="text-small font-normal text-fg-muted" data-sheet-count>{count}</span>{/if}
 					</button>
 					{#if hasMenu(tab)}
