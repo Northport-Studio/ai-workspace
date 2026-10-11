@@ -721,8 +721,8 @@ export class Containers {
 			// The work it left running in the box goes too: nothing is picked up after a Stop.
 			await chats.stopAllBackground(chatRow, "Yard").catch((err) => console.error(JSON.stringify({ tag: "background_stop_failed", containerId: row.id, error: String(err) })));
 			const mode = chats.runningMode(chatRow.id);
-			// On a done project the turn that runs is a chat turn: Stop means that one.
-			if (mode !== "implement" && mode !== "spec-draft" && !(mode === "chat" && row.status === "done")) continue;
+			// On a done project, or a draft, the turn that runs is a chat turn: Stop means that one.
+			if (mode !== "implement" && mode !== "spec-draft" && !(mode === "chat" && (row.status === "done" || row.status === "draft"))) continue;
 			await chats.close(chatRow.id);
 			stopping = true;
 		}

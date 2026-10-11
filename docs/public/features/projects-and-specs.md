@@ -5,7 +5,7 @@ description: Turn a selection on the board into a spec, let an agent build it in
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/WorkspaceNavHost.svelte
@@ -278,6 +278,13 @@ ticks them, or leaves them open with a reason for a person to accept as is.
 Commits are made as the person who pressed Start. **Stop** halts the agent
 and returns the project to draft. If the agent stops before finishing, choose
 **Back to draft**, **Mark done** or **Resume**.
+
+What a project reads follows its agent, not only its stage. If you send the
+agent a message in a draft (after a Stop, for example), the project reads
+**Working** for as long as that turn runs, or **Working in background** while
+work it left running in the box goes on. It is listed under **Running**, not
+under **Drafts**, and the footer of the Spec section offers **Stop**. When the
+turn ends it reads **Draft** again.
 
 ## When the agent needs input
 
