@@ -1,4 +1,6 @@
-/** Demo answers for the workspace Feedback page's screenshots: an inbox with entries from the form, the API and Yard's in-app feedback. */
+/** Demo answers for the workspace Feedback page's screenshots: an inbox with entries from the form, the API and Yard's in-app feedback, one of them with what was made from it. */
+const made = (kind: "project" | "prototype", id: string, title: string, minutesAgo: number, board: string | null = null) => ({ kind, id, title, slug: kind === "project" ? id : null, sheetId: null, board, by: { id: "usr_demo", name: "Alex Kim" }, at: new Date(Date.now() - minutesAgo * 60_000).toISOString(), removed: false });
+
 const entry = (id: string, source: "form" | "api" | "yard", kind: "feature" | "bug" | "other", status: "new" | "seen" | "done", title: string, body: string, who: { name: string | null; email: string | null }, page: string | null, minutesAgo: number, context: unknown = null) => ({
 	id: `fbe_demo${id}`,
 	source,
@@ -10,13 +12,17 @@ const entry = (id: string, source: "form" | "api" | "yard", kind: "feature" | "b
 	status,
 	archivedAt: null,
 	context,
+	made: [] as ReturnType<typeof made>[],
 	createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
 });
 
 const ENTRIES = [
 	entry("1", "form", "bug", "new", "Bulk download stops at 200 assets", "I selected 340 images in the library and pressed Download. The zip only has the first 200, with no message about the rest.", { name: "Priya Raman", email: "priya@lumen-studio.example" }, null, 12),
 	entry("2", "api", "feature", "new", "Keep folder structure when exporting", "Sent from the in-product help widget.", { name: null, email: "tom@harbor-press.example" }, "/library/export", 95),
-	entry("3", "yard", "bug", "seen", "The spec page loses my place after a reload", "Open a long spec, scroll to the plan, reload: it starts at the top again.", { name: "Hannah Meyer", email: "hannah@northport.dev" }, "/northport/w/asset-library/c/bulk-select", 60 * 5, { appVersion: "0.31.0", viewport: { w: 1440, h: 900 } }),
+	{
+		...entry("3", "yard", "bug", "seen", "The spec page loses my place after a reload", "Open a long spec, scroll to the plan, reload: it starts at the top again.", { name: "Hannah Meyer", email: "hannah@northport.dev" }, "/northport/w/asset-library/c/bulk-select", 60 * 5, { appVersion: "0.31.0", viewport: { w: 1440, h: 900 } }),
+		made: [made("prototype", "blk_demo_prototype", "The spec page loses my place after a reload", 60 * 4, "Board 1"), made("project", "keep-scroll-position", "Keep the scroll position of a spec", 60 * 3)],
+	},
 	entry("4", "form", "other", "done", "Thanks for the keyboard shortcuts", "", { name: "Jo", email: null }, null, 60 * 26),
 ];
 

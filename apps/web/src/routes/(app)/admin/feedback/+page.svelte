@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { Button, ConfirmDialog, EmptyState, Segmented, Select, SettingRow, SettingsHeading, Skeleton, Status, Tag } from "@yard/shared/ui";
 	import { feedbackRunnerLine } from "@yard/shared";
-	import { admin } from "#lib/admin/admin.svelte.ts";
+	import { admin, type FeedbackItem } from "#lib/admin/admin.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
@@ -16,6 +16,7 @@
 		{ value: "inbox", label: "Inbox" },
 		{ value: "archived", label: "Archived" },
 	];
+	const madeLabel = (m: NonNullable<FeedbackItem["entry"]>["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype on ${m.board ?? "a board"}`);
 	const archivedView = $derived(admin.feedbackView === "archived");
 
 	// Where in-app feedback also goes. The connected workspace is listed even when this admin cannot edit it.
@@ -92,10 +93,26 @@
 				{#if f.context?.runner}
 					<span class="font-mono text-small text-fg-muted" data-feedback-runner>{feedbackRunnerLine(f.context.runner)}</span>
 				{/if}
+				{#if connected && f.entry?.made.length}
+					<!-- What was made from its copy in the workspace: said here, acted on there. -->
+					<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this feedback in {connected.name}" data-feedback-made={f.entry.made.length}>
+						{#each f.entry.made as m (m.kind + m.id)}
+							<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind}>
+								{#if m.removed}
+									<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
+								{:else}
+									<a class="text-accent-text no-underline hover:underline" href={m.kind === "project" && m.slug ? `/${connected.orgSlug}/w/${connected.slug}/c/${m.slug}` : `/${connected.orgSlug}/w/${connected.slug}${m.sheetId ? `?sheet=${encodeURIComponent(m.sheetId)}` : ""}`}>{madeLabel(m)}</a>
+								{/if}
+								<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
 				<div class="flex flex-wrap gap-[6px]">
 					{#each ["new", "seen", "done"] as const as status (status)}
 						{#if status !== f.status}<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => void admin.setFeedbackStatus(f.id, status)}>Mark {status}</Button>{/if}
 					{/each}
+					{#if connected && f.entry}<span data-feedback-open-in-workspace><Button variant="ghost" size="sm" href="/{connected.orgSlug}/w/{connected.slug}/feedback?entry={f.entry.id}">Open in workspace</Button></span>{/if}
 					<Button variant="ghost" size="sm" disabled={admin.busy !== null} onclick={() => void admin.setFeedbackArchived(f.id, !f.archivedAt)}>{f.archivedAt ? "Unarchive" : "Archive"}</Button>
 				</div>
 			</article>

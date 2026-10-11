@@ -4,11 +4,15 @@
 	 * sends it here, under Admin, Feedback) through Yard's own Feedback button. The inbox first; where feedback comes from below it.
 	 */
 	import { untrack } from "svelte";
+	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { feedbackRunnerLine } from "@yard/shared";
+	import { feedbackRequestText, feedbackRunnerLine } from "@yard/shared";
 	import { Banner, Button, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Segmented, Select, Spinner, Status, Tag, TextArea, TextField, Toggle } from "@yard/shared/ui";
 	import { FeedbackInbox, type FeedbackEntry } from "#lib/feedback/inbox.svelte.ts";
-	import { useSession } from "#lib/state/workspace.svelte.ts";
+	import { useSession, type ContainerFlow } from "#lib/state/workspace.svelte.ts";
+	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
+	import { tabHref } from "#lib/workspace/places.ts";
+	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
 	const session = useSession();
@@ -37,6 +41,46 @@
 	const form = $derived(inbox.form);
 	const draft = $derived(inbox.draft);
 	const sender = (e: FeedbackEntry) => (e.name && e.email ? `${e.name} <${e.email}>` : (e.name ?? e.email ?? "no name given"));
+
+	// ── Making something from an entry ──────────────────────────────────
+	const base = $derived(`/${page.params.org}/w/${page.params.workspace}`);
+	/** "Write spec" and "Start work": the project dialog, with the entry as its instructions. Nothing is made until it is confirmed there. */
+	function project(e: FeedbackEntry, flow: ContainerFlow) {
+		session.specRequest = { blocks: [], from: null, flow, instructions: feedbackRequestText(e), feedbackEntryId: e.id };
+	}
+	/** "Prototype": the context is picked first, with the request to edit above the boards. */
+	let prototyping = $state<{ entry: FeedbackEntry; what: string } | null>(null);
+	async function prototype(refs: ContextRef[]) {
+		const asked = prototyping;
+		if (!asked || asked.what.trim().length < 3) return;
+		prototyping = null;
+		// On the tab most of the chosen blocks are on (a prototype is linked to blocks of its own tab); with none, the first tab of the first board.
+		const tally = new Map<string | null, number>();
+		for (const ref of refs) tally.set(ref.sheetId, (tally.get(ref.sheetId) ?? 0) + 1);
+		const first = session.sheets?.tabsOf(session.sheets.firstBoard?.id ?? "")[0]?.id ?? null;
+		const sheetId = refs.length ? [...tally].sort((a, b) => b[1] - a[1])[0]![0] : first;
+		session.prototypeRequest = { what: asked.what.trim(), links: refs.filter((ref) => ref.sheetId === sheetId).map((ref) => ref.id), feedbackEntryId: asked.entry.id };
+		await goto(tabHref(base, sheetId));
+	}
+	const madeLabel = (m: FeedbackEntry["made"][number]) => (m.kind === "project" ? `Project: ${m.title}` : `Prototype on ${m.board ?? "a board"}`);
+
+	// ── "Open in workspace" from the admin inbox: `?entry=<id>` lands on that entry, in the archive when it is there ──
+	const wanted = $derived(page.url.searchParams.get("entry"));
+	let landed = $state<string | null>(null);
+	let searched = false;
+	$effect(() => {
+		const id = wanted;
+		const entries = inbox.entries;
+		if (!id || !entries || landed === id) return;
+		if (entries.some((e) => e.id === id)) {
+			landed = id;
+			requestAnimationFrame(() => document.querySelector(`[data-feedback-entry-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" }));
+		} else if (!searched) {
+			// Not in this list: it may have been archived since.
+			searched = true;
+			untrack(() => inbox.show(inbox.view === "inbox" ? "archived" : "inbox"));
+		}
+	});
 
 	let deleting = $state<FeedbackEntry | null>(null);
 	let apiOpen = $state(false);
@@ -80,7 +124,7 @@
 				{:else}
 					<ul class="m-0 flex list-none flex-col divide-y divide-line rounded-panel border border-line bg-surface p-0" data-feedback-entries={inbox.view}>
 						{#each inbox.entries as e (e.id)}
-							<li class="flex flex-col gap-[6px] px-[14px] py-[12px]" data-feedback-entry={e.status} data-feedback-source={e.source}>
+							<li class={["flex flex-col gap-[6px] px-[14px] py-[12px]", landed === e.id && "bg-accent-subtle"]} data-feedback-entry={e.status} data-feedback-source={e.source} data-feedback-entry-id={e.id} data-feedback-landed={landed === e.id || undefined}>
 								<div class="flex flex-wrap items-center gap-[8px]">
 									<Status label={STATUS[e.status].label} tone={STATUS[e.status].tone} />
 									<Tag>{SOURCE[e.source]}</Tag>
@@ -94,8 +138,27 @@
 									<span class="text-small text-fg-muted">{[e.context?.appVersion ? `App ${e.context.appVersion}` : "", e.context?.viewport ? `${e.context.viewport.w}×${e.context.viewport.h}` : ""].filter(Boolean).join(", ")}</span>
 								{/if}
 								{#if e.context?.runner}<span class="font-mono text-small text-fg-muted">{feedbackRunnerLine(e.context.runner)}</span>{/if}
+								{#if e.made.length > 0}
+									<ul class="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-small" aria-label="Made from this entry" data-feedback-made={e.made.length}>
+										{#each e.made as m (m.kind + m.id)}
+											<li class="min-w-0 [overflow-wrap:anywhere]" data-feedback-made-kind={m.kind} data-feedback-made-removed={m.removed || undefined}>
+												{#if m.removed}
+													<span class="text-fg-muted">{madeLabel(m)} (removed)</span>
+												{:else if m.kind === "project" && m.slug}
+													<a class="text-accent-text no-underline hover:underline" href={session.containerHref(m.slug)}>{madeLabel(m)}</a>
+												{:else}
+													<a class="text-accent-text no-underline hover:underline" href={tabHref(base, m.sheetId)} title={m.title} onclick={() => session.showOnCanvasLater(m.id)}>{madeLabel(m)}</a>
+												{/if}
+												<span class="text-fg-muted">{m.by ? `by ${m.by.name}, ` : ""}{relativeTime(m.at)}</span>
+											</li>
+										{/each}
+									</ul>
+								{/if}
 								{#if inbox.canEdit}
-									<div class="flex flex-wrap gap-[6px]">
+									<div class="flex flex-wrap gap-[6px]" data-feedback-actions>
+										<Button variant="secondary" size="sm" onclick={() => (prototyping = { entry: e, what: feedbackRequestText(e) })}>Prototype</Button>
+										<Button variant="secondary" size="sm" onclick={() => project(e, "spec")}>Write spec</Button>
+										<Button variant="secondary" size="sm" onclick={() => project(e, "direct")}>Start work</Button>
 										{#each ["new", "seen", "done"] as const as status (status)}
 											{#if status !== e.status}<Button variant="ghost" size="sm" disabled={inbox.busy !== null} onclick={() => void inbox.setStatus(e.id, status)}>Mark {status}</Button>{/if}
 										{/each}
@@ -188,6 +251,23 @@
 		</DialogBody>
 		<DialogFooter><Button variant="secondary" onclick={() => (apiOpen = false)}>Close</Button></DialogFooter>
 	</Modal>
+{/if}
+
+{#if prototyping}
+	{@const asked = prototyping}
+	<ContextPickerDialog
+		{session}
+		title="Prototype from this feedback"
+		description="Check the request, then select the blocks the prototype should be made from. Your pinned blocks are in by default."
+		initial={[]}
+		confirm={() => "Build prototype"}
+		onconfirm={(refs) => void prototype(refs)}
+		onclose={() => (prototyping = null)}
+	>
+		{#snippet above()}
+			<div data-feedback-prototype-request><TextArea label="Request" rows={3} value={asked.what} oninput={(v) => (asked.what = v)} /></div>
+		{/snippet}
+	</ContextPickerDialog>
 {/if}
 
 {#if deleting}

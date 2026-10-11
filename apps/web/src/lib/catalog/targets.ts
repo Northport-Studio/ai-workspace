@@ -1441,8 +1441,11 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 	},
 	// A workspace's Feedback page: the inbox with entries from every source (demo answers), as it is before anything is set up, and the form's dialog.
-	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS },
+	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox'] [data-feedback-made]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS },
 	{ id: "workspace-feedback-empty", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-source-row='form']", needsStack: true, as: "alex" },
+	// "Write spec" on an entry: the project dialog with the entry's text, and the context picker "Prototype" opens first.
+	{ id: "workspace-feedback-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-dialog='create-spec'][data-flow='spec'] [data-spec-edit-context]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-actions] button:has-text('Write spec')" }] },
+	{ id: "workspace-feedback-prototype", path: "/:org/w/:workspace/feedback", waitFor: "[data-dialog='context-picker'] [data-feedback-prototype-request] textarea", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-actions] button:has-text('Prototype')" }] },
 	{ id: "workspace-feedback-form", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='form']", needsStack: true, as: "alex", steps: [{ click: "[data-feedback-edit-form] button" }] },
 	// The footer's runner button: the organisation's runners, and where they are managed. A phone has "Runners" in the footer's "…".
 	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },
