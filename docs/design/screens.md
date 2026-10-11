@@ -107,7 +107,9 @@ Large), kept per browser.
   of view tabs and no Projects menu in the top bar.
 - Tabs of the open board along the bottom: the open one with an orange line
   on top and its block count, a lock on a private one, "+" for a new tab and
-  "Find on all boards". Boards themselves are in the sidebar.
+  "Find on all boards". Boards themselves are in the sidebar, each with its
+  icon: the board icon, or one of 24 picked under "Change icon" in the
+  row's menu (a grid six to a row, the current one marked, no colour).
 - A tab has a Canvas/List switch in its bar. The list (`BoardList`) is the
   same blocks in collapsible sections (Specs, Prototypes with their screens,
   Repositories, Groups with their blocks, Notes and files, Links, Stats,

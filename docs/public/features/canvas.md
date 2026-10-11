@@ -5,7 +5,7 @@ description: Add, select, move and arrange blocks on a workspace's board, and wh
 section: How-to
 group: Plan on the board
 order: 1
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/canvas/**
   - packages/shared/ui/canvas/**
@@ -254,6 +254,11 @@ first one, **Board**, is the board the workspace always had. The sidebar's
 
 - **+** adds a board. Double-click a tab to rename it; its menu moves it
   left or right, sets who can open it (**Access…**) and deletes it.
+- A board's row in the sidebar has a **…** menu. **Change icon** there
+  opens a grid of 24 icons; pick one and the board shows it in its row and
+  on the collapsed sidebar, for everyone in the workspace. The first icon,
+  **Board**, is the one every board starts with. Workspace owners and
+  whoever made the board can change it, as they can rename it.
 - Each board has its own blocks and its own pins. The chat and **Write
   spec** take their context from the board that is open.
 - The open board is in the page's address, so a link opens that board.

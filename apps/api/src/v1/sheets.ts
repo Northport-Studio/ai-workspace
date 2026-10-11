@@ -207,6 +207,8 @@ export function registerSheetRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(updateBoard, async (c) => {
 		const body = c.req.valid("json");
 		const { scope, board } = await requireBoard(c, c.req.valid("param").id, "edit");
+		// The sidebar offers "Change icon" to whoever may manage the board; the route holds the same line.
+		if (body.icon !== undefined && !boardManage({ role: scope.role, userId: scope.auth.user.id }, board)) throw new RequestError(403, "forbidden", "Only workspace owners and whoever made this board can change its icon.");
 		let next = board;
 		await db.transaction(async (tx) => {
 			if (body.position !== undefined) {

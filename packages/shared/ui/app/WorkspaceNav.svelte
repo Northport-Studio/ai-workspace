@@ -137,6 +137,12 @@
 		all[to]!.focus();
 	}
 
+	/** The picker opens with focus on the board's own icon (the popover would take the first one). */
+	function focusChosen(grid: HTMLElement) {
+		const frame = requestAnimationFrame(() => grid.querySelector<HTMLElement>("[aria-checked='true']")?.focus());
+		return { destroy: () => cancelAnimationFrame(frame) };
+	}
+
 	function renameKey(event: KeyboardEvent, id: string) {
 		if (event.key === "Enter") (event.preventDefault(), onboardrename?.(id, (event.currentTarget as HTMLInputElement).value.trim() || null));
 		else if (event.key === "Escape") (event.preventDefault(), onboardrename?.(id, null));
@@ -148,7 +154,7 @@
 
 {#snippet boardRows()}
 	{#each boards as board (board.id)}
-		<div class={["group/board relative flex items-center rounded-control", board.current ? "bg-accent-subtle" : "hover:bg-surface-hover"]} data-nav-board={board.id} data-current={board.current ? "" : undefined}>
+		<div class={["group/board relative flex items-center rounded-control", board.current ? "bg-accent-subtle" : "hover:bg-surface-hover"]} data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} data-current={board.current ? "" : undefined}>
 			{#if renamingBoard === board.id}
 				<input
 					bind:this={input}
@@ -169,7 +175,7 @@
 				{#if board.canEdit || board.canDelete}
 					<button
 						type="button"
-						class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7", menu?.id === board.id ? "visible" : "invisible focus-visible:visible group-hover/board:visible [@media(hover:none)]:visible"]}
+						class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7", menu?.id === board.id || picker?.id === board.id ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/board:opacity-100 [@media(hover:none)]:opacity-100"]}
 						aria-label="Board {board.name}: more"
 						aria-haspopup="menu"
 						aria-expanded={menu?.id === board.id}
@@ -203,7 +209,7 @@
 		{/each}
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each boards as board (board.id)}
-			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} onclick={(event) => go(event, board.href)}>
+			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} data-nav-board-icon={board.icon ?? "board"} onclick={(event) => go(event, board.href)}>
 				<Icon name={board.icon ?? "board"} size={20} />
 			</a>
 		{/each}
@@ -272,7 +278,7 @@
 
 {#if menu && menuBoard}
 	{@const at = boards.findIndex((board) => board.id === menuBoard.id)}
-	<Menu anchor={menu.anchor} placement="bottom-end" width={190} label={`Board ${menuBoard.name}`} onclose={() => (menu = null)}>
+	<Menu anchor={menu?.anchor ?? null} placement="bottom-end" width={190} label={`Board ${menuBoard.name}`} onclose={() => (menu = null)}>
 		{#if menuBoard.canEdit}
 			<MenuItem onselect={() => choose(onboardrenamestart)}><span data-board-command="rename">Rename</span></MenuItem>
 			{#if onboardicon}<MenuItem onselect={() => ((picker = menu), (menu = null))}><span data-board-command="icon">Change icon</span></MenuItem>{/if}
@@ -288,9 +294,9 @@
 
 {#if picker && pickerBoard}
 	{@const chosen = pickerBoard.icon ?? "board"}
-	<Popover anchor={picker.anchor} placement="bottom-end" width={PICKER_COLUMNS * (roomy ? 44 : 36)} padding={8} label={`Icon of board ${pickerBoard.name}`} onclose={() => (picker = null)}>
+	<Popover anchor={picker?.anchor ?? null} placement="bottom-end" width={PICKER_COLUMNS * (roomy ? 44 : 36)} padding={8} label={`Icon of board ${pickerBoard.name}`} onclose={() => (picker = null)}>
 		<!-- svelte-ignore a11y_interactive_supports_focus -->
-		<div role="radiogroup" aria-label="Icon" class="grid" style="grid-template-columns:repeat({PICKER_COLUMNS},minmax(0,1fr))" onkeydown={pickerKey} data-board-icons>
+		<div role="radiogroup" aria-label="Icon" class="grid" style="grid-template-columns:repeat({PICKER_COLUMNS},minmax(0,1fr))" onkeydown={pickerKey} use:focusChosen data-board-icons>
 			{#each BOARD_ICONS as icon (icon)}
 				<button
 					type="button"

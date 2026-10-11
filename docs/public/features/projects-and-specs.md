@@ -5,7 +5,7 @@ description: Turn a selection on the board into a spec, let an agent build it in
 section: How-to
 group: Run a project
 order: 6
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/container/**
   - apps/web/src/lib/workspace/WorkspaceNavHost.svelte

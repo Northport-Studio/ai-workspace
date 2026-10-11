@@ -5,7 +5,7 @@ description: Organization and workspace roles, the Share dialog, organization-wi
 section: How-to
 group: Work together
 order: 12
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - packages/shared/src/roles.ts
   - apps/web/src/lib/canvas/SheetAccessDialog.svelte
@@ -100,7 +100,8 @@ the workspace, or, from its tab's **Access…**, to **Only these people**:
 - People not on the list do not see the board's tab, and blocks of it shown
   on other boards read **No access** to them. Their chats are not given its
   content either.
-- Workspace owners and whoever made the board change its access and list.
+- Workspace owners and whoever made the board change its access and list,
+  and its [icon](canvas.md#board-tabs) in the sidebar.
 
 A restricted board is hidden in Yard, not on disk: the workspace's agent and
 anyone with a [terminal](terminals.md) in the workspace can still read its
