@@ -484,7 +484,7 @@ describe("the sidebar", () => {
 	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
 
 	test(
-		"every row opens its place and is marked there; Projects says how many need you and Monitors how many fail, and nothing otherwise",
+		"every row opens its place and is marked there (Projects from the heading of its list); Projects says how many need you and Monitors how many fail, and nothing otherwise",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
 			await showProjects(alex, "boards");
@@ -498,8 +498,11 @@ describe("the sidebar", () => {
 				["home", "[data-view='home']"],
 			];
 			for (const [id, view] of places) {
-				await nav(alex, id).click();
+				// The Projects row lists the projects in the sidebar; the heading of that level is the link to their page.
+				if (id === "projects") await openProjectsPage(alex);
+				else await nav(alex, id).click();
 				await alex.locator(view).first().waitFor(T);
+				if (id === "projects") await alex.locator("[data-sidebar='left'] [data-nav-back] button").click();
 				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-sidebar-nav][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-sidebar-nav"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
 			}
 
