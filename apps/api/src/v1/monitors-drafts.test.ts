@@ -412,6 +412,13 @@ describe("linked files", () => {
 			expect(shown.meta.draftMonitors).toEqual({ repos: ["api", "web"], kinds: ["flow", "cron"], note: "skip the admin routes" });
 			expect(drafting).toContain("# Draft monitors\n");
 			expect(drafting).toContain(`\`yard flow create <file.json> --draft --sheet ${sheetId} --source <repo>:<path>\``);
+			// It is told what the workspace already has, with the files each was written from, and never a secret's value.
+			expect(drafting).toContain("2. The workspace already has these monitors");
+			expect(drafting).toMatch(new RegExp(`- Flow “Checkout” \\(${ids.draft}\\), (draft|running): GET `));
+			expect(drafting).toContain("written from repos/api/src/checkout.ts");
+			expect(drafting).toContain(`- Environment “staging” (${ids.env}), `);
+			expect(drafting).toContain("Then say what you left out because a monitor already covers it");
+			expect(drafting).not.toContain(SECRET);
 			expect(drafting).toEndWith(`<message>\n${shown.text}\n</message>`);
 		} finally {
 			Object.assign(agents, { resolve: before.resolve, beginTurn: before.beginTurn });

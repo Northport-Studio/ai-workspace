@@ -63,9 +63,10 @@
 
 
 	// ── What the agent is at ──────────────────────────────────────────
-	// A done project with an agent at work again counts as working: done is only what it falls back to.
+	// A done project with an agent at work again counts as working: done is only what it falls back to. So does a draft
+	// whose agent runs a chat turn (after a Stop, say): draft is what it falls back to.
 	// Work the agent left running in the box counts too: its turn waits on it, it has not stopped.
-	const working = $derived((container.status === "ready" || container.status === "done") && agentAtWork(container));
+	const working = $derived(container.status !== "creating" && agentAtWork(container));
 	const inBackground = $derived(working && container.agentState === "background");
 	/** What the agent is doing right now, when it says. */
 	const live = $derived(activityLine(container));
@@ -74,7 +75,7 @@
 	const file = $derived(container.progress && summarizeProgress(container.progress).total > 0 ? container.progress : null);
 	const fileSummary = $derived(file ? summarizeProgress(file) : null);
 	const fileStepText = $derived(fileSummary ? `${fileSummary.phase ? `Phase ${fileSummary.phase.current}/${fileSummary.phase.total}, step` : "Step"} ${Math.min(fileSummary.total, fileSummary.done + 1)}/${fileSummary.total}: ${live ?? fileSummary.current?.text ?? ""}` : null);
-	const stepText = $derived(fileStepText ?? (container.status === "done" ? (live ?? "Working on your message") : container.plan.length === 0 ? (live ?? "Reading the spec") : `Step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length}: ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
+	const stepText = $derived(fileStepText ?? (container.status !== "ready" ? (live ?? "Working on your message") : container.plan.length === 0 ? (live ?? "Reading the spec") : `Step ${Math.min(container.plan.length, (currentStep < 0 ? container.plan.length - 1 : currentStep) + 1)}/${container.plan.length}: ${container.plan[currentStep < 0 ? container.plan.length - 1 : currentStep]?.text ?? ""}`));
 	// "12 min" moves on while the pane stays open: no server event says a minute has passed.
 	let now = $state(Date.now());
 	$effect(() => {
@@ -258,18 +259,18 @@
 			{#if working}
 				<div class="flex items-center gap-2.5 px-4 py-3 text-body text-fg" data-working-line={container.agentState}><Spinner /><span><b class="font-bold text-fg">Agent working:</b> {barText}</span></div>
 			{/if}
-		{:else if container.status === "draft" && foot}
+		{:else if container.status === "draft" && !working && foot}
 			<footer class={["flex flex-none flex-wrap items-center gap-x-3 gap-y-2 bg-bg-subtle px-6 py-3 max-sm:px-4", !failure && "border-t border-line"]} data-spec-foot>
 				<p class="m-0 min-w-0 flex-1 basis-[240px] text-small text-fg-muted" data-spec-foot-text>{startSentence(container.repos)}</p>
 				<Button variant="ghost" disabled={busy} onclick={() => session.deleteContainer(container.id, container.slug)}>Discard</Button>
 				<span class="flex max-sm:flex-1 [&>*]:max-sm:w-full"><Button variant="primary" loading={containers.isBusy(container.id, "start")} disabled={busy} onclick={() => void act(() => containers.start(container.id))}>Start work</Button></span>
 			</footer>
-		{:else if container.status === "draft"}
+		{:else if container.status === "draft" && !working}
 			<SpecActionBar flat state="draft" {worktreeCount} {busy} onstart={() => void act(() => containers.start(container.id))} ondiscard={() => session.deleteContainer(container.id, container.slug)} />
 		{:else if working}
 			<!-- Also a done project whose agent is at it again, and work it left running in the box: nothing is merged or closed while files change. -->
-			<div data-working-bar={container.status} data-working-agent={container.agentState}>
-				<SpecActionBar flat state="working" stepText={barText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped, back to draft")} />
+			<div class={foot && !failure ? "border-t border-line" : undefined} data-working-bar={container.status} data-working-agent={container.agentState}>
+				<SpecActionBar flat state="working" stepText={barText} {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "ready" ? "Stopped, back to draft" : "Stopped")} />
 			</div>
 		{:else if container.agentState === "awaiting_input" && (container.status === "ready" || container.status === "done")}
 			<SpecActionBar flat state="needs-input" {busy} onstop={() => void act(() => containers.stop(container.id), container.status === "done" ? "Stopped" : "Stopped, back to draft")} />

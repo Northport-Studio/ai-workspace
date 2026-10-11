@@ -98,7 +98,7 @@ Flows, cron monitors, environments, insights and alerts ported from Internalize 
 - File bodies (`bodyType: file`) and multipart uploads in steps; Internalize stored them in R2.
 - Runner-provided environments (values that live only on the runner, `runner_provided` in Internalize), multi-region runs, SLOs and burn rates, OpenAPI contract drift, escalation policies and on-call: out of scope for the first round.
 - Insight sources other than PostgreSQL, time-range pickers on time-series cards, and a card refined by a follow-up question (Internalize's refinement prompt).
-- Draft monitors in the web app (the Draft monitors dialog, draft blocks and "Needs you", the one Monitors list, linked files and their notice; `apps/web/src/lib/monitors/`): "Ask the agent to check" gives the monitor itself as context of the message (`monitorIds` on `SendChatBody`, a chip "Flow: Sign in"), at most 10 monitors a message; a fork of a chat (`/fork`) and a block's own chat do not take them. An opened draft is a dialog, not a panel beside the board. The Monitors list has no search by name. A flow that names variables but has no environment gets the workspace's first live environment (or a new "production") when its values are saved under "Needs you".
+- Draft monitors in the web app (the Set up monitors dialog, draft blocks and "Needs you", the one Monitors list, linked files and their notice; `apps/web/src/lib/monitors/`): "Ask the agent to check" gives the monitor itself as context of the message (`monitorIds` on `SendChatBody`, a chip "Flow: Sign in"), at most 10 monitors a message; a fork of a chat (`/fork`) and a block's own chat do not take them. An opened draft is a dialog, not a panel beside the board. The Monitors list has no search by name. "Set up monitors" tells the agent what the workspace already has (at most 40 of a kind, by name, steps or schedule, variable names and linked files) and asks it to leave that out; nothing checks afterwards that a draft does not repeat one, and the dialog counts what a repository has only by linked files, so a monitor made by hand without one is not counted there. A flow that names variables but has no environment gets the workspace's first live environment (or a new "production") when its values are saved under "Needs you".
 - A monitor of a workspace whose runner moved keeps its history; runs recorded while the runner was offline are inconclusive, never retried later.
 - The rate limiter for pings and webhooks records each one in `auth_attempt`: fine for a few hundred pings a minute, a sliding window in memory (per process) would scale further.
 - **Canvas connectors set a flow's environment from the browser:** a new connector from an environment block to a flow block is turned into `PATCH environmentId` by a browser that has the board open (`apps/web/src/lib/canvas/monitor-blocks.svelte.ts`). An agent's `yard-canvas connect` while nobody has the board open changes nothing until someone opens it and the connector is new to them; the runner cannot call the API. Applying it on the API side (the runner reporting edge changes over the link) would make it independent of browsers.
@@ -165,7 +165,7 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 The sidebar of places, Home with the request field, the context picker, investigations, the spec and project pages with their chat, Monitors with the environment editor, Insights with field access, and the Apps page are built (docs/design/screens.md, docs/public/features/). Still open:
 
 - The board's request field lies over the bottom of the board while blocks are selected: a selected block that sits low has its own buttons under the field until the board is panned or the selection is cleared. Bringing the selection up by itself must not move the board under a drag.
-- `data-project-drop` (dropping blocks on a project's sidebar row) is unreachable now that projects are rows of the Projects page only: remove it, or make the Projects page a drop target.
+- `data-project-drop` (dropping blocks on a project's sidebar row) is reachable only with the sidebar's projects level open beside a board (the arrow on the Projects row), and no journey covers it there: cover it, or remove it.
 - The spec page lists nothing the project made while in review (prototypes, monitors); closing still asks about its unmerged monitors.
 - Investigations: an investigation whose turn was cut off by an API restart stays "running" (the bar reads "Investigating") until the resumed turn ends; nothing marks it as interrupted meanwhile. A turn that ends with a question to the person also leaves it "running", with no word of its own in the bar. `blocksPosted` counts every block on the tab, the repository blocks included.
 - The request field, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the field do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
@@ -211,6 +211,23 @@ The sidebar of places, Home with the request field, the context picker, investig
   the gallery picks single screens as chat context.
 - **A prototype in a project** shows Working only while comments wait for a round; the first round there has no
   placeholder block (the project's chat shows the work).
+
+### A workspace's feedback, the rest
+
+- **New entries while the page is open.** The inbox is read when the page opens and after each action; an entry
+  that arrives meanwhile shows after a reload. It needs a workspace event on `addEntry`, and a count on the
+  sidebar's Feedback entry.
+- **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
+- **From an entry to work.** "Make a project from this" and "Put on the board" for an entry, and entries as chat
+  context for the workspace agent.
+- **Search, and a filter by source, kind and state.** The list shows the newest 500.
+- **More than one form per workspace, and fields of your own** (a choice, a rating, a file). One form with fixed
+  fields today.
+- **Sending from a browser on another site.** `POST /v1/feedback-forms/<address>` is refused with an `Origin`
+  that is not the web app's; an embeddable widget needs allowed origins per form.
+- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
+- **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
+  inbox, and after a disconnect the two no longer follow each other.
 
 ## From the product owner, 2026-10-04
 
@@ -597,6 +614,11 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-11 — a workspace's feedback
+
+- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: open a workspace's Feedback page, choose **Connect** next to "Yard's in-app feedback" and confirm; the toast says how many were brought along and they are in the inbox labelled "Yard app". Send one with the Feedback button: it is in both. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. `/admin/feedback` names the workspace with a link. Covered by `feedback-inbox.test.ts` on the API; the page's row is only captured with demo answers (`bun run capture --stack --target workspace-feedback`).
+- **The hosted form on a deployed API.** Open a published form's link on a phone and in dark mode, send with an invalid email address (the form comes back with what was typed), then send eleven times from one address: the eleventh says "Too many messages from here". Behind a proxy, check the limit counts the visitor's address, not the proxy's.
 
 ### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure
 

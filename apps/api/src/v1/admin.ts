@@ -6,6 +6,7 @@ import type { App } from "../app.ts";
 import { agentUsage, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, session, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
+import { followFeedback } from "../lib/feedback-inbox.ts";
 import { adminTestEmail, approvedEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { isInstanceAdmin, requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
@@ -231,6 +232,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			.where(eq(feedback.id, id))
 			.returning({ id: feedback.id, status: feedback.status, archivedAt: feedback.archivedAt });
 		if (!row) throw notFound("not_found");
+		await followFeedback(deps, id, { ...(status ? { status } : {}), ...(archived !== undefined ? { archivedAt: row.archivedAt } : {}) });
 		if (status) await audit(deps, c, { actorId: auth.user.id, action: "feedback.status", targetKind: "feedback", targetId: id, payload: { status } });
 		if (archived !== undefined) await audit(deps, c, { actorId: auth.user.id, action: archived ? "feedback.archive" : "feedback.unarchive", targetKind: "feedback", targetId: id });
 		return c.json({ ...row, archivedAt: row.archivedAt?.toISOString() ?? null }, 200);

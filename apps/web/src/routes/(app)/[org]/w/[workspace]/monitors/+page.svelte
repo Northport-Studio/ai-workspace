@@ -3,7 +3,9 @@
 	 * Monitors: the checks that run on the runner against any address, in two columns from 1150px. At the left the
 	 * ways to add one, the one line about drafts, the list of checks (a failing flow unfolds to its steps) and, folded
 	 * at the foot, alerts, status pages and incidents. At the right the environment editor (under the checks when the
-	 * window is narrower). Drafts are made on boards and in projects; "Review drafts" lists where they wait.
+	 * window is narrower). Drafts are made on boards and in projects; "Review drafts" lists where they wait. The header
+	 * has the two ways in: "New monitor" writes one by hand or from a file, live at once, and "Set up monitors" has the
+	 * agent draft them from the repositories (the same dialog the boards have).
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -129,7 +131,8 @@
 
 	// ── Actions ─────────────────────────────────────────────────────────
 	let busy = $state<string | null>(null);
-	let addAnchor = $state<HTMLElement | null>(null);
+	/** "New monitor" is open: the ways a check is written without the agent. */
+	let newAnchor = $state<HTMLElement | null>(null);
 
 	/** The three ways a check can be written. */
 	const WAYS = [
@@ -194,7 +197,10 @@
 					<p class="m-0 text-body text-fg-muted" data-monitors-lead>{lead}</p>
 				</div>
 				{#if canEdit}
-					<span class="flex flex-none" data-add-check><Button variant="primary" size="lg" onclick={(event) => (addAnchor = addAnchor ? null : (event.currentTarget as HTMLElement))}>Add check</Button></span>
+					<span class="flex flex-none flex-wrap items-center gap-2">
+						<span class="flex flex-none" data-add-check><Button variant="secondary" size="lg" onclick={(event) => (newAnchor = newAnchor ? null : (event.currentTarget as HTMLElement))}><Icon name="plus" size={16} />New monitor</Button></span>
+						<span class="flex flex-none" data-setup-monitors><Button variant="primary" size="lg" onclick={() => monitorUi.draftMonitors()}>Set up monitors</Button></span>
+					</span>
 				{/if}
 			</header>
 			{#if canEdit}
@@ -223,7 +229,7 @@
 
 				{#if nothing}
 					<EmptyState title="No checks yet" size="page">
-						<span data-monitors-state="empty">A health check asks one address and expects an answer, an API flow makes several requests in a row, and a cron monitor waits for a job to report. Write one by hand, read one from an OpenAPI file, or have the agent draft some from a repository: a draft does not run until you turn it on.</span>
+						<span data-monitors-state="empty">A health check asks one address and expects an answer, an API flow makes several requests in a row, and a cron monitor waits for a job to report. "New monitor" writes one by hand or reads one from an OpenAPI file. "Set up monitors" has the agent draft some from your repositories onto a board for you to review: a draft does not run until you turn it on.</span>
 					</EmptyState>
 				{/if}
 
@@ -251,7 +257,7 @@
 										{/snippet}
 									</MonitorRow>
 								{:else}
-									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts on a board. "Written from a repository" has the agent draft some.</p>
+									<p class="m-0 px-3 py-3 text-small text-fg-muted" data-monitors-none="drafts">No drafts on a board. "Set up monitors" has the agent draft some from your repositories.</p>
 								{/each}
 							</ListSection>
 							<ListSection label="Waiting in projects" count={waiting?.projects.reduce((sum, row) => sum + row.count, 0) ?? 0} open={!foldedDrafts.has("projects")} ontoggle={() => foldDrafts("projects")} data={{ "data-monitors-group": "projects" }}>
@@ -351,10 +357,10 @@
 </div>
 </div>
 
-{#if addAnchor}
-	<Menu anchor={addAnchor} placement="bottom-end" width={260} label="Add check" onclose={() => (addAnchor = null)}>
-		{#each WAYS as way (way.id)}
-			<MenuItem onselect={() => ((addAnchor = null), way.run())}>{#snippet leading()}<Icon name={way.icon} size={16} class="text-fg-muted" />{/snippet}<span data-add-check-way={way.id}>{way.menu}</span></MenuItem>
+{#if newAnchor}
+	<Menu anchor={newAnchor} placement="bottom-end" width={260} label="New monitor" onclose={() => (newAnchor = null)}>
+		{#each WAYS.filter((way) => way.id !== "repository") as way (way.id)}
+			<MenuItem onselect={() => ((newAnchor = null), way.run())}>{#snippet leading()}<Icon name={way.icon} size={16} class="text-fg-muted" />{/snippet}<span data-add-check-way={way.id}>{way.menu}</span></MenuItem>
 		{/each}
 	</Menu>
 {/if}

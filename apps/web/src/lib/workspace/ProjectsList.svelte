@@ -1,8 +1,9 @@
 <script lang="ts">
 	/*
 	 * Every open project of the workspace, grouped by what it needs, with the merge queue and the done ones under
-	 * them: the body of the Projects page. ⌘/Ctrl- and Shift-click select several; with Done ones among them, a bar
-	 * queues them for merge.
+	 * them: the body of the Projects page, and the projects level of the sidebar (`in="sidebar"`: headings with their
+	 * counts as the sidebar has them, no search field). ⌘/Ctrl- and Shift-click select several; with Done ones among
+	 * them, a bar queues them for merge.
 	 */
 	import { Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
@@ -16,9 +17,12 @@
 
 	interface Props {
 		session: WorkspaceSession;
+		/** Where it is shown: the Projects `page`, or the `sidebar`'s projects level. */
+		in?: "page" | "sidebar";
 	}
 
-	let { session }: Props = $props();
+	let { session, in: where = "page" }: Props = $props();
+	const sidebar = $derived(where === "sidebar");
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containers);
@@ -143,8 +147,8 @@
 	const FOLD = "flex min-h-9 w-full flex-none items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-body text-fg hover:bg-surface-hover max-sm:min-h-11";
 </script>
 
-<div class="flex flex-col gap-3" data-projects-list>
-	{#if containers.length > 3}
+<div class={["flex flex-col", sidebar ? "gap-0.5" : "gap-3"]} {...{ [sidebar ? "data-nav-projects" : "data-projects-list"]: "" }}>
+	{#if containers.length > 3 && !sidebar}
 		<label data-field="box" class="mb-1 flex h-9 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-2.5 max-sm:h-11">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
 			<span class="sr-only">Find a project</span>
@@ -152,14 +156,18 @@
 		</label>
 	{/if}
 	{#each groups as entry (entry.group)}
-		<section class="flex flex-col gap-1" aria-labelledby="projects-{entry.group}" data-project-group={entry.group}>
-			<h3 id="projects-{entry.group}" class="m-0 px-2 pt-1 text-small font-normal text-fg-muted">{GROUP_HEADING[entry.group]}</h3>
+		<section class="flex flex-none flex-col gap-1" aria-labelledby="{where}-projects-{entry.group}" data-project-group={entry.group}>
+			{#if sidebar}
+				<h3 id="{where}-projects-{entry.group}" class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">{GROUP_HEADING[entry.group]}<span class="font-normal" data-nav-count>{entry.items.length}</span></h3>
+			{:else}
+				<h3 id="{where}-projects-{entry.group}" class="m-0 px-2 pt-1 text-small font-normal text-fg-muted">{GROUP_HEADING[entry.group]}</h3>
+			{/if}
 			{#each entry.items as container (container.id)}
 				{@const progress = containerProgress(container)}
 				{@const caption = workingCaption(container)}
 				{@const starts = canEdit ? startLabel(container) : null}
 				{@const busy = !!store?.isBusy(container.id)}
-				<div class="flex flex-none flex-col" data-container-row={container.slug} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+				<div class="flex flex-none flex-col" {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
 					<SidebarContainerRow
 						title={container.title}
 						status={container.status}
@@ -179,7 +187,7 @@
 						queue={queueCaption(container)}
 						dropId={container.id}
 						onselect={(event) => rowClick(container, event)}
-						onstop={canEdit && container.status === "ready" && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
+						onstop={canEdit && (container.status === "ready" || container.status === "draft") && (container.agentState === "running" || container.agentState === "background") ? () => void stop(container) : undefined}
 						onstart={starts ? () => void start(container) : undefined}
 						startLabel={starts ?? undefined}
 						onclose={canEdit ? () => session.closeContainer(container.id, container.slug) : undefined}
@@ -193,7 +201,7 @@
 			{/each}
 		</section>
 	{:else}
-		<p class="m-0 rounded-panel border border-dashed border-line-strong p-3 text-small text-fg-muted" data-projects-empty>
+		<p class={["m-0 rounded-panel border border-dashed border-line-strong p-3 text-small text-fg-muted", sidebar && "mt-2"]} data-projects-empty>
 			{containers.length ? "No project matches." : "No open project. Say what you want on Home, or select blocks on a board, and a project starts from it."}
 		</p>
 	{/each}
@@ -201,7 +209,7 @@
 	{#if picked.length > 0}
 		{@const notDone = picked.filter((container) => container.status !== "done").length}
 		<!-- What can be done with the selected rows: for now, queue them for merge. -->
-		<div class="flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2" data-selection-bar={picked.length}>
+		<div class={["flex flex-none flex-col gap-2 rounded-panel border border-line-strong bg-surface px-3 py-2", sidebar && "mt-3"]} data-selection-bar={picked.length}>
 			<div class="flex items-center gap-2">
 				<span class="min-w-0 flex-1 truncate text-small text-fg">{picked.length} selected</span>
 				<button type="button" class="min-h-8 rounded-control border-none bg-transparent px-2 text-small text-fg hover:bg-surface-hover" data-selection-clear onclick={() => selection.clear()}>Clear</button>
@@ -217,7 +225,7 @@
 
 	{#if inQueue.length > 0}
 		<!-- The workspace's merge queue, folded: how many it holds and the switch that stops it; unfolded, what waits in it. -->
-		<div class="flex flex-none flex-col" data-merge-queue-strip={queuePaused ? "paused" : "running"}>
+		<div class={["flex flex-none flex-col", sidebar && "mt-3"]} data-merge-queue-strip={queuePaused ? "paused" : "running"}>
 			<div class="flex items-center gap-1">
 				<button type="button" class={FOLD} aria-expanded={queueOpen} data-merge-queue-fold onclick={() => (queueOpen = !queueOpen)}>
 					<Icon name={queueOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
@@ -243,7 +251,7 @@
 
 	{#if closed.length > 0}
 		<!-- Finished and closed projects, folded: "Done, 12". -->
-		<div class="flex flex-none flex-col" data-sidebar-section="closed" data-open={closedOpen ? "true" : "false"}>
+		<div class={["flex flex-none flex-col", sidebar && inQueue.length === 0 && "mt-3"]} data-sidebar-section="closed" data-open={closedOpen ? "true" : "false"}>
 			<button type="button" class={FOLD} aria-expanded={closedOpen} data-closed-section={closedOpen ? "open" : "folded"} data-closed-count={closed.length} onclick={toggleClosed}>
 				<Icon name={closedOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate">Done</span>

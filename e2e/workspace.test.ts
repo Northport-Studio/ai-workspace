@@ -511,7 +511,7 @@ describe("the workspace frame", () => {
 				await page.reload({ waitUntil: "domcontentloaded" });
 				await rail.waitFor(T);
 				// The rail has Home, a board and the work places, each an icon, and the foot's rows; no project is in it.
-				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "board", "projects", "monitors", "insights", "apps"]);
+				expect(await rail.locator("[data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home", "board", "projects", "monitors", "insights", "apps", "feedback"]);
 				expect(await rail.locator("[data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await rail.locator("[data-rail-project], [data-container-row]").count()).toBe(0);
 				// Files is not a place of the sidebar: nothing in the rail is marked there. Monitors is, and is marked.

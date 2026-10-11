@@ -66,6 +66,7 @@ answers a question on a board tab.
   [sharing and roles](features/sharing-and-roles.md),
   [comments](features/comments.md), [API keys](features/api-keys.md),
   [storage](features/storage.md), [feedback](features/feedback.md),
+  [a workspace's feedback](features/feedback-inbox.md),
   [investigations](features/investigations.md),
   [prototypes](features/prototypes.md), [monitors](features/monitors.md),
   [stats and Insights](features/stats.md) and [apps](features/apps.md).

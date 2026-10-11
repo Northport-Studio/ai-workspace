@@ -1,0 +1,61 @@
+import type { FeedbackContext } from "@yard/shared/contract";
+import { boolean, index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { createdAt, id, ts, updatedAt } from "./_columns.ts";
+import { feedback } from "./agent.ts";
+import { user } from "./auth.ts";
+import { org } from "./org.ts";
+import { workspace } from "./workspace.ts";
+
+/**
+ * A workspace's feedback (docs/public/features/feedback-inbox.md): its hosted form, and the entries that arrive
+ * through the form, the API and, when an instance admin connects it, Yard's own in-app feedback (`feedback`).
+ */
+
+export const feedbackForm = pgTable("feedback_form", {
+	id: id("fbf"),
+	orgId: text("org_id")
+		.notNull()
+		.references(() => org.id, { onDelete: "cascade" }),
+	/** One form per workspace. */
+	workspaceId: text("workspace_id")
+		.notNull()
+		.unique()
+		.references(() => workspace.id, { onDelete: "cascade" }),
+	/** Unique across the instance: the form lives at `/feedback/<slug>`. */
+	slug: text("slug").notNull().unique(),
+	title: text("title").notNull(),
+	description: text("description"),
+	published: boolean("published").notNull().default(false),
+	emailField: text("email_field", { enum: ["off", "optional", "required"] }).notNull().default("optional"),
+	createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+	createdAt: createdAt(),
+	updatedAt: updatedAt(),
+});
+
+export const feedbackEntry = pgTable(
+	"feedback_entry",
+	{
+		id: id("fbe"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		source: text("source", { enum: ["form", "api", "yard"] }).notNull(),
+		kind: text("kind", { enum: ["feature", "bug", "other"] }).notNull(),
+		title: text("title").notNull(),
+		body: text("body").notNull(),
+		/** As the sender gave them; for in-app feedback, the account's. */
+		authorName: text("author_name"),
+		authorEmail: text("author_email"),
+		page: text("page"),
+		status: text("status", { enum: ["new", "seen", "done"] }).notNull().default("new"),
+		archivedAt: ts("archived_at"),
+		/** The in-app feedback this entry mirrors (`source: yard`); status and archiving are kept the same on both. */
+		feedbackId: text("feedback_id").references(() => feedback.id, { onDelete: "set null" }),
+		context: jsonb("context").$type<FeedbackContext>(),
+		createdAt: createdAt(),
+	},
+	(t) => [index("feedback_entry_workspace_idx").on(t.workspaceId, t.createdAt), uniqueIndex("feedback_entry_mirror_idx").on(t.workspaceId, t.feedbackId)],
+);

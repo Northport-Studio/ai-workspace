@@ -4,7 +4,7 @@ import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 /**
  * What a project needs, the same in the Projects menu, the projects sidebar and the home page's "Needs you":
  * the agent asked something (`needs_you`), the work is done and waits for a review and a push (`review`), the
- * agent is at it (`running`), or it is a draft or stopped (`drafts`).
+ * agent is at it (`running`, at whatever stage the project is), or it is a draft or stopped with no agent at work (`drafts`).
  */
 export type ProjectGroup = "needs_you" | "review" | "running" | "drafts";
 

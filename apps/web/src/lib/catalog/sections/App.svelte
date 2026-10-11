@@ -148,6 +148,8 @@
 		["creating", "running", true],
 		["creating", "error", false],
 		["draft", "idle", false],
+		["draft", "running", false],
+		["draft", "background", false],
 		["ready", "running", false],
 		["ready", "awaiting_input", false],
 		["ready", "error", false],

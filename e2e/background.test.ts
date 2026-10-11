@@ -6,7 +6,8 @@ import { journey, openCanvas, setRole, showProjects } from "./helpers.ts";
 /**
  * Background work: the agent ends its turn with commands still running in the project's container. The project
  * reads "Working in background" (its row on the Projects page, its header and its page's working bar, with the command), the chat lists each command with a
- * Stop button, and once the last one ends the agent resumes by itself and the project moves on to Done.
+ * Stop button, and once the last one ends the agent resumes by itself and the project moves on to Done. A project stopped
+ * back to draft follows its agent too: Working while a turn runs in it, Draft when none does.
  */
 let e2e: E2E;
 let alex: Page;
@@ -103,6 +104,45 @@ describe("background work", () => {
 			expect(await alex.locator("[data-view='container'] [data-working-bar]").count()).toBe(0);
 		}),
 		90_000,
+	);
+
+	test(
+		"a project stopped back to draft reads Working while its agent runs again, is listed under Running, and Stop ends that turn",
+		journey("background", () => [alex], async () => {
+			const made = await e2e.api<{ id: string; slug: string }>("alex", `/v1/workspaces/${workspaceId}/containers`, {
+				json: { title: "Stopped suite", flow: "direct", instructions: "Stopped suite\n@@todo Start the suite\n@@todo Read the result\n@@step 1\n@@bg sleep 90.5\n@@say The suite runs in the background.", blockIds: [], repos: [] },
+			});
+			const state = () => e2e.api<{ status: string; agentState: string; chatId: string }>("alex", `/v1/containers/${made.id}`);
+			await until("the project works in the background", state, (c) => c.status === "ready" && c.agentState === "background");
+			await e2e.api("alex", `/v1/containers/${made.id}/stop`, { method: "POST" });
+			const draft = await until("the project is back to draft", state, (c) => c.status === "draft" && c.agentState === "idle");
+			await showProjects(alex);
+			const row = rowOf(alex, made.slug);
+			await alex.locator(`[data-view='projects'] [data-project-group='drafts'] [data-container-row='${made.slug}']`).waitFor(T);
+			expect(await row.locator("[data-status-label]").innerText()).toBe("Draft");
+
+			// A message in the draft is a chat turn: the stage stays Draft, what the project reads follows the agent.
+			await e2e.api("alex", `/v1/chats/${draft.chatId}/messages`, { json: { text: "@@sleep 60000\n@@say Back at it.", provider: "fake" } });
+			await until("the agent runs in the draft", state, (c) => c.status === "draft" && c.agentState === "running");
+			await alex.locator(`[data-view='projects'] [data-project-group='running'] [data-container-row='${made.slug}']`).waitFor(T);
+			expect(await row.locator("[data-status-label]").innerText()).toBe("Working");
+
+			await row.locator("button").first().click();
+			await alex.locator("[data-view='container'][data-container-status='draft'] [data-status-pill='working']").waitFor(T);
+			// A started project's next step is in the strip under the stage line.
+			const pane = alex.locator("[data-project-next]");
+			const bar = pane.locator("[data-working-bar='draft'][data-working-agent='running']");
+			await bar.waitFor(T);
+			// Nothing is started or discarded under a running agent.
+			for (const name of ["Start work", "Discard"]) expect(await pane.getByRole("button", { name }).count()).toBe(0);
+
+			await bar.getByRole("button", { name: "Stop" }).click();
+			await until("the turn is stopped and the project is a draft again", state, (c) => c.status === "draft" && c.agentState === "idle");
+			await alex.locator("[data-view='container'] [data-status-pill='draft']").waitFor(T);
+			await pane.getByRole("button", { name: "Start work" }).waitFor(T);
+			expect(await pane.locator("[data-working-bar]").count()).toBe(0);
+		}),
+		120_000,
 	);
 
 	test(
