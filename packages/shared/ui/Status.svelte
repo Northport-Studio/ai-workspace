@@ -51,6 +51,7 @@
 		{title}
 		data-status={tone}
 	>
-		<Icon name={icon ?? ICON[tone]} size={14} />{label}
+		<!-- The word is cut with an ellipsis only where a caller lets the status shrink (`min-w-0 shrink`). -->
+		<Icon name={icon ?? ICON[tone]} size={14} class="flex-none" /><span class="min-w-0 truncate">{label}</span>
 	</span>
 {/if}

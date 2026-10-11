@@ -95,8 +95,8 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 	{ fill: ["[data-board-request] [data-request-text]", text] },
 	{ click: "[data-board-request] [data-request-submit] button" },
 ];
-/** The Projects page, from anywhere in the workspace: its row in the sidebar (or its rail), on a phone the bottom bar. */
-const TO_PROJECTS: Steps = [{ click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible, [data-place-bar] [data-place='projects']:visible" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
+/** The Projects page, from anywhere in the workspace: its icon in the sidebar's rail, in the open sidebar its row and then the heading of the level that opens, on a phone the bottom bar. */
+const TO_PROJECTS: Steps = [{ click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible, [data-place-bar] [data-place='projects']:visible" }, { clickIfVisible: "[data-sidebar='left'] [data-sidebar-section='level'] [data-sidebar-nav='projects']" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
 /** The selection's "More" on a board (Pin, Frame, Show on sheet, Draft monitors), then "Pin" in it while the selection is not pinned yet. */
 const PIN_SELECTION: Steps = [{ clickIfVisible: "[data-selection-more]:visible >> nth=0" }, { clickIfVisible: "[role='menu'] [data-selection-action='pin']:text-is('Pin')" }, { press: "Escape" }];
 

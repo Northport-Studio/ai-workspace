@@ -10,6 +10,8 @@
 	let navNote = $state("nothing yet");
 	/** The level the third sidebar shows: the projects, until Back. */
 	let navLevel = $state<string | null>("projects");
+	/** The width the second sidebar was dragged to. */
+	let navWidth = $state(232);
 	let boardNames = $state<Record<string, string>>({ dev: "Dev", stats: "Stats", support: "Support threads" });
 	let boardIcons = $state<Record<string, BoardIcon>>({ stats: "activity", support: "chat" });
 	const places = $derived<NavPlace[]>([{ id: "home", label: "Home", icon: "home", href: "#home", current: current === "home" }]);
@@ -115,11 +117,11 @@
 
 <Demo
 	name="WorkspaceNav"
-	note="the one sidebar of a workspace (the third one is one level in, from the arrow on the Projects row: Back, the place's name, then its projects): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Delete; never Delete on the first), each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
+	note="the one sidebar of a workspace (the second one is one level in, from the Projects row: Back, the place's name as a link to its page, then its projects; its right edge is dragged to resize it, and the rows wrap where it is narrow): Home, the boards with + and a menu on each row (Rename, Change icon, Move, Delete; never Delete on the first), each board with the icon picked for it from a fixed set, and an open investigation under its board, then Projects, Monitors, Insights and Apps with a count or a few words, the open tab's blocks as a tree, and at the foot Repositories, People, Settings and the runner's state; collapsed it is a rail of icons; last: {navNote}"
 	surface="deep"
 >
 	{#snippet children(theme)}
-		<div class="flex h-[640px] items-stretch gap-6">
+		<div class="flex h-[760px] items-stretch gap-6">
 			<div class="flex border border-line">
 				<WorkspaceNav
 					open={navOpen}
@@ -144,7 +146,7 @@
 				/>
 			</div>
 			<div class="flex border border-line">
-				<WorkspaceNav open {places} {boards} {work} {foot} runner={{ label: "Runner connected", tone: "ok" }} onnavigate={(href) => (current = href.slice(1))} level={navLevel} onlevel={(id) => (navLevel = id)} nested={projectRows} ontoggle={() => {}} />
+				<WorkspaceNav open {places} {boards} {work} {foot} runner={{ label: "Runner connected", tone: "ok" }} onnavigate={(href) => (current = href.slice(1))} level={navLevel} onlevel={(id) => (navLevel = id)} nested={projectRows} ontoggle={() => {}} width={navWidth} resize={{ min: 200, max: 480, onresize: (width) => (navWidth = width), onend: () => (navNote = `width ${navWidth}`), onreset: () => (navWidth = 232) }} />
 			</div>
 			<div class="flex border border-line">
 				<WorkspaceNav open={false} {places} {boards} {work} {foot} runner={{ label: "Runner offline", tone: "danger" }} onnavigate={(href) => (current = href.slice(1))} ontoggle={() => {}} />
@@ -159,6 +161,8 @@
 		<SidebarContainerRow title="Merge queue API rate limit" status="ready" agentState="awaiting_input" additions={64} deletions={12} active={false} progress={{ done: 3, total: 7, source: "file" }} blocked caption="Which limit applies per organisation?" onselect={() => (navNote = "project")} />
 		<h3 class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">Running<span class="font-normal">1</span></h3>
 		<SidebarContainerRow title="Rework the docked chat panel" status="ready" agentState="running" additions={212} deletions={87} active progress={{ done: 4, total: 9, source: "file" }} caption="Resize handle and stored width" onselect={() => (navNote = "project")} />
+		<h3 class="m-0 flex min-h-8 items-baseline gap-2 px-2 pt-3 text-small font-semibold text-fg-muted">Ready for review<span class="font-normal">1</span></h3>
+		<SidebarContainerRow title="Bulk select in the asset library" status="done" agentState="running" additions={1284} deletions={356} active={false} progress={{ done: 9, total: 10, source: "criteria" }} queue={{ label: "Resolving conflicts", tone: "warn" }} caption="Merging main into the branch" onselect={() => (navNote = "project")} />
 	</div>
 {/snippet}
 

@@ -108,7 +108,14 @@ left, the page, the chat, and the footer.
   "Runner connected" or "Runner offline". The open place is filled and
   `aria-current`. Collapsed it is a rail of icons (⌘B); under 900px it is a
   drawer.
-- The Projects row ends in an arrow ("Show the projects"). It opens the
+- The open sidebar is 232px wide and resized by its right edge, from 200px
+  to 480px and never more than a third of the row: drag it, or focus it and
+  use the arrow keys; a double click or Home gives the default back. The
+  width is kept per browser, like the chat's. Nothing in it scrolls
+  sideways: a project card's count and lines changed, and its merge queue
+  state, go on a line of their own where the card is narrow.
+- The Projects row ends in an arrow and, in the open sidebar, does not go
+  to the Projects page: the whole row ("Show the projects") opens the
   sidebar's second level in place of the places: a Back button ("Back to
   the workspace"), "Projects" as a link to the Projects page, then the
   projects as cards under "Needs you", "Ready for review", "Running" and

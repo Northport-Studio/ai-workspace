@@ -239,7 +239,7 @@ export async function toFirstBoard(page: Page): Promise<void> {
  * done ones are listed (rows `[data-container-row]`). It is a page of its own now, so this leaves the page it was called on.
  * `"boards"`: the sidebar with its boards, opened where it is a rail (a new browser starts with it collapsed; the
  * choice is kept per browser), the drawer from the top bar on a narrow window, the Boards list of a phone's bottom bar.
- * A sidebar that lists the projects (after its arrow, or after a project was opened) goes back to its places.
+ * A sidebar that lists the projects (after its Projects row, or after a project was opened) goes back to its places.
  */
 export async function showProjects(page: Page, section: "projects" | "boards" = "projects"): Promise<void> {
 	const width = page.viewportSize()?.width ?? 1440;
@@ -248,7 +248,7 @@ export async function showProjects(page: Page, section: "projects" | "boards" = 
 			if (width < 640) await page.locator("[data-place-bar] [data-place='projects']").click();
 			else {
 				if (width < 900) await showProjects(page, "boards");
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
+				await openProjectsPage(page);
 			}
 		}
 		await page.locator("[data-view='projects'] [data-projects-list]").waitFor({ timeout: 20_000 });
@@ -270,6 +270,16 @@ export async function showProjects(page: Page, section: "projects" | "boards" = 
 	if ((await panel.getAttribute("data-projects-panel")) === "rail") await panel.getByRole("button", { name: "Show the sidebar" }).click();
 	await page.locator("[data-projects-panel='open']").waitFor({ timeout: 20_000 });
 	await leaveNavLevel(page);
+}
+
+/**
+ * The Projects page from the sidebar: the rail's icon goes there; the open sidebar's row lists the projects in the
+ * sidebar instead, and the heading of that level is the link to their page.
+ */
+export async function openProjectsPage(page: Page): Promise<void> {
+	await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
+	const heading = page.locator("[data-sidebar='left'] [data-sidebar-section='level'] [data-sidebar-nav='projects']");
+	if (!(await page.locator("[data-view='projects']").count()) && (await heading.count())) await heading.click();
 }
 
 /** Back from the sidebar's projects level to its places and boards. */

@@ -5,7 +5,7 @@
 	 * the open tab's blocks follow as a tree ("On this tab"). Collapsed it is a rail of icons. It sits beside the page
 	 * on every page, so going somewhere never moves it; a narrow window has it as a drawer, and a phone opens only its
 	 * Boards from the bottom bar. A board's tabs are along the top of the board; the projects are on their own page,
-	 * and one level in from the arrow on the Projects row: Back, "Projects", then the projects as on their page.
+	 * and one level in from the Projects row: Back, "Projects", then the projects as on their page.
 	 */
 	import type { Snippet } from "svelte";
 	import { goto } from "$app/navigation";
@@ -33,6 +33,9 @@
 		/** The place on screen. */
 		place: WorkspacePlace;
 		ontoggle: (open: boolean) => void;
+		/** Beside the page: how wide it is drawn, and what dragging its right edge does. */
+		width?: number;
+		resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
 		/** Which level the sidebar shows: the places, or the projects. The layout owns it, so the drawer shows the same. */
 		level?: NavLevel;
 		/** What the Monitors row says at its right: "1 failing", else "2 waiting". */
@@ -47,7 +50,7 @@
 		header?: Snippet;
 	}
 
-	let { session, open, variant, only, base, place, ontoggle, level, monitors = null, apps, people, onpeople, header }: Props = $props();
+	let { session, open, variant, only, base, place, ontoggle, width, resize, level, monitors = null, apps, people, onpeople, header }: Props = $props();
 
 	const toggleKeys = formatKeys("Mod+B");
 	const workspace = $derived(session.workspace!);
@@ -223,6 +226,8 @@
 	onlevel={level ? (id) => level.set(id === "projects") : undefined}
 	nested={projects}
 	{ontoggle}
+	{width}
+	{resize}
 	{toggleKeys}
 	{header}
 	outline={tab && !only ? outlineSection : undefined}
