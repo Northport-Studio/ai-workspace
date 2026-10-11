@@ -1290,6 +1290,7 @@
 						"type": "string",
 						"enum": [
 							"free",
+							"team2",
 							"team5",
 							"team10",
 							"business"
@@ -1420,6 +1421,7 @@
 						"type": "string",
 						"enum": [
 							"free",
+							"team2",
 							"team5",
 							"team10",
 							"business"
@@ -1432,6 +1434,7 @@
 						],
 						"enum": [
 							"free",
+							"team2",
 							"team5",
 							"team10",
 							"business",
@@ -1494,6 +1497,7 @@
 					"plan": {
 						"type": "string",
 						"enum": [
+							"team2",
 							"team5",
 							"team10",
 							"business"
@@ -1519,6 +1523,7 @@
 						"type": "string",
 						"enum": [
 							"free",
+							"team2",
 							"team5",
 							"team10",
 							"business"

@@ -16,16 +16,16 @@ export const Billing = z
 		/** People who can edit (owners, admins and members) and how many the plan includes (null: no limit). */
 		seats: z.object({ used: z.number().int(), included: z.number().int().nullable() }),
 		editors: z.array(Person),
-		/** Read-only members: free on every plan, never counted. */
+		/** Read-only members: free and never counted on a team plan; Solo has none, so any here put it over its plan. */
 		viewers: z.array(Person),
 		pendingInvites: z.number().int(),
-		/** More editors than the plan includes: everyone but `keeper` is read-only until a plan fits. */
+		/** More editors than the plan includes, or viewers on Solo: everyone but `keeper` is read-only until a plan fits. */
 		overSeats: z.boolean(),
 		/** Who keeps full access while the org is over seats: its oldest owner. */
 		keeper: z.object({ userId: z.string(), name: z.string() }).nullable(),
 		/** The caller is read-only because of seats (not because they are a viewer). */
 		readOnly: z.boolean(),
-		/** The smallest plan for the editors there are now. */
+		/** The smallest plan for the editors and viewers there are now. */
 		fits: PlanId,
 		/** The smallest plan with room for one more editor, when this one is full; null while there is room. */
 		upgradeTo: PlanId.nullable(),

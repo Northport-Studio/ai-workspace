@@ -68,8 +68,8 @@ human-readable `error` and a stable `code`, for example
 
 - `401`: not signed in, or the key is unknown, revoked or expired.
 - `402`: `plan_required`, the organization's plan has no room for this: a
-  new editor, or a change by someone who is read-only while the organization
-  is over its seats. The body names the plan that fits in `plan`
+  new editor, a viewer on Solo, or a change by someone who is read-only
+  while the organization is over its seats. The body names the plan that fits in `plan`
   ([Plans and billing](features/billing.md)).
 - `403`: signed in, but not allowed (a missing scope, a role too low).
 - `404`: not found, also when something exists in an organization you

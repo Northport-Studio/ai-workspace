@@ -88,6 +88,8 @@ const EnvSchema = z.object({
 	/** The signing secret of the `/v1/webhooks/stripe` endpoint (`whsec_…`). */
 	STRIPE_WEBHOOK_SECRET: optional,
 	/** Stripe price ids per plan and interval; the euro amounts live in packages/shared/src/plans.ts. */
+	STRIPE_PRICE_TEAM2_MONTH: optional,
+	STRIPE_PRICE_TEAM2_YEAR: optional,
 	STRIPE_PRICE_TEAM5_MONTH: optional,
 	STRIPE_PRICE_TEAM5_YEAR: optional,
 	STRIPE_PRICE_TEAM10_MONTH: optional,
