@@ -66,7 +66,9 @@ export class BlockChats {
 
 	async state(row: ChatRow, status: ChatStatus = row.status): Promise<BlockChatState> {
 		const working = !row.closedAt && (status === "running" || (await this.chats.working(row)));
-		return { blockId: row.blockId!, sheetId: row.sheetId, chatId: row.id, title: row.blockTitle, status, working, caption: working ? this.caption(row.id) : null };
+		// A question nobody answered yet: the block says so, since its chat is not on screen.
+		const questions = !working && !row.closedAt && status === "awaiting_input" ? await this.chats.openQuestions(row.id) : [];
+		return { blockId: row.blockId!, sheetId: row.sheetId, chatId: row.id, title: row.blockTitle, status, working, caption: working ? this.caption(row.id) : null, questions };
 	}
 
 	private async announce(row: ChatRow, status?: ChatStatus): Promise<void> {

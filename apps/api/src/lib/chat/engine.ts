@@ -466,6 +466,12 @@ export class ChatEngine {
 		return !!waiting;
 	}
 
+	/** What the agent asked in the chat's last reply, while nobody has answered it. */
+	async openQuestions(chatId: string): Promise<ChatQuestion[]> {
+		const [last] = await this.deps.db.select({ role: chatMessage.role, meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.chatId, chatId)).orderBy(desc(chatMessage.seq)).limit(1);
+		return last?.role === "agent" ? (last.meta?.questions ?? []) : [];
+	}
+
 	private readonly ensuring = new Map<string, Promise<ChatRow>>();
 
 	/** This person's chat in the workspace (`containerId` null) or a container: their newest open one, made when they have none. */

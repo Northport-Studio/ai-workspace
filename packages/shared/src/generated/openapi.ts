@@ -45524,6 +45524,13 @@ export interface components {
             status: "idle" | "running" | "awaiting_input" | "error" | "background";
             working: boolean;
             caption: string | null;
+            questions: {
+                id: string;
+                question: string;
+                /** @enum {string} */
+                type: "choice" | "multi" | "text";
+                options?: string[];
+            }[];
         };
         SendChatBody: {
             text: string;

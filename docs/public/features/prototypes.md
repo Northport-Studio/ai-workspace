@@ -5,7 +5,7 @@ description: Have the agent mock a change on your product's own pages, review th
 section: How-to
 group: Plan on the board
 order: 23
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/canvas/prototype-blocks.svelte.ts
   - apps/web/src/lib/canvas/BoardPrototypes.svelte
@@ -63,6 +63,16 @@ For the first round it:
 4. Applies the change, one screen for each state worth reviewing.
 5. Renders every screen at 1440 by 900, and at phone size when asked.
 
+### When the agent asks a question
+
+The agent may need something from you before it can go on, for example which
+of two pages you mean. It asks in the block's chat, and the block says so:
+it shows **Needs you** and the question, and its primary button is
+**Answer**. Press it and the chat opens in the chat panel with the question
+as a form. Send your answer and the block is back to **Working**. The
+opened review shows the same question with **Answer**, and a list of the
+board marks the block **Needs you**.
+
 The files are in the workspace, where [Files](files.md) shows them:
 
 ```
@@ -83,6 +93,7 @@ actions. The block has no floating bar: its actions are in its footer.
 
 There is one primary button:
 
+- **Answer** while the agent waits for an answer to a question.
 - **Refine with N comments** while a comment is open.
 - **Create spec** otherwise.
 

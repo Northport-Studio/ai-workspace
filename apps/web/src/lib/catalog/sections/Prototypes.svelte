@@ -50,7 +50,7 @@
 	const reviewed = $derived(round === 2 ? SCREENS : SCREENS.slice(0, 5).map((screen) => ({ ...screen, page: screen.page.replace("round-2", "round-1"), comments: 0, newest: undefined })));
 </script>
 
-<Demo name="PrototypeBlock" note="a prototype on a board: the gallery with open comments and Refine as its one primary button; without an open comment the primary is Create spec; a screen picked as chat context; the first round being made; a refine being made (the round stays); nothing yet; an error; loading; read-only · {note}">
+<Demo name="PrototypeBlock" note="a prototype on a board: the gallery with open comments and Refine as its one primary button; without an open comment the primary is Create spec; a screen picked as chat context; the first round being made; a refine being made (the round stays); the agent asked a question (before the first round, and before the next), with Answer as the primary button; nothing yet; an error; loading; read-only · {note}">
 	{#snippet children(theme)}
 		<div class="grid w-full gap-4">
 			<div class="w-[520px] max-w-full" data-demo="gallery">
@@ -86,6 +86,12 @@
 			<div class="w-[520px] max-w-full" data-demo="refining">
 				<PrototypeBlock title="Bulk select in the asset library" round={2} screens={TILES} folder="prototypes/bulk-select/round-2" comments={3} working={{ caption: null }} canEdit onopen={() => {}} onlog={() => {}} onstop={() => {}} onrefine={() => {}} onspec={() => {}} onstart={() => {}} />
 			</div>
+			<div class="w-[520px] max-w-full" data-demo="asking">
+				<PrototypeBlock title="Share a folder with a client" round={0} screens={[]} asking={{ questions: ["Which page should the share dialog open from: the folder list or the folder itself?"] }} request="A share dialog for folders: pick people, read-only or edit, and a link that expires." canEdit onlog={() => (note = "open its log")} onanswer={() => (note = "answer")} onretry={() => {}} />
+			</div>
+			<div class="w-[520px] max-w-full" data-demo="asking-round">
+				<PrototypeBlock title="Bulk select in the asset library" round={1} screens={FIRST} folder="prototypes/bulk-select/round-1" comments={1} asking={{ questions: ["Should Delete ask for confirmation, or offer Undo afterwards?", "Is the bar also shown on a phone?"] }} canEdit onopen={() => {}} onlog={() => {}} onanswer={() => (note = "answer")} onrefine={() => {}} onspec={() => {}} onstart={() => {}} onfolder={() => {}} />
+			</div>
 			<div class="w-[520px] max-w-full" data-demo="empty">
 				<PrototypeBlock title="Share a folder with a client" round={0} screens={[]} request="A share dialog for folders." canEdit onlog={() => {}} onretry={() => (note = "ask again")} />
 			</div>
@@ -100,7 +106,7 @@
 	{/snippet}
 </Demo>
 
-<Demo name="PrototypeReview" note="the opened prototype: the screens with their open comments, the open screen large with its page, its comments (the author edits or deletes their own), the field, and under them the comments a round was made from; the round switch shows an earlier round read-only; one column on a phone" column>
+<Demo name="PrototypeReview" note="the opened prototype: the screens with their open comments, the open screen large with its page, its comments (the author edits or deletes their own), the field, and under them the comments a round was made from; the round switch shows an earlier round read-only; one column on a phone; a round being made; the agent's question with Answer" column>
 	{#snippet children(theme)}
 		<div class="h-[640px] w-full overflow-hidden rounded-panel border border-line" data-demo="review">
 			<PrototypeReview
@@ -146,6 +152,9 @@
 			</div>
 			<div class="h-[520px] w-full overflow-hidden rounded-panel border border-line" data-demo="review-working">
 				<PrototypeReview title="Bulk select in the asset library" rounds={[2]} round={2} current={2} screens={SCREENS.slice(0, 3)} screenId="delete" comments={[{ ...OPEN[0]!, sent: true }]} history={[]} total={1} working={{ caption: "Editing round-3/delete.html" }} canEdit draft="" onround={() => {}} onscreen={() => {}} ondraft={() => {}} oncomment={() => {}} onlog={() => {}} onclose={() => {}} />
+			</div>
+			<div class="h-[520px] w-full overflow-hidden rounded-panel border border-line" data-demo="review-asking">
+				<PrototypeReview title="Bulk select in the asset library" rounds={[2]} round={2} current={2} screens={SCREENS.slice(0, 3)} screenId="delete" comments={[{ ...OPEN[0]!, sent: true }]} history={[]} total={1} asking={{ questions: ["Should Delete ask for confirmation, or offer Undo afterwards?"] }} canEdit draft="" onround={() => {}} onscreen={() => {}} ondraft={() => {}} oncomment={() => {}} onlog={() => {}} onanswer={() => (note = "answer")} onclose={() => {}} />
 			</div>
 		</div>
 	{/snippet}

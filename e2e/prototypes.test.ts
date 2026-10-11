@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { byId, journey, keepShot, openCanvas, selectionOf, TOP, WIDE } from "./helpers.ts";
+import { byId, journey, keepShot, openCanvas, selectionOf, toFirstBoard, TOP, WIDE } from "./helpers.ts";
 
 /**
  * A prototype, from a selection to a project: "Prototype" on a selected block puts a prototype block on the tab that
@@ -235,5 +235,44 @@ describe("prototypes", () => {
 			expect((await file(`${DIR}/prototype.json`, made.slug)).content).toContain('"round": 2');
 		}),
 		240_000,
+	);
+
+	test(
+		"the agent asks before the first round: the block says Needs you with the question, Answer opens its chat with the form, and the answer sets it to work again",
+		journey("prototype-question", () => [alex], async () => {
+			// "Start work" left the project open: back to the board.
+			await toFirstBoard(alex);
+			const known = await alex.locator(`${TOP}:has([data-prototype-block])`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid")));
+			await alex.locator("[aria-label='Canvas tools'] [data-tool='add']").click();
+			await alex.locator("[data-add-menu] [data-add='prototype']").click();
+			const form = alex.locator("[data-add-prototype] [data-prototype-form]");
+			await form.waitFor(T);
+			await form.locator("[data-prototype-form-what] textarea").fill("Share a folder with a client\n@@ask Which page does it start from?|The folder list|The folder itself");
+			await form.getByRole("button", { name: "Make the prototype" }).click();
+			const id = await until("the second prototype block", () => alex.locator(`${TOP}:has([data-prototype-block])`).evaluateAll((els) => els.map((el) => el.getAttribute("data-bid"))), (ids) => ids.some((bid) => !known.includes(bid)), 20_000).then((ids) => ids.find((bid) => !known.includes(bid))!);
+			const asked = byId(alex, id).locator("[data-prototype-block]");
+
+			// The question is on the block, not only in its chat: Needs you, what is asked, and Answer as the one button.
+			await until("the block asks", () => asked.getAttribute("data-prototype-state"), (s) => s === "asking", 60_000);
+			expect(await asked.innerText()).toContain("Needs you");
+			expect((await asked.locator("[data-prototype-asking] [data-prototype-question]").innerText()).trim()).toBe("Which page does it start from?");
+			expect(await asked.locator("[data-prototype-empty]").count()).toBe(0);
+			expect(await asked.locator("[data-prototype-actions] button").evaluateAll((els) => els.map((el) => (el.textContent ?? "").trim()))).toEqual(["Answer"]);
+			await keepShot(alex, "impl-prototype-asking");
+
+			// Answer: the block's chat in the chat panel, with the question as a form.
+			await asked.locator("[data-prototype-actions]").getByRole("button", { name: "Answer" }).click();
+			const card = alex.locator("[data-sidebar='right'] [data-chat-questions='open']");
+			await card.waitFor({ timeout: 20_000 });
+			expect(await card.locator("[role='radio']").count()).toBe(2);
+			await keepShot(alex, "impl-prototype-answer");
+			await card.locator("[role='radio'] >> text=The folder itself").click();
+			await card.locator("button:text-is('Submit')").click();
+			await alex.waitForSelector("[data-sidebar='right'] [data-chat-message='user'] >> text=**Which page does it start from?**", T);
+			// Answered: the block no longer asks.
+			await until("the block stops asking", () => asked.getAttribute("data-prototype-state"), (s) => s !== "asking", 30_000);
+			await until("no question left on it", () => asked.locator("[data-prototype-asking]").count(), (n) => n === 0, 30_000);
+		}),
+		180_000,
 	);
 });
