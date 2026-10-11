@@ -82,7 +82,7 @@
 			const remembered = lastTab[board.id];
 			const tab = tabs.find((sheet) => sheet.id === remembered) ?? tabs[0];
 			const manage = canEdit && board.canManage;
-			return { id: board.id, name: board.name, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id, tabs: tabs.length, canEdit: manage, canDelete: manage && !board.first };
+			return { id: board.id, name: board.name, icon: board.icon ?? undefined, href: tabHref(base, tab?.id ?? null), current: openBoard?.id === board.id, tabs: tabs.length, canEdit: manage, canDelete: manage && !board.first };
 		}),
 	);
 	let renamingBoard = $state<string | null>(null);
@@ -311,6 +311,7 @@
 	{renamingBoard}
 	onboardrenamestart={(id) => (renamingBoard = id)}
 	onboardrename={(id, name) => void renameBoard(id, name)}
+	onboardicon={(id, icon) => void sheets?.setBoardIcon(id, icon).catch((err) => session.toast(errorText(err), "error"))}
 	onboardmove={(id, by) => void sheets?.moveBoard(id, by).catch((err) => session.toast(errorText(err), "error"))}
 	onboarddelete={(id) => {
 		const board = sheets?.boards.find((b) => b.id === id);

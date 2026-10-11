@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { BoardIcon } from "../../src/contract/sheet.ts";
 	import type { IconName } from "../icons.ts";
 	import type { StatusTone } from "../Status.svelte";
 
@@ -19,11 +20,13 @@
 	export interface NavBoard {
 		id: string;
 		name: string;
+		/** Its icon, one of `BOARD_ICONS`; the board icon when left out. */
+		icon?: BoardIcon;
 		href: string;
 		current?: boolean;
 		/** Tabs it has, shown when it has more than one. */
 		tabs?: number;
-		/** Rename and move are offered in its menu. */
+		/** Rename, change icon and move are offered in its menu. */
 		canEdit?: boolean;
 		/** Delete is offered in its menu (never for the first board). */
 		canDelete?: boolean;
@@ -33,9 +36,11 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { tick } from "svelte";
+	import { BOARD_ICONS } from "../../src/contract/sheet.ts";
 	import Menu from "../controls/Menu.svelte";
 	import MenuDivider from "../controls/MenuDivider.svelte";
 	import MenuItem from "../controls/MenuItem.svelte";
+	import Popover from "../controls/Popover.svelte";
 	import Icon from "../Icon.svelte";
 	import IconButton from "../IconButton.svelte";
 
@@ -55,6 +60,8 @@
 		onboardrenamestart?: (id: string) => void;
 		/** Enter or leaving the field: the new name, or null to keep the old one. */
 		onboardrename?: (id: string, name: string | null) => void;
+		/** An icon was picked for a board in "Change icon". */
+		onboardicon?: (id: string, icon: BoardIcon) => void;
 		onboardmove?: (id: string, by: -1 | 1) => void;
 		onboarddelete?: (id: string) => void;
 		/** A place or a board was clicked without a modifier key: the host goes there (and closes a drawer). */
@@ -78,7 +85,7 @@
 		toggleKeys?: string;
 	}
 
-	let { open, variant = "beside", only, places, boards, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardmove, onboarddelete, onnavigate, projectCount, onaddproject, projects, railProjects, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
+	let { open, variant = "beside", only, places, boards, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboarddelete, onnavigate, projectCount, onaddproject, projects, railProjects, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
 	const row = $derived(roomy ? "min-h-11" : "min-h-9");
@@ -86,6 +93,12 @@
 	let menu = $state<{ id: string; anchor: HTMLElement } | null>(null);
 	const menuBoard = $derived(menu ? boards.find((board) => board.id === menu!.id) : undefined);
 	let input = $state<HTMLInputElement | null>(null);
+	/** The board whose icon is being picked; the picker hangs where its menu did. */
+	let picker = $state<{ id: string; anchor: HTMLElement } | null>(null);
+	const pickerBoard = $derived(picker ? boards.find((board) => board.id === picker!.id) : undefined);
+	/** Six to a row. */
+	const PICKER_COLUMNS = 6;
+	const iconLabel = (icon: BoardIcon) => icon[0]!.toUpperCase() + icon.slice(1);
 
 	$effect(() => {
 		if (!renamingBoard) return;
@@ -103,6 +116,25 @@
 		const id = menu?.id;
 		menu = null;
 		if (id) run?.(id);
+	}
+
+	function pick(icon: BoardIcon) {
+		const target = picker;
+		picker = null;
+		if (!target) return;
+		target.anchor.focus();
+		onboardicon?.(target.id, icon);
+	}
+
+	/** The arrow keys walk the picker's grid; Tab leaves it as one stop. */
+	function pickerKey(event: KeyboardEvent) {
+		const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: PICKER_COLUMNS, ArrowUp: -PICKER_COLUMNS }[event.key];
+		const all = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("[data-board-icon]")];
+		const at = all.indexOf(document.activeElement as HTMLElement);
+		const to = event.key === "Home" ? 0 : event.key === "End" ? all.length - 1 : step === undefined ? -1 : at + step;
+		if (to < 0 || to >= all.length) return;
+		event.preventDefault();
+		all[to]!.focus();
 	}
 
 	function renameKey(event: KeyboardEvent, id: string) {
@@ -130,7 +162,7 @@
 				/>
 			{:else}
 				<a href={board.href} class={[LINK, row, board.current && "font-semibold"]} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" onclick={(event) => go(event, board.href)} ondblclick={() => board.canEdit && onboardrenamestart?.(board.id)}>
-					<Icon name="board" size={16} class={board.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+					<Icon name={board.icon ?? "board"} size={16} class={board.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
 					<span class="min-w-0 flex-1 truncate" title={board.name}>{board.name}</span>
 					{#if board.tabs !== undefined && board.tabs > 1}<span class="flex-none text-small font-normal text-fg-muted" title="{board.tabs} tabs" data-nav-board-tabs>{board.tabs}</span>{/if}
 				</a>
@@ -172,7 +204,7 @@
 		<span class="my-1 h-px w-6 flex-none bg-line" aria-hidden="true"></span>
 		{#each boards as board (board.id)}
 			<a href={board.href} class={["grid size-10 flex-none place-items-center rounded-control no-underline", board.current ? "bg-accent-subtle text-accent-text" : "text-fg hover:bg-surface-hover"]} aria-label="Board {board.name}" data-tip={board.name} aria-current={board.current ? "page" : undefined} data-sidebar-nav="board" data-nav-board={board.id} onclick={(event) => go(event, board.href)}>
-				<Icon name="board" size={20} />
+				<Icon name={board.icon ?? "board"} size={20} />
 			</a>
 		{/each}
 		{#if railProjects}
@@ -243,6 +275,7 @@
 	<Menu anchor={menu.anchor} placement="bottom-end" width={190} label={`Board ${menuBoard.name}`} onclose={() => (menu = null)}>
 		{#if menuBoard.canEdit}
 			<MenuItem onselect={() => choose(onboardrenamestart)}><span data-board-command="rename">Rename</span></MenuItem>
+			{#if onboardicon}<MenuItem onselect={() => ((picker = menu), (menu = null))}><span data-board-command="icon">Change icon</span></MenuItem>{/if}
 			<MenuItem disabled={at <= 0} onselect={() => choose((id) => onboardmove?.(id, -1))}><span data-board-command="up">Move up</span></MenuItem>
 			<MenuItem disabled={at >= boards.length - 1} onselect={() => choose((id) => onboardmove?.(id, 1))}><span data-board-command="down">Move down</span></MenuItem>
 		{/if}
@@ -251,4 +284,28 @@
 			<MenuItem tone="danger" onselect={() => choose(onboarddelete)}><span data-board-command="delete">Delete</span></MenuItem>
 		{/if}
 	</Menu>
+{/if}
+
+{#if picker && pickerBoard}
+	{@const chosen = pickerBoard.icon ?? "board"}
+	<Popover anchor={picker.anchor} placement="bottom-end" width={PICKER_COLUMNS * (roomy ? 44 : 36)} padding={8} label={`Icon of board ${pickerBoard.name}`} onclose={() => (picker = null)}>
+		<!-- svelte-ignore a11y_interactive_supports_focus -->
+		<div role="radiogroup" aria-label="Icon" class="grid" style="grid-template-columns:repeat({PICKER_COLUMNS},minmax(0,1fr))" onkeydown={pickerKey} data-board-icons>
+			{#each BOARD_ICONS as icon (icon)}
+				<button
+					type="button"
+					role="radio"
+					aria-checked={icon === chosen}
+					aria-label={iconLabel(icon)}
+					data-tip={iconLabel(icon)}
+					tabindex={icon === chosen ? 0 : -1}
+					class={["grid aspect-square place-items-center rounded-control border-none", icon === chosen ? "bg-accent-subtle text-accent-text" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg"]}
+					data-board-icon={icon}
+					onclick={() => pick(icon)}
+				>
+					<Icon name={icon} size={roomy ? 20 : 16} />
+				</button>
+			{/each}
+		</div>
+	</Popover>
 {/if}

@@ -98,6 +98,8 @@ export const canvasBoard = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
+		/** Its icon in the sidebar, one of the contract's `BOARD_ICONS`; null is the default one. */
+		icon: text("icon"),
 		/** Order in the sidebar. */
 		position: integer("position").notNull().default(0),
 		first: boolean("first").notNull().default(false),

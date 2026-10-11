@@ -5107,6 +5107,9 @@
 					"name": {
 						"type": "string"
 					},
+					"icon": {
+						"$ref": "#/components/schemas/BoardIcon"
+					},
 					"first": {
 						"type": "boolean"
 					},
@@ -5117,8 +5120,42 @@
 				"required": [
 					"id",
 					"name",
+					"icon",
 					"first",
 					"canManage"
+				]
+			},
+			"BoardIcon": {
+				"type": [
+					"string",
+					"null"
+				],
+				"enum": [
+					"board",
+					"grid",
+					"layers",
+					"list",
+					"table",
+					"note",
+					"pencil",
+					"image",
+					"code",
+					"terminal",
+					"branch",
+					"activity",
+					"monitor",
+					"server",
+					"globe",
+					"chat",
+					"megaphone",
+					"mail",
+					"users",
+					"folder",
+					"pin",
+					"bell",
+					"key",
+					"home",
+					null
 				]
 			},
 			"CreateSheetBody": {
@@ -5199,6 +5236,9 @@
 						"type": "string",
 						"minLength": 1,
 						"maxLength": 60
+					},
+					"icon": {
+						"$ref": "#/components/schemas/BoardIcon"
 					},
 					"position": {
 						"type": "integer",
@@ -34268,7 +34308,7 @@
 				"tags": [
 					"sheets"
 				],
-				"summary": "Rename a board or move it",
+				"summary": "Rename a board, change its icon or move it",
 				"parameters": [
 					{
 						"schema": {
