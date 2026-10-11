@@ -156,7 +156,7 @@
 		<SettingsHeading title="Your GitHub account" description="Commits, pushes and pull requests are made as you." />
 		<GithubAccount {github} next="/{org.slug}/settings/repositories" />
 
-		<SettingsHeading title="Connected repositories" description="Any workspace in {org.name} can mount these. Workspaces read them; writable worktrees are only created inside a project." />
+		<SettingsHeading title="Connected repositories" description="Add these to a board in any workspace of {org.name}. Boards read them; writable worktrees are only created inside a project." />
 		{#if repos.error && !repos.loaded}
 			<Banner tone="red">
 				{repos.error}

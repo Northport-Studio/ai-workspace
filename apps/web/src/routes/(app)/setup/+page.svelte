@@ -99,7 +99,7 @@
 			<TextField label="URL" name="slug" autocomplete="off" prefix="useyard.app/" mono disabled={!!wizard.org} value={wizard.slug} oninput={(v) => wizard.setSlug(v)} />
 			{#if wizard.org}<p class="m-0 text-body text-fg-muted">The organization is created. Change its name or URL later in Settings.</p>{/if}
 		{:else if wizard.step === 1}
-			{@render heading("Connect GitHub", "Pick the repos Yard can mount. Workspaces read them; writable worktrees are only created inside a project.")}
+			{@render heading("Connect GitHub", "Pick the repositories to connect. You add them to boards, which read them; writable worktrees are only created inside a project.")}
 			{#if github.error && !github.status}
 				<Banner tone="red">
 					{github.error}

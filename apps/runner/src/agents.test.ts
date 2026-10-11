@@ -439,6 +439,13 @@ describe("containers", () => {
 		// A repository a container works in cannot be pulled out from under it.
 		const unmount = await alex.request(`/v1/workspaces/${wsId}/repos/${atlasId}`, { method: "DELETE" });
 		expect([unmount.status, ((await unmount.json()) as { code: string }).code]).toEqual([409, "repo_in_use"]);
+		// Its last block leaving the boards does not take it either: while a board shows it, and while a project works in it.
+		const release = () => alex.json<{ released: boolean; kept: string | null }>(`/v1/workspaces/${wsId}/repos/${atlasId}/release`, { method: "POST" });
+		const shown = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "repo", x: 900, y: 900, title: "northport/atlas", repoId: atlasId, slug: "atlas", branch: "main", highlights: [] }).id);
+		expect(await release()).toMatchObject({ released: false, kept: "on_board" });
+		await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => deleteBlocks(doc, [shown]));
+		expect(await release()).toMatchObject({ released: false, kept: "in_use" });
+		expect((await alex.json<{ repos: { repo: { id: string } }[] }>(`/v1/workspaces/${wsId}/repos`)).repos.map((r) => r.repo.id)).toContain(atlasId);
 	});
 
 	test("blocks can be linked later; container edits stay local until synced back", async () => {
