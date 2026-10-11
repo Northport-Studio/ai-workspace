@@ -14,7 +14,7 @@ import { redact } from "../redact.ts";
 import { pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
-import { describeMonitors, describeStats, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
+import { describeMonitors, describeStats, existingMonitorLines, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
 import { addContext, buildContext, byTab, type TabBlock, wantedMirrors } from "./context.ts";
 import { Investigations } from "./investigations.ts";
@@ -1298,7 +1298,7 @@ export class ChatEngine {
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
 				block,
 				quickStart,
-				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null } } : {}),
+				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
 				context,
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.
 				attachments: ctr ? [...new Set([...(await attachmentPaths(db, ctr.id)), ...item.attachments])] : item.attachments,
