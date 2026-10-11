@@ -106,8 +106,16 @@ left, the page, the chat, and the footer.
   Insights and Apps (the number of running apps). At the foot: Repositories
   and People with their counts, Settings, and one line for the runner,
   "Runner connected" or "Runner offline". The open place is filled and
-  `aria-current`. Projects are not rows of the sidebar. Collapsed it is a
-  rail of icons (⌘B); under 900px it is a drawer.
+  `aria-current`. Collapsed it is a rail of icons (⌘B); under 900px it is a
+  drawer.
+- The Projects row ends in an arrow ("Show the projects"). It opens the
+  sidebar's second level in place of the places: a Back button ("Back to
+  the workspace"), "Projects" as a link to the Projects page, then the
+  projects as cards under "Needs you", "Ready for review", "Running" and
+  "Drafts", each heading with its count, and "Done" folded under them. The
+  foot stays. Opening a project shows this level by itself, with the
+  project's card filled; Back returns to the places and holds until another
+  project is opened. The row itself still opens the Projects page.
 - On a board, "On this tab" follows the places: the open tab's outline as a
   tree; a click selects the block and brings it into view.
 - Repositories and Settings open the workspace settings dialog on their tab

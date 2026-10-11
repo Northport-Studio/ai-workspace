@@ -1365,6 +1365,10 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "design-system-getting-started", path: "/design-system?section=stats#GettingStartedGuide", waitFor: "[data-component='GettingStartedGuide'] [data-quick-start-row='app']", steps: [{ hover: "[data-component='GettingStartedGuide'] [data-quick-start-row='invite']" }] },
 		// The request field: on Home with the pinned blocks as context, on a board with the selection, and "Edit context".
 	{ id: "workspace-home-sidebar", path: "/:org/w/:workspace/home", waitFor: "[data-workspace-nav='open'] [data-sidebar-section='foot']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
+	// The arrow on the Projects row: the sidebar one level in, with the projects under Back and "Projects".
+	{ id: "workspace-nav-projects-level", path: "/:org/w/:workspace/home", waitFor: "[data-nav-level='projects'] [data-nav-projects] [data-nav-project]", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN, { click: "[data-nav-level-open='projects']" }], only: "desktop" },
+	// A project on screen shows that level by itself, with its own row filled.
+	{ id: "workspace-nav-project-open", path: "/:org/w/:workspace/c/:container", waitFor: "[data-nav-level='projects'] [data-nav-project] [aria-current='page']", needsStack: true, as: "alex", steps: [SIDEBAR_OPEN], only: "desktop" },
 	{ id: "workspace-board-request", path: "/:org/w/:workspace", waitFor: "[data-board-request] [data-request-field='bar']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-bid] >> nth=0" }, { clickIfVisible: "[data-request-open]" }] },
 	{ id: "workspace-context-picker", path: "/:org/w/:workspace/home", waitFor: "[data-dialog='context-picker'] [data-pick-block]", needsStack: true, as: "alex", steps: [{ click: "[data-request-edit-context] button" }] },
 	{ id: "design-system-request-field", path: "/design-system?section=navigation", waitFor: "[data-component='RequestField'] [data-request-field='bar']" },

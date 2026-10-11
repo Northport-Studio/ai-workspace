@@ -34,7 +34,10 @@ project is one page with its agent's chat at the right.
 
 **Projects** in the sidebar, under **Work**, lists every open project of the
 workspace. Beside it the sidebar says "2 need you" while agents wait for an
-answer. The page's first line counts them: "5 open, 2 need you".
+answer. The page's first line counts them: "5 open, 2 need you". The arrow
+at the end of that row shows the same list in the sidebar, where it stays
+beside whatever page is open; see
+[Finding your way](../getting-started.md#finding-your-way).
 
 - The projects are grouped by what they need: **Needs you** (the agent
   asked a question, or something failed), **Ready for review**, **Running**
