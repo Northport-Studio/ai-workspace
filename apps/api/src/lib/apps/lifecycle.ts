@@ -1,6 +1,8 @@
 /**
- * A project's apps on a runner with hosting (docs/hosting.md): which runner,
- * the source the workspace's runner packs from the worktree, start / stop /
+ * A project's apps, and a workspace's own, on a runner with hosting
+ * (docs/hosting.md): which runner and which domain,
+ * the source the workspace's runner packs from the worktree (or, for an app
+ * of the workspace itself, from its own copy of the repository), start / stop /
  * restart / reset in dependency order, logs, the data browser, free names on
  * the public edge, and the tickets that let a signed-in person (or a box) open
  * a `team` app. The API runs nothing itself: the workspace's runner packs the
@@ -8,11 +10,12 @@
  * customer apps: an org needs a runner of its own with hosting on.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { RequestError } from "@yard/shared";
-import type { AppInstance, HostingRunnerChoice, ProjectApps, ResolvedApp } from "@yard/shared/contract";
+import { compareVersions, RequestError } from "@yard/shared";
+import type { AppInstance, HostingRunnerChoice, ProjectApps, ProjectPreview, ResolvedApp, WorkspaceApps, WorkspaceAppsDomain } from "@yard/shared/contract";
 import { type AppSpec, channels, DB_ENGINES, type DbCredentials, type HostedAppRequest, HOSTED_AUTH_PATH, hostedNames, validEdgeLabel } from "@yard/shared/protocol";
-import { and, count, eq, inArray, or, sql } from "drizzle-orm";
-import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace } from "../../db/schema/index.ts";
+import { and, count, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { container, containerRepo, hostedDbCredential, hostedInstance, org, publicHost, repo, runner, workspace, workspaceRepo } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { keys } from "../storage.ts";
 import { workspaceAccess } from "../workspace-scope.ts";
@@ -31,15 +34,36 @@ const SOURCE_TIMEOUT_MS = 10 * 60_000;
 /** A hosting runner answers a start once it has fetched and checked the source (`not_on_branch`), before building. */
 const START_TIMEOUT_MS = 5 * 60_000;
 
+/** The first runner that packs a workspace's own copy of a repository (`slug` null) and serves more than one domain. */
+export const WORKSPACE_APPS_RUNNER_VERSION = "0.24.0";
+
 export interface AppTarget {
 	repo: string;
 	name: string;
 }
 
+/** Whose apps: a project's (its preview, from its worktree), or the workspace's own (from its copy of each repository). */
+export type AppsOwner = ContainerRow | { workspace: WorkspaceRow };
+const ownWorkspace = (o: AppsOwner): WorkspaceRow | null => ("workspace" in o ? o.workspace : null);
+
+/** What a workspace's apps are served under: the domain in use, the edge, and what it can choose among. */
+export interface Addressing {
+	/** The hosting runner's verified domain the addresses are under; null: none (or the edge alone was chosen). */
+	domain: string | null;
+	/** The public edge's domain when names on it are given out. */
+	edge: string | null;
+	/** What the Apps page marks as chosen: the stored choice while on offer, else the default. */
+	current: string | null;
+	options: WorkspaceAppsDomain[];
+}
+
 interface ProjectContext {
-	row: ContainerRow;
+	/** The project, or null for the workspace's own apps. */
+	row: ContainerRow | null;
+	/** What instances, volumes, the network and credentials are keyed by: the project's id, or the workspace's. */
+	key: string;
 	ws: WorkspaceRow;
-	repos: { repo: RepoRow; link: typeof containerRepo.$inferSelect }[];
+	repos: { repo: RepoRow; link: typeof containerRepo.$inferSelect | null }[];
 	merged: MergedApp[];
 	hidden: { repoId: string; name: string; by: "org" | "workspace" | "project" }[];
 	instances: InstanceRow[];
@@ -50,6 +74,16 @@ interface ProjectContext {
 	/** Edge labels of this project's apps, by `labelKey`. */
 	labels: Map<string, string>;
 	orgSlug: string;
+	/** For the workspace's own apps: the version of the workspace's runner, which packs the source. */
+	packerVersion: string | null;
+}
+
+/** Where an instance belongs: a project (`containerId`) of a workspace, or the workspace itself. */
+interface Place {
+	containerId: string | null;
+	workspaceId: string | null;
+	repo: string;
+	name: string;
 }
 
 const labelKey = (repoId: string, app: string, port: string) => `${repoId}\u0000${app}\u0000${port}`;
@@ -61,7 +95,7 @@ const b64u = (buf: Buffer) => buf.toString("base64url");
 export class Apps {
 	private readonly ticketKey: Buffer;
 	/** instance id → where it belongs, for log events (they come often). */
-	private readonly placeOf = new Map<string, { containerId: string; repo: string; name: string }>();
+	private readonly placeOf = new Map<string, Place>();
 
 	constructor(
 		private readonly deps: AppDeps,
@@ -86,7 +120,8 @@ export class Apps {
 		});
 		links.on("app.log", async (runnerId, event) => {
 			const place = this.placeOf.get(event.instanceId) ?? (await this.place(event.instanceId, runnerId));
-			if (!place) return;
+			// A workspace's own app has no channel of its own: its page reads the log (`…/logs?since=`) while it is open.
+			if (!place?.containerId) return;
 			broker.publish(channels.container(place.containerId), "app.log", { containerId: place.containerId, repo: place.repo, name: place.name, instanceId: event.instanceId, lines: event.lines });
 		});
 		// A runner that comes back says what its apps are doing now.
@@ -102,12 +137,22 @@ export class Apps {
 		this.deps.containerRemoving.push((row) => this.reset(row, null, { keepData: false, force: true }).then(() => {}, (err) => console.error(JSON.stringify({ tag: "apps_reset_on_delete_failed", containerId: row.id, error: String(err) }))));
 	}
 
-	private async place(instanceId: string, runnerId: string) {
-		const [found] = await this.deps.db.select({ i: hostedInstance, repo: repo.slug }).from(hostedInstance).innerJoin(repo, eq(repo.id, hostedInstance.repoId)).where(and(eq(hostedInstance.id, instanceId), eq(hostedInstance.runnerId, runnerId)));
+	private async place(instanceId: string, runnerId: string | null) {
+		const [found] = await this.deps.db
+			.select({ i: hostedInstance, repo: repo.slug, ws: container.workspaceId })
+			.from(hostedInstance)
+			.innerJoin(repo, eq(repo.id, hostedInstance.repoId))
+			.leftJoin(container, eq(container.id, hostedInstance.containerId))
+			.where(and(eq(hostedInstance.id, instanceId), runnerId ? eq(hostedInstance.runnerId, runnerId) : undefined));
 		if (!found) return null;
-		const place = { containerId: found.i.containerId, repo: found.repo, name: found.i.appName };
+		const place: Place = { containerId: found.i.containerId, workspaceId: found.i.workspaceId ?? found.ws, repo: found.repo, name: found.i.appName };
 		this.placeOf.set(instanceId, place);
 		return place;
+	}
+
+	/** Rows that belong to this owner: a project's by its id, the workspace's own by the workspace's with no project. */
+	private owned(table: { containerId: AnyPgColumn; workspaceId: AnyPgColumn }, ctx: Pick<ProjectContext, "row" | "ws">) {
+		return ctx.row ? eq(table.containerId, ctx.row.id) : and(isNull(table.containerId), eq(table.workspaceId, ctx.ws.id));
 	}
 
 	// ---- reading ----
@@ -155,20 +200,48 @@ export class Apps {
 		return { id: r.id, name: r.name, kind: r.scope === "personal" ? "personal" : "org", online: links.isOnline(r.id), domain: await hosting.usableDomain(r), edgeDomain: r.hostingPublicSubdomains ? await hosting.edgeDomain() : null };
 	}
 
-	private async context(row: ContainerRow): Promise<ProjectContext> {
+	/**
+	 * What a workspace's apps are served under on the runner that hosts them. Without a choice (or with one that is no
+	 * longer on offer): the runner's default domain, and a name on the edge as well when the runner gives those out.
+	 * With one: that domain alone, be it one of the runner's or the edge's.
+	 */
+	async addressing(ws: WorkspaceRow, host: RunnerRow | null): Promise<Addressing> {
+		const { hosting } = this.deps;
+		if (!host) return { domain: null, edge: null, current: null, options: [] };
+		const own = await hosting.usableDomains(host);
+		const edgeDomain = host.hostingPublicSubdomains ? await hosting.edgeDomain() : null;
+		const edgeRunner = edgeDomain ? await hosting.edgeRow() : null;
+		const options: WorkspaceAppsDomain[] = own.map((domain) => ({ domain, runnerId: host.id, runnerName: host.name, reach: "direct" as const, proxiedBy: null }));
+		// The edge's domain belongs to another runner than the one hosting: the edge passes every request on.
+		if (edgeDomain && edgeRunner) options.push({ domain: edgeDomain, runnerId: edgeRunner.id, runnerName: edgeRunner.name, reach: host.hostingPublicMode === "tunnel" ? "tunnel" : "direct", proxiedBy: edgeRunner.name });
+		const chosen = ws.appsDomain && options.some((o) => o.domain === ws.appsDomain) ? ws.appsDomain : null;
+		if (!chosen) return { domain: own[0] ?? null, edge: edgeDomain, current: own[0] ?? edgeDomain, options };
+		return chosen === edgeDomain ? { domain: null, edge: edgeDomain, current: chosen, options } : { domain: chosen, edge: null, current: chosen, options };
+	}
+
+	private async context(owner: AppsOwner): Promise<ProjectContext> {
 		const { db } = this.deps;
-		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
-		const repos = await db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, row.id)).orderBy(repo.slug);
-		const rows = await layerRows(db, { orgId: ws!.orgId, workspaceId: ws!.id, containerId: row.id, repoIds: repos.map((r) => r.repo.id) });
+		const own = ownWorkspace(owner);
+		const row = own ? null : (owner as ContainerRow);
+		const [ws] = own ? [own] : await db.select().from(workspace).where(eq(workspace.id, row!.workspaceId));
+		const repos: ProjectContext["repos"] = row
+			? await db.select({ link: containerRepo, repo }).from(containerRepo).innerJoin(repo, eq(repo.id, containerRepo.repoId)).where(eq(containerRepo.containerId, row.id)).orderBy(repo.slug)
+			: (await db.select({ repo }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws!.id)).orderBy(repo.slug)).map((r) => ({ repo: r.repo, link: null }));
+		// The workspace's own apps are the workspace layer over the org defaults: a project's own layer is that project's.
+		const rows = await layerRows(db, { orgId: ws!.orgId, workspaceId: ws!.id, containerId: row?.id ?? null, repoIds: repos.map((r) => r.repo.id) });
 		const { apps, hidden } = mergeLayers(rows);
-		const instances = await db.select().from(hostedInstance).where(eq(hostedInstance.containerId, row.id));
+		const mine = { row, ws: ws! };
+		const instances = await db.select().from(hostedInstance).where(this.owned(hostedInstance, mine));
 		const host = await this.hostingRunnerFor(ws!);
-		const domain = host ? await this.deps.hosting.usableDomain(host) : null;
-		const edgeDomain = host?.hostingPublicSubdomains ? await this.deps.hosting.edgeDomain() : null;
-		const labels = new Map((await db.select().from(publicHost).where(eq(publicHost.containerId, row.id))).map((l) => [labelKey(l.repoId, l.appName, l.port), l.label]));
+		const { domain, edge: edgeDomain } = await this.addressing(ws!, host);
+		const labels = new Map((await db.select().from(publicHost).where(this.owned(publicHost, mine))).map((l) => [labelKey(l.repoId, l.appName, l.port), l.label]));
 		const [o] = await db.select({ slug: org.slug }).from(org).where(eq(org.id, ws!.orgId));
+		// An app of the workspace itself is packed from the workspace's own copy, which its runner must know how to do.
+		const [packer] = !row && ws!.runnerId ? await db.select({ version: runner.version }).from(runner).where(eq(runner.id, ws!.runnerId)) : [];
 		return {
 			row,
+			key: row?.id ?? ws!.id,
+			packerVersion: !row && ws!.runnerId ? (this.deps.links.version(ws!.runnerId) ?? packer?.version ?? null) : null,
 			ws: ws!,
 			repos,
 			merged: apps.sort((a, b) => a.name.localeCompare(b.name)),
@@ -189,10 +262,15 @@ export class Apps {
 	/** An app's hosts: under the runner's verified domain only (a pending one never gives URLs), and its edge names. */
 	private hostsOf(ctx: ProjectContext, app: { repoId: string; name: string; spec: AppSpec }) {
 		const domain = ctx.domain;
+		// `<app>-<workspace>` for the workspace's own; the repository goes in only when two of them have an app of that name.
+		const twin = !ctx.row && ctx.merged.some((m) => m.name === app.name && m.repoId !== app.repoId);
 		return plannedHosts(app.spec, {
 			app: app.name,
-			project: ctx.row.slug,
-			repo: this.slugOf(ctx, app.repoId),
+			project: ctx.row?.slug ?? null,
+			repo: ctx.row || twin ? this.slugOf(ctx, app.repoId) : null,
+			workspace: ctx.ws.slug,
+			// "Who can open them" on the Apps page is for previews; an app of the workspace says it in its own config.
+			defaultVisibility: ctx.row ? ctx.ws.appsPreviewVisibility : "team",
 			domain,
 			// TLS off means an https proxy in front: the URL is https all the same, unless it is a development name.
 			https: !!domain && !/(^|\.)localhost$/.test(domain),
@@ -221,15 +299,16 @@ export class Apps {
 		const tidy = (x: string) => x.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 		for (const p of missing) {
 			const base = tidy([app.name, several ? p.name : null].filter(Boolean).join("-"));
-			const readable = o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
+			// An app of the workspace itself asks for `<app>-<workspace>` first, as under a domain of its own; taken, it gets a suffix.
+			const readable = !ctx.row ? tidy([base, ctx.ws.slug].join("-")) : o?.readable ? tidy([base, repoSlug, ctx.orgSlug].join("-")) : null;
 			for (let attempt = 0; attempt < 8; attempt++) {
 				const suffix = randomLabelPart(attempt < 4 ? 8 : 12);
 				const label = tidy(
 					readable && attempt === 0 ? readable.slice(0, 63) : readable && attempt < 4 ? `${readable.slice(0, 54)}-${suffix.slice(0, 4)}` : `${base.slice(0, 63 - suffix.length - 1)}-${suffix}`,
 				);
 				if (!validEdgeLabel(label)) continue;
-				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row.id, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
-				const kept = made ?? (await db.select().from(publicHost).where(and(eq(publicHost.containerId, ctx.row.id), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];
+				const [made] = await db.insert(publicHost).values({ label, orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, repoId: app.repoId, appName: app.name, port: p.name }).onConflictDoNothing().returning();
+				const kept = made ?? (await db.select().from(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, app.repoId), eq(publicHost.appName, app.name), eq(publicHost.port, p.name))))[0];
 				// Taken by another app: try another name. Given to this port by a start running alongside: that one is kept.
 				if (kept) {
 					ctx.labels.set(labelKey(app.repoId, app.name, p.name), kept.label);
@@ -252,23 +331,27 @@ export class Apps {
 		};
 	}
 
-	/** Which paths each app misses on this project's branch, asked of the runner; unknown (offline) counts as present. */
+	/** Which paths each app misses on this project's branch (or in the workspace's own copy), asked of the runner; unknown (offline, or a runner too old to look) counts as present. */
 	private async missingPaths(ctx: ProjectContext): Promise<Map<string, string[]>> {
 		const out = new Map<string, string[]>();
 		const runnerId = ctx.ws.runnerId;
-		if (!runnerId || !this.deps.links.isOnline(runnerId) || ctx.row.closedAt) return out;
+		if (!runnerId || !this.deps.links.isOnline(runnerId) || ctx.row?.closedAt || this.packerOutdated(ctx)) return out;
 		await Promise.all(
 			ctx.repos.map(async ({ repo: r, link }) => {
-				if (link.stats?.removed) return;
+				if (link?.stats?.removed) return;
 				const apps = ctx.merged.filter((a) => a.repoId === r.id);
 				const paths = [...new Set(apps.flatMap((a) => requiredPaths(a.spec)))];
 				if (paths.length === 0) return;
-				const result = await this.deps.links.call(runnerId, "container.pathsExist", { workspaceId: ctx.ws.id, slug: ctx.row.slug, repo: r.slug, paths }).catch(() => null);
+				const result = await this.deps.links.call(runnerId, "container.pathsExist", { workspaceId: ctx.ws.id, slug: ctx.row?.slug ?? null, repo: r.slug, paths }).catch(() => null);
 				if (!result) return;
 				for (const a of apps) out.set(`${a.repoId}\u0000${a.name}`, requiredPaths(a.spec).filter((p) => result.missing.includes(p)));
 			}),
 		);
 		return out;
+	}
+
+	private packerOutdated(ctx: ProjectContext): boolean {
+		return !ctx.row && !!ctx.packerVersion && compareVersions(ctx.packerVersion, WORKSPACE_APPS_RUNNER_VERSION) < 0;
 	}
 
 	private blockedReason(ctx: ProjectContext): string | null {
@@ -280,12 +363,35 @@ export class Apps {
 		if (!hosting.supported(h)) return `The runner ${h.name} is too old to run apps: update it (yard update).`;
 		const state = hosting.state(h.id);
 		if (!(state?.docker ?? h.hostingCapabilities?.docker ?? false)) return `The runner ${h.name} cannot run apps: Docker is not available on it (yard runner hosting doctor).`;
+		if (this.packerOutdated(ctx)) return `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update). Project previews still start.`;
 		return null;
 	}
 
-	async view(row: ContainerRow): Promise<ProjectApps> {
-		const ctx = await this.context(row);
+	async view(owner: AppsOwner): Promise<ProjectApps> {
+		const ctx = await this.context(owner);
 		return this.render(ctx, await this.missingPaths(ctx));
+	}
+
+	/** The workspace's Apps page: its own apps, and the apps of its open projects that are not stopped. */
+	async workspaceView(ws: WorkspaceRow): Promise<WorkspaceApps> {
+		return { ...(await this.view({ workspace: ws })), previews: await this.previews(ws) };
+	}
+
+	private async previews(ws: WorkspaceRow): Promise<ProjectPreview[]> {
+		const rows = await this.deps.db
+			.select({ inst: hostedInstance, ctr: container, repo: repo.slug })
+			.from(hostedInstance)
+			.innerJoin(container, eq(container.id, hostedInstance.containerId))
+			.innerJoin(repo, eq(repo.id, hostedInstance.repoId))
+			.where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt), isNull(container.closedAt), ne(hostedInstance.state, "stopped")))
+			.orderBy(container.createdAt, hostedInstance.appName);
+		return rows.map((r) => ({ containerId: r.ctr.id, slug: r.ctr.slug, title: r.ctr.title, repo: r.repo, name: r.inst.appName, instance: this.instanceDto(r.inst) }));
+	}
+
+	/** How many of the workspace's own apps run right now: the number beside Apps in the sidebar. */
+	async runningCount(workspaceId: string): Promise<number> {
+		const [found] = await this.deps.db.select({ n: count() }).from(hostedInstance).where(and(isNull(hostedInstance.containerId), eq(hostedInstance.workspaceId, workspaceId), eq(hostedInstance.state, "running")));
+		return found?.n ?? 0;
 	}
 
 	private render(ctx: ProjectContext, missing: Map<string, string[]>): ProjectApps {
@@ -300,7 +406,8 @@ export class Apps {
 				spec: a.spec,
 				overrides: a.overrides,
 				missing: missing.get(`${a.repoId}\u0000${a.name}`) ?? [],
-				noWorktree: !link || !!link.stats?.removed,
+				// The workspace's own copy is always there; a project may have dropped its checkout.
+				noWorktree: ctx.row ? !link || !!link.stats?.removed : false,
 				instance: instance ? this.instanceDto(instance) : null,
 			};
 		});
@@ -316,7 +423,7 @@ export class Apps {
 	private pick(ctx: ProjectContext, target: AppTarget | null): MergedApp[] {
 		if (!target) return ctx.merged;
 		const found = ctx.merged.find((a) => a.name === target.name && this.slugOf(ctx, a.repoId) === target.repo);
-		if (!found) throw new RequestError(404, "app_not_found", `This project has no app ${target.repo}/${target.name} (yard app list shows them).`);
+		if (!found) throw new RequestError(404, "app_not_found", ctx.row ? `This project has no app ${target.repo}/${target.name} (yard app list shows them).` : `This workspace has no app ${target.repo}/${target.name}.`);
 		return [found];
 	}
 
@@ -326,16 +433,17 @@ export class Apps {
 		return ctx.host!;
 	}
 
-	private async announce(row: InstanceRow | null, gone?: { containerId: string; repo: string; name: string }): Promise<void> {
-		const { db, broker } = this.deps;
-		if (!row && gone) {
-			broker.publish(channels.container(gone.containerId), "app.status", { ...gone, instance: null });
-			return;
-		}
-		if (!row) return;
-		const [r] = await db.select({ slug: repo.slug }).from(repo).where(eq(repo.id, row.repoId));
-		this.placeOf.set(row.id, { containerId: row.containerId, repo: r?.slug ?? "", name: row.appName });
-		broker.publish(channels.container(row.containerId), "app.status", { containerId: row.containerId, repo: r?.slug ?? "", name: row.appName, instance: this.instanceDto(row) });
+	/**
+	 * Tells who is looking: a project's instance goes to the project's channel (its Apps view updates in place) and to
+	 * its workspace's (the Apps page lists previews); the workspace's own only to the workspace's, with no `containerId`.
+	 */
+	private async announce(row: InstanceRow | null, gone?: Place): Promise<void> {
+		const { broker } = this.deps;
+		const place = row ? (this.placeOf.get(row.id) ?? (await this.place(row.id, null))) : (gone ?? null);
+		if (!place) return;
+		const payload = { containerId: place.containerId, workspaceId: place.workspaceId, repo: place.repo, name: place.name, instance: row ? this.instanceDto(row) : null };
+		if (place.containerId) broker.publish(channels.container(place.containerId), "app.status", payload);
+		if (place.workspaceId) broker.publish(channels.workspace(place.workspaceId), "app.status", payload);
 	}
 
 	/** Tells every project of a workspace that app configs or env changed. */
@@ -349,27 +457,28 @@ export class Apps {
 	private async credentials(ctx: ProjectContext, app: MergedApp, create: boolean): Promise<DbCredentials | null> {
 		const { db, secrets } = this.deps;
 		if (app.spec.kind !== "database" || app.spec.engine === "redis") return null;
-		const [found] = await db.select().from(hostedDbCredential).where(and(eq(hostedDbCredential.containerId, ctx.row.id), eq(hostedDbCredential.repoId, app.repoId), eq(hostedDbCredential.appName, app.name)));
+		const [found] = await db.select().from(hostedDbCredential).where(and(this.owned(hostedDbCredential, ctx), eq(hostedDbCredential.repoId, app.repoId), eq(hostedDbCredential.appName, app.name)));
 		if (found) {
 			const raw = await secrets.get("org", ctx.ws.orgId, `app-db:${found.id}`);
 			if (raw) return JSON.parse(raw) as DbCredentials;
 		}
 		if (!create) return null;
 		const value: DbCredentials = { user: "app", password: randomBytes(18).toString("base64url"), database: app.name.replace(/-/g, "_").slice(0, 63) || "app" };
-		const [row] = found ? [found] : await db.insert(hostedDbCredential).values({ orgId: ctx.ws.orgId, containerId: ctx.row.id, repoId: app.repoId, appName: app.name }).returning();
+		const [row] = found ? [found] : await db.insert(hostedDbCredential).values({ orgId: ctx.ws.orgId, containerId: ctx.row?.id ?? null, workspaceId: ctx.row ? null : ctx.ws.id, repoId: app.repoId, appName: app.name }).returning();
 		await secrets.put("org", ctx.ws.orgId, `app-db:${row!.id}`, JSON.stringify(value));
 		return value;
 	}
 
 	private volumesOf(ctx: ProjectContext, app: MergedApp): { volume: string; path: string }[] {
 		const slug = this.slugOf(ctx, app.repoId);
-		const out = app.spec.volumes.map((v) => ({ volume: hostedNames.volume(ctx.row.id, slug, app.name, v.name), path: v.path }));
-		if (app.spec.kind === "database" && app.spec.engine) out.unshift({ volume: hostedNames.volume(ctx.row.id, slug, app.name), path: DB_ENGINES[app.spec.engine].dataPath });
+		const out = app.spec.volumes.map((v) => ({ volume: hostedNames.volume(ctx.key, slug, app.name, v.name), path: v.path }));
+		if (app.spec.kind === "database" && app.spec.engine) out.unshift({ volume: hostedNames.volume(ctx.key, slug, app.name), path: DB_ENGINES[app.spec.engine].dataPath });
 		return out;
 	}
 
 	/**
-	 * Packs a repository's worktree on the workspace's runner. When the apps run on that same runner, the archive goes
+	 * Packs a repository's worktree on the workspace's runner (for an app of the workspace itself: the workspace's own
+	 * copy of the repository, as it is on its base branch). When the apps run on that same runner, the archive goes
 	 * straight into its hosting directory (`local:<sha>`), with no bucket; else into the org bucket, and the hosting
 	 * runner gets a signed GET.
 	 */
@@ -377,15 +486,17 @@ export class Apps {
 		const { storage, links } = this.deps;
 		const runnerId = ctx.ws.runnerId;
 		if (!runnerId || !links.isOnline(runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so the source cannot be packed.");
+		if (this.packerOutdated(ctx)) throw new RequestError(409, "runner_update_required", `This workspace's runner (${ctx.packerVersion}) is too old to run an app from the workspace's own copy of a repository. Update it to ${WORKSPACE_APPS_RUNNER_VERSION} or later (yard update).`);
+		const slug = ctx.row?.slug ?? null;
 		if (host.id === runnerId) {
-			const packed = await links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug: ctx.row.slug, repo: repoSlug, url: null }, { timeoutMs: SOURCE_TIMEOUT_MS });
+			const packed = await links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug, repo: repoSlug, url: null }, { timeoutMs: SOURCE_TIMEOUT_MS });
 			return { url: `local:${packed.sha}`, sha: packed.sha };
 		}
-		const key = keys.hosted(ctx.ws.orgId, ctx.row.id, repoSlug);
+		const key = keys.hosted(ctx.ws.orgId, ctx.key, repoSlug);
 		const where = { orgId: ctx.ws.orgId, workspaceId: ctx.ws.id };
 		const put = await storage.sign(where, "PUT", key, 1800);
 		if (!put) throw new RequestError(409, "storage_required", `The apps run on ${host.name}, another runner than this workspace's, so the source travels through a storage bucket: set one up in Settings → Storage, or turn on hosting on this workspace's own runner.`);
-		const packed = await links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug: ctx.row.slug, repo: repoSlug, url: put }, { timeoutMs: SOURCE_TIMEOUT_MS }).catch((err) => {
+		const packed = await links.call(runnerId, "container.sourceArchive", { workspaceId: ctx.ws.id, slug, repo: repoSlug, url: put }, { timeoutMs: SOURCE_TIMEOUT_MS }).catch((err) => {
 			if (err instanceof RequestError && err.code === "unknown_method") throw new RequestError(409, "runner_outdated", "This workspace's runner is too old to pack sources for apps: update the runner (0.10.0 or newer).");
 			throw err;
 		});
@@ -408,7 +519,7 @@ export class Apps {
 	}
 
 	/** The env each app of a project runs with, as `start` sends it (the agent's `yard app config show` and tests use it too). */
-	async envFor(row: ContainerRow, target: AppTarget): Promise<{ env: Record<string, string>; secretNames: string[]; missing: string[] }> {
+	async envFor(row: AppsOwner, target: AppTarget): Promise<{ env: Record<string, string>; secretNames: string[]; missing: string[] }> {
 		const ctx = await this.context(row);
 		const [app] = this.pick(ctx, target);
 		return this.render1(ctx, app!, await this.credentialMap(ctx, false));
@@ -423,7 +534,7 @@ export class Apps {
 	private async render1(ctx: ProjectContext, app: MergedApp, creds: Map<string, DbCredentials | null>) {
 		const { db, secrets } = this.deps;
 		const workspaceRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: null });
-		const projectRows = await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id });
+		const projectRows = ctx.row ? await envRows(db, { workspaceId: ctx.ws.id, containerId: ctx.row.id }) : [];
 		const secretValues = new Map<string, string>();
 		for (const r of [...workspaceRows, ...projectRows]) {
 			if (!r.secret) continue;
@@ -446,13 +557,13 @@ export class Apps {
 	}
 
 	/**
-	 * Starts one app (and what it depends on that is not running yet) or every app of a project, in dependency
-	 * order. `restart` sends the source again: the runner rebuilds only when its sha changed.
+	 * Starts one app (and what it depends on that is not running yet) or every app of a project (or of the workspace
+	 * itself), in dependency order. `restart` sends the source again: the runner rebuilds only when its sha changed.
 	 */
-	async start(row: ContainerRow, target: AppTarget | null, actor: { id: string } | null, options: { restart?: boolean } = {}): Promise<ProjectApps> {
-		if (row.closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
+	async start(owner: AppsOwner, target: AppTarget | null, actor: { id: string } | null, options: { restart?: boolean } = {}): Promise<ProjectApps> {
+		if (!ownWorkspace(owner) && (owner as ContainerRow).closedAt) throw new RequestError(409, "container_closed", "This project is closed. Reopen it first.");
 		const { db, links, hosting } = this.deps;
-		const ctx = await this.context(row);
+		const ctx = await this.context(owner);
 		const h = this.usableHost(ctx);
 		const missing = await this.missingPaths(ctx);
 		const key = (a: { repoId: string; name: string }) => `${a.repoId}\u0000${a.name}`;
@@ -474,7 +585,7 @@ export class Apps {
 			wanted = [...needed.values()];
 		}
 		const notHere = wanted.filter((a) => (missing.get(key(a)) ?? []).length > 0);
-		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. Merge the branch that adds it first.`);
+		if (target && notHere.some((a) => a.name === target.name)) throw new RequestError(409, "not_on_branch", `${target.repo}/${target.name} is not on this branch: ${missing.get(key(notHere.find((a) => a.name === target.name)!))!.join(", ")} missing. ${ctx.row ? "Merge the branch that adds it first." : "Merge the branch that adds it into the base branch first."}`);
 		const creds = await this.credentialMap(ctx, true);
 		const sources = new Map<string, { url: string; sha: string }>();
 		const ordered = startOrder(wanted.filter((a) => !notHere.includes(a)));
@@ -491,11 +602,17 @@ export class Apps {
 				await links.call(previous.runnerId, "app.reset", { instanceId: previous.id, volumes: [], keepData: true }, { timeoutMs: 120_000 }).catch(() => {});
 			}
 			const values = { runnerId: h.id, subdomain, urls, state: "pending" as const, error: null, startedBy: actor?.id ?? null, lastActivityAt: new Date() };
-			const [inst] = await db
-				.insert(hostedInstance)
-				.values({ containerId: row.id, repoId: app.repoId, appName: app.name, ...values })
-				.onConflictDoUpdate({ target: [hostedInstance.containerId, hostedInstance.repoId, hostedInstance.appName], set: values })
-				.returning();
+			const [inst] = ctx.row
+				? await db
+						.insert(hostedInstance)
+						.values({ containerId: ctx.row.id, repoId: app.repoId, appName: app.name, ...values })
+						.onConflictDoUpdate({ target: [hostedInstance.containerId, hostedInstance.repoId, hostedInstance.appName], set: values })
+						.returning()
+				: await db
+						.insert(hostedInstance)
+						.values({ containerId: null, workspaceId: ctx.ws.id, repoId: app.repoId, appName: app.name, ...values })
+						.onConflictDoUpdate({ target: [hostedInstance.workspaceId, hostedInstance.repoId, hostedInstance.appName], targetWhere: sql`${hostedInstance.containerId} is null`, set: values })
+						.returning();
 			await this.announce(inst!);
 			try {
 				let source: { url: string; sha: string } | null = null;
@@ -506,8 +623,8 @@ export class Apps {
 				const rendered = await this.render1(ctx, app, creds);
 				const request: HostedAppRequest = {
 					instanceId: inst!.id,
-					app: { ...app.spec, containerId: row.id, repo: repoSlug, name: app.name },
-					network: hostedNames.network(row.id),
+					app: { ...app.spec, containerId: ctx.key, repo: repoSlug, name: app.name },
+					network: hostedNames.network(ctx.key),
 					hosts: hosts.map((x) => ({ port: x.port, host: x.host, visibility: x.visibility, edge: x.kind === "edge" })),
 					env: rendered.env,
 					secretNames: rendered.secretNames,
@@ -527,21 +644,21 @@ export class Apps {
 			}
 		}
 		if (ctx.edge) hosting.scheduleEdgeSync();
-		return this.view(row);
+		return this.view(owner);
 	}
 
 	private async instancesFor(ctx: ProjectContext, target: AppTarget | null): Promise<InstanceRow[]> {
 		if (!target) return ctx.instances;
 		const r = ctx.repos.find((x) => x.repo.slug === target.repo);
 		const found = ctx.instances.filter((i) => i.repoId === r?.repo.id && i.appName === target.name);
-		if (found.length === 0 && !ctx.merged.some((a) => a.name === target.name && a.repoId === r?.repo.id)) throw new RequestError(404, "app_not_found", `This project has no app ${target.repo}/${target.name}.`);
+		if (found.length === 0 && !ctx.merged.some((a) => a.name === target.name && a.repoId === r?.repo.id)) throw new RequestError(404, "app_not_found", `This ${ctx.row ? "project" : "workspace"} has no app ${target.repo}/${target.name}.`);
 		return found;
 	}
 
 	/** Stops apps; their containers and volumes stay, so a database keeps its data. */
-	async stop(row: ContainerRow, target: AppTarget | null): Promise<ProjectApps> {
+	async stop(owner: AppsOwner, target: AppTarget | null): Promise<ProjectApps> {
 		const { db, links } = this.deps;
-		const ctx = await this.context(row);
+		const ctx = await this.context(owner);
 		for (const inst of await this.instancesFor(ctx, target)) {
 			if (inst.state === "stopped") continue;
 			if (links.isOnline(inst.runnerId)) await links.call(inst.runnerId, "app.stop", { instanceId: inst.id });
@@ -550,7 +667,7 @@ export class Apps {
 			await this.announce(next!);
 		}
 		this.deps.hosting.scheduleEdgeSync();
-		return this.view(row);
+		return this.view(owner);
 	}
 
 	/**
@@ -558,53 +675,53 @@ export class Apps {
 	 * app's names on the edge go too unless `keepData`. `force` (a project being deleted) forgets an instance whose
 	 * runner is offline.
 	 */
-	async reset(row: ContainerRow, target: AppTarget | null, options: { keepData: boolean; force?: boolean }): Promise<ProjectApps | null> {
+	async reset(owner: AppsOwner, target: AppTarget | null, options: { keepData: boolean; force?: boolean }): Promise<ProjectApps | null> {
 		const { db, links, secrets } = this.deps;
-		const ctx = await this.context(row);
+		const ctx = await this.context(owner);
 		const instances = await this.instancesFor(ctx, target);
 		const appsToReset = target ? this.pick(ctx, target) : ctx.merged;
 		for (const inst of instances) {
 			const slug = this.slugOf(ctx, inst.repoId);
 			const app = ctx.merged.find((a) => a.repoId === inst.repoId && a.name === inst.appName);
-			const volumes = app ? this.volumesOf(ctx, app).map((v) => v.volume) : [hostedNames.volume(row.id, slug, inst.appName)];
+			const volumes = app ? this.volumesOf(ctx, app).map((v) => v.volume) : [hostedNames.volume(ctx.key, slug, inst.appName)];
 			if (links.isOnline(inst.runnerId)) await links.call(inst.runnerId, "app.reset", { instanceId: inst.id, volumes, keepData: options.keepData }, { timeoutMs: 120_000 }).catch((err) => {
 				if (!options.force) throw err;
 			});
 			else if (!options.force) throw new RequestError(409, "hosting_unavailable", "The runner these apps run on is offline, so they cannot be reset now.");
 			await db.delete(hostedInstance).where(eq(hostedInstance.id, inst.id));
 			this.placeOf.delete(inst.id);
-			await this.announce(null, { containerId: row.id, repo: slug, name: inst.appName });
+			await this.announce(null, { containerId: ctx.row?.id ?? null, workspaceId: ctx.ws.id, repo: slug, name: inst.appName });
 		}
 		if (!options.keepData) {
 			const names = appsToReset.map((a) => ({ repoId: a.repoId, name: a.name }));
-			const creds = await db.select().from(hostedDbCredential).where(eq(hostedDbCredential.containerId, row.id));
+			const creds = await db.select().from(hostedDbCredential).where(this.owned(hostedDbCredential, ctx));
 			for (const c of creds) {
 				if (target && !names.some((n) => n.repoId === c.repoId && n.name === c.appName)) continue;
 				await secrets.delete("org", ctx.ws.orgId, `app-db:${c.id}`);
 				await db.delete(hostedDbCredential).where(eq(hostedDbCredential.id, c.id));
 			}
 			// Names on the edge go with the data: a reset app gets a new one when it starts again.
-			for (const a of appsToReset) await db.delete(publicHost).where(and(eq(publicHost.containerId, row.id), eq(publicHost.repoId, a.repoId), eq(publicHost.appName, a.name)));
+			for (const a of appsToReset) await db.delete(publicHost).where(and(this.owned(publicHost, ctx), eq(publicHost.repoId, a.repoId), eq(publicHost.appName, a.name)));
 		}
 		this.deps.hosting.scheduleEdgeSync();
 		// The project's network goes with its last app.
-		const left = await db.select({ id: hostedInstance.id }).from(hostedInstance).where(eq(hostedInstance.containerId, row.id));
-		if (left.length === 0) for (const runnerId of new Set(instances.map((i) => i.runnerId))) if (links.isOnline(runnerId)) await links.call(runnerId, "app.network.remove", { network: hostedNames.network(row.id) }).catch(() => {});
-		return options.force ? null : this.view(row);
+		const left = await db.select({ id: hostedInstance.id }).from(hostedInstance).where(this.owned(hostedInstance, ctx));
+		if (left.length === 0) for (const runnerId of new Set(instances.map((i) => i.runnerId))) if (links.isOnline(runnerId)) await links.call(runnerId, "app.network.remove", { network: hostedNames.network(ctx.key) }).catch(() => {});
+		return options.force ? null : this.view(owner);
 	}
 
 	// ---- logs and data ----
 
-	private async instanceOf(row: ContainerRow, target: AppTarget): Promise<{ ctx: ProjectContext; app: MergedApp; inst: InstanceRow }> {
+	private async instanceOf(row: AppsOwner, target: AppTarget): Promise<{ ctx: ProjectContext; app: MergedApp; inst: InstanceRow }> {
 		const ctx = await this.context(row);
 		const [app] = this.pick(ctx, target);
 		const inst = ctx.instances.find((i) => i.repoId === app!.repoId && i.appName === app!.name);
-		if (!inst) throw new RequestError(409, "app_not_started", `${target.repo}/${target.name} has not been started in this project.`);
+		if (!inst) throw new RequestError(409, "app_not_started", `${target.repo}/${target.name} has not been started in this ${ctx.row ? "project" : "workspace"}.`);
 		if (!this.deps.links.isOnline(inst.runnerId)) throw new RequestError(409, "hosting_unavailable", "The runner this app runs on is offline.");
 		return { ctx, app: app!, inst };
 	}
 
-	async logs(row: ContainerRow, target: AppTarget, since = 0, tail = 500) {
+	async logs(row: AppsOwner, target: AppTarget, since = 0, tail = 500) {
 		const { inst } = await this.instanceOf(row, target);
 		return this.deps.links.call(inst.runnerId, "app.logs", { instanceId: inst.id, since, tail });
 	}
@@ -633,15 +750,18 @@ export class Apps {
 
 	// ---- tickets for team apps ----
 
-	/** The instance serving a host, with its project. */
-	private async byHost(host: string): Promise<{ inst: InstanceRow; ctr: ContainerRow } | null> {
+	/** The instance serving a host, with its project (null for a workspace's own app) and the workspace whose members may open it. */
+	private async byHost(host: string): Promise<{ inst: InstanceRow; ctr: ContainerRow | null; workspaceId: string } | null> {
 		const { db } = this.deps;
 		const [found] = await db
 			.select({ inst: hostedInstance, ctr: container })
 			.from(hostedInstance)
-			.innerJoin(container, eq(container.id, hostedInstance.containerId))
+			.leftJoin(container, eq(container.id, hostedInstance.containerId))
 			.where(sql`${hostedInstance.urls} @> ${JSON.stringify([{ host: host.toLowerCase() }])}::jsonb`);
-		return found ?? null;
+		const workspaceId = found?.inst.workspaceId ?? found?.ctr?.workspaceId;
+		// A project that was deleted opens nothing.
+		if (!found || !workspaceId || found.ctr?.deletedAt) return null;
+		return { inst: found.inst, ctr: found.ctr, workspaceId };
 	}
 
 	/**
@@ -657,7 +777,7 @@ export class Apps {
 		}
 		const host = url.hostname.toLowerCase();
 		const found = await this.byHost(host);
-		const access = found && !found.ctr.deletedAt && (!onlyContainer || found.ctr.id === onlyContainer) ? await workspaceAccess(this.deps.db, userId, found.ctr.workspaceId) : null;
+		const access = found && (!onlyContainer || found.ctr?.id === onlyContainer) ? await workspaceAccess(this.deps.db, userId, found.workspaceId) : null;
 		if (!found || !access) throw new RequestError(404, "not_found", "There is no app of yours at this address.");
 		const exp = Date.now() + TICKET_MS;
 		const body = b64u(Buffer.from(JSON.stringify({ h: host, sub: userId, exp, n: randomBytes(6).toString("base64url") })));
@@ -682,8 +802,8 @@ export class Apps {
 		}
 		if (claims.exp < Date.now() || claims.h !== host.toLowerCase()) return null;
 		const found = await this.byHost(claims.h);
-		if (!found || found.inst.runnerId !== runnerId || found.ctr.deletedAt) return null;
-		const access = await workspaceAccess(this.deps.db, claims.sub, found.ctr.workspaceId);
+		if (!found || found.inst.runnerId !== runnerId) return null;
+		const access = await workspaceAccess(this.deps.db, claims.sub, found.workspaceId);
 		return access ? { userId: claims.sub } : null;
 	}
 

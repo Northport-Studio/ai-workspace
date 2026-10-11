@@ -50,8 +50,10 @@ const routerId = (s: string) => s.toLowerCase().replace(/[^a-z0-9-]/g, "-");
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export interface ProxySettings {
-	/** The verified domain apps are served under; null: none. */
+	/** The verified domain apps are served under by default; null: none. */
 	domain: string | null;
+	/** Every verified domain of this runner (the default among them): an app's host may be under any of them. */
+	domains?: string[];
 	listen: string;
 	tls: HostingTls;
 	cert?: string | null;
@@ -95,22 +97,32 @@ export function appRoutes(request: Pick<HostedAppRequest, "instanceId" | "hosts"
 	return routes;
 }
 
-/** A host this proxy may route under these settings: under the verified domain, or a name on the edge. */
-export function allowedHost(route: Pick<Route, "host" | "edge">, s: Pick<ProxySettings, "domain" | "edge">): boolean {
-	if (route.edge) return !!s.edge && route.host.endsWith(`.${s.edge.domain}`) && !route.host.slice(0, -s.edge.domain.length - 1).includes(".");
-	return !!s.domain && route.host.endsWith(`.${s.domain}`);
+/** The runner's verified domains, lower case, the default first. */
+export function ownDomains(s: Pick<ProxySettings, "domain" | "domains">): string[] {
+	return [...new Set([s.domain, ...(s.domains ?? [])].filter((d): d is string => !!d).map((d) => d.toLowerCase()))];
 }
 
-/** How a router under the runner's own domain gets its certificate. */
-function domainTls(s: Pick<ProxySettings, "tls" | "domain">): object | undefined {
+/** The verified domain a host is under: the longest one that matches, or null. */
+export function domainOf(host: string, s: Pick<ProxySettings, "domain" | "domains">): string | null {
+	return ownDomains(s).filter((d) => host.endsWith(`.${d}`)).sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+/** A host this proxy may route under these settings: under one of the verified domains, or a name on the edge. */
+export function allowedHost(route: Pick<Route, "host" | "edge">, s: Pick<ProxySettings, "domain" | "domains" | "edge">): boolean {
+	if (route.edge) return !!s.edge && route.host.endsWith(`.${s.edge.domain}`) && !route.host.slice(0, -s.edge.domain.length - 1).includes(".");
+	return domainOf(route.host, s) !== null;
+}
+
+/** How a router under one of the runner's own domains gets its certificate: with dns-01, that domain's wildcard. */
+function domainTls(s: Pick<ProxySettings, "tls">, domain: string | null): object | undefined {
 	if (s.tls === "off") return undefined;
 	if (s.tls === "manual") return {};
-	if (s.tls === "dns01" && s.domain) return { certResolver: RESOLVER, domains: [{ main: s.domain, sans: [`*.${s.domain}`] }] };
+	if (s.tls === "dns01" && domain) return { certResolver: RESOLVER, domains: [{ main: domain, sans: [`*.${domain}`] }] };
 	return { certResolver: RESOLVER };
 }
 
 /** The dynamic file for one instance's routes, under the current settings. */
-export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "domain" | "edge">): object {
+export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "domain" | "domains" | "edge">): object {
 	const routers: Record<string, object> = {};
 	const services: Record<string, object> = {};
 	for (const r of routes) {
@@ -118,7 +130,7 @@ export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "
 		const team = r.team ? [`${AUTH_MW}@file`] : [];
 		services[r.router] = { loadBalancer: { servers: [{ url: r.url }], passHostHeader: true } };
 		if (!r.edge) {
-			const tls = domainTls(s);
+			const tls = domainTls(s, domainOf(r.host, s));
 			routers[r.router] = { rule: `Host(\`${r.host}\`)`, entryPoints: ["web"], service: r.router, middlewares: [...team, `${STRIP_MW}@file`], ...(tls ? { tls } : {}) };
 		} else if (s.edge?.mode === "tunnel") {
 			// Only the tunnel client reaches this entrypoint (127.0.0.1): what arrives there came through the edge.
@@ -131,6 +143,9 @@ export function appRouteConfig(routes: Route[], s: Pick<ProxySettings, "tls" | "
 	return { http: { routers, services } };
 }
 
+/** The domains whose wildcard the entrypoint asks for with dns-01: each verified one, or the edge's on the edge. */
+const wildcards = (s: ProxySettings): string[] => (ownDomains(s).length ? ownDomains(s) : s.edgeServer ? [s.edgeServer.domain] : []);
+
 export function staticConfig(s: ProxySettings): object {
 	const acme = s.tls === "http01" || s.tls === "dns01";
 	return {
@@ -141,7 +156,7 @@ export function staticConfig(s: ProxySettings): object {
 				address: `:${WEB_PORT}`,
 				transport: { respondingTimeouts: { readTimeout: "0s", writeTimeout: "0s", idleTimeout: "0s" } },
 				// dns-01: the wildcard is asked for once, on the entrypoint, not per host.
-				...(s.tls === "dns01" && (s.domain ?? s.edgeServer?.domain) ? { http: { tls: { certResolver: RESOLVER, domains: [{ main: (s.domain ?? s.edgeServer?.domain)!, sans: [`*.${(s.domain ?? s.edgeServer?.domain)!}`] }] } } } : {}),
+				...(s.tls === "dns01" && wildcards(s).length ? { http: { tls: { certResolver: RESOLVER, domains: wildcards(s).map((d) => ({ main: d, sans: [`*.${d}`] })) } } } : {}),
 			},
 			...(s.tls === "http01" ? { http: { address: `:${HTTP_PORT}`, http: { redirections: { entryPoint: { to: "web", scheme: "https", permanent: true } } } } } : {}),
 			...(s.edge?.mode === "tunnel" ? { tunnel: { address: `:${TUNNEL_PORT}`, transport: { respondingTimeouts: { readTimeout: "0s", writeTimeout: "0s", idleTimeout: "0s" } } } } : {}),
@@ -165,8 +180,6 @@ export function staticConfig(s: ProxySettings): object {
 
 /** The runner's own routes: its pages, the origin proof, the catch-all, the middlewares, the edge server. */
 export function hostingConfig(s: ProxySettings): object {
-	const d = s.domain?.toLowerCase() ?? null;
-	const tls = domainTls(s);
 	const daemon = "yard-hosting";
 	const routers: Record<string, object> = {
 		// A proxy-mode origin proves it is this runner (the API checks it like a direct address), over https and plain.
@@ -175,7 +188,11 @@ export function hostingConfig(s: ProxySettings): object {
 		"yard-catchall": { rule: "HostRegexp(`^.+$`)", entryPoints: ["web"], service: daemon, priority: 1 },
 		"yard-catchall-tls": { rule: "HostRegexp(`^.+$`)", entryPoints: ["web"], service: daemon, priority: 1, tls: {} },
 	};
-	if (d) routers["yard-hosting"] = { rule: `Host(\`yard.${d}\`) || Host(\`hello.${d}\`) || Host(\`${d}\`)`, entryPoints: ["web"], service: daemon, priority: 1000, ...(tls ? { tls } : {}) };
+	// The runner's own names under each verified domain; the default keeps the router name it always had.
+	ownDomains(s).forEach((d, i) => {
+		const tls = domainTls(s, d);
+		routers[i === 0 ? "yard-hosting" : `yard-hosting-${i}`] = { rule: `Host(\`yard.${d}\`) || Host(\`hello.${d}\`) || Host(\`${d}\`)`, entryPoints: ["web"], service: daemon, priority: 1000, ...(tls ? { tls } : {}) };
+	});
 	if (s.edge?.mode === "tunnel") routers["yard-catchall-tunnel"] = { rule: "HostRegexp(`^.+$`)", entryPoints: ["tunnel"], service: daemon, priority: 1 };
 	const services: Record<string, object> = { [daemon]: { loadBalancer: { servers: [{ url: s.daemonUrl }], passHostHeader: true } } };
 	if (s.edgeServer) {

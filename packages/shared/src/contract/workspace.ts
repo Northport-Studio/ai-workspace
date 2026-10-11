@@ -41,22 +41,33 @@ export const WorkspaceRunner = z
 	.meta({ id: "WorkspaceRunner" });
 
 /**
- * The Quick start guide: five steps, each done from what the workspace holds, however that came about. `hiddenAt`:
- * someone hid the guide. `complete` steps are only as fresh as the documents the API could read (see `quick-start.ts`).
+ * Getting started: ten steps in three groups, each done from what the workspace holds, however that came about.
+ * `hiddenAt`: someone hid the guide. The steps read from boards are only as fresh as the documents the API could read
+ * (see `quick-start.ts`).
  */
 export const QuickStart = z
 	.object({
 		steps: z.object({
-			/** A repository block is on a tab. */
+			/** Bring things in: a repository is connected to the workspace. */
 			repo: z.boolean(),
-			/** A block is pinned. */
-			pin: z.boolean(),
-			/** A project was made from a spec block. */
+			/** A note, picture, file or link is on a board. */
+			context: z.boolean(),
+			/** A second person is here, or an invitation is open. */
+			invite: z.boolean(),
+			/** Ask for something: a project that started work at once. */
+			work: z.boolean(),
+			/** A project that began with a spec. */
 			spec: z.boolean(),
-			/** A monitor is live. */
-			monitors: z.boolean(),
+			/** A prototype is on a board. */
+			prototype: z.boolean(),
+			/** An investigation exists. */
+			investigate: z.boolean(),
+			/** Keep it running: a flow or cron monitor is live. */
+			monitor: z.boolean(),
 			/** A stat's query was approved. */
-			stats: z.boolean(),
+			numbers: z.boolean(),
+			/** An app is configured for the workspace. */
+			app: z.boolean(),
 		}),
 		done: z.number().int(),
 		total: z.number().int(),

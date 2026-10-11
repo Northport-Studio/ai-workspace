@@ -12,13 +12,15 @@ import { BOX_SESSION_TTL } from "../box-session.ts";
 import type { RunnerStreamHandle } from "../link-registry.ts";
 import { redact } from "../redact.ts";
 import { pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
-import { runnerKind, workspaceAccess } from "../workspace-scope.ts";
+import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
-import { describeMonitors, monitorLine, monitorRefs } from "../monitors/context.ts";
+import { describeMonitors, describeStats, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
-import { buildContext, wantedMirrors } from "./context.ts";
+import { addContext, buildContext, byTab, type TabBlock, wantedMirrors } from "./context.ts";
+import { Investigations } from "./investigations.ts";
+import { attachmentPaths } from "../container-attachments.ts";
 import { readQuickStart } from "../quick-start.ts";
-import { buildPrompt, type PromptEnvironment, type PromptInput, type PromptRepo, steerMessage } from "./prompt.ts";
+import { buildPrompt, type PromptEnvironment, type PromptInput, type PromptInvestigation, type PromptRepo, steerMessage } from "./prompt.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 type MessageRow = typeof chatMessage.$inferSelect;
@@ -155,6 +157,8 @@ const RESUME_LINES = ["The agent was interrupted and carries on where it left of
 const RESUME_MESSAGE = "Your previous turn was cut off before it finished (the runner lost its connection, or the workspace moved to another runner). Carry on where you left off: check git status in the worktrees and your todo list, finish what is left, and do not redo finished work.";
 
 interface LiveTurn {
+	/** The stats this turn was given as context: its answer ends with the line that says so (`statsReadLine`). */
+	statsRead?: StatsRead | null;
 	turnId: string;
 	chat: ChatRow;
 	mode: TurnMode;
@@ -239,6 +243,15 @@ export interface TurnEnd {
 	background: ChatBackgroundProcess[];
 }
 
+/**
+ * The reply as it is kept: a turn that was given stats ends with the line that says what it was given and what was
+ * left out. The API writes it, whatever the model wrote; a turn that was sent to no model (it never started) gets none.
+ */
+function withStatsLine(turn: Pick<LiveTurn, "statsRead" | "started">, text: string): string {
+	const line = turn.statsRead && (text || turn.started) ? statsReadLine(turn.statsRead) : "";
+	return line ? (text ? `${text}\n\n${line}` : line) : text;
+}
+
 export interface SendInput extends AgentChoice {
 	text: string;
 	contextBlockIds?: string[];
@@ -255,7 +268,17 @@ export interface SendInput extends AgentChoice {
 	draftMonitors?: DraftMonitorsChoice | null;
 	/** Monitors named as context without a board block (the caller checked they are the workspace's). */
 	monitorIds?: string[];
+	/** Stats given as context (Insights): their card ids, or every stat the sender may open. Each is described through `forAgent`. */
+	statIds?: string[];
+	allStats?: boolean;
+	/** Context blocks of any tab, beside `contextBlockIds`: each is read from its own tab's document, when the sender may open it. */
+	contextBlocks?: TabBlock[];
+	/** Pinned blocks the person took out of this message's context. */
+	excludedPins?: string[];
 }
+
+/** A chat bound to a tab and no block: an investigation's own chat. */
+export const isSheetChat = (row: Pick<ChatRow, "blockId" | "sheetId" | "containerId">): boolean => !row.blockId && !!row.sheetId && !row.containerId;
 
 /**
  * Chats with agents. Every message is queued; the queue drains one turn at a
@@ -289,9 +312,12 @@ export class ChatEngine {
 
 	/** What blocks show of their own chats. */
 	readonly blocks: BlockChats;
+	/** Investigations: tabs whose own chat answers a question (their state follows the chat's turns). */
+	readonly investigations: Investigations;
 
 	constructor(private readonly deps: AppDeps) {
 		this.blocks = new BlockChats(deps, this);
+		this.investigations = new Investigations(deps, this);
 	}
 
 	/**
@@ -419,8 +445,9 @@ export class ChatEngine {
 	}
 
 	private scopeWhere(workspaceId: string, containerId: string | null) {
-		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`).
-		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId));
+		// A block's own chat is not one of the place's chats: it is reached through its block (`ofBlock`). Nor is an
+		// investigation's, which is bound to its tab (`ofSheet`).
+		return and(eq(chat.workspaceId, workspaceId), containerId ? eq(chat.containerId, containerId) : isNull(chat.containerId), isNull(chat.blockId), isNull(chat.sheetId));
 	}
 
 	private blockWhere(workspaceId: string, sheetId: string | null, blockId: string) {
@@ -452,6 +479,38 @@ export class ChatEngine {
 		if (!row) throw new RequestError(409, "chat_not_made", "The block's chat could not be opened. Try again.");
 		if (made) for (const hook of this.blockChatChanged) hook(made);
 		return row;
+	}
+
+	/** The open chat bound to a tab itself (an investigation's), when it has one. */
+	async ofSheet(workspaceId: string, sheetId: string): Promise<ChatRow | null> {
+		return (await this.deps.db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), eq(chat.sheetId, sheetId), isNull(chat.blockId), isNull(chat.closedAt))).orderBy(asc(chat.createdAt)).limit(1))[0] ?? null;
+	}
+
+	/**
+	 * The chat of a tab itself, made when the tab has none: an investigation's chat, bound to its tab (`sheetId` with no
+	 * `blockId`). Like a block's chat it is not among the workspace's chat tabs, belongs to whoever opened it first, and
+	 * everyone who may edit writes in it. `title` (the question) is kept as the chat's title.
+	 */
+	async ensureSheet(workspaceId: string, sheetId: string, userId: string, title?: string): Promise<ChatRow> {
+		const existing = await this.ofSheet(workspaceId, sheetId);
+		if (existing) return existing;
+		const [made] = await this.deps.db.insert(chat).values({ workspaceId, containerId: null, userId, blockId: null, sheetId, blockTitle: title?.slice(0, 200) || null }).returning();
+		return made!;
+	}
+
+	/**
+	 * Closes the chat bound to a tab that is being deleted: its turn is stopped, what waits is dropped, and nothing more
+	 * is written in it. The chat lets go of the tab, so its messages stay when the tab's row goes.
+	 */
+	async shutSheet(workspaceId: string, sheetId: string): Promise<void> {
+		const { db } = this.deps;
+		const rows = await db.select().from(chat).where(and(eq(chat.workspaceId, workspaceId), eq(chat.sheetId, sheetId), isNull(chat.blockId)));
+		for (const row of rows) {
+			this.cancel(row.id);
+			await db.delete(chatQueue).where(eq(chatQueue.chatId, row.id));
+			await db.update(chat).set({ closedAt: row.closedAt ?? new Date(), sheetId: null }).where(eq(chat.id, row.id));
+			if (!row.closedAt) this.publish(row, "chat.closed", { chatId: row.id, containerId: row.containerId });
+		}
 	}
 
 	/** Every open block chat of a workspace, oldest first. */
@@ -571,7 +630,7 @@ export class ChatEngine {
 
 	/** The tab a running turn was sent from (null: the first tab, a project, or a turn that has ended), by the turn's id. */
 	sheetOfTurn(turnId: string): string | null {
-		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.chat.blockId ? turn.chat.sheetId : (turn.item?.sheetId ?? null);
+		for (const turn of this.live.values()) if (turn.turnId === turnId && !turn.finished) return turn.chat.blockId || isSheetChat(turn.chat) ? turn.chat.sheetId : (turn.item?.sheetId ?? null);
 		return null;
 	}
 
@@ -595,9 +654,10 @@ export class ChatEngine {
 			owner: row.userId ? { id: row.userId, name: known.get(row.userId) ?? "Someone" } : null,
 			forkedFrom: row.forkedFromId ? { chatId: row.forkedFromId, owner: source?.userId ? { id: source.userId, name: known.get(source.userId) ?? "Someone" } : null, seq: row.forkedSeq ?? 0 } : null,
 			blockId: row.blockId,
-			sheetId: row.blockId ? row.sheetId : null,
+			sheetId: row.blockId || isSheetChat(row) ? row.sheetId : null,
 			blockTitle: row.blockId ? row.blockTitle : null,
-			title: row.blockId ? (row.blockTitle ?? null) : first ? chatTitle(first.text) : null,
+			// An investigation's chat is called by its question.
+			title: row.blockId ? (row.blockTitle ?? null) : isSheetChat(row) && row.blockTitle ? chatTitle(row.blockTitle) : first ? chatTitle(first.text) : null,
 			status: row.status,
 			messages: row.nextSeq - 1,
 			lastActivityAt: (last?.at ?? row.createdAt).toISOString(),
@@ -619,8 +679,8 @@ export class ChatEngine {
 
 	/** Tells everyone in the workspace a chat exists or changed hands, so their tabs follow. */
 	private announceChat(row: ChatRow): void {
-		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`).
-		if (row.blockId) return;
+		// A block's chat is no tab: its block hears of it instead (`blockChatChanged`). An investigation's is its tab's.
+		if (row.blockId || isSheetChat(row)) return;
 		void this.summary(row)
 			.then((summary) => this.deps.broker.publish(`ws:${row.workspaceId}`, "chat.created", summary))
 			.catch(() => {});
@@ -844,7 +904,9 @@ export class ChatEngine {
 		const row = await this.byId(from.chatId);
 		if (!row || row.workspaceId !== workspaceId) return;
 		const [found] = await this.deps.db.select({ meta: chatMessage.meta }).from(chatMessage).where(and(eq(chatMessage.id, from.messageId), eq(chatMessage.chatId, row.id)));
-		if (found?.meta?.actions?.[from.index]?.kind !== "spec") return;
+		// A spec card, or an investigation's "Suggested next step" card a project was made from.
+		const kind = found?.meta?.actions?.[from.index]?.kind;
+		if (kind !== "spec" && kind !== "next") return;
 		const entry = JSON.stringify([{ index: from.index, containerId }]);
 		const [updated] = await this.deps.db
 			.update(chatMessage)
@@ -909,7 +971,7 @@ export class ChatEngine {
 		if (n >= 20) throw new RequestError(409, "queue_full", "Too many messages are waiting. Let the agent catch up first.");
 		const [item] = await db
 			.insert(chatQueue)
-			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], sheetId: row.containerId ? null : row.blockId ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId ? null : (input.place ?? null), draftMonitors: row.containerId || row.blockId ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []) })
+			.values({ ...(input.id ? { id: input.id } : {}), chatId: row.id, userId: sender.id, text: input.text, mode, contextBlockIds: input.contextBlockIds ?? [], contextBlocks: row.containerId ? [] : (input.contextBlocks ?? []).map((ref) => ({ sheetId: ref.sheetId ?? null, blockId: ref.blockId })), excludedPins: row.containerId ? [] : (input.excludedPins ?? []), sheetId: row.containerId ? null : row.blockId || isSheetChat(row) ? row.sheetId : (input.sheetId ?? null), attachments: input.attachments ?? [], provider: input.provider ?? null, model: input.model ?? null, effort: input.effort ?? null, fromContainerId: input.fromContainerId ?? null, place: row.containerId || row.blockId || isSheetChat(row) ? null : (input.place ?? null), draftMonitors: row.containerId || row.blockId || isSheetChat(row) ? null : (input.draftMonitors ?? null), monitorIds: row.containerId || row.blockId ? [] : (input.monitorIds ?? []), statIds: row.containerId || row.blockId ? [] : (input.statIds ?? []), allStats: row.containerId || row.blockId ? false : !!input.allStats })
 			.returning();
 		this.publish(row, "chat.queue", { chatId: row.id, queue: await this.queue(row.id) });
 		// Its block shows Working from now, also while the turn still waits for the runner.
@@ -1116,7 +1178,7 @@ export class ChatEngine {
 			if (handover) await this.post(row, { role: "system", text: handoverText(sender.name), meta: { mode: item.mode, handover: { userId: sender.id } } });
 			if (item.resumesTurnId && item.text) await this.post(row, { role: "system", text: RESUME_LINES[1]!, meta: { mode: item.mode, resume: true } });
 			else if (item.resumesTurnId) await this.post(row, { role: "system", text: RESUME_LINES[0]!, meta: { mode: item.mode, resume: true } });
-			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(fromProject ? { fromProject } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}) } });
+			else if (item.text.trim()) await this.post(row, { role: "user", userId: sender.id, text: item.text, meta: { context, attachments: item.attachments, mode: item.mode, ...(item.excludedPins.length ? { excludedPins: item.excludedPins } : {}), ...(fromProject ? { fromProject } : {}), ...(item.draftMonitors ? { draftMonitors: item.draftMonitors } : {}), ...(item.monitorIds.length ? { monitorIds: item.monitorIds } : {}), ...(item.statIds.length ? { statIds: item.statIds } : {}), ...(item.allStats ? { allStats: true } : {}) } });
 			else if (item.mode === "implement") await this.post(row, { role: "system", text: `${sender.name} started work on the spec.`, meta: { mode: item.mode } });
 		};
 
@@ -1145,30 +1207,57 @@ export class ChatEngine {
 			}
 			// A workspace message takes its context from the sheet it was sent from (the first sheet when that one is gone or no longer theirs).
 			// A block's own chat works on its block's tab, whoever writes in it.
-			const fromSheet = row.blockId ? row.sheetId : item.sheetId;
+			// An investigation's chat works on its own tab, like a block's chat.
+			const investigates = isSheetChat(row);
+			const fromSheet = row.blockId || investigates ? row.sheetId : item.sheetId;
 			const place = ctr ? null : ((fromSheet ? await sheetPlace(db, sender.id, ws.id, fromSheet) : null) ?? (await sheetPlace(db, sender.id, ws.id, null)));
 			if (row.blockId && (place?.sheetId ?? null) !== (row.sheetId ?? null)) throw new RequestError(404, "sheet_not_found", "The tab this block is on is gone, or you may not open it.");
+			if (investigates && place?.sheetId !== row.sheetId) throw new RequestError(404, "sheet_not_found", "The investigation's tab is gone, or you may not open it.");
 			const docId = ctr ? docIds.container(ws.id, ctr.slug) : (place?.docId ?? docIds.workspace(ws.id));
 			const runnerId = ws.runnerId;
+			// Context blocks named with their tab: those of this tab are picked like the others, the rest are read from their own tabs.
+			const picked = ctr ? { own: item.contextBlockIds, others: [] } : byTab(place?.sheetId ?? null, item.contextBlockIds, item.contextBlocks);
+			const repoPath = (slug: string) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`);
 			// Mirrors stand for blocks of other sheets: those are read from their own sheets, if this person may open them.
-			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, item.contextBlockIds)));
+			const mirrors = ctr ? new Map() : await resolveMirrors(db, rooms, runnerId, sender.id, ws.id, await rooms.read(docId, runnerId, (doc) => wantedMirrors(doc, picked.own)));
 			// Pins are workspace-wide: what is pinned on the other tabs this person may open is context too, whatever board is open.
 			const elsewhere = ctr ? [] : await pinnedElsewhere(db, rooms, runnerId, sender.id, ws.id, docId);
 			const { context, spec, ownBlock } = await rooms.read(docId, runnerId, (doc) => ({
-				context: buildContext(doc, item.contextBlockIds, (slug) => (ctr ? (repos.some((r) => r.slug === slug) ? slug : null) : `repos/${slug}`), !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere }),
+				context: buildContext(doc, picked.own, repoPath, !!ctr, { prefix: place?.prefix ?? "", mirrors, elsewhere, excludedPins: item.excludedPins }),
 				spec: ctr ? fragmentToMarkdown(doc.getXmlFragment(SPEC_FRAGMENT)) : "",
 				ownBlock: row.blockId ? getBlock(doc, row.blockId) : null,
 			}));
+			// Each block of another tab is read from that tab's own document; a tab the sender may not open gives nothing.
+			for (const tab of picked.others) {
+				const other = await sheetPlace(db, sender.id, ws.id, tab.sheetId);
+				if (!other) continue;
+				const more = await rooms.read(other.docId, runnerId, (doc) => buildContext(doc, tab.blockIds, repoPath, false, { prefix: other.prefix, otherTab: other.name })).catch(() => null);
+				if (more) addContext(context, more, other.sheetId);
+			}
+			const investigation: PromptInvestigation | undefined = investigates && place?.sheetId ? await this.investigations.promptFor(row, place, docId, runnerId) : undefined;
 			// A block's own chat: the agent is told which block and tab it works for, and what that kind of block asks of it.
 			const stat = row.blockId ? await this.deps.monitors.insights.promptFor(ws.id, row.sheetId, row.blockId) : null;
 			const block: PromptInput["block"] = row.blockId ? { id: row.blockId, type: ownBlock?.type ?? (stat ? "stat" : "block"), title: (ownBlock ? blockTitle(ownBlock) : "") || row.blockTitle || "", sheetId: row.sheetId, ...(stat ? { stat } : {}), ...(ownBlock?.type === "prototype" ? { prototype: { dir: ownBlock.dir, round: ownBlock.round, phone: !!ownBlock.request?.phone } } : {}) } : undefined;
-			const quickStart = !ctr && !row.blockId && item.place === "quick-start" ? (await readQuickStart(this.deps, ws)).steps : undefined;
+			// The prompt's guide section still names the five steps of the old page: the ten are mapped onto them until it is rewritten (pinning is no step any more).
+			const guide = !ctr && !row.blockId && item.place === "quick-start" ? (await readQuickStart(this.deps, ws)).steps : undefined;
+			const quickStart = guide;
 			// Monitors named with the message ("Ask the agent to check") are context like a selected monitor block, without one.
 			if (!ctr && !row.blockId && item.monitorIds.length) {
 				const named = await monitorRefs(this.deps, ws.id, item.monitorIds);
 				context.refs.push(...named.map((ref) => ({ id: ref.id, type: ref.type, title: ref.title })));
 				context.lines.push(...named.map(monitorLine));
 				context.monitors = [...named, ...(context.monitors ?? []).filter((ref) => !named.some((n) => n.id === ref.id))];
+			}
+			// Stats given with the message (Insights): each one's query and last result, only as `forAgent` gives it.
+			if (!ctr && !row.blockId && (item.allStats || item.statIds.length)) {
+				const mine = await workspaceAccess(db, sender.id, ws.id);
+				const given = mine ? await describeStats(this.deps, ws.id, new Set((await visibleSheets(db, sender.id, { workspaceId: ws.id, role: mine.role })).map((s) => s.sheet.id)), { statIds: item.statIds, allStats: item.allStats }) : null;
+				if (given) {
+					context.refs.push(...given.refs);
+					context.lines.push(...given.lines);
+					context.notes.push(...given.notes);
+					turn.statsRead = given.read;
+				}
 			}
 			// A selected monitor block brings its definition and its last failure, from the database.
 			if (context.monitors?.length) context.notes.push(...(await describeMonitors(this.deps, ws.id, context.monitors)));
@@ -1201,7 +1290,8 @@ export class ChatEngine {
 			};
 
 			const prompt = buildPrompt({
-				mode: item.mode,
+				mode: investigation ? "investigate" : item.mode,
+				...(investigation ? { investigation } : {}),
 				workspaceName: ws.name,
 				container: ctr ? { slug: ctr.slug, title: ctr.title, status: ctr.status, instructions: ctr.instructions, spec, autoPush: ws.autoPush, autoOpenPr: ws.autoPush && ws.autoOpenPr } : undefined,
 				repos,
@@ -1210,7 +1300,8 @@ export class ChatEngine {
 				quickStart,
 				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null } } : {}),
 				context,
-				attachments: item.attachments,
+				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.
+				attachments: ctr ? [...new Set([...(await attachmentPaths(db, ctr.id)), ...item.attachments])] : item.attachments,
 				history,
 				handover,
 				sender: item.resumesTurnId ? "Yard" : sender.name,
@@ -1504,7 +1595,7 @@ export class ChatEngine {
 
 			await this.post(row, {
 				role: "agent",
-				text,
+				text: withStatsLine(turn, text),
 				meta: {
 					activity: turn.activity,
 					...(turn.subagents.length ? { subagents: turn.subagents } : {}),
@@ -1796,6 +1887,7 @@ export class ChatEngine {
 	/** Wires the chats to what runners report. Called once at boot. */
 	install(): void {
 		this.blocks.install();
+		this.investigations.install();
 		this.deps.links.on("box.status", (runnerId, p) => this.onBoxStatus(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_status_failed", error: String(err) }))));
 		this.deps.links.on("box.oom", (runnerId, p) => this.onBoxOom(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_box_oom_failed", error: String(err) }))));
 		this.deps.links.on("agent.background", (runnerId, p) => this.onRunnerBackground(runnerId, p).catch((err) => console.error(JSON.stringify({ tag: "chat_background_failed", error: String(err) }))));
@@ -1983,7 +2075,7 @@ export class ChatEngine {
 		for (const a of turn.activity) if (!a.done) Object.assign(a, { done: true, ok: false });
 		this.endSubagents(turn, true);
 		// What the agent did get done before the limit is kept; the limit itself is not shown as its error.
-		if (text || turn.activity.length) await this.post(row, { role: "agent", text, meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
+		if (text || turn.activity.length) await this.post(row, { role: "agent", text: withStatsLine(turn, text), meta: { activity: turn.activity, ...(turn.subagents.length ? { subagents: turn.subagents } : {}), questions: [], ...(turn.agent ? { agent: { provider: turn.agent.provider, model: turn.agent.model }, turnUsage: { ...turn.usage } } : {}), mode: turn.mode, turnId: turn.turnId } });
 		if (turn.item) await this.holdItem(row, turn.item, key, resetsAt);
 		this.live.delete(row.id);
 		await this.setStatus(row, "idle");
@@ -2180,11 +2272,15 @@ export class ChatEngine {
 		const text = asked?.role === "user" ? asked.text : "";
 		if (!text && mode === "chat") throw new RequestError(409, "nothing_to_retry", "There is no message to send again.");
 		const monitorIds = asked?.role === "user" ? (asked.meta?.monitorIds ?? []) : [];
-		const contextBlockIds = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).map((c) => c.id).filter((id) => !monitorIds.includes(id));
+		const refs = (asked?.role === "user" ? (asked.meta?.context ?? []) : []).filter((c) => !monitorIds.includes(c.id));
+		// A block of another tab is named with its tab again.
+		const contextBlockIds = refs.filter((c) => c.sheetId === undefined).map((c) => c.id);
+		const contextBlocks = refs.flatMap((c) => (c.sheetId !== undefined ? [{ sheetId: c.sheetId, blockId: c.id }] : []));
+		const excludedPins = asked?.role === "user" ? (asked.meta?.excludedPins ?? []) : [];
 		const choice = failed.meta?.agent ? { provider: failed.meta.agent.provider, ...(failed.meta.agent.model ? { model: failed.meta.agent.model } : {}) } : {};
 		// The chat is no longer one that failed: it waits for its turn (set first: the turn may start at once).
 		await this.setStatus(row, "idle");
-		return this.send(row, sender, { text, contextBlockIds, monitorIds, draftMonitors: asked?.role === "user" ? asked.meta?.draftMonitors : undefined, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
+		return this.send(row, sender, { text, contextBlockIds, contextBlocks, excludedPins, monitorIds, ...(asked?.role === "user" && asked.meta?.statIds?.length ? { statIds: asked.meta.statIds } : {}), ...(asked?.role === "user" && asked.meta?.allStats ? { allStats: true } : {}), draftMonitors: asked?.role === "user" ? asked.meta?.draftMonitors : undefined, attachments: asked?.role === "user" ? (asked.meta?.attachments ?? []) : [], ...choice }, mode);
 	}
 
 	/** Chats on these workspaces whose last turn failed, for "Retry all failed". */

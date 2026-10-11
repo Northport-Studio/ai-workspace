@@ -128,6 +128,12 @@ export class HostingDomains {
 		return row!;
 	}
 
+	/** Gives a domain up: its row goes, and the runner is configured without it. */
+	async remove(row: DomainRow): Promise<void> {
+		await this.deps.db.delete(hostingDomain).where(eq(hostingDomain.id, row.id));
+		await this.changed(row.runnerId);
+	}
+
 	/** The domain's TXT records: whether one says `yard-verify=<token>`, and what was found instead. */
 	private async lookup(row: DomainRow): Promise<{ ok: boolean; error: string | null }> {
 		const name = `${VERIFY_PREFIX}.${row.domain}`;

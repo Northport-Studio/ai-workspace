@@ -1,55 +1,74 @@
 import { docIds, parseDocId, readBlocks } from "@yard/shared/canvas";
 import type { QuickStart } from "@yard/shared/contract";
-import { and, eq, isNotNull, isNull, ne } from "drizzle-orm";
-import { canvasSheet, container, cronMonitor, flow, insightBoard, insightCard, workspaceRepo } from "../db/schema/index.ts";
+import { and, eq, gt, isNotNull, isNull, lt, ne, or } from "drizzle-orm";
+import { appConfig, canvasSheet, container, cronMonitor, flow, insightBoard, insightCard, orgInvite, orgMember, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { DocRooms } from "../ws/doc-rooms.ts";
 
 /**
- * Quick start: five steps a workspace is set up with. A step is done from what the workspace holds, however that
- * came about, never from a click on the guide.
+ * Getting started: ten things a workspace does, one of each. A step is done from what the workspace holds, however
+ * that came about, never from a click on the guide.
  *
  * What each one reads:
- * - `repo`: a `repo` block on any tab's document; when no document can be read (the runner is offline), a row in
- *   `workspace_repo` instead (a mounted repository).
- * - `pin`: a pinned block on any tab's document; when no document can be read, what was last seen there.
- * - `spec`: a project with `container.specBlockId` (made from a spec block), not deleted.
- * - `monitors`: a flow or cron monitor of the workspace itself with `liveAt` set (a draft has none).
- * - `stats`: an `insight_card` whose query a person approved.
+ * - `repo`: a row in `workspace_repo` (a repository connected to the workspace).
+ * - `context`: a note, picture, file or link on any tab's document; when no document can be read (the runner is
+ *   offline), what was last seen there.
+ * - `invite`: a second member of the organization, a person given a role on the workspace, or an invitation that can
+ *   still be used.
+ * - `work`: a project with flow `direct`, not deleted.
+ * - `spec`: a project with flow `spec`, not deleted.
+ * - `prototype`: a prototype block on any tab's document; read like `context`.
+ * - `investigate`: a tab that is an investigation (`canvas_sheet.kind`).
+ * - `monitor`: a flow or cron monitor of the workspace itself with `liveAt` set (a draft has none).
+ * - `numbers`: an `insight_card` whose query a person approved.
+ * - `app`: an app configured for the workspace (`app_config` in the workspace's layer, not disabled).
  */
 
 /** What the documents say; null where none could be read. */
 export interface BoardFacts {
-	repoBlock: boolean;
-	pinned: boolean;
+	context: boolean;
+	prototype: boolean;
 }
 
 export interface QuickStartFacts {
 	boards: BoardFacts | null;
 	/** What the documents said the last time they could be read. */
 	lastBoards?: BoardFacts | null;
-	repoMounted: boolean;
+	repoConnected: boolean;
+	invited: boolean;
+	directProject: boolean;
 	specProject: boolean;
+	investigation: boolean;
 	liveMonitor: boolean;
 	approvedStat: boolean;
+	app: boolean;
 }
 
 export function quickStartOf(facts: QuickStartFacts, hiddenAt: Date | null): QuickStart {
+	const boards = facts.boards ?? facts.lastBoards ?? null;
 	const steps = {
-		repo: facts.boards ? facts.boards.repoBlock : (facts.lastBoards?.repoBlock ?? false) || facts.repoMounted,
-		pin: (facts.boards ?? facts.lastBoards)?.pinned ?? false,
+		repo: facts.repoConnected,
+		context: boards?.context ?? false,
+		invite: facts.invited,
+		work: facts.directProject,
 		spec: facts.specProject,
-		monitors: facts.liveMonitor,
-		stats: facts.approvedStat,
+		prototype: boards?.prototype ?? false,
+		investigate: facts.investigation,
+		monitor: facts.liveMonitor,
+		numbers: facts.approvedStat,
+		app: facts.app,
 	};
 	const values = Object.values(steps);
 	return { steps, done: values.filter(Boolean).length, total: values.length, hiddenAt: hiddenAt?.toISOString() ?? null };
 }
 
+/** The blocks that are context a person brought in: what an agent is pointed at. */
+const CONTEXT_TYPES = new Set(["note", "image", "file", "link"]);
+
 /** The facts of one document's blocks. */
-export function boardFactsOf(blocks: readonly { type: string; pinned?: boolean; archived?: unknown }[]): BoardFacts {
+export function boardFactsOf(blocks: readonly { type: string; archived?: unknown }[]): BoardFacts {
 	const shown = blocks.filter((b) => !b.archived);
-	return { repoBlock: shown.some((b) => b.type === "repo"), pinned: shown.some((b) => b.pinned === true) };
+	return { context: shown.some((b) => CONTEXT_TYPES.has(b.type)), prototype: shown.some((b) => b.type === "prototype") };
 }
 
 /** How long what the documents said is taken as current; a change to an open document forgets it at once. */
@@ -77,18 +96,18 @@ function cacheOf(rooms: DocRooms): Map<string, { at: number; facts: BoardFacts }
 	return cache;
 }
 
-/** Reads every tab of the workspace for a repository block and a pinned block; null when they cannot be read now. */
+/** Reads every tab of the workspace for a block of context and a prototype; null when they cannot be read now. */
 async function readBoards(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { id: string; runnerId: string | null; status: string }): Promise<BoardFacts | null> {
 	const runnerId = ws.runnerId;
 	if (!runnerId || ws.status !== "ready" || !deps.links.isOnline(runnerId)) return null;
 	const sheets = await deps.db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id)).orderBy(canvasSheet.position).limit(MAX_TABS);
-	const facts: BoardFacts = { repoBlock: false, pinned: false };
+	const facts: BoardFacts = { context: false, prototype: false };
 	const read = (async () => {
 		for (const docId of [docIds.workspace(ws.id), ...sheets.map((s) => docIds.sheet(ws.id, s.id))]) {
 			const one = await deps.rooms.read(docId, runnerId, (doc) => boardFactsOf(readBlocks(doc)));
-			facts.repoBlock ||= one.repoBlock;
-			facts.pinned ||= one.pinned;
-			if (facts.repoBlock && facts.pinned) break;
+			facts.context ||= one.context;
+			facts.prototype ||= one.prototype;
+			if (facts.context && facts.prototype) break;
 		}
 		return facts;
 	})();
@@ -112,7 +131,7 @@ async function readBoards(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { i
  * The workspace's quick start. `docs: false` reads no document (a list of many workspaces): the boards' part is then
  * what was last seen, or the database's stand-ins.
  */
-export async function readQuickStart(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { id: string; runnerId: string | null; status: string; quickStartHiddenAt: Date | null }, opts: { docs?: boolean } = {}): Promise<QuickStart> {
+export async function readQuickStart(deps: Pick<AppDeps, "db" | "rooms" | "links">, ws: { id: string; orgId: string; runnerId: string | null; status: string; quickStartHiddenAt: Date | null }, opts: { docs?: boolean } = {}): Promise<QuickStart> {
 	const { db } = deps;
 	const cache = cacheOf(deps.rooms);
 	const known = cache.get(ws.id) ?? null;
@@ -121,8 +140,8 @@ export async function readQuickStart(deps: Pick<AppDeps, "db" | "rooms" | "links
 		boards = await readBoards(deps, ws);
 		if (boards) cache.set(ws.id, { at: Date.now(), facts: boards });
 	}
-	const [mounted] = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, ws.id)).limit(1);
-	const [fromSpec] = await db.select({ id: container.id }).from(container).where(and(eq(container.workspaceId, ws.id), isNotNull(container.specBlockId), isNull(container.deletedAt))).limit(1);
+	const [connected] = await db.select({ id: workspaceRepo.repoId }).from(workspaceRepo).where(eq(workspaceRepo.workspaceId, ws.id)).limit(1);
+	const projects = await db.selectDistinct({ flow: container.flow }).from(container).where(and(eq(container.workspaceId, ws.id), isNull(container.deletedAt)));
 	const [liveFlow] = await db.select({ id: flow.id }).from(flow).where(and(eq(flow.workspaceId, ws.id), isNotNull(flow.liveAt), isNull(flow.containerId))).limit(1);
 	const [liveCron] = liveFlow ? [liveFlow] : await db.select({ id: cronMonitor.id }).from(cronMonitor).where(and(eq(cronMonitor.workspaceId, ws.id), isNotNull(cronMonitor.liveAt), isNull(cronMonitor.containerId))).limit(1);
 	const [stat] = await db
@@ -131,5 +150,40 @@ export async function readQuickStart(deps: Pick<AppDeps, "db" | "rooms" | "links
 		.innerJoin(insightBoard, eq(insightBoard.id, insightCard.boardId))
 		.where(and(eq(insightBoard.workspaceId, ws.id), eq(insightCard.status, "approved"), ne(insightCard.sql, "")))
 		.limit(1);
-	return quickStartOf({ boards, lastBoards: known?.facts ?? null, repoMounted: !!mounted, specProject: !!fromSpec, liveMonitor: !!liveCron, approvedStat: !!stat }, ws.quickStartHiddenAt);
+	const [app] = await db.select({ id: appConfig.id }).from(appConfig).where(and(eq(appConfig.scope, "workspace"), eq(appConfig.workspaceId, ws.id), eq(appConfig.disabled, false))).limit(1);
+	return quickStartOf(
+		{
+			boards,
+			lastBoards: known?.facts ?? null,
+			repoConnected: !!connected,
+			invited: await hasSecondPerson(db, ws),
+			directProject: projects.some((p) => p.flow === "direct"),
+			specProject: projects.some((p) => p.flow === "spec"),
+			investigation: await hasInvestigation(db, ws.id),
+			liveMonitor: !!liveCron,
+			approvedStat: !!stat,
+			app: !!app,
+		},
+		ws.quickStartHiddenAt,
+	);
+}
+
+/** Someone besides the first person: a second member of the organization, a role given on the workspace, or an invitation still open. */
+async function hasSecondPerson(db: AppDeps["db"], ws: { id: string; orgId: string }): Promise<boolean> {
+	const members = await db.select({ id: orgMember.userId }).from(orgMember).where(eq(orgMember.orgId, ws.orgId)).limit(2);
+	if (members.length > 1) return true;
+	const [granted] = await db.select({ id: workspaceMember.userId }).from(workspaceMember).where(and(eq(workspaceMember.workspaceId, ws.id), ne(workspaceMember.userId, members[0]?.id ?? ""))).limit(1);
+	if (granted) return true;
+	const [open] = await db
+		.select({ id: orgInvite.id })
+		.from(orgInvite)
+		.where(and(eq(orgInvite.orgId, ws.orgId), isNull(orgInvite.revokedAt), gt(orgInvite.expiresAt, new Date()), or(isNull(orgInvite.maxUses), lt(orgInvite.uses, orgInvite.maxUses)), or(isNull(orgInvite.workspaceId), eq(orgInvite.workspaceId, ws.id))))
+		.limit(1);
+	return !!open;
+}
+
+/** A tab that is an investigation. */
+async function hasInvestigation(db: AppDeps["db"], workspaceId: string): Promise<boolean> {
+	const [found] = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(and(eq(canvasSheet.workspaceId, workspaceId), eq(canvasSheet.kind, "investigation"))).limit(1);
+	return !!found;
 }

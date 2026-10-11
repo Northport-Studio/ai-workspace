@@ -5,15 +5,18 @@
  * (`hosting.state`), and the public edge: which free names go where
  * (`edge.labels`), tunnel tickets, and the edge's byte counts.
  */
-import { RequestError } from "@yard/shared";
+import { compareVersions, RequestError } from "@yard/shared";
 import { DEFAULT_EDGE_LIMITS, type EdgeLabel, EdgeLimits, EdgeTicketPayload, type HostingSettings, type HostingState, TUNNEL_PATH } from "@yard/shared/protocol";
 import type { EdgeOrgUsage } from "@yard/shared/contract";
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
-import { container, edgeUsage, hostedInstance, hostingDomain, org, publicHost, runner, setting } from "../db/schema/index.ts";
+import { container, edgeUsage, hostedInstance, hostingDomain, org, publicHost, runner, setting, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { HostingDomains, usable } from "./hosting-domains.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
+
+/** The first runner that serves apps under more than one domain of its own (`HostingSettings.domains`). */
+export const MULTI_DOMAIN_RUNNER_VERSION = "0.24.0";
 
 /** The instance setting (Admin → System) that holds the edge's limits. */
 export const EDGE_LIMITS_KEY = "edge.limits";
@@ -96,6 +99,22 @@ export class Hosting {
 		return d && usable(d) ? d.domain : null;
 	}
 
+	/**
+	 * Every domain of the runner that serves apps (verified, or inside its grace period), its default first, then the
+	 * oldest. A runner without a default domain serves none: `runner.hosting_domain` is what turns own-domain hosting on.
+	 */
+	async usableDomains(row: Pick<RunnerRow, "id" | "hostingDomain">): Promise<string[]> {
+		if (!row.hostingDomain) return [];
+		const ok = (await this.domainRows(row.id)).filter((d) => usable(d)).map((d) => d.domain);
+		return [...ok.filter((d) => d === row.hostingDomain), ...ok.filter((d) => d !== row.hostingDomain).reverse()];
+	}
+
+	/** Whether the runner serves a second domain: false only when its version is known and older. */
+	multiDomain(row: Pick<RunnerRow, "id" | "version">): boolean {
+		const version = this.deps.links.version(row.id) ?? row.version;
+		return !version || compareVersions(version, MULTI_DOMAIN_RUNNER_VERSION) >= 0;
+	}
+
 	async limits(): Promise<EdgeLimits> {
 		const [row] = await this.deps.db.select({ value: setting.value }).from(setting).where(eq(setting.key, EDGE_LIMITS_KEY));
 		const parsed = EdgeLimits.safeParse({ ...DEFAULT_EDGE_LIMITS, ...((row?.value as object | undefined) ?? {}) });
@@ -145,6 +164,7 @@ export class Hosting {
 		return {
 			enabled: row.hostingEnabled,
 			domain: isEdge ? null : domain,
+			domains: isEdge ? [] : await this.usableDomains(row),
 			tls: row.hostingTls,
 			maxApps: row.hostingMaxApps,
 			webUrl: this.deps.env.PUBLIC_WEB_URL,
@@ -164,10 +184,15 @@ export class Hosting {
 		// The edge learns every label when it (re)starts; a customer runner's key or origin changed.
 		if (settings.edge || settings.public) this.scheduleEdgeSync();
 		// Hosting changed under the workspaces whose apps run here: their Apps tabs look again.
-		for (const w of await db.select({ id: hostedInstance.containerId }).from(hostedInstance).where(eq(hostedInstance.runnerId, runnerId)).limit(200)) {
-			const [c] = await db.select({ ws: container.workspaceId }).from(container).where(eq(container.id, w.id));
-			if (c) this.deps.broker.publish(`ws:${c.ws}`, "app.config", { workspaceId: c.ws, containerId: null });
+		const affected = new Set<string>();
+		for (const w of await db.select({ id: hostedInstance.containerId, ws: hostedInstance.workspaceId }).from(hostedInstance).where(eq(hostedInstance.runnerId, runnerId)).limit(200)) {
+			const [c] = w.id ? await db.select({ ws: container.workspaceId }).from(container).where(eq(container.id, w.id)) : [];
+			const ws = w.ws ?? c?.ws;
+			if (ws) affected.add(ws);
 		}
+		// And the ones that chose it for their apps, started or not: their Apps page shows its domains.
+		for (const w of await db.select({ id: workspace.id }).from(workspace).where(eq(workspace.appsRunnerId, runnerId)).limit(200)) affected.add(w.id);
+		for (const ws of affected) this.deps.broker.publish(`ws:${ws}`, "app.config", { workspaceId: ws, containerId: null });
 		return state;
 	}
 
@@ -184,7 +209,8 @@ export class Hosting {
 		const rows = await db
 			.select({ label: publicHost.label, orgId: publicHost.orgId, runnerId: hostedInstance.runnerId, r: runner })
 			.from(publicHost)
-			.innerJoin(hostedInstance, and(eq(hostedInstance.containerId, publicHost.containerId), eq(hostedInstance.repoId, publicHost.repoId), eq(hostedInstance.appName, publicHost.appName)))
+			// A project's label goes with the project's instance, a workspace's own with the workspace's.
+			.innerJoin(hostedInstance, and(sql`${hostedInstance.containerId} is not distinct from ${publicHost.containerId}`, sql`${hostedInstance.workspaceId} is not distinct from ${publicHost.workspaceId}`, eq(hostedInstance.repoId, publicHost.repoId), eq(hostedInstance.appName, publicHost.appName)))
 			.innerJoin(runner, eq(runner.id, hostedInstance.runnerId))
 			.innerJoin(org, eq(org.id, publicHost.orgId))
 			.where(and(isNull(publicHost.suspendedAt), isNull(org.publicSuspendedAt), inArray(hostedInstance.state, [...LIVE_STATES]), eq(runner.hostingPublicSubdomains, true), onlyRunner ? eq(hostedInstance.runnerId, onlyRunner) : undefined));

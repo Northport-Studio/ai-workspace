@@ -5,6 +5,7 @@ import { container } from "./agent.ts";
 import { repo } from "./github.ts";
 import { org } from "./org.ts";
 import { runner } from "./runner.ts";
+import { workspace } from "./workspace.ts";
 
 /**
  * A domain a runner's hosting serves apps under (docs/hosting.md, Domains). It serves only once verified: Yard saw
@@ -40,8 +41,8 @@ export const hostingDomain = pgTable(
 );
 
 /**
- * A free name on the public edge: `<label>.<edge domain>` for one public port of one app of one project. The label
- * is stable for (project, repository, app, port), so a restart keeps the URL.
+ * A free name on the public edge: `<label>.<edge domain>` for one public port of one app of one project (or of the
+ * workspace itself). The label is stable for (project or workspace, repository, app, port), so a restart keeps the URL.
  */
 export const publicHost = pgTable(
 	"public_host",
@@ -52,9 +53,9 @@ export const publicHost = pgTable(
 		orgId: text("org_id")
 			.notNull()
 			.references(() => org.id, { onDelete: "cascade" }),
-		containerId: text("container_id")
-			.notNull()
-			.references(() => container.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		/** Set for a workspace's own app only (`containerId` null). */
+		workspaceId: text("workspace_id").references(() => workspace.id, { onDelete: "cascade" }),
 		repoId: text("repo_id")
 			.notNull()
 			.references(() => repo.id, { onDelete: "cascade" }),
@@ -64,7 +65,11 @@ export const publicHost = pgTable(
 		suspendedReason: text("suspended_reason"),
 		createdAt: createdAt(),
 	},
-	(t) => [index("public_host_org_idx").on(t.orgId), uniqueIndex("public_host_app_uniq").on(t.containerId, t.repoId, t.appName, t.port)],
+	(t) => [
+		index("public_host_org_idx").on(t.orgId),
+		uniqueIndex("public_host_app_uniq").on(t.containerId, t.repoId, t.appName, t.port),
+		uniqueIndex("public_host_workspace_app_uniq").on(t.workspaceId, t.repoId, t.appName, t.port).where(sql`${t.containerId} is null`),
+	],
 );
 
 /** What an org's public names moved through the edge, per calendar month (UTC, `YYYY-MM`), from its `edge.usage` reports. */

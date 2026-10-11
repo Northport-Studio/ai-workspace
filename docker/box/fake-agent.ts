@@ -5,7 +5,9 @@
  * tell it from the real CLI.
  *
  * It recognises the mode marker Yard puts at the top of every prompt
- * (`<!-- yard:mode=… -->`) and behaves sensibly for each, and it obeys
+ * (`<!-- yard:mode=… -->`) and behaves sensibly for each (`investigate`: it
+ * posts the notes Answer, What it found and Open questions into the tab's
+ * folder, extracts a few lines, and ends with one `next` card), and it obeys
  * explicit directives anywhere in the prompt, one per line:
  *
  *   @@say <text>                 reply with this text
@@ -708,6 +710,43 @@ if (mode === "implement") {
 	await progress(todos.length, "All steps are finished and committed");
 	await say("All steps are finished and committed in the worktrees.");
 	await finish("Done.");
+}
+
+// An investigation: read, post the notes onto the investigation's own tab (its folder is named in the prompt), put the
+// lines that prove it there, lay the tab out, and end with one suggested next step. A follow-up adds a note to the same tab.
+if (mode === "investigate") {
+	const dir = prompt.match(/`cd (sheets\/sht_[0-9a-z]+)` first/)?.[1] ?? ".";
+	const asked = (latest ?? "").trim().split("\n")[0]!.slice(0, 120) || "the question";
+	const followUp = /^This message is a follow-up in the same investigation\./m.test(prompt);
+	const slug = prompt.match(/on the tab already, as a? ?repository blocks?: `repos\/([A-Za-z0-9._-]+)`/)?.[1];
+	const canvasTool = join(import.meta.dir, "yard-canvas.ts");
+	/** `yard-canvas <args>` in the tab's folder; what it printed, also when it refused. */
+	const canvas = (...argv: string[]) =>
+		useTool("Bash", { command: `cd ${dir} && yard-canvas ${argv.join(" ")}` }, async () => {
+			if (!existsSync(canvasTool) && !Bun.which("yard-canvas")) return "yard-canvas is not here";
+			const proc = Bun.spawn(existsSync(canvasTool) ? ["bun", canvasTool, ...argv] : ["yard-canvas", ...argv], { cwd: dir, stdout: "pipe", stderr: "pipe" });
+			const out = (await new Response(proc.stdout).text()).trim();
+			await proc.exited;
+			return out || "ok";
+		});
+	// The first file of the repository on the tab that is worth showing: its README, else whatever is there.
+	const repoDir = slug ? join("repos", slug) : null;
+	const file = repoDir && existsSync(repoDir) ? (["README.md", "package.json"].find((name) => existsSync(join(repoDir, name))) ?? readdirSync(repoDir).find((name) => !name.startsWith(".") && statSync(join(repoDir, name)).isFile())) : undefined;
+	if (file) await useTool("Read", { file_path: join(repoDir!, file) });
+	if (followUp) {
+		const n = existsSync(join(dir, "canvas")) ? readdirSync(join(dir, "canvas")).filter((name) => name.startsWith("follow-up")).length + 1 : 1;
+		await write(join(dir, "canvas", `follow-up-${n}.md`), `# Follow-up ${n}\n\n${asked}\n\nNothing in the code contradicts the answer above.\n`);
+	} else {
+		await write(join(dir, "canvas", "answer.md"), `# Answer\n\n${asked}\n\nThe code does this in one place${file ? `, \`${file}\`${slug ? ` of ${slug}` : ""}` : ""}.\n`);
+		await write(join(dir, "canvas", "what-it-found.md"), `# What it found\n\n- ${file ? `\`${file}\` is where it happens.` : "No repository was given to read."}\n- Nothing else writes to it.\n`);
+		if (slug && file) await canvas("extract", slug, file, "--lines", "1-3");
+		await write(join(dir, "canvas", "open-questions.md"), "# Open questions\n\n- [ ] Should it also happen for archived items?\n- [ ] Who decides the limit?\n");
+	}
+	await canvas("layout", "grid");
+	const next = [{ kind: "next", title: followUp ? "Write down the follow-up" : "Make the fix the investigation points to", why: "The answer names one place to change.", suggest: followUp ? "spec" : "work" }];
+	const text = `${followUp ? "I added a note for the follow-up to the tab." : "The answer, what I found, the lines that prove it and the open questions are on the tab."}\n\n\`\`\`json chat-actions\n${JSON.stringify(next, null, 2)}\n\`\`\``;
+	await say(text);
+	await finish(text);
 }
 
 const question = section("message") || prompt.trim().split("\n").at(-1) || "";
