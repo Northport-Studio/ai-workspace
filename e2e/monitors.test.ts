@@ -7,8 +7,9 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, keepShot, openCanvas, WIDE } from "./helpers.ts";
 
 /**
- * Monitors in the web app, set up by hand: "Written by hand" makes a health check, a flow or a cron monitor in one
- * dialog, and the environment editor at the right makes an environment; they run at once. The flow is written in the editor (`{{env.HOST}}` completed from the environment) and run against
+ * Monitors in the web app, set up by hand: "New monitor" (or "Written by hand" under it) makes a health check, a flow
+ * or a cron monitor in one dialog, and the environment editor at the right makes an environment; they run at once.
+ * "Set up monitors", the one primary button, opens the agent's dialog. The flow is written in the editor (`{{env.HOST}}` completed from the environment) and run against
  * a stand-in server: it passes, the server goes down, it fails, and the one Monitors list says so under Running. Then
  * the flow on the board: an agent puts it and a second environment there (`yard-canvas monitor`) and connects them,
  * which sets the flow's environment; the block runs it. "Run now" on the flow's page runs a paused flow and leaves
@@ -95,9 +96,18 @@ describe("monitors", () => {
 	test(
 		"by hand: an environment and a flow that run at once; the flow passes, then fails, and its row in the list says at which step, since when, and links the run",
 		journey("monitors", () => [alex], async () => {
-			// With nothing there the page says so: no list and no filters, one primary button and the three ways to write a check.
+			// With nothing there the page says so: no list and no filters. Two ways in: "New monitor" without the agent (a menu), and the one primary button, "Set up monitors", for the agent. Under them the three ways to write a check.
 			expect(await alex.locator("[data-monitors-filters]").count()).toBe(0);
-			expect((await alex.locator("[data-add-check] button").innerText()).trim()).toBe("Add check");
+			expect((await alex.locator("[data-add-check] button").innerText()).trim()).toBe("New monitor");
+			await alex.locator("[data-add-check] button").click();
+			expect(await alex.locator("[data-add-check-way]").evaluateAll((els) => els.map((el) => el.getAttribute("data-add-check-way")))).toEqual(["hand", "openapi"]);
+			await alex.keyboard.press("Escape");
+			await alex.locator("[data-add-check-way]").first().waitFor({ state: "detached" });
+			await alex.locator("[data-setup-monitors] button").click();
+			const setup = alex.locator("[data-draft-monitors-dialog]");
+			await setup.getByRole("heading", { name: "Set up monitors from your repositories" }).waitFor({ timeout: 10_000 });
+			await setup.getByRole("button", { name: "Cancel" }).click();
+			await setup.waitFor({ state: "detached" });
 			expect(await alex.locator("[data-check-ways] [data-check-way]").evaluateAll((els) => els.map((el) => el.getAttribute("data-check-way")))).toEqual(["hand", "repository", "openapi"]);
 
 			// An environment with the stand-in's address: the editor at the right is always open.
@@ -311,6 +321,7 @@ describe("monitors", () => {
 				await phone.goto(phone.url().replace("section=alerts", "section=flows"));
 				await phone.locator(`[data-monitors-group='running'][data-open='true'] [data-flow-row='${flowId}']`).waitFor({ timeout: 20_000 });
 				await phone.locator("[data-add-check] button").waitFor();
+				await phone.locator("[data-setup-monitors] button").waitFor();
 				await phone.locator("[data-check-way='repository'] button").waitFor();
 				await keepShot(phone, "impl-monitors-page-phone");
 				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

@@ -4,7 +4,7 @@ slug: install/runner
 description: Turn a server, a cloud VM or your own computer into a runner that hosts your organization's workspaces.
 section: Install
 order: 2
-updated: 2026-10-10
+updated: 2026-10-11
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/service.ts
@@ -69,7 +69,9 @@ Plus what your own builds and browser tests need. Monitors, cron checks and insi
 Organization admins register runners:
 
 1. Open the Runners page (**All runners** in the **Runners** menu of the
-   top bar) and choose **Register runner**.
+   top bar) and choose **Register runner**. From a workspace, the runner's
+   name in the footer opens a menu with the organization's runners and
+   **Connect a runner**, which opens the same dialog.
 2. Give it a name.
 3. Pick how to install it: **macOS / Linux**, **Windows**, **Compose**, or
    **Installed** (for a machine that already has the `yard` CLI).
@@ -583,7 +585,7 @@ and the Runners page shows that the runner connected from another machine:
 ### Moving a runner to another machine
 
 Open the runner's settings (choose the runner in the **Runners** menu of
-the top bar, or **Settings** on it on the Runners page; they open as a
+the top bar or in the menu behind the runner's name in a workspace's footer, or **Settings** on it on the Runners page; they open as a
 dialog over the page you are on) and choose **Reset device**. The runner forgets its machine, and the next machine that
 connects with its token is pinned without asking. Then install the runner
 on the new machine with the same token, or rotate the token first and use
@@ -709,6 +711,7 @@ runner can change these settings. Runners before 0.12.0 have no load gate:
 update them first.
 | `RUNNER_TRASH_HOURS` | `24` | How long a deleted project's files are kept on the machine (0 = keep). |
 | `RUNNER_ARCHIVE_DAYS` | `30` | How long an archived workspace's local copy is kept (0 = keep). |
+| `RUNNER_HOUSEKEEPING_PING_URL` | unset | The ping URL of a cron monitor. The runner calls it after each hourly clean-up of deleted and archived files, and `<url>/fail` when the clean-up failed. |
 | `RUNNER_KEEP_AWAKE` | on | macOS: keep the machine from idle sleep. `0` turns it off. |
 | `RUNNER_AUTO_UPDATE` | off | Install newer builds by itself, between jobs. |
 | `RUNNER_HOSTING_LISTEN`, `RUNNER_HOSTING_CERT`, `RUNNER_HOSTING_KEY`, `RUNNER_HOSTING_ACME_EMAIL`, `RUNNER_HOSTING_DNS_TOKEN_FILE`, `RUNNER_HOSTING_WEB_URL`, `RUNNER_HOSTING_TUNNEL_PORT` | see [Hosting](#hosting) | The machine's hosting settings, as `yard runner hosting set` saves them. |

@@ -1,12 +1,12 @@
 /**
  * The places of a workspace, as the sidebar and a phone's bottom bar list them, and which one a browser opens the
  * workspace on. Addresses: Home `<base>/home`, the board `<base>` (a tab: `?sheet=<id>`), `<base>/projects`,
- * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`.
+ * `<base>/monitors…`, `<base>/insights`, `<base>/apps`, `<base>/feedback`, `<base>/pinned`, `<base>/files`, a project `<base>/c/<slug>`.
  * `<base>/start` is the old address of the guide, which is on Home now.
  */
-export type WorkspacePlace = "home" | "start" | "pinned" | "board" | "files" | "projects" | "monitors" | "insights" | "apps" | "project" | "other";
+export type WorkspacePlace = "home" | "start" | "pinned" | "board" | "files" | "projects" | "monitors" | "insights" | "apps" | "feedback" | "project" | "other";
 
-const NAMED = ["home", "pinned", "files", "projects", "monitors", "insights", "apps", "start"] as const;
+const NAMED = ["home", "pinned", "files", "projects", "monitors", "insights", "apps", "feedback", "start"] as const;
 
 /** The place an address is, in the workspace at `base` (`/<org>/w/<workspace>`). Everything under Monitors is Monitors. */
 export function placeOf(pathname: string, base: string): WorkspacePlace {
@@ -52,7 +52,7 @@ export function rememberPlace(userId: string, workspaceId: string, base: string,
 export function lastPlace(userId: string, workspaceId: string, base: string): string | null {
 	const rest = read()[`${userId}:${workspaceId}`];
 	// Only what `rememberPlace` writes: nothing, a query, or a path of this workspace.
-	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|pinned|files|projects|monitors|insights|apps)([/?][^#]*)?)$/.test(rest)) return null;
+	if (typeof rest !== "string" || !/^(|\?[^#]*|\/(home|pinned|files|projects|monitors|insights|apps|feedback)([/?][^#]*)?)$/.test(rest)) return null;
 	return `${base}${rest}`;
 }
 

@@ -47,6 +47,12 @@ describe("runner config", () => {
 		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_KEEP_AWAKE: "0" }).keepAwake).toBe(false);
 	});
 
+	test("the housekeeping ping URL is off unless it is set", () => {
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp() }).housekeepingPingUrl).toBeNull();
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_HOUSEKEEPING_PING_URL: "  " }).housekeepingPingUrl).toBeNull();
+		expect(loadConfig({ RUNNER_DATA_DIR: tmp(), RUNNER_HOUSEKEEPING_PING_URL: " https://api.example.com/v1/ping/tok_1 " }).housekeepingPingUrl).toBe("https://api.example.com/v1/ping/tok_1");
+	});
+
 	test("in direct mode with POSIX users, commands are dropped to the workspace user before they run", () => {
 		expect(dropPrivileges(62001, 61001)).toEqual(["setpriv", "--reuid=62001", "--regid=61001", "--clear-groups", "--no-new-privs", "--"]);
 	});

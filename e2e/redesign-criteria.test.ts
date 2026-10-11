@@ -1120,7 +1120,8 @@ describe("redesign criteria: keyboard", () => {
 			const running = page.locator("[data-monitors-group='running'] [data-flow-name='Menu endpoint']");
 			await running.waitFor({ timeout: 30_000 });
 			await tabTo(page, running.locator("[data-monitor-name]"), "monitors: a row's name");
-			await tabTo(page, page.locator("[data-view='monitors'] [data-add-check] button"), "monitors: Add check");
+			await tabTo(page, page.locator("[data-view='monitors'] [data-add-check] button"), "monitors: New monitor");
+			await tabTo(page, page.locator("[data-view='monitors'] [data-setup-monitors] button"), "monitors: Set up monitors");
 			for (const way of ["hand", "repository", "openapi"]) await tabTo(page, page.locator(`[data-view='monitors'] [data-check-way='${way}'] button`), `monitors: ${way}`);
 			await tabTo(page, page.locator("[data-monitors-group='alerts'] [data-list-section-toggle]"), "monitors: the foot's heading");
 			await tabTo(page, page.locator("[data-environment-editor]").getByLabel("New variable name"), "monitors: a new variable's name");

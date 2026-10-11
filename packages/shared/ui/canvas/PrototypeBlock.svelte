@@ -37,6 +37,8 @@
 		refine?: number;
 		/** The block's agent is at work: what it is doing right now. The round shown stays until the new one is in. */
 		working?: { caption?: string | null } | null;
+		/** The agent asked something and waits for the answer: its questions, in words. */
+		asking?: { questions: string[] } | null;
 		/** What was asked for, said while the first round is being made. */
 		request?: string;
 		/** The block's document is still being read. */
@@ -58,6 +60,8 @@
 		onstart?: () => void;
 		/** "Open its log": the block's own chat. */
 		onlog?: () => void;
+		/** "Answer": the block's chat, where the agent's question is answered. */
+		onanswer?: () => void;
 		/** Stops the agent's turn. */
 		onstop?: () => void;
 		/** The folder was pressed: it opens in Files. */
@@ -66,9 +70,9 @@
 		onretry?: () => void;
 	}
 
-	let { title, round, screens, folder = "", pages, comments = 0, refine = 0, working = null, request = "", loading = false, error = null, selected, canEdit = false, busy = null, onopen, onselect, onrefine, onspec, onstart, onlog, onstop, onfolder, onretry }: Props = $props();
+	let { title, round, screens, folder = "", pages, comments = 0, refine = 0, working = null, asking = null, request = "", loading = false, error = null, selected, canEdit = false, busy = null, onopen, onselect, onrefine, onspec, onstart, onlog, onanswer, onstop, onfolder, onretry }: Props = $props();
 
-	const phase = $derived(loading ? "loading" : working ? "working" : error ? "error" : screens.length === 0 ? "empty" : "ready");
+	const phase = $derived(loading ? "loading" : working ? "working" : asking ? "asking" : error ? "error" : screens.length === 0 ? "empty" : "ready");
 	const has = $derived(!loading && screens.length > 0);
 	const pageCount = $derived(pages ?? screens.filter((screen) => !screen.capture).length);
 	const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -84,7 +88,7 @@
 			<Icon name="layers" size={16} class="flex-none text-fg-muted" />
 			<Tag>Prototype</Tag>
 			{#if round > 0}<span class="inline-flex h-6 flex-none items-center whitespace-nowrap rounded-control bg-surface-active px-2 text-small font-semibold text-fg" data-prototype-round-label>Round {round}</span>{/if}
-			{#if working}<Status label="Working" tone="info" />{:else if error}<Status label="Error" tone="danger" />{/if}
+			{#if working}<Status label="Working" tone="info" />{:else if asking}<Status label="Needs you" tone="warn" />{:else if error}<Status label="Error" tone="danger" />{/if}
 			{#if has}<span class="min-w-0 truncate text-small text-fg-muted" data-prototype-count>{count(screens.length, "screen", "screens")}</span>{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if onopen && has}
@@ -109,6 +113,16 @@
 						<span class="text-small font-semibold text-fg">{has ? `Making round ${round + 1}` : "Making the first round"}</span>
 						<span class="line-clamp-2 min-w-0 break-words text-small text-fg-muted" data-prototype-caption>{working.caption || (has ? "The agent reworks the screens with a comment. This round stays until the new one is in." : "The agent captures the page, rebuilds it and applies the change.")}</span>
 					</div>
+				</div>
+			{:else if asking}
+				<!-- The question is asked in the block's chat, which is not on screen: the block says it, and where to answer. -->
+				<div class="flex min-w-0 flex-none flex-col gap-1 rounded-control border border-line bg-bg-subtle px-2.5 py-2" role="status" data-prototype-asking>
+					<span class="text-small font-semibold text-fg">{has ? `The agent has a question before round ${round + 1}` : "The agent has a question before the first round"}</span>
+					{#each asking.questions.slice(0, 3) as question, index (index)}
+						<span class="line-clamp-3 min-w-0 break-words text-small text-fg" data-prototype-question>{question}</span>
+					{/each}
+					{#if asking.questions.length > 3}<span class="text-small text-fg-muted">and {count(asking.questions.length - 3, "more question", "more questions")}</span>{/if}
+					{#if asking.questions.length === 0}<span class="text-small text-fg-muted">It waits for your answer in its chat.</span>{/if}
 				</div>
 			{:else if error}
 				<p class="m-0 min-w-0 flex-none break-words text-small text-danger-text" role="alert" data-prototype-error>{error}</p>
@@ -159,7 +173,7 @@
 				</ul>
 			{:else if working}
 				{#if request}<p class="m-0 line-clamp-4 min-w-0 break-words text-small text-fg" data-prototype-request>{request}</p>{/if}
-			{:else if !error}
+			{:else if !error && !asking}
 				<div class="flex min-w-0 flex-col gap-1 text-fg-muted" data-prototype-empty>
 					<span class="text-small">No screens yet. The agent has not made the first round.</span>
 					{#if request}<span class="line-clamp-3 min-w-0 break-words text-small">Asked for: {request}</span>{/if}
@@ -191,7 +205,11 @@
 		</span>
 		{#if canEdit && has && !working}
 			<span class="flex min-w-0 flex-wrap items-center justify-end gap-2" data-nodrag data-prototype-actions>
-				{#if refine > 0 && onrefine}
+				{#if asking && onanswer}
+					{#if onspec}<Button variant="secondary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
+					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>Start work</Button>{/if}
+					<Button variant="primary" size="sm" disabled={!!busy} onclick={() => onanswer()}>Answer</Button>
+				{:else if refine > 0 && onrefine}
 					{#if onspec}<Button variant="secondary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
 					{#if onstart}<Button variant="secondary" size="sm" loading={busy === "start"} disabled={!!busy} onclick={() => onstart()}>Start work</Button>{/if}
 					<Button variant="primary" size="sm" loading={busy === "refine"} disabled={!!busy} onclick={() => onrefine()}>Refine with {count(refine, "comment", "comments")}</Button>
@@ -200,6 +218,8 @@
 					{#if onspec}<Button variant="primary" size="sm" loading={busy === "spec"} disabled={!!busy} onclick={() => onspec()}>Create spec</Button>{/if}
 				{/if}
 			</span>
+		{:else if canEdit && !working && !loading && asking && onanswer}
+			<span class="flex-none" data-nodrag data-prototype-actions><Button variant="primary" size="sm" disabled={!!busy} onclick={() => onanswer()}>Answer</Button></span>
 		{:else if canEdit && !working && !loading && onretry}
 			<span class="flex-none" data-nodrag><Button variant="primary" size="sm" disabled={!!busy} onclick={() => onretry()}>Ask again</Button></span>
 		{/if}

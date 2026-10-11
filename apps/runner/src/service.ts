@@ -23,6 +23,28 @@ export interface ServiceEnv {
 	extra: Record<string, string>;
 }
 
+/** The `RUNNER_*` settings `yard runner up` carries from the installing shell into the service. One not listed here is lost there. */
+export const SERVICE_EXTRA_KEYS = [
+	"RUNNER_SHARE_HOST_DISPLAY",
+	"RUNNER_BOX_IDLE_MINUTES",
+	"RUNNER_AGENT_CONCURRENCY",
+	"RUNNER_TRASH_HOURS",
+	"RUNNER_ARCHIVE_DAYS",
+	"RUNNER_HOUSEKEEPING_PING_URL",
+	"RUNNER_KEEP_AWAKE",
+	"RUNNER_AUTO_UPDATE",
+	"RUNNER_DRIVER",
+	"RUNNER_UNSAFE_NO_ISOLATION",
+];
+
+export function serviceExtraEnv(env: Record<string, string | undefined>): Record<string, string> {
+	const extra: Record<string, string> = {};
+	for (const key of SERVICE_EXTRA_KEYS) {
+		if (env[key]) extra[key] = env[key]!;
+	}
+	return extra;
+}
+
 /** Which service manager, and which flavour of it, this machine uses. Passed in so tests can ask for any of them. */
 export interface ServiceTarget {
 	platform: NodeJS.Platform;

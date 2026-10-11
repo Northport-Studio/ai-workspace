@@ -119,8 +119,16 @@ left, the page, the chat, and the footer.
   Insights and Apps (the number of running apps). At the foot: Repositories
   and People with their counts, Settings, and one line for the runner,
   "Runner connected" or "Runner offline". The open place is filled and
-  `aria-current`. Projects are not rows of the sidebar. Collapsed it is a
-  rail of icons (⌘B); under 900px it is a drawer.
+  `aria-current`. Collapsed it is a rail of icons (⌘B); under 900px it is a
+  drawer.
+- The Projects row ends in an arrow ("Show the projects"). It opens the
+  sidebar's second level in place of the places: a Back button ("Back to
+  the workspace"), "Projects" as a link to the Projects page, then the
+  projects as cards under "Needs you", "Ready for review", "Running" and
+  "Drafts", each heading with its count, and "Done" folded under them. The
+  foot stays. Opening a project shows this level by itself, with the
+  project's card filled; Back returns to the places and holds until another
+  project is opened. The row itself still opens the Projects page.
 - On a board, "On this tab" follows the places: the open tab's outline as a
   tree; a click selects the block and brings it into view.
 - Repositories and Settings open the workspace settings dialog on their tab
@@ -317,8 +325,9 @@ Two columns from 1150px: the checks at the left, the environment editor
 (380px) at the right. Below that the editor is under the checks.
 
 - Header: "Monitors", "Checks that run on your runner against any address. 6
-  passing, 1 failing.", and the primary "Add check" (a menu of the three
-  ways). Under it "A check can be" with three secondary buttons: "Written by
+  passing, 1 failing.", the secondary "New monitor" (a menu of the two ways
+  without the agent) and the primary "Set up monitors" (the agent's dialog).
+  Under them "A check can be" with three secondary buttons: "Written by
   hand", "Written from a repository", "Written from an OpenAPI file".
 - "Write a check by hand": one dialog with a segmented "Health check, API
   flow, Cron" and a sentence on the chosen kind. Health check: Name, Method,

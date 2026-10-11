@@ -46,6 +46,7 @@ import {
 	type ServiceManager,
 	serviceManager,
 	serviceName,
+	serviceExtraEnv,
 	serviceState,
 	uninstallService,
 	userBusEnv,
@@ -855,10 +856,7 @@ async function service(config: RunnerConfig, options: { guided?: boolean } = {})
 		}
 		return 1;
 	}
-	const extra: Record<string, string> = {};
-	for (const key of ["RUNNER_SHARE_HOST_DISPLAY", "RUNNER_BOX_IDLE_MINUTES", "RUNNER_AGENT_CONCURRENCY", "RUNNER_TRASH_HOURS", "RUNNER_ARCHIVE_DAYS", "RUNNER_KEEP_AWAKE", "RUNNER_AUTO_UPDATE", "RUNNER_DRIVER", "RUNNER_UNSAFE_NO_ISOLATION"]) {
-		if (process.env[key]) extra[key] = process.env[key]!;
-	}
+	const extra = serviceExtraEnv(process.env);
 	const t = currentTarget();
 	const inst = findInstance(config.dataDir, t);
 	const since = new Date();

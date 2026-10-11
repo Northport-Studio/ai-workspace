@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the people who run Yard
 section: How-to
 group: Work together
 order: 17
-updated: 2026-10-09
+updated: 2026-10-11
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -90,3 +90,7 @@ The people who run your Yard see everything sent, with who sent it and
 from which page, and mark each one as seen or done. Reports about the
 environment are labelled **environment** and show the runner's details;
 those an agent sent itself are labelled **sent by an agent**.
+
+On an instance you run, an instance admin can have all of it arrive in a
+workspace as well and work on it there: see
+[a workspace's feedback](feedback-inbox.md#yard).

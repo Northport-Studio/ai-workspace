@@ -14,7 +14,7 @@ import { redact } from "../redact.ts";
 import { otherTabs, pinnedElsewhere, sheetPlace, resolveMirrors } from "../sheets.ts";
 import { runnerKind, visibleSheets, workspaceAccess } from "../workspace-scope.ts";
 import { containerLimitsOf, limitsOf } from "../workspaces.ts";
-import { describeMonitors, describeStats, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
+import { describeMonitors, describeStats, existingMonitorLines, monitorLine, monitorRefs, type StatsRead, statsReadLine } from "../monitors/context.ts";
 import { BlockChats } from "./block-chats.ts";
 import { addContext, buildContext, byTab, defaultContext, type TabBlock, wantedMirrors } from "./context.ts";
 import { Investigations } from "./investigations.ts";
@@ -523,6 +523,12 @@ export class ChatEngine {
 		if (this.isRunning(row.id)) return true;
 		const [waiting] = await this.deps.db.select({ id: chatQueue.id }).from(chatQueue).where(eq(chatQueue.chatId, row.id)).limit(1);
 		return !!waiting;
+	}
+
+	/** What the agent asked in the chat's last reply, while nobody has answered it. */
+	async openQuestions(chatId: string): Promise<ChatQuestion[]> {
+		const [last] = await this.deps.db.select({ role: chatMessage.role, meta: chatMessage.meta }).from(chatMessage).where(eq(chatMessage.chatId, chatId)).orderBy(desc(chatMessage.seq)).limit(1);
+		return last?.role === "agent" ? (last.meta?.questions ?? []) : [];
 	}
 
 	private readonly ensuring = new Map<string, Promise<ChatRow>>();
@@ -1313,7 +1319,7 @@ export class ChatEngine {
 				sheet: place?.sheetId ? { name: place.name, dir: place.prefix } : undefined,
 				block,
 				quickStart,
-				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null } } : {}),
+				...(item.draftMonitors && !ctr && !row.blockId ? { draftMonitors: { ...item.draftMonitors, sheetId: place?.sheetId ?? null, existing: await existingMonitorLines(this.deps, ws.id) } } : {}),
 				context,
 				...(chosen ? { unselected } : {}),
 				// A project's attached files are told with every turn, like its linked blocks: one attached while the agent worked reaches it at its next step.

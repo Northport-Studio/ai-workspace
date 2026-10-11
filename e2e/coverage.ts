@@ -261,7 +261,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "setting up apps with the agent: the app cards in the chat, their confirm route, and the scripted agent's proposals",
-		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
+		paths: ["apps/web/src/lib/chat/app-proposals.svelte.ts", "apps/web/src/lib/chat/AppProposalsDialog.svelte", "apps/web/src/lib/apps/setup.ts", "packages/shared/ui/app/AppProposalCard.svelte", "apps/api/src/v1/app-proposals.ts", "docker/box/fake-agent.ts", "apps/web/src/lib/workspace/view-tabs.ts"],
 		run: ["apps", "chat"],
 	},
 	{
@@ -304,6 +304,11 @@ export const RULES: readonly Rule[] = [
 	{ why: "several API processes (full-stack tests cover them; CLUSTER is off in the browser stack)", paths: ["apps/api/src/lib/cluster/**"], run: "none" },
 	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
+	{
+		why: "a workspace's Feedback page, its hosted form and the connection to Yard's in-app feedback (the API tests cover the routes)",
+		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
+		run: ["feedback"],
+	},
 	{
 		why: "storage buckets: the settings page and the bucket choice when a workspace is made",
 		paths: ["apps/web/src/lib/state/buckets.svelte.ts", "apps/web/src/lib/settings/BucketsPanel.svelte", "apps/api/src/v1/buckets.ts", "apps/api/src/lib/storage-migration.ts"],
@@ -382,7 +387,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/workspace/project-selection.svelte.ts", "apps/web/src/lib/workspace/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue.ts", "apps/api/src/v1/merge-queue.ts"],
 		run: ["merge-queue", "spec-flow"],
 	},
-	{ why: "the workspace's sidebar: places, boards, the project list (and its multi-select), the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/{WorkspaceNav,PlaceBar}.svelte", "apps/web/src/lib/workspace/places.ts"], run: [...WORKSPACE, "merge-queue", "redesign-criteria"] },
+	{ why: "the workspace's sidebar: places, boards, the project list (and its multi-select), the open tab's outline", paths: ["apps/web/src/lib/workspace/WorkspaceNavHost.svelte", "packages/shared/ui/app/{WorkspaceNav,PlaceBar}.svelte", "apps/web/src/lib/workspace/places.ts", "apps/web/src/lib/workspace/nav-level.svelte.ts"], run: [...WORKSPACE, "merge-queue", "redesign-criteria"] },
 	{
 		why: "spec blocks on a board, their panel, the thin lines and the one Add menu",
 		paths: ["packages/shared/ui/canvas/{SpecBlock,SpecPanel,AddMenu}.svelte", "packages/shared/src/canvas/spec.ts", "apps/web/src/lib/canvas/{spec-blocks.svelte.ts,BoardSpecPanel.svelte}", "apps/web/src/lib/canvas/blocks/Spec.svelte"],

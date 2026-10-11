@@ -1029,6 +1029,22 @@ export class ChatTabs {
 		}
 	}
 
+	/**
+	 * A chat of this person's own with nothing in it, shown: where a request that is a piece of work of its own starts
+	 * ("Set up apps", "Draft monitors"), so it does not land in the middle of another conversation. Their empty chat
+	 * when they have one, else a new tab. Null when none could be opened.
+	 */
+	async fresh(): Promise<string | null> {
+		if (!this.loaded) await this.load();
+		const mine = this.chats.find((chat) => chat.id === this.mineId);
+		if (mine && mine.messages === 0 && mine.status !== "running" && !this.registry.peek(mine.id)?.queue.length) {
+			this.selectedId = mine.id;
+			return mine.id;
+		}
+		if (!this.mineId || !(await this.create())) return null;
+		return this.mineId;
+	}
+
 	/** Closes one of this person's own chats: its tab goes away. With none left, an empty one takes its place. */
 	async close(chatId: string): Promise<boolean> {
 		if (this.working) return false;

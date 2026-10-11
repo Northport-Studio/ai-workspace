@@ -148,6 +148,8 @@
 		["creating", "running", true],
 		["creating", "error", false],
 		["draft", "idle", false],
+		["draft", "running", false],
+		["draft", "background", false],
 		["ready", "running", false],
 		["ready", "awaiting_input", false],
 		["ready", "error", false],
@@ -978,6 +980,7 @@
 				{/if}
 			{/snippet}
 			{#snippet right()}
+				<FooterButton label="northport-gpu-01" icon="server" mono onclick={() => {}} />
 				<FooterButton label="Healthy" dot="green" onclick={() => {}} />
 			{/snippet}
 		</FooterBar>

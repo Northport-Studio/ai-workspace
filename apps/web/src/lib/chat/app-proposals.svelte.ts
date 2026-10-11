@@ -1,7 +1,8 @@
 /*
- * The app cards under an agent's reply (`app` chat actions): one draft per card, seeded from what the agent proposed
- * and edited by the person, checked in the browser (`AppName`, `AppSpec`) before anything is sent, then saved to the
- * layer the person picked. What was saved or skipped comes back on the message (`appsSaved`, `appsSkipped`), so a card
+ * The apps an agent proposes in a reply (`app` chat actions). The chat shows them as one card, however many there
+ * are; "Configure apps" opens the dialog where each is looked at, changed, and confirmed or skipped. One draft per
+ * app, seeded from what the agent proposed and edited by the person, checked in the browser (`AppName`, `AppSpec`)
+ * before anything is sent, then saved to the layer the person picked. What was saved or skipped comes back on the message (`appsSaved`, `appsSkipped`), so a card
  * says so after a reload and for everyone watching the chat.
  */
 import { AppName, AppSpec, type AppSpecInput } from "@yard/shared/protocol";
@@ -47,6 +48,8 @@ export class AppProposals {
 	local = $state.raw<Record<string, NonNullable<ChatMessageDto["appsSaved"]>[number]>>({});
 	/** Confirm all is going through the cards of this message. */
 	confirmingAll = $state<string | null>(null);
+	/** The message whose apps are open in the dialog, and the app shown there (its place among the message's actions). */
+	reviewing = $state.raw<{ messageId: string; index: number } | null>(null);
 
 	constructor(private readonly host: AppProposalsHost) {}
 
@@ -176,17 +179,65 @@ export class AppProposals {
 		}
 	}
 
-	async skip(message: ChatMessageDto, index: number, action: AppAction): Promise<void> {
+	/** Marks one card as not wanted. False when that did not work (the reason is on the card). */
+	async skip(message: ChatMessageDto, index: number, action: AppAction): Promise<boolean> {
 		const key = keyOf(message.id, index);
 		this.saving = key;
 		try {
 			await appsApi.skipProposal(message.chatId, message.id, index);
 			this.drafts = { ...this.drafts, [key]: { ...this.draft(message, index, action), reopened: false } };
+			return true;
 		} catch (err) {
 			this.setError(key, errorText(err));
+			return false;
 		} finally {
 			if (this.saving === key) this.saving = null;
 		}
+	}
+
+	/** The apps of a message, by their place among its actions. */
+	indexes(message: ChatMessageDto): number[] {
+		return message.actions.flatMap((action, index) => (action.kind === "app" ? [index] : []));
+	}
+
+	/** How many apps of a message were saved, skipped, and still wait. */
+	counts(message: ChatMessageDto): { total: number; saved: number; skipped: number; waiting: number } {
+		const states = message.actions.flatMap((action, index) => (action.kind === "app" ? [this.state(message, index, action)] : []));
+		const saved = states.filter((state) => state === "saved").length;
+		const skipped = states.filter((state) => state === "skipped").length;
+		return { total: states.length, saved, skipped, waiting: states.length - saved - skipped };
+	}
+
+	/** Opens the dialog on a message's apps: at the one named, else the first that waits, else the first. */
+	review(message: ChatMessageDto, index?: number): void {
+		const first = index ?? this.pending(message)[0] ?? this.indexes(message)[0];
+		if (first !== undefined) this.reviewing = { messageId: message.id, index: first };
+	}
+
+	show(message: ChatMessageDto, index: number): void {
+		if (this.reviewing?.messageId === message.id) this.reviewing = { messageId: message.id, index };
+	}
+
+	closeReview(): void {
+		this.reviewing = null;
+	}
+
+	/** After an app was confirmed or skipped in the dialog: on to the next one that waits (the dialog stays where it is when none does). */
+	#advance(message: ChatMessageDto, from: number): void {
+		if (this.reviewing?.messageId !== message.id || this.reviewing.index !== from) return;
+		const waiting = this.pending(message).filter((index) => index !== from);
+		const next = waiting.find((index) => index > from) ?? waiting[0];
+		if (next !== undefined) this.reviewing = { messageId: message.id, index: next };
+	}
+
+	/** Confirm, from the dialog: saves the app and moves on. */
+	async confirmAndNext(message: ChatMessageDto, index: number, action: AppAction): Promise<void> {
+		if (await this.confirm(message, index, action)) this.#advance(message, index);
+	}
+
+	/** Skip, from the dialog: marks the app as not wanted and moves on. */
+	async skipAndNext(message: ChatMessageDto, index: number, action: AppAction): Promise<void> {
+		if (await this.skip(message, index, action)) this.#advance(message, index);
 	}
 
 	/** The cards of a message still waiting for an answer. */
@@ -202,7 +253,11 @@ export class AppProposals {
 				const action = message.actions[index];
 				if (action?.kind !== "app") continue;
 				if (layer && (layer === "workspace" || this.project(action))) this.setLayer(message, index, action, layer);
-				if (!(await this.confirm(message, index, action))) break;
+				if (!(await this.confirm(message, index, action))) {
+					// The one that was refused is shown, with why.
+					this.show(message, index);
+					break;
+				}
 			}
 		} finally {
 			this.confirmingAll = null;
