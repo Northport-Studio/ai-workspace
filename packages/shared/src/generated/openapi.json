@@ -10508,6 +10508,39 @@
 							"string",
 							"null"
 						]
+					},
+					"questions": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string"
+								},
+								"question": {
+									"type": "string"
+								},
+								"type": {
+									"type": "string",
+									"enum": [
+										"choice",
+										"multi",
+										"text"
+									]
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									}
+								}
+							},
+							"required": [
+								"id",
+								"question",
+								"type"
+							]
+						}
 					}
 				},
 				"required": [
@@ -10517,7 +10550,8 @@
 					"title",
 					"status",
 					"working",
-					"caption"
+					"caption",
+					"questions"
 				]
 			},
 			"SendChatBody": {

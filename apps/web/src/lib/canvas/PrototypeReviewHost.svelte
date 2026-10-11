@@ -34,6 +34,7 @@
 	total={view.total}
 	refine={view.refine}
 	working={view.working}
+	asking={view.asking}
 	busy={view.busy}
 	canEdit={prototypes.canEdit}
 	draft={prototypes.draft}
@@ -52,5 +53,6 @@
 	onspec={board ? () => prototypes.createSpec(block) : undefined}
 	onstart={board ? () => prototypes.startWork(block) : undefined}
 	onlog={board ? () => prototypes.openLog(block) : undefined}
+	onanswer={board ? () => prototypes.openLog(block) : undefined}
 	onclose={() => prototypes.close()}
 />

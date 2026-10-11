@@ -26,6 +26,7 @@
 	comments={view.comments}
 	refine={view.refine}
 	working={view.working}
+	asking={view.asking}
 	request={view.request}
 	error={view.error}
 	selected={view.selected}
@@ -37,6 +38,7 @@
 	onspec={board ? () => prototypes.createSpec(block) : undefined}
 	onstart={board ? () => prototypes.startWork(block) : undefined}
 	onlog={preview || !board ? undefined : () => prototypes.openLog(block)}
+	onanswer={preview || !board ? undefined : () => prototypes.openLog(block)}
 	onstop={board ? () => void canvas.blockChats.stop(block.id) : undefined}
 	onfolder={preview || !canvas.host.fileHref ? undefined : () => prototypes.openFolder(block)}
 	onretry={board ? () => void prototypes.retry(block) : undefined}
