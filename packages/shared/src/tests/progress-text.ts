@@ -36,8 +36,11 @@ export function isTestCommand(command: string): boolean {
 	return TEST_WORD.test(text.split(/\s+(?:\||&&|;|>)\s*/)[0] ?? "") || /^(cargo|go|dotnet|mix|swift|deno|bun|gradle|\.\/gradlew|mvn|make|just|rake|tox|nox) (test|check)\b/.test(text);
 }
 
-/** `bun /opt/yard/yard.ts run --memory 8g -- bun run e2e` as the command it runs: `bun run e2e`. */
-export const withoutYardRun = (command: string): string => command.replace(/^(?:bun\s+)?\S*\byard(?:\.ts)?\s+run\b.*?\s--\s+/, "");
+/**
+ * `bun /opt/yard/yard.ts run --memory 8g -- bun run e2e` as the command it runs: `bun run e2e`. Also behind the shell
+ * an agent's tool started it with (`bash -c yard run -- bun run e2e`).
+ */
+export const withoutYardRun = (command: string): string => command.replace(/^(?:(?:ba|da|z)?sh\s+-l?c\s+)?(?:bun\s+)?\S*\byard(?:\.ts)?\s+run\b.*?\s--\s+/, "");
 
 /** The command a wrapper runs: `yard run [--memory 8g] -- <command>`, `sh -c '<command>'`, `timeout 600 <command>`. */
 export function unwrapCommand(command: string): string {
@@ -63,7 +66,7 @@ export function testRunLabel(command: string): string {
 	const text = unwrapCommand(command);
 	const script = /^(?:bun|npm|pnpm|yarn)(?:\s+--?[\w-]+(?:[= ]\S+)?)*\s+run\s+(?:--?[\w-]+\s+)*([\w:.@/-]+)/.exec(text) ?? /^(?:pnpm|yarn|make|just|task)\s+([\w:.@/-]+)/.exec(text);
 	if (script) return script[1]!.slice(0, 40);
-	const words = text.split(/\s+/).filter((w) => !/^(npx|bunx|pnpx|uvx|pnpm|yarn|dlx|exec|python3?|-m|poetry|uv|run|node|--)$/.test(w));
+	const words = text.split(/\s+/).filter((w) => !/^(npx|bunx|pnpx|uvx|pnpm|yarn|dlx|exec|python3?|-m|poetry|uv|run|node|sh|bash|zsh|--)$/.test(w));
 	const tool = (words[0] ?? text).replace(/^.*\//, "");
 	if (/^(go|bun|cargo|deno|dotnet|mix|swift|node)$/.test(tool) && /^(test|--test)$/.test(words[1] ?? "")) return `${tool} test`;
 	return (tool || "tests").slice(0, 40);

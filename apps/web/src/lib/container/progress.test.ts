@@ -157,6 +157,12 @@ describe("test runs in the status line", () => {
 		expect(backgroundCaption({ ...two, background: [...two.background, process("bun run dev", 44)] }, at)).toBe("e2e: 42 of 118, 2 failed, 6 min, +2 more");
 	});
 
+	test("a run whose yard run was started from a shell is that shell's background process, not a second run", () => {
+		const shell = project({ agentState: "background", background: [process("bun run e2e", 41)], testRuns: [run({ processId: "evc_1:42" })] });
+		expect(projectTestRuns(shell)).toMatchObject([{ id: "ctr:r1", processId: "evc_1:41", passed: 40 }]);
+		expect(backgroundCaption(shell, at)).toBe("e2e: 42 of 118, 2 failed, 6 min");
+	});
+
 	test("a test command started without yard run is a test run too, with nothing counted", () => {
 		const bare = project({ agentState: "background", background: [process("npx playwright test", 50), process("bun run dev", 51)] });
 		expect(projectTestRuns(bare)).toMatchObject([{ label: "playwright", source: "activity", lastReportAt: null, lastLine: null, passed: 0, total: null, processId: "evc_1:50" }]);

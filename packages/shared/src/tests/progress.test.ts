@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { failureLine, isTestCommand, OutputProgressReader, ProgressFileReader, stalledText, testRunCount, testRunLabel, testRunLine, testRunPercent, testRunResult, testRunsCaption, type ProgressSnapshot, type TestRunLike } from "./index.ts";
+import { failureLine, isTestCommand, OutputProgressReader, ProgressFileReader, stalledText, testRunCount, testRunLabel, testRunLine, testRunPercent, testRunResult, testRunsCaption, withoutYardRun, type ProgressSnapshot, type TestRunLike } from "./index.ts";
 
 /** Captured from the real tools; how each was made is in `__fixtures__/README.md`. `.cut.txt` is the same run cut off part way. */
 const fixture = (name: string) => readFileSync(join(import.meta.dir, "__fixtures__", "progress", name), "utf8");
@@ -221,6 +221,8 @@ describe("the wording", () => {
 		expect(testRunLabel("bun run e2e")).toBe("e2e");
 		expect(testRunLabel("bun /opt/yard/yard.ts run --memory 8g -- bun run e2e:changed --quick")).toBe("e2e:changed");
 		expect(testRunLabel("npx playwright test --project=chromium")).toBe("playwright");
+		expect(withoutYardRun("sh -c bun /opt/yard/yard.ts run -- sh e2e.sh")).toBe("sh e2e.sh");
+		expect(testRunLabel("sh e2e.sh")).toBe("e2e.sh");
 		expect(testRunLabel("go test ./...")).toBe("go test");
 		expect(testRunLabel("python -m pytest -q tests")).toBe("pytest");
 		expect(testRunLabel("sh -c 'CI=1 pnpm test:e2e'")).toBe("test:e2e");

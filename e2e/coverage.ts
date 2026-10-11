@@ -35,7 +35,7 @@ const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-conne
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background"] as const;
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background", "test-progress"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -520,6 +520,18 @@ export const RULES: readonly Rule[] = [
 		why: "notifications",
 		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
 		run: ["chat", "chat-people", "frame"],
+	},
+	{
+		why: "a test run's progress: yard run, the runner following it, and how the project and its chat show it",
+		paths: [
+			"packages/shared/src/tests/progress*.ts",
+			"packages/shared/src/contract/test-runs.ts",
+			"apps/runner/src/tests/progress.ts",
+			"apps/api/src/lib/test-runs.ts",
+			"apps/web/src/lib/container/progress.ts",
+			"packages/shared/ui/app/BackgroundWorkList.svelte",
+		],
+		run: ["test-progress", "background"],
 	},
 	{
 		why: "the chat and the agent",

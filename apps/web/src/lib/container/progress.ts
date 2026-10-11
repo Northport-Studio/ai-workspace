@@ -3,7 +3,7 @@
  * Plain logic, so it can be tested on its own.
  */
 import { tallySteps, type ProgressStepStatus, type StepTally } from "@yard/shared";
-import { isTestCommand, testRunLabel, testRunsCaption, testRunsFailing } from "@yard/shared/tests";
+import { isTestCommand, testRunLabel, testRunsCaption, testRunsFailing, unwrapCommand } from "@yard/shared/tests";
 import type { components } from "@yard/shared/client";
 import { openCriteriaCount } from "@yard/shared/ui/app/container-status.ts";
 import { progressText } from "@yard/shared/ui/container/plan-bar.ts";
@@ -121,9 +121,17 @@ function unreadRun(process: BackgroundDto): TestRunDto {
  * command started without it, in the activity-only form. Running ones first, the oldest first.
  */
 export function projectTestRuns(container: Pick<ContainerDto, "testRuns" | "background">): TestRunDto[] {
-	const followed = container.testRuns ?? [];
+	const background = container.background ?? [];
+	// A followed run names the process `yard run` is; the background list names the one the turn left (the shell it
+	// was started from, often). They are the same work when the turn and the command are: the run takes that id.
+	const turnOf = (id: string | null) => id?.slice(0, id.indexOf(":")) ?? "";
+	const followed = (container.testRuns ?? []).map((run) => {
+		if (!run.processId || background.some((p) => p.id === run.processId)) return run;
+		const same = background.find((p) => turnOf(p.id) === turnOf(run.processId) && unwrapCommand(p.command) === unwrapCommand(run.command));
+		return same ? { ...run, processId: same.id } : run;
+	});
 	const known = new Set(followed.map((run) => run.processId));
-	const unread = (container.background ?? []).filter((p) => p.state === "running" && !known.has(p.id) && isTestCommand(p.command)).map(unreadRun);
+	const unread = background.filter((p) => p.state === "running" && !known.has(p.id) && isTestCommand(p.command)).map(unreadRun);
 	const all = [...followed, ...unread];
 	const running = all.filter((run) => run.state === "running").sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
 	return [...running, ...all.filter((run) => run.state !== "running")];
