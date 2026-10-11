@@ -1,0 +1,104 @@
+/**
+ * A workspace's feedback (docs/public/features/feedback-inbox.md): entries gathered from its hosted form, from the
+ * API and, when an instance admin connects it, from Yard's own in-app feedback. Management shapes are for people who
+ * can see the workspace; the `Public*` and `Submit*` shapes are what anyone may read about and send to a published form.
+ */
+import { z } from "zod";
+import { FeedbackContext } from "./agent.ts";
+
+export const FeedbackKind = z.enum(["feature", "bug", "other"]).meta({ id: "FeedbackKind" });
+export type FeedbackKind = z.infer<typeof FeedbackKind>;
+export const FeedbackStatus = z.enum(["new", "seen", "done"]).meta({ id: "FeedbackStatus" });
+export type FeedbackStatus = z.infer<typeof FeedbackStatus>;
+/** `form`: the hosted form. `api`: sent with an API key or to the form's address. `yard`: Yard's in-app feedback, connected by an instance admin. */
+export const FeedbackSource = z.enum(["form", "api", "yard"]).meta({ id: "FeedbackSource" });
+export type FeedbackSource = z.infer<typeof FeedbackSource>;
+/** Whether the hosted form asks for an email address. */
+export const FeedbackEmailField = z.enum(["off", "optional", "required"]).meta({ id: "FeedbackEmailField" });
+export type FeedbackEmailField = z.infer<typeof FeedbackEmailField>;
+
+export const FEEDBACK_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
+const Slug = z.string().min(1).max(48).regex(FEEDBACK_SLUG_PATTERN, "Lowercase letters, digits and dashes");
+const Text = (max: number) => z.string().trim().max(max);
+
+export const FeedbackEntry = z
+	.object({
+		id: z.string(),
+		source: FeedbackSource,
+		kind: FeedbackKind,
+		title: z.string(),
+		body: z.string(),
+		/** Who sent it, as they gave it (the form, the API) or as Yard knows them (in-app feedback). */
+		name: z.string().nullable(),
+		email: z.string().nullable(),
+		/** The page it is about or was sent from. */
+		page: z.string().nullable(),
+		status: FeedbackStatus,
+		/** Put away; null while it is in the inbox. */
+		archivedAt: z.string().nullable(),
+		/** In-app feedback only: the app version, window size, and for environment reports the runner. */
+		context: FeedbackContext.nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "FeedbackEntry" });
+export type FeedbackEntry = z.infer<typeof FeedbackEntry>;
+
+export const FeedbackEntryList = z.object({ entries: z.array(FeedbackEntry), inbox: z.number().int(), archived: z.number().int() }).meta({ id: "FeedbackEntryList" });
+
+const entryFields = {
+	kind: FeedbackKind.default("other"),
+	title: Text(140).min(1),
+	body: Text(5000).default(""),
+	name: Text(120).optional(),
+	email: z.email().max(254).optional(),
+	page: Text(300).optional(),
+};
+
+/** What `POST /v1/workspaces/{ws}/feedback` takes: an entry from your own product, sent with an API key. */
+export const CreateFeedbackEntryBody = z.object(entryFields).meta({ id: "CreateFeedbackEntryBody" });
+export type CreateFeedbackEntryBody = z.infer<typeof CreateFeedbackEntryBody>;
+
+export const PatchFeedbackEntryBody = z
+	.object({ status: FeedbackStatus.optional(), archived: z.boolean().optional() })
+	.refine((body) => body.status !== undefined || body.archived !== undefined, { message: "Give a status, archived, or both." })
+	.meta({ id: "PatchFeedbackEntryBody" });
+
+export const FeedbackForm = z
+	.object({
+		id: z.string(),
+		slug: z.string(),
+		title: z.string(),
+		description: z.string().nullable(),
+		published: z.boolean(),
+		email: FeedbackEmailField,
+		/** The hosted form: `<api>/feedback/<slug>`. */
+		publicUrl: z.string(),
+		/** Where the same form takes JSON without a key: `<api>/v1/feedback-forms/<slug>`. */
+		submitUrl: z.string(),
+	})
+	.meta({ id: "FeedbackForm" });
+export type FeedbackForm = z.infer<typeof FeedbackForm>;
+
+/** The workspace's form (null until it is saved once) and whether Yard's in-app feedback arrives here. */
+export const FeedbackSettings = z.object({ form: FeedbackForm.nullable(), yardConnected: z.boolean() }).meta({ id: "FeedbackSettings" });
+export type FeedbackSettings = z.infer<typeof FeedbackSettings>;
+
+/** Saving creates the form the first time; fields left out keep their value. */
+export const SaveFeedbackFormBody = z
+	.object({ title: Text(80).min(1).optional(), slug: Slug.optional(), description: Text(400).nullable().optional(), published: z.boolean().optional(), email: FeedbackEmailField.optional() })
+	.meta({ id: "SaveFeedbackFormBody" });
+export type SaveFeedbackFormBody = z.infer<typeof SaveFeedbackFormBody>;
+
+export const PublicFeedbackForm = z.object({ slug: z.string(), title: z.string(), description: z.string().nullable(), email: FeedbackEmailField, url: z.string() }).meta({ id: "PublicFeedbackForm" });
+export type PublicFeedbackForm = z.infer<typeof PublicFeedbackForm>;
+
+/** What a published form takes from anyone. */
+export const SubmitFeedbackBody = z.object(entryFields).meta({ id: "SubmitFeedbackBody" });
+export type SubmitFeedbackBody = z.infer<typeof SubmitFeedbackBody>;
+
+/** Where Yard's own in-app feedback also goes (instance admins): a workspace's feedback, or nowhere but the admin inbox. */
+export const FeedbackConnection = z
+	.object({ workspace: z.object({ id: z.string(), name: z.string(), slug: z.string(), orgSlug: z.string() }).nullable() })
+	.meta({ id: "FeedbackConnection" });
+export type FeedbackConnection = z.infer<typeof FeedbackConnection>;
+export const SetFeedbackConnectionBody = z.object({ workspaceId: z.string().max(64).nullable() }).meta({ id: "SetFeedbackConnectionBody" });

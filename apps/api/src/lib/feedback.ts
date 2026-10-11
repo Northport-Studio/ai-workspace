@@ -3,6 +3,7 @@ import type { FeedbackContext, FeedbackRunner } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { feedback, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { mirrorFeedback } from "./feedback-inbox.ts";
 import { runnerKind } from "./workspace-scope.ts";
 
 /** The runner of a workspace, as stored and as it last reported itself. */
@@ -18,6 +19,7 @@ export async function feedbackRunnerOf(deps: Pick<AppDeps, "db" | "links">, work
  * Stores feedback for instance admins and forwards it to FEEDBACK_WEBHOOK_URL when that is set (a Slack or Discord
  * incoming webhook, or anything that takes a JSON POST). Ids must already be checked against the sender. The
  * workspace's runner goes with anything sent from a workspace: an environment gap is fixed from it, not on the machine.
+ * When an instance admin connected a workspace (Feedback, "Yard's in-app feedback"), a copy lands in that workspace's feedback.
  */
 export async function storeFeedback(
 	deps: Pick<AppDeps, "db" | "links" | "env">,
@@ -27,6 +29,7 @@ export async function storeFeedback(
 	let context = input.context ?? null;
 	if (input.area || host || input.by) context = { ...context, ...(input.area ? { area: input.area } : {}), ...(host ? { runner: host } : {}), ...(input.by ? { by: input.by } : {}) };
 	const [row] = await deps.db.insert(feedback).values({ userId: input.user.id, kind: input.kind, title: input.title, body: input.body, workspaceId: input.workspaceId, chatId: input.chatId ?? null, messageId: input.messageId ?? null, context }).returning();
+	await mirrorFeedback(deps, row!, { name: input.user.name, email: input.user.email });
 	const url = deps.env.FEEDBACK_WEBHOOK_URL;
 	if (url) {
 		// What a person (or an agent) typed must not ping a channel: Slack's <!channel>/<@U…> and @everyone/@here lose

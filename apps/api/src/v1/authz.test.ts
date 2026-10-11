@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
+import { canvasBoard, canvasSheet, chat, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspace, workspaceMember, workspaceRepo } from "../db/schema/index.ts";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -456,6 +456,17 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/usage": { policy: "org.admin" },
 	"POST /v1/feedback": { policy: "user", body: { kind: "feature", title: "Video generation" } },
 	"GET /v1/admin/feedback": { policy: "instance.admin" },
+	// A workspace's feedback (docs/public/features/feedback-inbox.md): viewers read, editors write; a published form is public.
+	"GET /v1/workspaces/{ws}/feedback": { policy: "ws.view" },
+	"POST /v1/workspaces/{ws}/feedback": { policy: "ws.edit", body: { title: "Export to CSV" } },
+	"PATCH /v1/feedback-entries/{id}": { policy: "ws.edit", body: { status: "seen" } },
+	"DELETE /v1/feedback-entries/{id}": { policy: "ws.edit", skipAllowed: true },
+	"GET /v1/workspaces/{ws}/feedback/settings": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/feedback/form": { policy: "ws.edit", body: { title: "Tell us what you think" } },
+	"GET /v1/feedback-forms/{slug}": { policy: "public" },
+	"POST /v1/feedback-forms/{slug}": { policy: "public", body: { title: "The export is slow" } },
+	"GET /v1/admin/feedback/connection": { policy: "instance.admin" },
+	"PUT /v1/admin/feedback/connection": { policy: "instance.admin", body: { workspaceId: null } },
 	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
@@ -628,7 +639,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
+const HIDDEN = new Set(["flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -689,6 +700,8 @@ beforeAll(async () => {
 	const stc = await t.deps.status.createComponent(stp, { name: "API", flowIds: [flw!.id], cronIds: [cmon!.id] });
 	const inc = await t.deps.status.createIncident(stp, { title: "API errors", body: "We see errors." }, owner.id);
 	const mnt = await t.deps.status.createMaintenance(stp, { title: "Upgrade", startsAt: "2030-01-01T00:00:00Z", endsAt: "2030-01-01T01:00:00Z" }, owner.id);
+	const [fbe] = await db.insert(feedbackEntry).values({ orgId: org.id, workspaceId: ws!.id, source: "api", kind: "feature", title: "Bulk download", body: "" }).returning();
+	await db.insert(feedbackForm).values({ orgId: org.id, workspaceId: ws!.id, slug: "asset-library-feedback", title: "Asset library feedback", published: true });
 	const [ssub] = await db.insert(statusSubscriber).values({ pageId: stp.id, email: "reader@example.com", unsubscribeTokenHash: "hash-of-a-token" }).returning();
 	const [iev] = await db.insert(incidentEvidence).values({ incidentId: inc.id, contentHash: "x", items: [] }).returning();
 	const [idrf] = await db.insert(incidentDraft).values({ incidentId: inc.id, evidenceId: iev!.id, kind: "postmortem", status: "ready", draft: { observations: [], hypotheses: [], summary: "API errors for ten minutes." } }).returning();
@@ -733,6 +746,8 @@ beforeAll(async () => {
 		"id@cards": icrd!.id,
 		user: spare.id,
 		"id@feedback": "fbk_none",
+		"id@feedback-entries": fbe!.id,
+		"slug@feedback-forms": "asset-library-feedback",
 		code: "ABCD-EFGH",
 		repo: "atlas",
 		name: "web",
