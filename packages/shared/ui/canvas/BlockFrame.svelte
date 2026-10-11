@@ -4,6 +4,12 @@
 	/** A corner grip or an edge of the frame. */
 	export type ResizeGrip = ResizeCorner | ResizeEdge;
 
+	/**
+	 * Zoomed out below this, a block shows its title instead of its content. Low enough that the 50% step still shows
+	 * what blocks say; only the farthest zoom (25%) turns them into titles.
+	 */
+	export const FAR_ZOOM = 0.35;
+
 	/** `accent` is the neutral usage tag (`In 1 project`); the others are statuses, with their word and icon. */
 	const BADGE_TONES = {
 		accent: "border border-line bg-surface text-fg-muted",
@@ -139,8 +145,6 @@
 		children,
 	}: Props = $props();
 
-	/** Zoomed out this far, a block shows its title instead of its content. */
-	const FAR_ZOOM = 0.5;
 	const far = $derived(zoom < FAR_ZOOM && !!title && !farContent);
 
 	/** The content, at the height it asks for, while a cap applies: taller than the cap, it is cut. */
@@ -230,9 +234,9 @@
 	{/if}
 
 	{#if far}
-		<!-- Seen from afar: the title alone, at a size that stays readable on screen (about 13px whatever the zoom). -->
-		<div class="flex h-full min-h-[48px] items-center overflow-hidden rounded-panel border border-line bg-surface px-[14px] py-[10px]" data-far-title>
-			<span class="line-clamp-3 font-medium break-words text-fg" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
+		<!-- Seen from afar: the title alone, centred in the block, at a size that stays readable on screen (about 13px whatever the zoom). -->
+		<div class="flex h-full min-h-[48px] items-center justify-center overflow-hidden rounded-panel border border-line bg-surface px-[14px] py-[10px]" data-far-title>
+			<span class="line-clamp-3 text-center font-medium break-words text-fg" style="font-size:{Math.min(13 / zoom, 64)}px;line-height:1.2">{title}</span>
 		</div>
 	{:else if capped}
 		<!-- Sized by its content, up to the cap. Past it the content is cut (its own bottom edge with it), and the foot below draws that edge again. -->

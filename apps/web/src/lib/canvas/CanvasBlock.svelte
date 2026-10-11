@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { zIndexOf, type Block } from "@yard/shared/canvas";
-	import { BlockActionBar, BlockFrame, CommentBadge } from "@yard/shared/ui";
+	import { BlockActionBar, BlockFrame, CommentBadge, FAR_ZOOM } from "@yard/shared/ui";
 	import ChatLog from "./blocks/ChatLog.svelte";
 	import Code from "./blocks/Code.svelte";
 	import Context from "./blocks/Context.svelte";
@@ -36,11 +36,11 @@
 
 	const rect = $derived(canvas.rectOf(block));
 	/**
-	 * Zoomed out below 50%, a block shows only its title, a tree its top two levels, and a picture stays a picture (it reads
+	 * Zoomed out past `FAR_ZOOM` (35%), a block shows only its title, a tree its top two levels, and a picture stays a picture (it reads
 	 * from afar better than its name) (`BlockFrame`). A frame stays a frame.
 	 */
 	const zoom = $derived(preview ? 1 : canvas.viewport.zoom);
-	const far = $derived(zoom < 0.5);
+	const far = $derived(zoom < FAR_ZOOM);
 	const frame = $derived(block.type === "context");
 	const selected = $derived(preview ? preview.picked : canvas.selection.has(block.id));
 	const conflict = $derived(canvas.conflictOf(block));
