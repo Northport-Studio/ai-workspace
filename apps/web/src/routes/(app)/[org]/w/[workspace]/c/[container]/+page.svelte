@@ -458,7 +458,8 @@
 		if (changesKey === null) return;
 		const target = changes;
 		untrack(() => {
-			if (container) void target.load(container.workspaceId, container.slug, worktrees.map((repo) => ({ slug: repo.slug, base: repo.base })));
+			// A worktree with nothing changed is not asked: right after a project is made its worktree may not be there yet.
+			if (container) void target.load(container.workspaceId, container.slug, worktrees.filter((repo) => repo.commits > 0 || repo.dirty > 0 || repo.additions > 0 || repo.deletions > 0).map((repo) => ({ slug: repo.slug, base: repo.base })));
 		});
 	});
 
