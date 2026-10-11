@@ -19,6 +19,7 @@
 		ConfirmDialog,
 		
 		EdgeLayer,
+		FAR_ZOOM,
 		Icon,
 		LostViewPill,
 		Marquee,
@@ -375,7 +376,7 @@
 	data-canvas
 	data-sync={canvas.sync}
 	data-mode={canvas.mode}
-	data-detail={canvas.viewport.zoom < 0.5 ? "titles" : undefined}
+	data-detail={canvas.viewport.zoom < FAR_ZOOM ? "titles" : undefined}
 	data-canvas-offline={offline ? "" : undefined}
 	data-expanded={canvas.expanded ? (overlay ? "overlay" : "full") : undefined}
 	class="relative flex h-full w-full flex-col overflow-hidden bg-bg text-fg outline-none"

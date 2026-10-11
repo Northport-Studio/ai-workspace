@@ -3,7 +3,7 @@ export { default as BlockActionBar, type BlockAction } from "./canvas/BlockActio
 export { default as BlockTile, type BlockTileItem } from "./canvas/BlockTile.svelte";
 export { default as BranchPicker } from "./canvas/BranchPicker.svelte";
 export { default as CanvasOfflinePill } from "./canvas/CanvasOfflinePill.svelte";
-export { default as BlockFrame, type ResizeCorner, type ResizeEdge, type ResizeGrip } from "./canvas/BlockFrame.svelte";
+export { default as BlockFrame, FAR_ZOOM, type ResizeCorner, type ResizeEdge, type ResizeGrip } from "./canvas/BlockFrame.svelte";
 export { default as CanvasToolbar, type CanvasTool } from "./canvas/CanvasToolbar.svelte";
 export { default as ChatLogBlock, type ChatLogLine } from "./canvas/ChatLogBlock.svelte";
 export { default as CodeLines, type CodeLinesRange, type CodeLinesRow } from "./canvas/CodeLines.svelte";

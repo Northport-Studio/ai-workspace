@@ -73,7 +73,7 @@ describe("arrows between blocks", () => {
 			expect(await arrow.getAttribute("marker-end")).toBe("url(#edge-link-end)");
 			expect(await alex.locator(`${CANVAS} [data-edge-label]`).filter({ hasText: "reads" }).count()).toBe(1);
 
-			// Zoomed out below 50%: titles only, no note text.
+			// Zoomed out below 35%: titles only, no note text.
 			const canvas = alex.locator(CANVAS);
 			expect(await canvas.getAttribute("data-detail")).toBeNull();
 			for (let i = 0; i < 6; i++) await alex.getByRole("button", { name: "Zoom out" }).click();

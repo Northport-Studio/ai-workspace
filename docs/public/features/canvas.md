@@ -140,8 +140,8 @@ The zoom control at the right end of the toolbar row has **−**, the current pe
 trackpad pinch zooms around the pointer; `Shift`+scroll pans sideways. Zoom
 goes from 25% to 200%.
 
-Zoomed out below 50%, blocks show only their title, large enough to read, so
-a full board stays legible from afar; a tree shows its top two levels, and
+Blocks keep showing their content down to 50%. Zoomed out further, below
+35%, they show only their title, centred and large enough to read, so a full board stays legible from afar; a tree shows its top two levels, and
 an image stays a picture.
 
 When you have panned or zoomed away and no block is on screen, a **Nothing in

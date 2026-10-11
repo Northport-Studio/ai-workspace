@@ -491,13 +491,13 @@
 		<span class="absolute bottom-0 left-2.5 text-small text-fg-muted">Last action: {lastAction}, last resize grip: {lastResize ?? "None"}</span>
 	</div>
 	<div class="flex w-[300px] flex-none flex-col gap-[6px] self-start" data-far-demo>
-		<span class="text-small text-fg-muted">Zoomed out to 40%: the title alone, still readable</span>
-		<div class="relative h-[100px] w-[300px] overflow-hidden">
-			<div class="absolute left-0 top-0 h-[250px] w-[750px] origin-top-left" style="transform:scale(0.4)">
-				<BlockFrame id="far1" x={20} y={20} width={280} height={180} selected={false} zoom={0.4} title="Bulk select in the asset library">
+		<span class="text-small text-fg-muted">Zoomed out to 30%: the title alone, centred, still readable</span>
+		<div class="relative h-[75px] w-[300px] overflow-hidden">
+			<div class="absolute left-0 top-0 h-[250px] w-[750px] origin-top-left" style="transform:scale(0.3)">
+				<BlockFrame id="far1" x={20} y={20} width={280} height={180} selected={false} zoom={0.3} title="Bulk select in the asset library">
 					<NoteBlock author="Alex" preview={[]} />
 				</BlockFrame>
-				<BlockFrame id="far2" x={360} y={20} width={300} height={180} selected={false} zoom={0.4} title="northport/atlas">
+				<BlockFrame id="far2" x={360} y={20} width={300} height={180} selected={false} zoom={0.3} title="northport/atlas">
 					<NoteBlock author="Alex" preview={[]} />
 				</BlockFrame>
 			</div>
