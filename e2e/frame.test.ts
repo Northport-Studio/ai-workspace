@@ -638,7 +638,7 @@ describe("a steady frame", () => {
 				const sidebar = page.locator("[data-sidebar='left']");
 				expect(await sidebar.locator("[data-sidebar-section='nav'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["home"]);
 				expect(await sidebar.locator("[data-sidebar-section]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["nav", "boards", "work", "outline", "foot"]);
-				expect(await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps"]);
+				expect(await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps", "feedback"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-sidebar-foot]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-foot")))).toEqual(["repositories", "people", "settings"]);
 				expect(await sidebar.locator("[data-sidebar-section='foot'] [data-nav-runner]").getAttribute("data-nav-runner")).toBe("ok");
 				expect(await sidebar.getByText("Dashboards").count()).toBe(0);

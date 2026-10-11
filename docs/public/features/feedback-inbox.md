@@ -1,0 +1,121 @@
+---
+title: A workspace's feedback
+slug: features/feedback-inbox
+description: Collect feedback for your own product in a workspace, through a hosted form and the API, and work through it in one inbox.
+section: How-to
+group: Work together
+order: 18
+updated: 2026-10-11
+covers:
+  - apps/api/src/v1/feedback-inbox.ts
+  - apps/api/src/lib/feedback-inbox.ts
+  - apps/api/src/lib/feedback-form-page.ts
+  - apps/api/src/db/schema/feedback.ts
+  - packages/shared/src/contract/feedback.ts
+  - apps/web/src/lib/feedback/inbox.svelte.ts
+  - apps/web/src/routes/(app)/[[]org]/w/[[]workspace]/feedback/**
+---
+
+Every workspace has a **Feedback** page: an inbox for what people tell you
+about your product. Entries reach it through a hosted form anyone can fill
+in, and through the API from your own product or support tool. On your own
+Yard instance it can also take what people send with Yard's Feedback
+button.
+
+This page is about feedback you collect. To send feedback about Yard
+itself, see [feedback](feedback.md).
+
+## Open it
+
+In a workspace, choose **Feedback** in the sidebar. Everyone who can open
+the workspace can read the entries. Marking, archiving, deleting and the
+setup need edit access.
+
+## Work through the inbox
+
+Each entry shows its state, where it came from (**Form**, **API** or
+**Yard app**), its kind (**Idea**, **Problem** or **Other**), who sent it,
+when, and the page it was sent from when that is known.
+
+- **Mark seen** when you have read it and **Mark done** when it is dealt
+  with. **Mark new** puts it back.
+- **Archive** takes it out of the inbox. It stays under **Archived**, where
+  **Unarchive** brings it back.
+- **Delete** removes it for everyone in the workspace. This cannot be
+  undone.
+
+## The hosted form
+
+Under **Where feedback comes from**, choose **Set up form**.
+
+1. Give it a **Title** and, if you like, a **Description** that says what
+   you want to hear about.
+2. Choose its **Address**: the last part of its link, `/feedback/<address>`,
+   in lowercase letters, digits and dashes. Left empty, it is made from the
+   workspace's name.
+3. Under **Email address**, choose whether the form asks for one, requires
+   it, or does not ask. A form that does not ask does not keep one.
+4. Turn **Published** on and choose **Save form**.
+
+**Copy link** gives you the link to share or to put behind a button in your
+product. Anyone with it can send feedback without an account: what it is
+about, a title, details, and their name and email address if they give
+them. The page works without JavaScript, in light and dark, and on a phone.
+
+A form that is not published is a draft: its link answers "No feedback
+form here". Turn **Published** off to stop taking entries without losing
+the form or what was sent.
+
+One address can send ten entries in ten minutes, and a form takes three
+hundred in an hour.
+
+## The API
+
+Choose **Show request** next to **API** for a request you can copy.
+
+With an [API key](api-keys.md) that may write, add an entry to the
+workspace:
+
+```sh
+curl -X POST https://<your API>/v1/workspaces/<workspace id>/feedback \
+  -H "Authorization: Bearer $YARD_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"bug","title":"Export fails over 10 MB","body":"Steps to reproduce","email":"sam@example.com","page":"/exports"}'
+```
+
+Only `title` is required. `kind` is `feature`, `bug` or `other`; `body`,
+`name`, `email` and `page` are optional. The same key reads the inbox
+(`GET` on the same address) and marks entries
+(`PATCH /v1/feedback-entries/<id>`).
+
+Without a key, a server can post to a published form:
+`POST /v1/feedback-forms/<address>` with the same fields. This is for your
+own backend; a browser on another site is refused, so link to the hosted
+form from a web page instead.
+
+Every route is in the [API reference](../api.md) under **feedback**.
+
+## Yard's in-app feedback in a workspace {#yard}
+
+On an instance you run, what people send with the Feedback button, an
+agent's suggestion card or `yard feedback` goes to the admin inbox. An
+instance admin can have it arrive in a workspace as well, and work on it
+there next to the feedback from their own form and API.
+
+1. Open the Feedback page of the workspace it should go to. You need edit
+   access to it.
+2. Next to **Yard's in-app feedback**, choose **Connect** and confirm.
+
+From then on every new item also arrives in that workspace, labelled
+**Yard app**, with the sender's name and email address, the page, and the
+runner's details when it has them. What is in the admin inbox at that
+moment is brought along; what is archived there stays there.
+
+An item has one state: marking or archiving it in the workspace does the
+same in the admin inbox, and the other way round. Deleting the entry in
+the workspace leaves the item in the admin inbox.
+
+Everyone who can open the workspace can read these entries, so choose a
+workspace whose members may see who sent what. Only one workspace is
+connected at a time: connecting another moves it. **Disconnect** stops new
+items arriving; the entries already there stay.

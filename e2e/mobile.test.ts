@@ -316,10 +316,10 @@ test(
 		await p.locator("[data-view='monitors']").waitFor(T);
 		expect(await overflow(p)).toEqual({ page: 0, clipped: [] });
 
-		// Insights, Apps, Pinned and Files are reached from Menu, where Repositories, the settings and the organisation are too.
+		// Insights, Apps, Feedback, Pinned and Files are reached from Menu, where Repositories, the settings and the organisation are too.
 		await p.locator("[data-top-nav-menu]").tap();
 		await p.locator("[data-top-nav] [data-drawer-org]").waitFor(T);
-		expect(await p.locator("[data-top-nav] [data-menu-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-menu-place")))).toEqual(["insights", "apps", "pinned", "files"]);
+		expect(await p.locator("[data-top-nav] [data-menu-place]").evaluateAll((els) => els.map((el) => el.getAttribute("data-menu-place")))).toEqual(["insights", "apps", "feedback", "pinned", "files"]);
 		await p.locator("[data-top-nav] [data-menu-repositories]").waitFor(T);
 		for (const row of await p.locator("[data-top-nav] :is([data-menu-place], [data-menu-repositories], [data-menu-settings])").all()) expect((await boxOf(row)).height).toBeGreaterThanOrEqual(44);
 		// Pinned: nothing is pinned yet, and it says what pinning does and where to go.
@@ -394,7 +394,7 @@ test(
 		expect(await p.locator("[data-place-bar]").count()).toBe(0);
 		await p.locator("[data-projects-button]").click();
 		await p.locator("[data-projects-drawer] [data-sidebar-nav='home']").waitFor(T);
-		expect(await p.locator("[data-projects-drawer] [data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps"]);
+		expect(await p.locator("[data-projects-drawer] [data-sidebar-section='work'] [data-sidebar-nav]").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-nav")))).toEqual(["projects", "monitors", "insights", "apps", "feedback"]);
 		// Projects are a page, not rows of the sidebar.
 		expect(await p.locator("[data-projects-drawer] [data-container-row]").count()).toBe(0);
 

@@ -212,6 +212,23 @@ The sidebar of places, Home with the request field, the context picker, investig
 - **A prototype in a project** shows Working only while comments wait for a round; the first round there has no
   placeholder block (the project's chat shows the work).
 
+### A workspace's feedback, the rest
+
+- **New entries while the page is open.** The inbox is read when the page opens and after each action; an entry
+  that arrives meanwhile shows after a reload. It needs a workspace event on `addEntry`, and a count on the
+  sidebar's Feedback entry.
+- **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
+- **From an entry to work.** "Make a project from this" and "Put on the board" for an entry, and entries as chat
+  context for the workspace agent.
+- **Search, and a filter by source, kind and state.** The list shows the newest 500.
+- **More than one form per workspace, and fields of your own** (a choice, a rating, a file). One form with fixed
+  fields today.
+- **Sending from a browser on another site.** `POST /v1/feedback-forms/<address>` is refused with an `Origin`
+  that is not the web app's; an embeddable widget needs allowed origins per form.
+- **A form's own look**: logo and accent colour, a custom domain, and the "Powered by Yard" line off on paid plans.
+- **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
+  inbox, and after a disconnect the two no longer follow each other.
+
 ## From the product owner, 2026-10-04
 
 Asked for in one list; not built yet unless said. Bugs from the same list
@@ -597,6 +614,11 @@ terminal resize fix on macOS: all under "Needs a manual check" below,
 each with the command to run.
 
 ## Needs a manual check
+
+### Round of 2026-10-11 — a workspace's feedback
+
+- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: open a workspace's Feedback page, choose **Connect** next to "Yard's in-app feedback" and confirm; the toast says how many were brought along and they are in the inbox labelled "Yard app". Send one with the Feedback button: it is in both. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. `/admin/feedback` names the workspace with a link. Covered by `feedback-inbox.test.ts` on the API; the page's row is only captured with demo answers (`bun run capture --stack --target workspace-feedback`).
+- **The hosted form on a deployed API.** Open a published form's link on a phone and in dark mode, send with an invalid email address (the form comes back with what was typed), then send eleven times from one address: the eleventh says "Too many messages from here". Behind a proxy, check the limit counts the visitor's address, not the proxy's.
 
 ### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure
 
