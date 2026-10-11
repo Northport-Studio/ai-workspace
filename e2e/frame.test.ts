@@ -4,7 +4,7 @@ import { appendFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, showProjects, toast, viaPalette } from "./helpers.ts";
+import { CANVAS_READY, journey, openProjectsPage, showProjects, toast, viaPalette } from "./helpers.ts";
 
 /**
  * The workspace frame's quick ways around: the top bar's logo and its two
@@ -150,7 +150,10 @@ describe("the top bar", () => {
 			expect(names).toContain("Harbor Labs");
 			expect(names.length).toBe((await e2e.api<{ orgs: unknown[] }>("alex", "/v1/auth/me")).orgs.length);
 			expect(await menu.locator("[data-nav-item][aria-current='page']").innerText()).toContain(ORG_NAME);
-			expect(await menu.locator("[data-nav-action='settings']").getAttribute("href")).toBe(`/${org}/settings`);
+			// The organization's settings open as a dialog over the page on screen.
+			const settingsHref = new URL((await menu.locator("[data-nav-action='settings']").getAttribute("href"))!, e2e.baseUrl);
+			expect(settingsHref.pathname).toBe(new URL(alex.url()).pathname);
+			expect(settingsHref.searchParams.get("org-settings")).toBe("general");
 			await menu.locator("[data-nav-item]").filter({ hasText: "Harbor Labs" }).click();
 			await alex.waitForURL(new RegExp(`/${otherOrg.slug}$`), T);
 			await alex.locator("[data-page='workspaces'] h1").waitFor(T);
@@ -258,11 +261,13 @@ describe("the projects panel", () => {
 			// It moved there step by step.
 			expect(seen).toEqual(["0", "25", "50"]);
 			expect(await item.getAttribute("data-progress-source")).toBe("plan");
-			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks, 50%");
+			expect(await item.locator("[data-progress-text]").innerText()).toBe("2/4 tasks done, 1 in progress");
 			expect(await item.locator("[data-progress-caption]").innerText()).toContain("Write the code");
 			// The task is the one line under the bar: no list of the commands the agent ran.
 			expect(await item.locator("[data-row-steps], [data-row-step], [data-row-step-live]").count()).toBe(0);
-			expect(await item.locator("[data-progress-bar] > span").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
+			// One bar in two parts: what is done, then what is being worked on.
+			expect(await item.locator("[data-progress-bar] > [data-progress-part='done']").evaluate((el) => (el as HTMLElement).style.width)).toBe("50%");
+			expect(await item.locator("[data-progress-bar] > [data-progress-part='active']").evaluate((el) => (el as HTMLElement).style.width)).toBe("25%");
 			// While it runs the quick action is Stop.
 			await rowButton(alex, slow.slug).hover();
 			expect(await item.locator("[data-row-action]").evaluateAll((els) => els.map((el) => el.getAttribute("data-row-action")))).toEqual(["stop", "close", "menu"]);
@@ -517,7 +522,7 @@ describe("a steady frame", () => {
 				await page.locator("[data-view='home']").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				expect(await page.locator("[data-sheet-tabs]").count()).toBe(0);
-				await page.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").click();
+				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 				expect(await sidesOf()).toEqual(sides);
 				// A project, from its row there: it has no board tabs, and Projects stays the place in the sidebar.
@@ -645,8 +650,9 @@ describe("a steady frame", () => {
 				// The open board is marked; projects are not rows here.
 				expect(await sidebar.locator("[data-nav-board][data-current] [data-sidebar-nav='board']").getAttribute("aria-current")).toBe("page");
 				expect(await sidebar.locator("[data-container-row]").count()).toBe(0);
-				// The arrow on the Projects row lists the projects in the sidebar itself: Back, "Projects" (a link to their page), the foot as before.
+				// The Projects row lists the projects in the sidebar itself, without leaving the board: Back, "Projects" (a link to their page), the foot as before.
 				await sidebar.locator("[data-nav-level-open='projects']").click();
+				expect(await page.locator("[data-view='canvas']").count()).toBe(1);
 				await sidebar.locator("[data-sidebar-section='level'] [data-nav-projects]").waitFor(T);
 				expect(await sidebar.getAttribute("data-nav-level")).toBe("projects");
 				expect(await sidebar.locator("[data-sidebar-section]:not([data-sidebar-section='closed'])").evaluateAll((els) => els.map((el) => el.getAttribute("data-sidebar-section")))).toEqual(["level", "foot"]);
@@ -655,7 +661,19 @@ describe("a steady frame", () => {
 				await page.keyboard.press("Enter");
 				await sidebar.locator("[data-sidebar-section='work'] [data-sidebar-nav='projects']").waitFor(T);
 				expect(await sidebar.getAttribute("data-nav-level")).toBeNull();
-				await until("the keyboard is back on the arrow", () => page.evaluate(() => document.activeElement?.getAttribute("data-nav-level-open") ?? ""), (id) => id === "projects");
+				await until("the keyboard is back on the Projects row", () => page.evaluate(() => document.activeElement?.getAttribute("data-nav-level-open") ?? ""), (id) => id === "projects");
+				// Its right edge resizes it: dragged wider, kept for the next visit, and Home gives the default back.
+				const widthOf = async () => Math.round((await box(page, "[data-sidebar='left']")).width);
+				const startWidth = await widthOf();
+				const edge = await box(page, "[data-sidebar-resize]");
+				await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+				await page.mouse.down();
+				await page.mouse.move(edge.x + edge.width / 2 + 80, edge.y + 200, { steps: 4 });
+				await page.mouse.up();
+				await until("the sidebar is wider", widthOf, (width) => width === startWidth + 80);
+				expect(JSON.parse((await page.evaluate(() => localStorage.getItem("yard:workspace-frame")))!).sidebarWidth).toBe(startWidth + 80);
+				await page.locator("[data-sidebar-resize]").press("Home");
+				await until("the default width is back", widthOf, (width) => width === startWidth);
 				// "On this tab": the open tab's blocks; a click selects one on the canvas.
 				const row = sidebar.locator("[data-tab-outline] [data-list-row]").first();
 				const target = (await row.getAttribute("data-list-row"))!;
@@ -709,8 +727,9 @@ describe("a steady frame", () => {
 				// Remembered: the board's row opens the tab that was open last.
 				await tabs.locator(`[data-sheet-tab='${added}'] [role='tab']`).click();
 				await until("on the new tab", () => page.locator("[data-view='canvas']").getAttribute("data-sheet"), (sheet) => sheet === added);
-				await sidebar.locator("[data-sidebar-nav='projects']").click();
+				await openProjectsPage(page);
 				await page.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
+				await sidebar.locator("[data-nav-back] button").click();
 				await sidebar.locator("[data-nav-board] [data-sidebar-nav='board']").first().click();
 				await until("the board's row went back to it", () => page.locator("[data-view='canvas']").getAttribute("data-sheet").catch(() => null), (sheet) => sheet === added);
 				await e2e.api("alex", `/v1/sheets/${added}`, { method: "DELETE" });

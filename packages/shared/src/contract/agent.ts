@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PROGRESS_STATES, type ProjectProgress as ParsedProgress } from "../progress.ts";
 import { AgentLimitWindow, AgentProvider, AgentTodo, BackgroundProcess, SubagentFields, ToolKind } from "./agent-events.ts";
+import { TestRun } from "./test-runs.ts";
 import { AppName, AppSpec } from "../protocol/hosting.ts";
 import { TestFailure } from "./tests.ts";
 import { EnvVarName, FlowStep } from "./monitors.ts";
@@ -245,6 +246,28 @@ export const FeedbackBody = z
 		context: FeedbackContext.optional(),
 	})
 	.meta({ id: "FeedbackBody" });
+/**
+ * Something made from a feedback entry in its workspace: a project, or a prototype block on a board. `removed`: the
+ * project was deleted, or the tab the prototype was on is gone.
+ */
+export const FeedbackLink = z
+	.object({
+		kind: z.enum(["project", "prototype"]),
+		/** The project's id, or the prototype block's. */
+		id: z.string(),
+		title: z.string(),
+		/** A project's slug, for its address. */
+		slug: z.string().nullable(),
+		/** A prototype's tab (null: the first tab) and the board it is on. */
+		sheetId: z.string().nullable(),
+		board: z.string().nullable(),
+		by: z.object({ id: z.string(), name: z.string() }).nullable(),
+		at: z.string(),
+		removed: z.boolean(),
+	})
+	.meta({ id: "FeedbackLink" });
+export type FeedbackLink = z.infer<typeof FeedbackLink>;
+
 export const Feedback = z
 	.object({
 		id: z.string(),
@@ -259,6 +282,8 @@ export const Feedback = z
 		/** Put away by an instance admin; null while it is in the inbox. */
 		archivedAt: z.string().nullable(),
 		context: FeedbackContext.nullable(),
+		/** Its copy in the connected workspace's feedback, with what was made from it there; null when no workspace is connected or it never arrived there. */
+		entry: z.object({ id: z.string(), made: z.array(FeedbackLink) }).nullable(),
 		createdAt: z.string(),
 	})
 	.meta({ id: "Feedback" });
@@ -808,6 +833,8 @@ export const Container = z
 		plan: z.array(AgentTodo),
 		/** Background work still running that the project's chats follow, oldest first. */
 		background: z.array(ChatBackgroundProcess),
+		/** The project's test runs: those going (oldest first), then the last ones that ended. */
+		testRuns: z.array(TestRun),
 		/** The agent's progress file, kept across turns. Null when the project has none. */
 		progress: ProjectProgress.nullable(),
 		/**

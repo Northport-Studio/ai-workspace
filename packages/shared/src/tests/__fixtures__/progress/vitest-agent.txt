@@ -1,0 +1,59 @@
+
+ RUN  v5.0.3 /home/dev/vj
+
+ ❯ vt/math.test.js (4 tests | 1 failed | 1 skipped) 9ms
+   ❯ math (4)
+     × multiplies 6ms
+ ❯ vt/text.test.js (4 tests | 1 failed) 326ms
+   ❯ text (3)
+     × splits 20ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  vt/math.test.js > math > multiplies
+AssertionError: expected 6 to be 7 // Object.is equality
+
+- Expected
++ Received
+
+- 7
++ 6
+
+ ❯ vt/math.test.js:5:41
+      3|  test("adds", () => expect(1 + 1).toBe(2));
+      4|  test("subtracts", () => expect(3 - 1).toBe(2));
+      5|  test("multiplies", () => expect(2 * 3).toBe(7));
+       |                                         ^
+      6|  test.skip("divides", () => expect(4 / 2).toBe(2));
+      7| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  vt/text.test.js > text > splits
+AssertionError: expected [ 'a', 'b' ] to deeply equal [ 'a', 'c' ]
+
+- Expected
++ Received
+
+  [
+    "a",
+-   "c",
++   "b",
+  ]
+
+ ❯ vt/text.test.js:5:48
+      3|  test("joins", () => expect(["a", "b"].join("")).toBe("ab"));
+      4|  test("trims", async () => { await new Promise((r) => setTimeout(r, 30…
+      5|  test("splits", () => expect("a,b".split(",")).toEqual(["a", "c"]));
+       |                                                ^
+      6| });
+      7| test("top level passes", () => expect(true).toBe(true));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed | 1 passed (3)
+      Tests  2 failed | 7 passed | 1 skipped (10)
+   Start at  16:31:32
+   Duration  511ms (tests 76%, import 10%, transform 10%, worker 4%)
+

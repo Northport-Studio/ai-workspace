@@ -4,7 +4,7 @@ import { Glob } from "bun";
 import type { Locator, Page } from "@playwright/test";
 import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { boardRequest, byId, journey, openCanvas, selectionOf, showProjects, TOP, WIDE } from "./helpers.ts";
+import { boardRequest, byId, journey, openCanvas, openProjectsPage, selectionOf, showProjects, TOP, WIDE } from "./helpers.ts";
 
 /**
  * Home: where a workspace opens for a browser that has not been here, with the request field first.
@@ -197,7 +197,7 @@ describe("Home", () => {
 			expect(await field(alex).getAttribute("data-request-kind-chosen")).toBe("work");
 			expect(await submit(field(alex)).isDisabled()).toBe(true);
 			// The place visited last is where the bare address opens next time.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
+			await openProjectsPage(alex);
 			await alex.locator("[data-view='projects'] [data-projects-list]").waitFor(T);
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
 			await alex.waitForURL(/\/projects$/, T);
@@ -207,7 +207,7 @@ describe("Home", () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`);
 			await alex.locator(`[data-view='canvas'][data-sheet='${research}']`).waitFor(T);
 			// "New project" on the Projects page goes to Home.
-			await alex.locator("[data-sidebar='left'] [data-sidebar-nav='projects']").first().click();
+			await openProjectsPage(alex);
 			await alex.locator("[data-view='projects'] [data-new-project] button").click();
 			await alex.waitForURL(/\/home$/, T);
 		}),
@@ -484,7 +484,7 @@ describe("the sidebar", () => {
 	const noteText = (page: Page, id: string) => until(`the note of ${id}`, async () => ((await note(page, id).count()) ? (await note(page, id).innerText()).trim() : ""), () => true);
 
 	test(
-		"every row opens its place and is marked there; Projects says how many need you and Monitors how many fail, and nothing otherwise",
+		"every row opens its place and is marked there (Projects from the heading of its list); Projects says how many need you and Monitors how many fail, and nothing otherwise",
 		journey("home-sidebar", () => [alex], async () => {
 			await toHome(alex);
 			await showProjects(alex, "boards");
@@ -498,8 +498,11 @@ describe("the sidebar", () => {
 				["home", "[data-view='home']"],
 			];
 			for (const [id, view] of places) {
-				await nav(alex, id).click();
+				// The Projects row lists the projects in the sidebar; the heading of that level is the link to their page.
+				if (id === "projects") await openProjectsPage(alex);
+				else await nav(alex, id).click();
 				await alex.locator(view).first().waitFor(T);
+				if (id === "projects") await alex.locator("[data-sidebar='left'] [data-nav-back] button").click();
 				await until(`${id} is marked as the open place`, () => alex.locator("[data-sidebar='left'] [data-sidebar-nav][aria-current='page']").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-sidebar-nav"))), (marked) => marked.length === 1 && marked[0] === id, 15_000);
 			}
 

@@ -27,8 +27,9 @@ const signIn = createRoute({ method: "post", path: "/auth/signin", tags, summary
 const signOut = createRoute({ method: "post", path: "/auth/signout", tags, summary: "End the current session", responses: { 200: jsonRes(Ok) } });
 const me = createRoute({ method: "get", path: "/auth/me", tags, summary: "The signed-in user and their organizations", responses: { 200: jsonRes(Me), ...errorResponses } });
 const updateMe = createRoute({ method: "patch", path: "/auth/me", tags, summary: "Update the profile", request: { body: jsonBody(UpdateProfileBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
-const getPreferences = createRoute({ method: "get", path: "/auth/me/preferences", tags, summary: "Appearance settings of the signed-in account", responses: { 200: jsonRes(PreferencesResponse), ...errorResponses } });
-const updatePreferences = createRoute({ method: "patch", path: "/auth/me/preferences", tags, summary: "Change appearance settings (each section given is merged field by field)", request: { body: jsonBody(UpdatePreferencesBody) }, responses: { 200: jsonRes(PreferencesResponse), ...errorResponses } });
+const finishOnboarding = createRoute({ method: "post", path: "/auth/me/onboarding", tags, summary: "Mark the steps a new account is shown once as finished or skipped", responses: { 200: jsonRes(UserResponse), ...errorResponses } });
+const getPreferences = createRoute({ method: "get", path: "/auth/me/preferences", tags, summary: "Settings kept on the signed-in account (layout, files, canvas, default context)", responses: { 200: jsonRes(PreferencesResponse), ...errorResponses } });
+const updatePreferences = createRoute({ method: "patch", path: "/auth/me/preferences", tags, summary: "Change settings kept on the account (each section given is merged field by field)", request: { body: jsonBody(UpdatePreferencesBody) }, responses: { 200: jsonRes(PreferencesResponse), ...errorResponses } });
 const verify = createRoute({ method: "post", path: "/auth/verify", tags, summary: "Verify the email with the 6-digit code", request: { body: jsonBody(VerifyBody) }, responses: { 200: jsonRes(UserResponse), ...errorResponses } });
 const resend = createRoute({ method: "post", path: "/auth/verify/resend", tags, summary: "Send a new verification code", responses: { 200: jsonRes(Ok), ...errorResponses } });
 const getEmailPreferences = createRoute({ method: "get", path: "/auth/email-preferences", tags, summary: "Which optional emails the signed-in person gets", responses: { 200: jsonRes(EmailPreferences), ...errorResponses } });
@@ -70,7 +71,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		if (existing) throw new RequestError(409, "email_taken", "An account with this email already exists.");
 		const [created] = await db
 			.insert(user)
-			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps) })
+			.values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password), approvedAt: await approvalForNewAccount(deps), onboardedAt: null })
 			.returning();
 		await issueVerificationCode(deps, created!);
 		await startSession(c, db, env, created!.id);
@@ -114,6 +115,14 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 		const auth = requireAuth(c, { allowUnverified: true });
 		const [row] = await db.update(user).set({ name: c.req.valid("json").name }).where(eq(user.id, auth.user.id)).returning();
 		return c.json({ user: toUser(row!) }, 200);
+	});
+
+	// Finished and skipped are the same to the account: the steps are not shown again, in any browser.
+	v1.openapi(finishOnboarding, async (c) => {
+		const auth = requireAuth(c, { allowUnverified: true });
+		if (auth.user.onboardedAt) return c.json({ user: toUser(auth.user, await factorCounts(deps, auth.user.id)) }, 200);
+		const [row] = await db.update(user).set({ onboardedAt: new Date() }).where(eq(user.id, auth.user.id)).returning();
+		return c.json({ user: toUser(row!, await factorCounts(deps, auth.user.id)) }, 200);
 	});
 
 	v1.openapi(getPreferences, async (c) => {
@@ -197,7 +206,7 @@ export function registerAuthRoutes(v1: App, deps: AppDeps): void {
 	});
 }
 
-async function readPreferences(db: Db, userId: string): Promise<Preferences> {
+export async function readPreferences(db: Db, userId: string): Promise<Preferences> {
 	const [row] = await db.select({ prefs: userPreference.prefs }).from(userPreference).where(eq(userPreference.userId, userId));
 	return row?.prefs ?? {};
 }
@@ -205,7 +214,7 @@ async function readPreferences(db: Db, userId: string): Promise<Preferences> {
 /** Each section of `change` merged into the stored one; a section left out stays as it is. */
 export function mergePreferences(stored: Preferences, change: Preferences): Preferences {
 	const next: Preferences = { ...stored };
-	for (const key of ["layout", "files", "canvas"] as const) {
+	for (const key of ["layout", "files", "canvas", "context"] as const) {
 		if (change[key]) next[key] = { ...stored[key], ...change[key] } as never;
 	}
 	return next;

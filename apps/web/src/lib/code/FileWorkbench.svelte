@@ -5,12 +5,17 @@
 	 * editor (⌘/Ctrl+F finds in the file). ⌘/Ctrl+P opens a file by name and
 	 * ⌘/Ctrl+click on an import opens the file it names. Edits stay in the
 	 * editor until "Save" (⌘/Ctrl+S) writes them through the API.
+	 *
+	 * The workspace's Files page has more to list than one root: it gives the
+	 * tree a heading, puts the repositories under it (`aside`) and shows a
+	 * repository file in place of the editor (`pane`).
 	 */
-	import { untrack } from "svelte";
-	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, Icon, ImageViewer, PaperPane, Skeleton, Spinner, type FileTreeNode, type IconName } from "@yard/shared/ui";
+	import { untrack, type Snippet } from "svelte";
+	import { Button, ConfirmDialog, cx, FilePathBar, FileTree, FileTreeSection, Icon, ImageViewer, PaperPane, Skeleton, Spinner, type FileTreeNode, type IconName } from "@yard/shared/ui";
 	import { useFiles } from "#lib/files/context.ts";
 	import FileMenu from "#lib/files/FileMenu.svelte";
 	import FilesViewMenu from "#lib/files/FilesViewMenu.svelte";
+	import { fileIcon } from "#lib/files/repo-nodes.ts";
 	import { fileView } from "#lib/files/view-options.svelte.ts";
 	import CodeEditor from "./CodeEditor.svelte";
 	import EditorTabs from "./EditorTabs.svelte";
@@ -38,9 +43,19 @@
 		ondirtychange?: (dirty: boolean) => void;
 		/** A save clashed with someone else's change and both versions were kept: open that conflict's review. */
 		onconflict?: (id: string) => void;
+		/** A heading over this root's tree ("Workspace files"), where the column lists more than this root. */
+		heading?: string;
+		/** A wider column whose rows carry icons, and how many files a top folder holds: the Files page. */
+		roomy?: boolean;
+		/** What the column lists under this root's tree (the workspace's repositories). `close` shuts the drawer the column is in a narrow window. */
+		aside?: Snippet<[close: () => void]>;
+		/** Shown in place of the tabs and the editor (a repository file being read). `onfiles` is set in a narrow window: it opens the column. */
+		pane?: Snippet<[onfiles: (() => void) | undefined]> | null;
+		/** A file of this root was picked in the tree or by name: whatever `pane` showed gives way to it. */
+		onpick?: (path: string) => void;
 	}
 
-	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict }: Props = $props();
+	let { workspaceId, root, readOnly, readOnlyReason, title, initialPath = null, target = null, toast, ondirtychange, onconflict, heading, roomy = false, aside, pane = null, onpick }: Props = $props();
 
 	const bench = untrack(() => new WorkbenchState({ workspaceId, root, toast, initialPath, onconflict, conflicted: (path) => files?.conflicted(root, path) ?? false }));
 	// Before `start`, so the file that was asked for is the first one opened.
@@ -77,6 +92,7 @@
 		treeOpen = false;
 		bench.reveal = null;
 		bench.open(path);
+		onpick?.(path);
 	}
 
 	/** Bumped to put the caret in the search box again. */
@@ -90,6 +106,7 @@
 	function hit(path: string, line: number) {
 		treeOpen = false;
 		bench.show(path, line, bench.finder.searchedFor);
+		onpick?.(path);
 	}
 
 	function quickPick(path: string) {
@@ -134,7 +151,14 @@
 		if (files.liveCanvas(root.scope === "container" ? (root.container ?? null) : null)) return;
 		return files.watchCanvas(root);
 	});
-	const nodes = $derived(files ? bench.nodes.map((node) => (node.dir ? node : { ...node, onCanvas: files.onCanvas(root, node.path) })) : bench.nodes);
+	const marked = $derived(files ? bench.nodes.map((node) => (node.dir ? node : { ...node, onCanvas: files.onCanvas(root, node.path) })) : bench.nodes);
+	/** How many of the listed files a folder holds. */
+	const inside = (dir: string) => fileView.visible(bench.files).reduce((count, file) => count + (file.startsWith(`${dir}/`) ? 1 : 0), 0);
+	// With icons a folder needs no slash to say what it is, and a top folder says how much it holds.
+	const nodes = $derived.by((): FileTreeNode[] => {
+		if (!roomy) return marked;
+		return marked.map((node) => (node.dir ? { ...node, name: node.name.replace(/\/$/, ""), meta: node.depth === 0 ? String(inside(node.path)) : undefined } : { ...node, icon: fileIcon(node.path) }));
+	});
 	const busy = $derived.by(() => {
 		const key = files?.busy;
 		const prefix = files?.busyKey(root, "") ?? "";
@@ -145,6 +169,36 @@
 </script>
 
 <svelte:window onkeydown={windowKeydown} />
+
+<!-- This root's files, or why there are none to list. `alone`: nothing else is in the column, so the tree is what scrolls. -->
+{#snippet ownFiles(alone: boolean)}
+	{#if bench.listing}
+		<div class={cx("flex items-start gap-[8px] text-small text-fg-muted", alone ? "p-[14px]" : "px-2 py-1.5")}><Spinner />Listing files…</div>
+	{:else if bench.listError}
+		<div class={cx("flex flex-col items-start gap-[8px] text-small text-danger-text", alone ? "p-[14px]" : "px-2 py-1.5")}>
+			{bench.listError}
+			<Button size="sm" variant="secondary" onclick={() => void bench.loadFiles()}>Try again</Button>
+		</div>
+	{:else if bench.files.length === 0}
+		<div class={cx("text-small text-fg-muted", alone ? "p-[14px]" : "px-2 py-1.5")}>No files here yet.</div>
+	{:else if nodes.length === 0}
+		<div class={cx("text-small text-fg-muted", alone ? "p-[14px]" : "px-2 py-1.5")} data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
+	{:else}
+		<div class={alone ? "min-h-0 flex-1 overflow-auto p-[8px]" : "min-w-0"}>
+			<FileTree
+				{nodes}
+				{busy}
+				icons={roomy}
+				label={heading ?? "Files"}
+				selected={pane ? "" : (bench.path ?? "")}
+				onselect={pick}
+				ontoggle={(path) => bench.toggleDir(path)}
+				onadd={files?.canEdit ? (path) => void files.addToCanvas({ root, path }) : undefined}
+				onmenu={files ? (node, anchor) => (menu = { node, anchor }) : undefined}
+			/>
+		</div>
+	{/if}
+{/snippet}
 
 {#snippet sideTab(which: "files" | "search", icon: IconName, label: string, keys: string)}
 	<button
@@ -164,7 +218,7 @@
 	<PaperPane flush path={title} class="flex-1">
 		<div class="relative flex min-h-0 flex-1">
 			{#if !narrow || treeOpen}
-				<div class={cx("flex min-h-0 w-[230px] flex-none flex-col border-r border-line", narrow && "absolute inset-y-0 left-0 z-20 bg-surface shadow-overlay")} data-workbench-tree>
+				<div class={cx("flex min-h-0 flex-none flex-col border-r border-line", roomy ? "w-[320px]" : "w-[230px]", narrow && "absolute inset-y-0 left-0 z-20 max-w-[88%] bg-surface shadow-overlay")} data-workbench-tree>
 					<div class="flex flex-none items-center gap-[2px] border-b border-line px-[6px] py-[5px]" role="tablist" aria-label="Side bar">
 						{@render sideTab("files", "folder", "Files", "⌘/Ctrl+P to open by name")}
 						{@render sideTab("search", "search", "Search", "⌘/Ctrl+Shift+F")}
@@ -183,96 +237,90 @@
 							onsubmit={() => void finder.run()}
 							onopen={hit}
 						/>
-					{:else if bench.listing}
-						<div class="flex items-start gap-[8px] p-[14px] text-small text-fg-muted"><Spinner />Listing files…</div>
-					{:else if bench.listError}
-						<div class="flex flex-col items-start gap-[8px] p-[14px] text-small text-danger-text">
-							{bench.listError}
-							<Button size="sm" variant="secondary" onclick={() => void bench.loadFiles()}>Try again</Button>
+					{:else if heading || aside}
+						<!-- More than this root's files: one column that scrolls, each part under its heading. -->
+						<div class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-auto p-2" data-workbench-sections>
+							{#if heading}
+								<FileTreeSection title={heading}>{@render ownFiles(false)}</FileTreeSection>
+							{:else}
+								{@render ownFiles(false)}
+							{/if}
+							{#if aside}{@render aside(() => (treeOpen = false))}{/if}
 						</div>
-					{:else if bench.files.length === 0}
-						<div class="p-[14px] text-small text-fg-muted">No files here yet.</div>
-					{:else if nodes.length === 0}
-						<div class="p-[14px] text-small text-fg-muted" data-files-only-hidden>Only hidden files here. Show them from the “…” menu.</div>
 					{:else}
-						<div class="min-h-0 flex-1 overflow-auto p-[8px]">
-							<FileTree
-								{nodes}
-								{busy}
-								selected={bench.path ?? ""}
-								onselect={pick}
-								ontoggle={(path) => bench.toggleDir(path)}
-								onadd={files?.canEdit ? (path) => void files.addToCanvas({ root, path }) : undefined}
-								onmenu={files ? (node, anchor) => (menu = { node, anchor }) : undefined}
-							/>
-						</div>
+						{@render ownFiles(true)}
 					{/if}
 				</div>
 			{/if}
 
-			<div class="flex min-w-0 flex-1 flex-col">
-				<EditorTabs tabs={bench.tabs} active={bench.path} dirty={bench.dirty} onselect={pick} onclose={(path) => bench.close(path)} />
-				<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
-					{#snippet actions()}
-						{#if narrow}
-							<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
-						{/if}
-						{#if bench.loading}<Spinner size={10} />{/if}
-						<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
-						{#if !locked && file?.kind === "text"}
-							<Button variant="primary" size="sm" class="font-sans" loading={bench.saving} disabled={!bench.dirty} title="Save (⌘/Ctrl+S)" onclick={() => void bench.save()}>Save</Button>
-						{/if}
-					{/snippet}
-				</FilePathBar>
-
-				{#if reason}
-					<div class="flex-none border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-fg-muted" data-workbench-readonly>{reason}</div>
-				{/if}
-				{#if bench.stale}
-					<div class="flex flex-none items-center gap-[10px] border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-warn-text">
-						<span class="min-w-0 flex-1">This file changed on disk while you were editing it. Saving overwrites that change.</span>
-						<Button size="sm" variant="secondary" class="flex-none" onclick={() => bench.reload()}>Load from disk</Button>
-					</div>
-				{/if}
-
-				<div class="relative flex min-h-0 flex-1 flex-col bg-surface">
-					{#if bench.fileError}
-						<p class="m-0 px-[14px] py-[12px] text-small text-danger-text">{bench.fileError}</p>
-					{:else if !file}
-						{#if bench.loading || bench.listing}
-							<div class="flex flex-col gap-[9px] px-[14px] py-[14px]" aria-busy="true">
-								{#each [58, 44, 67, 36] as size (size)}<Skeleton tone="paper" width="{size}%" />{/each}
-							</div>
-						{:else}
-							<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."}</p>
-						{/if}
-					{:else if file.kind === "text"}
-						{@const opened = file.path}
-						<CodeEditor
-							value={bench.draft}
-							path={opened}
-							reveal={bench.reveal?.path === opened ? bench.reveal : null}
-							readOnly={locked}
-							theme="paper"
-							onchange={(text) => bench.edit(text)}
-							onsave={() => !locked && void bench.save()}
-							onnavigate={(found) => void bench.navigate(found, opened)}
-							onquickopen={() => (bench.quickOpen = true)}
-							onsearch={openSearch}
-						/>
-					{:else if file.kind === "image"}
-						<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
-					{:else}
-						<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
-							{#if file.kind === "binary"}
-								This is a binary file ({formatSize(file.size)}). There is no text to edit.
-							{:else}
-								This file is too large to edit here ({formatSize(file.size)}). Open a terminal to work with it.
+			{#if pane}
+				<div class="flex min-w-0 flex-1 flex-col" data-workbench-pane>{@render pane(narrow ? () => (treeOpen = !treeOpen) : undefined)}</div>
+			{:else}
+				<!-- The unsaved text is the workbench's, not the editor's: it is there again when a file of this root is picked. -->
+				<div class="flex min-w-0 flex-1 flex-col">
+					<EditorTabs tabs={bench.tabs} active={bench.path} dirty={bench.dirty} onselect={pick} onclose={(path) => bench.close(path)} />
+					<FilePathBar path={shownPath} {note} dirty={bench.dirty}>
+						{#snippet actions()}
+							{#if narrow}
+								<button type="button" class="h-8 flex-none rounded-control border border-line-strong bg-surface px-[12px] font-sans text-small font-medium text-fg hover:bg-surface-hover" aria-expanded={treeOpen} onclick={() => (treeOpen = !treeOpen)}>Files</button>
 							{/if}
+							{#if bench.loading}<Spinner size={10} />{/if}
+							<FilesViewMenu tone="paper" showHidden={fileView.showHidden} onshowhiddenchange={(value) => fileView.setShowHidden(value)} />
+							{#if !locked && file?.kind === "text"}
+								<Button variant="primary" size="sm" class="font-sans" loading={bench.saving} disabled={!bench.dirty} title="Save (⌘/Ctrl+S)" onclick={() => void bench.save()}>Save</Button>
+							{/if}
+						{/snippet}
+					</FilePathBar>
+
+					{#if reason}
+						<div class="flex-none border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-fg-muted" data-workbench-readonly>{reason}</div>
+					{/if}
+					{#if bench.stale}
+						<div class="flex flex-none items-center gap-[10px] border-b border-line bg-surface-hover px-[12px] py-[6px] text-small text-warn-text">
+							<span class="min-w-0 flex-1">This file changed on disk while you were editing it. Saving overwrites that change.</span>
+							<Button size="sm" variant="secondary" class="flex-none" onclick={() => bench.reload()}>Load from disk</Button>
 						</div>
 					{/if}
+
+					<div class="relative flex min-h-0 flex-1 flex-col bg-surface">
+						{#if bench.fileError}
+							<p class="m-0 px-[14px] py-[12px] text-small text-danger-text">{bench.fileError}</p>
+						{:else if !file}
+							{#if bench.loading || bench.listing}
+								<div class="flex flex-col gap-[9px] px-[14px] py-[14px]" aria-busy="true">
+									{#each [58, 44, 67, 36] as size (size)}<Skeleton tone="paper" width="{size}%" />{/each}
+								</div>
+							{:else}
+								<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{bench.files.length ? "Choose a file to open it, or press ⌘/Ctrl+P to open one by name." : "Nothing to open."}</p>
+							{/if}
+						{:else if file.kind === "text"}
+							{@const opened = file.path}
+							<CodeEditor
+								value={bench.draft}
+								path={opened}
+								reveal={bench.reveal?.path === opened ? bench.reveal : null}
+								readOnly={locked}
+								theme="paper"
+								onchange={(text) => bench.edit(text)}
+								onsave={() => !locked && void bench.save()}
+								onnavigate={(found) => void bench.navigate(found, opened)}
+								onquickopen={() => (bench.quickOpen = true)}
+								onsearch={openSearch}
+							/>
+						{:else if file.kind === "image"}
+							<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
+						{:else}
+							<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
+								{#if file.kind === "binary"}
+									This is a binary file ({formatSize(file.size)}). There is no text to edit.
+								{:else}
+									This file is too large to edit here ({formatSize(file.size)}). Open a terminal to work with it.
+								{/if}
+							</div>
+						{/if}
+					</div>
 				</div>
-			</div>
+			{/if}
 
 			{#if bench.quickOpen}
 				<QuickOpen files={fileView.visible(bench.files)} onpick={quickPick} onclose={() => (bench.quickOpen = false)} />

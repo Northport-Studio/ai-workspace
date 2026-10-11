@@ -1626,6 +1626,48 @@ describe("sheets", () => {
 		expect(made.links).toContain(firstPin);
 		await settled(alex, (await container(made.id)).chatId!, 30_000);
 	}, 90_000);
+
+	test("with nothing selected the context is what the sender's account says: the whole workspace lists every tab's blocks, and a selection wins", async () => {
+		const loose = await rooms().edit(docIds.workspace(wsId), runner.runnerId, (doc) => addBlock(doc, { type: "note", x: 900, y: 60, title: "Loose ends" }).id);
+		const prompts: string[] = [];
+		const links = stack.api.deps.links;
+		const open = links.openStream.bind(links);
+		links.openStream = ((runnerId, method, params, options) => {
+			if (method === "agent.turn") prompts.push((params as { prompt: string }).prompt);
+			return open(runnerId, method, params, options);
+		}) as typeof links.openStream;
+		/** The context of the turn that carried this message (other chats' turns go through the same link). */
+		const contextOf = (message: string) => prompts.find((prompt) => prompt.includes(`<message>\n${message}\n</message>`))!.match(/<context>\n([\s\S]*?)\n<\/context>/)![1]!;
+		const chatId = (await alex.json<Chat>(`/v1/workspaces/${wsId}/chat`)).id;
+		try {
+			// An account that never chose: only the pinned blocks, as before the setting.
+			await say(alex, chatId, "@@say as before");
+			await settled(alex, chatId);
+			expect(contextOf("@@say as before")).toStartWith("Nothing was selected, so only the pinned blocks are listed.");
+			expect(contextOf("@@say as before")).not.toContain(`[block ${loose}]`);
+
+			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "workspace" } } });
+			await say(alex, chatId, "@@say the whole workspace");
+			await settled(alex, chatId);
+			const whole = contextOf("@@say the whole workspace");
+			expect(whole).toStartWith("Nothing was selected, so every block on the workspace's boards is listed:");
+			expect(whole).toContain(`[block ${loose}]`);
+			// The other tab's blocks too, each once: its pin is not listed again with the rest of its tab.
+			expect(whole.split("\n").filter((l) => l.includes("“Dev rules”"))).toHaveLength(1);
+			expect(whole).toContain("(on the tab “Dev”)");
+
+			// A selection wins: the selected block and the pins, as for anyone.
+			await say(alex, chatId, "@@say a selection", { contextBlockIds: [noteId] });
+			await settled(alex, chatId);
+			const picked = contextOf("@@say a selection");
+			expect(picked).not.toContain("Nothing was selected");
+			expect(picked).toContain(`[block ${noteId}]`);
+			expect(picked).not.toContain(`[block ${loose}]`);
+		} finally {
+			links.openStream = open;
+			await alex.json("/v1/auth/me/preferences", { method: "PATCH", json: { context: { workspace: "pinned" } } });
+		}
+	}, 90_000);
 });
 
 describe("moving the workspace to another runner", () => {

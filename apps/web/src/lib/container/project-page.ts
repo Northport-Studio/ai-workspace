@@ -5,7 +5,7 @@
 import type { components } from "@yard/shared/client";
 import { specSummary } from "@yard/shared/canvas";
 import type { StatusTone } from "@yard/shared/ui";
-import { stepText } from "./working-steps.ts";
+import { projectPlan } from "./progress.ts";
 
 type ContainerDto = components["schemas"]["Container"];
 type ContainerRepoDto = components["schemas"]["ContainerRepo"];
@@ -55,8 +55,7 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 
 /** How many steps the project's plan has: its progress file's, else the agent's to-do list's. */
 export function planSteps(container: Pick<ContainerDto, "progress" | "plan">): number {
-	const filed = container.progress?.phases.reduce((sum, phase) => sum + phase.steps.length, 0) ?? 0;
-	return filed || container.plan.length;
+	return projectPlan(container)?.total ?? 0;
 }
 
 /** What the summary leaves out, said before "Open the spec": "3 more criteria and a plan in 4 steps." Empty when it left nothing out. */
@@ -225,31 +224,39 @@ export function gitLadder(repos: ContainerRepoDto[], active: boolean): GitLadder
 /** "6 files": how many files a project's worktrees changed, for the Changes card. */
 export const filesCount = (n: number): string => count(n, "file");
 
-/** "4 of 9 steps done" beside the Progress heading; empty without a plan. */
-export const stepsDone = (done: number, total: number): string => (total > 0 ? `${done} of ${total} steps done` : "");
+/** "4 of 9 steps" beside the Progress heading (the bar under it says how many are done and in progress); empty without a plan. */
+export const stepsDone = (done: number, total: number, unit = "steps"): string => (total > 0 ? `${done} of ${total} ${unit}` : "");
 
 export interface PlanRow {
 	text: string;
 	state: "done" | "current" | "blocked" | "later";
 }
 
-/** The plan's steps in order with their state: the progress file's, else the agent's to-do list's. */
+const ROW_STATE = { done: "done", in_progress: "current", blocked: "blocked", pending: "later" } as const;
+
+/** The plan's steps in order with their state (`projectPlan`: the progress file's, else the agent's to-do list's). Several can be `current` at once. */
 export function planRows(container: Pick<ContainerDto, "progress" | "plan">): PlanRow[] {
-	const filed = container.progress?.phases.flatMap((phase) => phase.steps) ?? [];
-	if (filed.length > 0) return filed.map((step) => ({ text: step.text, state: step.status === "done" ? "done" : step.status === "in_progress" ? "current" : step.status === "blocked" ? "blocked" : "later" }));
-	return container.plan.map((step) => ({ text: stepText(step), state: step.status === "completed" ? "done" : step.status === "in_progress" ? "current" : "later" }));
+	return (projectPlan(container)?.steps ?? []).map((step) => ({ text: step.text, state: ROW_STATE[step.status] }));
 }
 
 /** How many steps the Progress card lists before "Show N more steps". */
 export const PLAN_SHOWN = 6;
 
 /**
- * Which steps the Progress card shows while folded: `PLAN_SHOWN` of them, ending one after the step being worked on,
- * so what was just done and what comes next are both in view.
+ * Which steps the Progress card shows while folded: every step being worked on or waiting for an answer (several at
+ * once when the agent hands work to others), the two done before them and the two that come next, filled up to
+ * `PLAN_SHOWN` with what was done earlier. In the plan's order.
  */
 export function planWindow(rows: PlanRow[], shown = PLAN_SHOWN): { rows: PlanRow[]; more: number } {
 	if (rows.length <= shown) return { rows, more: 0 };
-	const at = rows.findIndex((row) => row.state !== "done");
-	const end = Math.min(rows.length, Math.max(shown, (at < 0 ? rows.length - 1 : at) + 2));
-	return { rows: rows.slice(end - shown, end), more: rows.length - shown };
+	const first = rows.findIndex((row) => row.state !== "done");
+	const at = first < 0 ? rows.length : first;
+	const keep = new Set(rows.flatMap((row, i) => (row.state === "current" || row.state === "blocked" ? [i] : [])));
+	// Nearest first: what was just done, and what comes next.
+	const before = Array.from({ length: at }, (_, i) => at - 1 - i);
+	const later = rows.flatMap((row, i) => (row.state === "later" ? [i] : []));
+	for (const i of [...before.slice(0, 2), ...later.slice(0, 2)]) keep.add(i);
+	for (const i of [...before.slice(2), ...later.slice(2)]) if (keep.size < shown) keep.add(i);
+	const kept = rows.filter((_, i) => keep.has(i));
+	return { rows: kept, more: rows.length - kept.length };
 }

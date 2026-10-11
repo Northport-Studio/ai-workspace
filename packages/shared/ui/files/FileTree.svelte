@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { IconName } from "../icons.ts";
+
 	export interface FileTreeNode {
 		/** Unique key: the path under the tree's root, e.g. "apps/web/src/AssetGrid.tsx". */
 		path: string;
@@ -11,6 +13,12 @@
 		badge?: "A" | "M" | "D" | "C";
 		/** The file has a block on the canvas. */
 		onCanvas?: boolean;
+		/** With `icons`: the row's icon, when it is not the folder or the file one (a repository at the top of its files). */
+		icon?: IconName;
+		/** A quiet word at the end of the row: how many files a folder holds, the branch a repository is read at. */
+		meta?: string;
+		/** A line of the tree that is not a file ("Listing files…", why a folder could not be listed): said, not picked. */
+		note?: "plain" | "error";
 	}
 </script>
 
@@ -18,6 +26,8 @@
 	/*
 	 * A file tree with what can be done to a row: open it, put it on the canvas,
 	 * and a menu for the rest. On paper in the Files views, dark in the sidebar.
+	 * With `icons` every row says what it is (a folder, a file, a repository), as
+	 * on the workspace's Files page.
 	 */
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
@@ -29,6 +39,8 @@
 		selected?: string;
 		tone?: "paper" | "dark";
 		label?: string;
+		/** Rows carry an icon and keep the chevron's place free on files, so names line up; folders are named in the interface face. */
+		icons?: boolean;
 		onselect: (path: string) => void;
 		ontoggle: (path: string) => void;
 		/** File rows get an "Add to canvas" button (and ⌘/Ctrl+Enter). */
@@ -56,7 +68,7 @@
 		onclear?: () => void;
 	}
 
-	let { nodes, selected = "", tone = "paper", label = "Files", onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
+	let { nodes, selected = "", tone = "paper", label = "Files", icons = false, onselect, ontoggle, onadd, onmenu, onrowpointerdown, busy = null, selection, onpick, ondelete, onclear }: Props = $props();
 
 	const BADGES = { A: "bg-ok-bg text-ok-text", M: "bg-warn-bg text-warn-text", D: "bg-danger-bg text-danger-text", C: "bg-danger-bg text-danger-text" };
 	const BADGE_LABELS = { A: "Added", M: "Modified", D: "Deleted", C: "Conflict: two versions wait for a decision" };
@@ -67,7 +79,9 @@
 	};
 
 	/** The one row in the tab order: the selected file, or the first row. */
-	const tabStop = $derived(nodes.some((n) => n.path === selected) ? selected : nodes[0]?.path);
+	const tabStop = $derived(nodes.some((n) => n.path === selected) ? selected : nodes.find((n) => !n.note)?.path);
+	/** How far a level is set in: with icons the chevron and the icon take more room than a letter. */
+	const step = $derived(icons ? 16 : 14);
 
 	const picking = (event: MouseEvent | PointerEvent) => !!onpick && (event.metaKey || event.ctrlKey || event.shiftKey);
 
@@ -122,76 +136,86 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="flex min-w-0 flex-col font-mono text-small" role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
+<div class={cx("flex min-w-0 flex-col text-small", icons ? "gap-0.5 font-sans" : "font-mono")} role="tree" aria-label={label} aria-multiselectable={selection ? true : undefined} tabindex="-1" onkeydown={(e) => rovingKeydown(e, "[role=treeitem]")}>
 	{#each nodes as node (node.path)}
 		{@const current = (!node.dir && node.path === selected) || !!selection?.has(node.path)}
-		<div class="group relative flex min-w-0" data-file-row={node.path} data-dir={node.dir ? "true" : undefined}>
-			<button
-				type="button"
-				role="treeitem"
-				aria-selected={current}
-				aria-expanded={node.dir ? (node.open ?? true) : undefined}
-				aria-level={node.depth + 1}
-				tabindex={node.path === tabStop ? 0 : -1}
-				data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
-				class={cx(
-					"flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-control border-none py-1 pr-2 text-left focus-visible:-outline-offset-2",
-					// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
-					onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
-					// Room for the buttons that lie over the end of the row while it is pointed at.
-					onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
-					current ? "bg-accent-subtle" : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover",
-					node.dir ? "text-fg-muted" : "text-fg",
-				)}
-				style="padding-left:{8 + node.depth * 14}px"
-				title={node.path}
-				data-picked={selection?.has(node.path) ? "" : undefined}
-				onclick={(event) => activate(node, event)}
-				onkeydown={(event) => keydown(event, node)}
-				oncontextmenu={(event) => contextmenu(event, node)}
-				onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
-			>
-				{#if node.dir}
-					<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
-				{/if}
-				<span class="min-w-0 flex-1 truncate">{node.name}</span>
-				{#if node.onCanvas}
-					<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="board" size={14} label="On the canvas" /></span>
-				{/if}
-				{#if node.badge}
-					<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
-				{/if}
-			</button>
-			{#if (onadd && !node.dir) || onmenu}
-				<!-- Over the end of the row; always there where nothing can hover. For the pointer only: a tree holds only
-				     tree items, and the keyboard reaches the same actions with ⌘/Ctrl+Enter and the menu key. -->
-				<span
-					aria-hidden="true"
+		{#if node.note}
+			<p role="presentation" class={cx("m-0 py-1.5 pr-2 font-sans text-small", node.note === "error" ? "text-danger-text" : "text-fg-muted")} style="padding-left:{8 + node.depth * step + (icons ? 22 : 0)}px" data-file-note={node.path}>{node.name}</p>
+		{:else}
+			<div class="group relative flex min-w-0" data-file-row={node.path} data-dir={node.dir ? "true" : undefined}>
+				<button
+					type="button"
+					role="treeitem"
+					aria-selected={current}
+					aria-expanded={node.dir ? (node.open ?? true) : undefined}
+					aria-level={node.depth + 1}
+					tabindex={node.path === tabStop ? 0 : -1}
+					data-row-draggable={onrowpointerdown && !node.dir ? "" : undefined}
 					class={cx(
-						"absolute inset-y-0 right-1 flex items-center gap-1 pl-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
-						busy === node.path && "opacity-100",
+						"flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-control border-none py-1 pr-2 text-left focus-visible:-outline-offset-2",
+						// A row that can be dragged: a long press on a phone starts the drag, not a text selection.
+						onrowpointerdown && !node.dir && "select-none [-webkit-touch-callout:none]",
+						// Room for the buttons that lie over the end of the row while it is pointed at.
+						onadd && !node.dir && onmenu ? ROOM[2] : (onadd && !node.dir) || onmenu ? ROOM[1] : "",
+						current ? (icons ? "bg-surface-active font-medium" : "bg-accent-subtle") : "bg-transparent hover:bg-surface-hover focus-visible:bg-surface-hover",
+						node.dir && !icons ? "text-fg-muted" : "text-fg",
 					)}
+					style="padding-left:{8 + node.depth * step}px"
+					title={node.path}
+					data-picked={selection?.has(node.path) ? "" : undefined}
+					onclick={(event) => activate(node, event)}
+					onkeydown={(event) => keydown(event, node)}
+					oncontextmenu={(event) => contextmenu(event, node)}
+					onpointerdown={(event) => !node.dir && !picking(event) && onrowpointerdown?.(node, event)}
 				>
-					{#if onadd && !node.dir}
-						<button type="button" tabindex="-1" class={action} title="Add to canvas (⌘/Ctrl+Enter)" aria-label={`Add ${node.name} to canvas`} disabled={busy === node.path} onclick={() => onadd(node.path)}>
-							<Icon name={busy === node.path ? "loader" : "plus"} size={14} />
-						</button>
+					{#if icons}
+						<span class="grid size-4 flex-none place-items-center text-fg-muted">{#if node.dir}<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} />{/if}</span>
+						<Icon name={node.icon ?? (node.dir ? "folder" : "file")} size={14} class="flex-none text-fg-muted" />
+					{:else if node.dir}
+						<Icon name={node.open ? "chevron-down" : "chevron-right"} size={14} class="flex-none" />
 					{/if}
-					{#if onmenu}
-						<button
-							type="button"
-							tabindex="-1"
-							class={action}
-							title="More"
-							aria-label={`More for ${node.name}`}
-							aria-haspopup="menu"
-							onclick={(event) => onmenu(node, rowOf(event.currentTarget))}
-						>
-							<Icon name="dots" size={14} />
-						</button>
+					<span class={cx("min-w-0 flex-1 truncate", icons && !node.dir && "font-mono")}>{node.name}</span>
+					{#if node.meta}
+						<span class="flex-none font-sans text-small font-normal text-fg-muted">{node.meta}</span>
 					{/if}
-				</span>
-			{/if}
-		</div>
+					{#if node.onCanvas}
+						<span class="flex-none text-fg-muted" title="On the canvas"><Icon name="board" size={14} label="On the canvas" /></span>
+					{/if}
+					{#if node.badge}
+						<span class={cx("flex-none rounded-control px-1.5 font-mono text-small font-semibold", BADGES[node.badge])} title={BADGE_LABELS[node.badge]} aria-label={BADGE_LABELS[node.badge]}>{node.badge}</span>
+					{/if}
+				</button>
+				{#if (onadd && !node.dir) || onmenu}
+					<!-- Over the end of the row; always there where nothing can hover. For the pointer only: a tree holds only
+					     tree items, and the keyboard reaches the same actions with ⌘/Ctrl+Enter and the menu key. -->
+					<span
+						aria-hidden="true"
+						class={cx(
+							"absolute inset-y-0 right-1 flex items-center gap-1 pl-1.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
+							busy === node.path && "opacity-100",
+						)}
+					>
+						{#if onadd && !node.dir}
+							<button type="button" tabindex="-1" class={action} title="Add to canvas (⌘/Ctrl+Enter)" aria-label={`Add ${node.name} to canvas`} disabled={busy === node.path} onclick={() => onadd(node.path)}>
+								<Icon name={busy === node.path ? "loader" : "plus"} size={14} />
+							</button>
+						{/if}
+						{#if onmenu}
+							<button
+								type="button"
+								tabindex="-1"
+								class={action}
+								title="More"
+								aria-label={`More for ${node.name}`}
+								aria-haspopup="menu"
+								onclick={(event) => onmenu(node, rowOf(event.currentTarget))}
+							>
+								<Icon name="dots" size={14} />
+							</button>
+						{/if}
+					</span>
+				{/if}
+			</div>
+		{/if}
 	{/each}
 </div>

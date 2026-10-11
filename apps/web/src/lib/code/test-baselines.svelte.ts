@@ -1,10 +1,11 @@
 /**
  * The test baseline of each repository a repo block shows (`GET …/repos/{id}/tests/baseline`): what fails on the
- * workspace's branch, at which commit and since when. Read once per block and again on `tests.baseline` events;
+ * workspace's branch, at which commit and since when. Read once per block and again on `tests.baseline` events (one
+ * that only says how far the running commands are is taken as it is, without reading anything again);
  * "Refresh test baseline" in the block's menu takes a new one (`POST`).
  */
 import { SvelteMap } from "svelte/reactivity";
-import type { TestBaselineView } from "@yard/shared/contract";
+import type { TestBaselineView, TestRun } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 
@@ -29,8 +30,14 @@ class TestBaselines {
 				workspaceId,
 				hub.subscribe(`ws:${workspaceId}`, (event) => {
 					if (event.name !== "tests.baseline") return;
-					const repo = (event.payload as { repo?: string } | undefined)?.repo;
-					for (const k of this.#users.keys()) if (k.startsWith(`${workspaceId}\n`)) void this.#load(k, repo);
+					const { repo, progress } = (event.payload ?? {}) as { repo?: string; progress?: TestRun[] };
+					for (const k of this.#users.keys()) {
+						if (!k.startsWith(`${workspaceId}\n`)) continue;
+						const view = this.#views.get(k);
+						// The running commands moved on: nothing else about the baseline changed.
+						if (progress && view?.baseline?.status === "running" && this.#slugs.get(k) === repo) this.#views.set(k, { ...view, progress });
+						else if (!progress) void this.#load(k, repo);
+					}
 				}),
 			);
 		}
@@ -74,15 +81,4 @@ class TestBaselines {
 
 export const testBaselines = new TestBaselines();
 
-/** The line a repo block shows: `baseline a1b2c3d · 2h old · 14 failing`, or why there is none. */
-export function baselineLine(view: TestBaselineView | undefined, now: number): { text: string; tone: "plain" | "warn" | "busy" } | null {
-	const b = view?.baseline;
-	if (!view || !view.configured) return null;
-	if (!b) return { text: "No test baseline yet", tone: "plain" };
-	const sha = b.sha.slice(0, 7);
-	if (b.status === "running") return { text: `Taking test baseline at ${sha}…`, tone: "busy" };
-	if (b.status === "failed") return { text: `No test baseline at ${sha}: ${b.error ?? "it failed"}`, tone: "warn" };
-	const s = Math.max(0, Math.round((now - Date.parse(b.finishedAt ?? b.startedAt)) / 1000));
-	const age = s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m old` : s < 86_400 ? `${Math.floor(s / 3600)}h old` : `${Math.floor(s / 86_400)}d old`;
-	return { text: `Baseline ${sha}, ${age}, ${b.failures.length} failing${b.stale ? ", stale" : ""}`, tone: b.stale ? "warn" : "plain" };
-}
+export { baselineLine, baselineProgress } from "./baseline-line.ts";

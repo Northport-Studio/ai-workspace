@@ -24,6 +24,8 @@ export const User = z
 		isAdmin: z.boolean(),
 		/** Waiting for early access: an instance admin has not let the account in yet, so it reaches only itself (`pending_approval`). */
 		pendingApproval: z.boolean(),
+		/** The two steps a new account is shown once (`/onboarding`) were finished or skipped. */
+		onboarded: z.boolean(),
 		/** What protects sign-in beyond the password. */
 		twoFactor: z.object({ totp: z.boolean(), email: z.boolean(), passkeys: z.number().int(), recoveryCodesLeft: z.number().int(), preferred: PrimaryFactor.nullable() }),
 		createdAt: z.string(),
@@ -87,10 +89,18 @@ export const UserResponse = z.object({ user: User }).meta({ id: "UserResponse" }
 
 const Width = z.number().int().min(0).max(4000);
 
+/** On a workspace board: every block of its boards and every repository, or only the pinned blocks. */
+export const DefaultWorkspaceContext = z.enum(["workspace", "pinned"]).meta({ id: "DefaultWorkspaceContext" });
+export type DefaultWorkspaceContext = z.infer<typeof DefaultWorkspaceContext>;
+/** In a project: the spec and everything linked to it, or only the pinned blocks and the spec. */
+export const DefaultProjectContext = z.enum(["project", "pinned"]).meta({ id: "DefaultProjectContext" });
+export type DefaultProjectContext = z.infer<typeof DefaultProjectContext>;
+
 /**
- * Appearance settings that follow the account to every browser: how the
- * workspace frame is laid out, how files are shown and how the canvas
- * behaves. Every field is optional; what is not set keeps its default.
+ * Settings that follow the account to every browser: how the workspace
+ * frame is laid out, how files are shown, how the canvas behaves and what
+ * the agent reads when nothing is selected. Every field is optional; what
+ * is not set keeps its default.
  */
 export const Preferences = z
 	.object({
@@ -123,6 +133,16 @@ export const Preferences = z
 				gridSnap: z.boolean(),
 				/** How close (screen px) a dragged note must come to another before they offer to merge. */
 				mergeReach: z.number().int().min(1).max(24),
+			})
+			.partial(),
+		/**
+		 * What the agent reads when a message is sent with nothing selected. Not set: only the pinned blocks on a
+		 * workspace board, and everything linked in a project (what Yard did before this could be chosen).
+		 */
+		context: z
+			.object({
+				workspace: DefaultWorkspaceContext,
+				project: DefaultProjectContext,
 			})
 			.partial(),
 	})

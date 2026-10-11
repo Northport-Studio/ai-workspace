@@ -35,7 +35,7 @@ const CANVAS = ["mobile", "canvas", "canvas-view", "canvas-tools", "canvas-conne
 /** A project (a "container" in code) and its page. */
 const PROJECT = ["spec-flow", "groups", "settings", "frame", "files", "screenshot", "workspace", "merge-queue", "criteria-ticks", "keyboard", "spec-blocks", "redesign-criteria", "project-page"] as const;
 /** The agent answering, in a chat or a project. */
-const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background"] as const;
+const AGENT = ["chat", "chat-people", "spec-flow", "frame", "groups", "runner-load", "background", "test-progress"] as const;
 
 export const RULES: readonly Rule[] = [
 	// --- documentation the web app renders: before the documentation rule, so it is not skipped ------------------
@@ -197,7 +197,24 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/routes/(app)/account/email/**", "apps/web/src/routes/(auth)/email/**", "apps/web/src/lib/state/email-preferences.svelte.ts", "apps/api/src/lib/email-layout.ts", "apps/api/src/lib/email-preferences.ts", "apps/api/src/lib/emails.ts", "apps/api/scripts/email-preview.ts"],
 		run: ["email"],
 	},
-	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org", "early-access"] },
+	{
+		why: "the first steps of a new account (how Yard looks, what the agent reads when nothing is selected), and the account settings dialog with the same choices",
+		paths: [
+			"apps/web/src/routes/(app)/onboarding/**",
+			"apps/web/src/routes/(app)/account/context/**",
+			"apps/web/src/lib/onboarding/**",
+			"apps/web/src/lib/state/default-context.ts",
+			"apps/web/src/lib/account/AccountSettingsDialog.svelte",
+			"apps/web/src/lib/account/AppearanceFields.svelte",
+			"apps/web/src/lib/account/AppearanceTab.svelte",
+			"apps/web/src/lib/account/ChoiceLegend.svelte",
+			"apps/web/src/lib/account/ContextTab.svelte",
+			"apps/web/src/lib/account/DefaultContextFields.svelte",
+			"packages/shared/ui/controls/RadioCard.svelte",
+		],
+		run: ["onboarding", "auth", "early-access", "settings", "org", "workspace"],
+	},
+	{ why: "sign-up, sign-in and invites", paths: ["apps/web/src/routes/(auth)/**", "apps/web/src/lib/state/invite.svelte.ts", "packages/shared/ui/app/AuthShell.svelte", "apps/api/src/v1/invites.ts", "apps/api/src/lib/email.ts"], run: ["auth", "security", "smoke", "org", "early-access", "onboarding"] },
 	{
 		why: "early access: approval gate, waiting screen, approving under People",
 		paths: ["apps/web/src/routes/(auth)/early-access/**", "apps/web/src/routes/(app)/+layout.ts", "apps/web/src/routes/(app)/admin/users/**", "apps/web/src/routes/(app)/admin/system/**", "apps/web/src/lib/admin/**", "apps/api/src/lib/early-access.ts", "apps/api/src/middleware/auth.ts", "apps/api/src/v1/admin.ts"],
@@ -254,6 +271,7 @@ export const RULES: readonly Rule[] = [
 			"apps/web/src/lib/repos/**",
 			"apps/web/src/routes/(app)/setup/**",
 			"apps/web/src/routes/(app)/*/settings/repositories/**",
+			"apps/web/src/lib/org-settings/RepositoriesSection.svelte",
 			"apps/web/src/lib/state/github.svelte.ts",
 			"apps/web/src/lib/state/setup.svelte.ts",
 			"apps/web/src/lib/state/repos.svelte.ts",
@@ -287,8 +305,8 @@ export const RULES: readonly Rule[] = [
 	{ why: "comments on blocks and in the spec pane", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow"] },
 	{ why: "the Feedback button in the headers", paths: ["apps/web/src/lib/feedback/**", "packages/shared/ui/app/FeedbackDialog.svelte"], run: ["smoke", "workspace"] },
 	{
-		why: "a workspace's Feedback page, its hosted form and the connection to Yard's in-app feedback (the API tests cover the routes)",
-		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
+		why: "a workspace's Feedback page, its hosted form, what is made from an entry or from several selected ones (Prototype, Write spec, Start work, and the links they keep), and Admin, Feedback, where Yard's in-app feedback is sent to a workspace",
+		paths: ["apps/web/src/routes/(app)/*/w/*/feedback/**", "apps/web/src/routes/(app)/admin/feedback/**", "apps/web/src/lib/feedback/{inbox.svelte.ts,made.ts}", "apps/web/src/lib/catalog/feedback-demo.ts", "apps/api/src/v1/feedback-inbox.ts", "apps/api/src/lib/feedback-inbox.ts", "apps/api/src/lib/feedback-form-page.ts", "apps/api/src/db/schema/feedback.ts"],
 		run: ["feedback"],
 	},
 	{
@@ -318,6 +336,7 @@ export const RULES: readonly Rule[] = [
 		why: "organization settings",
 		paths: [
 			"apps/web/src/routes/(app)/*/settings/**",
+			"apps/web/src/lib/org-settings/**",
 			"apps/web/src/routes/(app)/*/+layout.svelte",
 			"apps/web/src/routes/(app)/*/+page.svelte",
 			"apps/web/src/lib/settings/org-usage.svelte.ts",
@@ -332,7 +351,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/retention.ts",
 			"apps/api/src/lib/s3-presign.ts",
 		],
-		run: ["org", "auth", "frame", "workspace"],
+		run: ["org", "auth", "frame", "workspace", "connections", "chat"],
 	},
 
 	// --- inside a workspace ------------------------------------------------------------------------------------
@@ -501,6 +520,18 @@ export const RULES: readonly Rule[] = [
 		why: "notifications",
 		paths: ["apps/web/src/lib/workspace/NotificationsMenu.svelte", "apps/web/src/lib/state/notifications.svelte.ts", "packages/shared/ui/app/NotificationItem.svelte", "apps/api/src/v1/notifications.ts", "apps/api/src/lib/notify.ts"],
 		run: ["chat", "chat-people", "frame"],
+	},
+	{
+		why: "a test run's progress: yard run, the runner following it, and how the project and its chat show it",
+		paths: [
+			"packages/shared/src/tests/progress*.ts",
+			"packages/shared/src/contract/test-runs.ts",
+			"apps/runner/src/tests/progress.ts",
+			"apps/api/src/lib/test-runs.ts",
+			"apps/web/src/lib/container/progress.ts",
+			"packages/shared/ui/app/BackgroundWorkList.svelte",
+		],
+		run: ["test-progress", "background"],
 	},
 	{
 		why: "the chat and the agent",

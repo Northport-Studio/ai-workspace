@@ -429,6 +429,96 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/auth/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark the steps a new account is shown once as finished or skipped */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserResponse"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/me/preferences": {
         parameters: {
             query?: never;
@@ -436,7 +526,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Appearance settings of the signed-in account */
+        /** Settings kept on the signed-in account (layout, files, canvas, default context) */
         get: {
             parameters: {
                 query?: never;
@@ -516,7 +606,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change appearance settings (each section given is merged field by field) */
+        /** Change settings kept on the account (each section given is merged field by field) */
         patch: {
             parameters: {
                 query?: never;
@@ -43062,6 +43152,102 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/feedback-entries/{id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a project or a prototype block made from an entry; a new entry becomes seen */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddFeedbackLinkBody"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FeedbackEntry"];
+                    };
+                };
+                /** @description Invalid request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not signed in */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not allowed */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+                /** @description Too many attempts */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorBody"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{ws}/feedback/settings": {
         parameters: {
             query?: never;
@@ -46595,6 +46781,7 @@ export interface components {
             emailVerified: boolean;
             isAdmin: boolean;
             pendingApproval: boolean;
+            onboarded: boolean;
             twoFactor: {
                 totp: boolean;
                 email: boolean;
@@ -46671,7 +46858,15 @@ export interface components {
                 gridSnap?: boolean;
                 mergeReach?: number;
             };
+            context?: {
+                workspace?: components["schemas"]["DefaultWorkspaceContext"];
+                project?: components["schemas"]["DefaultProjectContext"];
+            };
         };
+        /** @enum {string} */
+        DefaultWorkspaceContext: "workspace" | "pinned";
+        /** @enum {string} */
+        DefaultProjectContext: "project" | "pinned";
         UpdatePreferencesBody: {
             layout?: {
                 leftOpen?: boolean;
@@ -46694,6 +46889,10 @@ export interface components {
                 snap?: boolean;
                 gridSnap?: boolean;
                 mergeReach?: number;
+            };
+            context?: {
+                workspace?: components["schemas"]["DefaultWorkspaceContext"];
+                project?: components["schemas"]["DefaultProjectContext"];
             };
         };
         EmailPreferences: {
@@ -47877,6 +48076,7 @@ export interface components {
                 status: "pending" | "in_progress" | "completed";
             }[];
             background: components["schemas"]["ChatBackgroundProcess"][];
+            testRuns: components["schemas"]["TestRun"][];
             progress: components["schemas"]["ProjectProgress"];
             criteria: {
                 done: number;
@@ -47939,6 +48139,41 @@ export interface components {
             stoppedBy?: string;
             turnId: string;
         };
+        TestRun: {
+            id: string;
+            command: string;
+            label: string;
+            repo: string | null;
+            /** @enum {string} */
+            origin: "agent" | "compare" | "baseline";
+            processId: string | null;
+            /** @enum {string} */
+            source: "output" | "file" | "activity";
+            /** @enum {string|null} */
+            tool: "playwright" | "bun-test" | "vitest" | "jest" | "pytest" | "go-test" | "cypress" | "tap" | null;
+            /** @enum {string} */
+            unit: "tests" | "files" | "packages";
+            passed: number;
+            failed: number;
+            skipped: number;
+            total: number | null;
+            /** @enum {string|null} */
+            totalKind: "exact" | "estimate" | null;
+            current: string | null;
+            failures: components["schemas"]["TestRunFailure"][];
+            lastLine: string | null;
+            startedAt: string;
+            lastReportAt: string | null;
+            state: components["schemas"]["TestRunState"];
+            endedAt: string | null;
+            exitCode: number | null;
+        };
+        TestRunFailure: {
+            file: string;
+            name: string;
+        };
+        /** @enum {string} */
+        TestRunState: "running" | "passed" | "failed" | "stopped" | "timed_out" | "oom";
         ProjectProgress: {
             /** @enum {string|null} */
             state: "planning" | "working" | "blocked" | "done" | null;
@@ -49691,6 +49926,7 @@ export interface components {
         TestBaselineView: {
             baseline: components["schemas"]["TestBaseline"];
             configured: boolean;
+            progress: components["schemas"]["TestRun"][];
         };
         TestBaseline: {
             id: string;
@@ -50965,7 +51201,26 @@ export interface components {
             status: "new" | "seen" | "done";
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
+            entry: {
+                id: string;
+                made: components["schemas"]["FeedbackLink"][];
+            } | null;
             createdAt: string;
+        };
+        FeedbackLink: {
+            /** @enum {string} */
+            kind: "project" | "prototype";
+            id: string;
+            title: string;
+            slug: string | null;
+            sheetId: string | null;
+            board: string | null;
+            by: {
+                id: string;
+                name: string;
+            } | null;
+            at: string;
+            removed: boolean;
         };
         FeedbackEntryList: {
             entries: components["schemas"]["FeedbackEntry"][];
@@ -50984,6 +51239,7 @@ export interface components {
             status: components["schemas"]["FeedbackStatus"];
             archivedAt: string | null;
             context: components["schemas"]["FeedbackContext"] & (Record<string, never> | null);
+            made: components["schemas"]["FeedbackLink"][];
             createdAt: string;
         };
         /** @enum {string} */
@@ -51005,6 +51261,19 @@ export interface components {
         PatchFeedbackEntryBody: {
             status?: components["schemas"]["FeedbackStatus"];
             archived?: boolean;
+        };
+        AddFeedbackLinkBody: {
+            /** @enum {string} */
+            kind: "project";
+            id: string;
+        } | {
+            /** @enum {string} */
+            kind: "prototype";
+            id: string;
+            /** @default null */
+            sheetId: string | null;
+            /** @default  */
+            title: string;
         };
         FeedbackSettings: {
             form: components["schemas"]["FeedbackForm"];

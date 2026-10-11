@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmdirSync, rmSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { log } from "../log.ts";
 import { assertChildOfRoot, assertEntryUnderRoot, assertUnderRoot } from "./jail.ts";
@@ -82,6 +82,43 @@ export function safeRead(root: string, relPath: string, maxBytes = MAX_READ): Bu
 		return buf.subarray(0, read);
 	} finally {
 		closeSync(fd);
+	}
+}
+
+/**
+ * What was appended to a regular file since `offset`, at most `maxBytes` of it, and the file's size now: how a log
+ * that is still being written is followed. Null as `safeRead`. A file that became shorter is read from its start.
+ */
+export function safeReadFrom(root: string, relPath: string, offset: number, maxBytes = 1024 * 1024): { data: Buffer; size: number; offset: number } | null {
+	let fd: number;
+	try {
+		fd = openSync(assertChildOfRoot(root, relPath), constants.O_RDONLY | constants.O_NOFOLLOW);
+	} catch {
+		return null;
+	}
+	try {
+		const stat = fstatSync(fd);
+		if (!stat.isFile()) return null;
+		const from = offset > stat.size ? 0 : offset;
+		const buf = Buffer.alloc(Math.min(stat.size - from, maxBytes));
+		let read = 0;
+		while (read < buf.length) {
+			const n = readSync(fd, buf, read, buf.length - read, from + read);
+			if (n === 0) break;
+			read += n;
+		}
+		return { data: buf.subarray(0, read), size: stat.size, offset: from + read };
+	} finally {
+		closeSync(fd);
+	}
+}
+
+/** Removes an empty directory under `root` (never the root, never through a link). Missing or not empty: left as it is. */
+export function safeRemoveDir(root: string, relPath: string): void {
+	try {
+		rmdirSync(assertEntryUnderRoot(root, relPath));
+	} catch {
+		// Not empty, or gone already.
 	}
 }
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Page } from "@playwright/test";
-import { type E2E, snapshotFailure, startE2E } from "./harness.ts";
+import { type E2E, skipOnboarding, snapshotFailure, startE2E } from "./harness.ts";
 
 let e2e: E2E;
 beforeAll(async () => {
@@ -39,6 +39,8 @@ describe("accounts", () => {
 			await page.waitForSelector("form[data-page='verify'] [role='alert']");
 			for (let i = 0; i < 6; i++) await page.keyboard.press("Backspace");
 			await page.keyboard.type(code!);
+			// A new account is shown its first steps once (`onboarding.test.ts` walks through them), then goes on.
+			await skipOnboarding(page);
 			await page.waitForURL(/\/setup/);
 
 			await page.fill("input[name='organization']", "Lumen Labs");
@@ -95,6 +97,8 @@ describe("accounts", () => {
 			expect(code).toBeDefined();
 			await page.locator("form[data-page='verify'] input").first().click();
 			await page.keyboard.type(code!);
+			// The first steps of a new account come before the organization, and lead on to it.
+			await skipOnboarding(page);
 			await page.waitForURL(/\/northport(\/|$)/, { timeout: 15_000 });
 			expect(visited.some((path) => path.startsWith("/setup"))).toBe(false);
 

@@ -8,7 +8,7 @@
 	import { Icon, Menu, MenuDivider, MenuItem, SidebarClosedRow, SidebarContainerRow, Status } from "@yard/shared/ui";
 	import { queueCaption } from "#lib/container/merge-queue.ts";
 	import { openSettings } from "#lib/settings/tabs.ts";
-	import { backgroundCaption, containerProgress, statusCriteria, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
+	import { agentAtWork, backgroundCaption, containerProgress, statusCriteria, testCaption, testsFailing, workingCaption, type ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { GROUP_HEADING, groupProjects } from "./project-groups.ts";
 	import { ProjectSelection } from "./project-selection.svelte.ts";
@@ -144,10 +144,10 @@
 		} else session.toast(store.error ?? "The project could not be reopened.", "error");
 	}
 
-	const FOLD = "flex min-h-9 w-full flex-none items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-body text-fg hover:bg-surface-hover max-sm:min-h-11";
+	const FOLD = "flex min-h-9 min-w-0 items-center gap-2 rounded-control border-none bg-transparent px-2 text-left text-body text-fg hover:bg-surface-hover max-sm:min-h-11";
 </script>
 
-<div class={["flex flex-col", sidebar ? "gap-0.5" : "gap-3"]} {...{ [sidebar ? "data-nav-projects" : "data-projects-list"]: "" }}>
+<div class={["flex min-w-0 flex-col", sidebar ? "gap-0.5" : "gap-3"]} {...{ [sidebar ? "data-nav-projects" : "data-projects-list"]: "" }}>
 	{#if containers.length > 3 && !sidebar}
 		<label data-field="box" class="mb-1 flex h-9 flex-none items-center gap-2 rounded-control border border-gray-9 bg-surface px-2.5 max-sm:h-11">
 			<Icon name="search" size={16} class="flex-none text-fg-muted" />
@@ -167,7 +167,7 @@
 				{@const caption = workingCaption(container)}
 				{@const starts = canEdit ? startLabel(container) : null}
 				{@const busy = !!store?.isBusy(container.id)}
-				<div class="flex flex-none flex-col" {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
+				<div class="flex flex-none flex-col" {...{ [sidebar ? "data-nav-project" : "data-container-row"]: container.slug }} data-selected={selection.has(container.id) || undefined} data-merge-queue-state={container.mergeQueue?.state} data-status={container.status} data-agent={container.agentState} data-progress={progress?.percent} data-progress-active={progress?.active} data-progress-source={progress?.source} data-progress-blocked={progress?.blocked || undefined}>
 					<SidebarContainerRow
 						title={container.title}
 						status={container.status}
@@ -179,9 +179,9 @@
 						deletions={container.deletions}
 						active={session.view === container.slug}
 						{progress}
-						phase={progress?.phase}
 						blocked={progress?.blocked}
-						caption={backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
+						caption={(agentAtWork(container) ? testCaption(container) : null) ?? backgroundCaption(container) ?? caption ?? progress?.current ?? undefined}
+						failing={agentAtWork(container) && testsFailing(container)}
 						{busy}
 						selected={selection.has(container.id)}
 						queue={queueCaption(container)}
@@ -227,9 +227,9 @@
 		<!-- The workspace's merge queue, folded: how many it holds and the switch that stops it; unfolded, what waits in it. -->
 		<div class={["flex flex-none flex-col", sidebar && "mt-3"]} data-merge-queue-strip={queuePaused ? "paused" : "running"}>
 			<div class="flex items-center gap-1">
-				<button type="button" class={FOLD} aria-expanded={queueOpen} data-merge-queue-fold onclick={() => (queueOpen = !queueOpen)}>
+				<button type="button" class={[FOLD, "flex-1"]} aria-expanded={queueOpen} data-merge-queue-fold onclick={() => (queueOpen = !queueOpen)}>
 					<Icon name={queueOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
-					<span class="min-w-0 flex-1 truncate">{#if queuePaused}<Status variant="plain" label="Merge queue paused" tone="warn" />{:else}Merge queue{/if}</span>
+					<span class="flex min-w-0 flex-1">{#if queuePaused}<Status variant="plain" label="Merge queue paused" tone="warn" class="min-w-0 shrink" />{:else}<span class="truncate">Merge queue</span>{/if}</span>
 					<span class="flex-none text-small text-fg-muted">{inQueue.length}</span>
 				</button>
 				{#if canEdit}
@@ -252,7 +252,7 @@
 	{#if closed.length > 0}
 		<!-- Finished and closed projects, folded: "Done, 12". -->
 		<div class={["flex flex-none flex-col", sidebar && inQueue.length === 0 && "mt-3"]} data-sidebar-section="closed" data-open={closedOpen ? "true" : "false"}>
-			<button type="button" class={FOLD} aria-expanded={closedOpen} data-closed-section={closedOpen ? "open" : "folded"} data-closed-count={closed.length} onclick={toggleClosed}>
+			<button type="button" class={[FOLD, "w-full flex-none"]} aria-expanded={closedOpen} data-closed-section={closedOpen ? "open" : "folded"} data-closed-count={closed.length} onclick={toggleClosed}>
 				<Icon name={closedOpen ? "chevron-down" : "chevron-right"} size={16} class="flex-none text-fg-muted" />
 				<span class="min-w-0 flex-1 truncate">Done</span>
 				<span class="flex-none text-small text-fg-muted">{closed.length}</span>

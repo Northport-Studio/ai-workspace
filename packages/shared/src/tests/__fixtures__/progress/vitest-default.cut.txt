@@ -1,0 +1,9 @@
+
+ RUN  v5.0.3 /home/dev/vj
+
+ ✓ vt/ok.test.js (2 tests) 4ms
+ ❯ vt/math.test.js (4 tests | 1 failed | 1 skipped) 22ms
+   ❯ math (4)
+     ✓ adds 3ms
+     ✓ subtracts 1ms
+     × multiplies 15ms

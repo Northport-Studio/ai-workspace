@@ -14,7 +14,7 @@
 		count?: number | string;
 		/** A few words at the right in place of the count, with a tone: "6 to merge", "2 of 5". */
 		note?: { label: string; tone?: StatusTone };
-		/** What it holds can be listed in the sidebar itself: an arrow at the right of its row opens that level ("Show the projects"). */
+		/** What it holds can be listed in the sidebar itself: its row opens that level ("Show the projects") instead of its page, which the level's heading links to. */
 		nested?: { label: string };
 	}
 
@@ -107,7 +107,7 @@
 		onnavigate: (href: string) => void;
 		/** The place of "Work" whose own level is shown in place of the places: a Back button, its name, then `nested`. */
 		level?: string | null;
-		/** The arrow of a place (its id) or Back (null) was pressed. */
+		/** The row of a place with a level (its id) or Back (null) was pressed. */
 		onlevel?: (id: string | null) => void;
 		/** The rows of the open level: the projects. */
 		nested?: Snippet;
@@ -118,11 +118,15 @@
 		/** At the top of a drawer: what the top bar has no room for. */
 		header?: Snippet;
 		ontoggle: (open: boolean) => void;
+		/** How wide it is drawn beside the page (px); 232 when left out. */
+		width?: number;
+		/** Its right edge is dragged to resize it, between `min` and `max`: the width asked for, the end of a drag, and a double click or Home (back to the default). */
+		resize?: { min: number; max: number; onresize: (width: number) => void; onend: () => void; onreset: () => void };
 		/** The keys that collapse and show it, for the button's tooltip. */
 		toggleKeys?: string;
 	}
 
-	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboardaccess, onboarddelete, onnavigate, level = null, onlevel, nested, outline, outlineCount, header, ontoggle, toggleKeys }: Props = $props();
+	let { open, variant = "beside", only, places, boards, work, foot = [], onfoot, runner = null, onaddboard, renamingBoard = null, onboardrenamestart, onboardrename, onboardicon, onboardmove, onboardaccess, onboarddelete, onnavigate, level = null, onlevel, nested, outline, outlineCount, header, ontoggle, width = 232, resize, toggleKeys }: Props = $props();
 
 	const roomy = $derived(variant !== "beside");
 	const row = $derived(roomy ? "min-h-11" : "min-h-9");
@@ -133,11 +137,49 @@
 	const levelPlace = $derived(level && !only ? work.find((place) => place.id === level && place.nested) : undefined);
 	let scroller = $state<HTMLElement | null>(null);
 
-	/** Opening a level or going back replaces the rows: the keyboard goes on from Back, or from the arrow that was pressed. */
+	/** Opening a level or going back replaces the rows: the keyboard goes on from Back, or from the row that was pressed. */
 	function setLevel(id: string | null) {
 		const from = level;
 		onlevel?.(id);
 		void tick().then(() => scroller?.querySelector<HTMLElement>(id ? "[data-nav-back] button" : `[data-nav-level-open="${from}"]`)?.focus());
+	}
+
+	/** A plain click on a place with a level opens the level here; with a modifier the browser opens its page. */
+	function openLevel(event: MouseEvent, id: string) {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		event.preventDefault();
+		setLevel(id);
+	}
+
+	// ── Resizing by the right edge ──────────────────────────────────────
+	const NUDGE = 16;
+	let dragging = $state(false);
+	/** Where the pointer went down, and the width drawn then. */
+	let origin = { x: 0, width: 0 };
+	const ask = (wanted: number) => resize?.onresize(Math.max(resize.min, Math.min(Math.round(wanted), resize.max)));
+
+	function resizeDown(event: PointerEvent) {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		origin = { x: event.clientX, width };
+		dragging = true;
+	}
+
+	function resizeUp() {
+		if (!dragging) return;
+		dragging = false;
+		resize?.onend();
+	}
+
+	/** The arrows move the edge the way they point. Home gives the default width back. */
+	function resizeKey(event: KeyboardEvent) {
+		if (event.key === "Home") return (event.preventDefault(), resize?.onreset());
+		const by = event.key === "ArrowRight" ? NUDGE : event.key === "ArrowLeft" ? -NUDGE : 0;
+		if (!by) return;
+		event.preventDefault();
+		ask(width + by);
+		resize?.onend();
 	}
 	let input = $state<HTMLInputElement | null>(null);
 	/** The board whose icon is being picked; the picker hangs where its menu did. */
@@ -256,20 +298,23 @@
 
 {#snippet placeRow(place: NavPlace)}
 	{#if place.nested && onlevel}
-		<!-- The row goes to the place's page; the arrow lists what it holds here, in the sidebar. -->
-		<div class={["flex flex-none items-center rounded-control", place.current ? "bg-accent-subtle" : "hover:bg-surface-hover"]} data-nav-nested={place.id}>
-			{@render placeLink(place, false)}
-			<button
-				type="button"
-				class={["mr-1 grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg", roomy ? "size-10" : "size-7"]}
-				aria-label={place.nested.label}
-				data-tip={place.nested.label}
-				data-nav-level-open={place.id}
-				onclick={() => setLevel(place.id)}
-			>
-				<Icon name="chevron-right" size={16} />
-			</button>
-		</div>
+		<!-- The row lists what the place holds here, in the sidebar; the level's heading goes to its page. -->
+		<a
+			href={place.href}
+			class={[LINK, row, "flex-none", place.current ? "bg-accent-subtle font-semibold" : "hover:bg-surface-hover"]}
+			aria-current={place.current ? "page" : undefined}
+			title={place.nested.label}
+			data-sidebar-nav={place.id}
+			data-nav-nested={place.id}
+			data-nav-level-open={place.id}
+			onclick={(event) => openLevel(event, place.id)}
+		>
+			<Icon name={place.icon} size={16} class={place.current ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />
+			<span class="min-w-0 flex-1 truncate">{place.label}</span>
+			{#if place.note}<span class={["min-w-0 truncate text-small font-medium", TONE[place.note.tone ?? "neutral"]]} data-nav-note>{place.note.label}</span>
+			{:else if place.count !== undefined}<span class="flex-none text-small font-normal text-fg-muted" data-nav-count>{place.count}</span>{/if}
+			<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" />
+		</a>
 	{:else}
 		{@render placeLink(place, true)}
 	{/if}
@@ -343,14 +388,15 @@
 {:else}
 	<aside
 		aria-label={only === "boards" ? "Boards" : "Workspace"}
-		class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", variant === "beside" ? "w-[232px] max-w-[calc(100vw-24px)] border-r border-line" : "h-full w-full"]}
+		class={["box-border flex min-h-0 flex-none flex-col overflow-hidden bg-surface", variant === "beside" ? "relative max-w-[calc(100vw-24px)] border-r border-line" : "h-full w-full"]}
+		style:width={variant === "beside" ? `${width}px` : undefined}
 		data-sidebar="left"
 		data-projects-panel={variant === "beside" ? "open" : "drawer"}
 		data-workspace-nav={only ?? "open"}
 		data-nav-level={levelPlace?.id}
 	>
 		{#if header}<div class="flex flex-none items-center border-b border-line px-2 py-2" data-sidebar-header>{@render header()}</div>{/if}
-		<div bind:this={scroller} class="flex min-h-0 flex-1 flex-col overflow-y-auto p-2" data-nav-scroll>
+		<div bind:this={scroller} class="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden p-2" data-nav-scroll>
 			{#if levelPlace}
 				<!-- One level in: Back, the place's name (a link to its page), then what it holds. The foot stays. -->
 				<nav aria-label={levelPlace.label} class="flex flex-none flex-col gap-0.5" data-sidebar-section="level">
@@ -404,6 +450,28 @@
 					</span>
 				{/if}
 			</div>
+		{/if}
+		{#if resize && variant === "beside"}
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+			<div
+				role="separator"
+				aria-orientation="vertical"
+				aria-label="Resize sidebar width"
+				aria-valuenow={Math.round(width)}
+				aria-valuemin={Math.round(resize.min)}
+				aria-valuemax={Math.round(resize.max)}
+				tabindex="0"
+				title="Drag to resize, double-click to reset"
+				class={["absolute inset-y-0 right-0 z-10 w-[5px] cursor-ew-resize touch-none select-none transition-colors duration-150 hover:bg-accent-subtle focus-visible:bg-accent-subtle focus-visible:-outline-offset-2", dragging && "bg-accent-subtle"]}
+				data-sidebar-resize
+				onpointerdown={resizeDown}
+				onpointermove={(event) => dragging && ask(origin.width + event.clientX - origin.x)}
+				onpointerup={resizeUp}
+				onpointercancel={resizeUp}
+				onlostpointercapture={resizeUp}
+				ondblclick={() => resize.onreset()}
+				onkeydown={resizeKey}
+			></div>
 		{/if}
 	</aside>
 {/if}

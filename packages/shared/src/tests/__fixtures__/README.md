@@ -19,3 +19,31 @@ with the exit code it ended with.
 | `tsc-plain.txt` | `tsc --noEmit -p .` | 2 |
 | `tsc-pretty.txt` | `tsc --noEmit -p . --pretty` (colours kept) | 2 |
 | `tsc-filter.txt` | `bun --filter '*' typecheck` over two projects | 2 |
+
+## Live progress (`progress/`)
+
+What `../progress.ts` reads while a run is going. Each was captured from the real tool over the same small suite (two
+files, eight to ten tests, two failing, one skipped) with `CI=1 NO_COLOR=1` and stdout not a terminal, as a run through
+`yard run` sees it. Paths of the machine they were made on read `/home/dev/app`. A `.cut.txt` file is the same output
+cut off part way, as a run in progress looks.
+
+| File | Command |
+| --- | --- |
+| `bun-test.txt`, `bun-test.cut.txt` | `bun test` (1.4.3) |
+| `bun-test-quiet.txt` | the same with `CLAUDECODE=1`: bun prints only failures for an agent CLI |
+| `playwright-list.txt`, `playwright-list.cut.txt` | `playwright test --reporter=list` (1.63), two workers |
+| `playwright-line.txt`, `playwright-dot.txt` | the same with `--reporter=line` and `--reporter=dot` (the default under `CI`) |
+| `vitest-default.txt`, `vitest-default.cut.txt` | `vitest run` (5.0.3) |
+| `vitest-verbose.txt` | `vitest run --reporter=verbose` |
+| `vitest-agent.txt` | `vitest run` with `CLAUDECODE=1`: only failing files are listed |
+| `jest-default.txt` | `jest` (30.5.2) |
+| `jest-verbose.txt`, `jest-verbose.cut.txt` | `jest --verbose` |
+| `jest-agent.txt` | `jest` with `CLAUDECODE=1`: passing files are left out |
+| `pytest-default.txt`, `pytest-default.cut.txt` | `pytest` (9.1.1); the cut one ends inside a line of marks |
+| `pytest-verbose.txt`, `pytest-verbose.cut.txt` | `pytest -v` |
+| `pytest-quiet.txt` | `pytest -q` |
+| `go-default.txt` | `go test ./...` (go 1.23.4), two packages |
+| `go-verbose.txt`, `go-verbose.cut.txt` | `go test -count=1 -v ./...` |
+| `go-json.txt` | `go test -count=1 -json ./...` |
+| `cypress-default.txt`, `cypress-default.cut.txt` | `cypress run` (16.1.1, Electron) |
+| `tap-node.txt`, `tap-node.cut.txt` | `node --test --test-reporter=tap` (Node 22) |

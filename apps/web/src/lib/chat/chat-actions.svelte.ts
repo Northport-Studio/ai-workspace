@@ -9,6 +9,7 @@ import { api, unwrap } from "#lib/api.ts";
 import type { AgentAccountsState, AgentProvider } from "#lib/state/agent-accounts.svelte.ts";
 import { GithubState } from "#lib/state/github.svelte.ts";
 import { errorText } from "#lib/state/nav.ts";
+import { orgSettingsUrl } from "#lib/org-settings/tabs.ts";
 import { openProjectResources, openSettings, type SettingsTab } from "#lib/settings/tabs.ts";
 import type { SpecSource } from "#lib/state/workspace.svelte.ts";
 import { AppProposals } from "./app-proposals.svelte.ts";
@@ -219,6 +220,8 @@ export class ChatActionsState {
 	}
 
 	href(target: ConnectTarget): string | null {
+		// Storage is a section of the organization settings dialog: it opens over the workspace, not instead of it.
+		if (target === "storage" && typeof location !== "undefined") return orgSettingsUrl(location.href, "storage");
 		return connectHref(target, this.host.orgSlug());
 	}
 

@@ -9,7 +9,7 @@ import { DEMO_ADMIN_RUNNERS, DEMO_EDGE_HOSTING, DEMO_PUBLIC_HOSTING, DEMO_RUNNER
 import { DEMO_QUEUE_CONTAINERS, DEMO_QUEUE_PAUSED } from "./merge-queue-demo.ts";
 import { DEMO_MONITORS_MOCKS } from "./monitors-demo.ts";
 import { DEMO_INSIGHTS_MOCKS, DEMO_INSIGHTS_NO_STAT_MOCKS } from "./insights-demo.ts";
-import { DEMO_FEEDBACK_MOCKS } from "./feedback-demo.ts";
+import { DEMO_FEEDBACK_MOCKS, demoAdminFeedbackMocks } from "./feedback-demo.ts";
 import { DEMO_ENV, DEMO_LOGS, DEMO_ORG_CONFIGS, DEMO_PROJECT_APPS, DEMO_PROJECT_APPS_EMPTY, DEMO_ROWS, DEMO_TABLES, DEMO_WORKSPACE_APPS, DEMO_WORKSPACE_APPS_EMPTY, DEMO_WORKSPACE_APPS_EMPTY_SETTINGS, DEMO_WORKSPACE_APPS_SETTINGS, DEMO_WORKSPACE_CONFIGS, DEMO_WORKSPACE_ENV } from "./apps-demo.ts";
 
 export interface CaptureTarget {
@@ -95,8 +95,8 @@ const ASK_ON_BOARD = (kind: "work" | "spec" | "prototype" | "investigate", text:
 	{ fill: ["[data-board-request] [data-request-text]", text] },
 	{ click: "[data-board-request] [data-request-submit] button" },
 ];
-/** The Projects page, from anywhere in the workspace: its row in the sidebar (or its rail), on a phone the bottom bar. */
-const TO_PROJECTS: Steps = [{ click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible, [data-place-bar] [data-place='projects']:visible" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
+/** The Projects page, from anywhere in the workspace: its icon in the sidebar's rail, in the open sidebar its row and then the heading of the level that opens, on a phone the bottom bar. */
+const TO_PROJECTS: Steps = [{ click: "[data-sidebar='left'] [data-sidebar-nav='projects']:visible, [data-place-bar] [data-place='projects']:visible" }, { clickIfVisible: "[data-sidebar='left'] [data-sidebar-section='level'] [data-sidebar-nav='projects']" }, { waitFor: "[data-view='projects'] [data-projects-list]" }];
 /** The selection's "More" on a board (Pin, Frame, Show on sheet, Draft monitors), then "Pin" in it while the selection is not pinned yet. */
 const PIN_SELECTION: Steps = [{ clickIfVisible: "[data-selection-more]:visible >> nth=0" }, { clickIfVisible: "[role='menu'] [data-selection-action='pin']:text-is('Pin')" }, { press: "Escape" }];
 
@@ -289,6 +289,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 		],
 		steps: [{ click: "[data-runner='yard-edge-01'] button:has-text('Public edge')" }, { waitFor: "[data-runner-hosting-settings] [data-hosting-state]" }],
 	},
+	// Admin, Feedback: in-app feedback sent to a workspace as well (each item opens there and shows what was made from it), and before one is chosen.
+	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace='ws_demo_product'] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(true)], steps: [{ waitFor: "[data-feedback-open-in-workspace]" }] },
+	{ id: "admin-feedback-off", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace=''] [role='combobox']", needsStack: true, as: "alex", mocks: [ADMIN_CLAIMED, ...demoAdminFeedbackMocks(false)], steps: [{ waitFor: "[data-admin-feedback] article" }] },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin']", needsStack: true, as: "alex" },
 	{ id: "account-totp-setup", path: "/account/security", waitFor: "[data-page='account'] [data-totp-setup] [data-qr]", needsStack: true, as: "sam", steps: [{ waitFor: "[data-page='account'] [data-totp='off']" }, { click: "[data-totp] >> text=Set up" }] },
 	{ id: "org-settings-usage", path: "/:org/settings/usage", waitFor: "[data-page='settings-usage'] [data-usage-table]", needsStack: true, as: "alex" },
@@ -1439,9 +1442,17 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			{ hover: "[data-investigation-bar]" },
 		],
 	},
+	// The Files page reading a file of a repository: the tree unfolded to it, the file read-only on the right.
+	{ id: "workspace-files-repo", path: "/:org/w/:workspace/files?root=repo:atlas&path=README.md", waitFor: "[data-repo-file='atlas/README.md'] [data-file-preview][data-preview-state='ready']", needsStack: true, as: "alex" },
 	// A workspace's Feedback page: the inbox with entries from every source (demo answers), as it is before anything is set up, and the form's dialog.
-	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ waitFor: "[data-feedback-source-row='yard']" }] },
+	{ id: "workspace-feedback", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'] [data-feedback-entries='inbox'] [data-feedback-made]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS },
 	{ id: "workspace-feedback-empty", path: "/:org/w/:workspace/feedback", waitFor: "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-source-row='form']", needsStack: true, as: "alex" },
+	// "Write spec" on an entry: the project dialog with the entry's text, and the context picker "Prototype" opens first.
+	{ id: "workspace-feedback-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-dialog='create-spec'][data-flow='spec'] [data-spec-edit-context]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-actions] button:has-text('Write spec')" }] },
+	{ id: "workspace-feedback-prototype", path: "/:org/w/:workspace/feedback", waitFor: "[data-dialog='context-picker'] [data-feedback-prototype-request] textarea", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [data-feedback-actions] button:has-text('Prototype')" }] },
+	// Two entries ticked: the selection bar under the list, and the project dialog "Write spec" on it opens with both in one request.
+	{ id: "workspace-feedback-selected", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-selection-bar='2']", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [role='checkbox']" }, { click: "[data-feedback-entry-id='fbe_demo2'] [role='checkbox']" }] },
+	{ id: "workspace-feedback-selected-spec", path: "/:org/w/:workspace/feedback", waitFor: "[data-dialog='create-spec'][data-flow='spec'] [data-spec-edit-context]", needsStack: true, as: "alex", mocks: DEMO_FEEDBACK_MOCKS, steps: [{ click: "[data-feedback-entry-id='fbe_demo1'] [role='checkbox']" }, { click: "[data-feedback-entry-id='fbe_demo2'] [role='checkbox']" }, { click: "[data-feedback-selection-bar='2'] button:has-text('Write spec')" }] },
 	{ id: "workspace-feedback-form", path: "/:org/w/:workspace/feedback", waitFor: "[data-feedback-dialog='form']", needsStack: true, as: "alex", steps: [{ click: "[data-feedback-edit-form] button" }] },
 	// The footer's runner button: the organisation's runners, and where they are managed. A phone has "Runners" in the footer's "…".
 	{ id: "workspace-footer-runners", only: "desktop", path: "/:org/w/:workspace", waitFor: "[role='menu'][aria-label='Runners'] [data-runner-row='yard-server-01']", needsStack: true, as: "alex", steps: [{ waitFor: "[data-bid]" }, { click: "[data-footer-runner] button" }] },

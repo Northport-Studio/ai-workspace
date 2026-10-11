@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+	import PlanBar from "../container/PlanBar.svelte";
+	import { progressShares, progressText } from "../container/plan-bar.ts";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
@@ -25,15 +27,16 @@
 		active: boolean;
 		/**
 		 * How far the work is: the agent's progress file (`file`), its own task list (`plan`) or the spec's criteria, as done
-		 * of total. The bar fills to that share and the numbers follow the status, saying what they count ("3/9 steps, 33%",
-		 * "3/5 tasks, 60%"; a done project's "9/10 criteria").
-		 * Without it the bar shows the stage.
+		 * and in progress (`active`: several steps at once when the agent hands work to others) of total. One bar
+		 * (`PlanBar`, the same as on the project's page) shows done, in progress and what is left, and the line under
+		 * the status says it in numbers ("5/12 steps done, 3 in progress", "3/5 tasks done"; a done project's
+		 * "9/10 criteria done"). Without it the bar shows the stage.
 		 */
-		progress?: { done: number; total: number; source?: "file" | "plan" | "criteria" } | null;
-		/** One line under the numbers while the agent works: the step it is on (its working step). */
+		progress?: { done: number; active?: number; total: number; source?: "file" | "plan" | "criteria" } | null;
+		/** One line under the numbers while the agent works: what it is on, every step of several at once ("Stored width, Journeys, Docs"). */
 		caption?: string;
-		/** The phase the work is in, from the agent's progress file: the caption reads "Phase 2/4: <caption>". */
-		phase?: { current: number; total: number; title?: string } | null;
+		/** A test of a run still going failed: the caption, which says how many failed, takes the failing colour. */
+		failing?: boolean;
 		/** The agent is blocked on a question: the bar and the caption turn yellow. */
 		blocked?: boolean;
 		/** A request for this project is in flight: its quick actions wait. */
@@ -77,7 +80,7 @@
 		active,
 		progress = null,
 		caption,
-		phase = null,
+		failing = false,
 		blocked = false,
 		busy = false,
 		selected = false,
@@ -100,13 +103,9 @@
 	const LEGACY: Record<string, StatusTone> = { accent: "info", amber: "warn", red: "danger" };
 	const queueTone = $derived<StatusTone | null>(queue ? (LEGACY[queue.tone] ?? (queue.tone as StatusTone)) : null);
 
-	const total = $derived(progress ? Math.max(0, progress.total) : 0);
-	const done = $derived(progress ? Math.min(total, Math.max(0, progress.done)) : 0);
-	const percent = $derived(total > 0 ? Math.round((done / total) * 100) : 0);
-	const phaseText = $derived(phase && phase.total > 0 ? `Phase ${Math.min(phase.current, phase.total)}/${phase.total}` : null);
+	const shares = $derived(progressShares(progress ?? { done: 0, total: 0 }));
+	const total = $derived(shares.total);
 	const unit = $derived(progress?.source === "criteria" ? "criteria" : progress?.source === "file" ? "steps" : "tasks");
-	/** The count goes on a line of its own under a "K criteria open" label, where there is no caption. */
-	const countBelow = $derived(total > 0 && info.kind === "done_open" && !caption);
 
 	/** What is typed into the rename field. */
 	let draft = $state("");
@@ -149,10 +148,6 @@
 	]);
 </script>
 
-{#snippet count()}
-	<span class="min-w-0 truncate text-fg-muted" title={unit === "criteria" ? `${done} of ${total} acceptance criteria ticked` : `${done} of ${total} ${unit} done`} data-progress-text>{done}/{total} {unit}{status === "done" ? "" : `, ${percent}%`}</span>
-{/snippet}
-
 <!-- The row is one button; its quick actions lie over the row's top-right corner (a button cannot hold another). -->
 <div class="group relative" data-project-drop={dropId} data-drop-active={dropActive || undefined} style="--row-actions:{actions.length * 26 + 2}px">
 	<button
@@ -178,9 +173,8 @@
 			>
 		</span>
 		{#if total > 0}
-			<span class="block h-[3px] overflow-hidden rounded-control bg-line" aria-hidden="true" data-progress-bar data-blocked={blocked || undefined}>
-				<span class={cx("block h-full rounded-control", blocked ? "bg-warn" : percent === 100 ? "bg-ok" : info.kind === "done_open" ? "bg-warn" : "bg-info")} style="width:{percent}%"></span>
-			</span>
+			<!-- Yellow while the agent waits on an answer, and on a done project whose criteria are still open. -->
+			<PlanBar done={shares.done} active={shares.active} {total} {unit} size="sm" warn={blocked || info.tone === "warn"} />
 		{:else}
 			<span class="flex gap-0.5" aria-hidden="true">
 				{#each [1, 2, 3] as i (i)}
@@ -188,32 +182,32 @@
 				{/each}
 			</span>
 		{/if}
-		<span class="flex items-center gap-2 whitespace-nowrap text-small text-fg-muted">
-			<span class="inline-flex min-w-0" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} /></span>
+		<!-- One line where the row is wide enough; in a narrow sidebar the lines changed go under the status, whole. -->
+		<span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-nowrap text-small text-fg-muted">
+			<span class="inline-flex min-w-0 max-w-full" title={statusTitle} data-status-label><Status variant="plain" tone={info.tone} label={info.label} class="min-w-0 shrink" /></span>
 			{#if status === "done" && info.kind === "working"}<span class="text-fg-muted">Was done</span>{/if}
-			<!-- In the background the label is long and the caption says what runs: the count would only be cut off. -->
-			{#if total > 0 && !countBelow && info.kind !== "background"}{@render count()}{/if}
-			<span class="flex-1"></span>
-			<span class="font-mono text-ok-text" aria-label="{additions} lines added">+{additions}</span>
-			<span class="font-mono text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
+			<span class="ml-auto flex flex-none gap-2 font-mono" data-row-lines>
+				<span class="text-ok-text" aria-label="{additions} lines added">+{additions}</span>
+				<span class="text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span>
+			</span>
 		</span>
-		{#if countBelow}
-			<!-- "K criteria open" leaves no room on the line above: the count goes under it, whole. -->
+		{#if total > 0}
+			<!-- The same numbers the bar draws, on a line of their own: the status line has no room for them. -->
 			<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-small text-fg-muted">
-				{@render count()}
+				<span class="min-w-0 truncate text-fg-muted" title={unit === "criteria" ? `${shares.done} of ${total} acceptance criteria ticked` : progressText(shares, unit)} data-progress-text>{progressText(shares, unit, true)}</span>
 			</span>
 		{/if}
 		{#if queue}
-			<span class="-mt-0.5 flex min-w-0 items-center gap-1.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
-				<Icon name="pull-request" size={14} class="flex-none text-fg-muted" />
-				<span class="flex-none text-fg-muted">Merge queue:</span>
-				<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0" />
+			<!-- "Merge queue:" and its state share a line where they fit; the state goes under it in a narrow sidebar. -->
+			<span class="-mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-small" title="Merge queue" data-merge-queue={queue.label}>
+				<span class="flex flex-none items-center gap-1.5 text-fg-muted"><Icon name="pull-request" size={14} class="flex-none" />Merge queue:</span>
+				<Status variant="plain" tone={queueTone ?? "neutral"} label={queue.label} class="min-w-0 shrink" />
 			</span>
 		{/if}
 		{#if caption}
-			<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined}>
-				{#if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
-				<span class="min-w-0 truncate" title={phase?.title ? `${phaseText}, ${phase.title}: ${caption}` : caption}>{#if phaseText}<span data-progress-phase>{phaseText}</span>{": "}{/if}{caption}</span>
+			<span class={cx("-mt-0.5 flex min-w-0 items-center gap-1.5 text-small", failing ? "text-danger-text" : blocked ? "text-warn-text" : "text-fg-muted")} data-progress-caption data-blocked={blocked || undefined} data-failing={failing || undefined}>
+				{#if failing}<Icon name="x-circle" size={14} class="flex-none" />{:else if blocked}<Icon name="alert" size={14} class="flex-none" />{/if}
+				<span class="min-w-0 truncate" title={caption}>{caption}</span>
 			</span>
 		{/if}
 	</button>

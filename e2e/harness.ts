@@ -284,13 +284,30 @@ export async function until<T>(what: string, read: () => Promise<T> | T, good: (
 	return last;
 }
 
-/** Confirms the email of an account signed up through the API, with the code from the test outbox. */
+/**
+ * Confirms the email of an account signed up through the API, with the code from the test outbox, and marks the first
+ * steps of a new account (`/onboarding`) as done, as for a person who went through them: the account's first page is
+ * the app. A journey about those steps signs up in the browser instead (`e2e/onboarding.test.ts`).
+ */
 export async function verifyEmail(e2e: E2E, email: string, cookie: string): Promise<void> {
 	const outbox = await fetch(`${e2e.apiUrl}/v1/test/outbox?to=${encodeURIComponent(email)}`, { headers: { origin: e2e.baseUrl } });
 	const { messages } = (await outbox.json()) as { messages: { text: string }[] };
 	const code = messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
 	const res = await fetch(`${e2e.apiUrl}/v1/auth/verify`, { method: "POST", headers: { origin: e2e.baseUrl, cookie, "content-type": "application/json" }, body: JSON.stringify({ code }) });
 	if (!res.ok) throw new Error(`verify ${email}: ${res.status} ${await res.text()}`);
+	const done = await fetch(`${e2e.apiUrl}/v1/auth/me/onboarding`, { method: "POST", headers: { origin: e2e.baseUrl, cookie } });
+	if (!done.ok) throw new Error(`onboarding ${email}: ${done.status} ${await done.text()}`);
+}
+
+/**
+ * A person who signed up in the browser is shown the first steps of a new account once, before the page they were
+ * going to: waits for them and leaves with "Skip setup", as someone not interested in them would. The page then goes
+ * on to where it was going. `e2e/onboarding.test.ts` is the journey that walks through the steps themselves.
+ */
+export async function skipOnboarding(page: Page): Promise<void> {
+	await page.waitForSelector("form[data-page='onboarding']", { timeout: 15_000 });
+	await page.getByRole("button", { name: "Skip setup" }).click();
+	await page.waitForURL((url) => url.pathname !== "/onboarding", { timeout: 15_000 });
 }
 
 /**

@@ -63,6 +63,15 @@ export function chatCover(mode: ChatMode, viewWidth: number, size: ChatSize = {}
 	return chatWidth(mode, viewWidth, size) + 2 * CHAT_PANEL.margin;
 }
 
+/** The left sidebar beside the page: what a new browser starts with, and how far its right edge is dragged. */
+export const NAV_SIDEBAR = { width: 232, min: 200, max: 480 } as const;
+
+/** How wide the left sidebar is drawn: the chosen width or the default, never more than a third of the row it shares with the page (a row not measured yet limits nothing). */
+export function navSidebarWidth(rowWidth: number, wanted: number | null = null): number {
+	const most = rowWidth > 0 ? Math.max(NAV_SIDEBAR.min, Math.min(NAV_SIDEBAR.max, Math.floor(rowWidth / 3))) : NAV_SIDEBAR.max;
+	return Math.max(NAV_SIDEBAR.min, Math.min(wanted ?? NAV_SIDEBAR.width, most));
+}
+
 /** A stored chat size, as far as it can be trusted: finite numbers, whole pixels, at least the minimum. */
 function readChatSize(stored: unknown): ChatSize {
 	if (!stored || typeof stored !== "object") return {};
@@ -84,6 +93,8 @@ const BROWSER_KEY = "yard:workspace-frame";
 interface BrowserFrame {
 	/** The left sidebar (Workspace and the projects): open, or collapsed to its rail. One setting for every page. */
 	sidebarOpen?: boolean;
+	/** The left sidebar's width when it was resized by hand. */
+	sidebarWidth?: number;
 	/** Before `sidebarOpen`: one choice per place (`board`, `files`, `project`). Read once, never written. */
 	projects?: Partial<Record<string, boolean>>;
 	chat?: ChatMode;
@@ -141,6 +152,8 @@ export class WorkspaceLayout {
 	 * A new browser starts with the rail, so the board keeps its room.
 	 */
 	sidebarOpen = $state(false);
+	/** The width the left sidebar was dragged to, as asked for: what is drawn is fitted to the window (`navSidebarWidth`). Null: the default. */
+	sidebarWidth = $state<number | null>(null);
 	/** The chat starts open; minimised to the chat button in the bottom bar when asked. */
 	chat = $state<ChatMode>("open");
 	/** The size the chat panel was dragged to, as asked for: what is drawn is fitted to the window (`chatWidth`). Empty: the defaults. */
@@ -150,7 +163,7 @@ export class WorkspaceLayout {
 
 	#saveFrame(): void {
 		try {
-			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}) } satisfies BrowserFrame));
+			localStorage.setItem(BROWSER_KEY, JSON.stringify({ sidebarOpen: this.sidebarOpen, ...(this.sidebarWidth === null ? {} : { sidebarWidth: this.sidebarWidth }), chat: this.chat, ...(Object.keys(this.chatSize).length ? { chatSize: this.chatSize } : {}) } satisfies BrowserFrame));
 		} catch {
 			// Storage is blocked: the choice holds for this page only.
 		}
@@ -163,6 +176,21 @@ export class WorkspaceLayout {
 
 	toggleSidebar(): void {
 		this.setSidebar(!this.sidebarOpen);
+	}
+
+	/** The left sidebar is being dragged to a width (whole pixels, within its bounds); `endSidebarResize` keeps it. */
+	resizeSidebar(width: number): void {
+		this.sidebarWidth = clamp(width, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
+	}
+
+	endSidebarResize(): void {
+		this.#saveFrame();
+	}
+
+	/** Back to the default width. */
+	resetSidebarWidth(): void {
+		this.sidebarWidth = null;
+		this.#saveFrame();
 	}
 
 	setChat(mode: ChatMode): void {
@@ -207,6 +235,7 @@ export class WorkspaceLayout {
 		if (typeof frame.sidebarOpen === "boolean") this.sidebarOpen = frame.sidebarOpen;
 		// Kept per place before: open if it was open anywhere.
 		else if (frame.projects) this.sidebarOpen = Object.values(frame.projects).some((open) => open === true);
+		if (typeof frame.sidebarWidth === "number" && Number.isFinite(frame.sidebarWidth)) this.sidebarWidth = clamp(frame.sidebarWidth, NAV_SIDEBAR.min, NAV_SIDEBAR.max);
 		if (frame.chat === "open" || frame.chat === "expanded" || frame.chat === "minimised") this.chat = frame.chat;
 		this.chatSize = readChatSize(frame.chatSize);
 		const width = viewport.width;

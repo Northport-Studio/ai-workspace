@@ -5,8 +5,8 @@ import { errorText } from "./nav.ts";
 
 export { doneBar, prStage, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
 export { workingCaption } from "#lib/container/working-steps.ts";
-export { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria, statusCriteria, type ContainerProgress } from "#lib/container/progress.ts";
-import { agentLine, statusCriteria } from "#lib/container/progress.ts";
+export { activityLine, agentAtWork, agentLine, backgroundCaption, containerProgress, openCriteria, projectTestRuns, statusCriteria, testCaption, testsFailing, type ContainerProgress, type TestRunDto } from "#lib/container/progress.ts";
+import { agentAtWork, agentLine, statusCriteria, testsFailing } from "#lib/container/progress.ts";
 import { placeIn, type MergeQueueDto } from "#lib/container/merge-queue.ts";
 
 export type ContainerDto = components["schemas"]["Container"];
@@ -92,6 +92,7 @@ export class ContainersState {
 		return {
 			status: container.status,
 			agentText: agentLine(container),
+			agentFailing: agentAtWork(container) && testsFailing(container),
 			agentState: container.agentState,
 			criteria: statusCriteria(container),
 			direct: container.flow === "direct",
@@ -295,6 +296,10 @@ export class ContainersState {
 			if (this.#patch(event.containerId, { status: event.status, agentState: event.agentState, error: event.error, errorAuth: event.errorAuth ?? false, ...(event.activity !== undefined ? { activity: event.activity } : {}), ...(event.background !== undefined ? { background: event.background } : {}) })) this.#soon(event.containerId);
 			else void this.load();
 			this.#logsSoon();
+		} else if (name === "container.tests") {
+			// A test run moved on: its counts show at once, and nothing is read again.
+			const event = payload as { containerId: string; testRuns: ContainerDto["testRuns"] };
+			this.#patch(event.containerId, { testRuns: event.testRuns });
 		} else if (name === "app.config") {
 			// A project's own apps changed: its count of apps only it has ("Only in this project") is read again.
 			const event = payload as { containerId?: string | null } | null;

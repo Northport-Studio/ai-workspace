@@ -92,5 +92,8 @@ environment are labelled **environment** and show the runner's details;
 those an agent sent itself are labelled **sent by an agent**.
 
 On an instance you run, an instance admin can have all of it arrive in a
-workspace as well and work on it there: see
+workspace as well and work on it there. This is set in **Admin**, under
+**Feedback**, with **Also send to a workspace**. Each item in the admin
+inbox then has **Open in workspace** and lists the projects and
+prototypes made from it: see
 [a workspace's feedback](feedback-inbox.md#yard).

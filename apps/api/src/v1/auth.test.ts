@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { body, cookieFrom, createTestApp, TEST_PASSWORD, type TestApp } from "../testing/harness.ts";
+import { user } from "../db/schema/index.ts";
 
 let t: TestApp;
 beforeAll(async () => {
@@ -114,5 +115,25 @@ describe("email verification is required", () => {
 
 		expect((await body(await ole.get("/v1/auth/me/preferences"))).preferences).toEqual({});
 		expect((await pia.patch("/v1/auth/me/preferences", { canvas: { mergeReach: 999 } })).status).toBe(400);
+	});
+
+	test("a new account is shown the first steps once; an account made before they existed never is", async () => {
+		const kai = await t.signUp("kai@example.com", "Kai");
+		expect((await body(await kai.get("/v1/auth/me"))).user.onboarded).toBe(false);
+		// What the second step saves, with the other sections left as they are.
+		await kai.patch("/v1/auth/me/preferences", { canvas: { snap: true } });
+		const saved = await body(await kai.patch("/v1/auth/me/preferences", { context: { workspace: "workspace" } }));
+		expect(saved.preferences).toEqual({ canvas: { snap: true }, context: { workspace: "workspace" } });
+		expect((await kai.patch("/v1/auth/me/preferences", { context: { project: "workspace" } })).status).toBe(400);
+
+		// Finished or skipped: done for the account, in every browser, however often it is said.
+		expect((await body(await kai.post("/v1/auth/me/onboarding"))).user.onboarded).toBe(true);
+		expect((await body(await kai.post("/v1/auth/me/onboarding"))).user.onboarded).toBe(true);
+		const again = await t.request("/v1/auth/signin", { method: "POST", json: { email: "kai@example.com", password: TEST_PASSWORD } });
+		expect((await body(await t.request("/v1/auth/me", { cookie: cookieFrom(again) }))).user.onboarded).toBe(true);
+
+		// A row that signing up did not make (as every row from before the column) has the column's default: already done.
+		const [old] = await t.deps.db.insert(user).values({ email: "old@example.com", name: "Old", passwordHash: "x" }).returning();
+		expect(old!.onboardedAt).toBeInstanceOf(Date);
 	});
 });

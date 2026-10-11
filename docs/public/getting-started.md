@@ -28,6 +28,11 @@ open the link in their invitation instead: after you confirm your address
 you join their organization straight away. When the invitation was sent to
 one address, the signup form fills it in for you.
 
+A new account is then shown two steps once: how Yard looks, and what the
+agent reads when nothing is selected. Choose, or press **Skip setup**; both
+are in Account settings afterwards. See
+[account preferences](features/account-preferences.md).
+
 Yard may be in **early access**: the sign-up form then says **Request
 early access**, and after you confirm your address you see "You're on the
 early access list" until an administrator lets you in. You get a "You're
@@ -119,11 +124,15 @@ every page:
   **Settings**, and the runner's state, "Runner connected" or "Runner
   offline".
 
-The arrow at the end of the **Projects** row lists the projects in the
-sidebar itself, in place of the places: each project is a card under
+The **Projects** row lists the projects in the sidebar itself, in place of
+the places, and **Projects** at the top of that list opens the Projects
+page: each project is a card under
 **Needs you**, **Ready for review**, **Running** or **Drafts**. The arrow
 at the top left goes back to the places. Opening a project shows this list
 by itself.
+
+Drag the sidebar's right edge to make it wider or narrower; a double click
+on the edge gives the default width back.
 
 `⌘B` (or `Ctrl+B`) collapses the sidebar to a rail of icons or opens it
 again, and the choice is kept across reloads. The keys `1` to `4` go to
@@ -137,9 +146,14 @@ and so does **Invite** in the top bar.
 
 Your avatar at the top right opens the account menu: **Account settings**,
 **Appearance**, **Organisation settings** (for admins) and **Sign out**.
-Account settings (Profile, Appearance, Security, Email, Agents, GitHub,
-Integrations, API keys) open as a dialog over the page you are on; old
-`/account/…` links open it on the dashboard.
+Account settings (Profile, Appearance, Agent context, Security, Email,
+Agents, GitHub, Integrations, API keys) open as a dialog over the page you are on; old
+`/account/…` links open it on the dashboard. Organization settings (General,
+Members, Billing, Repositories, Models, Integrations, Storage & git, and for
+admins Usage and API keys) open the same way, from the organization
+switcher, the **Settings** menu or Search; a link to
+`/<organization>/settings/<section>` opens that section over the
+organization's list of workspaces.
 On organization pages the top bar has the **Runners** and **Settings**
 menus; a runner in the **Runners** menu opens its settings as
 a dialog, also over the page you are on. **Files** is in the footer, and

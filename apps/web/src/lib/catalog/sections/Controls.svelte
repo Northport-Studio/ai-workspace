@@ -20,6 +20,7 @@
 		NavRow,
 		OptionCard,
 		OptionRow,
+		RadioCard,
 		Popover,
 		ProgressBar,
 		ResizeHandle,
@@ -124,6 +125,7 @@
 	let storage = $state("r2");
 	let defaultModel = $state("opus");
 	let pickedRunner = $state("yard-standard");
+	let defaultContext = $state("pinned");
 	let step = $state(2);
 	let nav = $state("ws");
 	let subnav = $state("storage");
@@ -491,6 +493,15 @@
 		{/each}
 		<OptionCard title="Google Cloud Storage" description="Not available on this plan" selected={false} disabled onselect={() => {}} />
 	</div>
+</Demo>
+
+<Demo name="RadioCard" note="one choice of a few, each explained (theme, what the agent reads when nothing is selected): native radios in a fieldset" column>
+	<fieldset class="m-0 flex max-w-[560px] flex-col gap-2 border-none p-0">
+		<legend class="p-0 pb-2"><span class="block text-body font-semibold text-fg">On a workspace board</span><span class="block text-small text-fg-muted">Kept on your account, for every workspace you are in.</span></legend>
+		<RadioCard name="catalog-default-context" value="workspace" icon="board" label="The whole workspace" description="Every block on its boards and every repository connected to it." checked={defaultContext === "workspace"} onselect={() => (defaultContext = "workspace")} />
+		<RadioCard name="catalog-default-context" value="pinned" icon="pin" label="Only pinned blocks" description="The blocks marked Pinned, and nothing else until you select more." checked={defaultContext === "pinned"} onselect={() => (defaultContext = "pinned")} />
+		<RadioCard name="catalog-default-context" value="none" label="Without an icon, and not available" checked={false} disabled onselect={() => {}} />
+	</fieldset>
 </Demo>
 
 <Demo name="OptionRow" note="radio rows (models) and runner rows with a status icon and tags" column>

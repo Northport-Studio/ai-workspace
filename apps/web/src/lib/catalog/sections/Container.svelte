@@ -15,6 +15,7 @@
 		InstructionsField,
 		PaperFileTree,
 		PaperPane,
+		PlanBar,
 		PlanCard,
 		SelectionChips,
 		ShareAccessRow,
@@ -271,7 +272,8 @@
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Fix the header typo" status="creating" direct agentState="running" agentText="setting up" additions={0} deletions={0} worktrees={["atlas @ ctr/fix-the-header-typo"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="draft" agentState="idle" additions={0} deletions={0} worktrees={["atlas @ ctr/bulk-select", "design-system @ ctr/bulk-select"]} onback={() => (lastAction = "back")} ontitle={(title) => (lastAction = `rename to ${title}`)} renameHint="The folder and branch keep the name bulk-select" /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Bulk select" status="ready" agentState="running" agentText="Agent running, step 3 of 6" additions={84} deletions={12} worktrees={["atlas @ ctr/bulk-select"]} onback={() => (lastAction = "back")} /></div>
-	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="In background: bun run e2e, 12 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="e2e: 42 of 118, 6 min" additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
+	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Slow suite" status="ready" agentState="background" agentText="e2e: 42 of 118, 2 failed, 6 min" agentFailing additions={96} deletions={7} worktrees={["atlas @ ctr/slow-suite"]} onback={() => (lastAction = "back")} /></div>
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Billing banner copy for the annual plan upgrade flow" status="ready" agentState="awaiting_input" additions={6} deletions={2} worktrees={["atlas @ ctr/billing-banner-copy"]} onback={() => (lastAction = "back")} /></div>
 
 	<div class="flex flex-wrap items-center gap-[8px]">{@render tabSwitch()}<ContainerToolbar title="Search index rebuild" status="ready" agentState="error" statusTitle="The runner went offline while the agent was working." additions={31} deletions={4} worktrees={["atlas @ ctr/search-index-rebuild"]} onback={() => (lastAction = "back")} /></div>
@@ -303,7 +305,7 @@
 			<PlanCard meta="Claude Opus, high" steps={planBackground} />
 			{@render specDoc()}
 			{#snippet footer()}
-				<SpecActionBar state="working" stepText="In background: bun run e2e, 12 min" onstop={() => (lastAction = "stop")} />
+				<SpecActionBar state="working" stepText="e2e: 42 of 118, 6 min" onstop={() => (lastAction = "stop")} />
 			{/snippet}
 		</PaperPane>
 		<PaperPane path="~/bulk-select/spec.md" class="h-[520px] rounded-panel">
@@ -367,6 +369,14 @@
 	<CriteriaProgress done={1} total={3} lastCheck={{ command: "bun test e2e/assets.test.ts", ok: false, exitCode: 1, commits: { atlas: "8c1d07a44f21" } }} />
 </Demo>
 
+<Demo name="PlanBar" note="one bar for a project's progress, the same on its sidebar row, its Progress card and the plan under its spec: done (green), in progress (blue, several steps at once), the rest left; nothing started, all done, waiting on an answer (yellow); with the legend, and the hairline a row uses" surface="paper" column>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={5} active={3} total={12} legend /></div>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={0} total={7} legend /></div>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={6} total={6} unit="criteria" legend /></div>
+	<div class="flex w-[420px] max-w-full flex-col gap-2"><PlanBar done={2} active={1} total={5} warn legend /></div>
+	<div class="flex w-[230px] flex-col gap-2"><PlanBar done={5} active={3} total={12} size="sm" /></div>
+</Demo>
+
 <Demo name="PlanCard" note="running, finished, long text; from the progress file: steps by phase with a count each, the commit of a finished phase, a note, a blocked step" surface="paper" column>
 	<PlanCard meta="Claude Opus, high" steps={planWorking} />
 	<PlanCard meta="Claude Opus, high" label="Progress" steps={[]} phases={planPhases} />
@@ -380,6 +390,7 @@
 	<SpecActionBar state="draft" worktreeCount={0} onstart={() => (lastAction = "start")} ondiscard={() => (lastAction = "discard")} />
 	<SpecActionBar state="working" stepText="Step 3 of 6: selection state" onstop={() => (lastAction = "stop")} />
 	<SpecActionBar state="working" stepText="In background: bun run e2e, 12 min" onstop={() => (lastAction = "stop")} />
+	<SpecActionBar state="working" stepText="e2e: 42 of 118, 2 failed, 6 min" failing onstop={() => (lastAction = "stop")} />
 	<SpecActionBar state="needs-input" onstop={() => (lastAction = "stop")} />
 	{#each Object.entries(DONE_BARS) as [kind, bar] (kind)}
 		<SpecActionBar state="done" doneHead={bar.head} doneText={bar.text} actions={bar.actions} onaction={(id) => (lastAction = id)} onmore={() => (lastAction = "more")} />

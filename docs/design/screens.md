@@ -90,6 +90,19 @@ up to 640px, tables with 14px cells, 44px rows and sentence-case headers.
 Account → Appearance: Theme (System, Light, Dark) and Text size (Default,
 Large), kept per browser.
 
+Workspace, organization and account settings are dialogs over the page that
+was open, not pages. Workspace and organization settings share one shell
+(`SettingsDialogShell`, 880 × 620): the title with whose settings they are
+under it and a close button, a tab rail at the left (184px; a scrolling strip
+on top and the whole window below 640px), the open tab scrolling at the
+right, and a foot. Organization settings ("Organization settings", the
+organization's name; General, Members, Billing, Repositories, Models,
+Integrations, Storage & git, and for admins Usage and API keys) save per
+section, so the foot reads "Each section saves its own changes" with a
+secondary "Done". The address carries the open section
+(`?org-settings=members`); `/{org}/settings/<section>` opens it over the
+organization's home.
+
 ## Workspace shell
 
 Every workspace page has the same frame: the top bar, the sidebar at the
@@ -108,7 +121,14 @@ left, the page, the chat, and the footer.
   "Runner connected" or "Runner offline". The open place is filled and
   `aria-current`. Collapsed it is a rail of icons (⌘B); under 900px it is a
   drawer.
-- The Projects row ends in an arrow ("Show the projects"). It opens the
+- The open sidebar is 232px wide and resized by its right edge, from 200px
+  to 480px and never more than a third of the row: drag it, or focus it and
+  use the arrow keys; a double click or Home gives the default back. The
+  width is kept per browser, like the chat's. Nothing in it scrolls
+  sideways: a project card's count and lines changed, and its merge queue
+  state, go on a line of their own where the card is narrow.
+- The Projects row ends in an arrow and, in the open sidebar, does not go
+  to the Projects page: the whole row ("Show the projects") opens the
   sidebar's second level in place of the places: a Back button ("Back to
   the workspace"), "Projects" as a link to the Projects page, then the
   projects as cards under "Needs you", "Ready for review", "Running" and
@@ -137,8 +157,12 @@ left, the page, the chat, and the footer.
 - On a phone: a bottom bar of four places (Home, Boards, Projects, Monitors)
   with the chat button above it; "Boards" opens the list of boards. Every
   tab opens as a list and nothing scrolls sideways.
-- Files: only the workspace folder (prototypes are under `prototypes/`), with
-  a note that repository files are in each project's Files view.
+- Files: a head with the title, "Find a file" and "Upload"; a tree with two
+  headed parts, "Workspace files" (prototypes are under `prototypes/`) and
+  "Repositories" with a count, each repository a row with its branch at the
+  end that unfolds to its files. A repository file is read in place of the
+  editor under a line with its breadcrumb, a branch chip, "Read-only",
+  "Open on GitHub" and "Add to canvas".
 
 ## Home (`/home`)
 
@@ -455,9 +479,17 @@ chat at the right. No canvas and no floating action bar.
 - Cards (`PageCard`) in two columns where the page's own column is 720px or
   wider, else one. Left: Spec, Progress, App. Right: Context, Changes, Git.
   - Spec: the goal (up to six lines), `CriteriaProgress`, "Open the spec".
-  - Progress: "4 of 9 steps done"; the plan's steps around the current one,
-    each with an icon and a word (Done, In progress, Needs your answer, Not
-    started); "Show 5 more steps" and "Plan and progress".
+  - Progress: "5 of 12 steps", then `PlanBar` with its legend ("5 done,
+    42%", "3 in progress, 25%", "4 left"): green for done, blue for in
+    progress, the rest left; yellow while the agent waits for an answer.
+    Then the steps in progress (several at once) with the two done before
+    them and the two that come next, each with an icon and a word (Done, In
+    progress, Needs your answer, Not started); "Show 5 more steps" and
+    "Plan and progress". The project's row and the plan under the opened
+    spec draw the same bar from the same count (`projectPlan` in
+    `apps/web/src/lib/container/progress.ts`); the plan lists each phase as
+    a `<details>` with "0/4 done, 2 in progress" and a `Status`, open while
+    it has work under way. No phase is "the current one".
   - App (only with a started app): the address in mono, the state, an open
     link; "Open Apps" when there are several.
   - Context: the linked blocks, "From Pinned", attached files and the

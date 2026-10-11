@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
 	import { stripChatActions, stripChatQuestions } from "@yard/shared/chat";
-	import { BackgroundWorkList, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { BackgroundWorkList, type BackgroundRow, Banner, Button, ChatActivity, ChatMessage, costText, FilePeek, Icon, QuestionsCard, Spinner, Status, SubagentList, tokensText } from "@yard/shared/ui";
+	import { projectTestRuns, type TestRunDto } from "#lib/container/progress.ts";
 	import type { GithubLinks, LinkPlace } from "#lib/github/links.svelte.ts";
 	import AgentReply from "./AgentReply.svelte";
 	import type { ChatActivityDto, ChatController, ChatMessageDto, ChatSubagentDto } from "./chat.svelte.ts";
-	import { activitySummary, clockTime, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
+	import { activitySummary, clockTime, completedAgents, fileName, gitTone, linkSteps, subagentsTitle } from "./feed.ts";
 	import type { FilePeek as FilePeeks } from "./file-peek.svelte.ts";
 
 	interface Props {
@@ -42,9 +43,11 @@
 		notice?: Snippet;
 		/** The workspace's runner is connected: a resumed turn starts at once rather than when it is back. */
 		runnerOnline?: boolean;
+		/** The test runs of the project this chat is in: how far each is, in the list of background work. */
+		testRuns?: TestRunDto[];
 	}
 
-	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true }: Props = $props();
+	let { chat, me, intro, onanswer, fileHref, fileSrc, onfileopen, peek, github, githubPlace, actions, notice, canStartNow = false, limitHref = null, memoryHref = null, canStopSubagents = false, runnerOnline = true, testRuns = [] }: Props = $props();
 
 	/** How many people wrote in this chat: with more than one, every message says whose it is, yours included. */
 	const writers = $derived(new Set(chat.messages.flatMap((m) => (m.role === "user" && m.author ? [m.author.id] : []))).size);
@@ -169,7 +172,18 @@
 	/** The clock running subagents and background work count their time by: ticks only while one runs. */
 	let now = $state(Date.now());
 	const backgroundRunning = $derived(chat.background.filter((p) => p.state === "running").length);
-	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0);
+	/** The project's test runs, with the background processes that are a test command started without `yard run`. */
+	const runs = $derived(projectTestRuns({ testRuns, background: chat.background }));
+	/** Each background process, as a test run when it is one. */
+	const backgroundRows = $derived(chat.background.map((p): BackgroundRow => ({ ...p, test: runs.find((run) => run.processId === p.id) })));
+	/** Test runs that are no background process of this chat: those of the agent's own turn, and those that ended. */
+	const testRows = $derived(
+		runs
+			.filter((run) => !chat.background.some((p) => p.id === run.processId))
+			.map((run): BackgroundRow => ({ id: `test:${run.id}`, command: run.command, state: run.state === "running" ? "running" : run.state === "stopped" ? "stopped" : "exited", startedAt: run.startedAt, ...(run.endedAt ? { endedAt: run.endedAt } : {}), test: run, stoppable: false })),
+	);
+	const testsRunning = $derived(testRows.filter((row) => row.state === "running").length);
+	const ticking = $derived(!!live?.subagents.some((s) => s.status === "running") || backgroundRunning > 0 || testsRunning > 0);
 	$effect(() => {
 		if (!ticking) return;
 		now = Date.now();
@@ -179,11 +193,10 @@
 
 	/** The main agent's own steps: a subagent's are shown in its thread. Its `Delegated:` step opens that thread. */
 	const mainSteps = (steps: ChatActivityDto[], subagents: ChatSubagentDto[] | undefined) =>
-		linked(steps.filter((step) => !step.parent)).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
+		linkSteps(steps.filter((step) => !step.parent), fileHref, fileSrc, subagents).map((step) => (subagents?.some((s) => s.id === step.id) ? { ...step, opens: true } : step));
 	const openSubagent = (id: string) => (chat.openSubagent = id);
-
-	/** Steps that read or changed a file carry its path: those open the file, and a picture that was read is shown. */
-	const linked = (steps: ChatActivityDto[]) => linkSteps(steps, fileHref, fileSrc);
+	/** The agents that have ended are listed on their own, over the feed: the feed shows only the ones that run. */
+	const openCompleted = () => (chat.completedOpen = true);
 
 	const fileLink = (event: Event) => (event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-file-link]") : null);
 	/** A GitHub chip that is not a file the app opens (those show the file card): a pull request, an issue, a commit. */
@@ -313,7 +326,7 @@
 						</div>
 					{/if}
 					{#if (message.subagents?.length ?? 0) > 0}
-						<SubagentList subagents={message.subagents} {now} title={subagentsTitle(message.subagents)} onopen={openSubagent} />
+						<div data-chat-subagents><SubagentList subagents={[]} {now} completed={completedAgents(message.subagents ?? [])} oncompleted={openCompleted} onopen={openSubagent} /></div>
 					{/if}
 					{#if message.activity.some((step) => !step.parent)}
 						{@const steps = mainSteps(message.activity, message.subagents)}
@@ -367,13 +380,20 @@
 				<!-- What the agent left running in the box, under its last reply: it picks the result up once all of it ended. -->
 				<div data-chat-background={backgroundRunning > 0 ? "running" : "ended"}>
 					<BackgroundWorkList
-						processes={chat.background}
+						processes={backgroundRows}
 						{now}
 						title={backgroundRunning > 0 ? `In background (${backgroundRunning})` : "Background work ended"}
 						note={backgroundRunning > 0 ? "The agent picks up the result once these end." : "The agent picks up the result now."}
 						stopping={chat.stoppingBackground}
 						onstop={canStopSubagents ? (id) => void chat.stopBackground(id) : undefined}
 					/>
+				</div>
+			{/if}
+
+			{#if testRows.length > 0}
+				<!-- Test runs of the agent's own turn while they go, and the last ones that ended: each keeps its result. -->
+				<div data-chat-tests={testsRunning > 0 ? "running" : "ended"}>
+					<BackgroundWorkList processes={testRows} {now} title={testsRunning > 0 ? `Test runs (${testsRunning} running)` : "Test runs"} />
 				</div>
 			{/if}
 
@@ -419,7 +439,16 @@
 					{/if}
 					{#if live.subagents.length > 0}
 						<div data-chat-subagents="live">
-							<SubagentList subagents={live.subagents} {now} title={subagentsTitle(live.subagents)} stopping={chat.stoppingSubagents} onopen={openSubagent} onstop={canStopSubagents ? (id) => void chat.stopSubagent(id) : undefined} />
+							<SubagentList
+								subagents={live.subagents.filter((s) => s.status === "running")}
+								{now}
+								title={subagentsTitle(live.subagents)}
+								stopping={chat.stoppingSubagents}
+								completed={completedAgents(live.subagents)}
+								oncompleted={openCompleted}
+								onopen={openSubagent}
+								onstop={canStopSubagents ? (id) => void chat.stopSubagent(id) : undefined}
+							/>
 						</div>
 					{/if}
 					{#if live.activity.length > 0}

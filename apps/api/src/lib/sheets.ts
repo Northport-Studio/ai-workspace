@@ -97,6 +97,17 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
 	return sheetPlace(db, userId, workspaceId, ref.sheet);
 }
 
+/** Every tab of the workspace this person may open, the first one included, except the one whose document is `exceptDocId`. */
+export async function otherTabs(db: Db, userId: string, workspaceId: string, exceptDocId: string): Promise<SheetPlace[]> {
+	const access = await workspaceAccess(db, userId, workspaceId);
+	if (!access) return [];
+	const tabs: SheetPlace[] = [
+		{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" },
+		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
+	];
+	return tabs.filter((tab) => tab.docId !== exceptDocId);
+}
+
 /**
  * What is pinned on every tab of the workspace this person may open, except the one named by `exceptDocId` (the tab
  * the message was sent from, whose pins its own document gives). Pins are workspace-wide: they go into the chat's
@@ -104,15 +115,8 @@ export async function placeOfDoc(db: Db, userId: string, workspaceId: string, do
  * read right now, contributes nothing.
  */
 export async function pinnedElsewhere(db: Db, rooms: DocRooms, runnerId: string, userId: string, workspaceId: string, exceptDocId: string): Promise<PinnedElsewhere[]> {
-	const access = await workspaceAccess(db, userId, workspaceId);
-	if (!access) return [];
-	const tabs: SheetPlace[] = [
-		{ sheetId: null, docId: docIds.workspace(workspaceId), name: FIRST_SHEET_NAME, prefix: "" },
-		...(await visibleSheets(db, userId, { workspaceId, role: access.role })).map(({ sheet }) => ({ sheetId: sheet.id, docId: docIds.sheet(workspaceId, sheet.id), name: sheet.name, prefix: sheetPrefix(sheet.id) })),
-	];
 	const out: PinnedElsewhere[] = [];
-	for (const tab of tabs) {
-		if (tab.docId === exceptDocId) continue;
+	for (const tab of await otherTabs(db, userId, workspaceId, exceptDocId)) {
 		const pins = await rooms
 			.read(tab.docId, runnerId, (doc) => {
 				const text = (b: Block) => (hasNoteText(b) ? fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id))) : null);

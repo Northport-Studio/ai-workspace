@@ -6,7 +6,7 @@
  */
 import { SvelteMap } from "svelte/reactivity";
 import * as Y from "yjs";
-import { addBlock, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, readBlocks, type Block } from "@yard/shared/canvas";
+import { addBlock, codeHeightFor, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, placeNew, readBlocks, readSettings, spotBeside, type Block } from "@yard/shared/canvas";
 import { DocProvider } from "@yard/shared/realtime";
 import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
@@ -14,7 +14,9 @@ import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { isImagePath, rawFileUrl, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
+import { tabName } from "#lib/state/sheets.svelte.ts";
 import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { uploadFile } from "#lib/uploads.ts";
 import { readFileDrag, type FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
@@ -36,6 +38,15 @@ export interface AddToCanvasOptions {
 	at?: { x: number; y: number };
 	/** No toast: the caller says what happened. */
 	quiet?: boolean;
+}
+
+/** A read-only block of a repository file, made by "Add to canvas" on the Files page. */
+export interface AddedExcerpt {
+	blockId: string;
+	/** The board tab it is on; null is the workspace canvas, the first tab of the first board. */
+	sheetId: string | null;
+	/** Nothing was added: the file already had a block there. */
+	existing: boolean;
 }
 
 export interface AddedFile {
@@ -367,6 +378,79 @@ export class WorkspaceFiles {
 		}
 	}
 
+	/**
+	 * "Add to canvas" on a file of a repository, from the Files page: a read-only code block of the whole file, linked
+	 * to the repository, as "Extract this file" in the repository's explorer makes (`CanvasState.extractCode`) and
+	 * `yard-canvas extract` does for an agent. Nothing is copied: the block reads the repository, on the branch the
+	 * workspace has it at. It goes beside the repository's block, on the board tab that has one; a repository no tab
+	 * this person can change shows gets its block on the first tab they can change, naming the repository itself.
+	 * A file that already has such a block is not added twice. Resolves to what was done, or null after an error toast.
+	 */
+	async extractToCanvas(repo: { id: string; slug: string; title: string }, path: string): Promise<AddedExcerpt | null> {
+		const session = this.session;
+		const name = nameOf(path);
+		if (!session.canEdit) {
+			session.toast(`${this.readOnlyReason ?? "Read-only."} Nothing can be added to the canvas.`, "error");
+			return null;
+		}
+		const key = this.busyKey({ scope: "repo", repo: repo.slug }, path);
+		if (this.busy === key) return null;
+		this.busy = key;
+		// The tabs this person may change (an investigation's tab is its agent's); before the list is read, the workspace canvas.
+		const listed = (session.sheets?.items ?? []).filter((sheet) => sheet.role !== "viewer" && sheet.kind === "tab").map((sheet) => ({ id: sheet.id, docId: sheet.docId, name: tabName(sheet) }));
+		const tabs = listed.length || session.sheets?.loaded ? listed : [{ id: null, docId: docIds.workspace(this.#ws), name: tabName({ id: null, name: "" }) }];
+		const rooms = tabs.map((tab) => {
+			const doc = new Y.Doc();
+			return { tab, doc, provider: new DocProvider(hub, tab.docId, doc), blocks: null as Block[] | null };
+		});
+		try {
+			await Promise.all(rooms.map((room) => room.provider.whenSynced().then(() => void (room.blocks = readBlocks(room.doc)), () => {})));
+			const isRepo = (block: Block) => block.type === "repo" && block.repoId === repo.id;
+			const room = rooms.find((candidate) => candidate.blocks?.some(isRepo)) ?? rooms.find((candidate) => candidate.blocks);
+			if (!room?.blocks) {
+				session.toast(tabs.length ? "The canvas could not be changed. Try again once it has loaded." : "You have view access to every board of this workspace. Nothing can be added to the canvas.", "error");
+				return null;
+			}
+			const blocks = room.blocks;
+			const anchor = blocks.find(isRepo);
+			const same = blocks.find((block) => block.type === "code" && block.path === path && block.from === undefined && (anchor ? block.repoBlockId === anchor.id : !block.repoBlockId && block.repo === repo.slug));
+			const where = tabs.length > 1 ? `the ${room.tab.name} tab` : "the canvas";
+			const show = (blockId: string) => ({ label: "Show on canvas", run: () => this.#showOnSheet(room.tab.id, blockId) });
+			if (same) {
+				session.toast(`${name} is already on ${where}`, "default", show(same.id));
+				return { blockId: same.id, sheetId: room.tab.id, existing: true };
+			}
+			const w = DEFAULT_WIDTH.code;
+			const h = codeHeightFor();
+			const layout = readSettings(room.doc).layout;
+			const spot = !anchor ? placeNew(blocks, w, h, layout) : layout === "free" ? spotBeside(blocks, anchor, w, h) : placeNew(blocks, w, h, layout, { near: { x: anchor.x + anchor.w + 40, y: anchor.y } });
+			const block = addBlock(
+				room.doc,
+				{ type: "code", x: spot.x, y: spot.y, repoBlockId: anchor?.id ?? "", repoId: repo.id, ...(anchor ? {} : { repo: repo.slug }), path, by: firstName(session.user.name), byId: session.user.id },
+				"files",
+			);
+			session.toast(`Added ${name} to ${where}, read-only`, "default", show(block.id));
+			return { blockId: block.id, sheetId: room.tab.id, existing: false };
+		} catch (err) {
+			session.toast(this.#errorText(err, `${name} could not be added to the canvas.`), "error");
+			return null;
+		} finally {
+			// The update went out as it was made; leaving the rooms does not take it back.
+			for (const room of rooms) {
+				room.provider.destroy();
+				room.doc.destroy();
+			}
+			if (this.busy === key) this.busy = null;
+		}
+	}
+
+	/** Goes to a tab of the workspace's boards and selects the block there, once that tab has it. */
+	#showOnSheet(sheetId: string | null, blockId: string): void {
+		const session = this.session;
+		session.showOnCanvasLater(blockId);
+		void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}${sheetId ? `?sheet=${encodeURIComponent(sheetId)}` : ""}`);
+	}
+
 	async #sizeOf(root: CodeRoot, path: string): Promise<number | undefined> {
 		try {
 			return (await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: this.#ws }, query: { ...rootQuery(root), path } } }))).size;
@@ -590,6 +674,43 @@ export class WorkspaceFiles {
 	}
 
 	// ── The Files view ──────────────────────────────────────────────────
+
+	/** "Upload" on the Files page is under way. */
+	uploading = $state(false);
+
+	/**
+	 * "Upload" on the Files page: the files go into the workspace's `uploads/`, as a file dropped on a board does, but
+	 * no block is made. Resolves to the path of the last one that arrived, or null when none did.
+	 */
+	async upload(files: readonly File[]): Promise<string | null> {
+		const session = this.session;
+		if (files.length === 0 || this.uploading) return null;
+		if (!session.canEdit) {
+			session.toast(`${this.readOnlyReason ?? "Read-only."} Nothing can be uploaded.`, "error");
+			return null;
+		}
+		this.uploading = true;
+		let last: string | null = null;
+		let arrived = 0;
+		try {
+			for (const file of files) {
+				try {
+					last = (await uploadFile(this.#ws, file)).path;
+					arrived++;
+				} catch (err) {
+					session.toast(this.#errorText(err, `${file.name || "The file"} could not be uploaded.`), "error");
+				}
+			}
+			if (last) {
+				// The runner announces the change; the trees on screen do not wait for it.
+				this.#trees.get(rootKey({ scope: "workspace" }))?.refresh();
+				session.toast(arrived === 1 ? `Uploaded ${nameOf(last)} to ${rootLabel({ scope: "workspace" })}/${last}` : `Uploaded ${arrived} files to ${rootLabel({ scope: "workspace" })}/${COPY_DIR}`);
+			}
+			return last;
+		} finally {
+			this.uploading = false;
+		}
+	}
 
 	/** The address of a file (or, with `dir`, a folder) in the Files view of its root. */
 	fileHref(root: CodeRoot, path?: string, dir = false): string {

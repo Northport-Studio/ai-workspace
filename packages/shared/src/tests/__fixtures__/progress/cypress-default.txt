@@ -1,0 +1,138 @@
+It looks like this is your first time using Cypress: 16.1.1
+
+[STARTED] [16:33:08]  Verifying Cypress can run /home/dev/app/16.1.1/Cypress
+[COMPLETED] [16:33:09]  Verified Cypress!       /home/dev/app/16.1.1/Cypress
+
+Opening Cypress...
+
+====================================================================================================
+
+  (Run Starting)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Cypress:        16.1.1                                                                         │
+  │ Browser:        Electron 146 (headless) (deprecated)                                           │
+  │ Node Version:   v22.23.3 (/usr/bin/node)                                                       │
+  │ Specs:          2 found (math.cy.js, text.cy.js)                                               │
+  │ Searched:       cypress/e2e/**/*.cy.{js,jsx,ts,tsx}                                            │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+Warning: The Electron browser is deprecated as a test browser and will be removed in a future version of Cypress.
+
+Switch to Chrome or another installed browser to avoid a breaking change when you upgrade.
+
+Read more about supported browsers: https://on.cypress.io/launching-browsers
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  math.cy.js                                                                      (1 of 2)
+
+
+  math
+    ✓ adds (73ms)
+    ✓ subtracts (27ms)
+    1) multiplies
+    - divides
+
+
+  2 passing (369ms)
+  1 pending
+  1 failing
+
+  1) math
+       multiplies:
+
+      AssertionError: expected 6 to equal 7
+      + expected - actual
+
+      -6
+      +7
+      
+      at Context.eval (webpack://cy/./cypress/e2e/math.cy.js:4:43)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        4                                                                                │
+  │ Passing:      2                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      1                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     0 seconds                                                                        │
+  │ Spec Ran:     math.cy.js                                                                       │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  Running:  text.cy.js                                                                      (2 of 2)
+
+
+  ✓ top level passes (35ms)
+  text
+    ✓ joins (19ms)
+    ✓ trims (213ms)
+    1) splits
+
+
+  3 passing (420ms)
+  1 failing
+
+  1) text
+       splits:
+
+      AssertionError: expected [ 'a', 'b' ] to deeply equal [ 'a', 'c' ]
+      + expected - actual
+
+      -[ 'a', 'b' ]
+      +[ 'a', 'c' ]
+      
+      at Context.eval (webpack://cy/./cypress/e2e/text.cy.js:4:55)
+
+
+
+
+  (Results)
+
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Tests:        4                                                                                │
+  │ Passing:      3                                                                                │
+  │ Failing:      1                                                                                │
+  │ Pending:      0                                                                                │
+  │ Skipped:      0                                                                                │
+  │ Screenshots:  0                                                                                │
+  │ Video:        false                                                                            │
+  │ Duration:     0 seconds                                                                        │
+  │ Spec Ran:     text.cy.js                                                                       │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+
+====================================================================================================
+
+  (Run Finished)
+
+
+       Spec                                              Tests  Passing  Failing  Pending  Skipped  
+  ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ ✖  math.cy.js                               379ms        4        2        1        1        - │
+  ├────────────────────────────────────────────────────────────────────────────────────────────────┤
+  │ ✖  text.cy.js                               424ms        4        3        1        -        - │
+  └────────────────────────────────────────────────────────────────────────────────────────────────┘
+    ✖  2 of 2 failed (100%)                     803ms        8        5        2        1        -  
+
+----------------------------------------------------------------------------------------------------
+
+  Debug faster with full visibility.
+
+  Record to Cypress Cloud and get instant access to full test details and replays.
+  Inspect the DOM, network events, and console logs exactly as they ran in CI.
+
+  >> https://on.cypress.io/cloud-get-started
+
+----------------------------------------------------------------------------------------------------

@@ -37,6 +37,8 @@
 	import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 	import type { ContainerFlow, SpecRequest, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
+	import ContextPickerDialog from "#lib/workspace/ContextPickerDialog.svelte";
+	import type { ContextRef } from "#lib/workspace/request.svelte.ts";
 
 	interface Props {
 		session: WorkspaceSession;
@@ -67,9 +69,11 @@
 		specBlock?: SpecRequest["specBlock"];
 		/** "Start work" on a selection: one line of instructions; the context, the repositories and the model are filled in and folded away. */
 		brief?: boolean;
+		/** What the context is called when nothing was selected and it did not come from a chat: "Context for this feedback". */
+		contextLabel?: string;
 	}
 
-	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, specBlock, brief = false, oncreated, onclose }: Props = $props();
+	let { session, blocks, fromChat, from = null, sheetId = null, linked = false, flow = "spec", initialInstructions, initialRepos, initialAttachments, source, specBlock, brief = false, contextLabel, oncreated, onclose }: Props = $props();
 
 	const workspace = $derived(session.workspace!);
 	const containers = $derived(session.containerState!);
@@ -88,6 +92,12 @@
 	let details = $state(false);
 	const what = $derived(direct ? "with its own worktrees, and starts working right away" : "with its own worktrees and spec.md");
 	let chips = $state.raw(untrack(() => blocks));
+	/** Blocks added with "Edit context", from any board and tab. */
+	let added = $state.raw<ContextRef[]>([]);
+	let picking = $state(false);
+	/** The picker adds workspace blocks: not offered on a spec block (its links are the context) or from another project's canvas. */
+	const canPick = $derived(!specBlock && !from);
+	const shown = $derived([...chips, ...added.map((ref) => ({ id: ref.id, label: ref.title }))]);
 	/** Repositories ticked, with the mode chosen for each. */
 	let picked = $state.raw<Record<string, WorktreeMode>>({});
 	let attachments = $state.raw<(ComposerAttachment & { path?: string })[]>(untrack(() => (initialAttachments ?? []).map((path, i) => ({ id: `p${i}`, name: path.split("/").pop() || path, path }))));
@@ -102,7 +112,7 @@
 	/** Repositories of pinned blocks: every new project gets them (the API adds them), so they show checked and locked. */
 	const pinnedRepos = $derived(session.pinned.flatMap((pin) => (pin.repoId ? [pin.repoId] : [])));
 	/** Repositories the context names (repo and code blocks): the project always checks them out, as a worktree unless switched to read-only. */
-	const contextRepos = $derived(new Set(chips.flatMap((chip) => (chip.repoId ? [chip.repoId] : [])).concat(pinnedRepos)));
+	const contextRepos = $derived(new Set([...chips, ...added].flatMap((chip) => (chip.repoId ? [chip.repoId] : [])).concat(pinnedRepos)));
 	/** A pull request is worked on in a worktree on its own branch: never read-only. */
 	const pinnedWorktree = (id: string) => !!source?.pull && source.repoId === id;
 	/** Repositories marked read-only in the workspace: the project only ever reads them. */
@@ -125,7 +135,7 @@
 				disabled: mounted.status !== "ready",
 				locked: (contextRepos.has(mounted.repo.id) || source?.repoId === mounted.repo.id) && mounted.status === "ready",
 				readOnly: mounted.readOnly,
-				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : pinnedRepos.includes(mounted.repo.id) && !chips.some((chip) => chip.repoId === mounted.repo.id) ? "pinned" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
+				note: mounted.status === "cloning" ? "still cloning…" : mounted.status === "error" ? "clone failed" : source?.repoId === mounted.repo.id ? sourceNote : pinnedRepos.includes(mounted.repo.id) && ![...chips, ...added].some((chip) => chip.repoId === mounted.repo.id) ? "pinned" : contextRepos.has(mounted.repo.id) ? "from context" : undefined,
 			}))
 			// The ones the context brings come first.
 			.sort((a, b) => Number(contextRepos.has(b.id)) - Number(contextRepos.has(a.id))),
@@ -216,7 +226,7 @@
 
 	const uploading = $derived(attachments.some((item) => !item.path));
 	/** Something to work from besides the text: a block, a pinned block or a repository. */
-	const hasContext = $derived(chips.length > 0 || session.pinned.length > 0 || repos.some((repo) => repo.checked));
+	const hasContext = $derived(shown.length > 0 || session.pinned.length > 0 || repos.some((repo) => repo.checked));
 	const empty = $derived(instructions.trim().length === 0);
 	/** With no text the person says so: the agent then works out the task from the context alone. */
 	let noInstructions = $state(false);
@@ -227,8 +237,8 @@
 
 	// What the chips are, said above them: the selection, the blocks the agent's proposal named, or (nothing selected) the pinned blocks alone.
 	const total = untrack(() => blocks.length);
-	const pinnedOnly = $derived(!linked && !fromChat && total === 0);
-	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : pinnedOnly ? "Context: pinned blocks only" : "Context from the selection");
+	const pinnedOnly = $derived(!linked && !fromChat && total === 0 && added.length === 0);
+	const chipsLabel = $derived(linked ? "Context linked from the workspace" : fromChat ? "Context from the agent's proposal" : pinnedOnly ? "Context: pinned blocks only" : total === 0 ? (contextLabel ?? "Context") : "Context from the selection");
 	/** Blocks that exist only on the other project's canvas: they are copied to the workspace canvas before the new project links them. */
 	const local = $derived(chips.filter((chip) => chip.local));
 
@@ -249,6 +259,7 @@
 			// A group made in the other project arrives on the workspace canvas without its grouping: what was inside it is named too.
 			blockIds: [...new Set(chips.flatMap((chip) => [chip.id, ...(chip.children ?? [])]))],
 			...(sheetId && !from ? { sheetId } : {}),
+			...(added.length ? { blocks: added.map((ref) => ({ sheetId: ref.sheetId, blockId: ref.id })) } : {}),
 			...(specBlock ? { specBlockId: specBlock.id } : {}),
 			repos: [...ready].flatMap((repoId) => {
 				const mode = modeOf(repoId);
@@ -337,19 +348,24 @@
 			{#if !short || details}
 			<div class="flex flex-col gap-[6px]" data-spec-context={fromChat ? "proposal" : pinnedOnly ? "pinned" : "selection"} data-spec-from={from?.slug}>
 				<SelectionChips
-					{chips}
+					chips={shown}
 					label={specBlock ? "Context: the blocks linked to the spec" : chipsLabel}
 					emptyText={specBlock
 						? "No blocks are linked to the spec. Pinned blocks and the spec itself will be used."
 						: linked
 						? "No blocks are linked into it. The instructions alone will be used."
 						: pinnedOnly
-							? "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more."
+							? canPick
+								? "Nothing was selected, so only the pinned blocks are used. Add blocks with Edit context."
+								: "Nothing was selected, so only the pinned blocks are used. Select blocks on the canvas to add more."
 							: total === 0
 								? "No blocks named. Pinned blocks and the instructions will be used."
 								: "Every block was removed. Pinned blocks and the instructions will be used."}
-					onremove={specBlock ? undefined : (id) => (chips = chips.filter((chip) => chip.id !== id))}
+					onremove={specBlock ? undefined : (id) => ((chips = chips.filter((chip) => chip.id !== id)), (added = added.filter((ref) => ref.id !== id)))}
 				/>
+				{#if canPick}
+					<div data-spec-edit-context><Button variant="secondary" size="sm" disabled={creating} onclick={() => (picking = true)}>Edit context</Button></div>
+				{/if}
 				{#if from && total > 0}
 					<p class="m-0 text-small text-fg-muted" data-spec-from-note>
 						{linked ? `These are the blocks "${from.title}" linked from the workspace.` : `The selection is from the project "${from.title}".`}
@@ -417,6 +433,20 @@
 	</div>
 	<input bind:this={fileInput} type="file" multiple hidden tabindex="-1" aria-label="Attach files" onchange={filesChosen} />
 </Modal>
+
+{#if picking}
+	<ContextPickerDialog
+		{session}
+		title="Context for this project"
+		description="Select the blocks the agent should read, from any board. Your pinned blocks are in by default."
+		initial={added}
+		taken={chips.map((chip) => chip.id)}
+		takenLabel="In context"
+		confirm={(count) => (count === 1 ? "Use 1 block" : `Use ${count} blocks`)}
+		onconfirm={(refs) => ((picking = false), (added = refs))}
+		onclose={() => (picking = false)}
+	/>
+{/if}
 
 {#if pickerAnchor}
 	<Popover anchor={pickerAnchor} placement="top-start" width={300} padding={8} maxHeight={360} label="Agent and model" onclose={() => (pickerAnchor = null)}>

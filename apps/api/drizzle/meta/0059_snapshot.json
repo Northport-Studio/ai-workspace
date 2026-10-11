@@ -1,5 +1,5 @@
 {
-  "id": "384b8d24-a8a8-4324-997e-23ef26ac2d28",
+  "id": "5da98acf-5fad-452d-8dce-21a9ff8dbf97",
   "prevId": "5777e65a-6bf5-4000-9c8f-58224c673f60",
   "version": "7",
   "dialect": "postgresql",
@@ -491,6 +491,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "onboarded_at": {
+          "name": "onboarded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false,
+          "default": "now()"
         },
         "created_at": {
           "name": "created_at",
@@ -1922,13 +1929,6 @@
           "notNull": true,
           "default": false
         },
-        "access": {
-          "name": "access",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'workspace'"
-        },
         "created_by": {
           "name": "created_by",
           "type": "text",
@@ -2016,79 +2016,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.canvas_board_member": {
-      "name": "canvas_board_member",
-      "schema": "",
-      "columns": {
-        "board_id": {
-          "name": "board_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "role": {
-          "name": "role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "canvas_board_member_board_id_canvas_board_id_fk": {
-          "name": "canvas_board_member_board_id_canvas_board_id_fk",
-          "tableFrom": "canvas_board_member",
-          "tableTo": "canvas_board",
-          "columnsFrom": [
-            "board_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "canvas_board_member_user_id_user_id_fk": {
-          "name": "canvas_board_member_user_id_user_id_fk",
-          "tableFrom": "canvas_board_member",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "canvas_board_member_board_id_user_id_pk": {
-          "name": "canvas_board_member_board_id_user_id_pk",
-          "columns": [
-            "board_id",
-            "user_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.canvas_sheet": {
       "name": "canvas_sheet",
       "schema": "",
@@ -2123,6 +2050,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "access": {
+          "name": "access",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'workspace'"
         },
         "kind": {
           "name": "kind",
@@ -2246,6 +2180,79 @@
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.canvas_sheet_member": {
+      "name": "canvas_sheet_member",
+      "schema": "",
+      "columns": {
+        "sheet_id": {
+          "name": "sheet_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "canvas_sheet_member_sheet_id_canvas_sheet_id_fk": {
+          "name": "canvas_sheet_member_sheet_id_canvas_sheet_id_fk",
+          "tableFrom": "canvas_sheet_member",
+          "tableTo": "canvas_sheet",
+          "columnsFrom": [
+            "sheet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "canvas_sheet_member_user_id_user_id_fk": {
+          "name": "canvas_sheet_member_user_id_user_id_fk",
+          "tableFrom": "canvas_sheet_member",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "canvas_sheet_member_sheet_id_user_id_pk": {
+          "name": "canvas_sheet_member_sheet_id_user_id_pk",
+          "columns": [
+            "sheet_id",
+            "user_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},

@@ -143,6 +143,16 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 - A baseline for a project's base when it is not the workspace's branch: `compare` uses the workspace's branch.
 - Setting up a repository's tests in the web app (today: `yard tests config set` and the API).
 
+### Test progress, the rest
+
+- Runs still going are held in the API's memory: after an API restart a run shows again with its next report, and a runner restart loses the runs it followed (their `yard run` goes on, unread) until a turn or terminal next runs in that box.
+- A run is tied to its background process by the turn and the command; two runs of the same command started in one turn share a row.
+- More readers (JUnit XML written as it goes, RSpec, PHPUnit, `cargo test`, `dotnet test`, Mocha's spec reporter outside Cypress), and Jest and `go test` counting tests without `--verbose` / `-v`.
+- `yard run` in a person's terminal keeps the tool's own display and is not followed (its output is a terminal's); following it would need a pty of its own.
+- Under `yard run` an agent sees every passing test of bun, Jest and Vitest again (the agent markers are cleared so there is something to count): a quiet copy of the output for the agent would save tokens on large suites.
+- The status line's time moves on with the run's reports, not every second, in the sidebar row.
+- Estimated time remaining, and rerunning or filtering tests from the progress view, are out of scope so far.
+
 ### Merge conflicts, the rest
 
 - Renumbering clashing migrations knows drizzle only (`apps/runner/src/git/migrations.ts`); Prisma, Rails and Alembic number theirs differently.
@@ -165,7 +175,7 @@ Plans and seats (`packages/shared/src/plans.ts`, `apps/api/src/lib/billing.ts`, 
 The sidebar of places, Home with the request field, the context picker, investigations, the spec and project pages with their chat, Monitors with the environment editor, Insights with field access, and the Apps page are built (docs/design/screens.md, docs/public/features/). Still open:
 
 - The board's request field lies over the bottom of the board while blocks are selected: a selected block that sits low has its own buttons under the field until the board is panned or the selection is cleared. Bringing the selection up by itself must not move the board under a drag.
-- `data-project-drop` (dropping blocks on a project's sidebar row) is reachable only with the sidebar's projects level open beside a board (the arrow on the Projects row), and no journey covers it there: cover it, or remove it.
+- `data-project-drop` (dropping blocks on a project's sidebar row) is reachable only with the sidebar's projects level open beside a board (the Projects row), and no journey covers it there: cover it, or remove it.
 - The spec page lists nothing the project made while in review (prototypes, monitors); closing still asks about its unmerged monitors.
 - Investigations: an investigation whose turn was cut off by an API restart stays "running" (the bar reads "Investigating") until the resumed turn ends; nothing marks it as interrupted meanwhile. A turn that ends with a question to the person also leaves it "running", with no word of its own in the bar. `blocksPosted` counts every block on the tab, the repository blocks included.
 - The request field, "Build prototype": the prototype block is made by the browser on the open tab (the first tab of the first board from Home), so only context blocks of that tab are joined to it; blocks picked from other tabs, files attached to the request and the model chosen in the field do not reach it. Making it through the API, as an investigation's "Build prototype" does (`POST /v1/investigations/{id}/continue`), would carry them.
@@ -218,8 +228,15 @@ The sidebar of places, Home with the request field, the context picker, investig
   that arrives meanwhile shows after a reload. It needs a workspace event on `addEntry`, and a count on the
   sidebar's Feedback entry.
 - **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
-- **From an entry to work.** "Make a project from this" and "Put on the board" for an entry, and entries as chat
-  context for the workspace agent.
+- **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
+  board" (the entry as a block), entries as chat context for the workspace agent, acting on several entries at
+  once, and telling the sender what became of their feedback.
+- **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
+  (a prototype block is only connected to blocks of its own tab). Say so in the picker, or link them as context.
+- **A link added while the page is open.** The entry's "made from it" list is read with the inbox: after making a
+  project and coming back with the browser's Back button, the list shows it only once the page is read again.
+- **The admin inbox's "Open in workspace" for an admin who is not in that workspace** answers the workspace's
+  "not found" page. Hide the link, or say why.
 - **Search, and a filter by source, kind and state.** The list shows the newest 500.
 - **More than one form per workspace, and fields of your own** (a choice, a rating, a file). One form with fixed
   fields today.
@@ -616,9 +633,43 @@ each with the command to run.
 
 ## Needs a manual check
 
+### Round of 2026-10-11 — repository files on the workspace's Files page
+
+- **Repositories in the Files tree, read-only.** Not run here: `bun run capture --stack --target workspace-files,workspace-files-repo` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/repo-files.png`, and the journeys (`code` has the new one, `code-files-repositories`; `files`, `chat`, `workspace` and `prototypes` use the same tree). By hand: unfold a large repository (the list is one request for the whole repository, cut off by the runner at its cap, which the tree says), read a Markdown file with relative pictures, a picture, a binary file and a file over 2 MB; "Add to canvas" with the repository's block on a second board tab (the block must land beside it there and "Show on canvas" must open that tab), and with two people adding the same file at once.
+- **The Files page still has the workbench's "Files | Search" tabs and file tabs**, which the prototype does not draw: the workspace's own files are still edited there, with search across them (⌘/Ctrl+Shift+F) and open-by-name (⌘/Ctrl+P). Search across the files' text covers the workspace's own files only; searching a repository's text is in its explorer on the board.
+- **"Find a file" matches names, not text**, and ranks each place on its own (the workspace's files, then each repository): there is no one list ranked across all of them.
+- **A repository file has no address of its own yet.** `?root=repo:<slug>&path=…` opens one (what `fileHref` already made for a reference clone), but picking a file in the tree does not put it in the address, so a reload goes back to the workspace's first file. The same is true of the workspace's own files.
+- **Lines of a repository file cannot be picked on the Files page**: "Add to canvas" takes the whole file. Picking lines is in the repository's explorer.
+- **Other git hosts.** "Open on GitHub" builds a github.com address from the repository's name: every repository is a GitHub one today.
+
+### Round of 2026-10-11 — organization settings as a dialog
+
+- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-billing,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
+- **Usage in the dialog** shows its totals three to a row (five did not fit the dialog's width); check the tiles and the containers table at 390px.
+- **Capture targets** for organization settings still go to `/:org/settings/<section>` and so show the dialog over "All workspaces". A target that opens it over a workspace (as the prototype draws it) is missing.
+- **The foot of the dialog** says "Each section saves its own changes" where the prototype reads "Saved": sections save on their own (Storage has its own Save button), and nothing tells the dialog when one is mid-save. A real "Saving… / Saved" needs the sections' models to report it.
+
+### Round of 2026-10-11 — one progress bar for a project
+
+- **One bar on the row, the Progress card and the plan under the spec.** Not run here: `bun run capture` of the Projects page, a working project's page and its opened spec at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/progress-sync.png`, and the journeys whose texts changed (`spec-flow`, `project-page`, `frame`). By hand, with a real agent that hands steps to subagents: edit `.yard/progress.md` so three steps in two phases are `[~]`; the row, the card, the plan and the line beside "Agent working" must all read "N/M steps done, 3 in progress" with the same green and blue shares, and both phases are open in the plan.
+- **The agent's prompt does not ask for it yet.** `apps/api/src/lib/chat/prompt.ts` tells the agent to mark a step `[~]` when it starts it; nothing says to mark every step it handed to a subagent or left running in the background. Until it does, a real agent mostly shows one step in progress. `current_phase` in the file's frontmatter is still asked for and parsed, and nothing draws it any more: take it out of the prompt and the contract.
+- **How many agents work on a project** is not on `Container`: subagents are only on a chat's turn (`ChatSubagent`). The row names the steps in progress ("Stored width, Journeys, Docs"), not "3 agents: …" as the prototype draws it. Adding a count of running subagents to `container.activity` would let the row say it.
+- **A done project's row counts criteria while its Progress card counts steps** ("6/6 criteria done" beside "5 of 12 steps"). They count different things and say so, but it is the one place the two do not show the same numbers: decide whether the card should switch to the criteria once the project is done.
+- **Home** ("In progress") still reads "4 of 9 steps done" for a to-do list too, without the steps in progress.
+
+### Round of 2026-10-11 — the first steps of a new account, and what the agent reads when nothing is selected
+
+- **The two steps and the Agent context tab.** Not run here: `bun test ./e2e/onboarding.test.ts --timeout 180000`, the journeys that sign up in the browser and now pass the steps with `skipOnboarding` (`auth`, `early-access`), and pictures of `/onboarding` (both steps) and Account settings → Agent context at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/onboarding-appearance.png` and `onboarding-context.png`. `/onboarding` has no capture target yet: every seeded person has the steps behind them, so a target needs an account of its own.
+- **Existing accounts after the migration.** `0059` adds `user.onboarded_at` with the default `now()`, so every row there is gets a date and is never shown the steps. By hand on a copy of a real database: migrate, sign in with an old account (the app opens), then sign up a new one (the steps come up once).
+- **The whole workspace with a real agent.** The list is one line per block of every tab the sender may open, with only pinned notes inlined. Send a message with nothing selected on a workspace with a few hundred blocks and check that the agent opens the files it needs rather than stopping at the list, and how long the prompt gets.
+- **Not built.** The choice applies to chat messages a person sends. "Write spec" and "Start work without a spec" with nothing selected still start from the pinned blocks alone, and the request field on Home still shows the pinned blocks as its chips, whatever the account says. The Pinned page and the other pages of a workspace (Files, Monitors, Projects, Apps) follow the board's setting, since their chat is the same workspace chat. In a project, "Only pinned blocks" means the pinned blocks linked to the project when it was made: a block pinned on the workspace afterwards is not in the project's folder, so it is not read there until it is linked.
+- **The context line of a project waiting for an answer.** A message in a project whose agent is waiting for an answer continues the work only when the question came from a work turn (`modeFor`); the page is not told which kind of turn asked, so with "Only pinned blocks" chosen the line says "Whole project" for every waiting project. Exact would need the kind of turn a message will become on `Container` or the chat.
+- **The GitHub sign-up path.** `POST /v1/auth/github/signup` makes the account with the steps still to come, like the form does; only the form is walked in a browser journey.
+
 ### Round of 2026-10-11 — a workspace's feedback
 
-- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: open a workspace's Feedback page, choose **Connect** next to "Yard's in-app feedback" and confirm; the toast says how many were brought along and they are in the inbox labelled "Yard app". Send one with the Feedback button: it is in both. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. `/admin/feedback` names the workspace with a link. Covered by `feedback-inbox.test.ts` on the API; the page's row is only captured with demo answers (`bun run capture --stack --target workspace-feedback`).
+- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: under "Also send to a workspace", choose another workspace while one is connected and **Move here**: the dialog says it stops arriving in the old one, and new items arrive only in the new one. Send one with the Feedback button: it is in both inboxes. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. Connect, the toast, "Open in workspace", Move here and Disconnect are covered by `e2e/feedback.test.ts` (`feedback-admin`); what a move does to the old workspace's entries is covered on the API by `feedback-inbox.test.ts`.
+- **An entry's actions with a real agent.** On the workspace Feedback page, **Write spec** and **Start work** on an entry with a repository ticked and a model chosen: the agent's first message is the entry's text, and the entry lists the project. **Prototype** with blocks from two tabs: the block is made on the tab with most of them. `e2e/feedback.test.ts` (`feedback-actions`) covers the dialogs, the links and New becoming Seen with the scripted agent.
 - **The hosted form on a deployed API.** Open a published form's link on a phone and in dark mode, send with an invalid email address (the form comes back with what was typed), then send eleven times from one address: the eleventh says "Too many messages from here". Behind a proxy, check the limit counts the visitor's address, not the proxy's.
 
 ### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure

@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { TEST_FORMATS } from "../tests/types.ts";
+import { TestRun } from "./test-runs.ts";
 
 export const TestFormat = z.enum(TEST_FORMATS).meta({ id: "TestFormat" });
 
@@ -84,6 +85,8 @@ export const TestBaselineView = z
 		baseline: TestBaseline.nullable(),
 		/** No test config: Yard does not know how to run this repository's tests. */
 		configured: z.boolean(),
+		/** While a baseline is being taken: its commands that run now, as far as they are. */
+		progress: z.array(TestRun),
 	})
 	.meta({ id: "TestBaselineView" });
 export type TestBaselineView = z.infer<typeof TestBaselineView>;

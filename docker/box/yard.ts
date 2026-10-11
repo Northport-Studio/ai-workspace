@@ -18,7 +18,7 @@
  *   yard spec status [done]
  *   yard check -- <command…>
  *   yard tests config show|set | baseline <repo> | compare <repo>
- *   yard run [--memory [<size>]] -- <command…>
+ *   yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>
  *   yard pg start | stop | reset | url
  *   yard feedback "<title>" --details "<text>" [--area environment]
  *   yard flow list | show <id> | create <file.json> [--draft [--sheet <sht_…>]] [--source <repo>:<path>]… | update <id> <file.json> [--source <repo>:<path>]… | run <id> [--env <name>] | runs <id>
@@ -33,10 +33,11 @@
  * workspace `$YARD_BOX_SESSION` names, and nothing else. `--json` prints the
  * answer as one line of JSON.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
 
 const USAGE = `yard — this Yard workspace, from inside its box
 
@@ -88,9 +89,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  run this checkout's tests and sort failures into new / also on main / fixed;
                                                  exits non-zero on new failures or a command with no result
 
-  yard run --memory [<size>] -- <command…>       run a check with more memory, when the workspace allows it and the
-                                                 runner has room: up to <size> (8g, 6144m; default: the workspace's
-                                                 "check runs may use up to"). The command always runs; its exit code is yard's.
+  yard run -- <command…>                         run a slow command (tests above all) with its output kept for Yard, so the
+                                                 project shows how far it is: tests done of the total, failures by name.
+                                                 $YARD_TEST_PROGRESS names a file the command may write its own progress to.
+                                                 The command always runs; its exit code is yard's.
+  yard run --timeout <minutes> -- <command…>     stop it after that long (exit code 124)
+  yard run --memory [<size>] -- <command…>       with more memory, when the workspace allows it and the runner has room:
+                                                 up to <size> (8g, 6144m; default: the workspace's "check runs may use up to")
 
   yard pg start                                  a Postgres server of this box's own (127.0.0.1 only); prints its DATABASE_URL
   yard pg url                                    the DATABASE_URL of the running server
@@ -176,18 +181,36 @@ function parseSize(text: string): number | null {
 }
 
 /**
- * `yard run [--memory [<size>]] -- <command…>`: asks Yard to raise this box's memory limit while the command runs,
- * runs it whatever the answer, and gives the limit back after. One argument after `--` is a shell command line.
+ * What an agent CLI sets so tools know an agent runs them. bun, Jest and Vitest then print only failures, which
+ * leaves nothing to count while the run goes: a command under `yard run` gets none of them.
+ */
+const AGENT_MARKERS = ["CLAUDECODE", "CLAUDE_CODE", "AI_AGENT", "AGENT", "REPL_ID", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_THREAD_ID", "CODEX_CI", "OPENCODE", "PI_CODING_AGENT", "AUGMENT_AGENT", "GOOSE_PROVIDER", "CURSOR_AGENT", "CURSOR_TRACE_ID"];
+/** Past this much output nothing more is kept for Yard to read (the command still gets all of it on its own stdout). */
+const RUN_LOG_MAX = 64 * 1024 * 1024;
+
+/**
+ * `yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>`: runs the command and keeps its output where
+ * Yard reads it, so a test run shows how far it is (`docs/public/test-progress.md`). The command also gets
+ * `$YARD_TEST_PROGRESS`, a file it may write its own progress to. With `--memory` Yard is first asked to raise this
+ * box's memory limit, and it is given back after. One argument after `--` is a shell command line.
+ *
+ * What Yard reads is under `$YARD_RUN_DIR/runs/<id>/`: `meta.json` (the command, its directory, this process),
+ * `output.log` (stdout and stderr as they came), `progress.jsonl`, `alive` (a time, every few seconds) and, at the
+ * end, `end.json` (the exit code, the signal, whether the timeout ended it).
  */
 if (args[0] === "run") {
 	const dash = args.indexOf("--");
 	const own = dash === -1 ? args.slice(1) : args.slice(1, dash);
 	const command = dash === -1 ? [] : args.slice(dash + 1);
-	if (!command.length) fail("usage: yard run [--memory [<size>]] -- <command…>");
+	const usage = "usage: yard run [--memory [<size>]] [--timeout <minutes>] -- <command…>";
+	if (!command.length) fail(usage);
 	const wantsMemory = own.includes("--memory");
 	const sizeArg = own[own.indexOf("--memory") + 1];
 	const size = wantsMemory && sizeArg && !sizeArg.startsWith("--") ? parseSize(sizeArg) : undefined;
 	if (size === null) fail(`yard run: ${sizeArg} is not a size (8g, 6144m)`);
+	const timeoutArg = own.includes("--timeout") ? own[own.indexOf("--timeout") + 1] : undefined;
+	const timeoutMin = timeoutArg === undefined ? null : Number(timeoutArg);
+	if (timeoutMin !== null && !(timeoutMin > 0)) fail(`yard run: --timeout takes minutes (30), not ${timeoutArg ?? "nothing"}`);
 	let raised = false;
 	if (wantsMemory) {
 		if (!session || !runDir) console.error("yard: this shell has no Yard session, so the memory limit stays as it is.");
@@ -201,22 +224,98 @@ if (args[0] === "run") {
 		}
 	}
 	const argv = command.length === 1 ? ["bash", "-c", command[0]] : command;
-	let child: ReturnType<typeof Bun.spawn>;
-	try {
-		child = Bun.spawn(argv, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
-	} catch (err) {
-		console.error(`yard: ${argv[0]}: ${err.message ?? err}`);
-		if (raised) await ask({ op: "box.memory.lower" }, 30_000, true);
-		process.exit(127);
+	// The output is kept for Yard unless a person watches it in a terminal, where the tool's own display stays as it is.
+	let kept: { dir: string; log: number; written: number } | null = null;
+	if (runDir && !process.stdout.isTTY) {
+		try {
+			const id = `${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
+			const dir = join(runDir, "runs", id);
+			mkdirSync(dir, { recursive: true, mode: 0o700 });
+			const top = Bun.spawnSync(["git", "rev-parse", "--show-toplevel"], { stdout: "pipe", stderr: "ignore" });
+			const repo = top.exitCode === 0 ? basename(top.stdout.toString().trim()) : null;
+			const meta = { id, pid: process.pid, command: command.join(" "), cwd: process.cwd(), repo, turn: process.env.YARD_TURN ?? null, startedAt: new Date().toISOString() };
+			writeFileSync(join(dir, "alive"), String(Date.now()));
+			writeFileSync(join(dir, "output.log"), "");
+			writeFileSync(join(dir, ".meta.tmp"), JSON.stringify(meta));
+			renameSync(join(dir, ".meta.tmp"), join(dir, "meta.json"));
+			kept = { dir, log: openSync(join(dir, "output.log"), "a"), written: 0 };
+		} catch (err) {
+			console.error(`yard: the output is not kept for Yard (${err.message ?? err}); the command runs all the same.`);
+			kept = null;
+		}
 	}
-	const forward = (signal: NodeJS.Signals) => () => child.kill(signal);
-	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, forward(signal));
-	const code = await child.exited;
-	if (raised) {
+	const env = { ...process.env };
+	if (kept) {
+		for (const name of AGENT_MARKERS) delete env[name];
+		env.YARD_TEST_PROGRESS = join(kept.dir, "progress.jsonl");
+	}
+	const lower = async () => {
+		if (!raised) return;
 		const back = await ask({ op: "box.memory.lower" }, 30_000, true);
 		if (!back?.ok) console.error("yard: could not give the memory back now; Yard does after an hour at the latest.");
+	};
+	/** The command's output goes on to this process's own, and into the log as it came. */
+	const keep = (out: NodeJS.WriteStream) => (chunk: Buffer) => {
+		out.write(chunk);
+		if (!kept || kept.written >= RUN_LOG_MAX) return;
+		try {
+			kept.written += writeSync(kept.log, chunk);
+		} catch {
+			kept.written = RUN_LOG_MAX;
+		}
+	};
+	// With its output kept the command leads a process group of its own, so a stop or the timeout reaches everything
+	// it started (a shell does not pass a signal on to the test runner it waits for).
+	const child = spawn(argv[0], argv.slice(1), { stdio: ["inherit", kept ? "pipe" : "inherit", kept ? "pipe" : "inherit"], env, detached: !!kept });
+	const started = await new Promise<Error | null>((done) => {
+		child.once("spawn", () => done(null));
+		child.once("error", (err) => done(err));
+	});
+	if (started) {
+		console.error(`yard: ${argv[0]}: ${started.message ?? started}`);
+		if (kept) writeFileSync(join(kept.dir, "end.json"), JSON.stringify({ exitCode: 127, signal: null, timedOut: false, endedAt: new Date().toISOString() }));
+		await lower();
+		process.exit(127);
 	}
-	process.exit(child.signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[child.signalCode] ?? 0) : code);
+	child.stdout?.on("data", keep(process.stdout));
+	child.stderr?.on("data", keep(process.stderr));
+	const kill = (signal: NodeJS.Signals) => {
+		try {
+			if (kept) process.kill(-child.pid, signal);
+			else child.kill(signal);
+		} catch {
+			// Gone already.
+		}
+	};
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => kill(signal));
+	let timedOut = false;
+	const timer =
+		timeoutMin === null
+			? null
+			: setTimeout(() => {
+					timedOut = true;
+					console.error(`yard: stopped after ${timeoutMin} min (--timeout).`);
+					kill("SIGTERM");
+					setTimeout(() => kill("SIGKILL"), 10_000).unref?.();
+				}, timeoutMin * 60_000);
+	const beat = kept ? setInterval(() => writeFileSync(join(kept.dir, "alive"), String(Date.now())), 5_000) : null;
+	const closed = new Promise((done) => child.once("close", done));
+	const [code, signalCode] = await new Promise<[number | null, NodeJS.Signals | null]>((done) => child.once("exit", (c, sig) => done([c, sig])));
+	// What it wrote last is still on its way; something it left running may hold the pipes open, and is not waited for.
+	if (kept) await Promise.race([closed, Bun.sleep(2_000)]);
+	if (timer) clearTimeout(timer);
+	if (beat) clearInterval(beat);
+	if (kept) {
+		try {
+			closeSync(kept.log);
+			writeFileSync(join(kept.dir, ".end.tmp"), JSON.stringify({ exitCode: signalCode ? null : code, signal: signalCode ?? null, timedOut, endedAt: new Date().toISOString() }));
+			renameSync(join(kept.dir, ".end.tmp"), join(kept.dir, "end.json"));
+		} catch {
+			// Yard then sees the run end when `alive` goes stale.
+		}
+	}
+	await lower();
+	process.exit(timedOut ? 124 : signalCode ? 128 + ({ SIGHUP: 1, SIGINT: 2, SIGKILL: 9, SIGTERM: 15 }[signalCode] ?? 0) : (code ?? 1));
 }
 /**
  * `yard pg`: a Postgres server for this box alone, run as the box's user (`initdb`, `pg_ctl`), with its data under
@@ -723,7 +822,16 @@ if (group === "tests" || group === "test") {
 		let result = await ask(request, 60_000);
 		const until = Date.now() + 30 * 60_000;
 		if (result.ok && result.data?.pending && !json) console.error(`${label}…`);
+		// How far each test command is ("unit: 42 of 118, 2 failed, 6 min"), said again whenever it moved on.
+		let said = "";
+		const progress = () => {
+			const lines = result.ok && result.data?.pending ? (result.data.progress ?? []) : [];
+			if (json || !lines.length || lines.join("\n") === said) return;
+			said = lines.join("\n");
+			for (const line of lines) console.error(`  ${line}`);
+		};
 		while (result.ok && result.data?.pending) {
+			progress();
 			if (Date.now() > until) fail(`${label} is still running after 30 min; run the command again later.`);
 			await Bun.sleep(3_000);
 			result = await ask({ ...request, job: result.data.job }, 60_000);

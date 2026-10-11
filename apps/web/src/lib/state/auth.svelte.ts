@@ -249,6 +249,14 @@ class AuthState {
 		});
 	}
 
+	/** The first steps of a new account were finished or skipped: they are not shown again, in any browser. */
+	finishOnboarding(): Promise<boolean> {
+		return this.#run(async () => {
+			const { user } = await unwrap(api.POST("/v1/auth/me/onboarding"));
+			this.user = user;
+		});
+	}
+
 	resendCode(): Promise<boolean> {
 		return this.#run(async () => {
 			await unwrap(api.POST("/v1/auth/verify/resend"));

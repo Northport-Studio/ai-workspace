@@ -17,6 +17,7 @@ export const covers = [
 	"OptionRow",
 	"Popover",
 	"ProgressBar",
+	"RadioCard",
 	"ResizeHandle",
 	"SegmentBar",
 	"Segmented",
