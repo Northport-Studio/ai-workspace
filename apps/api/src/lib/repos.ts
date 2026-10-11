@@ -1,7 +1,8 @@
 import { RequestError } from "@yard/shared";
+import { docIds, readBlocks } from "@yard/shared/canvas";
 import type { Repo } from "@yard/shared/contract";
 import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
-import { container, containerRepo, githubInstallation, org, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { canvasSheet, container, containerRepo, githubInstallation, org, orgMember, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 export type RepoRow = typeof repo.$inferSelect;
@@ -119,7 +120,7 @@ export class Repos {
 			.from(workspaceRepo)
 			.innerJoin(repo, eq(repo.id, workspaceRepo.repoId))
 			.where(and(eq(workspaceRepo.workspaceId, workspaceId), eq(repo.slug, slug)));
-		if (!row) throw new RequestError(404, "repo_not_found", "That repository is not mounted in this workspace.");
+		if (!row) throw new RequestError(404, "repo_not_found", "That repository is not on a board of this workspace.");
 		return row.repo;
 	}
 
@@ -145,6 +146,29 @@ export class Repos {
 			await links.call(ws.runnerId, "repo.remove", { workspaceId: ws.id, slug: row.slug }).catch(() => {});
 		}
 		await db.delete(workspaceRepo).where(and(eq(workspaceRepo.workspaceId, ws.id), eq(workspaceRepo.repoId, row.id)));
+	}
+
+	/**
+	 * A repository left the boards: takes the workspace's copy away, unless a board still shows it or a project works
+	 * in it. Boards are read from their documents, every tab of every board, whoever may open them; a code excerpt
+	 * shows the repository as much as its block does. The runner has to be online for that.
+	 */
+	async release(ws: { id: string; runnerId: string | null }, row: RepoRow): Promise<{ released: boolean; kept: "in_use" | "on_board" | null; message: string | null }> {
+		const { db, rooms, links, broker } = this.deps;
+		if (!ws.runnerId || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The runner for this workspace is offline, so its boards cannot be read.");
+		const sheets = await db.select({ id: canvasSheet.id }).from(canvasSheet).where(eq(canvasSheet.workspaceId, ws.id));
+		for (const docId of [docIds.workspace(ws.id), ...sheets.map((sheet) => docIds.sheet(ws.id, sheet.id))]) {
+			const shown = await rooms.read(docId, ws.runnerId, (doc) => readBlocks(doc).some((block) => (block.type === "repo" || block.type === "code") && block.repoId === row.id));
+			if (shown) return { released: false, kept: "on_board", message: null };
+		}
+		try {
+			await this.unmount(ws, row);
+		} catch (err) {
+			if (err instanceof RequestError && err.code === "repo_in_use") return { released: false, kept: "in_use", message: err.message };
+			throw err;
+		}
+		broker.publish(`ws:${ws.id}`, "git.changed", { workspaceId: ws.id, container: null, repo: row.slug });
+		return { released: true, kept: null, message: null };
 	}
 
 	/**

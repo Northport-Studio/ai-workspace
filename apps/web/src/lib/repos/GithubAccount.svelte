@@ -34,7 +34,7 @@
 		if (removable.length) {
 			const workspaces = new Set(removable.flatMap((r) => r.workspaces.map((w) => `${r.orgSlug}/${w.slug}`))).size;
 			parts.push(
-				`You connected these with your GitHub token. Without it Yard cannot read them, so they are removed from your organizations${workspaces ? ` and from the ${plural(workspaces, "workspace", "workspaces")} they are mounted in, with the files cloned there` : ""}:`,
+				`You connected these with your GitHub token. Without it Yard cannot read them, so they are removed from your organizations${workspaces ? ` and from the ${plural(workspaces, "workspace", "workspaces")} that have them on a board, with the files cloned there` : ""}:`,
 				...removable.map((r) => `• ${r.fullName} (${r.orgName})${r.workspaces.length ? `: in ${r.workspaces.map((w) => w.name).join(", ")}` : ""}`),
 			);
 		}

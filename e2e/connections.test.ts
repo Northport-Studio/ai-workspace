@@ -160,11 +160,11 @@ describe("GitHub and repositories", () => {
 			await page.click("[data-repo-list] li:has-text('billing-api') >> text=Disconnect");
 			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
 			await page.waitForFunction(() => !document.querySelector("[data-repo-list]")?.textContent?.includes("billing-api"), null, T);
-			// atlas is mounted in a workspace: the API refuses and the page says why.
+			// atlas is on a board, or a project works in it: the API refuses and the page says where.
 			await page.fill("input[name='repo-search']", "");
 			await page.click("[data-repo-list] li:has-text('northport/atlas') >> text=Disconnect");
 			await page.click("[role='dialog']:not([aria-label='Account settings']) button:has-text('Disconnect')");
-			await page.waitForSelector("text=Remove this repository from its workspaces first.", T);
+			await page.waitForSelector("text=/(Remove it from that board|Close or delete that project) first\\./", T);
 		} catch (err) {
 			await snapshotFailure("repositories", [page]);
 			throw err;

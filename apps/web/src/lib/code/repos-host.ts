@@ -13,7 +13,7 @@ import type { CanvasHost, MountOptions, MountedRepoInfo, RepoOption } from "#lib
 type Repo = components["schemas"]["Repo"];
 type WorkspaceRepo = components["schemas"]["WorkspaceRepo"];
 
-export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "createRepo" | "loadBranches" | "setBranch" | "loadPulls">> & { setReadOnly: NonNullable<CanvasHost["setRepoReadOnly"]> };
+export type RepoHost = Required<Pick<CanvasHost, "loadRepos" | "addRepo" | "releaseRepo" | "createRepo" | "loadBranches" | "setBranch" | "loadPulls">> & { setReadOnly: NonNullable<CanvasHost["setRepoReadOnly"]> };
 
 export interface RepoHostOptions {
 	workspaceId: string;
@@ -47,7 +47,7 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 		for (;;) {
 			if (current?.status === "ready") return infoOf(current);
 			if (current?.status === "error") throw new Error(current.error || "The repository could not be cloned.");
-			if (!current) throw new Error("The repository was removed from the workspace while it was being cloned.");
+			if (!current) throw new Error("The repository was removed from the board while it was being cloned.");
 			if (Date.now() > deadline) throw new Error("Cloning is taking longer than expected. It continues on the runner; try adding the repository again later.");
 			await new Promise((resolve) => setTimeout(resolve, pollMs));
 			current = (await mounted()).find((entry) => entry.repo.id === first.repo.id);
@@ -71,6 +71,7 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 				.map((repo) => ({ id: repo.id, label: repo.fullName, description: describe(repo), private: repo.private, about: repo.description?.trim() || undefined, branch: repo.defaultBranch }));
 		},
 		addRepo,
+		releaseRepo: (id: string) => unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/release", { params: { path: { ws: workspaceId, id } } })),
 		async createRepo(name: string, mountOptions?: MountOptions): Promise<MountedRepoInfo> {
 			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/new", { params: { path: { org } }, body: { name, private: true } }));
 			return addRepo(repo.id, mountOptions);
