@@ -16,6 +16,14 @@
 </script>
 
 <SettingsHeading first title="Feedback" description="What people sent from the app. Mark it seen when you have read it, done when it is dealt with, and archive it to clear it from the inbox." />
+<p class="m-0 mb-[12px] text-body text-fg-muted" data-admin-feedback-workspace={admin.feedbackWorkspace?.id ?? ""}>
+	{#if admin.feedbackWorkspace}
+		{@const ws = admin.feedbackWorkspace}
+		New feedback also arrives in the workspace {ws.name}, and an entry marked there is marked here. <a class="text-accent-text" href="/{ws.orgSlug}/w/{ws.slug}/feedback">Open its feedback</a>
+	{:else}
+		To work on these in a workspace, next to feedback from your own form and API, open that workspace's Feedback page and connect Yard's in-app feedback.
+	{/if}
+</p>
 <div class="mb-[12px]"><Segmented label="Feedback lists" items={VIEWS} value={admin.feedbackView} onchange={(v) => admin.showFeedback(v as "inbox" | "archived")} /></div>
 {#if !admin.feedback}
 	<Skeleton width={240} />

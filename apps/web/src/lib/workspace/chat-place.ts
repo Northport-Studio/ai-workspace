@@ -33,6 +33,7 @@ const PLACE: Record<WorkspacePlace, string> = {
 	projects: "pinned",
 	insights: "the stats on this page",
 	apps: "pinned",
+	feedback: "pinned",
 	other: "pinned",
 };
 
