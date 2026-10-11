@@ -66,6 +66,8 @@
 		refine?: number;
 		/** The agent is making the next round: what it is doing right now. */
 		working?: { caption?: string | null } | null;
+		/** The agent asked something and waits for the answer: its questions, in words. */
+		asking?: { questions: string[] } | null;
 		/** `wide`: the list of screens beside the open one. `narrow`: one column (a phone). */
 		variant?: "wide" | "narrow";
 		canEdit?: boolean;
@@ -89,6 +91,8 @@
 		onspec?: () => void;
 		onstart?: () => void;
 		onlog?: () => void;
+		/** "Answer": the prototype's chat, where the agent's question is answered. */
+		onanswer?: () => void;
 		onclose: () => void;
 		class?: string;
 	}
@@ -105,6 +109,7 @@
 		total = 0,
 		refine = 0,
 		working = null,
+		asking = null,
 		variant = "wide",
 		canEdit = false,
 		busy = null,
@@ -124,6 +129,7 @@
 		onspec,
 		onstart,
 		onlog,
+		onanswer,
 		onclose,
 		class: klass = "",
 	}: Props = $props();
@@ -258,6 +264,13 @@
 		</div>
 	{/if}
 
+	{#if asking && !working}
+		<div class="flex min-w-0 flex-none flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-bg-subtle px-4 py-2" role="status" data-prototype-review-asking>
+			<span class="min-w-0 flex-1 basis-[240px] break-words text-small text-fg"><span class="font-semibold">The agent has a question before round {current + 1}.</span> {asking.questions[0] ?? "It waits for your answer in its chat."}{asking.questions.length > 1 ? ` And ${count(asking.questions.length - 1, "more question", "more questions")}.` : ""}</span>
+			{#if onanswer && canEdit}<Button variant="primary" size="sm" onclick={() => onanswer()}>Answer</Button>{/if}
+		</div>
+	{/if}
+
 	{#if variant === "wide"}
 		<div class="flex min-h-0 min-w-0 flex-1">
 			<nav class="flex w-[236px] flex-none flex-col overflow-y-auto border-r border-line bg-bg-subtle p-2" aria-label="Screens" data-prototype-review-list>
@@ -324,6 +337,8 @@
 			<p class="m-0 min-w-0 flex-1 text-small text-fg-muted" data-prototype-review-summary>
 				{#if working}
 					Round {current + 1} is being made.
+				{:else if asking}
+					The agent waits for an answer before it makes round {current + 1}.
 				{:else if refine > 0}
 					{count(refine, "comment", "comments")} on {count(withComments, "screen", "screens")}. Refining makes round {current + 1} from them; a screen without a comment stays as it is.
 				{:else}

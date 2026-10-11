@@ -192,8 +192,10 @@ and the [environment editor](#environments) at the right. Below that the
 editor is under the checks.
 
 - The header says "Checks that run on your runner against any address. 6
-  passing, 1 failing." **Add check** is the one filled button. Under it,
-  **A check can be** offers the same three ways:
+  passing, 1 failing." It has two buttons: **New monitor** opens a menu of
+  the ways to write one yourself (by hand, or from an OpenAPI file), and
+  **Set up monitors**, the one filled button, has the agent draft them from
+  your repositories. Under them, **A check can be** offers all three ways:
   - **Written by hand** opens one dialog with **Health check**, **API flow**
     and **Cron**. A health check asks for a name, a method, an address (any
     address, or one built from the environment: `{{env.HOST}}/health`) and
@@ -201,7 +203,7 @@ editor is under the checks.
     moment you add it. An API flow is named there and gets its steps in the
     flow editor. A cron monitor asks for its schedule, time zone and grace
     period.
-  - **Written from a repository** opens **Draft monitors** (below).
+  - **Written from a repository** opens **Set up monitors** (below).
   - **Written from an OpenAPI file** opens the import dialog: choose a file
     or paste it, **Read steps**, then **Create flow**. It also reads a
     Postman collection or a curl command.
@@ -235,16 +237,20 @@ Links from before still work: `…/monitors?section=cron` opens the list,
 `?section=environments` goes to the editor and `?section=alerts` opens the
 foot.
 
-**Draft monitors** (from **Written from a repository**): tick the
-repositories, what to look for (API routes and OpenAPI documents as flows,
-scheduled jobs as cron monitors, env example files as environments), the
-board tab the drafts go on, and one optional line. The workspace's agent
-reads the code and puts the drafts on that tab; see [Drafts](#drafts). The
-request starts a chat of its own (your empty chat if you have one, else a new
-tab), which shows what you asked for as one sentence ("Draft monitors for atlas:
-flows and cron monitors, on Dev, tab Monitors.") with your line under it.
-**Set one up by hand** in the same dialog makes a flow (also from curl,
-Postman or OpenAPI), a cron monitor or an environment that runs at once.
+**Set up monitors** (also from **Written from a repository**) has the
+workspace's agent do it: tick the repositories, what to look for (API routes
+and OpenAPI documents as flows, scheduled jobs as cron monitors, env example
+files as environments), the board tab the drafts go on, and one optional
+line. The agent reads the code and puts the drafts on that tab for you to
+review, edit and turn on; see [Drafts](#drafts). It is told which monitors
+the workspace already has, drafts included, with what each checks and the
+files it was written from, so it drafts only what is missing and says at the
+end what it left out and what an existing monitor lacks. In the dialog, a
+repository that monitors were already written from says so ("Has 2 flows, 1
+cron monitor"). The request starts a chat of its own (your empty chat if you
+have one, else a new tab), which shows what you asked for as one sentence
+("Draft monitors for atlas: flows and cron monitors, on Dev, tab Monitors.")
+with your line under it.
 
 - **A flow's page** has **Edit steps** and **Run now** in its title bar at
   every width. Under it: the notice when a linked file changed, its
@@ -319,7 +325,7 @@ files needs a runner on 0.23.0 or newer.
 
 ## On the canvas {#canvas}
 
-**Add**, then **Monitor** on a board opens **Draft monitors** for that tab;
+**Add**, then **Monitor** on a board opens **Set up monitors** for that tab;
 so does **Draft monitors** in the **…** menu of a selection of repository
 blocks, with those repositories ticked. Under the Monitor tile, **Flow**,
 **Cron monitor** and **Environment** put one of the workspace's on the board,

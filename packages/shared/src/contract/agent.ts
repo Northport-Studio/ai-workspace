@@ -488,6 +488,8 @@ export const BlockChatState = z
 		working: z.boolean(),
 		/** What the agent is doing right now ("Reading schema.ts"); null when it does not work. */
 		caption: z.string().nullable(),
+		/** What the agent asked and waits for an answer to (`status` is `awaiting_input`); empty otherwise. The block shows them and where to answer. */
+		questions: z.array(ChatQuestionDto),
 	})
 	.meta({ id: "BlockChatState" });
 export type BlockChatState = z.infer<typeof BlockChatState>;
