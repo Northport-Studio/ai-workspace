@@ -95,7 +95,7 @@ const Spec = z.object({
 /**
  * Makes or updates a prototype block from the manifest in `dir` (`prototypes/<slug>/prototype.json`, read from the
  * workspace directory, or from the project's in a project). `block`: the block to fill (the one "Prototype" put on the
- * board); without it, the block that already shows `dir`, else a new one. `links`: blocks it was made from.
+ * board); without it, the block that already shows `dir`, else the one block still without a prototype, else a new one. `links`: blocks it was made from.
  */
 const Prototype = z.object({
 	op: z.literal("prototype"),

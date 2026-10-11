@@ -61,6 +61,40 @@ export async function materializeBoxContext(dir: string): Promise<string> {
 }
 
 /**
+ * The tools the Dockerfile copies to `/opt/yard`, with the mode it gives each. A box whose image was built from an
+ * older context gets these copied in (`DockerDriver.syncTools`), so it never lacks a command its agents are told to use.
+ */
+const BOX_TOOLS: Record<string, number> = {
+	"askpass.sh": 0o755,
+	"yard-display.sh": 0o755,
+	"yard-procs.sh": 0o755,
+	"yard-pty.py": 0o755,
+	free: 0o755,
+	"yard-oom.sh": 0o644,
+	"yard-shot.ts": 0o644,
+	"yard-canvas.ts": 0o644,
+	"yard.ts": 0o644,
+	"yard-check.js": 0o644,
+};
+
+/** In a box's tools directory: the hash of the context its tools were last copied from. An image's own tools have none. */
+export const BOX_TOOLS_MARKER = ".context";
+
+/** Writes the box's tools and the marker to `dir` (replacing what was there), with the modes they have in the image. */
+export async function materializeBoxTools(dir: string): Promise<string> {
+	rmSync(dir, { recursive: true, force: true });
+	mkdirSync(dir, { recursive: true });
+	for (const [name, mode] of Object.entries(BOX_TOOLS)) {
+		const target = join(dir, name);
+		await Bun.write(target, Bun.file(BOX_FILES[name]!));
+		chmodSync(target, mode);
+	}
+	await Bun.write(join(dir, BOX_TOOLS_MARKER), `${await boxContextHash()}\n`);
+	chmodSync(join(dir, BOX_TOOLS_MARKER), 0o644);
+	return dir;
+}
+
+/**
  * A short hash of the embedded build context. Built images carry it as the `yard.box-context` label, so a runner can
  * tell an image built from an older context (one without a tool this runner's agents are told to use) and build again.
  */

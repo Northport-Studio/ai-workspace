@@ -6,6 +6,7 @@ import { effectiveLimits } from "@yard/shared";
 import { BOX_LAYOUT, boxShape, buildExecArgs, buildRunArgs, dataDirNotOnHost, DockerDriver, hostPathMismatch, isWindowsPath, toBoxPath } from "./docker.ts";
 import { buildSidecarArgs, DockerSidecars, hasSysbox, sidecarName, sidecarPaths, workspaceNetwork } from "./docker-sidecar.ts";
 import { BoxManager, limitsEnv, lxcfsAvailable } from "./manager.ts";
+import { BOX_TOOLS_MARKER, boxContextHash } from "./context.ts";
 import type { BoxSpec } from "./driver.ts";
 
 const spec: BoxSpec = {
@@ -522,5 +523,57 @@ describe("a data directory the Docker host cannot see", () => {
 		const refused = await driver.ensure(spec).catch((err: unknown) => err as { code?: string; message: string });
 		expect(refused).toMatchObject({ code: "box_mounts_unseen", message: "RUNNER_DATA_DIR is /var/lib/yard-130p, but …" });
 		expect(calls).toEqual([]);
+	});
+});
+
+describe("a box whose image is older than the runner gets the runner's tools", () => {
+	/** `ensure` on a Docker that has the box (or not), its image labelled `context`; `marker` is what tools copied in earlier say. */
+	async function ensure(box: { exists?: boolean; running?: boolean; context: string; marker?: string }, times = 1) {
+		const dir = mkdtempSync(join(tmpdir(), "yard-tools-"));
+		const calls: string[][] = [];
+		const copied: Record<string, string> = {};
+		const exec = async (argv: string[]) => {
+			calls.push(argv);
+			const verb = argv[1];
+			if (verb === "inspect" && argv[3]!.includes("State.Running")) return box.exists === false ? { code: 1, stdout: "", stderr: "No such object" } : { code: 0, stdout: `${box.running ?? true}|${BOX_LAYOUT}|${boxShape(spec)}|sha256:img|owner|0|ctr1|${box.context}\n`, stderr: "" };
+			if (verb === "inspect") return { code: 0, stdout: `ctr2|${box.context}\n`, stderr: "" };
+			if (verb === "image") return { code: 0, stdout: "sha256:img\n", stderr: "" };
+			if (verb === "exec") return box.marker === undefined ? { code: 1, stdout: "", stderr: "cat: no such file" } : { code: 0, stdout: `${box.marker}\n`, stderr: "" };
+			if (verb === "cp") for (const name of readdirSync(argv[2]!)) copied[name] = readFileSync(join(argv[2]!, name), "utf8");
+			return { code: 0, stdout: "", stderr: "" };
+		};
+		try {
+			const driver = new DockerDriver("yard-box:latest", exec, "owner", () => null, join(dir, "data"));
+			const local = { ...spec, home: join(dir, "home"), workdir: join(dir, "home"), runDir: join(dir, "run") };
+			mkdirSync(local.home, { recursive: true });
+			for (let i = 0; i < times; i++) await driver.ensure(local);
+			return { calls, copies: calls.filter((c) => c[1] === "cp"), copied };
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}
+
+	test("a running box from an older image is not restarted: the tools are copied into it, once", async () => {
+		const res = await ensure({ context: "0000000000000000" }, 2);
+		expect(res.copies.length).toBe(1);
+		expect(res.copies[0]!.slice(3)).toEqual(["yard-ws-ws_1:/opt/yard/"]);
+		expect(res.copies[0]![2]).toEndWith("/box-tools/.");
+		expect(res.calls.some((c) => c[1] === "rm" || c[1] === "run" || c[1] === "start")).toBe(false);
+		// What agents are told to finish a prototype and a spec with is in the copy, and the marker names its context.
+		expect(res.copied["yard-canvas.ts"]).toContain('case "prototype"');
+		expect(res.copied["yard-canvas.ts"]).toContain('case "spec"');
+		expect(res.copied[BOX_TOOLS_MARKER]!.trim()).toBe(await boxContextHash());
+		expect(Object.keys(res.copied)).not.toContain("Dockerfile");
+	});
+
+	test("a box from this runner's image, or one whose tools were copied before, is left alone", async () => {
+		const current = await boxContextHash();
+		expect((await ensure({ context: current })).calls.some((c) => c[1] === "cp" || c[1] === "exec")).toBe(false);
+		expect((await ensure({ context: "0000000000000000", marker: current })).copies).toEqual([]);
+	});
+
+	test("a new box made from an image that was not rebuilt (a registry or GPU image, a failed build) gets them too", async () => {
+		const res = await ensure({ exists: false, context: "<no value>" });
+		expect(res.calls.map((c) => c[1])).toEqual(["inspect", "run", "inspect", "exec", "cp"]);
 	});
 });
